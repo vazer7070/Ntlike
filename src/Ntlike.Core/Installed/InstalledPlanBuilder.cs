@@ -11,6 +11,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Security;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
@@ -142,6 +143,8 @@ public static class InstalledPlanBuilder
         {
             steps.AddRange(OnlineSettings(context));
             steps.AddRange(Software(context));
+            SecureBootPreparation.Warn(context);
+            steps.AddRange(SecureBootPreparation.OnlineSteps(context));
         }
 
         if (steps.Count == 0)
@@ -515,6 +518,11 @@ public static class InstalledPlanBuilder
             if ((preset.PostSetup?.Software ?? []).Any(s => s is { Enabled: true }))
             {
                 online.Add("logiciels");
+            }
+
+            if (SecureBootPreparation.Steps(preset).Count > 0)
+            {
+                online.Add("Secure Boot");
             }
 
             if (preset.Components?.DisableTasks is { Count: > 0 })

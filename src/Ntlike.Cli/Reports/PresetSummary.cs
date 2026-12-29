@@ -50,6 +50,14 @@ internal static partial class PresetSummary
         Section("unattend", "Fichier de réponses", DescribeUnattend(preset.Unattend, DomainPlanner.EffectiveJoin(preset.Unattend, preset.Domain))),
         Section("domain", "Domaine", DescribeDomain(DomainPlanner.EffectiveJoin(preset.Unattend, preset.Domain))),
         Section("postSetup", "Post-installation", DescribePostSetup(preset)),
+        Section(
+            "secureBoot",
+            "Secure Boot des ordinateurs",
+            [
+                Statement(preset.SecureBoot.Deploy2023, "Certificats et gestionnaire de démarrage de 2023 installés"),
+                Statement(preset.SecureBoot.Revoke2011, "PCA 2011 révoqué, sans retour"),
+                Statement(preset.SecureBoot.ApplySvn, "SVN minimal appliqué, sans retour"),
+            ]),
         Section("bootImage", "Images de démarrage et de récupération", DescribeBootImage(preset.BootImage)),
         Section("media", "Support d'installation", DescribeMedia(preset.Media)),
         Section("output", "Image et support produits", DescribeOutput(preset.Output)),

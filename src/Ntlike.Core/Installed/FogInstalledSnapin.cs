@@ -6,12 +6,13 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Security;
 
 namespace Ntlike.Core.Installed;
 
 /// <summary>
-/// Snapins d'un ordinateur déjà installé : la tâche qui refait les retraits, son arrêt, la mise à niveau sur place. Le paquet porte les scripts ; l'image de
+/// Snapins d'un ordinateur déjà installé : la tâche qui refait les retraits, son arrêt, la mise à niveau sur place, les étapes Secure Boot. Le paquet porte les scripts ; l'image de
 /// l'ordinateur peut venir d'ailleurs. Un tel snapin se lance sur les ordinateurs choisis, jamais à chaque déploiement.
 /// </summary>
 internal sealed class FogInstalledSnapin : FogSnapinPackage
@@ -90,7 +91,7 @@ internal sealed class FogInstalledSnapin : FogSnapinPackage
             var options = preset.Deployment.Upgrade;
             var upgrade = (InstalledUpgrade.FileName, new Lazy<string>(() => InstalledUpgrade.Script(options)));
             snapins.Add(new FogInstalledSnapin(
-                index,
+                index++,
                 UpgradePrefix,
                 "NTLike-Mise-a-niveau-",
                 preset,
@@ -98,6 +99,16 @@ internal sealed class FogInstalledSnapin : FogSnapinPackage
                 options.ApplyPreset ? [upgrade, script] : [upgrade],
                 ["-Action Upgrade" + (options.ApplyPreset ? " -Apply " + InstalledScript.FileName : string.Empty)],
                 4 * 3600));
+        }
+
+        var steps = SecureBootPreparation.Steps(preset);
+        if (steps.Count > 0)
+        {
+            var secureBoot = (SecureBootPreparation.FileName, new Lazy<string>(SecureBootPreparation.Script));
+            foreach (var step in steps.Append(SecureBootStep.Stop))
+            {
+                snapins.Add(new FogInstalledSnapin(index++, "NTLike - " + SecureBootPreparation.Label(step), $"NTLike-SecureBoot-{step}-", preset, "secureBoot", [secureBoot], ["-Action " + step], 900));
+            }
         }
 
         return snapins;

@@ -60,6 +60,9 @@ public sealed class TestHost : IDisposable
         // Le Windows de cet ordinateur n'est ni lu ni modifié.
         services.AddSingleton<IInstalledHost>(Installed);
 
+        // Aucun support, aucune clé, aucun serveur.
+        services.AddSingleton<Ntlike.App.Services.SecureBoot.IBootAudits>(BootAudits);
+
         // Ni WSL, ni droits, ni machine SSH.
         services.AddSingleton<ILinuxHostManager>(Linux);
         services.AddSingleton<ILinuxHostKeyReader>(Linux);
@@ -93,6 +96,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>Windows installés de l'ordinateur.</summary>
     public FakeInstalledHost Installed { get; } = new();
+
+    /// <summary>Contrôles Secure Boot préparés.</summary>
+    public FakeBootAudits BootAudits { get; } = new();
 
     /// <summary>Système des constructions Linux.</summary>
     public FakeLinuxManager Linux { get; } = new();

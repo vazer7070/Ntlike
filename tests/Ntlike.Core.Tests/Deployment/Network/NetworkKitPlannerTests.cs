@@ -3,6 +3,7 @@ using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Validation;
@@ -54,7 +55,7 @@ public class NetworkKitPlannerTests
         var steps = Plan(context);
 
         Assert.Equal(
-            new[] { "net-share", "net-stage-image", "net-winpe-files", "net-kit-media", "net-kit-mount", "net-kit-startnet", "net-kit-unmount", "net-kit-iso", "net-readme" },
+            new[] { "net-share", "net-stage-image", "net-winpe-files", "net-kit-media", "net-kit-mount", "net-kit-startnet", "net-kit-unmount", "net-kit-secureboot", "net-kit-iso", "net-readme" },
             steps.Names().Where(n => n.StartsWith("net-", StringComparison.Ordinal)).ToArray());
         PlanAssert.WellFormed(steps, context.Issues);
 
@@ -189,7 +190,7 @@ public class NetworkKitPlannerTests
 
         Assert.All(components.Actions.OfType<RunProcessAction>().Where((_, i) => i % 2 == 1), a => Assert.True(a.AllowFailure));
         Assert.Equal(
-            new[] { "net-kit-media", "net-kit-mount", "net-kit-components", "net-kit-startnet", "net-kit-unmount", "net-kit-iso" },
+            new[] { "net-kit-media", "net-kit-mount", "net-kit-components", "net-kit-startnet", "net-kit-unmount", "net-kit-secureboot", "net-kit-iso" },
             steps.Names().Where(n => n.StartsWith("net-kit-", StringComparison.Ordinal)).ToArray());
         Assert.Contains("- `WinPE-PowerShell`", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
     }
@@ -338,6 +339,30 @@ public class NetworkKitPlannerTests
         Assert.Contains("'Windows UEFI CA 2023'", deploy, StringComparison.Ordinal);
         Assert.Contains("set \"NTL_BOOTEX= /bootex\"", deploy, StringComparison.Ordinal);
         Assert.Contains("\"%NTL_BCDBOOT%\" W:\\Windows /s S: /f %NTL_MODE%%NTL_BOOTEX%", deploy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ForceBootEx_DoesNotReadTheFirmware()
+    {
+        var context = Deploy.Global(KitPreset(n => n.UseBootEx = n.ForceBootEx = true));
+
+        var deploy = Plan(context).OutputFile(Share + @"\Scripts\deploy.cmd").Content;
+
+        Assert.DoesNotContain("NTL-NET-010", context.Codes(IssueSeverity.Warning));
+        Assert.DoesNotContain("Get-SecureBootUEFI", deploy, StringComparison.Ordinal);
+        Assert.Contains("if not exist W:\\Windows\\Boot\\EFI_EX\\ goto ntl_bootex_missing", deploy, StringComparison.Ordinal);
+        Assert.Contains("set \"NTL_BOOTEX= /bootex\"", deploy, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BootCertificate_SwitchesTheKitLoader_AndItsBootSector()
+    {
+        var steps = Plan(Deploy.Global(KitPreset(n => n.BootCertificate = IsoBootCertificate.UefiCa2023), tools: FakeAdkTools.Full));
+
+        var loader = Assert.IsType<SwitchMediaLoaderAction>(Assert.Single(Assert.Single(steps.Named("net-kit-secureboot")).Actions));
+        Assert.Equal(IsoBootCertificate.UefiCa2023, loader.Choice);
+        Assert.Contains("efisys_EX.bin", Assert.Single(Assert.Single(steps.Named("net-kit-iso")).Actions.OfType<RunProcessAction>()).Arguments, StringComparison.Ordinal);
+        Assert.IsType<VerifyBootFilesAction>(Assert.Single(Assert.Single(Plan(Deploy.Global(KitPreset(), tools: FakeAdkTools.Full)).Named("net-kit-secureboot")).Actions));
     }
 
     [Fact]

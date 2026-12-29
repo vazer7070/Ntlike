@@ -26,6 +26,17 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
 
     public IReadOnlyList<FirmwareTrust> Families { get; } = families ?? FirmwareTrust.Families;
 
+    /// <summary>Contrôle avec les certificats et les révocations d'un site.</summary>
+    /// <param name="certificates">Fichiers .cer, .pem ou .esl.</param>
+    /// <param name="revocations">Fichier dbx appliqué en plus, ou null.</param>
+    /// <exception cref="IOException">Fichier absent ou illisible.</exception>
+    public static BootAuditor Create(IEnumerable<string> certificates, string? revocations = null)
+    {
+        ArgumentNullException.ThrowIfNull(certificates);
+        var forbidden = string.IsNullOrWhiteSpace(revocations) ? SignatureDatabase.Empty : SignatureDatabase.Read(File.ReadAllBytes(revocations));
+        return new BootAuditor(new BootFileReader([.. certificates.SelectMany(SecureBoot.SiteCertificates.Read)]), [.. FirmwareTrust.Families.Select(f => f with { Forbidden = forbidden })]);
+    }
+
     /// <summary>Lit une source.</summary>
     /// <param name="source">Chemin, ou adresse <c>http://</c>, <c>https://</c>, <c>tftp://</c>.</param>
     /// <param name="cancellationToken">Annulation.</param>

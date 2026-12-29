@@ -41,6 +41,7 @@ public static class PresetSchema
         ["unattend"] = "Fichier de réponses (unattend.xml / autounattend.xml).",
         ["domain"] = "Jonction au domaine.",
         ["postSetup"] = "Logiciels et scripts exécutés après l'installation.",
+        ["secureBoot"] = "Certificats Secure Boot des ordinateurs installés.",
         ["bootImage"] = "Images de démarrage (boot.wim) et de récupération (WinRE).",
         ["media"] = "Contenu du support d'installation : fichiers ajoutés et retirés, édition et canal, clé.",
         ["output"] = "Reconstruction, compression, découpage, création d'ISO et de disque virtuel.",

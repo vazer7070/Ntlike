@@ -609,10 +609,18 @@ public static class Program
                 .WithDescription("Dit qui a signé les fichiers de démarrage d'une source, et sur quels PC elle démarre.")
                 .WithExample("secureboot", "check", @"D:\ISO\Win11.iso")
                 .WithExample("secureboot", "check", @"E:\", "--require", "2011")
+                .WithExample("secureboot", "check", @"D:\ISO\Win11.iso", "--preset", "poste.ntlike.json")
                 .WithExample("secureboot", "check", "tftp://192.168.1.10", "--cert", "site.cer", "--json");
             secureBoot.AddCommand<SecureBootLoaderCommand>("loader")
                 .WithDescription("Change le chargeur UEFI d'une clé ou d'un support : 2011, 2023 ou les deux.")
                 .WithExample("secureboot", "loader", @"E:\", "--use", "both");
+            secureBoot.AddCommand<SecureBootHostCommand>("host")
+                .WithDescription("Affiche Secure Boot de cet ordinateur : certificats, révocations, avancement vers 2023.")
+                .WithExample("secureboot", "host", "--json");
+            secureBoot.AddCommand<SecureBootPrepareCommand>("prepare")
+                .WithDescription("Fait une étape vers 2023 sur cet ordinateur ; relancée, elle reprend où elle en est.")
+                .WithExample("secureboot", "prepare", "deploy")
+                .WithExample("secureboot", "prepare", "revoke", "--what-if");
         });
 
         config.AddBranch("report", report =>

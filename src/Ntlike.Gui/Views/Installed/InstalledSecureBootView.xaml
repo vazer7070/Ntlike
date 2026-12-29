@@ -1,0 +1,41 @@
+<UserControl x:Class="Ntlike.Gui.Views.Installed.InstalledSecureBootView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,12,0,0">
+    <StackPanel Margin="0,0,8,8">
+      <Button Content="Lire" Style="{StaticResource PrimaryButton}" MinWidth="96" HorizontalAlignment="Left" Margin="0,0,0,8" Command="{Binding ReadCommand}" />
+      <TextBlock Text="Aucun micrologiciel UEFI" Margin="0,0,0,8" Visibility="{Binding IsMissing, Converter={StaticResource BoolToVisibility}}" />
+      <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Grid Margin="0,3">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="{Binding Label}" Foreground="{StaticResource TextSecondaryBrush}" />
+              <TextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="Passer à 2023" Style="{StaticResource SectionTitleText}" Margin="0,16,0,8" />
+      <WrapPanel>
+        <Button Content="Installer 2023…" Margin="0,0,8,8" Command="{Binding DeployCommand}" ToolTip="Certificats et gestionnaire de démarrage de 2023" />
+        <Button Content="Révoquer 2011…" Style="{StaticResource DangerButton}" Margin="0,0,8,8" Command="{Binding RevokeCommand}" ToolTip="Ne se défait pas" />
+        <Button Content="Appliquer le SVN…" Style="{StaticResource DangerButton}" Margin="0,0,8,8" Command="{Binding ApplySvnCommand}" ToolTip="Ne se défait pas" />
+        <Button Content="Arrêter…" Margin="0,0,0,8" Command="{Binding StopCommand}" ToolTip="Annule ce que Windows n'a pas encore fait" />
+      </WrapPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -94,6 +94,9 @@ public sealed class PostSetupHook
 
     public bool ContinueOnError { get; init; } = true;
 
+    /// <summary>Redémarrage de la phase système après l'extrait ; la suite reprend au démarrage suivant.</summary>
+    public RestartBehavior RestartAfter { get; init; } = RestartBehavior.AtEnd;
+
     /// <summary>
     /// L'extrait contient un secret (ex. mot de passe de jonction) : le script qui l'inclut est écrit avec
     /// <c>Sensitive = true</c>, masqué dans les journaux et supprimé du poste à la fin de la post-installation.

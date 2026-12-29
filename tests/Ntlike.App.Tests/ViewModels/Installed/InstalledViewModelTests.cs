@@ -278,4 +278,29 @@ public sealed class InstalledViewModelTests : IDisposable
 
         public override DateTimeOffset GetUtcNow() => new(year, month, day, 12, 0, 0, TimeSpan.Zero);
     }
+
+    [Fact]
+    public async Task SecureBoot_IsRead_AndEachStepAsksFirst()
+    {
+        _host.Host.Installed.SecureBoot = Infrastructure.FakeBootAudits.Computer();
+        Assert.False(Page.SecureBoot.ReadCommand.CanExecute(null));
+        await OpenAsync();
+        await Page.SecureBoot.ReadCommand.ExecuteAsync(null);
+
+        Assert.Equal("actif, 2011 et 2023", Page.SecureBoot.Lines[0].Value);
+        Assert.Contains(Page.SecureBoot.Lines, l => l is { Label: "Dernier blocage", IsProblem: true });
+        Assert.DoesNotContain(Page.SecureBoot.Lines, l => l.Value.Length == 0);
+
+        _host.Dialogs.ConfirmAnswer = false;
+        await Page.SecureBoot.RevokeCommand.ExecuteAsync(null);
+        var question = _host.Dialogs.Messages.Last(m => m.Kind == "confirm");
+        Assert.Contains("Ne se défait pas", question.Message, StringComparison.Ordinal);
+        Assert.Contains("PC-COMPTA-12", question.Message, StringComparison.Ordinal);
+        Assert.Null(Page.Context.Run);
+
+        _host.Host.Installed.SecureBoot = null;
+        await Page.SecureBoot.ReadCommand.ExecuteAsync(null);
+        Assert.True(Page.SecureBoot.IsMissing);
+        Assert.Empty(Page.SecureBoot.Lines);
+    }
 }

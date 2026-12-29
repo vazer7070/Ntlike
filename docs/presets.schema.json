@@ -2897,6 +2897,24 @@
       "additionalProperties": false,
       "description": "Logiciels et scripts exécutés après l'installation."
     },
+    "secureBoot": {
+      "type": "object",
+      "properties": {
+        "deploy2023": {
+          "type": "boolean",
+          "default": false
+        },
+        "revoke2011": {
+          "type": "boolean",
+          "default": false
+        },
+        "applySvn": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
     "bootImage": {
       "type": "object",
       "properties": {
@@ -3071,7 +3089,8 @@
           "enum": [
             "auto",
             "pca2011",
-            "uefiCa2023"
+            "uefiCa2023",
+            "both"
           ],
           "default": "auto"
         },
@@ -4277,6 +4296,19 @@
             "useBootEx": {
               "type": "boolean",
               "default": false
+            },
+            "forceBootEx": {
+              "type": "boolean",
+              "default": false
+            },
+            "bootCertificate": {
+              "enum": [
+                "auto",
+                "pca2011",
+                "uefiCa2023",
+                "both"
+              ],
+              "default": "auto"
             },
             "keyboardLayout": {
               "type": [

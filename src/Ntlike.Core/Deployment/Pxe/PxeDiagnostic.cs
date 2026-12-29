@@ -49,6 +49,10 @@ public static partial class PxeDiagnostic
     /// <summary>Fichiers de FOG non signés pour Secure Boot.</summary>
     private static readonly string[] UnsignedFiles = ["snponly.efi", "ipxe.efi", "snp.efi", "intel.efi", "realtek.efi", "ncm--ecm--axge.efi"];
 
+    /// <summary>Ce fichier de FOG n'est pas signé : Secure Boot le refuse.</summary>
+    internal static bool IsUnsigned(string file) =>
+        UnsignedFiles.Contains(file.Replace('\\', '/').Split('/')[^1], StringComparer.OrdinalIgnoreCase) && !file.StartsWith("secureboot", StringComparison.OrdinalIgnoreCase);
+
     public static PxeCheck Unresolved(string server) =>
         new(PxeCheckStatus.Error, "Serveur", $"Nom introuvable : {server}.", "Corrigez le DNS, ou indiquez l'adresse IP du serveur.");
 
@@ -168,8 +172,7 @@ public static partial class PxeDiagnostic
                 continue;
             }
 
-            if (target.Client.Kind is PxeClientKind.UefiX64 or PxeClientKind.UefiArm64 && UnsignedFiles.Contains(file.Replace('\\', '/').Split('/')[^1], StringComparer.OrdinalIgnoreCase)
-                && !file.StartsWith("secureboot", StringComparison.OrdinalIgnoreCase))
+            if (target.Client.Kind is PxeClientKind.UefiX64 or PxeClientKind.UefiArm64 && IsUnsigned(file))
             {
                 var signed = target.Client.Kind == PxeClientKind.UefiX64 ? PxeBootFiles.FogUefiX64 : PxeBootFiles.FogUefiArm64;
                 yield return new PxeCheck(PxeCheckStatus.Warning, subject, $"{file} n'est pas signé : Secure Boot le refuse.", $"Annoncez {signed}, ou désactivez Secure Boot.");

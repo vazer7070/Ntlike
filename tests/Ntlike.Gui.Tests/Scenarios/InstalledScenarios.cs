@@ -71,6 +71,11 @@ internal sealed class InstalledScenarios : IGuiScenarioSource
             page.Updates.ReadHistoryCommand.ExecuteAsync(null).GetAwaiter().GetResult();
             page.Updates.ReadKeepCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         }),
+        new("installe-secureboot", static (host, _) =>
+        {
+            host.Installed.SecureBoot = FakeBootAudits.Computer();
+            OpenWindows(host, 4).SecureBoot.ReadCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        }),
     ];
 
     private static InstalledViewModel Open(TestHost host)

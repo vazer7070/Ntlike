@@ -89,6 +89,7 @@
             <DataGridTextColumn Header="Domaine" Binding="{Binding Domain}" Width="9.5*" MinWidth="40" ElementStyle="{StaticResource CellText}" />
             <DataGridTextColumn Header="Pilotes" Binding="{Binding Drivers}" Width="90" ElementStyle="{StaticResource CellText}" />
             <DataGridTextColumn Header="Logiciels" Binding="{Binding Software}" Width="72" ElementStyle="{StaticResource CellText}" />
+            <DataGridTextColumn Header="Secure Boot" Binding="{Binding SecureBoot}" Width="92" ElementStyle="{StaticResource CellText}" />
             <DataGridTextColumn Header="Rapport" Binding="{Binding When}" SortMemberPath="Written" Width="100" ElementStyle="{StaticResource CellText}" />
           </DataGrid.Columns>
         </DataGrid>

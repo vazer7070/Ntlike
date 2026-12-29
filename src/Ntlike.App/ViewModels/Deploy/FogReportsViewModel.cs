@@ -48,6 +48,9 @@ public sealed partial class FogReportRow(ComputerReportEntry entry, Action check
 
     public string Software => ComputerReportText.SoftwareCount(Entry);
 
+    /// <summary>« 2011 et 2023 » ; l'état quand les certificats n'ont pas été lus.</summary>
+    public string SecureBoot => Entry.Report?.SecureBoot?.Family?.Name ?? Entry.SecureBoot;
+
     public DateTimeOffset? Written => Entry.Report?.Written;
 
     /// <summary>Année sur deux chiffres : la colonne tient dans une fenêtre étroite.</summary>

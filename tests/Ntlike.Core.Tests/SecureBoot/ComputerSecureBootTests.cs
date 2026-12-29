@@ -25,7 +25,7 @@ public sealed class ComputerSecureBootTests
         }
         function Get-WinEvent {
             [CmdletBinding()] param($FilterHashtable, $MaxEvents)
-            foreach ($id in 1801, 1036, 1801, 1795) { [pscustomobject]@{ Id = $id; TimeCreated = [datetime]'2026-12-0' + ($id % 7) } }
+            foreach ($id in 1801, 1036, 1801, 1795) { [pscustomobject]@{ Id = $id; TimeCreated = [datetime]('2026-12-0' + (1 + ($id % 7))) } }
         }
         function Get-ScheduledTask { [CmdletBinding()] param($TaskPath, $TaskName) return [pscustomobject]@{ State = 'Ready' } }
         """;

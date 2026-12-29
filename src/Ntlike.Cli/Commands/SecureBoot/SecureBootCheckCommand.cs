@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Ntlike.Cli.Commands.Host;
 using Ntlike.Core.SecureBoot;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -26,10 +27,13 @@ internal sealed class SecureBootCheckCommand(IAnsiConsole console) : AsyncComman
         [Description("Code de sortie 10 si ces PC refusent la source : 2011, 2023 (les deux) ou revoked.")]
         public string[] Require { get; set; } = [];
 
+        [CommandOption("--preset <FICHIER>")]
+        [Description("Prévoit aussi les chargeurs que ce preset produira à partir de la source.")]
+        public string? Preset { get; set; }
+
         [CommandOption("--json")]
         [Description("Sortie JSON.")]
         public bool Json { get; set; }
-
 
         public override ValidationResult Validate() =>
             Require.FirstOrDefault(r => Family(r) < 0) is { } unknown
@@ -42,14 +46,18 @@ internal sealed class SecureBootCheckCommand(IAnsiConsole console) : AsyncComman
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var reader = new BootFileReader([.. settings.Certificates.SelectMany(c => SiteCertificates.Read(HostPaths.ToAbsolute(c)))]);
-        var revoked = settings.Revocations is { } file ? SignatureDatabase.Read(await File.ReadAllBytesAsync(HostPaths.ToAbsolute(file), cancellationToken).ConfigureAwait(false)) : SignatureDatabase.Empty;
-        var auditor = new BootAuditor(reader, [.. FirmwareTrust.Families.Select(f => f with { Forbidden = revoked })]);
+        var auditor = BootAuditor.Create(settings.Certificates.Select(HostPaths.ToAbsolute), settings.Revocations is { } file ? HostPaths.ToAbsolute(file) : null);
         var audits = new List<BootAudit>();
         foreach (var source in settings.Sources)
         {
             var isAddress = source.Contains("://", StringComparison.Ordinal);
             audits.Add(await auditor.ReadAsync(isAddress ? source : HostPaths.ToAbsolute(source), cancellationToken).ConfigureAwait(false));
+        }
+
+        if (settings.Preset is { } path)
+        {
+            var preset = InstalledPresetSettings.LoadWindows(path);
+            audits.AddRange(audits.ConvertAll(a => BootForecast.Of(preset, a) with { Source = "Prévision : " + a.Source }));
         }
 
         if (settings.Json)

@@ -5,12 +5,44 @@ using Ntlike.Core.Reports;
 
 namespace Ntlike.Core.SecureBoot;
 
+/// <summary>Change le chargeur UEFI d'un dossier de support, puis le relit.</summary>
+/// <param name="Root">Racine du support, avec son <c>sources\boot.wim</c>.</param>
+/// <param name="Image">Nom dans le rapport.</param>
+/// <param name="Choice">Chargeur demandé.</param>
+public sealed record SwitchMediaLoaderAction(string Root, string Image, IsoBootCertificate Choice) : HostedAction
+{
+    public override string Summary => SwitchBootLoaderAction.Name(Choice);
+
+    public override IReadOnlyList<string> Details => [Root];
+
+    public override string? Command => null;
+
+    public override bool IsProgramOnly => true;
+
+    public override bool HasChecks => false;
+
+    public override bool CanRepeat => true;
+
+    public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        foreach (var name in BootLoaderSwitch.Apply(Root, Choice))
+        {
+            context.Contribute(new ReportEntry(ReportSections.SecureBoot, ReportStatus.Changed, name) { Image = Image });
+        }
+
+        return new VerifyBootFilesAction(Root, Image, Choice == IsoBootCertificate.Auto ? null : Choice).RunAsync(context, cancellationToken);
+    }
+}
+
 /// <summary>Change le chargeur UEFI de la clé qui vient d'être copiée, puis la relit.</summary>
 /// <param name="StateFile">État de la création de la clé, qui donne la lettre du volume de démarrage et celle du volume de données.</param>
 /// <param name="Choice">Chargeur demandé.</param>
 public sealed record SwitchBootLoaderAction(string StateFile, IsoBootCertificate Choice) : HostedAction
 {
-    public override string Summary => Choice switch
+    public override string Summary => Name(Choice);
+
+    internal static string Name(IsoBootCertificate choice) => choice switch
     {
         IsoBootCertificate.Pca2011 => "Chargeur UEFI 2011",
         IsoBootCertificate.UefiCa2023 => "Chargeur UEFI 2023",

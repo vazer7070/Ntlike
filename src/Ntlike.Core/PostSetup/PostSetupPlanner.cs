@@ -5,6 +5,7 @@ using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
 using Ntlike.Core.Registry;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -287,6 +288,7 @@ public static class PostSetupPlanner
             new DeletePathAction(InImage(PostSetupPaths.FirstLogonStateInImage)) { Description = "Supprimer l'état de la première session précédente" },
             new DeletePathAction(InImage(PayloadConventions.RootInImage, ComputerReportScript.Folder)) { Description = "Supprimer le rapport d'ordinateur précédent" },
             new DeletePathAction(InImage(PayloadConventions.RootInImage, InstalledScript.Folder)) { Description = "Supprimer la comparaison précédente" },
+            new DeletePathAction(InImage(PayloadConventions.RootInImage, SecureBootPreparation.Folder)) { Description = "Supprimer les étapes Secure Boot précédentes" },
             new CreateDirectoryAction(scriptsRoot),
         };
         foreach (var file in files.Where(f => !f.Sensitive && f.PathInImage != PostSetupPaths.SetupCompleteInImage))

@@ -176,7 +176,7 @@ public class PostSetupPlannerTests
             [
                 Scripts + @"\Custom", Scripts + @"\Secrets", Scripts + @"\LogonSecrets", Scripts + @"\UserHooks",
                 Mount + @"\Windows\Setup\NTLike\State", Mount + @"\ProgramData\NTLike\State", Mount + @"\Windows\Setup\NTLike\Report",
-                Mount + @"\Windows\Setup\NTLike\Installed",
+                Mount + @"\Windows\Setup\NTLike\Installed", Mount + @"\Windows\Setup\NTLike\SecureBoot",
             ],
             deleted);
         Assert.True(scripts.Actions.FindIndex(a => a is WriteTextFileAction) > scripts.Actions.FindLastIndex(a => a is DeletePathAction));

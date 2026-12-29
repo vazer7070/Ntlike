@@ -41,6 +41,7 @@ public static class IssuePages
     public static readonly IssuePage BootImage = new("BootImageViewModel", "Images de démarrage");
     public static readonly IssuePage Media = new("MediaViewModel", "Support");
     public static readonly IssuePage Output = new("OutputViewModel", "Sortie");
+    public static readonly IssuePage SecureBoot = new("SecureBootViewModel", "Secure Boot");
     public static readonly IssuePage Apply = new("ApplyViewModel", "Appliquer");
 
     /// <summary>Propriétés du preset, de la plus précise à la plus générale : la première qui correspond l'emporte.</summary>
@@ -77,6 +78,7 @@ public static class IssuePages
         ("domain", Domain),
         ("postSetup.software", Software),
         ("postSetup", PostSetup),
+        ("secureBoot", SecureBoot),
         ("bootImage", BootImage),
         ("output", Output),
         ("build", Apply),
@@ -113,6 +115,7 @@ public static class IssuePages
         ["WDS"] = Wds,
         ["NET"] = NetworkKit,
         ["HOST"] = Installed,
+        ["SB"] = SecureBoot,
     };
 
     /// <summary>Codes dont le domaine est partagé entre plusieurs pages et qui n'indiquent pas toujours de propriété.</summary>

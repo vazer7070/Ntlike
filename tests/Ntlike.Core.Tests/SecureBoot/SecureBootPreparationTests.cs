@@ -1,0 +1,179 @@
+using System.Text;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.SecureBoot;
+using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.PostSetup;
+using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Tests.Shared;
+
+namespace Ntlike.Core.Tests.SecureBoot;
+
+/// <summary>
+/// Étapes de Microsoft sur un ordinateur simulé : le micrologiciel est un dossier, la tâche de Windows une doublure qui suit KB5025885 (gestionnaire de
+/// démarrage et révocation après un redémarrage).
+/// </summary>
+public sealed class SecureBootPreparationTests
+{
+    private const string Doubles = """
+        $TestFirmware = Join-Path $TestRoot 'firmware'
+        function Read-TestText { param([string]$Name) $path = Join-Path $TestFirmware $Name; if ([System.IO.File]::Exists($path)) { return [System.IO.File]::ReadAllText($path) } }
+        function Write-TestText { param([string]$Name, $Value) [System.IO.File]::WriteAllText((Join-Path $TestFirmware $Name), [string]$Value) }
+        function Copy-TestDatabase { param([string]$From, [string]$To) [System.IO.File]::Copy((Join-Path $TestFirmware $From), (Join-Path $TestFirmware $To), $true) }
+        function Get-TestBoots { $path = Join-Path $TestRoot 'restarts.txt'; if ([System.IO.File]::Exists($path)) { return [System.IO.File]::ReadAllLines($path).Count } return 0 }
+        function Start-Sleep { param($Seconds) }
+        function Read-NtlikeSbVariable {
+            param([string]$Name)
+            $path = Join-Path $TestFirmware ($Name + '.bin')
+            if ([System.IO.File]::Exists($path)) { return , [System.IO.File]::ReadAllBytes($path) }
+        }
+        function Get-NtlikeSbValue {
+            param([string]$Key, [string]$Name)
+            $text = Read-TestText $Name
+            if ($Name -in 'AvailableUpdates', 'UEFISecureBootEnabled') { return [int]$text }
+            return $text
+        }
+        function Set-NtlikeSbPending { param([int]$Value) Write-TestText 'AvailableUpdates' $Value; [System.IO.File]::AppendAllText((Join-Path $TestFirmware 'asked'), ('0x{0:X} ' -f $Value)) }
+        function Get-NtlikeSbBootManager { return [string](Read-TestText 'manager') }
+        function Get-WinEvent {
+            [CmdletBinding()] param($FilterHashtable, $MaxEvents)
+            $id = Read-TestText 'event'
+            if ($id) { return [pscustomobject]@{ Id = [int]$id; TimeCreated = [datetime]'2026-12-01' } }
+        }
+        function Get-ScheduledTask { [CmdletBinding()] param($TaskPath, $TaskName) if (-not (Read-TestText 'notask')) { return [pscustomobject]@{ State = 'Ready' } } }
+        function Get-BitLockerVolume { [CmdletBinding()] param($MountPoint) return [pscustomobject]@{ ProtectionStatus = $(if (Read-TestText 'suspended') { 'Off' } else { 'On' }) } }
+        function Suspend-BitLocker { [CmdletBinding()] param($MountPoint, $RebootCount) Write-TestText 'suspended' $RebootCount }
+        function Start-ScheduledTask {
+            [CmdletBinding()] param($TaskPath, $TaskName)
+            $asked = [int](Read-TestText 'AvailableUpdates')
+            $boots = Get-TestBoots
+            if ($asked -band 0x40) { Copy-TestDatabase 'db-2023' 'db.bin'; $asked = $asked -band (-bnot 0x1844); Write-TestText 'UEFICA2023Status' 'InProgress' }
+            elseif (($asked -band 0x100) -and ($boots -gt 0)) { Write-TestText 'manager' 'Windows UEFI CA 2023'; Write-TestText 'UEFICA2023Status' 'Updated'; $asked = $asked -band (-bnot 0x100) }
+            if ($asked -band 0x80) {
+                $armed = Read-TestText 'armed'
+                if (-not $armed) { Write-TestText 'armed' $boots }
+                elseif ([int]$armed -lt $boots) { Copy-TestDatabase 'dbx-2011' 'dbx.bin'; $asked = $asked -band (-bnot 0x80) }
+            }
+            if ($asked -band 0x200) { Copy-TestDatabase 'dbx-svn' 'dbx.bin'; $asked = $asked -band (-bnot 0x200) }
+            Write-TestText 'AvailableUpdates' $asked
+        }
+        """;
+
+    [UnixPowerShellFact]
+    public void First_start_does_each_step_and_verifies_it_after_its_restart()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true, Revoke2011 = true, ApplySvn = true });
+
+        computer.RunWithRestarts();
+
+        Assert.All(computer.Steps(), s => Assert.Equal("Succeeded", s.Status));
+        Assert.Equal(7, computer.Steps().Count(s => s.Name.Contains("Secure Boot", StringComparison.Ordinal)));
+        Assert.Equal((2, "0x5944 0x4080 0x4200 "), (computer.Restarts, Text(computer, "asked")));
+        Assert.Equal("2", Text(computer, "suspended"));
+        var dbx = SignatureDatabase.Read(File.ReadAllBytes(Path.Combine(computer.Root, "firmware", "dbx.bin")));
+        Assert.Contains(BootAuthority.WindowsPca2011, dbx.Authorities);
+        Assert.Single(dbx.SecurityVersions);
+        Assert.Contains("BitLocker suspendu pour deux redémarrages.", computer.Log(), StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
+    public void Nothing_irreversible_is_done_on_a_computer_that_is_not_ready()
+    {
+        using var computer = Computer(new SecureBootOptions { Revoke2011 = true, ApplySvn = true });
+        computer.RunWithRestarts();
+
+        Assert.All(computer.Steps().Where(s => s.Name.Contains("Secure Boot", StringComparison.Ordinal)), s => Assert.Equal("Failed", s.Status));
+        Assert.Equal((0, null, null), (computer.Restarts, Text(computer, "asked"), Text(computer, "suspended")));
+        Assert.Contains("Windows UEFI CA 2023 n'est pas dans le micrologiciel.", computer.Log(), StringComparison.Ordinal);
+
+        // Certificats en place, micrologiciel que Microsoft bloque.
+        File.Copy(Path.Combine(computer.Root, "firmware", "db-2023"), Path.Combine(computer.Root, "firmware", "db.bin"), overwrite: true);
+        Set(computer, "manager", "Windows UEFI CA 2023");
+        Set(computer, "event", "1802");
+        Assert.Contains("(événement 1802)", Prepare(computer, "Revoke", expected: 1).StandardError, StringComparison.Ordinal);
+        Assert.Null(Text(computer, "asked"));
+        Set(computer, "event", string.Empty);
+        Assert.Contains("PCA 2011 n'est pas révoqué", Prepare(computer, "Svn", expected: 1).StandardError, StringComparison.Ordinal);
+        Assert.Null(Text(computer, "asked"));
+    }
+
+    [UnixPowerShellFact]
+    public void A_step_can_be_stopped_and_an_inactive_firmware_is_left_alone()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+
+        Assert.Contains("redémarrage nécessaire", Prepare(computer, "Deploy", expected: 3010 & 0xFF).StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("Étapes en attente annulées.", Prepare(computer, "Stop").StandardOutput, StringComparison.Ordinal);
+        Assert.Equal("0", Text(computer, "AvailableUpdates"));
+        Assert.Contains("Aucune étape en attente.", Prepare(computer, "Stop").StandardOutput, StringComparison.Ordinal);
+        Set(computer, "notask", "x");
+        Assert.Contains("Windows est trop ancien", Prepare(computer, "Deploy", expected: 1).StandardError, StringComparison.Ordinal);
+
+        Set(computer, "UEFISecureBootEnabled", "0");
+        Assert.Contains("rien à faire", Prepare(computer, "Revoke").StandardOutput, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Preset_asks_nothing_by_default_and_warns_once_about_what_cannot_be_undone()
+    {
+        Assert.Empty(SecureBootPreparation.Steps(new Preset()));
+        Assert.DoesNotContain(Plan(new Preset()).Issues, i => i.Code.StartsWith("NTL-SB-", StringComparison.Ordinal));
+
+        var plan = Plan(new Preset { SecureBoot = { Deploy2023 = true, Revoke2011 = true, ApplySvn = true } });
+
+        Assert.Equal([SecureBootIssues.Revocation, SecureBootIssues.MinimumVersion], plan.Issues.Where(i => i.Code.StartsWith("NTL-SB-", StringComparison.Ordinal)).Select(i => i.Code));
+        var scripts = plan.Steps.SelectMany(s => s.Actions).OfType<WriteTextFileAction>().ToList();
+        Assert.Equal(2, scripts.Count(s => s.Path.EndsWith(SecureBootPreparation.RelativePath, StringComparison.Ordinal)));
+        Assert.Contains("-RestartAfter WhenRequested", scripts.First(s => s.Path.EndsWith("PostSetup.ps1", StringComparison.Ordinal)).Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Snapins_offer_each_step_apart_and_never_run_on_a_deployment()
+    {
+        var preset = new Preset { Name = "Postes", Deployment = { Fog = { Enabled = true } }, SecureBoot = { Deploy2023 = true, Revoke2011 = true } };
+
+        var snapins = FogInstalledSnapin.For(preset);
+
+        Assert.Equal(["NTLike - Secure Boot, certificats 2023 - Postes", "NTLike - Secure Boot, révocation 2011 - Postes", "NTLike - Secure Boot, arrêt - Postes"], snapins.Select(s => s.Name));
+        Assert.All(snapins, s => Assert.False(s.RunsOnDeployment));
+        Assert.EndsWith("-Action Revoke\r\nexit /b %ERRORLEVEL%\r\n", Encoding.ASCII.GetString(snapins[1].GeneratedFiles(null)[0].Content), StringComparison.Ordinal);
+        ScriptChecks.AssertPowerShell51(SecureBootPreparation.Script());
+    }
+
+    private static BuildPlan Plan(Preset preset) => new PlanBuilder().Build(preset, TestContexts.IsoRequest(1, 2));
+
+    private static PostSetupSandbox Computer(SecureBootOptions options)
+    {
+        var context = TestContexts.Create(new Preset { Name = "Postes", SecureBoot = options });
+        SecureBootPreparation.Contribute(context);
+        var computer = new PostSetupSandbox(context);
+        var firmware = Directory.CreateDirectory(Path.Combine(computer.Root, "firmware")).FullName;
+        byte[] Certificate(BootAuthority authority) => TestSignatureList.Certificates(BootAuthorities.Certificates[authority]);
+        byte[] revoked = [.. TestSignatureList.Hashes(new byte[32]), .. Certificate(BootAuthority.WindowsPca2011)];
+        File.WriteAllBytes(Path.Combine(firmware, "db.bin"), Certificate(BootAuthority.WindowsPca2011));
+        File.WriteAllBytes(Path.Combine(firmware, "db-2023"), [.. Certificate(BootAuthority.WindowsPca2011), .. Certificate(BootAuthority.WindowsUefiCa2023)]);
+        File.WriteAllBytes(Path.Combine(firmware, "dbx-2011"), revoked);
+        File.WriteAllBytes(Path.Combine(firmware, "dbx-svn"), [.. revoked, .. TestSignatureList.Hashes(TestSignatureList.SecurityVersion(new Guid("9d132b61-59d5-4388-ab1c-185c3cb2eb92"), 7, 0))]);
+        Set(computer, "UEFISecureBootEnabled", "1");
+        Set(computer, "manager", "Microsoft Windows Production PCA 2011");
+        var script = SecureBootPreparation.Script().Replace(
+            SecureBootPreparation.ExecutionMark,
+            "$TestRoot = '" + computer.Root + "'\r\n" + Doubles.ReplaceLineEndings("\r\n") + "\r\n" + SecureBootPreparation.ExecutionMark,
+            StringComparison.Ordinal);
+        computer.Write(SecureBootPreparation.RelativePath, script, new UTF8Encoding(true));
+        return computer;
+    }
+
+    private static PowerShellRun Prepare(PostSetupSandbox computer, string action, int expected = 0)
+    {
+        var run = PowerShellRunner.Run($"& '{computer.Payload("SecureBoot", "SecureBoot.ps1")}' -Action {action}\r\nexit $LASTEXITCODE");
+        Assert.True(expected == (run.ExitCode & 0xFF), $"{run.ExitCode} {run.StandardOutput} {run.StandardError}");
+        return run;
+    }
+
+    private static string? Text(PostSetupSandbox computer, string name) => Path.Combine(computer.Root, "firmware", name) is var path && File.Exists(path) ? File.ReadAllText(path) : null;
+
+    private static void Set(PostSetupSandbox computer, string name, string value) => File.WriteAllText(Path.Combine(computer.Root, "firmware", name), value);
+}

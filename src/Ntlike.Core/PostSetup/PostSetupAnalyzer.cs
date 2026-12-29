@@ -6,6 +6,7 @@ using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -70,6 +71,7 @@ internal static partial class PostSetupAnalyzer
             Report = ComputerReportScript.IsRequested(context.Preset) ? ComputerReportScript.Generate(context.Preset) : null,
             Installed = InstalledScript.IsRequested(context.Preset) ? InstalledScript.Generate(context.Preset, context.Inputs) : null,
             RemovesAgain = InstalledScript.RemovesAgain(context.Preset),
+            SecureBoot = SecureBootPreparation.Steps(context.Preset).Count > 0 ? SecureBootPreparation.Script() : null,
             HasCandidates = hasCandidates,
         };
 

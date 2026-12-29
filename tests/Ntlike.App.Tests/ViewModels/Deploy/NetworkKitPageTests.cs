@@ -44,7 +44,10 @@ public sealed class NetworkKitPageTests
         s.KitImageSource = NetworkKitImageSource.MediaBootImage;
         s.KeyboardLayout.Text = "0409:00000409";
         s.NetworkTimeoutSeconds.Text = "300";
-        s.UseBootEx = !s.UseBootEx;
+        s.BootFiles = DiskLoader.IfTrusted;
+        Assert.Equal((true, false), (host.Kit.UseBootEx, host.Kit.ForceBootEx));
+        s.BootFiles = DiskLoader.New;
+        s.BootCertificate = IsoBootCertificate.Both;
         s.DriversByModel = !s.DriversByModel;
         s.CollectHardware = !s.CollectHardware;
         s.OtherComponents.Text = "WinPE-RNDIS";
