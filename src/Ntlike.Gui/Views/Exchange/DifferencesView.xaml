@@ -23,7 +23,12 @@
         <ColumnDefinition Width="12" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
-      <ListBox ItemsSource="{Binding Parts}" SelectedItem="{Binding SelectedPart}" AutomationProperties.Name="Parties"
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+      <TextBox Grid.ColumnSpan="3" Margin="0,0,0,10" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher" AutomationProperties.Name="Rechercher" />
+      <ListBox Grid.Row="1" ItemsSource="{Binding Parts}" SelectedItem="{Binding SelectedPart}" AutomationProperties.Name="Parties"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ItemTemplate>
           <DataTemplate>
@@ -34,7 +39,7 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <DataGrid Grid.Column="2" ItemsSource="{Binding SelectedPart.Rows}" IsReadOnly="True" AutomationProperties.Name="Différences">
+      <DataGrid Grid.Row="1" Grid.Column="2" ItemsSource="{Binding SelectedPart.Rows}" IsReadOnly="True" AutomationProperties.Name="Différences">
         <DataGrid.Columns>
           <DataGridTextColumn Header="Réglage" Binding="{Binding Name}" Width="1.2*" ElementStyle="{StaticResource SettingCell}" />
           <DataGridTextColumn Binding="{Binding Before}" Width="*" ElementStyle="{StaticResource ValueCell}">
@@ -53,6 +58,8 @@
           </DataGridTextColumn>
         </DataGrid.Columns>
       </DataGrid>
+      <TextBlock Grid.Row="1" Grid.Column="2" Text="Aucun réglage trouvé" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Visibility="{Binding IsNotFound, Converter={StaticResource BoolToVisibility}}" />
     </Grid>
     <TextBlock Text="Aucune différence" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
                Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />

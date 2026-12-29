@@ -8,7 +8,7 @@
     </StackPanel>
     <Grid>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="0.3*" MinWidth="170" MaxWidth="210" />
+        <ColumnDefinition Width="0.3*" MinWidth="215" MaxWidth="225" />
         <ColumnDefinition Width="16" />
         <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
@@ -18,8 +18,8 @@
           <DataTemplate>
             <StackPanel>
               <TextBlock Text="{Binding Date}" TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{Binding Builds}" ToolTip="{Binding Builds, StringFormat=Construite : {0}}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
-                         Visibility="{Binding Builds, Converter={StaticResource NullToVisibility}}" />
+              <TextBlock Text="{Binding Built}" ToolTip="{Binding Builds}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                         Visibility="{Binding Built, Converter={StaticResource NullToVisibility}}" />
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>

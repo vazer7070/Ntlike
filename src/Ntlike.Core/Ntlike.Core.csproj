@@ -32,6 +32,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Ntlike.Core.Tests" />
     <InternalsVisibleTo Include="Ntlike.App.Tests" />
+    <InternalsVisibleTo Include="Ntlike.Cli.Tests" />
     <InternalsVisibleTo Include="Ntlike.Gui.Tests" />
   </ItemGroup>
 

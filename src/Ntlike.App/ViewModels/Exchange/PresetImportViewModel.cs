@@ -26,16 +26,18 @@ public sealed partial class ImportRow : ObservableObject
 
     public PresetMergeItem Item { get; }
 
-    public string Name => ExchangeWindowViewModel.NameOf(Item.Part, Item.Path, Item.Item);
+    public string Name => Item.Name;
 
     public string ToolTip => ExchangeWindowViewModel.ToolTipOf(Item.Path);
 
-    public string Current => ExchangeWindowViewModel.OneLine(Item.Current);
+    public string Current => Item.CurrentText ?? string.Empty;
 
-    public string Other => Item.IsRemoval && string.IsNullOrEmpty(Item.Other) ? "retiré" : ExchangeWindowViewModel.OneLine(Item.Other);
+    public string Other => Item.IsRemoval && string.IsNullOrEmpty(Item.OtherText) ? "retiré" : Item.OtherText ?? string.Empty;
 
     /// <summary>Le preset a déjà choisi une autre valeur.</summary>
     public bool IsConflict => Item.IsConflict;
+
+    internal bool Matches(string search) => ExchangeWindowViewModel.Matches(search, Name, Item.Path, Current, Other);
 
     partial void OnIsCheckedChanged(bool value) => _changed();
 }
@@ -46,10 +48,12 @@ public sealed partial class ImportPart : ObservableObject
     private readonly PresetPart _part;
     private readonly Func<string, PresetMergeMode, IReadOnlyList<PresetMergeItem>> _read;
     private bool _updating;
+    private string _search = string.Empty;
 
     [ObservableProperty]
     private PresetMergeMode _mode;
 
+    /// <summary>Réglages montrés : tous, ou ceux que la recherche trouve.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsChecked))]
     [NotifyPropertyChangedFor(nameof(CountText))]
@@ -70,6 +74,9 @@ public sealed partial class ImportPart : ObservableObject
         new(PresetMergeMode.Replace, "Remplacer"),
     ];
 
+    /// <summary>Tous les réglages de la partie, dans l'ordre des pages.</summary>
+    public IReadOnlyList<ImportRow> All { get; private set; } = [];
+
     public string Id => _part.Id;
 
     public string Title => _part.Title;
@@ -78,7 +85,7 @@ public sealed partial class ImportPart : ObservableObject
 
     public bool HasConflicts => Rows.Any(r => r.IsConflict);
 
-    /// <summary>Tout, rien, ou une partie (null).</summary>
+    /// <summary>Tout, rien, ou une partie (null) des réglages montrés.</summary>
     public bool? IsChecked
     {
         get => Rows.Count > 0 && Rows.All(r => r.IsChecked) ? true : Rows.Any(r => r.IsChecked) ? null : false;
@@ -98,7 +105,18 @@ public sealed partial class ImportPart : ObservableObject
     partial void OnModeChanged(PresetMergeMode value) => Load();
 
     /// <summary>En complétant, une valeur déjà choisie dans le preset reste, sauf si on coche l'autre.</summary>
-    private void Load() => Rows = _read(Id, Mode).Select(i => new ImportRow(i, Mode == PresetMergeMode.Replace || !i.IsConflict, Refresh)).ToList();
+    private void Load()
+    {
+        All = PresetNames.InPageOrder(_read(Id, Mode), i => i.Path).Select(i => new ImportRow(i, Mode == PresetMergeMode.Replace || !i.IsConflict, Refresh)).ToList();
+        Find(_search);
+    }
+
+    /// <summary>Ne montre que les réglages trouvés ; tous si la recherche est vide ou trouve la partie elle-même.</summary>
+    internal void Find(string search)
+    {
+        _search = search;
+        Rows = string.IsNullOrWhiteSpace(search) || ExchangeWindowViewModel.Matches(search, Title) ? All : All.Where(r => r.Matches(search)).ToList();
+    }
 
     private void Refresh()
     {
@@ -120,6 +138,10 @@ public sealed partial class PresetImportViewModel : ExchangeWindowViewModel
 
     [ObservableProperty]
     private ImportPart? _selectedPart;
+
+    /// <summary>Nom, chemin ou valeur cherchés dans toutes les parties.</summary>
+    [ObservableProperty]
+    private string _searchText = string.Empty;
 
     /// <summary>Onglet « Remarques » ou « Non repris » ouvert d'office quand il n'y a rien à importer.</summary>
     [ObservableProperty]
@@ -145,6 +167,12 @@ public sealed partial class PresetImportViewModel : ExchangeWindowViewModel
 
     public ObservableCollection<ImportPart> Parts { get; } = [];
 
+    /// <summary>Parties montrées : toutes, ou celles où la recherche trouve un réglage.</summary>
+    public IReadOnlyList<ImportPart> ShownParts { get; private set; } = [];
+
+    /// <summary>La recherche ne trouve rien.</summary>
+    public bool IsNotFound => Parts.Count > 0 && ShownParts.Count == 0;
+
     public bool IsEmpty => Parts.Count == 0;
 
     public IReadOnlyList<NotImportedItem> NotImported => _import.NotImported;
@@ -165,17 +193,39 @@ public sealed partial class PresetImportViewModel : ExchangeWindowViewModel
     {
         var known = Parts.ToDictionary(p => p.Id, StringComparer.Ordinal);
         Parts.Clear();
+        var parts = new List<ImportPart>();
         foreach (var part in _import.Parts)
         {
             var mode = known.GetValueOrDefault(part.Id)?.Mode ?? _import.DefaultMode(part.Id);
             var row = new ImportPart(part, mode, (id, m) => PresetMergeSelection.Items(_current, _import.Preset, id, m));
-            if (row.Rows.Count > 0)
+            if (row.All.Count > 0)
             {
-                Parts.Add(row);
+                parts.Add(row);
             }
         }
 
-        SelectedPart = Parts.FirstOrDefault(p => p.Id == SelectedPart?.Id) ?? Parts.FirstOrDefault();
+        foreach (var part in PresetNames.InPageOrder(parts, p => p.All[0].Item.Path))
+        {
+            Parts.Add(part);
+        }
+
+        Filter();
+    }
+
+    partial void OnSearchTextChanged(string value) => Filter();
+
+    private void Filter()
+    {
+        var id = SelectedPart?.Id;
+        foreach (var part in Parts)
+        {
+            part.Find(SearchText);
+        }
+
+        ShownParts = Parts.Where(p => p.Rows.Count > 0 || string.IsNullOrWhiteSpace(SearchText)).ToList();
+        OnPropertyChanged(nameof(ShownParts));
+        OnPropertyChanged(nameof(IsNotFound));
+        SelectedPart = ShownParts.FirstOrDefault(p => p.Id == id) ?? ShownParts.FirstOrDefault();
     }
 
     /// <summary>Clés Wi-Fi, seulement à la demande de l'utilisateur.</summary>
@@ -214,7 +264,7 @@ public sealed partial class PresetImportViewModel : ExchangeWindowViewModel
     private void Import()
     {
         var modes = Parts.ToDictionary(p => p.Id, p => p.Mode, StringComparer.Ordinal);
-        Result = PresetMergeSelection.Merge(_current, _import.Preset, id => modes.GetValueOrDefault(id), Parts.SelectMany(p => p.Rows).Where(r => r.IsChecked).Select(r => r.Item));
+        Result = PresetMergeSelection.Merge(_current, _import.Preset, id => modes.GetValueOrDefault(id), Parts.SelectMany(p => p.All).Where(r => r.IsChecked).Select(r => r.Item));
         Accept();
     }
 }

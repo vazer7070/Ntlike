@@ -11,7 +11,13 @@
         <ContentControl Margin="0,12,0,0" Content="{Binding Differences}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </TabItem>
       <TabItem Header="{Binding ToReviewTitle}" Visibility="{Binding ToReview.Count, Converter={StaticResource CountToVisibility}}">
-        <ListBox Margin="0,12,0,0" ItemsSource="{Binding ToReview}" AutomationProperties.Name="Textes à relire" />
+        <ListBox Margin="0,12,0,0" ItemsSource="{Binding ToReview}" AutomationProperties.Name="Textes à relire" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Name}" ToolTip="{Binding ToolTip}" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
       </TabItem>
     </TabControl>
   </DockPanel>

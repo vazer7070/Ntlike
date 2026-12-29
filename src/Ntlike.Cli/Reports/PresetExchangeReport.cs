@@ -15,12 +15,12 @@ internal sealed record PresetConflictJson(string Path, string? Item, string? Cur
     public static List<PresetConflictJson> From(IEnumerable<PresetConflict> conflicts) => conflicts.Select(c => new PresetConflictJson(c.Path, c.Item, c.Current, c.Other, c.TookOther)).ToList();
 }
 
-/// <summary>Affichage des différences et des conflits, partie par partie.</summary>
+/// <summary>Affichage des différences et des conflits, partie par partie, avec les noms et dans l'ordre des pages ; les chemins sont dans la sortie JSON.</summary>
 internal static class PresetExchangeReport
 {
     public static void Write(IAnsiConsole console, IReadOnlyList<PresetDifference> differences)
     {
-        foreach (var part in differences.GroupBy(d => d.Part))
+        foreach (var part in PresetNames.InPageOrder(differences, d => d.Path).GroupBy(d => d.Part))
         {
             console.WriteMarkupLine($"[bold]{part.Key.Title}[/]");
             foreach (var difference in part)
@@ -38,9 +38,9 @@ internal static class PresetExchangeReport
         }
 
         console.WriteMarkupLine($"[bold yellow]Conflits ({conflicts.Count})[/]");
-        foreach (var conflict in conflicts)
+        foreach (var conflict in PresetNames.InPageOrder(conflicts, c => c.Path))
         {
-            console.WriteRawLine($"  {conflict} — gardé : {(conflict.TookOther ? conflict.Other : conflict.Current) ?? "vide"}");
+            console.WriteRawLine($"  {conflict} — gardé : {(conflict.TookOther ? conflict.OtherText : conflict.CurrentText) ?? "vide"}");
         }
     }
 }

@@ -24,5 +24,6 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    <Compile Include="..\Ntlike.Core.Tests\Import\PresetFiller.cs" LinkBase="Shared" />
   </ItemGroup>
 </Project>

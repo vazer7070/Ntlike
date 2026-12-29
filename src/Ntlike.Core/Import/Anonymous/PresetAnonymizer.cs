@@ -33,7 +33,7 @@ public sealed record AnonymizedSetting(PresetPart Part, string Path, string? Bef
 /// <param name="ToReview">Textes libres gardés (scripts, commandes) : seul leur auteur sait s'ils révèlent autre chose.</param>
 public sealed record AnonymousPreset(Preset Preset, IReadOnlyList<AnonymizedSetting> Changes, IReadOnlyList<string> ToReview)
 {
-    /// <summary>Nom de chaque réglage de <see cref="ToReview"/>, dans le même ordre.</summary>
+    /// <summary>Partie et nom de chaque réglage de <see cref="ToReview"/>, dans le même ordre.</summary>
     public IReadOnlyList<string> ToReviewNames { get; init; } = ToReview.Select(PresetNames.Of).ToList();
 }
 
@@ -92,7 +92,7 @@ public static class PresetAnonymizer
 
         var result = PresetTree.FromJson(document);
         (result.CreatedAt, result.ModifiedAt) = (null, null);
-        return new AnonymousPreset(result, changes, review) { ToReviewNames = review.Select(p => PresetNamesText.Name(original, p)).ToList() };
+        return new AnonymousPreset(result, changes, review) { ToReviewNames = review.Select(p => $"{PresetParts.Of(p).Title} : {PresetNames.Lower(PresetNamesText.Name(original, p))}").ToList() };
     }
 
     /// <summary>Remplace chaque texte différent de sa valeur de départ ; null le vide, et le retire d'une liste.</summary>
