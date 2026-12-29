@@ -25,8 +25,8 @@ public abstract class ExchangeWindowViewModel : ObservableObject
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Chemin du réglage dans le preset, et ce qu'il fait.</summary>
-    internal static string ToolTipOf(string path) => SettingDescriptions.Find(path) is { } text ? $"{path}\n{text}" : path;
+    /// <summary>Nom entier, chemin dans le preset, et ce que le réglage fait.</summary>
+    internal static string ToolTipOf(string name, string path) => SettingDescriptions.Find(path) is { } text ? $"{name}\n{path}\n{text}" : $"{name}\n{path}";
 
     /// <summary>Le texte cherché est dans le nom, le chemin ou une valeur, sans tenir compte des accents ni des majuscules.</summary>
     internal static bool Matches(string search, params string?[] texts) =>
@@ -38,7 +38,7 @@ public sealed class DifferenceRow(PresetDifference difference)
 {
     public string Name => difference.Name;
 
-    public string ToolTip { get; } = ExchangeWindowViewModel.ToolTipOf(difference.Path);
+    public string ToolTip { get; } = ExchangeWindowViewModel.ToolTipOf(difference.Name, difference.Path);
 
     public string Before => difference.Kind == PresetDifferenceKind.Reordered ? "autre ordre" : difference.BeforeText ?? string.Empty;
 

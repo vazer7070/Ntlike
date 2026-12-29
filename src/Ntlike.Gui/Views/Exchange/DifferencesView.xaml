@@ -27,7 +27,7 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
-      <TextBox Grid.ColumnSpan="3" Margin="0,0,0,10" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher" AutomationProperties.Name="Rechercher" />
+      <TextBox Grid.ColumnSpan="3" Margin="0,0,0,10" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher" AutomationProperties.Name="Rechercher" KeyDown="OnSearchKeyDown" />
       <ListBox Grid.Row="1" ItemsSource="{Binding Parts}" SelectedItem="{Binding SelectedPart}" AutomationProperties.Name="Parties"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ItemTemplate>

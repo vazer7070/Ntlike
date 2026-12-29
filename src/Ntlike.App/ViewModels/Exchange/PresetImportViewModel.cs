@@ -28,7 +28,7 @@ public sealed partial class ImportRow : ObservableObject
 
     public string Name => Item.Name;
 
-    public string ToolTip => ExchangeWindowViewModel.ToolTipOf(Item.Path);
+    public string ToolTip => ExchangeWindowViewModel.ToolTipOf(Name, Item.Path);
 
     public string Current => Item.CurrentText ?? string.Empty;
 

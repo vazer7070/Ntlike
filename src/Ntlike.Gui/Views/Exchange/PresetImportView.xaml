@@ -34,7 +34,7 @@
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <DockPanel>
-              <TextBox DockPanel.Dock="Top" Margin="0,0,0,10" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher" AutomationProperties.Name="Rechercher" />
+              <TextBox DockPanel.Dock="Top" Margin="0,0,0,10" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher" AutomationProperties.Name="Rechercher" KeyDown="OnSearchKeyDown" />
               <ListBox ItemsSource="{Binding ShownParts}" SelectedItem="{Binding SelectedPart}" AutomationProperties.Name="Parties"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
@@ -50,7 +50,7 @@
                 </ListBox.ItemTemplate>
               </ListBox>
             </DockPanel>
-            <DockPanel Grid.Column="2">
+            <DockPanel Grid.Column="2" Visibility="{Binding IsNotFound, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
               <ComboBox DockPanel.Dock="Top" ItemsSource="{x:Static exchange:ImportPart.Modes}" SelectedValue="{Binding SelectedPart.Mode}" SelectedValuePath="Value" DisplayMemberPath="Label"
                         Width="160" HorizontalAlignment="Left" Margin="0,0,0,10" AutomationProperties.Name="Mode" />
               <DataGrid ItemsSource="{Binding SelectedPart.Rows}" AutomationProperties.Name="Réglages importés">

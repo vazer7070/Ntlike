@@ -9,7 +9,7 @@ namespace Ntlike.App.ViewModels.Exchange;
 /// <param name="Name">Partie et nom du réglage.</param>
 public sealed record ReviewRow(string Path, string Name)
 {
-    public string ToolTip { get; } = ExchangeWindowViewModel.ToolTipOf(Path);
+    public string ToolTip { get; } = ExchangeWindowViewModel.ToolTipOf(Name, Path);
 }
 
 /// <summary>Fenêtre « Copie anonyme » : données remplacées, et textes libres à relire.</summary>

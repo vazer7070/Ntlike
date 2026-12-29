@@ -1,4 +1,5 @@
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace Ntlike.Gui.Views.Exchange;
 
@@ -6,4 +7,7 @@ namespace Ntlike.Gui.Views.Exchange;
 public partial class DifferencesView : UserControl
 {
     public DifferencesView() => InitializeComponent();
+
+    /// <summary>Entrée ne valide pas la fenêtre pendant une recherche.</summary>
+    private void OnSearchKeyDown(object sender, KeyEventArgs e) => e.Handled = e.Key == Key.Enter;
 }

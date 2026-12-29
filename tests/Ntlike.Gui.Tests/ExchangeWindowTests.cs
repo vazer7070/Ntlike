@@ -2,6 +2,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Ntlike.App.Services;
@@ -95,6 +96,36 @@ public class ExchangeWindowTests
         });
 
         Assert.True(closed);
+    }
+
+    [Fact]
+    public void EnterInTheSearch_DoesNotValidateTheWindow()
+    {
+        var accepted = WpfHost.Run(() =>
+        {
+            using var host = new TestHost();
+            var states = new List<bool>();
+            foreach (var state in new[] { "import", "copie" })
+            {
+                var viewModel = Create(state, host, new DirectoryInfo(Path.GetTempPath()));
+                var window = new ExchangeWindow(viewModel);
+                window.Show();
+                WpfHost.Pump(TimeSpan.FromMilliseconds(200));
+                var search = Descendants(window).OfType<TextBox>().First(b => (string)b.GetValue(System.Windows.Automation.AutomationProperties.NameProperty) == "Rechercher");
+                Keyboard.Focus(search);
+                InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(search)!, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+                WpfHost.Pump(TimeSpan.FromMilliseconds(100));
+                states.Add(viewModel.IsAccepted);
+                if (!viewModel.IsAccepted)
+                {
+                    window.Close();
+                }
+            }
+
+            return states;
+        });
+
+        Assert.Equal([false, false], accepted);
     }
 
     [Fact]
@@ -218,7 +249,7 @@ public class ExchangeWindowTests
     /// <summary>Mêmes fenêtres avec des presets dont chaque réglage est rempli.</summary>
     private static ExchangeWindowViewModel CreateFull(PresetSystem system, string state, TestHost host, DirectoryInfo folder)
     {
-        var shown = system == PresetSystem.Linux ? "Noyau" : "Fichier de réponses";
+        var shown = system == PresetSystem.Linux ? "Linux : installation" : "Fichier de réponses";
         var (current, other) = (Full(system, 0), Full(system, 1));
         switch (state)
         {

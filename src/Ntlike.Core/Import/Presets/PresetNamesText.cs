@@ -203,7 +203,10 @@ internal static class PresetNamesText
             }
 
             var name = PresetNames.Lower(PresetNames.Of($"{template}.{property.Name}"));
-            var text = Text($"{template}.{property.Name}", property, value, IsHiddenBy(item, property.Name));
+            var hidden = IsHiddenBy(item, property.Name);
+            var text = !hidden && value is JsonValue written && written.TryGetValue(out string? raw) && Lines(raw.Trim()) is { Length: > 1 } lines
+                ? $"{lines.Length.ToString(CultureInfo.InvariantCulture)} lignes"
+                : Text($"{template}.{property.Name}", property, value, hidden);
             if (text is not (null or "") && !parts.Contains(text))
             {
                 parts.Add(text == "Oui" ? name : $"{name} : {(text == "Non" ? "non" : text)}");

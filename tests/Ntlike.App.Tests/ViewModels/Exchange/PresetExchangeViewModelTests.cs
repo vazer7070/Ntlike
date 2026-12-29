@@ -276,7 +276,7 @@ public sealed class PresetExchangeViewModelTests : IDisposable
         var window = new AnonymousCopyViewModel(new Preset { PostSetup = { Scripts = { new() { Name = "Profil", Content = "echo Bonjour à tous" } } } });
         var row = Assert.Single(window.ToReview, r => r.Path.EndsWith("content", StringComparison.Ordinal));
         Assert.Equal("Logiciels et post-installation : script Profil : texte", row.Name);
-        Assert.StartsWith("postSetup.scripts[0].content", row.ToolTip, StringComparison.Ordinal);
+        Assert.StartsWith(row.Name + "\npostSetup.scripts[0].content", row.ToolTip, StringComparison.Ordinal);
     }
 
     [Fact]

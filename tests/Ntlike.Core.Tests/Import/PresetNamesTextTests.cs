@@ -38,6 +38,9 @@ public sealed class PresetNamesTextTests
     {
         Assert.Equal(@"+ Commande 1 de Windows PE : cmd /c mkdir C:\Atelier", Set(p => p.Unattend.WinPECommands.Add(new() { Order = 4, CommandLine = @"cmd /c mkdir C:\Atelier" })));
         Assert.Equal("+ Fragment XML : Setup, passe windowsPE", Set(p => p.Unattend.Fragments.Add(new() { Name = "Setup", Pass = UnattendPass.WindowsPE })));
+        Assert.Equal("Fragment XML Setup, passe windowsPE : XML : ligne 2 : <B>1</B> → ligne 2 : <B>2</B>", Compare(
+            p => p.Unattend.Fragments.Add(new() { Name = "Setup", Pass = UnattendPass.WindowsPE, Xml = "<A>\n<B>1</B>\n</A>" }),
+            p => p.Unattend.Fragments.Add(new() { Name = "Setup", Pass = UnattendPass.WindowsPE, Xml = "<A>\n<B>2</B>\n</A>" })));
         Assert.Equal("+ Compte : Atelier, nom complet : Poste d'atelier, administrateur : non", Set(p => p.Unattend.LocalAccounts.Add(new() { Name = "Atelier", DisplayName = "Poste d'atelier", IsAdministrator = false })));
         Assert.Equal("+ Application retirée : Microsoft.BingNews", Set(p => p.Components.RemoveAppx.Add("Microsoft.BingNews")));
         Assert.Equal("- Application retirée : Microsoft.BingNews", Compare(p => p.Components.RemoveAppx.Add("Microsoft.BingNews"), _ => { }));
@@ -62,7 +65,7 @@ public sealed class PresetNamesTextTests
     {
         static Action<Preset> Script(string text) => p => p.PostSetup.Scripts.Add(new() { Name = "Profil", Content = text });
         Assert.Equal("Script Profil : texte : ligne 2 : b → ligne 2 : c", Compare(Script("a\nb\nd"), Script("a\nc\nd")));
-        Assert.Contains("texte : a … (3 lignes)", Set(Script("a\nb\nd")), StringComparison.Ordinal);
+        Assert.Contains("Profil, texte : 3 lignes", Set(Script("a\nb\nd")), StringComparison.Ordinal);
     }
 
     [Fact]
