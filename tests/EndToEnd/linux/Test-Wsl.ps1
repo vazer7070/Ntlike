@@ -92,6 +92,12 @@ function Invoke-Linux([string] $Script, [int] $TimeoutSeconds = 600) {
     Invoke-Program $wsl @('--distribution', $distribution, '--user', 'root', '--exec', '/bin/bash', '-s') ($Script -replace "`r`n", "`n") $TimeoutSeconds
 }
 
+# Sortie entière d'un script exporté, dans le journal de l'essai s'il échoue : l'erreur n'en montre que la fin.
+function Assert-Script($Result) {
+    if ($Result.Code -ne 0) { Write-Host (@($Result.Text, $Result.Errors) -join "`n") }
+    Assert-Success $Result
+}
+
 function ConvertTo-LinuxPath([string] $Path) { '/mnt/' + $Path.Substring(0, 1).ToLowerInvariant() + $Path.Substring(2).Replace('\', '/') }
 function ConvertTo-BashText([string] $Value) { "'" + $Value.Replace("'", "'\''") + "'" }
 function Get-Sessions { [int](Invoke-Linux 'pgrep -cf "^/bin/bash /run/ntlike/[.]ntlike-session" || true').Text }
@@ -226,16 +232,20 @@ try {
     Confirm-Step 'Script PowerShell exporté, joué sans NTLike' {
         $workspace = Join-Path $root 'powershell'; $script = Join-Path $root 'construction.ps1'
         Assert-Success (Invoke-Ntlike @('export-script', $presetFile, '--source', $Image, '--workspace', $workspace, '--linux-host', 'wsl', '-o', $script))
-        $run = Invoke-Program (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script)
-        Assert-Success $run
+        $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'; $arguments = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script
+        $steps = Invoke-Program $shell ($arguments + '-List') -TimeoutSeconds 120
+        Assert-Script $steps
+        Assert-That (@($steps.Text -split '\r?\n' | Where-Object { $_ -match '^\d{3}  \S' }).Count -gt 9) "étapes mal affichées par -List : $($steps.Text)"
+        Assert-That (-not (Test-Path -LiteralPath $workspace)) '-List a écrit dans l''espace de travail'
+        $run = Invoke-Program $shell $arguments -TimeoutSeconds 1500
+        Assert-Script $run
         Confirm-Result (ConvertTo-LinuxPath (Get-Result $workspace)); '{0:n0} s' -f $run.Seconds
     }
     if (-not $Quick) { Confirm-Step 'Script bash exporté, joué dans la distribution' {
         $workspace = Join-Path $root 'script'; $script = Join-Path $root 'construction.sh'
         Assert-Success (Invoke-Ntlike @('export-script', $presetFile, '--source', $Image, '--workspace', $workspace, '--linux-host', 'wsl', '-o', $script))
-        New-Item -ItemType Directory -Force -Path (Join-Path $workspace 'Output') | Out-Null
-        $run = Invoke-Linux ('bash ' + (ConvertTo-BashText (ConvertTo-LinuxPath $script)) + ' </dev/null') 3600
-        Assert-Success $run
+        $run = Invoke-Linux ('bash ' + (ConvertTo-BashText (ConvertTo-LinuxPath $script)) + ' </dev/null') 1500
+        Assert-Script $run
         Confirm-Result (ConvertTo-LinuxPath (Get-Result $workspace)); '{0:n0} s' -f $run.Seconds
     } }
 
