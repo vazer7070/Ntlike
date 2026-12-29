@@ -65,7 +65,8 @@ internal sealed partial class DriverStoreReader(ImageFileTree files, ImageHives 
 
     /// <summary>
     /// Pilotes et identifiants des bases ; null si l'image n'en a pas. Clé <c>DeviceIds</c> : une sous-clé par identifiant (un niveau par <c>\</c>), une
-    /// valeur par .inf dont les deux premiers octets sont le genre de correspondance (2 = matériel, 1 = compatible) et le score de fonction.
+    /// valeur par .inf : comment il nomme l'identifiant (bit 0 : matériel, bit 1 : compatible), le score de fonction, puis la place parmi ses
+    /// compatibles, sur deux octets.
     /// </summary>
     public DriverDatabase? ReadDatabase(CancellationToken cancellationToken)
     {
@@ -81,9 +82,9 @@ internal sealed partial class DriverStoreReader(ImageFileTree files, ImageHives 
             cancellationToken.ThrowIfCancellationRequested();
             foreach (var value in key.GetValues())
             {
-                if (value.Name is { Length: > 0 } inf && value.GetData() is [var kind, var score, ..])
+                if (value.Name is { Length: > 0 } inf && value.GetData() is [var kind, var score, .. var position])
                 {
-                    matches.Add((path, new DriverDatabaseMatch(inf, score, kind != 1)));
+                    matches.Add((path, new DriverDatabaseMatch(inf, score, (kind & 1) != 0, position is [var low, var high, ..] ? low | (high << 8) : 0)));
                 }
             }
 
@@ -125,9 +126,9 @@ internal sealed partial class DriverStoreReader(ImageFileTree files, ImageHives 
                 yield return (model.HardwareId, new DriverDatabaseMatch(driver.PublishedName!, model.FeatureScore, true));
             }
 
-            foreach (var id in model.CompatibleIds)
+            for (var i = 0; i < model.CompatibleIds.Count; i++)
             {
-                yield return (id, new DriverDatabaseMatch(driver.PublishedName!, model.FeatureScore, false));
+                yield return (model.CompatibleIds[i], new DriverDatabaseMatch(driver.PublishedName!, model.FeatureScore, false, i));
             }
         }
     }

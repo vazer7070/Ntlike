@@ -6,7 +6,8 @@ namespace Ntlike.Core.Drivers;
 /// <param name="InfName">Nom du .inf (<c>stornvme.inf</c>, <c>oem3.inf</c>).</param>
 /// <param name="FeatureScore">Score de fonction.</param>
 /// <param name="IsHardwareId">L'identifiant est celui du matériel dans le .inf ; faux = compatible.</param>
-public readonly record struct DriverDatabaseMatch(string InfName, int FeatureScore, bool IsHardwareId);
+/// <param name="Position">Place de l'identifiant parmi les compatibles du .inf.</param>
+public readonly record struct DriverDatabaseMatch(string InfName, int FeatureScore, bool IsHardwareId, int Position = 0);
 
 /// <summary>
 /// Base de pilotes d'une image (<c>DriverDatabase</c>) : tous les pilotes de son magasin et les identifiants que chacun reconnaît, déjà filtrés pour sa

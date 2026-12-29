@@ -528,7 +528,10 @@ source est ignorée pour l'image (`NTL-DRV-008`).
 - **Section des modèles** : la décoration la plus proche du système (architecture, version, build, produit), comme l'écrit la page
   « INF Manufacturer Section » ; les autres sont ignorées. Un INF d'extension complète le pilote, il ne le remplace pas.
 - **Pilotes de Windows** : `DriverDatabase` de l'image. Windows 11 le partage entre deux ruches, `SYSTEM` (démarrage : NVMe, AHCI, USB) et
-  `DRIVERS` ; les deux sont lues. Un pilote ajouté sans entrée dans la base est lu dans son `.inf` du magasin.
+  `DRIVERS` ; les deux sont lues. Un pilote ajouté sans entrée dans la base est lu dans son `.inf` du magasin. Dans `DeviceIds`, chaque valeur
+  porte le nom d'un `.inf` et quatre octets : comment il nomme l'identifiant (`01` matériel, `02` compatible, `03` les deux), son `FeatureScore`,
+  puis la place parmi ses compatibles. Vérifié sur la ruche d'une 26200.6584 et les rangs que publie Microsoft : `cdrom.inf`, `GenCdRom`,
+  `01 FF 00 00`, rang `00FF0005` ; `input.inf`, `USB\Class_03&SubClass_01`, `02 FF 01 00`, rang `00FF3101`.
 - **Générique** : le périphérique n'est servi que par un identifiant de classe (`PCI\CC_0300`…). Le modèle n'est alors pas « Complet ».
 - **Images de démarrage** : seuls le stockage et le réseau comptent (`DriverCoverage.Relevant`). Un périphérique que le relevé ne sait pas nommer
   compte si son pilote est de l'une de ces classes.
@@ -541,7 +544,8 @@ source est ignorée pour l'image (`NTL-DRV-008`).
 - **Architecture** : un ordinateur ARM64 ne compte pas pour une image x64 ou x86, ni l'inverse ; dans le doute, il reste.
 
 Sources : learn.microsoft.com, `how-windows-ranks-driver-packages`, `overview-of-the-driver-selection-process`,
-`identifier-score--windows-vista-and-later-`, `inf-manufacturer-section`, `using-an-extension-inf-file`, `code-signing-validate`.
+`identifier-score--windows-vista-and-later-`, `driver-rank-information-in-the-setupapi-log`, `inf-manufacturer-section`,
+`using-an-extension-inf-file`, `code-signing-validate`.
 
 ### Tri, signature, export
 
