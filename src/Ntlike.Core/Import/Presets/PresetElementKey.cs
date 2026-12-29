@@ -73,13 +73,21 @@ internal static class PresetElementKey
             return (item.ToJsonString(), "(sans nom)");
         }
 
-        // Supprimer une clé entière et écrire sa valeur par défaut sont deux opérations.
-        if (type == typeof(RegistryOperation) && Text(item["kind"]).EndsWith("Key", StringComparison.Ordinal))
+        var label = string.Join(", ", parts.Where(p => p.Length > 0));
+        if (type == typeof(RegistryOperation))
         {
-            parts.Add("*");
+            // HKLM et HKEY_LOCAL_MACHINE sont la même racine.
+            parts[0] = OfflineRegistryTranslator.NormalizeKey(parts[0]) ?? parts[0];
+
+            // Supprimer une clé entière et écrire sa valeur par défaut sont deux opérations.
+            if (Text(item["kind"]).EndsWith("Key", StringComparison.Ordinal))
+            {
+                parts.Add("*");
+                label += ", *";
+            }
         }
 
-        return (string.Join('\u001f', parts), string.Join(", ", parts.Where(p => p.Length > 0)));
+        return (string.Join('\u001f', parts), label);
     }
 
     private static bool HasText(Type type, string name) => PresetContract.FindProperty(PresetContract.TypeInfo(type), name) is { } property && property.PropertyType == typeof(string);

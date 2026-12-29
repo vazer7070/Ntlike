@@ -162,6 +162,19 @@ public sealed class PresetMergerTests
         Assert.Equal("1.2", Assert.Single(merged.Preset.PostSetup.Software).Version);
     }
 
+    /// <summary>Un fichier .reg écrit les racines en entier, NTLike en abrégé : c'est la même valeur.</summary>
+    [Fact]
+    public void RegistryRoots_AreTheSameShortOrLong()
+    {
+        var current = new Preset { Registry = { Operations = [RegistryOperation.SetDword(@"HKLM\SOFTWARE\Exemple", "A", 1), RegistryOperation.SetDword(@"HKCU\Software\Exemple", "B", 1)] } };
+        var other = new Preset { Registry = { Operations = [RegistryOperation.SetDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Exemple", "A", 2), RegistryOperation.SetDword(@"HKEY_CURRENT_USER\Software\Exemple", "B", 1)] } };
+        var kept = PresetMerger.Merge(current, other);
+        Assert.Equal(2, kept.Preset.Registry.Operations.Count);
+        Assert.Equal(@"HKLM\SOFTWARE\Exemple, A", Assert.Single(kept.Conflicts).Item);
+        Assert.Equal(["2", "1"], PresetMerger.Merge(current, other, new PresetMergeOptions { TakeOther = _ => true }).Preset.Registry.Operations.Select(o => o.Data));
+        Assert.Equal(["registry.operations[0].data"], PresetComparison.Compare(current, other).Select(d => d.Path));
+    }
+
     [Fact]
     public void PasswordOfAnotherAccount_IsNeverMixedIn()
     {
