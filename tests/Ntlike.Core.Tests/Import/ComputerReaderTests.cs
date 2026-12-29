@@ -100,6 +100,16 @@ public sealed class ComputerReaderTests
         Assert.Empty(empty.Parts);
     }
 
+    /// <summary>Windows écrit parfois <c>TimeZoneKeyName</c> sur 128 caractères : le nom, puis des caractères nuls.</summary>
+    [Fact]
+    public async Task TimeZone_EndsAtItsFirstNullCharacter()
+    {
+        var registry = Computer().Set(@"HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation", "TimeZoneKeyName", "UTC".PadRight(127, '\0'));
+        var preset = (await ComputerReader.ReadAsync(registry.Read, PresetImportKind.ThisComputer, "PC-1")).Preset;
+        Assert.Equal("UTC", preset.Unattend.TimeZone);
+        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Severity == IssueSeverity.Error);
+    }
+
     /// <summary>Chaque réglage et chaque service du catalogue est retrouvé quand il est en place, et seulement lui.</summary>
     [Fact]
     public async Task EveryTweakAndService_IsFoundWhenInPlace()

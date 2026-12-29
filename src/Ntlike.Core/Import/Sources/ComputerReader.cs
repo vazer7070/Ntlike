@@ -252,7 +252,8 @@ public static class ComputerReader
         private async Task<OfflineRegistryValue?> ValueAsync(string key, string? name) =>
             (await KeyAsync(key).ConfigureAwait(false))?.Values.FirstOrDefault(v => string.Equals(v.Name ?? string.Empty, name ?? string.Empty, StringComparison.OrdinalIgnoreCase));
 
-        private async Task<string?> TextAsync(string key, string? name) => (await ValueAsync(key, name).ConfigureAwait(false))?.Data.Trim();
+        /// <summary>Texte d'une valeur, jusqu'à son premier caractère nul : Windows écrit <c>TimeZoneKeyName</c> avec tout son tampon.</summary>
+        private async Task<string?> TextAsync(string key, string? name) => (await ValueAsync(key, name).ConfigureAwait(false))?.Data.Split('\0')[0].Trim();
 
         private async Task<long?> NumberAsync(string key, string name) =>
             long.TryParse((await ValueAsync(key, name).ConfigureAwait(false))?.Data, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
