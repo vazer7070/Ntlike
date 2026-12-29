@@ -159,10 +159,10 @@ public sealed class PresetMergerTests
             Unattend = { ProductKey = "VK7JG-NPHTM-C97JM-9MPGT-3V66T", AdministratorPassword = SecretValue.FromPlain("Secret1!"), HideEulaPage = false, Fragments = [new() { Name = "X", Xml = "<Password><Value>Secret1!</Value></Password>" }] },
         };
         var text = PresetComparison.Compare(before, after).Select(d => d.ToString()).ToList();
-        Assert.Contains("registry.tweaks : ordre changé", text);
-        Assert.Contains(@"registry.operations[0].data (HKLM\SOFTWARE\Exemple, A) : 1 → 2", text);
-        Assert.Contains("unattend.hideEulaPage : oui → non", text);
-        Assert.Contains("unattend.productKey : ajouté : •••", text);
+        Assert.Contains("Réglages : ordre changé", text);
+        Assert.Contains(@"Opération HKLM\SOFTWARE\Exemple, A : donnée : 1 → 2", text);
+        Assert.Contains("Écran masqué : licence : Oui → Non", text);
+        Assert.Contains("+ Clé de produit : •••", text);
         Assert.DoesNotContain(text, t => t.Contains("Secret1!", StringComparison.Ordinal) || t.Contains("VK7JG", StringComparison.Ordinal));
     }
 

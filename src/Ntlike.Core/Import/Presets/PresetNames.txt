@@ -1,0 +1,1877 @@
+# Nom montré de chaque réglage d'un preset, et texte de chaque valeur : ceux des pages, dans leur ordre.
+# [partie] puis « réglage = Nom » ; une liste donne « Pluriel | Singulier », # tient la place du numéro d'un élément qu'on reconnaît à son rang.
+# Deux noms de plus pour une liste de retraits : ceux d'un compte de changements. « réglage=valeur = Texte » : valeur propre à ce réglage.
+
+[preset]
+schemaVersion = Version du format
+name = Nom
+system = Système
+description = Description
+author = Auteur
+createdAt = Créé le
+modifiedAt = Modifié le
+
+[components]
+disableFeatures = Fonctionnalités désactivées | Fonctionnalité désactivée
+protect = Protections | Protection
+level = Niveau de retrait
+removeBundles = Ensembles | Ensemble
+removeAppx = Applications retirées | Application retirée | Retraits | Retrait
+removeCapabilities = Capacités retirées | Capacité retirée | Retraits | Retrait
+removeFeaturePayload = Retirer les fichiers des désactivées
+removePackages = Paquets retirés | Paquet retiré | Retraits | Retrait
+removeAgain = Retirer de nouveau après mise à jour
+cleanApps = Retirer les anciennes applications
+unhidePackages = Rendre supprimables les paquets masqués
+trimComponentStore = Réduire le magasin de composants
+removeTasks = Tâches retirées | Tâche retirée | Retraits | Retrait
+disableTasks = Tâches désactivées | Tâche désactivée
+removePaths = Fichiers retirés | Fichier retiré | Retraits | Retrait
+removeSystemApps = Applications système retirées | Application système retirée | Retraits | Retrait
+
+[features]
+limitAccess = Ne pas utiliser Windows Update
+addCapabilities = Capacités ajoutées | Capacité ajoutée
+capabilitySource = Source des capacités
+enableFeatures = Fonctionnalités | Fonctionnalité
+featureSource = Source des fonctionnalités
+addAppx = Applications | Application
+addAppx[].packagePath = Paquet
+addAppx[].dependencyPackagePaths = Dépendances | Dépendance
+addAppx[].licensePath = Licence
+addAppx[].regions = Régions
+addAppx[].enabled = À ajouter
+
+[updates]
+packages = Mises à jour | Mise à jour
+packages[].path = Fichier
+packages[].kind = Type
+packages[].order = Ordre
+packages[].enabled = À intégrer
+packages[].editions = Éditions | Édition
+packages[].recurse = Sous-dossiers
+packages[].targets = Images
+autoOrder = Ordre automatique
+startComponentCleanup = Nettoyer le magasin WinSxS
+resetBase = Mises à jour définitives (/ResetBase)
+resetBaseAtFirstStart = /ResetBase au premier démarrage
+online.enabled = En ligne, à chaque construction
+online.includePreviews = Préversions
+online.kinds = Types cherchés en ligne | Type cherché en ligne
+online.folder = Dossier des mises à jour
+defender.inImage = Microsoft Defender dans l'image
+defender.kit = Kit de Microsoft Defender
+defender.atFirstStart = Définitions au premier démarrage
+defender.installer = Définitions de Microsoft Defender
+components = Composants | Composant
+keepServicedImage = Garder l'image une fois mise à jour
+
+[drivers]
+sources = Sources de pilotes | Source de pilotes
+sources[].path = Fichier ou dossier
+sources[].label = Libellé
+sources[].onlyForHardware = Seulement pour le matériel importé
+sources[].recurse = Sous-dossiers
+sources[].targets = Images
+sources[].enabled = À ajouter
+skipArchitectureMismatch = Ignorer une autre architecture
+skipDuplicates = Garder le meilleur de chaque doublon
+forceUnsigned = Accepter les pilotes non signés
+hardware = Matériel | Matériel
+packs = Packs du preset | Pack
+packs[].manufacturer = Fabricant
+packs[].model = Modèle
+packs[].identifiers = Identifiants | Identifiant
+packs[].osVersion = Système
+packs[].address = Adresse
+packs[].sha256 = SHA-256
+packs[].targets = Images
+packs[].enabled = À intégrer
+packs[].latest = Chercher plus récent
+packs[].onlyForHardware = Seulement pour le matériel importé
+removeDriverTargets = Images des retraits
+removeDrivers = Pilotes tiers retirés | Pilote tiers retiré | Retraits | Retrait
+removeInboxDrivers = Pilotes de Windows retirés | Pilote de Windows retiré | Retraits | Retrait
+
+[registry]
+tweaks = Réglages | Réglage
+operations = Opérations | Opération
+operations[].kind = Action
+operations[].type = Type
+operations[].key = Clé
+operations[].name = Nom de la valeur
+operations[].data = Donnée
+operations[].sensitive = Valeur sensible
+operations[].onlyIfKeyExists = Seulement si la clé existe
+operations[].comment = Commentaire
+regFiles = Fichiers .reg | Fichier .reg
+
+[services]
+changes = Services | Service
+changes[].name = Nom court
+changes[].startMode = Démarrage
+remove = Services supprimés | Service supprimé | Retraits | Retrait
+
+[settings]
+files = Fichiers à copier | Fichier
+files[].source = Source
+files[].enabled = À copier
+files[].destination = Destination
+files[].targets = Images
+files[].overwrite = Remplacer les fichiers existants
+oemFolder = Dossier $OEM$
+edition = Nouvelle édition
+productKey = Clé de produit
+allIntl = Tout en une fois
+uiLanguage = Langue d'interface
+userLocale = Formats régionaux
+systemLocale = Programmes non Unicode
+inputLocale = Clavier
+timeZone = Fuseau horaire
+defaultAppAssociations = Associations de fichiers
+startLayout = Menu Démarrer
+oem = Informations du fabricant
+oem.manufacturer = Fabricant
+oem.model = Modèle
+oem.supportPhone = Téléphone du support
+oem.supportHours = Horaires du support
+oem.supportUrl = Site du support
+oem.logoPath = Logo
+appearance.wallpaper = Fond d'écran
+appearance.lockScreen = Écran de verrouillage
+appearance.userPicture = Image de compte
+appearance.enforce = Empêcher l'utilisateur de les changer
+
+[additions]
+tasks = Tâches à créer | Tâche
+tasks[].enabled = À créer
+tasks[].name = Nom
+tasks[].xmlFile = Fichier XML
+tasks[].program = Programme
+tasks[].arguments = Arguments
+tasks[].trigger = Déclencheur
+tasks[].time = Heure
+tasks[].runAs = Compte
+tasks[].highestPrivileges = Privilèges les plus élevés
+services = Services à créer | Service
+services[].enabled = À créer
+services[].name = Nom court
+services[].displayName = Nom affiché
+services[].commandLine = Commande
+services[].description = Description
+services[].startMode = Démarrage
+services[].account = Compte
+services[].dependsOn = Dépend de | Dépend de
+power.plan = Mode d'alimentation
+power.hibernate = Veille prolongée
+power.hibernate=true = Activée
+power.hibernate=false = Désactivée
+power.displayTimeoutAc = Écran, sur secteur
+power.displayTimeoutDc = Écran, sur batterie
+power.sleepTimeoutAc = Veille, sur secteur
+power.sleepTimeoutDc = Veille, sur batterie
+power.planFile = Mode exporté
+shortcuts = Raccourcis | Raccourci
+shortcuts[].enabled = À ajouter
+shortcuts[].name = Nom
+shortcuts[].location = Emplacement
+shortcuts[].target = Cible
+shortcuts[].arguments = Arguments
+shortcuts[].workingDirectory = Dossier de travail
+shortcuts[].icon = Icône
+fonts = Polices | Police
+networkAdapters = Cartes | Carte
+networkAdapters[].enabled = À ajouter
+networkAdapters[].match = Carte
+networkAdapters[].computers = Postes | Poste
+networkAdapters[].dhcp = Adresse automatique (DHCP)
+networkAdapters[].addresses = Adresses fixes | Adresse fixe
+networkAdapters[].gateways = Passerelles | Passerelle
+networkAdapters[].dnsServers = Serveurs DNS | Serveur DNS
+networkAdapters[].dnsSuffix = Suffixe DNS
+networkAdapters[].metric = Métrique
+networkAdapters[].mtu = MTU
+networkAdapters[].vlan = VLAN
+networkAdapters[].newName = Nouveau nom
+networkAdapters[].category = Type de réseau
+networkAdapters[].disableIpv6 = Désactiver IPv6
+networkAdapters[].disableNetBios = Désactiver NetBIOS
+networkAdapters[].wakeOnLan = Réveil par le réseau
+proxy.server = Proxy : adresse
+proxy.autoConfigUrl = Proxy : script de configuration
+proxy.scope = Proxy : pour
+proxy.exceptions = Sans proxy | Sans proxy
+networkDrives = Lecteurs | Lecteur
+networkDrives[].enabled = À ajouter
+networkDrives[].letter = Lettre
+networkDrives[].label = Nom affiché
+networkDrives[].path = Dossier partagé
+networkDrives[].account = Compte commun
+networkDrives[].password = Mot de passe
+networkDrives[].mode = Connexion
+certificates = Certificats | Certificat
+certificates[].enabled = À ajouter
+certificates[].path = Fichier
+certificates[].store = Magasin
+certificates[].password = Mot de passe
+wifiProfiles = Réseaux Wi-Fi | Réseau Wi-Fi
+wifiProfiles[].enabled = À ajouter
+wifiProfiles[].profileFile = Fichier XML
+wifiProfiles[].ssid = Nom du réseau (SSID)
+wifiProfiles[].security = Sécurité
+wifiProfiles[].key = Clé
+wifiProfiles[].autoConnect = Connexion automatique
+wifiProfiles[].hidden = Réseau masqué
+firewallRules = Règles de pare-feu | Règle de pare-feu
+firewallRules[].enabled = À ajouter
+firewallRules[].name = Nom
+firewallRules[].direction = Sens
+firewallRules[].action = Action
+firewallRules[].protocol = Protocole
+firewallRules[].localPorts = Ports locaux
+firewallRules[].remotePorts = Ports distants
+firewallRules[].remoteAddresses = Adresses distantes
+firewallRules[].profiles = Profils
+firewallRules[].program = Programme
+firewallRules[].service = Service
+hosts = Lignes de hosts | Ligne de hosts
+hosts[].enabled = À ajouter
+hosts[].address = Adresse
+hosts[].names = Noms | Nom
+environmentVariables = Variables | Variable
+environmentVariables[].enabled = À ajouter
+environmentVariables[].name = Nom
+environmentVariables[].mode = Action
+environmentVariables[].value = Valeur
+printers = Imprimantes | Imprimante
+printers[].enabled = À ajouter
+printers[].name = Nom
+printers[].host = Adresse
+printers[].driverInf = Fichier .inf du pilote
+printers[].driverName = Nom du pilote
+policies = Stratégies | Stratégie
+policies[].path = Fichier ou dossier
+policies[].enabled = À ajouter
+policies[].scope = Partie
+
+[commands]
+. = Commandes | Commande
+[].enabled = Activé
+[].name = Nom
+[].kind = Type
+[].path = Fichier
+[].stage = Moment
+[].content = Texte
+[].arguments = Arguments
+[].successExitCodes = Codes de réussite | Code de réussite
+[].timeoutMinutes = Délai (minutes)
+[].continueOnError = Continuer en cas d'échec
+
+[unattend]
+computerNameMode = Nom de l'ordinateur
+computerName = Nom de l'ordinateur : valeur
+registeredOwner = Propriétaire
+registeredOrganization = Organisation
+enabled = Créer le fichier de réponses
+writeToMedia = Fichier sur le support
+embedInImage = Fichier dans l'image
+editionIndex = Édition : index
+editionName = Édition : nom
+productKey = Clé de produit
+autoProductKey = Clé KMS sans clé saisie
+computerNameAddress = Carte de référence
+computerNameFallback = Nom de repli
+computerNameIgnoredAddresses = Adresses ignorées | Adresse ignorée
+uiLanguage = Langue d'affichage
+inputLocale = Clavier
+userLocale = Formats régionaux
+systemLocale = Programmes non Unicode
+timeZone = Fuseau horaire
+bypassHardwareRequirements = Ignorer la configuration requise
+acceptEula = Accepter la licence
+disableDynamicUpdate = Installer sans mise à jour
+customAnswerFile = Fichier existant
+architecture = Architecture
+winPEDriverPaths = Pilotes chargés par l'installation | Pilote chargé par l'installation
+diskLayout = Partitions
+efiPartitionSizeMb = Partition EFI (Mo)
+systemPartitionSizeMb = Partition système (Mo)
+recoveryPartitionSizeMb = Partition de récupération (Mo)
+targetDisk.choice = Disque
+targetDisk.usedDisk = Disque déjà employé
+targetDisk.keepOtherPartitions = Garder les autres partitions
+targetDisk.models = Disque : modèles | Disque : modèle
+targetDisk.minSizeGb = Disque : taille minimale (Go)
+targetDisk.serialNumbers = Disque : numéros de série | Disque : numéro de série
+targetDisk.maxSizeGb = Disque : taille maximale (Go)
+targetDisk.allowUsb = Accepter les disques USB
+diskId = Numéro du disque
+wipeDisk = Effacer tout le disque
+localAccounts = Comptes | Compte
+localAccounts[].name = Nom
+localAccounts[].displayName = Nom complet
+localAccounts[].description = Description
+localAccounts[].password = Mot de passe
+localAccounts[].isAdministrator = Administrateur
+enableBuiltInAdministrator = Administrateur : activer
+administratorPassword = Administrateur : mot de passe
+autoLogon.enabled = Session automatique
+autoLogon.username = Session automatique : compte
+autoLogon.domain = Session automatique : domaine
+autoLogon.logonCount = Session automatique : nombre
+autoLogon.password = Session automatique : mot de passe
+hidePasswords = Masquer les mots de passe
+hideEulaPage = Écran masqué : licence
+hideOnlineAccountScreens = Écran masqué : compte Microsoft
+hideLocalAccountScreen = Écran masqué : compte local
+hideWirelessSetup = Écran masqué : réseau
+hideOemRegistration = Écran masqué : enregistrement
+bypassNetworkRequirement = Continuer sans Internet
+enableRemoteDesktop = Bureau à distance
+remoteDesktopRequireNla = Bureau à distance : NLA exigée
+disableUac = Désactiver le contrôle de compte (UAC)
+skipAutoActivation = Sans activation automatique
+disableCeip = Sans programme d'amélioration
+protectYourPc = Confidentialité et mises à jour
+copyProfile = Copier le profil d'Administrateur
+persistAllDeviceInstalls = Conserver les pilotes installés
+doNotCleanUpNonPresentDevices = Conserver les périphériques absents
+skipRearm = Conserver l'état d'activation
+winPECommands = Commandes de Windows PE | Commande # de Windows PE
+winPECommands[].enabled = Activé
+winPECommands[].order = Ordre
+winPECommands[].commandLine = Commande
+winPECommands[].description = Description
+winPECommands[].willReboot = Redémarrage
+winPECommands[].requiresUserInput = Attend une saisie de l'utilisateur
+specializeCommands = Commandes de l'installation | Commande # de l'installation
+specializeCommands[].enabled = Activé
+specializeCommands[].order = Ordre
+specializeCommands[].commandLine = Commande
+specializeCommands[].description = Description
+specializeCommands[].requiresUserInput = Attend une saisie de l'utilisateur
+specializeCommands[].willReboot = Redémarrage
+firstLogonCommands = Commandes de la première session | Commande # de la première session
+firstLogonCommands[].enabled = Activé
+firstLogonCommands[].order = Ordre
+firstLogonCommands[].commandLine = Commande
+firstLogonCommands[].description = Description
+firstLogonCommands[].requiresUserInput = Attend une saisie de l'utilisateur
+firstLogonCommands[].willReboot = Redémarrage
+fragments = Fragments XML | Fragment XML
+fragments[].enabled = Activé
+fragments[].name = Nom
+fragments[].pass = Passe
+fragments[].xml = XML
+
+[domain]
+mode = Jonction
+workgroup = Groupe de travail
+domain = Domaine
+organizationalUnit = Unité d'organisation
+unsecureJoin = Compte ordinateur créé à l'avance
+machinePassword = Mot de passe du compte ordinateur
+username = Compte de jonction
+credentialDomain = Domaine du compte
+password = Mot de passe
+offlineBlobFile = Fichier de jonction
+blobMethod = Application du fichier de jonction
+retryCount = Tentatives
+retryDelaySeconds = Intervalle (secondes)
+rebootAfterJoin = Redémarrer ensuite
+checkExistingAccount = Refuser le compte d'un autre
+localAdministrators = Administrateurs du poste | Administrateur du poste
+
+[postSetup]
+software = Logiciels | Logiciel
+software[].enabled = Activé
+software[].order = Ordre
+software[].name = Nom
+software[].kind = Type
+software[].source = Fichier ou adresse
+software[].snapin = Snapin FOG
+software[].copyWholeFolder = Copier tout le dossier
+software[].embed = Télécharger pendant la construction
+software[].registryView = Vue du Registre
+software[].packageId = Identifiant du paquet
+software[].version = Version
+software[].phase = Phase
+software[].arguments = Arguments
+software[].successExitCodes = Codes de réussite | Code de réussite
+software[].timeoutMinutes = Délai (minutes)
+software[].continueOnError = Continuer en cas d'échec
+software[].restartAfter = Redémarrage
+software[].workingDirectory = Dossier de travail
+software[].secretArguments = Arguments secrets
+software[].conditions = Conditions
+software[].conditions.computerKinds = Types de poste | Type de poste
+software[].conditions.architectures = Architectures | Architecture
+software[].conditions.manufacturers = Fabricants | Fabricant
+software[].conditions.models = Modèles | Modèle
+software[].conditions.computerNames = Noms d'ordinateur | Nom d'ordinateur
+software[].conditions.editions = Éditions | Édition
+software[].conditions.minimumBuild = Build minimale
+software[].conditions.maximumBuild = Build maximale
+software[].detection = Détection
+software[].detection.kind = Détection : type
+software[].detection.registryView = Détection : vue du Registre
+software[].detection.productCode = Détection : code de produit
+software[].detection.path = Détection : fichier ou dossier
+software[].detection.registryKey = Détection : clé
+software[].detection.valueName = Détection : valeur
+software[].detection.valueData = Détection : donnée attendue
+software[].detection.minimumVersion = Détection : version minimale
+software[].detection.script = Script de détection
+software[].sha256 = Empreinte SHA-256
+software[].catalogId = Entrée du catalogue
+scripts = Scripts | Script
+scripts[].enabled = Activé
+scripts[].name = Nom
+scripts[].path = Fichier
+scripts[].kind = Type
+scripts[].phase = Phase
+scripts[].registryView = Vue du Registre
+scripts[].content = Texte
+scripts[].arguments = Arguments
+scripts[].order = Ordre
+scripts[].timeoutMinutes = Délai (minutes)
+scripts[].continueOnError = Continuer en cas d'échec
+scripts[].containsSecret = Contient un secret
+scripts[].restartAfter = Redémarrage
+scripts[].workingDirectory = Dossier de travail
+scripts[].secretArguments = Arguments secrets
+scripts[].conditions = Conditions
+scripts[].conditions.computerKinds = Types de poste | Type de poste
+scripts[].conditions.architectures = Architectures | Architecture
+scripts[].conditions.manufacturers = Fabricants | Fabricant
+scripts[].conditions.models = Modèles | Modèle
+scripts[].conditions.computerNames = Noms d'ordinateur | Nom d'ordinateur
+scripts[].conditions.editions = Éditions | Édition
+scripts[].conditions.minimumBuild = Build minimale
+scripts[].conditions.maximumBuild = Build maximale
+launch = Lancement
+waitForNetwork = Attendre le réseau
+networkTimeoutSeconds = Attente maximale du réseau (secondes)
+rebootWhenDone = Redémarrer à la fin
+maximumRestarts = Redémarrages au plus, par phase
+cleanupAnswerFiles = Supprimer les fichiers de réponses
+deletePayloadWhenDone = Supprimer les installateurs du poste
+wingetUseClientModule = winget par son module PowerShell
+logDirectory = Dossier des journaux
+chocolateyBootstrapUrl = Script d'installation de Chocolatey
+report.enabled = Rapport de chaque ordinateur
+report.sendToFog = Rapport : envoyer à FOG
+report.everyStartup = Rapport : à chaque démarrage
+report.compare = Comparer Windows au preset
+report.folder = Rapport : dossier partagé
+report.ignoredDevices = Périphériques à ignorer | Périphérique à ignorer
+
+[bootImage]
+enabled = Traiter les images de démarrage
+processWinPE = Windows PE
+processSetup = Programme d'installation
+serviceWinRE = Windows RE
+bypassHardwareRequirements = Contourner les exigences matérielles
+
+[media]
+files = Fichiers ajoutés | Fichier
+files[].source = Source
+files[].enabled = À ajouter
+files[].destination = Destination sur le support
+removePaths = Fichiers retirés | Fichier retiré | Retraits | Retrait
+editionConfig = Écrire sources\ei.cfg
+editionConfig.editionId = Édition
+editionConfig.channel = Canal
+editionConfig.volumeLicense = Licence en volume
+setupProductKey = Clé de produit (sources\PID.txt)
+
+[output]
+renames = Éditions renommées | Édition renommée
+renames[].index = N°
+renames[].name = Nouveau nom
+renames[].description = Nouvelle description
+removeOtherEditions = Supprimer les éditions non traitées
+rebuildImage = Reconstruire l'image
+compression = Compression
+splitImage = Découper en .swm
+splitSizeMb = Taille d'un fichier (Mo)
+createIso = Créer une ISO
+isoPath = Fichier ISO
+isoLabel = Étiquette de l'ISO
+isoBootMode = ISO : mode de démarrage
+isoBootCertificate = Certificat de démarrage sécurisé
+isoNoPrompt = Démarrer sans appuyer sur une touche
+virtualDisk.enabled = Créer un disque VHDX amorçable
+virtualDisk.path = Fichier du disque virtuel
+virtualDisk.editionIndex = Édition du disque virtuel
+virtualDisk.sizeGb = Taille du disque (Go)
+virtualDisk.fixedSize = Disque virtuel : taille fixe
+virtualDisk.recoveryPartition = Partition de récupération
+
+[build]
+report = Rapport à côté du résultat
+inventory = Inventaire avant et après
+imageIdentity = Nom et date dans l'image
+resumePoint = Point de reprise
+
+[deployment.fog]
+serverUrl = Adresse du serveur FOG
+authMode = Type d'identifiants
+apiToken = Jeton de l'API
+userToken = Jeton de l'utilisateur
+oAuthClientId = Client OAuth
+oAuthClientSecret = Secret du client
+oAuthScope = Portée OAuth
+publish.userName = Compte de l'interface web
+publish.password = Interface web : mot de passe
+publish.enabled = Publier par l'API
+publish.createImage = Créer ou mettre à jour l'image
+publish.uploadSnapins = Envoyer les snapins
+publish.uploadWinPE = Envoyer WinPE
+publish.activeDirectoryDefaults = Valeurs Active Directory du serveur
+publish.groupActiveDirectory = Domaine des postes des groupes
+publish.groups = Groupes associés | Groupe associé
+publish.groupKernelArguments = Arguments du noyau
+publish.targetDisk.choice = Disque
+publish.targetDisk.choice=Number = Choisi par FOG
+publish.targetDisk.usedDisk = Disque déjà employé
+publish.targetDisk.keepOtherPartitions = Garder les autres partitions
+publish.targetDisk.models = Disque : modèles | Disque : modèle
+publish.targetDisk.serialNumbers = Disque : numéros de série | Disque : numéro de série
+publish.targetDisk.minSizeGb = Disque : taille minimale (Go)
+publish.targetDisk.maxSizeGb = Disque : taille maximale (Go)
+publish.targetDisk.allowUsb = Accepter les disques USB
+caFingerprint = Empreinte de l'autorité
+caCertificatePath = Fichier du certificat
+ignoreCertificateErrors = Ignorer les erreurs de certificat
+allowInsecureHttp = Autoriser HTTP
+enabled = Publier pendant la construction
+imageName = Image : nom
+imagePath = Image : chemin sur le serveur
+osId = Image : système
+imageTypeId = Image : type
+partitionTypeId = Image : partitions
+storageGroupId = Groupe de stockage
+imageCompression = Image : compression
+linuxHostName = Donner au système le nom du poste
+registration.enabled = Inscrire les postes inconnus
+registration.nameMask = Nom des postes
+registration.nextNumber = Premier numéro
+registration.groups = Inscription : groupes | Inscription : groupe
+registration.deployImmediately = Déployer dès l'inscription
+registration.addMenuEntry = Entrée dans le menu PXE
+registration.defaultForUnknownHosts = Par défaut pour les postes inconnus
+registration.plugin.enabled = Finir par l'extension NTLike
+registration.plugin.joinDomain = Donner le domaine et l'unité
+registration.plugin.enforce = Appliquer même session ouverte
+registration.plugin.primaryDisk = Disque principal
+registration.plugin.images = Autres images | Autre image
+registration.plugin.groups = Autres groupes | Autre groupe
+registration.smbiosIdentity = Reconnaître les postes
+registration.name = Inscription : nom
+registration.slug = Inscription : identifiant
+registration.productKey = Clé de produit
+registration.useFirmwareProductKey = Utiliser la clé du firmware
+menu.enabled = Régler le menu à la publication
+menu.timeoutSeconds = Menu : délai (secondes)
+menu.hidden = Menu
+menu.hidden=true = Masqué, une touche l'affiche
+menu.hidden=false = Affiché
+menu.hiddenTimeoutSeconds = Menu masqué : délai (secondes)
+menu.noMenu = Postes sans tâche
+menu.noMenu=true = Démarrage direct sur le disque
+menu.noMenu=false = Menu
+menu.biosExitType = Sortie BIOS
+menu.efiExitType = Sortie UEFI
+menu.defaultEntry = Entrée par défaut
+capture.enabled = Faire l'image FOG ensuite
+capture.method = Capture : méthode
+capture.editionIndex = Capture : édition
+capture.variant = Capture : variante
+capture.fileSystem = Capture : système de fichiers
+capture.swapMb = Capture : espace d'échange (Mo)
+capture.diskSizeGb = Capture : disque (Go)
+capture.virtualSwitch = Commutateur virtuel
+capture.hostName = Nom du poste dans FOG
+capture.memoryMb = Capture : mémoire (Mo)
+capture.timeoutMinutes = Capture : délai (minutes)
+capture.removeWhenDone = Supprimer la machine et le poste
+capture.ssh.enabled = Nœud de stockage à part
+capture.ssh.host = Nœud : serveur
+capture.ssh.port = Nœud : port
+capture.ssh.userName = Nœud : compte
+capture.ssh.password = Nœud : mot de passe
+capture.ssh.keyFile = Nœud : clé privée
+capture.ssh.hostKeyFingerprint = Nœud : empreinte du serveur
+modelDrivers.enabled = Installer les pilotes du modèle
+modelDrivers.models = Modèles | Modèle
+modelDrivers.models[].enabled = Envoyer ces pilotes
+modelDrivers.models[].model = Modèle
+modelDrivers.models[].match = Comparaison du nom
+modelDrivers.models[].path = Dossier des pilotes
+modelDrivers.models[].pack = Pack
+modelDrivers.models[].pack.manufacturer = Pack : fabricant
+modelDrivers.models[].pack.model = Pack : modèle
+modelDrivers.models[].pack.identifiers = Pack : identifiants | Pack : identifiant
+modelDrivers.models[].pack.osVersion = Pack : système
+modelDrivers.models[].pack.targets = Pack : images
+modelDrivers.models[].pack.enabled = Pack : à intégrer
+modelDrivers.models[].pack.address = Pack : adresse
+modelDrivers.models[].pack.sha256 = Pack : SHA-256
+modelDrivers.models[].pack.latest = Pack : chercher plus récent
+modelDrivers.models[].pack.onlyForHardware = Pack : seulement le matériel importé
+modelDrivers.serverDirectory = Dossier sur le serveur
+ssh.enabled = Envoyer les fichiers par SSH
+ssh.host = SSH : serveur
+ssh.port = SSH : port
+ssh.userName = SSH : compte
+ssh.password = SSH : mot de passe
+ssh.keyFile = SSH : clé privée
+ssh.hostKeyFingerprint = SSH : empreinte du serveur
+installClient = Installer le client FOG
+clientKind = Client
+clientMsiPath = Client : fichier MSI
+clientDownloadUrl = Client : adresse de téléchargement
+clientMsiSha256 = Client : empreinte SHA-256
+clientServerAddress = Client : serveur
+agentEnrollmentToken = Jeton d'inscription
+clientHttps = Client : HTTPS
+clientTray = Icône dans la zone de notification
+delayClientUntilSetupComplete = Démarrer après l'installation
+generateCaptureKit = Kit de capture
+generateSnapins = Snapins
+generateIpxeMenu = Menu iPXE
+ipxeMenuEntryName = Menu iPXE : nom de l'entrée
+ipxeMenuDescription = Menu iPXE : texte de l'entrée
+ipxeFilesBaseUrl = Adresse des fichiers iPXE
+
+[deployment.wds]
+enabled = Préparer pour WDS
+server = Serveur WDS
+importInstallImage = Image d'installation
+imageGroup = Image d'installation : groupe
+installImageName = Image d'installation : nom
+installImageDescription = Image d'installation : description
+installImageIndex = Image d'installation : index
+attachUnattend = Joindre le fichier de réponses
+attachUnattendSecrets = Joindre même les mots de passe
+importBootImage = Image de démarrage
+bootImagePath = Image de démarrage : fichier
+bootImageName = Image de démarrage : nom
+includeBiosClients = Postes BIOS
+stagingPath = Dossier de transit
+useRemoting = Scripts lancés à distance (WinRM)
+runImport = Importer à la fin de la construction
+configureClientUnattend = Fichier de réponses du client
+clientDomain = Client : domaine
+clientUsername = Client : compte
+clientPassword = Client : mot de passe
+allowHandsFreeOverride = Autoriser le mode mains libres
+
+[deployment.network]
+enabled = Construire avec l'image
+sharePath = Partage
+shareUser = Partage : compte
+sharePassword = Partage : mot de passe
+embedSharePassword = Écrire le mot de passe dans WinPE
+publishToShare = Copier le kit sur le partage
+stageImage = Copier l'image construite
+imageFileName = Image : fichier
+imageIndex = Image : index
+diskLayout = Partitions
+autoDetectFirmware = Adapter au microprogramme
+targetDisk.choice = Disque
+targetDisk.usedDisk = Disque déjà employé
+targetDisk.keepOtherPartitions = Garder les autres partitions
+targetDisk.models = Disque : modèles | Disque : modèle
+targetDisk.serialNumbers = Disque : numéros de série | Disque : numéro de série
+targetDisk.minSizeGb = Disque : taille minimale (Go)
+targetDisk.maxSizeGb = Disque : taille maximale (Go)
+targetDisk.allowUsb = Accepter les disques USB
+diskId = Numéro du disque
+confirmBeforeWipe = Confirmer avant d'effacer le disque
+driversByModel = Ajouter les pilotes du modèle
+collectHardware = Relever le matériel
+autoReboot = Redémarrer à la fin
+kitImageSource = WinPE : source
+keyboardLayout = Clavier
+networkTimeoutSeconds = Attente du réseau (secondes)
+useBootEx = Fichiers de démarrage signés en 2023
+winPEOptionalComponents = Composants de l'ADK | Composant de l'ADK
+
+[deployment.pxe]
+enabled = Écrire pendant la construction
+dhcpServers = Serveurs DHCP
+serverAddress = Serveur TFTP
+biosBootFile = BIOS
+uefiX64BootFile = UEFI x64
+uefiX86BootFile = UEFI 32 bits
+uefiArm64BootFile = UEFI ARM64
+ipxeBootFile = iPXE
+httpBootUrl = Démarrage HTTP
+wds.bootFiles = WDS : programmes iPXE
+wds.defaultEntry = WDS : démarrage
+wds.menuSeconds = WDS : montrer un menu (secondes)
+wds.windowsEntry = Windows (WDS)
+wds.diskEntry = Disque local
+wds.iis = WDS : publier par IIS
+wds.webFolder = WDS : dossier du serveur
+subnet = Réseau
+subnetMask = Masque
+rangeStart = Première adresse
+rangeEnd = Dernière adresse
+gateway = Passerelle
+dnsServers = Serveurs DNS | Serveur DNS
+linux.enabled = Préparer l'installation réseau
+linux.source = Linux : source
+linux.url = Linux : adresse web
+linux.nfsPath = Linux : partage NFS
+linux.publish = Linux : envoyer par SSH
+linux.serverFolder = Linux : dossier du serveur
+linux.folder = Linux : dossier ou partage
+linux.bootFiles = Noyau de l'installeur Debian
+linux.entry = Linux : entrée du menu
+linux.menuSeconds = Linux : montrer les entrées (secondes)
+linux.kernelParameters = Paramètres du noyau | Paramètre du noyau
+linux.removeKernelParameters = Paramètres retirés | Paramètre retiré
+linux.fogHostName = Nom du poste donné par FOG
+linux.machines = Postes | Poste
+linux.machines[].mac = Adresse MAC
+linux.machines[].name = Nom
+linux.machines[].entry = Entrée du menu
+linux.machines[].kernelParameters = Paramètres du noyau | Paramètre du noyau
+
+[deployment.upgrade]
+media = Support d'installation
+applyPreset = Appliquer le preset
+allowUnsupportedHardware = Ordinateurs non pris en charge
+ignoreWarnings = Ignorer les avertissements de Setup
+enabled = Snapin FOG
+downloads = Téléchargements
+bitLocker = BitLocker
+arguments = Autres arguments de Setup
+
+[linux.image]
+variants = Variantes | Variante
+languages = Langues | Langue
+removeOthers = Retirer les autres
+modifyLive = Modifier aussi la session live
+passphrase = Phrase de passe du disque ouvert
+
+[linux.repositories]
+add = Ajouts | Dépôt
+add[].name = Nom
+add[].url = Adresse
+add[].suite = Suite
+add[].components = Sections | Section
+add[].key = Clé publique
+add[].fingerprint = Empreinte attendue
+add[].buildOnly = Pendant la construction seulement
+add[].enabled = Actif dans l'image
+add[].signature = Signatures
+add[].priority = Priorité
+add[].architectures = Architectures | Architecture
+mirror = Miroir
+securityMirror = Miroir des correctifs de sécurité
+mirrorBuildOnly = Miroir pendant la construction seulement
+suites = Suites ajoutées | Suite ajoutée
+components = Sections ajoutées | Section ajoutée
+remove = Dépôts retirés | Dépôt retiré | Retraits | Retrait
+disable = Dépôts désactivés | Dépôt désactivé
+enable = Dépôts activés | Dépôt activé
+
+[linux.registration]
+key = Clé d'activation
+organization = Organisation
+account = Compte
+password = Mot de passe
+email = Adresse électronique
+server = Serveur Satellite ou Foreman
+serverCertificate = Autorité de certification du serveur
+when = Moment
+enable = Dépôts activés | Dépôt activé
+disable = Dépôts désactivés | Dépôt désactivé
+
+[linux.packages]
+removeUnused = Retirer aussi ce qui devient inutile
+keepConfiguration = Garder les réglages des paquets
+removeGroups = Ensembles retirés | Ensemble retiré | Ensembles | Ensemble
+remove = Paquets retirés | Paquet retiré | Retraits | Retrait
+removeOnly = Paquets retirés seuls | Paquet retiré seul | Retraits | Retrait
+keep = Paquets gardés | Paquet gardé
+block = Paquets bloqués | Paquet bloqué
+hold = Gardés à leur version | Gardé à sa version
+excludeFiles = Fichiers à effacer | Fichier à effacer
+installGroups = Ensembles ajoutés | Ensemble ajouté | Ensembles | Ensemble
+install = Paquets | Paquet
+files = Fichiers | Fichier
+languages = Langues | Langue
+recommended = Paquets recommandés
+recommended=true = Ajoutés
+recommended=false = Non ajoutés
+upgrade = Mise à jour pendant la construction
+automaticUpdates = Mises à jour automatiques du poste
+
+[linux.snaps]
+removeSnapd = Retirer snapd et tous les snaps
+remove = Snaps retirés | Snap retiré | Retraits | Retrait
+install = Snaps ajoutés | Snap ajouté
+install[].name = Nom
+install[].channel = Canal
+install[].file = Fichier
+install[].assertion = Fichier .assert
+install[].classic = Confinement classique
+
+[linux.flatpaks]
+remove = Applications retirées | Application retirée | Retraits | Retrait
+install = Applications ajoutées | Application ajoutée
+files = Fichiers | Fichier
+remotes = Dépôts Flatpak | Dépôt Flatpak
+remotes[].name = Nom
+remotes[].url = Adresse ou fichier .flatpakrepo
+
+[linux.kernel]
+install = Noyaux à ajouter | Noyau à ajouter
+remove = Noyaux à retirer | Noyau à retirer
+headers = En-têtes de chaque noyau
+recommendedDrivers = Pilotes recommandés pour chaque poste
+drivers = Pilotes | Pilote
+drivers[].path = Fichier de l'ordinateur
+drivers[].package = Paquet des dépôts
+drivers[].inInitramfs = Chargé dès l'initramfs
+firmware = Micrologiciels | Micrologiciel
+loadModules = Modules chargés au démarrage | Module chargé au démarrage
+initramfsModules = Modules chargés dès l'initramfs | Module chargé dès l'initramfs
+blockModules = Modules jamais chargés | Module jamais chargé
+moduleOptions = Options | Options du module
+moduleOptions[].module = Module
+moduleOptions[].options = Options
+parameters = Paramètres à ajouter | Paramètre à ajouter
+removeParameters = Paramètres à retirer | Paramètre à retirer
+signing.keyFile = Signature : clé privée
+signing.certificateFile = Signature : certificat
+signing.enrollmentPassword = Signature : mot de passe d'inscription
+
+[linux.identity]
+hostName = Nom de l'ordinateur
+timeZone = Fuseau horaire
+timeServers = Serveurs de temps | Serveur de temps
+language = Langue
+locales = Autres langues disponibles | Autre langue disponible
+languagePacks = Ajouter les traductions
+keyboardLayout = Clavier
+keyboardVariant = Clavier : variante
+keyboardOptions = Options du clavier
+accounts = Comptes | Compte
+accounts[].name = Nom
+accounts[].fullName = Nom affiché
+accounts[].password = Mot de passe
+accounts[].administrator = Administrateur
+accounts[].passwordlessSudo = sudo sans mot de passe
+accounts[].changePassword = Change son mot de passe
+accounts[].system = Compte de service
+accounts[].groups = Groupes | Groupe
+accounts[].picture = Image
+accounts[].sshKeys = Clés SSH | Clé SSH
+accounts[].uid = Numéro
+accounts[].home = Dossier
+accounts[].shell = Interpréteur de commandes
+groups = Groupes | Groupe
+groups[].name = Nom
+groups[].members = Membres | Membre
+groups[].gid = Numéro
+lockRoot = Compte root
+lockRoot=true = Verrouillé
+lockRoot=false = Ouvert
+rootPassword = Mot de passe de root
+rootSshKeys = Clés SSH de root | Clé SSH de root
+sudoRules = Règles sudo | Règle sudo
+removeAccounts = Comptes retirés | Compte retiré | Retraits | Retrait
+removeGroups = Groupes retirés | Groupe retiré | Retraits | Retrait
+
+[linux.settings]
+apply = Réglages | Réglage
+values = Valeurs | Valeur
+values[].file = Fichier
+values[].section = Section
+values[].key = Clé
+values[].value = Retirer la clé
+values[].separator = Écriture
+sysctl = Paramètres du noyau | Paramètre du noyau
+sysctl[].name = Nom
+sysctl[].value = Valeur
+environment = Variables | Variable
+environment[].name = Nom
+environment[].value = Valeur
+limits = Limites | Limite
+limits[].domain = Pour
+limits[].item = Ressource
+limits[].value = Valeur
+limits[].kind = Limite
+temporaryFiles = Règles tmpfiles.d | Règle tmpfiles.d
+
+[linux.services]
+enable = Unités activées | Unité activée
+disable = Unités désactivées | Unité désactivée
+mask = Unités bloquées | Unité bloquée
+unmask = Unités débloquées | Unité débloquée
+defaultTarget = Démarrer sur
+add = Unités ajoutées | Unité ajoutée
+add[].name = Nom
+add[].enabled = Démarre avec le système
+add[].content = Contenu
+override = Unités complétées | Unité complétée
+override[].name = Nom
+override[].enabled = Démarre avec le système
+override[].content = Contenu
+tasks = Tâches planifiées | Tâche planifiée
+tasks[].name = Nom
+tasks[].schedule = Moment (systemd ou cron)
+tasks[].command = Commande ou script
+tasks[].user = Compte
+tasks[].enabled = Active
+tasks[].persistent = Rattraper une exécution manquée
+
+[linux.network]
+renderer = Service
+disableIpv6 = Désactiver IPv6
+dnsServers = Serveurs DNS | Serveur DNS
+searchDomains = Domaines de recherche | Domaine de recherche
+hosts = Lignes de /etc/hosts | Ligne de /etc/hosts
+connections = Connexions importées | Connexion importée
+proxy.url = Proxy : adresse
+proxy.autoConfigUrl = Proxy : script de configuration
+proxy.exceptions = Sans proxy | Sans proxy
+interfaces = Cartes | Carte
+interfaces[].match = Carte
+interfaces[].dhcp = Adresse automatique (DHCP)
+interfaces[].addresses = Adresses fixes | Adresse fixe
+interfaces[].gateways = Passerelles | Passerelle
+interfaces[].dnsServers = Serveurs DNS | Serveur DNS
+interfaces[].searchDomains = Domaines de recherche | Domaine de recherche
+interfaces[].vlan = VLAN
+interfaces[].mtu = MTU
+interfaces[].wakeOnLan = Réveil par le réseau
+wifi = Réseaux Wi-Fi | Réseau Wi-Fi
+wifi[].ssid = Nom du réseau (SSID)
+wifi[].security = Sécurité
+wifi[].identity = Identifiant
+wifi[].certificateFile = Certificat du poste
+wifi[].key = Clé
+wifi[].authorityFile = Autorité de certification
+wifi[].autoConnect = Connexion automatique
+wifi[].hidden = Réseau masqué
+
+[linux.security]
+firewall.enabled = Pare-feu
+firewall.enabled=true = Actif
+firewall.enabled=false = Arrêté
+firewall.blockIncoming = Bloquer ce qui arrive sans règle
+firewall.blockOutgoing = Bloquer ce qui sort sans règle
+firewall.rules = Règles de pare-feu | Règle de pare-feu
+firewall.rules[].direction = Sens
+firewall.rules[].block = Action
+firewall.rules[].block=true = Bloquer
+firewall.rules[].block=false = Autoriser
+firewall.rules[].port = Port
+firewall.rules[].protocol = Protocole
+firewall.rules[].source = Source
+firewall.rules[].destination = Destination
+ssh.enabled = SSH
+ssh.enabled=true = Installé et démarré
+ssh.enabled=false = Arrêté
+ssh.port = SSH : port
+ssh.passwordAuthentication = SSH : mot de passe
+ssh.passwordAuthentication=true = Accepté
+ssh.passwordAuthentication=false = Refusé
+ssh.rootLogin = SSH : compte root
+ssh.rootLogin=true = Accepté
+ssh.rootLogin=false = Refusé
+ssh.allow = SSH : utilisateurs et groupes acceptés | SSH : utilisateur ou groupe accepté
+authorities = Autorités de certification | Autorité de certification
+accessControl = SELinux, AppArmor
+
+[linux.boot]
+background = Fond du menu de démarrage
+logo = Logo de démarrage
+menuTheme = Thème GRUB
+splashTheme = Thème Plymouth
+password = Mot de passe du menu de démarrage
+
+[linux.desktop]
+environment = Environnement à installer
+removeEnvironments = Environnements à retirer | Environnement à retirer
+session = Session par défaut
+autoLogin = Session ouverte sans mot de passe
+skipWelcome = Passer l'assistant de première session
+wallpaper = Fond d'écran
+lockScreen = Écran de verrouillage
+loginScreen = Écran de connexion
+userPicture = Image des comptes
+dark = Thème sombre
+theme = Thème des fenêtres
+iconTheme = Thème des icônes
+fonts = Polices | Police
+favorites = Applications épinglées | Application épinglée
+defaultApplications = Applications par défaut | Application par défaut
+defaultApplications[].type = Type
+defaultApplications[].application = Application
+removeAutostart = Programmes à ne plus lancer | Programme à ne plus lancer
+shortcuts = Raccourcis | Raccourci
+shortcuts[].name = Nom
+shortcuts[].target = Commande, dossier ou adresse
+shortcuts[].icon = Icône
+shortcuts[].onDesktop = Sur le bureau
+shortcuts[].inMenu = Dans le menu
+shortcuts[].atLogin = À l'ouverture de session
+shortcuts[].terminal = Dans un terminal
+dconf = Clés dconf | Clé dconf
+dconf[].key = Clé
+dconf[].value = Valeur
+dconf[].locked = Verrouillée pour l'utilisateur
+dconf[].loginScreen = Pour l'écran de connexion
+
+[linux.files]
+remove = Fichiers retirés | Fichier retiré | Retraits | Retrait
+copy = Fichiers à copier | Fichier
+copy[].source = Source
+copy[].path = Destination
+copy[].mode = Droits
+copy[].owner = Propriétaire
+write = Textes | Texte
+write[].path = Fichier
+write[].content = Texte
+write[].mode = Droits
+write[].owner = Propriétaire
+write[].append = Compléter le fichier existant
+edit = Remplacements | Remplacement
+edit[].path = Fichier
+edit[].find = Texte cherché
+edit[].replace = Remplacé par
+edit[].regex = Expression régulière
+links = Liens | Lien
+links[].path = Lien
+links[].target = Destination
+permissions = Droits | Droits
+permissions[].path = Chemin
+permissions[].mode = Droits
+permissions[].folderMode = Droits des dossiers
+permissions[].owner = Propriétaire
+permissions[].recursive = Avec tout le contenu
+
+[linux.domain]
+enabled = Annuaire
+directory = Annuaire : type
+method = Jonction
+ldap.signIn = LDAP : vérification des mots de passe
+ldap.servers = LDAP : serveurs | LDAP : serveur
+ldap.searchBase = LDAP : base de recherche
+ldap.startTls = LDAP : chiffrer avec StartTLS
+ldap.verifyCertificate = LDAP : vérifier le certificat
+ldap.kerberosServer = Serveur Kerberos
+ldap.accessFilter = LDAP : filtre des comptes acceptés
+ldap.schema = LDAP : schéma
+domain = Domaine
+account = Compte
+password = Mot de passe
+keytabFile = Fichier de clés
+organizationalUnit = Unité d'organisation
+certificateAuthority = Certificat de l'autorité
+when = Moment
+realm = Domaine Kerberos
+allow = Utilisateurs et groupes acceptés | Utilisateur ou groupe accepté
+administrators = Administrateurs | Administrateur
+passwordlessSudo = Administrer sans mot de passe
+shortNames = Noms sans le domaine
+createHomes = Créer les dossiers personnels
+offlineLogin = Ouvrir les sessions hors connexion
+client = Client
+server = Serveur
+netbiosDomain = Nom court du domaine
+automountLocation = Emplacement des dossiers montés
+dnsServers = Serveurs DNS du domaine | Serveur DNS du domaine
+joinArguments = Arguments de jonction
+retryCount = Tentatives
+retryDelaySeconds = Attente (secondes)
+homeFolder = Dossier personnel
+shell = Interpréteur de commandes
+extraLines = Lignes ajoutées au client | Ligne ajoutée au client
+sudoRules = Règles sudo de l'annuaire
+sshKeys = Clés SSH de l'annuaire
+groupPolicyAccess = Stratégies de groupe de Windows
+directoryIds = Numéros d'utilisateurs de l'annuaire
+dynamicDns = Inscrire le poste dans le DNS
+timeFromDomain = Heure du domaine
+installPackages = Ajouter les paquets nécessaires
+forceJoin = Accepter un poste déjà inscrit
+keepPassword = Garder le mot de passe du poste
+
+[linux.printers]
+. = Imprimantes | Imprimante
+[].name = Nom
+[].description = Nom affiché
+[].address = Adresse
+[].model = Pilote
+[].ppdFile = Fichier du pilote (.ppd)
+[].packages = Paquets du pilote | Paquet du pilote
+[].location = Emplacement
+[].paperSize = Papier
+[].twoSided = Faces imprimées
+[].color = Couleurs
+[].color=true = Couleur
+[].color=false = Noir et blanc
+[].options = Autres options | Autre option
+[].isDefault = Par défaut
+[].shared = Partagée sur le réseau
+[].allow = Autorisés | Autorisé
+[].deny = Refusés | Refusé
+[].signIn = Identité présentée
+[].account = Compte
+[].password = Mot de passe
+
+[linux.shares]
+. = Partages | Partage
+[].source = Partage
+[].opening = Ouverture
+[].folder = Dossier
+[].name = Nom affiché
+[].signIn = Identité présentée
+[].account = Compte
+[].password = Mot de passe
+[].readOnly = Lecture seule
+[].onDemand = Monté à la première ouverture
+[].group = Groupe qui a accès au dossier
+[].version = Version du protocole
+[].options = Autres options de montage
+
+[linux.software]
+items = Logiciels | Logiciel
+items[].enabled = Activé
+items[].name = Nom
+items[].kind = Type
+items[].source = Fichier ou adresse
+items[].moment = Moment
+items[].copyWholeFolder = Copier tout le dossier
+items[].embed = Télécharger pendant la construction
+items[].destination = Dossier du poste
+items[].arguments = Arguments
+items[].successExitCodes = Codes de réussite | Code de réussite
+items[].timeoutMinutes = Délai (minutes)
+items[].restartAfter = Redémarrage
+items[].continueOnError = Continuer en cas d'échec
+items[].snapin = Snapin FOG
+items[].conditions = Conditions
+items[].conditions.computerKinds = Types de poste | Type de poste
+items[].conditions.architectures = Architectures | Architecture
+items[].conditions.manufacturers = Fabricants | Fabricant
+items[].conditions.models = Modèles | Modèle
+items[].conditions.computerNames = Noms d'ordinateur | Nom d'ordinateur
+items[].conditions.editions = Distributions | Distribution
+items[].conditions.minimumBuild = Build minimale
+items[].conditions.maximumBuild = Build maximale
+items[].secretArguments = Arguments secrets
+items[].detection = Commande de détection
+items[].sha256 = Empreinte SHA-256
+items[].catalogId = Entrée du catalogue
+
+[linux.scripts]
+items = Scripts | Script
+items[].enabled = Activé
+items[].name = Nom
+items[].moment = Moment
+items[].content = Texte
+items[].path = Fichier
+items[].arguments = Arguments
+items[].successExitCodes = Codes de réussite | Code de réussite
+items[].timeoutMinutes = Délai (minutes)
+items[].restartAfter = Redémarrage
+items[].needsNetwork = Attendre le réseau
+items[].continueOnError = Continuer en cas d'échec
+items[].conditions = Conditions
+items[].conditions.computerKinds = Types de poste | Type de poste
+items[].conditions.architectures = Architectures | Architecture
+items[].conditions.manufacturers = Fabricants | Fabricant
+items[].conditions.models = Modèles | Modèle
+items[].conditions.computerNames = Noms d'ordinateur | Nom d'ordinateur
+items[].conditions.editions = Distributions | Distribution
+items[].conditions.minimumBuild = Build minimale
+items[].conditions.maximumBuild = Build maximale
+items[].secretArguments = Arguments secrets
+
+[linux.firstBoot]
+holdLogin = Retenir l'écran de connexion
+networkTimeoutSeconds = Attente du réseau (secondes)
+maximumRestarts = Redémarrages au plus
+restartWhenDone = Redémarrer à la fin
+
+[linux.install]
+enabled = Joindre les réponses au support
+unattended = Sans confirmation
+keepManual = Garder l'installation manuelle
+variant = Variante
+end = À la fin
+questions = Écrans gardés | Écran gardé
+oem = Compte créé au premier démarrage
+updates = Mises à jour pendant l'installation
+offline = Paquets du réseau
+mirror = Miroir
+proxy = Proxy
+thirdParty = Pilotes propriétaires et codecs
+layout = Partitionnement
+disk = Disque
+partitions = Partitions | Partition
+partitions[].mount = Point de montage
+partitions[].megabytes = Taille (Mo)
+partitions[].fileSystem = Format
+partitions[].label = Étiquette
+partitions[].options = Options de montage
+partitions[].disk = Numéro du disque
+partitions[].lvm = Dans LVM
+partitions[].name = Nom du volume
+partitions[].device = Partition existante
+partitions[].keep = Garder son contenu
+fileSystem = Système de fichiers
+swapMegabytes = Espace d'échange (Mo)
+keepExisting = Garder ce que contient le disque
+diskPassphrase = Phrase de passe du disque
+tpm = Ouvrir avec le TPM
+recoveryPassphrase = Phrase de secours
+eraseDisk = Remplir de données aléatoires
+moreDisks = Autres disques | Autre disque
+raid = RAID
+volumeGroup = Groupe LVM
+firmware = Micrologiciel
+bootloader = Chargeur de démarrage
+removableBootloader = Chemin de secours de l'UEFI
+efiMegabytes = Partition EFI (Mo)
+bootMegabytes = Partition /boot (Mo)
+commandsBefore = Commandes avant le partitionnement | Commande # avant le partitionnement
+commandsAfter = Commandes à la fin | Commande # à la fin
+extra = Lignes ajoutées aux réponses
+answerFile = Fichier de réponses complet
+removeFromMedia = Paquets retirés du support | Paquet retiré du support | Retraits | Retrait
+profiles = Autres installations | Autre installation
+profiles[].name = Titre dans le menu
+profiles[].hostName = Nom de l'ordinateur
+profiles[].variant = Variante
+profiles[].disk = Disque
+profiles[].layout = Partitionnement
+profiles[].partitions = Partitions | Partition
+profiles[].partitions[].mount = Point de montage
+profiles[].partitions[].megabytes = Taille (Mo)
+profiles[].partitions[].fileSystem = Format
+profiles[].partitions[].label = Étiquette
+profiles[].partitions[].options = Options de montage
+profiles[].partitions[].disk = Numéro du disque
+profiles[].partitions[].lvm = Dans LVM
+profiles[].partitions[].name = Nom du volume
+profiles[].partitions[].device = Partition existante
+profiles[].partitions[].keep = Garder son contenu
+profiles[].fileSystem = Système de fichiers
+profiles[].end = À la fin
+profiles[].answerFile = Fichier de réponses complet
+profiles[].extra = Lignes ajoutées aux réponses
+
+[linux.media]
+removeEntries = Entrées à retirer | Entrée à retirer
+menuDefault = Menu : entrée par défaut
+menuTimeout = Menu : attente (secondes)
+kernelParameters = Paramètres du noyau à ajouter | Paramètre du noyau à ajouter
+removeKernelParameters = Paramètres du noyau à retirer | Paramètre du noyau à retirer
+copy = Fichiers ajoutés | Fichier
+copy[].source = Source
+copy[].path = Destination
+remove = Chemins à retirer | Chemin à retirer
+embedPackages = Joindre les paquets à télécharger
+packages = Paquets à joindre | Paquet à joindre
+installedKernel = Démarrer avec le noyau ajouté
+startCommands = Commandes au démarrage | Commande # au démarrage
+whitelabel = Présentation de l'installeur
+initrdFiles = Fichiers de l'initramfs | Fichier de l'initramfs
+initrdFiles[].source = Source
+initrdFiles[].path = Destination
+
+[linux.output]
+iso.enabled = ISO
+iso.path = ISO : fichier
+iso.label = ISO : étiquette
+iso.check = Contrôler l'ISO avant de la livrer
+compression = Compression
+compact = Alléger les couches partagées
+disk.enabled = Disque prêt à démarrer
+disk.format = Disque : format
+disk.moreFormats = Disque : autres formats | Disque : autre format
+disk.path = Disque : fichier
+disk.gigabytes = Disque : taille (Go)
+disk.rebuild = Disque : refaire les partitions
+disk.grow = Disque : suivre la taille au démarrage
+disk.boot = Disque : démarrage
+disk.partitions = Disque : partitions
+disk.fileSystem = Disque : système de fichiers
+disk.swapMegabytes = Disque : partition d'échange (Mo)
+archive.enabled = Archive du système
+archive.format = Archive : format
+archive.moreFormats = Archive : autres formats | Archive : autre format
+archive.path = Archive : fichier
+archive.wsl.name = WSL : nom de la distribution
+archive.wsl.icon = WSL : icône
+archive.wsl.user = WSL : compte ouvert
+archive.wsl.systemd = WSL : systemd
+archive.wsl.askAccount = WSL : créer un compte au lancement
+generalize = Préparer comme un modèle
+variants = Systèmes | Système
+content.enabled = Contenu de l'ISO
+content.path = Contenu : destination
+content.networkOnly = Seulement le démarrage par le réseau
+content.format = Contenu : format
+content.splitMegabytes = Contenu : découper au-delà de (Mo)
+
+[=BuildCommandKind]
+PowerShell = PowerShell
+Cmd = cmd
+Dism = DISM
+
+[=BuildStage]
+BeforeBuild = Avant la construction
+SourceReady = Source prête
+ImageMounted = Édition montée
+RegistryLoaded = Registre de l'édition chargé
+BeforeUnmount = Édition modifiée, avant démontage
+WinREMounted = WinRE monté
+WinPEMounted = Windows PE monté (boot.wim 1)
+SetupMounted = Programme d'installation monté (boot.wim 2)
+MediaReady = Support prêt, avant l'ISO
+AfterBuild = Après la construction
+
+[=CertificateStoreKind]
+Root = Racines de confiance
+IntermediateAuthority = Autorités intermédiaires
+TrustedPublisher = Éditeurs approuvés
+TrustedPeople = Personnes autorisées
+Disallowed = Non autorisés
+Personal = Personnel
+
+[=CompressionKind]
+None = Aucune (WIM)
+Fast = Rapide (WIM)
+Maximum = Maximale (WIM)
+Recovery = Récupération (ESD)
+
+[=ComputerKind]
+Laptop = Portable
+Desktop = Fixe
+VirtualMachine = Machine virtuelle
+
+[=ComputerNameAddress]
+BuiltInWiredFirst = Filaire intégrée d'abord
+BuiltInWiredOnly = Filaire intégrée seulement
+AnyConnected = N'importe quelle carte connectée
+FogHost = Adresse principale de l'hôte FOG
+
+[=ComputerNameFallback]
+OtherIdentifier = Autre identifiant, puis aléatoire
+None = Aucun : ni renommé, ni joint au domaine
+
+[=ComputerNameMode]
+Random = Aléatoire
+Fixed = Fixe
+Prompt = Demandé à l'installation
+Pattern = Modèle
+
+[=DetectionKind]
+Msi = Produit MSI
+File = Fichier
+Registry = Registre
+Script = Script
+
+[=DhcpServerKinds]
+None = Aucun
+Windows = DHCP de Windows Server
+Isc = ISC dhcpd
+Kea = Kea
+DnsmasqProxy = dnsmasq en proxyDHCP
+Wds = WDS
+
+[=DiskLayoutKind]
+None = Aucune
+UefiGpt = UEFI (GPT)
+UefiGptWithRecovery = UEFI (GPT), avec récupération
+BiosMbr = BIOS (MBR)
+BiosMbrWithRecovery = BIOS (MBR), avec récupération
+
+[=DomainJoinMode]
+None = Aucune
+Workgroup = Groupe de travail
+Unattend = Pendant l'installation (fichier de réponses)
+OfflineBlob = Hors ligne (djoin)
+PostSetup = Après l'installation
+FogClient = Par le client FOG
+
+[=EnvironmentVariableMode]
+Set = Définir
+Append = Ajouter à la fin
+Remove = Supprimer
+
+[=FirewallAction]
+Allow = Autoriser
+Block = Bloquer
+
+[=FirewallDirection]
+Inbound = Entrant
+Outbound = Sortant
+
+[=FirewallProfiles]
+None = Aucun
+Domain = Domaine
+Private = Privé
+Public = Public
+All = Tous
+
+[=FirewallProtocol]
+Any = Tous
+Tcp = TCP
+Udp = UDP
+IcmpV4 = ICMPv4
+IcmpV6 = ICMPv6
+
+[=FogAuthMode]
+Auto = Automatique
+BearerToken = Jeton porteur
+OAuthClientCredentials = Client OAuth 2
+LegacyTokens = Jetons d'API et d'utilisateur
+
+[=FogCaptureMethod]
+Machine = Machine Hyper-V
+Direct = Directe
+
+[=FogClientKind]
+Agent = Agent FOG 1.8
+Legacy = FOG Client 0.13
+
+[=FogModelMatch]
+Exact = Est
+Prefix = Commence par
+Contains = Contient
+
+[=FogSmbiosIdentity]
+Off = Par l'adresse MAC seulement
+Log = Par l'adresse MAC, écarts dans le journal
+Enforce = Aussi par le firmware
+Register = Par le firmware, même neuf sur un dock connu
+
+[=GroupPolicyScope]
+Computer = Ordinateur
+User = Utilisateur
+
+[=ImageArchitecture]
+Unknown = Inconnue
+X86 = x86
+Amd64 = x64
+Arm64 = ARM64
+
+[=ImageTargets]
+None = Aucune
+Install = Installation
+WinRE = WinRE
+BootWinPE = WinPE
+BootSetup = Programme d'installation
+Boot = WinPE et programme d'installation
+All = Toutes
+
+[=IsoBootCertificate]
+Auto = Automatique
+Pca2011 = Windows Production PCA 2011
+UefiCa2023 = Windows UEFI CA 2023
+
+[=IsoBootMode]
+BiosAndUefi = BIOS et UEFI
+UefiOnly = UEFI seulement
+
+[=LicenseChannel]
+Retail = Commerce (Retail)
+Oem = Constructeur (OEM)
+Volume = Volume
+
+[=LinuxAccessControl]
+Unchanged = Inchangé
+Enforcing = Actif
+Permissive = Signale sans bloquer
+Disabled = Arrêté
+
+[=LinuxArchiveFormat]
+TarGz = tar.gz
+TarXz = tar.xz
+TarZst = tar.zst
+Wsl = WSL
+SquashFs = squashfs
+Tar = tar
+Folder = Dossier
+
+[=LinuxAutomaticUpdates]
+Unchanged = Choix de la distribution
+None = Aucune
+Security = Correctifs de sécurité
+All = Toutes
+
+[=LinuxCompression]
+Same = Celle de l'image
+Zstd = zstd
+Xz = xz (la plus petite)
+Gzip = gzip
+
+[=LinuxContentFormat]
+Folder = Dossier
+TarGz = tar.gz
+TarZst = tar.zst
+Zip = zip
+
+[=LinuxDirectory]
+ActiveDirectory = Active Directory
+FreeIpa = FreeIPA
+Ldap = LDAP
+
+[=LinuxDiskBoot]
+Uefi = UEFI
+Bios = BIOS
+Both = BIOS et UEFI
+
+[=LinuxDiskFormat]
+Qcow2 = qcow2
+Vhdx = VHDX
+Vmdk = VMDK
+Vdi = VDI
+Raw = Brut
+Vhd = VHD
+VhdFixed = VHD fixe
+
+[=LinuxDiskLayout]
+WholeDisk = Tout le disque
+Lvm = Tout le disque, avec LVM
+Custom = Partitions choisies
+Ask = Demander
+
+[=LinuxDiskPartitions]
+Simple = Simples
+Install = Celles de la page « Installation »
+
+[=LinuxDomainClient]
+Sssd = SSSD
+Winbind = Winbind (Samba)
+
+[=LinuxDomainMethod]
+Account = Avec un compte du domaine
+OneTimePassword = Avec un mot de passe à usage unique
+Keytab = Avec les clés de l'ordinateur
+
+[=LinuxDomainTime]
+FirstBoot = Au premier démarrage
+Install = À la fin de l'installation
+Build = À la construction, pour un seul poste
+
+[=LinuxFirewallDirection]
+Incoming = Entrée
+Outgoing = Sortie
+
+[=LinuxFirmware]
+Automatic = Selon le poste
+Uefi = UEFI
+Bios = BIOS
+
+[=LinuxInstallEnd]
+Restart = Redémarrer
+ShutDown = Éteindre
+Wait = Attendre une touche
+
+[=LinuxLdapSchema]
+Rfc2307 = RFC 2307 (memberUid)
+Rfc2307bis = RFC 2307bis (member)
+ActiveDirectory = Active Directory
+
+[=LinuxLdapSignIn]
+Ldap = L'annuaire
+Kerberos = Kerberos
+
+[=LinuxLimitKind]
+Both = Souple et stricte
+Soft = Souple
+Hard = Stricte
+
+[=LinuxMoment]
+Image = Dans l'image
+Install = Fin de l'installation
+FirstBoot = Premier démarrage
+
+[=LinuxNetworkRenderer]
+Automatic = Celui de l'image
+NetworkManager = NetworkManager
+Networkd = systemd-networkd
+
+[=LinuxNetworkSource]
+Http = HTTP
+Nfs = NFS
+
+[=LinuxPrinterSides]
+Unchanged = Celles du pilote
+OneSided = Recto
+LongEdge = Recto-verso, grand côté
+ShortEdge = Recto-verso, petit côté
+
+[=LinuxPrinterSignIn]
+None = Aucune
+Account = Compte commun
+Ask = Demandée à l'impression
+Kerberos = Ticket Kerberos de l'utilisateur
+
+[=LinuxRaid]
+None = Aucun
+Raid0 = RAID 0
+Raid1 = RAID 1
+Raid5 = RAID 5
+Raid6 = RAID 6
+Raid10 = RAID 10
+
+[=LinuxRegistrationTime]
+FirstBoot = Premier démarrage
+Install = Fin de l'installation
+
+[=LinuxScriptMoment]
+ImageStart = Dans l'image, avant les modifications
+Image = Dans l'image, après les modifications
+Build = Sur le système qui construit
+Install = Fin de l'installation
+FirstBoot = Premier démarrage
+FirstLogin = Première session de chaque utilisateur
+
+[=LinuxShareOpening]
+Folder = Dossier du système
+Bookmark = Signet du gestionnaire de fichiers
+
+[=LinuxShareSignIn]
+None = Aucune
+Account = Compte commun
+Kerberos = Ticket Kerberos de l'utilisateur
+
+[=LinuxSignature]
+Automatic = Exigées si le dépôt a une clé
+Required = Paquets et listes
+Packages = Paquets seulement
+None = Non contrôlées
+
+[=LinuxSoftwareKind]
+Package = Paquet
+Installer = Programme d'installation
+Archive = Archive
+AppImage = AppImage
+Snap = Snap
+Flatpak = Flatpak
+
+[=LinuxUpgrade]
+None = Aucune
+Security = Correctifs de sécurité
+All = Toutes
+
+[=LinuxWifiSecurity]
+Open = Ouvert
+Wpa2 = WPA2 personnel
+Wpa3 = WPA3 personnel
+Enterprise = Entreprise (PEAP)
+EnterpriseCertificate = Entreprise (EAP-TLS)
+
+[=NetworkCategoryKind]
+Keep = Inchangé
+Private = Privé
+Public = Public
+
+[=NetworkDriveMode]
+EverySession = À chaque session
+Once = Une fois par utilisateur
+
+[=NetworkKitImageSource]
+Auto = Automatique
+Adk = ADK
+MediaBootImage = boot.wim de la source
+None = Aucune
+
+[=OfflineBlobMethod]
+Unattend = Dans le fichier de réponses
+RequestOdj = Dans l'image montée
+
+[=PostSetupLaunch]
+Automatic = Automatique
+SetupComplete = SetupComplete.cmd
+AfterOobe = Après l'OOBE
+BeforeOobe = Avant l'OOBE
+FirstLogon = Première session
+
+[=PostSetupPhase]
+SetupComplete = Fin de l'installation (SYSTEM)
+FirstLogon = Première ouverture de session
+EveryUserFirstLogon = Première session de chaque utilisateur
+
+[=PowerPlanKind]
+Keep = Inchangé
+Balanced = Utilisation normale
+HighPerformance = Performances élevées
+PowerSaver = Économies d'énergie
+Ultimate = Performances optimales
+
+[=PresetSystem]
+Windows = Windows
+Linux = Linux
+
+[=ProtectYourPcLevel]
+Recommended = Paramètres recommandés
+UpdatesOnly = Mises à jour seulement
+Off = Tout désactivé
+
+[=ProxyScope]
+Machine = Tous les comptes et les services
+NewAccounts = Nouveaux comptes, modifiable
+
+[=PxeWdsEntry]
+Script = Script iPXE
+Windows = Windows (WDS)
+Disk = Disque local
+
+[=RegistryBitness]
+Bits64 = 64 bits
+Bits32 = 32 bits
+
+[=RegistryOperationKind]
+SetValue = Définir une valeur
+DeleteValue = Supprimer une valeur
+CreateKey = Créer une clé
+DeleteKey = Supprimer une clé
+
+[=RegistryValueType]
+String = REG_SZ (texte)
+ExpandString = REG_EXPAND_SZ (variables)
+MultiString = REG_MULTI_SZ (liste)
+DWord = REG_DWORD (32 bits)
+QWord = REG_QWORD (64 bits)
+Binary = REG_BINARY (octets)
+None = REG_NONE (sans type)
+
+[=RemovalLevel]
+Unlimited = Sans limite
+KeepUpdates = Mises à jour conservées
+Native = Natif
+
+[=RestartBehavior]
+AtEnd = À la fin, si l'élément le demande
+WhenRequested = Aussitôt, si l'élément le demande
+Always = Toujours, après l'élément
+
+[=ResumePointKind]
+None = Aucun
+Commit = Image enregistrée après les mises à jour
+Copy = Image enregistrée et copiée
+
+[=ScriptKind]
+PowerShell = PowerShell
+Cmd = cmd
+Registry = Registre (.reg)
+
+[=ServiceAccount]
+LocalSystem = Système local
+LocalService = Service local
+NetworkService = Service réseau
+
+[=ServiceStartMode]
+Boot = Démarrage (Boot)
+System = Système (System)
+Automatic = Automatique
+Manual = Manuel
+Disabled = Désactivé
+AutomaticDelayed = Automatique différé
+
+[=ShortcutLocation]
+PublicDesktop = Bureau
+StartMenu = Menu Démarrer
+Startup = Démarrage
+
+[=SoftwareKind]
+Msi = MSI
+Exe = EXE
+Msix = MSIX
+Winget = winget
+Chocolatey = Chocolatey
+PowerShell = PowerShell
+Command = Commande
+Registry = Registre (.reg)
+
+[=SoftwareSnapin]
+WithImage = Image et snapin
+Only = Snapin seulement
+Never = Image seulement
+
+[=TargetDiskChoice]
+Number = Par numéro
+Only = Seul disque interne
+Smallest = Le plus petit
+Largest = Le plus grand
+NvmeThenSsd = Premier NVMe, sinon premier SSD
+
+[=TaskPrincipalKind]
+System = SYSTEM
+InteractiveUser = Utilisateur connecté
+
+[=TaskTriggerKind]
+Startup = Au démarrage
+Logon = À l'ouverture de session
+Daily = Tous les jours
+Weekly = Tous les lundis
+
+[=UnattendPass]
+WindowsPE = windowsPE
+OfflineServicing = offlineServicing
+Generalize = generalize
+Specialize = specialize
+AuditSystem = auditSystem
+AuditUser = auditUser
+OobeSystem = oobeSystem
+
+[=UpdateKind]
+Auto = Automatique
+ServicingStack = Pile de maintenance
+Cumulative = Mise à jour cumulative
+Checkpoint = Mise à jour cumulative de point de contrôle
+Enablement = Paquet d'activation
+DotNet = Mise à jour .NET Framework
+SafeOS = Mise à jour dynamique Safe OS
+SetupDynamicUpdate = Mise à jour dynamique du programme d'installation
+LanguagePack = Module linguistique
+FeatureOnDemand = Fonctionnalité à la demande
+WinPEComponent = Composant Windows PE
+Other = Autre paquet
+Oobe = Mise à jour du premier démarrage (OOBE)
+WindowsSecurity = Application Sécurité Windows
+
+[=UpgradeBitLocker]
+TryKeepActive = Gardé si possible
+AlwaysSuspend = Suspendu
+ForceKeepActive = Gardé, quitte à échouer
+
+[=UpgradeDownloads]
+Enable = Mises à jour et pilotes
+Disable = Rien
+NoDrivers = Mises à jour, sans pilotes
+NoLcu = Pilotes, sans la cumulative
+NoDriversNoLcu = Ni pilotes, ni cumulative
+
+[=UsedDiskAction]
+Erase = L'effacer
+Ask = Demander
+EmptyOnly = S'arrêter
+
+[=WifiSecurity]
+Open = Ouvert
+Wpa2Personal = WPA2 personnel
+Wpa3Personal = WPA3 personnel
+
+[=WindowsComponent]
+AppInstaller = winget
+Terminal = Terminal Windows
+WindowsAppRuntime = Windows App Runtime
+PowerShell = PowerShell 7
+Wsl = Sous-système Windows pour Linux

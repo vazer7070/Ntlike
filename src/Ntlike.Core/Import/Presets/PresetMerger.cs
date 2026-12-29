@@ -26,7 +26,16 @@ public sealed record PresetConflict(PresetPart Part, string Path, string? Item, 
     /// <summary>Emplacement dans l'autre preset : le numéro d'un élément de liste peut différer.</summary>
     public string OtherPath { get; init; } = Path;
 
-    public override string ToString() => $"{Path}{(Item is null ? string.Empty : $" ({Item})")} : {Current ?? "vide"} / {Other ?? "vide"}";
+    /// <summary>Nom du réglage, comme sur sa page.</summary>
+    public string Name { get; init; } = PresetNames.Of(Path);
+
+    /// <summary><see cref="Current"/> comme la page l'écrit.</summary>
+    public string? CurrentText { get; init; } = Current;
+
+    /// <summary><see cref="Other"/> comme la page l'écrit.</summary>
+    public string? OtherText { get; init; } = Other;
+
+    public override string ToString() => $"{Name} : {CurrentText ?? "vide"} / {OtherText ?? "vide"}";
 }
 
 /// <summary>Ce qui est repris d'un autre preset, et comment.</summary>
@@ -68,7 +77,7 @@ public static class PresetMerger
         var before = PresetTree.ToJson(current);
         var result = PresetTree.ToJson(current);
         var source = PresetTree.ToJson(other);
-        var run = new Run(options);
+        var run = new Run(options, before);
         foreach (var path in options.Parts ?? PresetParts.Filled(other).Select(p => p.Id).ToList())
         {
             // Un réglage précis suit le mode donné à sa partie.
@@ -101,7 +110,7 @@ public static class PresetMerger
         return property!;
     }
 
-    private sealed class Run(PresetMergeOptions options)
+    private sealed class Run(PresetMergeOptions options, JsonObject root)
     {
         public List<PresetConflict> Conflicts { get; } = [];
 
@@ -212,7 +221,14 @@ public static class PresetMerger
         private JsonNode? Choose(JsonPropertyInfo property, JsonNode? current, JsonNode? other, string path, string? item, string? otherPath = null)
         {
             var takeOther = options.TakeOther(path) || options.TakeOtherAt?.Contains(otherPath ?? path) == true;
-            Conflicts.Add(new PresetConflict(PresetParts.Of(path), path, item, PresetComparison.Show(property, current), PresetComparison.Show(property, other), takeOther) { OtherPath = otherPath ?? path });
+            var (currentText, otherText) = PresetNamesText.Pair(path, property, current, other);
+            Conflicts.Add(new PresetConflict(PresetParts.Of(path), path, item, PresetComparison.Show(property, current), PresetComparison.Show(property, other), takeOther)
+            {
+                OtherPath = otherPath ?? path,
+                Name = PresetNamesText.Name(root, path),
+                CurrentText = currentText,
+                OtherText = otherText,
+            });
             return (takeOther ? other : current)?.DeepClone();
         }
 

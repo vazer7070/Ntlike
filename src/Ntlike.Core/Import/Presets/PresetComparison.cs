@@ -26,17 +26,28 @@ public enum PresetDifferenceKind
 /// <param name="Part">Partie du preset.</param>
 /// <param name="Path">Réglage, avec l'indice de l'élément dans la liste où il se trouve : <c>services.changes[2].startMode</c>.</param>
 /// <param name="Item">Élément de liste concerné (nom, chemin…), ou null.</param>
-/// <param name="Before">Valeur du premier preset ; un secret est masqué ; null = absent.</param>
+/// <param name="Before">Valeur du premier preset, telle que le fichier l'écrit ; un secret est masqué ; null = absent.</param>
 /// <param name="After">Valeur du second preset.</param>
 public sealed record PresetDifference(PresetPart Part, PresetDifferenceKind Kind, string Path, string? Item, string? Before, string? After)
 {
-    public override string ToString() => Path + (Item is null ? string.Empty : $" ({Item})") + Kind switch
+    /// <summary>Nom du réglage, comme sur sa page : « Fuseau horaire », « Compte Atelier : mot de passe ».</summary>
+    public string Name { get; init; } = PresetNames.Of(Path);
+
+    /// <summary><see cref="Before"/> comme la page l'écrit.</summary>
+    public string? BeforeText { get; init; } = Before;
+
+    /// <summary><see cref="After"/> comme la page l'écrit.</summary>
+    public string? AfterText { get; init; } = After;
+
+    public override string ToString() => Kind switch
     {
-        PresetDifferenceKind.Added => " : ajouté" + (After is null || After == Item ? string.Empty : " : " + After),
-        PresetDifferenceKind.Removed => " : retiré" + (Before is null || Before == Item ? string.Empty : " : " + Before),
-        PresetDifferenceKind.Reordered => " : ordre changé",
-        _ => $" : {Before} → {After}",
+        PresetDifferenceKind.Added => $"+ {Name}{Text(AfterText)}",
+        PresetDifferenceKind.Removed => $"- {Name}{Text(BeforeText)}",
+        PresetDifferenceKind.Reordered => $"{Name} : ordre changé",
+        _ => $"{Name} : {BeforeText ?? "vide"} → {AfterText ?? "vide"}",
     };
+
+    private static string Text(string? value) => string.IsNullOrEmpty(value) ? string.Empty : " : " + value;
 }
 
 /// <summary>Compare deux presets d'après leur description JSON : aucun réglage n'a besoin d'être connu ici.</summary>
@@ -55,21 +66,21 @@ public static class PresetComparison
         return Compare(PresetTree.ToJson(before), PresetTree.ToJson(after), includeHeader);
     }
 
-    internal static List<PresetDifference> Compare(JsonObject before, JsonObject after, bool includeHeader)
+    internal static IReadOnlyList<PresetDifference> Compare(JsonObject before, JsonObject after, bool includeHeader)
     {
-        var differences = new List<PresetDifference>();
+        var differences = new Differences(before, after);
         foreach (var property in PresetTree.Properties(PresetContract.PresetTypeInfo))
         {
             if (property.Name is not ("schemaVersion" or "createdAt" or "modifiedAt") && (includeHeader || !PresetParts.IsHeader(property.Name)))
             {
-                Property(property, before[property.Name], after[property.Name], property.Name, null, differences);
+                Property(property, before[property.Name], after[property.Name], property.Name, null, hidden: false, differences);
             }
         }
 
         return differences;
     }
 
-    private static void Property(JsonPropertyInfo property, JsonNode? before, JsonNode? after, string path, string? item, List<PresetDifference> differences)
+    private static void Property(JsonPropertyInfo property, JsonNode? before, JsonNode? after, string path, string? item, bool hidden, Differences differences)
     {
         if (PresetTree.Same(before, after))
         {
@@ -81,7 +92,7 @@ public static class PresetComparison
         {
             foreach (var child in PresetTree.Properties(info))
             {
-                Property(child, left[child.Name], right[child.Name], path + "." + child.Name, item, differences);
+                Property(child, left[child.Name], right[child.Name], path + "." + child.Name, item, PresetNamesText.IsHiddenBy(left, child.Name) || PresetNamesText.IsHiddenBy(right, child.Name), differences);
             }
 
             return;
@@ -93,10 +104,10 @@ public static class PresetComparison
             return;
         }
 
-        Add(differences, before is null ? PresetDifferenceKind.Added : after is null ? PresetDifferenceKind.Removed : PresetDifferenceKind.Changed, path, item, Show(property, before), Show(property, after));
+        Add(differences, before is null ? PresetDifferenceKind.Added : after is null ? PresetDifferenceKind.Removed : PresetDifferenceKind.Changed, path, item, property, before, after, hidden);
     }
 
-    private static void Lists(JsonPropertyInfo property, Type elementType, JsonArray before, JsonArray after, string path, string? parent, List<PresetDifference> differences)
+    private static void Lists(JsonPropertyInfo property, Type elementType, JsonArray before, JsonArray after, string path, string? parent, Differences differences)
     {
         var info = PresetContract.TypeInfo(elementType);
         var count = differences.Count;
@@ -106,42 +117,60 @@ public static class PresetComparison
             var label = parent is null ? pair.Label : parent + " > " + pair.Label;
             if (pair.Left < 0)
             {
-                Add(differences, PresetDifferenceKind.Added, PresetPath.Index(path, pair.Right), label, null, Show(property, after[pair.Right]));
+                Add(differences, PresetDifferenceKind.Added, PresetPath.Index(path, pair.Right), label, property, null, after[pair.Right]);
             }
             else if (pair.Right < 0)
             {
-                Add(differences, PresetDifferenceKind.Removed, PresetPath.Index(path, pair.Left), label, Show(property, before[pair.Left]), null);
+                Add(differences, PresetDifferenceKind.Removed, PresetPath.Index(path, pair.Left), label, property, before[pair.Left], null);
             }
             else if (info.Kind == JsonTypeInfoKind.Object && before[pair.Left] is JsonObject left && after[pair.Right] is JsonObject right)
             {
                 foreach (var child in PresetTree.Properties(info))
                 {
-                    Property(child, left[child.Name], right[child.Name], PresetPath.Index(path, pair.Right) + "." + child.Name, label, differences);
+                    Property(child, left[child.Name], right[child.Name], PresetPath.Index(path, pair.Right) + "." + child.Name, label, PresetNamesText.IsHiddenBy(left, child.Name) || PresetNamesText.IsHiddenBy(right, child.Name), differences);
                 }
             }
             else if (!PresetTree.Same(before[pair.Left], after[pair.Right]))
             {
                 // Même nom, autre casse.
-                Add(differences, PresetDifferenceKind.Changed, PresetPath.Index(path, pair.Right), null, Show(property, before[pair.Left]), Show(property, after[pair.Right]));
+                Add(differences, PresetDifferenceKind.Changed, PresetPath.Index(path, pair.Right), null, property, before[pair.Left], after[pair.Right]);
             }
         }
 
         var common = pairs.Where(p => p is { Left: >= 0, Right: >= 0 }).Select(p => p.Right).ToList();
         if (!common.SequenceEqual(common.Order()) || (differences.Count == count && !PresetTree.Same(before, after)))
         {
-            Add(differences, PresetDifferenceKind.Reordered, path, parent, null, null);
+            Add(differences, PresetDifferenceKind.Reordered, path, parent, property, null, null);
         }
     }
 
-    private static void Add(List<PresetDifference> differences, PresetDifferenceKind kind, string path, string? item, string? before, string? after) =>
-        differences.Add(new PresetDifference(PresetParts.Of(path), kind, path, item, before, after));
+    private static void Add(Differences differences, PresetDifferenceKind kind, string path, string? item, JsonPropertyInfo property, JsonNode? before, JsonNode? after, bool hidden = false)
+    {
+        var (beforeText, afterText) = PresetNamesText.Pair(path, property, before, after, hidden);
+        differences.Add(new PresetDifference(PresetParts.Of(path), kind, path, item, Raw(before), Raw(after))
+        {
+            Name = PresetNamesText.Name(kind == PresetDifferenceKind.Removed ? differences.Before : differences.After, path),
+            BeforeText = beforeText,
+            AfterText = afterText,
+        });
 
-    /// <summary>Valeur montrée : texte tel quel, oui ou non, secrets et clés de produit masqués.</summary>
+        string? Raw(JsonNode? value) => value is not null && hidden ? Hidden : Show(property, value);
+    }
+
+    /// <summary>Différences trouvées, et les deux presets où lire le nom des éléments.</summary>
+    private sealed class Differences(JsonObject before, JsonObject after) : List<PresetDifference>
+    {
+        public JsonObject Before => before;
+
+        public JsonObject After => after;
+    }
+
+    /// <summary>Valeur telle que le fichier l'écrit : texte tel quel, oui ou non, secrets et clés de produit masqués.</summary>
     internal static string? Show(JsonPropertyInfo property, JsonNode? value) => value switch
     {
         null => null,
         JsonObject secret when property.PropertyType == typeof(SecretValue) => ShowSecret(secret),
-        JsonValue text when text.TryGetValue(out string? s) => IsSecretName(property.Name) || HasSecret(s) ? Hidden : s,
+        JsonValue text when text.TryGetValue(out string? s) => IsHidden(property, s) ? Hidden : s,
         JsonValue flag when flag.TryGetValue(out bool b) => b ? "oui" : "non",
         JsonArray array => string.Join(", ", array.Select(e => Show(property, e))),
         JsonObject item => ShowObject(property, item),
@@ -155,7 +184,7 @@ public static class PresetComparison
         var defaults = PresetTree.DefaultsOf(type);
         return string.Join(" ; ", PresetTree.Properties(PresetContract.TypeInfo(type))
             .Where(p => item[p.Name] is { } value && !PresetTree.Same(value, defaults[p.Name]))
-            .Select(p => $"{p.Name} = {Show(p, item[p.Name])}"));
+            .Select(p => $"{p.Name} = {(PresetNamesText.IsHiddenBy(item, p.Name) ? Hidden : Show(p, item[p.Name]))}"));
     }
 
     private static string ShowSecret(JsonObject secret) => (string?)secret["storage"] switch
@@ -165,6 +194,9 @@ public static class PresetComparison
         "protected" => Hidden + " (chiffré)",
         _ => secret["data"] is null ? "vide" : Hidden,
     };
+
+    /// <summary>Clé de produit, ou texte qui porte un mot de passe.</summary>
+    internal static bool IsHidden(JsonPropertyInfo property, string text) => IsSecretName(property.Name) || HasSecret(text);
 
     private static bool IsSecretName(string name) => name.EndsWith("productKey", StringComparison.OrdinalIgnoreCase);
 
