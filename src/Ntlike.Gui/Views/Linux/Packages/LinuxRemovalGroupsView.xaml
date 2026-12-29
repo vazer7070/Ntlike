@@ -24,14 +24,15 @@
   </UserControl.Resources>
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-      <ComboBox DockPanel.Dock="Right" Width="150" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
+      <ComboBox DockPanel.Dock="Right" Width="172" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
                 SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
       <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher"
                AutomationProperties.Name="Rechercher" />
     </DockPanel>
     <ProgressBar DockPanel.Dock="Top" Style="{StaticResource BusyLine}" />
     <Grid>
-        <DataGrid x:Name="Items" ItemsSource="{Binding Rows}" IsReadOnly="True" infra:GridCheckBoxes.KeepSelection="True" RowDetailsTemplate="{StaticResource DetailsTemplate}"
+        <DataGrid x:Name="Items" infra:FavoriteColumn.Path="Group.Id" infra:FavoriteColumn.List="{Binding Favorites}"
+                  ItemsSource="{Binding Rows}" IsReadOnly="True" infra:GridCheckBoxes.KeepSelection="True" RowDetailsTemplate="{StaticResource DetailsTemplate}"
                   SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Groupes">
           <DataGrid.InputBindings>
             <KeyBinding Key="Space" Command="{Binding ToggleSelectionCommand}" />

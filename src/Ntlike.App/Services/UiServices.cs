@@ -35,6 +35,9 @@ public interface IUiDispatcher
 
     void Post(Action action);
 
+    /// <summary>Exécute l'action sur le fil de l'interface, une fois finie la commande ou la frappe en cours.</summary>
+    void PostLater(Action action) => Post(action);
+
     Task InvokeAsync(Action action);
 }
 

@@ -39,6 +39,21 @@ public sealed partial class LinuxPackagesViewModel : PageViewModel
 
     public override PageSystems Systems => PageSystems.Linux;
 
+    public override bool ShowItem(string path, string text)
+    {
+        switch (path)
+        {
+            case "linux.packages.removeGroups":
+                (SelectedTab, Groups.Filter, Groups.SearchText) = (1, LinuxGroupFilter.All, text);
+                return true;
+            case "linux.packages.installGroups":
+                (SelectedTab, Additions.SearchText) = (3, text);
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /// <summary>Systèmes de l'image.</summary>
     public LinuxContents Contents { get; }
 

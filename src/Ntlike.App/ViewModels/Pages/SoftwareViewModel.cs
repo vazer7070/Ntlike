@@ -41,6 +41,10 @@ public sealed partial class SoftwareViewModel : PostSetupPageViewModel, ISoftwar
     private CancellationTokenSource? _hash;
     private CancellationTokenSource? _scan;
 
+    /// <summary>Onglet : 0 installation, 1 catalogue.</summary>
+    [ObservableProperty]
+    private int _selectedTab;
+
     [ObservableProperty]
     private SoftwareOrigin _origin;
 
@@ -202,6 +206,17 @@ public sealed partial class SoftwareViewModel : PostSetupPageViewModel, ISoftwar
                 List.Load();
             }
         }
+    }
+
+    public override bool ShowItem(string path, string text)
+    {
+        if (path != "postSetup.software")
+        {
+            return false;
+        }
+
+        (SelectedTab, Catalog.Search) = (1, text);
+        return true;
     }
 
     public override void OnDeactivated()

@@ -45,14 +45,14 @@ public sealed partial class FeaturesViewModel : PageViewModel
         _log = log;
         List = new ContentListViewModel(Apply, "Toutes les catégories")
         {
-            Filters =
+            Filters = ListFilters.With(
             [
                 new(ContentFilter.All, "Toutes"),
-                new(ContentFilter.Changed, "Modifiées"),
                 new(ContentFilter.Present, "Activées"),
                 new(ContentFilter.Absent, "Désactivées"),
                 new(ContentFilter.Attention, "À vérifier"),
-            ],
+            ], ContentFilter.Changed, ContentFilter.Favorites, ContentFilter.Different, isFeminine: true),
+            Favorites = session.Favorites["features"],
             EmptyText = "Aucune fonctionnalité",
         };
         Image = new ImageReadingViewModel(
@@ -236,6 +236,8 @@ public sealed partial class FeaturesViewModel : PageViewModel
             RefreshChoices();
         }
     }
+
+    public override bool ShowItem(string path, string text) => List.Show(text);
 
     public override async Task OnActivatedAsync()
     {

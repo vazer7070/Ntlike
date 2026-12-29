@@ -27,7 +27,8 @@
       </StackPanel>
 
       <Grid integrate:FillPanel.Fill="True" MinHeight="200" Visibility="{Binding Image.HasImage, Converter={StaticResource BoolToVisibility}}">
-        <DataGrid ItemsSource="{Binding List.Rows}" infra:ContentGrid.List="{Binding List}" RowStyle="{StaticResource ContentRowStyle}" IsReadOnly="True"
+        <DataGrid ItemsSource="{Binding List.Rows}" infra:FavoriteColumn.Path="FavoriteId" infra:FavoriteColumn.List="{Binding List.Favorites}"
+                  infra:ContentGrid.List="{Binding List}" RowStyle="{StaticResource ContentRowStyle}" IsReadOnly="True"
                   AutomationProperties.Name="Pilotes de l'image">
           <DataGrid.InputBindings>
             <KeyBinding Key="Delete" Command="{Binding List.RemoveCommand}" />

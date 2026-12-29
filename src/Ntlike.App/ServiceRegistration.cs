@@ -29,6 +29,7 @@ public static class ServiceRegistration
         services.TryAddSingleton<IMessenger>(WeakReferenceMessenger.Default);
         services.AddSingleton<IAppSettingsStore, JsonAppSettingsStore>();
         services.AddSingleton(sp => sp.GetRequiredService<IAppSettingsStore>().Load());
+        services.AddSingleton<Favorites>();
         services.AddSingleton<ActivityLog>();
         services.AddSingleton<BusyService>();
         services.AddSingleton<IProcessRunner, ProcessRunner>();

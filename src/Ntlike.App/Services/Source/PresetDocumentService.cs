@@ -325,7 +325,16 @@ public sealed class PresetDocumentService
     }
 
     /// <summary>Change les réglages du preset ouvert (import, version précédente) ; son fichier ne change qu'à l'enregistrement.</summary>
-    public void ReplaceContent(Preset preset) => Recover(preset, _session.PresetPath);
+    /// <param name="preset">Nouveaux réglages.</param>
+    /// <param name="name">Nom du changement dans « Annuler ».</param>
+    public void ReplaceContent(Preset preset, string name)
+    {
+        _plainSecretsAccepted = false;
+        _session.ReplaceContent(preset);
+        PropertiesChanged?.Invoke(this, EventArgs.Empty);
+        _session.MarkDirty(name);
+        CheckHealth();
+    }
 
     /// <summary>Reprend un preset non enregistré et le fichier auquel il était lié.</summary>
     public void Recover(Preset preset, string? path)

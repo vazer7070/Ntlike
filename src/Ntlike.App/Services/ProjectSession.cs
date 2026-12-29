@@ -24,6 +24,20 @@ public sealed record MountedImageState(string ImageFile, int Index, string Mount
     public string StatusText => Installed is not null ? "Windows installé" : ReadOnly ? "Image montée (lecture seule)" : "Image montée";
 }
 
+/// <summary>Remplacement de <see cref="ProjectSession.Preset"/>.</summary>
+public sealed class PresetReplacedEventArgs(bool isOpened) : EventArgs
+{
+    /// <summary>Vrai pour un autre preset (ouvert, nouveau) ; faux si celui qui est ouvert change (annulation, import).</summary>
+    public bool IsOpened { get; } = isOpened;
+}
+
+/// <summary>Modification de <see cref="ProjectSession.Preset"/>.</summary>
+public sealed class PresetChangedEventArgs(string? name) : EventArgs
+{
+    /// <summary>Nom donné par l'auteur de la modification, ou null.</summary>
+    public string? Name { get; } = name;
+}
+
 /// <summary>
 /// État du projet partagé par toutes les pages : preset courant, source, éditions, image montée et contenu de l'image.
 /// Les pages lisent/écrivent <see cref="Preset"/> puis appellent <see cref="MarkDirty"/> ; elles se rechargent sur
@@ -31,13 +45,17 @@ public sealed record MountedImageState(string ImageFile, int Index, string Mount
 /// </summary>
 public sealed partial class ProjectSession : ObservableObject
 {
-    public ProjectSession(IDismService dism, AppSettings settings, IImageInventory inventory)
+    public ProjectSession(IDismService dism, AppSettings settings, IImageInventory inventory, Favorites favorites)
     {
         Contents = new ImageContentsCache(dism, inventory);
         Settings = settings;
+        Favorites = favorites;
     }
 
     public AppSettings Settings { get; }
+
+    /// <summary>Étoiles des longues listes.</summary>
+    public Favorites Favorites { get; }
 
     [ObservableProperty]
     private Preset _preset = new();
@@ -81,18 +99,38 @@ public sealed partial class ProjectSession : ObservableObject
 
     public bool IsMounted => Mounted is not null;
 
-    /// <summary>Le preset a été remplacé (nouveau/ouvert) : les pages doivent recharger leurs valeurs.</summary>
-    public event EventHandler? PresetReplaced;
+    /// <summary>L'objet <see cref="Preset"/> a été remplacé : les pages doivent recharger leurs valeurs.</summary>
+    public event EventHandler<PresetReplacedEventArgs>? PresetReplaced;
 
+    /// <summary>Une page a changé le preset (voir <see cref="MarkDirty"/>).</summary>
+    public event EventHandler<PresetChangedEventArgs>? PresetChanged;
+
+    /// <summary>Ouvre un preset.</summary>
     public void LoadPreset(Preset preset, string? path)
     {
         Preset = preset ?? throw new ArgumentNullException(nameof(preset));
         PresetPath = path;
         IsDirty = false;
-        PresetReplaced?.Invoke(this, EventArgs.Empty);
+        PresetReplaced?.Invoke(this, new PresetReplacedEventArgs(isOpened: true));
     }
 
-    public void MarkDirty() => IsDirty = true;
+    /// <summary>Remplace tous les réglages du preset ouvert : le fichier et l'état « modifié » restent à l'appelant.</summary>
+    public void ReplaceContent(Preset preset)
+    {
+        Preset = preset ?? throw new ArgumentNullException(nameof(preset));
+        PresetReplaced?.Invoke(this, new PresetReplacedEventArgs(isOpened: false));
+    }
+
+    /// <summary>Signale que le preset vient d'être modifié.</summary>
+    /// <param name="name">Nom de la modification dans « Annuler » ; null = d'après ce qui a changé.</param>
+    public void MarkDirty(string? name)
+    {
+        IsDirty = true;
+        PresetChanged?.Invoke(this, new PresetChangedEventArgs(name));
+    }
+
+    /// <inheritdoc cref="MarkDirty(string?)"/>
+    public void MarkDirty() => MarkDirty(null);
 
     partial void OnMountedChanged(MountedImageState? value)
     {

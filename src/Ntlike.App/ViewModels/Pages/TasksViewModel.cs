@@ -24,6 +24,11 @@ public enum TaskFilter
     Removed,
     Disabled,
     Kept,
+    Modified,
+    Favorites,
+
+    /// <summary>Choix que l'image n'a pas encore.</summary>
+    Different,
 }
 
 /// <summary>Tâches planifiées : retirer, désactiver ou conserver celles de l'image, en créer.</summary>
@@ -92,14 +97,16 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
     [ObservableProperty]
     private int _selectedTab;
 
-    public IReadOnlyList<Choice<TaskFilter>> Filters { get; } =
+    public IReadOnlyList<Choice<TaskFilter>> Filters { get; } = ListFilters.With(
     [
         new(TaskFilter.All, "Toutes"),
         new(TaskFilter.Active, "Actives"),
         new(TaskFilter.Removed, "Retirées"),
         new(TaskFilter.Disabled, "Désactivées"),
         new(TaskFilter.Kept, "Conservées"),
-    ];
+    ], TaskFilter.Modified, TaskFilter.Favorites, TaskFilter.Different, isFeminine: true);
+
+    public FavoriteList Favorites => Session.Favorites["tasks"];
 
     [ObservableProperty]
     private TaskFilter _filter = TaskFilter.All;
@@ -257,6 +264,12 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
     partial void OnSelectedTabChanged(int value) => Patterns.IsVisible = value == 1;
 
     partial void OnFilterChanged(TaskFilter value) => ApplyFilter();
+
+    public override bool ShowItem(string path, string text)
+    {
+        (SelectedTab, Filter, SearchText) = (0, TaskFilter.All, text);
+        return true;
+    }
 
     partial void OnSearchTextChanged(string value) => ApplyFilter();
 
@@ -451,6 +464,9 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
         TaskFilter.Removed => row.Removal == RemovalState.Removed,
         TaskFilter.Disabled => row.Disabling == RemovalState.Removed,
         TaskFilter.Kept => row.IsKept,
+        TaskFilter.Modified => row.Removal != RemovalState.None || row.Disabling != RemovalState.None,
+        TaskFilter.Favorites => Favorites.Contains(row.Path),
+        TaskFilter.Different => _hasImageTasks && (row.Removal == RemovalState.Removed || (row.Disabling == RemovalState.Removed && row.Task!.Enabled)),
         _ => true,
     };
 

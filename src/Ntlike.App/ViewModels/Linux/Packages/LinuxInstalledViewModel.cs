@@ -1,3 +1,4 @@
+using Ntlike.App.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Integrate;
@@ -23,7 +24,13 @@ public enum LinuxPackageFilter
     Kernels,
     Languages,
     Libraries,
-    Removed,
+
+    /// <summary>Retirés, et gardés ou retenus par le preset.</summary>
+    Modified,
+    Favorites,
+
+    /// <summary>Ce qui part de l'image.</summary>
+    Different,
 }
 
 /// <summary>Paquets de l'image : ce qui part, et ce que le choix emporterait avant de le faire.</summary>
@@ -53,17 +60,18 @@ public sealed partial class LinuxInstalledViewModel : ObservableObject
 
     public string EmptyText => _choices.Inventory is { Packages.Count: > 0 } && !IsBusy ? "Aucun paquet" : IsBusy && _choices.Inventory is not null ? string.Empty : _choices.EmptyText;
 
-    public IReadOnlyList<Choice<LinuxPackageFilter>> Filters { get; } = Choices.ForEnum<LinuxPackageFilter>(f => f switch
-    {
-        LinuxPackageFilter.All => "Tout",
-        LinuxPackageFilter.Asked => "Demandés",
-        LinuxPackageFilter.Automatic => "Automatiques",
-        LinuxPackageFilter.Kernels => "Noyaux",
-        LinuxPackageFilter.Languages => "Langues",
-        LinuxPackageFilter.Libraries => "Bibliothèques",
-        LinuxPackageFilter.Removed => "Retirés",
-        _ => null,
-    });
+    public IReadOnlyList<Choice<LinuxPackageFilter>> Filters { get; } = ListFilters.With(
+    [
+        new(LinuxPackageFilter.All, "Tout"),
+        new(LinuxPackageFilter.Applications, "Applications"),
+        new(LinuxPackageFilter.Asked, "Demandés"),
+        new(LinuxPackageFilter.Automatic, "Automatiques"),
+        new(LinuxPackageFilter.Kernels, "Noyaux"),
+        new(LinuxPackageFilter.Languages, "Langues"),
+        new(LinuxPackageFilter.Libraries, "Bibliothèques"),
+    ], LinuxPackageFilter.Modified, LinuxPackageFilter.Favorites, LinuxPackageFilter.Different);
+
+    public FavoriteList Favorites => _choices.Session.Favorites["linux-packages"];
 
     [ObservableProperty]
     private LinuxPackageFilter _filter;
@@ -213,7 +221,7 @@ public sealed partial class LinuxInstalledViewModel : ObservableObject
             Summary = string.Empty;
         }
 
-        if (Filter == LinuxPackageFilter.Removed)
+        if (Filter is LinuxPackageFilter.Modified or LinuxPackageFilter.Different)
         {
             ShowRows();
         }
@@ -278,7 +286,9 @@ public sealed partial class LinuxInstalledViewModel : ObservableObject
         LinuxPackageFilter.Kernels => row.Kinds.HasFlag(LinuxPackageKind.Kernel),
         LinuxPackageFilter.Languages => row.Kinds.HasFlag(LinuxPackageKind.Language),
         LinuxPackageFilter.Libraries => row.Kinds.HasFlag(LinuxPackageKind.Library),
-        LinuxPackageFilter.Removed => row.IsRemoved,
+        LinuxPackageFilter.Modified => row.Fate != LinuxPackageFate.Stays,
+        LinuxPackageFilter.Favorites => Favorites.Contains(row.Name),
+        LinuxPackageFilter.Different => row.IsRemoved,
         _ => true,
     };
 

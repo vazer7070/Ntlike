@@ -36,6 +36,8 @@ internal sealed class LinuxPackagesScenarios : IGuiScenarioSource
             preset.Linux.Snaps.Install.AddRange([new LinuxSnap { Name = "chromium", Channel = "latest/stable" }, new LinuxSnap { Name = "code", Classic = true, File = @"D:\Snaps\code_190.snap" }]);
             preset.Linux.Flatpaks.Remotes.Add(new LinuxFlatpakRemote { Name = "flathub", Url = "https://dl.flathub.org/repo/flathub.flatpakrepo" });
             preset.Linux.Flatpaks.Install.AddRange(["org.videolan.VLC", "org.gimp.GIMP"]);
+            FavoritesScenarios.Star(host, "linux-groups", "games");
+            FavoritesScenarios.Star(host, "linux-packages", "7zip", "accountsservice", "acl", "adduser");
             host.Session.LoadPreset(preset, null);
             host.Session.LinuxImage = LinuxSamples.UbuntuDesktop();
             host.Session.SourcePath = @"D:\ISO\ubuntu-24.04.5-desktop-amd64.iso";

@@ -395,11 +395,22 @@ public class TweaksViewModelTests
         Assert.Contains(Row(page, Telemetry), page.Rows);
         Assert.DoesNotContain(Row(page, HideSearch), page.Rows);
 
+        // Les deux sont choisis ; l'image a déjà le premier.
+        Row(page, Telemetry).IsApplied = Row(page, HideSearch).IsApplied = true;
+        page.Filter = TweakFilter.Different;
+        Assert.Equal(HideSearch, Assert.Single(page.Rows).Id);
+        Row(page, Telemetry).IsReverted = true;
+        page.Filter = TweakFilter.All;
+        page.Filter = TweakFilter.Different;
+        Assert.Equal(2, page.Rows.Count);
+        Row(page, Telemetry).IsReverted = Row(page, HideSearch).IsApplied = false;
+        host.Session.LoadPreset(host.Session.Preset, null);
+
         // Une autre édition écrit une autre donnée : la même image est alors différente.
         host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Enterprise());
         await page.Reading;
         Assert.Equal(TweakImageState.Different, Row(page, Telemetry).ImageState);
-        page.Filter = TweakFilter.Different;
+        page.Filter = TweakFilter.OtherValue;
         Assert.Contains(Row(page, Telemetry), page.Rows);
 
         host.Session.Mounted = null;
@@ -470,7 +481,7 @@ public class TweaksViewModelTests
         Assert.All(page.Rows, r => Assert.Equal(RiskLevel.Risky, r.Risk));
 
         page.SelectedRisk = page.Risks[0];
-        page.Filter = TweakFilter.Chosen;
+        page.Filter = TweakFilter.Modified;
         Assert.Empty(page.Rows);
         Row(page, Telemetry).IsApplied = true;
         Assert.Equal([Row(page, Telemetry)], page.Rows);

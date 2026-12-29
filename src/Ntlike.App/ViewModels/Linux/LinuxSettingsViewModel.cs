@@ -26,8 +26,11 @@ public enum LinuxSettingFilter
     All,
 
     Recommended,
+    Modified,
+    Favorites,
 
-    Chosen,
+    /// <summary>Choix que l'image n'a pas encore.</summary>
+    Different,
 }
 
 /// <summary>Réglages du catalogue et valeurs libres (<c>linux.settings</c>).</summary>
@@ -127,13 +130,14 @@ public sealed partial class LinuxSettingsViewModel : AdditionPageViewModel
     [ObservableProperty]
     private string? _selectedCategory = AllCategories;
 
-    public IReadOnlyList<Choice<LinuxSettingFilter>> Filters { get; } = Choices.ForEnum<LinuxSettingFilter>(f => f switch
-    {
-        LinuxSettingFilter.All => "Tous",
-        LinuxSettingFilter.Recommended => "Recommandés",
-        LinuxSettingFilter.Chosen => "Choisis",
-        _ => "Pour cette image",
-    });
+    public IReadOnlyList<Choice<LinuxSettingFilter>> Filters { get; } = ListFilters.With(
+    [
+        new(LinuxSettingFilter.Main, "Pour cette image"),
+        new(LinuxSettingFilter.All, "Tous"),
+        new(LinuxSettingFilter.Recommended, "Recommandés"),
+    ], LinuxSettingFilter.Modified, LinuxSettingFilter.Favorites, LinuxSettingFilter.Different);
+
+    public FavoriteList Favorites => Session.Favorites["linux-settings"];
 
     [ObservableProperty]
     private LinuxSettingFilter _filter;
@@ -362,11 +366,19 @@ public sealed partial class LinuxSettingsViewModel : AdditionPageViewModel
             {
                 LinuxSettingFilter.All => true,
                 LinuxSettingFilter.Recommended => r.Entry?.Recommended == true,
-                LinuxSettingFilter.Chosen => r.IsChosen,
+                LinuxSettingFilter.Modified => r.IsChosen,
+                LinuxSettingFilter.Favorites => Favorites.Contains(r.Id),
+                LinuxSettingFilter.Different => r.ChangesImage,
                 _ => r.IsRelevant || r.IsChosen || terms.Length > 0,
             }
             && terms.All(t => r.SearchKey.Contains(t, StringComparison.Ordinal))).ToList());
         OnPropertyChanged(nameof(Summary));
+    }
+
+    public override bool ShowItem(string path, string text)
+    {
+        (SelectedTab, Filter, SelectedCategory, SearchText) = (0, LinuxSettingFilter.All, AllCategories, text);
+        return true;
     }
 
     partial void OnSearchTextChanged(string value) => Refilter();

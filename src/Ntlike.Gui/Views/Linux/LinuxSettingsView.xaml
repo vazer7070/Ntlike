@@ -63,7 +63,7 @@
 
         <ContentControl Grid.ColumnSpan="2" Content="{Binding Reading}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
         <DockPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,6">
-          <ComboBox DockPanel.Dock="Right" Width="150" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
+          <ComboBox DockPanel.Dock="Right" Width="172" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
                     SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
           <ComboBox DockPanel.Dock="Right" Width="200" Margin="8,0,0,0" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"
                     infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Catégorie" />
@@ -71,7 +71,8 @@
         </DockPanel>
         <ProgressBar Grid.Row="2" Grid.ColumnSpan="2" Style="{StaticResource BusyLine}" />
 
-        <DataGrid x:Name="Settings" Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="True"
+        <DataGrid x:Name="Settings" Grid.Row="3" infra:FavoriteColumn.Path="Id" infra:FavoriteColumn.List="{Binding Favorites}"
+                  ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="True"
                   infra:SelectionScroll.IsEnabled="True" SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Réglages">
           <DataGrid.InputBindings>
             <KeyBinding Key="Space" Command="{Binding ToggleSelectionCommand}" />

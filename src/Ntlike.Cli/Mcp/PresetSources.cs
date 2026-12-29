@@ -1,0 +1,121 @@
+using System.Security.Cryptography;
+using Ntlike.Cli.Planning;
+using Ntlike.Core.Assistants;
+using Ntlike.Core.Import;
+using Ntlike.Core.Presets;
+
+namespace Ntlike.Cli.Mcp;
+
+/// <summary>Nom du canal vers la fenêtre de NTLike ; les tests en ont un à eux.</summary>
+internal sealed record PresetLinkName(string Value);
+
+/// <summary>Preset lu pour un outil.</summary>
+/// <param name="Preset">Preset, secrets compris : seule sa <paramref name="View"/> sort.</param>
+/// <param name="View">Ce qu'un assistant en voit.</param>
+/// <param name="File">Fichier ; null si le preset ouvert dans NTLike n'a jamais été enregistré.</param>
+/// <param name="Window">Réponse de la fenêtre où il est ouvert ; null s'il ne l'est pas.</param>
+internal sealed record OpenedPreset(Preset Preset, PresetView View, string? File, PresetLinkAnswer? Window)
+{
+    /// <summary>Le fichier n'a pas les dernières modifications.</summary>
+    public bool IsUnsaved => Window is { IsModified: true } || File is null;
+}
+
+/// <summary>Trouve un preset : celui ouvert dans la fenêtre de NTLike, ou un fichier.</summary>
+internal sealed class PresetSources(PresetLinkName link, SafeOutput output) : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "ntlike-mcp-" + Guid.NewGuid().ToString("N")[..12]);
+
+    /// <param name="file">Fichier ; null : le preset ouvert.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    /// <exception cref="CliException">Aucun preset.</exception>
+    public async Task<OpenedPreset> OpenAsync(string? file, CancellationToken cancellationToken)
+    {
+        var path = file is null ? null : HostPaths.ToAbsolute(SafeOutput.Expand(file));
+        var window = await SendAsync(new PresetLinkRequest(PresetLinkAction.Read), cancellationToken).ConfigureAwait(false);
+        if (window is { Error: null, Content: { } content } && (path is null || (window.File is not null && string.Equals(HostPaths.ToAbsolute(window.File), path, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))))
+        {
+            var open = PresetSerializer.Load(content).Preset;
+            return new OpenedPreset(open, output.Add(open), window.File, window);
+        }
+
+        if (path is null)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, "Aucun preset n'est ouvert dans NTLike : donnez « preset ».");
+        }
+
+        var preset = PresetFiles.Load(path).Preset;
+        return new OpenedPreset(preset, output.Add(preset), path, null);
+    }
+
+    /// <summary>Demande faite à la fenêtre de NTLike.</summary>
+    public Task<PresetLinkAnswer?> SendAsync(PresetLinkRequest request, CancellationToken cancellationToken) => PresetLink.SendAsync(request, link.Value, cancellationToken);
+
+    /// <summary>Preset lié à une réponse, un rapport par exemple : ses secrets y seront masqués.</summary>
+    public void Know(string? file)
+    {
+        try
+        {
+            if (file is not null && File.Exists(file))
+            {
+                output.Add(PresetSerializer.LoadFile(file).Preset);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PresetFormatException)
+        {
+            // Sans le preset, la réponse n'a que les masques du moteur, posés à l'écriture du rapport.
+        }
+    }
+
+    /// <summary>
+    /// Fichier à donner à une commande. Un preset pas encore enregistré est écrit sans aucun secret dans un dossier privé : assez pour
+    /// un plan, pas pour construire ni pour se connecter.
+    /// </summary>
+    /// <param name="opened">Preset.</param>
+    /// <param name="needsSecrets">La commande emploie les vrais secrets.</param>
+    /// <param name="folder">Dossier du preset, à donner à la commande s'il n'est pas celui du fichier.</param>
+    public string FileFor(OpenedPreset opened, bool needsSecrets, out string? folder)
+    {
+        folder = null;
+        if (!opened.IsUnsaved)
+        {
+            return opened.File!;
+        }
+
+        if (needsSecrets)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, "Ce preset n'est pas enregistré : la personne doit d'abord l'enregistrer dans NTLike.");
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(_folder);
+        }
+        else
+        {
+            Directory.CreateDirectory(_folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        folder = opened.File is null ? null : Path.GetDirectoryName(opened.File);
+        var name = opened.File is null ? "preset" + PresetSerializer.FileExtension : Path.GetFileName(opened.File);
+        var content = PresetSerializer.SaveToUtf8Bytes(PresetView.WithoutSecrets(opened.Preset));
+        var directory = Directory.CreateDirectory(Path.Combine(_folder, Convert.ToHexString(SHA256.HashData(content))[..12])).FullName;
+        var path = Path.Combine(directory, name);
+        File.WriteAllBytes(path, content);
+        return path;
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_folder))
+            {
+                Directory.Delete(_folder, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Aucun secret dans ces fichiers ; le dossier temporaire sera vidé plus tard.
+        }
+    }
+}

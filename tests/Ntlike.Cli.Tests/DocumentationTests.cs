@@ -13,6 +13,7 @@ using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Languages;
 using Ntlike.Cli.Commands.Linux;
 using Ntlike.Cli.Commands.Online;
+using Ntlike.Cli.Commands.Mcp;
 using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Report;
 using Ntlike.Cli.Commands.Secret;
@@ -86,6 +87,7 @@ public partial class DocumentationTests
         [typeof(PresetConflictJson)] = "preset merge",
         [typeof(PresetDifferenceJson)] = "preset diff",
         [typeof(PresetVersionJson)] = "preset history",
+        [typeof(AssistantAccessJson)] = "mcp list",
         [typeof(PresetExportJson)] = "preset export",
         [typeof(AnonymizedSettingJson)] = "preset export",
         [typeof(PresetSummarySection)] = "preset show",
@@ -234,6 +236,9 @@ public partial class DocumentationTests
 
         // Options du script bash exporté.
         known.UnionWith(["list", "secrets", "map", "work", "preset", "ntlike"]);
+
+        // « ntlike mcp » : commande par défaut du groupe, absente du modèle.
+        known.Add("application");
 
         var mentioned = DescribedOptions(Document).Select(o => o.Long).Distinct().ToList();
 

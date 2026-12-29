@@ -96,6 +96,16 @@ public sealed partial class LinuxUnitRow : ObservableObject
 
     public bool IsChosen => Choice != LinuxUnitChoice.None;
 
+    /// <summary>Le choix changerait l'état de l'unité dans l'image.</summary>
+    internal bool ChangesImage => Image is { State: var state } && Choice switch
+    {
+        LinuxUnitChoice.Enable => state != LinuxUnitState.Enabled,
+        LinuxUnitChoice.Disable => state is not (LinuxUnitState.Disabled or LinuxUnitState.Masked),
+        LinuxUnitChoice.Mask => state != LinuxUnitState.Masked,
+        LinuxUnitChoice.Unmask => state == LinuxUnitState.Masked,
+        _ => false,
+    };
+
     /// <summary>Motif du preset qui atteint cette unité, ou null.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToolTip))]

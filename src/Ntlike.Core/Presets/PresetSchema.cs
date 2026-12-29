@@ -57,6 +57,45 @@ public static class PresetSchema
     /// <summary>Texte du schéma (indentation de deux espaces, fins de ligne LF, saut de ligne final).</summary>
     public static string Generate() => GenerateNode().ToJsonString(PresetSerializer.WriteOptions) + "\n";
 
+    /// <summary>Schéma d'un réglage, d'une section ou d'un élément de liste, sans renvoi vers le reste du document.</summary>
+    /// <param name="path">Chemin sans numéro : <c>unattend.localAccounts</c>, <c>unattend.localAccounts[].password</c>.</param>
+    /// <returns>Null si le chemin n'existe pas.</returns>
+    public static JsonObject? Of(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var root = GenerateNode();
+        JsonObject? node = root;
+        foreach (var segment in path.Replace("[", ".[", StringComparison.Ordinal).Split('.', StringSplitOptions.RemoveEmptyEntries))
+        {
+            node = Follow(root, node);
+            node = segment[0] == '['
+                ? node?["items"] as JsonObject
+                : (node?["properties"] as JsonObject)?.FirstOrDefault(p => string.Equals(p.Key, segment, StringComparison.OrdinalIgnoreCase)).Value as JsonObject;
+        }
+
+        return node is null ? null : Expand(root, node);
+    }
+
+    private static JsonObject? Follow(JsonObject root, JsonObject? node) => (string?)node?["$ref"] is { } reference
+        ? Follow(root, reference.TrimStart('#').Split('/', StringSplitOptions.RemoveEmptyEntries).Aggregate((JsonNode?)root, (at, name) => at?[name.Replace("~1", "/", StringComparison.Ordinal).Replace("~0", "~", StringComparison.Ordinal)]) as JsonObject)
+        : node;
+
+    private static JsonObject Expand(JsonObject root, JsonObject node)
+    {
+        var result = new JsonObject();
+        foreach (var (name, value) in node["$ref"] is null ? node : (Follow(root, node) ?? []).Concat(node.Where(p => p.Key != "$ref")))
+        {
+            result[name] = value switch
+            {
+                JsonObject child => Expand(root, child),
+                JsonArray list => new JsonArray([.. list.Select(i => i is JsonObject child ? Expand(root, child) : i?.DeepClone())]),
+                _ => value?.DeepClone(),
+            };
+        }
+
+        return result;
+    }
+
     /// <summary>Schéma sous forme d'arbre JSON.</summary>
     public static JsonObject GenerateNode()
     {

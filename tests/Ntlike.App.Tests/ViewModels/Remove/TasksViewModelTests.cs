@@ -142,6 +142,17 @@ public class TasksViewModelTests
         Assert.DoesNotContain(page.Rows, r => r.Name is "MapsUpdateTask" or "Maps");
         page.Filter = TaskFilter.Removed;
         Assert.Empty(page.Rows);
+
+        // MapsUpdateTask est déjà désactivée dans l'image.
+        Row(page, @"\Microsoft\Windows\Maps\MapsUpdateTask").IsDisabled = true;
+        page.Filter = TaskFilter.Modified;
+        Assert.Contains(page.Rows, r => r.Name == "MapsUpdateTask");
+        page.Filter = TaskFilter.Different;
+        Assert.Empty(page.Rows);
+        Row(page, @"\Microsoft\Windows\Maps\MapsUpdateTask").IsRemoved = true;
+        page.Filter = TaskFilter.All;
+        page.Filter = TaskFilter.Different;
+        Assert.Contains(page.Rows, r => r.Name == "MapsUpdateTask");
     });
 
     [Fact]

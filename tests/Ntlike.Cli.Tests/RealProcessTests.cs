@@ -106,6 +106,6 @@ public class RealProcessTests
         return (process.ExitCode, (await output).TrimStart('\ufeff'), (await errors).TrimStart('\ufeff'));
     }
 
-    private static string FindDotNet() =>
+    internal static string FindDotNet() =>
         Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } path && File.Exists(path) ? path : "dotnet";
 }

@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Ntlike.App.Services;
 using Ntlike.App.ViewModels;
 using Ntlike.Gui.Infrastructure;
@@ -30,6 +31,9 @@ public partial class MainWindow : Window
 
         // Le clic est annoncé avant l'exécution de la commande du bouton.
         AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, _) => CommitFocusedField()), handledEventsToo: true);
+
+        // La saisie d'un champ ne fait qu'une modification à annuler ; elle finit avec le focus.
+        AddHandler(GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) => SetTypingField(e.NewFocus)), handledEventsToo: true);
     }
 
     private MainViewModel? ViewModel => DataContext as MainViewModel;
@@ -40,26 +44,127 @@ public partial class MainWindow : Window
     /// </summary>
     private void CommitFocusedField()
     {
-        if (FocusManager.GetFocusedElement(this) is not TextBox box)
+        if (FocusManager.GetFocusedElement(this) is TextBox box)
         {
-            return;
+            BindingOperations.GetBindingExpression(box, TextBox.TextProperty)?.UpdateSource();
+            if (box.TemplatedParent is ComboBox list)
+            {
+                BindingOperations.GetBindingExpression(list, ComboBox.TextProperty)?.UpdateSource();
+            }
         }
 
-        BindingOperations.GetBindingExpression(box, TextBox.TextProperty)?.UpdateSource();
-        if (box.TemplatedParent is ComboBox list)
+        ViewModel?.Undo.Seal();
+    }
+
+    private void SetTypingField(IInputElement? focused)
+    {
+        if (ViewModel is { } vm)
         {
-            BindingOperations.GetBindingExpression(list, ComboBox.TextProperty)?.UpdateSource();
+            vm.Undo.Field = focused is TextBoxBase or PasswordBox ? focused : null;
         }
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (InputBindings.OfType<InputBinding>().Any(b => b.Gesture.Matches(this, e)))
+        // « Entrée » valide : ce qui est tapé ensuite est une autre modification.
+        if (e.Key == Key.Enter)
+        {
+            ViewModel?.Undo.Seal();
+        }
+
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) && e.Key is (Key.Z or Key.Y))
+        {
+            e.Handled = UndoPreset(isRedo: e.Key == Key.Y || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+        }
+        else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            CommitFocusedField();
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
+        else if (InputBindings.OfType<InputBinding>().Any(b => b.Gesture.Matches(this, e)))
         {
             CommitFocusedField();
         }
 
         base.OnPreviewKeyDown(e);
+    }
+
+    private void OnSearchKey(object sender, KeyEventArgs e)
+    {
+        if (ViewModel?.Search is not { } search)
+        {
+            return;
+        }
+
+        var command = e.Key switch
+        {
+            Key.Down => search.NextCommand,
+            Key.Up => search.PreviousCommand,
+            Key.Enter => search.OpenCommand,
+            Key.Escape => search.CloseCommand,
+            _ => null,
+        };
+        if (command is not null)
+        {
+            e.Handled = true;
+            if (command.CanExecute(null))
+            {
+                command.Execute(null);
+            }
+        }
+    }
+
+    private void OnSearchSelection(object sender, SelectionChangedEventArgs e)
+    {
+        if (SearchList.SelectedItem is { } selected)
+        {
+            SearchList.ScrollIntoView(selected);
+        }
+    }
+
+    private void OnSearchClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(SearchList, (DependencyObject)e.OriginalSource) is ListBoxItem)
+        {
+            ViewModel?.Search.OpenCommand.Execute(null);
+        }
+    }
+
+    /// <summary>Un clic ailleurs ferme les résultats.</summary>
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        if (ViewModel is { Search.IsOpen: true } vm && !SearchBox.IsMouseOver && !SearchResults.IsMouseOver)
+        {
+            vm.Search.CloseCommand.Execute(null);
+        }
+
+        base.OnPreviewMouseDown(e);
+    }
+
+    /// <summary>Montre un champ de la page choisie, une fois celle-ci affichée ; rien ne bouge s'il n'y est pas.</summary>
+    private void OnFieldRequested(object? sender, string label) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => FieldLocator.Show(PageContent, label));
+
+    /// <summary>
+    /// Annule ou rétablit une modification du preset, sauf si le champ actif a encore de quoi le faire dans son texte. Un champ
+    /// garde la touche même quand il n'a plus rien à annuler : elle est donc prise avant lui.
+    /// </summary>
+    private bool UndoPreset(bool isRedo)
+    {
+        if (ViewModel is not { } vm || (Keyboard.FocusedElement is TextBoxBase { IsReadOnly: false } box && (isRedo ? box.CanRedo : box.CanUndo)))
+        {
+            return false;
+        }
+
+        CommitFocusedField();
+        var command = isRedo ? vm.Undo.RedoCommand : vm.Undo.UndoCommand;
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+
+        return true;
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -103,11 +208,13 @@ public partial class MainWindow : Window
         if (e.OldValue is MainViewModel oldVm)
         {
             ((INotifyCollectionChanged)oldVm.Log.Entries).CollectionChanged -= OnLogChanged;
+            oldVm.FieldRequested -= OnFieldRequested;
         }
 
         if (e.NewValue is MainViewModel newVm)
         {
             ((INotifyCollectionChanged)newVm.Log.Entries).CollectionChanged += OnLogChanged;
+            newVm.FieldRequested += OnFieldRequested;
         }
     }
 

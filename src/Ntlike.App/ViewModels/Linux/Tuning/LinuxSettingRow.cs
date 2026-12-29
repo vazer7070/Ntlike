@@ -106,6 +106,14 @@ public sealed partial class LinuxSettingRow : ObservableObject
     /// <summary>Le réglage a un effet dans cette image, ou il n'a pas été possible de le savoir.</summary>
     public bool IsRelevant => Concerns && Image.State != LinuxSettingState.Irrelevant;
 
+    /// <summary>Le choix écrirait autre chose que ce que l'image contient. Ce que l'image ne montre pas n'est pas compté.</summary>
+    internal bool ChangesImage => IsChosen && Image.State switch
+    {
+        LinuxSettingState.NotApplied => true,
+        LinuxSettingState.Applied => Entry?.Input is { } input && Image.Value != (Value ?? input.Default),
+        _ => false,
+    };
+
     /// <summary>État dans l'image, ou valeur pour un réglage qui en a une.</summary>
     public string ImageLabel => Image.State switch
     {

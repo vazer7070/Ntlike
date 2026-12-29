@@ -76,6 +76,12 @@ public abstract partial class PageViewModel : ObservableObject
     /// <summary>Appelé quand la page devient visible.</summary>
     public virtual Task OnActivatedAsync() => Task.CompletedTask;
 
+    /// <summary>Montre un élément d'une liste de la page : onglet, filtres retirés, recherche.</summary>
+    /// <param name="path">Liste du preset où l'élément s'écrit : <c>components.removeAppx</c>.</param>
+    /// <param name="text">Nom de l'élément.</param>
+    /// <returns>Faux si la page n'a pas de liste pour lui.</returns>
+    public virtual bool ShowItem(string path, string text) => false;
+
     /// <summary>Appelé quand la page est quittée.</summary>
     public virtual void OnDeactivated()
     {

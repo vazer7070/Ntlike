@@ -75,7 +75,7 @@
                      Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
         </StackPanel>
         <DockPanel Grid.Row="1" Margin="0,0,0,6">
-          <ComboBox DockPanel.Dock="Right" Width="150" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
+          <ComboBox DockPanel.Dock="Right" Width="172" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
                     SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
           <ComboBox DockPanel.Dock="Right" Width="180" Margin="8,0,0,0" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"
                     infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Catégorie" />
@@ -89,13 +89,14 @@
         </DockPanel>
         <ProgressBar Grid.Row="2" Style="{StaticResource BusyLine}" />
 
-        <DataGrid x:Name="Services" Grid.Row="3" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="True"
+        <DataGrid x:Name="Services" Grid.Row="3" infra:FavoriteColumn.Path="Name" infra:FavoriteColumn.List="{Binding Favorites}"
+                  ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="True"
                   infra:SelectionScroll.IsEnabled="True" SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Services">
           <DataGrid.InputBindings>
             <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
           </DataGrid.InputBindings>
           <DataGrid.Columns>
-            <DataGridTemplateColumn Header="Nom" Width="2.7*" MinWidth="150" SortMemberPath="DisplayName">
+            <DataGridTemplateColumn Header="Nom" Width="2.7*" MinWidth="140" SortMemberPath="DisplayName">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <DockPanel ToolTip="{Binding ToolTip}" Background="Transparent">
@@ -121,7 +122,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Démarrage" Width="160" SortMemberPath="Mode">
+            <DataGridTemplateColumn Header="Démarrage" Width="146" SortMemberPath="Mode">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ComboBox Margin="0,1" MinHeight="28" Padding="8,3" ItemsSource="{Binding Modes}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedMode}"
@@ -137,7 +138,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Choix" Width="2.5*" MinWidth="100" Binding="{Binding Choice, Mode=OneWay}">
+            <DataGridTextColumn Header="Choix" Width="2.5*" MinWidth="84" Binding="{Binding Choice, Mode=OneWay}">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource QuietCell}">
                   <Setter Property="ToolTip" Value="{Binding Choice}" />

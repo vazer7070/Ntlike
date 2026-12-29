@@ -45,6 +45,10 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
     private bool _isActive;
     private CancellationTokenSource? _hash;
 
+    /// <summary>Onglet : 0 installation, 1 catalogue.</summary>
+    [ObservableProperty]
+    private int _selectedTab;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NewTextPlaceholder))]
     [NotifyPropertyChangedFor(nameof(IsRepositoryOrigin))]
@@ -178,6 +182,17 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
     private IntegrationPaths Paths => IntegrationPaths.FromSession(Session);
 
     private bool CanAddText => !string.IsNullOrWhiteSpace(NewText);
+
+    public override bool ShowItem(string path, string text)
+    {
+        if (path != "linux.software.items")
+        {
+            return false;
+        }
+
+        (SelectedTab, Catalog.Search) = (1, text);
+        return true;
+    }
 
     public override Task OnActivatedAsync()
     {

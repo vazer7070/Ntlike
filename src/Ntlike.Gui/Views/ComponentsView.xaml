@@ -100,7 +100,7 @@
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
         <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="8,0,0,0"
                 Command="{Binding ReloadCommand}" ToolTip="Actualiser" AutomationProperties.Name="Actualiser" />
-        <ComboBox DockPanel.Dock="Right" Width="150" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
+        <ComboBox DockPanel.Dock="Right" Width="172" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
                   SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
         <ComboBox DockPanel.Dock="Right" Width="200" Margin="8,0,0,0" ItemsSource="{Binding Levels}" DisplayMemberPath="Label" SelectedValuePath="Value"
                   SelectedValue="{Binding Level}" infra:ComboBoxWheel.PassThrough="True" ToolTip="Retraits proposés et faits"
@@ -130,7 +130,8 @@
       <ContentControl DockPanel.Dock="Bottom" Content="{Binding Links}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
       <Grid>
-        <DataGrid x:Name="Items" ItemsSource="{Binding Rows}" IsReadOnly="True" RowDetailsTemplate="{StaticResource DetailsTemplate}"
+        <DataGrid x:Name="Items" infra:FavoriteColumn.Path="FavoriteId" infra:FavoriteColumn.List="{Binding Favorites}"
+                  ItemsSource="{Binding Rows}" IsReadOnly="True" RowDetailsTemplate="{StaticResource DetailsTemplate}"
                   infra:GridCheckBoxes.KeepSelection="True" SelectionChanged="OnSelectionChanged"
                   AutomationProperties.Name="Composants">
           <DataGrid.InputBindings>

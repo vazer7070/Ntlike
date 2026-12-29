@@ -6,11 +6,15 @@ using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Exchange;
+using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.History;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Registry;
+using Ntlike.App.Services.Search;
 using Ntlike.App.Services.Source;
 using Ntlike.App.ViewModels.Exchange;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Import;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -81,7 +85,9 @@ public sealed partial class MainViewModel : ObservableObject
         IEnumerable<IBackgroundActivity> activities,
         LinuxContents linux,
         PresetExchangeViewModel exchange,
-        AutosaveService autosave)
+        AutosaveService autosave,
+        UndoService undo,
+        SearchViewModel search)
     {
         Session = session;
         Log = log;
@@ -93,6 +99,8 @@ public sealed partial class MainViewModel : ObservableObject
         _linux = linux;
         _autosave = autosave;
         Exchange = exchange;
+        Undo = undo;
+        Search = search;
         Activities = activities.ToList();
 
         var ordered = pages.OrderBy(p => p.Group).ThenBy(p => p.Order).ThenBy(p => p.Title, StringComparer.CurrentCulture).ToList();
@@ -115,6 +123,10 @@ public sealed partial class MainViewModel : ObservableObject
         _presets.PropertiesChanged += (_, _) => RefreshPreset();
         _presets.HealthChanged += (_, _) => ShowHealth();
         _browse.LeftoversChanged += (_, _) => ShowLeftovers();
+        Undo.Restored += (_, e) => ShowRestored(e.Edit.Paths);
+        Search.SetPages(VisiblePages);
+        Search.Chosen += (_, entry) => ShowFound(entry);
+        Exchange.SettingRequested += (_, setting) => ShowSetting(setting);
 
         messenger.Register<MainViewModel, OpenPresetRequest>(this, static (r, m) =>
         {
@@ -144,6 +156,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Import, comparaison, versions et copie anonyme du preset.</summary>
     public PresetExchangeViewModel Exchange { get; }
+
+    /// <summary>« Annuler » et « Rétablir ».</summary>
+    public UndoService Undo { get; }
+
+    /// <summary>Recherche dans toutes les pages.</summary>
+    public SearchViewModel Search { get; }
+
+    /// <summary>La vue de la page choisie doit montrer le champ dont voici le libellé, et lui donner le focus.</summary>
+    public event EventHandler<string>? FieldRequested;
 
     public ObservableCollection<PageViewModel> Pages { get; }
 
@@ -445,6 +466,47 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private void ShowFound(SearchEntry entry)
+    {
+        GoTo(entry.PageTypeName);
+        if (entry is { Item: { } item, Path: { } path })
+        {
+            SelectedPage?.ShowItem(path, item);
+        }
+        else if (entry.Label is { } label)
+        {
+            FieldRequested?.Invoke(this, label);
+        }
+    }
+
+    /// <summary>Montre l'élément dans la liste de sa page, sinon le champ du réglage.</summary>
+    private void ShowSetting(PresetDifference setting)
+    {
+        if (IssuePages.FromPath(setting.Path) is { } page)
+        {
+            GoTo(page.PageTypeName);
+            var list = setting.Path.IndexOf('[', StringComparison.Ordinal);
+            if (list < 0 || setting.Item?.Split(" > ")[0] is not { } item || SelectedPage?.ShowItem(setting.Path[..list], item) != true)
+            {
+                FieldRequested?.Invoke(this, PresetNames.Of(setting.Path));
+            }
+        }
+    }
+
+    /// <summary>Montre ce qui vient d'être annulé ou rétabli : la page reste celle qui est ouverte si elle le montre.</summary>
+    private void ShowRestored(IReadOnlyList<string> paths)
+    {
+        var pages = paths.Select(p => IssuePages.FromPath(p)?.PageTypeName).OfType<string>().ToList();
+        if (pages.Count > 0 && SelectedPage is { } current && !pages.Contains(current.GetType().Name))
+        {
+            GoTo(pages[0]);
+        }
+        else if (NoticeText is not null)
+        {
+            _presets.CheckHealth();
+        }
+    }
+
     /// <summary>Noms des éditions qui seront traitées : celles cochées, sinon celle sélectionnée.</summary>
     private List<string> EditionsToProcess()
     {
@@ -535,6 +597,8 @@ public sealed partial class MainViewModel : ObservableObject
                 VisiblePages.Insert(i, wanted[i]);
             }
         }
+
+        Search.SetPages(VisiblePages);
     }
 
     private void RefreshPreset()

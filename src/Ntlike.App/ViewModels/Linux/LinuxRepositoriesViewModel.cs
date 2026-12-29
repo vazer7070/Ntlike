@@ -288,5 +288,12 @@ public sealed partial class LinuxRepositoriesViewModel : PageViewModel
         OnPropertyChanged(nameof(EmptyText));
     }
 
+    /// <summary>Les dépôts connus se choisissent sur l'onglet des ajouts.</summary>
+    public override bool ShowItem(string path, string text)
+    {
+        SelectedTab = 1;
+        return true;
+    }
+
     partial void OnSearchTextChanged(string value) => ShowRows();
 }

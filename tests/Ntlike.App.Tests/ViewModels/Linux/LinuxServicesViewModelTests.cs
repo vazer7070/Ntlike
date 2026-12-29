@@ -30,6 +30,14 @@ public sealed class LinuxServicesViewModelTests : IDisposable
         Assert.Equal("À la demande", Row("systemd-tmpfiles-clean.timer").ImageLabel);
         Page.Filter = LinuxUnitFilter.Started;
         Assert.All(Page.Rows, r => Assert.True(r.IsStarted));
+
+        Services.Enable.AddRange(["cron.service", "cups.service"]);
+        _bench.Session.LoadPreset(_bench.Preset, null);
+        await _bench.SettleAsync();
+        Page.Filter = LinuxUnitFilter.Modified;
+        Assert.Equal(["cron.service", "cups.service"], Page.Rows.Select(r => r.Unit).Order(StringComparer.Ordinal));
+        Page.Filter = LinuxUnitFilter.Different;
+        Assert.Equal("cups.service", Assert.Single(Page.Rows).Unit);
     });
 
     [Theory]

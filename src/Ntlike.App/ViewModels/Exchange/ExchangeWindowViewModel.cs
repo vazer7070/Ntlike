@@ -1,5 +1,6 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Exchange;
 using Ntlike.Core.Import;
 
@@ -36,6 +37,8 @@ public abstract class ExchangeWindowViewModel : ObservableObject
 /// <summary>Réglage qui diffère entre deux presets.</summary>
 public sealed class DifferenceRow(PresetDifference difference)
 {
+    internal PresetDifference Difference => difference;
+
     public string Name => difference.Name;
 
     public string ToolTip { get; } = ExchangeWindowViewModel.ToolTipOf(difference.Name, difference.Path);
@@ -48,20 +51,21 @@ public sealed class DifferenceRow(PresetDifference difference)
 }
 
 /// <summary>Partie d'un preset et ses différences.</summary>
-public sealed class DifferencePart(PresetPart part, IReadOnlyList<DifferenceRow> rows)
+public sealed class DifferencePart(string title, IReadOnlyList<DifferenceRow> rows)
 {
-    public string Title => part.Title;
+    public string Title => title;
 
     public IReadOnlyList<DifferenceRow> Rows { get; } = rows;
 
     public int Count => Rows.Count;
 
     /// <summary>Parties et réglages dans l'ordre des pages.</summary>
-    public static List<DifferencePart> From(IEnumerable<PresetDifference> differences) =>
-        PresetNames.InPageOrder(differences, d => d.Path).GroupBy(d => d.Part).Select(g => new DifferencePart(g.Key, g.Select(d => new DifferenceRow(d)).ToList())).ToList();
+    /// <param name="title">Titre de la partie d'une différence ; null : partie du preset.</param>
+    public static List<DifferencePart> From(IEnumerable<PresetDifference> differences, Func<PresetDifference, string>? title = null) =>
+        PresetNames.InPageOrder(differences, d => d.Path).GroupBy(title ?? (d => d.Part.Title)).Select(g => new DifferencePart(g.Key, g.Select(d => new DifferenceRow(d)).ToList())).ToList();
 
     /// <summary>Partie réduite aux réglages trouvés ; tous si son titre l'est.</summary>
-    internal DifferencePart Find(string search) => ExchangeWindowViewModel.Matches(search, Title) ? this : new DifferencePart(part, Rows.Where(r => r.Matches(search)).ToList());
+    internal DifferencePart Find(string search) => ExchangeWindowViewModel.Matches(search, Title) ? this : new DifferencePart(Title, Rows.Where(r => r.Matches(search)).ToList());
 }
 
 /// <summary>Différences entre deux presets, partie par partie.</summary>
@@ -87,6 +91,16 @@ public sealed partial class DifferencesViewModel : ObservableObject
     [ObservableProperty]
     private DifferencePart? _selectedPart;
 
+    /// <summary>Ligne choisie.</summary>
+    [ObservableProperty]
+    private DifferenceRow? _selectedRow;
+
+    /// <summary>Bouton « Annuler » de chaque ligne ; null : les différences se lisent seulement.</summary>
+    public IRelayCommand<DifferenceRow>? RevertCommand { get; init; }
+
+    /// <summary>Titre de la partie d'une différence ; null : partie du preset.</summary>
+    public Func<PresetDifference, string>? TitleOf { get; init; }
+
     /// <summary>Les deux presets ont les mêmes réglages.</summary>
     public bool IsEmpty => _all.Count == 0;
 
@@ -95,7 +109,7 @@ public sealed partial class DifferencesViewModel : ObservableObject
 
     public void Show(IEnumerable<PresetDifference> differences)
     {
-        _all = DifferencePart.From(differences);
+        _all = DifferencePart.From(differences, TitleOf);
         OnPropertyChanged(nameof(IsEmpty));
         Filter();
     }

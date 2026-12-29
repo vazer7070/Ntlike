@@ -3,6 +3,12 @@ using System.Text.RegularExpressions;
 
 namespace Ntlike.Core.Import;
 
+/// <summary>Réglage d'un preset.</summary>
+/// <param name="Path">Chemin, <c>[]</c> à la place du numéro d'un élément de liste.</param>
+/// <param name="Name">Nom seul compréhensible.</param>
+/// <param name="Label">Texte écrit à côté du champ sur la page.</param>
+public sealed record PresetSetting(string Path, string Name, string Label);
+
 /// <summary>
 /// Nom de chaque réglage d'un preset et texte de chacune de ses valeurs, tels que les pages les montrent
 /// (<c>PresetNames.txt</c>). Les parties ont le leur dans <see cref="PresetParts"/>.
@@ -30,6 +36,23 @@ public static partial class PresetNames
 
         return Find(path[..bracket]) is { } list ? list.ElementName(int.TryParse(path[(bracket + 1)..^1], out var index) ? index : 0) : path;
     }
+
+    /// <summary>
+    /// Tous les réglages, dans l'ordre des pages, sans ceux qui décrivent le preset. Le réglage d'un élément de liste porte le nom de
+    /// l'élément : « Compte : mot de passe » (<c>unattend.localAccounts[].password</c>).
+    /// </summary>
+    public static IReadOnlyList<PresetSetting> Settings => AllSettings.Value;
+
+    private static readonly Lazy<IReadOnlyList<PresetSetting>> AllSettings = new(() => All.Entries.Values
+        .OrderBy(e => e.Order)
+        .Where(e => !PresetParts.IsHeader(e.Path))
+        .Select(e =>
+        {
+            var bracket = e.Path.LastIndexOf("[].", StringComparison.Ordinal);
+            var list = bracket < 0 ? null : All.Entries.GetValueOrDefault(e.Path[..bracket]);
+            return new PresetSetting(e.Path, list is null ? e.Name : $"{(list.One ?? list.Name).Replace(" #", string.Empty, StringComparison.Ordinal)} : {Lower(e.Name)}", e.Text);
+        })
+        .ToList());
 
     /// <summary>Texte d'une valeur sur la page, ou null si elle n'en a pas.</summary>
     public static string? Of(Enum value)
