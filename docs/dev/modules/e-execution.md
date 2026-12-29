@@ -561,8 +561,9 @@ inventaires, le point de reprise et le rapport.
 - **Démontage impossible** : après un échec, `OpenScopes` garde les portées dont DISM montre encore l'image montée ; la construction compte
   alors comme interrompue (`BuildJournals.IsInterrupted`). Une image montée au même endroit depuis un autre fichier n'est jamais touchée.
 - **Linux** : la session (boucles, montages) meurt avec le programme ; ses étapes sont refaites depuis la source.
-- **Processus** : les commandes lancées par NTLike meurent avec lui (`ChildProcesses`, objet « job » de Windows), sinon DISM écrirait
-  encore dans l'image pendant la reprise.
+- **Processus** : une commande en cours et ce qu'elle a lancé meurent avec NTLike (`ChildProcesses`, un objet « job » de Windows par
+  commande), sinon DISM écrirait encore dans l'image pendant la reprise. Ce qu'une commande finie laisse en marche n'est plus rattaché :
+  `wimserv.exe`, lancé par `dism /Mount-Image`, sert les fichiers de l'image montée. Sans lui, DISM la dit « Needs Remount ».
 - **Rapport** (`BuildReport.From`) : fait des lignes des étapes. Trois façons d'en donner : `IHostedActionContext.Contribute`, une ligne
   `##ntlike report {json}` sur la sortie d'un script, ou `PlanStep.Report` pour ce que le planificateur sait déjà. Les scripts de
   `Templates/Components` passent par `Write-NtlReport`, muet dans un script exporté. Sans rien de tout cela, `StepReport` donne le titre

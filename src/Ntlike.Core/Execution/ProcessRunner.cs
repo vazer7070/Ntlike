@@ -106,7 +106,7 @@ public sealed class ProcessRunner : IProcessRunner
             throw new InvalidOperationException($"Impossible de démarrer « {request.FileName} » : {ex.Message}", ex);
         }
 
-        ChildProcesses.Attach(process);
+        using var family = ChildProcesses.Attach(process);
         try
         {
             process.StandardInput.Close();
@@ -152,6 +152,11 @@ public sealed class ProcessRunner : IProcessRunner
         }
 
         stopwatch.Stop();
+        if (!cancelled && !timedOut)
+        {
+            family.Release();
+        }
+
         var streams = Task.WhenAll(outputTask, errorTask);
         if (await Task.WhenAny(streams, Task.Delay(OutputDrainTimeout, CancellationToken.None)).ConfigureAwait(false) != streams)
         {
