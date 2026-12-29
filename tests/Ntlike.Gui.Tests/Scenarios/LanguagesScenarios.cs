@@ -9,7 +9,7 @@ namespace Ntlike.Gui.Tests.Scenarios;
 /// <summary>Page « Langues » remplie : fichiers à fournir, puis sources complètes et une édition par langue.</summary>
 internal sealed class LanguagesScenarios : IGuiScenarioSource
 {
-    public IReadOnlyList<Type> Pages => [typeof(LanguagesViewModel), typeof(AdditionsViewModel)];
+    public IReadOnlyList<Type> Pages => [typeof(LanguagesViewModel), typeof(AdditionsViewModel), typeof(FeaturesViewModel)];
 
     public IEnumerable<GuiScenario> Scenarios =>
     [
@@ -29,6 +29,14 @@ internal sealed class LanguagesScenarios : IGuiScenarioSource
             host.Session.LoadPreset(preset, Path.Combine(CreateFiles(), "langues.ntlike.json"));
             SampleImage.Mount(host, dism);
             host.Main.Pages.OfType<LanguagesViewModel>().Single().ShowsOptions = true;
+        }),
+        new("net35", static (host, dism) =>
+        {
+            var preset = new Preset { Name = "Windows 11 26H1" };
+            preset.Features.EnableFeatures.Add("NetFx3");
+            preset.Features.NetFx3Installer = @"{preset}\dotnet-3.5.exe";
+            host.Session.LoadPreset(preset, Path.Combine(CreateFiles(), "langues.ntlike.json"));
+            SampleImage.Mount(host, dism);
         }),
     ];
 
