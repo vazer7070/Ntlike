@@ -154,7 +154,7 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | `featureSource` | `{media}\sources\sxs` | Source des fichiers des fonctionnalités (indispensable pour `NetFx3`). |
 | `limitAccess` | `true` | N'utilise pas Windows Update pour obtenir les fichiers. |
 | `addCapabilities` | `[]` | Capacités à ajouter (`OpenSSH.Server~~~~0.0.1.0`, `Language.Basic~~~fr-FR~0.0.1.0`). |
-| `capabilitySource` | — | Dossier ou ISO des capacités (support « Languages and Optional Features »). |
+| `capabilitySource` | — | Dossier ou ISO des capacités (support « Languages and Optional Features »), comme `languages.sources`. |
 | `netFx3Installer` | — | Programme d'installation de .NET Framework 3.5, lancé au premier démarrage : à partir de la build 28000, `NetFx3` n'est plus une fonctionnalité. |
 | `addAppx` | `[]` | Applications Appx/MSIX à provisionner : `packagePath`, `dependencyPackagePaths`, `licensePath` (absent : sans licence), `regions`, `enabled`. |
 

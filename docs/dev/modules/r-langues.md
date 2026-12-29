@@ -41,7 +41,8 @@ fonctionnalités, mise à jour cumulative, applications (modules d'interface de 
 
 - Mise à jour cumulative dans le preset : première passe, langues et fonctionnalités, seconde passe, une seule fois.
 - Aucune : `UpdatePlanner.RequestCumulative(context, "les langues")` dit que l'ajout n'est pas à jour.
-- Rien à ajouter (langue par défaut, retraits) : avant les mises à jour, sans seconde passe.
+- Rien à ajouter (langue par défaut, retraits) : avant les mises à jour, sans seconde passe ; après le module linguistique de `updates.packages` s'il y en a un.
+- Windows installé : aucune langue n'est ajoutée ni téléchargée ; `languages.sources` donne à DISM les fichiers des capacités, et Windows Update le reste.
 - `ServicedImages` : langues et fonctionnalités entrent dans l'empreinte (étapes, taille et date des sources) ; `lang.ini` et la relecture viennent après.
 
 Dans un script : langue, composants (`Basic`, puis `OCR`, `Handwriting`, `TextToSpeech`, enfin `Speech`), réglages, retraits dans l'ordre inverse.
@@ -50,7 +51,8 @@ Windows PE : `lp.cab`, langue de chaque composant présent, polices, synthèse v
 ## `lang.ini`
 
 Le support et l'index 2 de boot.wim ont le même fichier. Édition multilingue : `dism /Gen-LangINI` sur l'édition montée. Une édition par langue :
-aucune édition ne connaît toutes les langues, il est écrit d'après boot.wim. `/Set-SetupUILang` choisit la langue au démarrage du programme.
+aucune édition ne connaît toutes les langues, il est écrit d'après boot.wim s'il les reçoit (`languages.setup`), sinon d'après la première édition,
+complété par les langues des autres. `/Set-SetupUILang` choisit la langue au démarrage du programme.
 
 ## .NET Framework 3.5
 
@@ -66,8 +68,8 @@ trois tâches (`LPRemove`, `Pre-staged app cleanup`, `Uninstallation`).
 ## Limites
 
 - Une image déjà montée ne peut pas être copiée : une édition par langue demande une source non montée.
-- Le nom des paquets d'une fonctionnalité hors langue n'est pas dans le catalogue : l'origine affichée est la première source qui contient des
-  fonctionnalités, et DISM dit au moment de l'ajout ce qui manque.
+- Le nom des paquets d'une fonctionnalité hors langue est dans le catalogue (`package`), sauf pour quatre d'entre elles : leur origine affichée est la
+  première source qui contient des fonctionnalités, et DISM dit au moment de l'ajout ce qui manque.
 - Les tailles sont celles que Microsoft publie ; une fonctionnalité sans taille connue n'en affiche pas.
 - La signature d'une application (`.appx`) n'est pas contrôlée par NTLike ; DISM refuse une application mal signée.
 

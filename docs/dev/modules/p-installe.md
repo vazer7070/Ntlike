@@ -25,6 +25,7 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
 - Les retraits sont ceux d'une image (`Templates/Components`). La comparaison remplace `Invoke-NtlRemoval` par une fonction qui note.
 - Aucun secret dans le script. Une valeur secrète passe par `-SecretFile`, écrit `Sensitive`, lu puis supprimé.
 - Un Windows installé n'a ni retour arrière ni reprise : une correction arrêtée se relance, ce qui est fait n'est pas refait.
+- .NET Framework 3.5 : fonctionnalité `NetFx3` jusqu'à la build 27999, programme `features.netFx3Installer` ensuite.
 - Codes des scripts : 0, 3010 redémarrage, 7 en partie, 9 occupé, 10 différences ou impossible. `ntlike` rend 11 pour 3010.
 
 ## Retirer de nouveau
