@@ -209,7 +209,8 @@ public sealed class CommandTester
 
     private bool IsMounted(ImageTargetKind target)
     {
-        if (_session.Mounted is not { } mounted)
+        // Un Windows installé n'est pas une image : une commande de construction n'y est jamais essayée.
+        if (_session.Mounted is not { Installed: null } mounted)
         {
             return false;
         }
