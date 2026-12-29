@@ -168,7 +168,7 @@ Invoke-Part 'Construction' {
     Show-Build $workspace (-not $built)
     if (-not (Test-Path -LiteralPath $iso)) { Add-Check 'ISO construite' 'ECHEC' "absente : $iso"; return }
     # L'image de départ et le contenu de l'ISO ne servent plus : leur place va au contrôle de l'image et au disque de la machine.
-    foreach ($path in @(if ($script:FromInternet) { $downloaded }) + (Join-Path $workspace 'Media')) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force } }
+    Clear-Work (@(if ($script:FromInternet) { $downloaded }) + (Join-Path $workspace 'Media'))
 } $script:Valid
 
 $built = Test-Path -LiteralPath $iso
