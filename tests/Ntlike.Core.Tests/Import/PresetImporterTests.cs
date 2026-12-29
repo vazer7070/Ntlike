@@ -135,6 +135,15 @@ public sealed class PresetImporterTests
         Assert.Equal(["ancien/optionInconnue", "package"], import.NotImported.Select(i => i.Path));
     }
 
+    /// <summary>Le même nom écrit deux fois avec une autre casse : le fichier est refusé avec une explication.</summary>
+    [Theory]
+    [InlineData("""<packages><package id="7zip" ID="git" /></packages>""")]
+    [InlineData("""{ "Sources": [], "sources": [] }""")]
+    [InlineData("""{ "Sources": [], "Sources": [] }""")]
+    [InlineData("""{ "schemaVersion": 1, "schemaVersion": 1 }""")]
+    [InlineData("""{ "Sources": [ { "Packages": [], "packages": [] } ] }""")]
+    public void NamesGivenTwice_AreExplained(string text) => Assert.Contains("illisible", Assert.Throws<ImportException>(() => Read(text)).Message, StringComparison.Ordinal);
+
     [Fact]
     public void RegistryFile_BecomesOperations()
     {

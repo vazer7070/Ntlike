@@ -64,7 +64,7 @@ public static class PresetImporter
                 _ => SoftwareListReader.ReadChocolatey(text, source),
             };
         }
-        catch (Exception ex) when (ex is XmlException or JsonException or PresetFormatException or InvalidOperationException)
+        catch (Exception ex) when (ex is XmlException or JsonException or PresetFormatException or InvalidOperationException or ArgumentException)
         {
             throw new ImportException($"{PresetImport.Label(kind)} illisible : {ex.Message}", ex);
         }
@@ -136,10 +136,15 @@ public static class PresetImporter
         try
         {
             root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject;
+
+            // Un nom écrit deux fois ne se voit qu'à la première lecture des propriétés.
+            _ = root?.Count;
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
-            return text.Contains("\"schemaVersion\"", StringComparison.Ordinal) ? PresetImportKind.Preset : null;
+            return text.Contains("\"schemaVersion\"", StringComparison.Ordinal) ? PresetImportKind.Preset
+                : text.Contains("\"Sources\"", StringComparison.OrdinalIgnoreCase) ? PresetImportKind.WingetExport
+                : null;
         }
 
         if (root is null)
