@@ -5,6 +5,7 @@ using Ntlike.Core.Domain;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Unattend;
 using PowerShellLiteral = Ntlike.Core.PostSetup.PowerShellLiteral;
 
@@ -90,6 +91,7 @@ internal static class ComputerReportScript
         Line("}");
         Line();
         s.Append(Library.Value);
+        s.Append(PowerShellLiteral.NormalizeNewLines(ComputerSecureBoot.Script)).Append(NewLine);
         if (rule is not null)
         {
             Line(PowerShellLiteral.NormalizeNewLines(ComputerNamePatternScript.Definition));

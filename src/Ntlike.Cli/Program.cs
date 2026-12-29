@@ -610,6 +610,9 @@ public static class Program
                 .WithExample("secureboot", "check", @"D:\ISO\Win11.iso")
                 .WithExample("secureboot", "check", @"E:\", "--require", "2011")
                 .WithExample("secureboot", "check", "tftp://192.168.1.10", "--cert", "site.cer", "--json");
+            secureBoot.AddCommand<SecureBootLoaderCommand>("loader")
+                .WithDescription("Change le chargeur UEFI d'une clé ou d'un support : 2011, 2023 ou les deux.")
+                .WithExample("secureboot", "loader", @"E:\", "--use", "both");
         });
 
         config.AddBranch("report", report =>

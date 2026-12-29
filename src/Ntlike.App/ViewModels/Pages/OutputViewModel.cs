@@ -352,6 +352,10 @@ public sealed partial class OutputViewModel : PageViewModel
             IsoBootCertificate.UefiCa2023,
             "Windows UEFI CA 2023",
             "Refusé par un ordinateur dont le micrologiciel ne le connaît pas"),
+        new(
+            IsoBootCertificate.Both,
+            "2023, avec 2011 pour une clé",
+            @"L'ISO démarre avec 2023 ; sur une clé, le micrologiciel peut ouvrir efi\boot2011"),
     ];
 
     public IsoBootCertificate IsoBootCertificate

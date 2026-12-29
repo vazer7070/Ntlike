@@ -26,6 +26,12 @@ public sealed record ComputerReportEntry
     /// <summary>Dernier passage de l'agent FOG.</summary>
     public DateTimeOffset? AgentSeen { get; init; }
 
+    /// <summary>Secure Boot d'après FOG, qui ne connaît pas les certificats ; vide s'il n'en sait rien.</summary>
+    public string FogSecureBoot { get; init; } = string.Empty;
+
+    /// <summary>« actif, 2011 et 2023 » : d'après le rapport, sinon d'après FOG.</summary>
+    public string SecureBoot => Report?.SecureBoot?.Summary ?? Report?.Start.SecureBoot switch { true => "actif", false => "désactivé", _ => FogSecureBoot };
+
     /// <summary>Fichier du rapport ; null s'il vient de FOG.</summary>
     public string? File { get; init; }
 

@@ -1,4 +1,5 @@
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.Media.Usb;
 
@@ -37,6 +38,9 @@ public sealed record UsbKeyRequest
 
     /// <summary>Garde les changements de la session live sur la clé (Ubuntu et dérivés).</summary>
     public bool Persistent { get; init; }
+
+    /// <summary>Chargeur UEFI d'un support de Windows ; null : celui de l'image.</summary>
+    public IsoBootCertificate? Loader { get; init; }
 
     /// <summary>Espace de travail : fichiers temporaires et journaux.</summary>
     public string WorkspaceRoot { get; init; } = @"C:\NTLike";

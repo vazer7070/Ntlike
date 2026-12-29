@@ -34,6 +34,10 @@ internal sealed class FogReportHost : FogEntity
 
     [JsonPropertyName("agentCheckin")]
     public DateTimeOffset? AgentCheckin { get; set; }
+
+    /// <summary>Secure Boot vu par iPXE au dernier démarrage réseau, ou par l'agent.</summary>
+    [JsonPropertyName("sbstate")]
+    public string? SecureBootState { get; set; }
 }
 
 /// <summary>Exécution d'un snapin (<c>/snapintask</c>).</summary>
@@ -165,7 +169,7 @@ public static class FogReportSource
         }
 
         await ReadDomainsAsync(client, reported, cancellationToken).ConfigureAwait(false);
-        entries.AddRange(reported.Select(r => (ComputerReportEntry.Of(r.Report) with { HostId = r.Host.Id, Deployed = r.Host.Deployed, AgentSeen = r.Host.AgentCheckin }).With(ComputerReportReview.Compare(r.Report, preset, r.Host, image))));
+        entries.AddRange(reported.Select(r => (ComputerReportEntry.Of(r.Report) with { HostId = r.Host.Id, Deployed = r.Host.Deployed, AgentSeen = r.Host.AgentCheckin, FogSecureBoot = SecureBootText(r.Host.SecureBootState) }).With(ComputerReportReview.Compare(r.Report, preset, r.Host, image))));
         if (missing.Count > 0)
         {
             entries.AddRange(await MissingAsync(client, missing, cancellationToken).ConfigureAwait(false));
@@ -248,6 +252,7 @@ public static class FogReportSource
                 Reasons = [$"Aucun rapport depuis le déploiement du {FrenchFormat.DateAndTime(host.Deployed!.Value)}", .. host.AgentCheckin is { } seen && seen > host.Deployed ? new[] { $"Agent FOG vu le {FrenchFormat.DateAndTime(seen)}" } : []],
                 Deployed = host.Deployed,
                 AgentSeen = host.AgentCheckin,
+                FogSecureBoot = SecureBootText(host.SecureBootState),
                 HostId = host.Id,
                 Image = host.ImageName ?? string.Empty,
                 Model = known is not null ? ComputerReportText.Model(known.Manufacturer?.Trim() ?? string.Empty, known.Product?.Trim() ?? string.Empty) : old is not null ? ComputerReportText.Model(old.Computer.Manufacturer, old.Computer.Model) : string.Empty,
@@ -275,6 +280,8 @@ public static class FogReportSource
             }
         }
     }
+
+    private static string SecureBootText(string? state) => state switch { "enforcing" => "actif", "disabled" => "désactivé", "setup" => "mode configuration", _ => string.Empty };
 
     private static string Id(int id) => id.ToString(CultureInfo.InvariantCulture);
 }

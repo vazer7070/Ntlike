@@ -122,6 +122,8 @@ public class HelpTests
         "report show",
         "secret check",
         "secret protect",
+        "secureboot check",
+        "secureboot loader",
         "software download",
         "tools",
         "unattend generate",

@@ -74,7 +74,7 @@ public static class ComputerReportText
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.Report is not { } r)
         {
-            yield return Section("Ordinateur", ("Modèle", entry.Model), ("Numéro de série", entry.Serial), ("Image", entry.Image), ("Domaine", entry.Domain), ("Déployé", When(entry.Deployed)), ("Agent FOG vu", When(entry.AgentSeen)));
+            yield return Section("Ordinateur", ("Modèle", entry.Model), ("Numéro de série", entry.Serial), ("Image", entry.Image), ("Domaine", entry.Domain), ("Secure Boot", entry.SecureBoot), ("Déployé", When(entry.Deployed)), ("Agent FOG vu", When(entry.AgentSeen)));
             yield break;
         }
 
@@ -86,6 +86,11 @@ public static class ComputerReportText
             ("Démarrage", string.Join(", ", new[] { r.Start.Uefi switch { true => "UEFI", false => "BIOS", _ => null }, r.Start.SecureBoot switch { true => "Secure Boot", false => "sans Secure Boot", _ => null }, r.Start.Tpm.Length > 0 ? "TPM " + r.Start.Tpm : null }.Where(t => t is not null))),
             ("BitLocker", r.Start.BitLocker switch { "on" => "activé", "off" => "désactivé", "locked" => "verrouillé", _ => string.Empty }),
             ("Espace libre", r.Disk.Size > 0 ? $"{FrenchFormat.Gigabytes(r.Disk.Free)} sur {FrenchFormat.Gigabytes(r.Disk.Size)}" : string.Empty));
+        if (r.SecureBoot is { } secureBoot)
+        {
+            yield return Section("Secure Boot", [.. secureBoot.Lines().Select(l => (l.Label, l.Value))]);
+        }
+
         yield return Section(
             "Image",
             ("Preset", r.Image.Preset),

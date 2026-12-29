@@ -33,6 +33,9 @@ public sealed record FirmwareTrust
     /// <summary>Autorités refusées.</summary>
     public IReadOnlyList<BootAuthority> Revoked { get; init; } = [];
 
+    /// <summary>SVN minimaux d'un PC lu, en plus de ceux de <see cref="Forbidden"/>.</summary>
+    public IReadOnlyList<RequiredSecurityVersion> MinimumVersions { get; init; } = [];
+
     /// <summary>Base db d'un PC lu, en plus de <see cref="Trusted"/>.</summary>
     public SignatureDatabase Database { get; init; } = SignatureDatabase.Empty;
 
@@ -76,7 +79,7 @@ public sealed record FirmwareTrust
         }
 
         if (file.SecurityVersion is { } version
-            && Forbidden.SecurityVersions.Where(v => v.Kind == KindOf(file.Name)).Select(v => v.Version).DefaultIfEmpty().Max() is var minimum && version < minimum)
+            && Forbidden.SecurityVersions.Concat(MinimumVersions).Where(v => v.Kind == KindOf(file.Name)).Select(v => v.Version).DefaultIfEmpty().Max() is var minimum && version < minimum)
         {
             return new StartResult(false, $"SVN {version}, minimum {minimum}");
         }

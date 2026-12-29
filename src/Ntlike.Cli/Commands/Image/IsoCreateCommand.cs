@@ -79,6 +79,7 @@ internal sealed class IsoCreateCommand(
             "auto" => IsoBootCertificate.Auto,
             "pca2011" => IsoBootCertificate.Pca2011,
             "uefica2023" => IsoBootCertificate.UefiCa2023,
+            "both" => IsoBootCertificate.Both,
             _ => null,
         };
 
@@ -106,7 +107,7 @@ internal sealed class IsoCreateCommand(
 
             if (BootCertificate is null)
             {
-                return ValidationResult.Error($"Certificat inconnu : « {Certificate} ». Valeurs : auto, pca2011, uefica2023.");
+                return ValidationResult.Error($"Certificat inconnu : « {Certificate} ». Valeurs : auto, pca2011, uefica2023, both.");
             }
 
             return string.IsNullOrWhiteSpace(Workspace)
