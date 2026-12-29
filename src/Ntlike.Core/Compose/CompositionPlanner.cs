@@ -1,0 +1,228 @@
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Downloads.Linux;
+using Ntlike.Core.Linux.Packages;
+using Ntlike.Core.Media;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Compose;
+
+/// <summary>Un fichier ou un dossier, construit à côté de sa place puis renommé.</summary>
+/// <param name="Staged">Où la construction l'écrit.</param>
+/// <param name="Final">Sa place, celle de l'image précédente.</param>
+public sealed record StagedOutput(string Staged, string Final);
+
+/// <summary>
+/// Adapte un preset à une composition, puis complète son plan : l'image se construit à côté de celle qu'elle remplace, elle est contrôlée,
+/// essayée si demandé, publiée, et prend enfin sa place.
+/// </summary>
+public static class CompositionPlanner
+{
+    internal const string CopyId = "compose:copy", CheckId = "compose:check", TrialId = "compose:trial", PlaceId = "compose:place";
+
+    /// <summary>Preset de la construction : celui de la composition, ou un preset vide, avec les langues et les mises à jour demandées.</summary>
+    /// <param name="composition">Composition.</param>
+    /// <param name="preset">Preset de l'utilisateur, déjà lu ; null = aucun. Il n'est pas modifié.</param>
+    /// <param name="media">Éditions du support, avec leurs langues ; vide si elles ne sont pas connues.</param>
+    public static Preset Adapt(Composition composition, Preset? preset, IReadOnlyCollection<WimImageInfo> media)
+    {
+        ArgumentNullException.ThrowIfNull(composition);
+        ArgumentNullException.ThrowIfNull(media);
+        var result = preset is null ? new Preset { Name = composition.Name, System = composition.System } : PresetSerializer.Load(PresetSerializer.Save(preset)).Preset;
+        if (composition.System == PresetSystem.Linux)
+        {
+            if (composition.Updates == CompositionUpdates.Latest)
+            {
+                result.Linux.Packages.Upgrade = LinuxUpgrade.All;
+            }
+
+            return result;
+        }
+
+        result.Updates.Online.Enabled = composition.Updates != CompositionUpdates.AsPublished;
+        result.Updates.Online.Build = composition.Updates == CompositionUpdates.Build ? composition.Build?.Trim() : null;
+        if (composition.Updates != CompositionUpdates.AsPublished)
+        {
+            // Une cumulative dans install.wim seul laisse un programme d'installation et un WinRE d'un autre niveau.
+            (result.BootImage.Enabled, result.BootImage.ProcessWinPE, result.BootImage.ProcessSetup, result.BootImage.ServiceWinRE) = (true, true, true, true);
+        }
+
+        if (composition.Editions.Count > 0)
+        {
+            result.Output.RemoveOtherEditions = true;
+        }
+
+        if (composition.Result == CompositionResult.Iso)
+        {
+            result.Output.CreateIso = true;
+        }
+
+        AddLanguages(composition, result, media);
+        return result;
+    }
+
+    private static void AddLanguages(Composition composition, Preset preset, IReadOnlyCollection<WimImageInfo> media)
+    {
+        var present = media.SelectMany(i => i.Languages).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (present.Count == 0)
+        {
+            return;
+        }
+
+        var missing = composition.AddedLanguages.Prepend(composition.Language).Where(l => !present.Contains(l, StringComparer.OrdinalIgnoreCase)).ToList();
+        var added = missing.Where(l => !preset.Languages.Add.Contains(l, StringComparer.OrdinalIgnoreCase)).ToList();
+        preset.Languages.Add.AddRange(added);
+        preset.Languages.Download |= added.Count > 0;
+        if (missing.Contains(composition.Language))
+        {
+            // Le support n'existe pas dans cette langue : elle devient aussi celle de l'installation et de la récupération.
+            (preset.Languages.Default, preset.Languages.Setup, preset.Languages.Recovery) = (preset.Languages.Default ?? composition.Language, true, true);
+        }
+    }
+
+    /// <summary>Emplacement du résultat, sur l'ordinateur ; un dossier (« \ » à la fin) reçoit le nom de la composition.</summary>
+    /// <param name="composition">Composition.</param>
+    /// <param name="workspace">Espace de travail.</param>
+    /// <param name="extension">Extension du fichier ; vide pour un dossier.</param>
+    public static string OutputOf(Composition composition, string workspace, string extension)
+    {
+        ArgumentNullException.ThrowIfNull(composition);
+        var layout = new WorkspaceLayout(workspace);
+        var name = IsoOutputPath.SanitizeFileName(composition.Name) + extension;
+        if (string.IsNullOrWhiteSpace(composition.Output))
+        {
+            return WinPath.Combine(layout.OutputDirectory, name);
+        }
+
+        var path = composition.Output.Trim().Trim('"')
+            .Replace("{workspace}", layout.Root, StringComparison.OrdinalIgnoreCase)
+            .Replace("{output}", layout.OutputDirectory, StringComparison.OrdinalIgnoreCase);
+        path = WinPath.Normalize(path);
+        path = WinPath.IsRooted(path) ? path : WinPath.Combine(layout.OutputDirectory, path);
+        return path.EndsWith(WinPath.Separator) ? path + name
+            : extension.Length == 0 || WinPath.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase) ? path
+            : path + extension;
+    }
+
+    /// <summary>Dossier où l'image se construit : à côté de sa place, donc sur le même volume, pour que la remplacer ne soit qu'un renommage.</summary>
+    internal static string StagingOf(string final) => final + ".nouveau";
+
+    /// <summary>Fait écrire les fichiers produits à côté de leur place. À appeler avant la planification.</summary>
+    /// <returns>Dossier où ils se construisent.</returns>
+    internal static string Stage(Composition composition, Preset preset, BuildRequest request)
+    {
+        if (composition.System == PresetSystem.Linux)
+        {
+            // Le type du résultat est celui de l'image : chaque fichier prend ce nom et sa propre extension.
+            var target = OutputOf(composition, request.WorkspaceRoot, string.Empty);
+            var name = WinPath.GetFileName(target);
+            var stem = LinuxFileNames.IsImage(name) ? name[..^LinuxFileNames.ExtensionOf(name).Length] : name;
+            var folder = StagingOf(target);
+            var output = preset.Linux.Output;
+            output.Iso.Path = output.Disk.Path = output.Archive.Path = WinPath.Combine(folder, stem);
+            output.Content.Path = WinPath.Combine(folder, stem + "-contenu");
+            return folder;
+        }
+
+        var extension = composition.Result switch { CompositionResult.Iso => ".iso", CompositionResult.Wim => ".wim", _ => string.Empty };
+        var final = OutputOf(composition, request.WorkspaceRoot, extension);
+        var staging = StagingOf(final);
+        if (composition.Result == CompositionResult.Iso)
+        {
+            request.IsoOutputPath = WinPath.Combine(staging, WinPath.GetFileName(final));
+        }
+
+        if (preset.Output.VirtualDisk is { Enabled: true } disk)
+        {
+            disk.Path = WinPath.Combine(staging, disk.Path is { Length: > 0 } path ? WinPath.GetFileName(WinPath.Normalize(path)) : IsoOutputPath.SanitizeFileName(composition.Name) + ".vhdx");
+        }
+
+        return staging;
+    }
+
+    /// <summary>Complète le plan : copie du résultat, contrôle, essai, puis mise en place après la publication.</summary>
+    /// <param name="composition">Composition.</param>
+    /// <param name="plan">Plan de <see cref="PlanBuilder"/>.</param>
+    /// <param name="staging">Dossier rendu par <see cref="Stage"/>.</param>
+    /// <param name="report">Lignes du rapport : image de départ, mises à jour.</param>
+    /// <param name="trial">Essai demandé ; null = aucun.</param>
+    /// <returns>Fichiers produits, l'image d'abord.</returns>
+    internal static IReadOnlyList<StagedOutput> Complete(Composition composition, BuildPlan plan, string staging, IReadOnlyList<ReportEntry> report, CompositionTrialGate? trial)
+    {
+        if (plan.Contents is not { } contents)
+        {
+            return [];
+        }
+
+        var outputs = new List<StagedOutput>();
+        var steps = new List<PlanStep>();
+        var folder = WinPath.GetDirectoryName(staging) ?? staging;
+        var named = contents.Outputs.ToList();
+        if (plan.System == PresetSystem.Windows && composition.Result != CompositionResult.Iso && named.Count > 0)
+        {
+            var source = composition.Result == CompositionResult.Folder ? plan.Layout.MediaDirectory : named[0].Path;
+            var extension = composition.Result == CompositionResult.Folder ? string.Empty : WinPath.GetExtension(source);
+            var final = OutputOf(composition, plan.Layout.Root, composition.Result == CompositionResult.Folder ? string.Empty : ".wim");
+            if (extension.Length > 0 && !extension.Equals(".wim", StringComparison.OrdinalIgnoreCase))
+            {
+                final = final[..^".wim".Length] + extension;
+            }
+
+            var output = new StagedOutput(WinPath.Combine(staging, WinPath.GetFileName(final)), final);
+            outputs.Add(output);
+            steps.Add(new PlanStep
+            {
+                Id = CopyId,
+                Title = composition.Result == CompositionResult.Folder ? "Copier le support" : "Copier l'image d'installation",
+                Phase = PlanPhase.Media,
+                IsLongRunning = true,
+                DiskSpace = [new DiskSpaceNeed(output.Staged, composition.Result == CompositionResult.Folder ? DiskSpaceNeed.Media : DiskSpaceNeed.Export)],
+                Actions =
+                [
+                    new DeletePathAction(output.Staged),
+                    new CopyAction(source, output.Staged),
+                ],
+            });
+        }
+
+        foreach (var (_, path) in named.Where(o => WinPath.IsUnder(o.Path, staging)))
+        {
+            outputs.Add(new StagedOutput(path, WinPath.Combine(folder, WinPath.GetFileName(WinPath.TrimTrailingSeparator(path)))));
+        }
+
+        if (outputs.Count == 0)
+        {
+            return [];
+        }
+
+        var finals = outputs.Select(o => (named.Find(n => n.Path == o.Staged).Label ?? (composition.Result == CompositionResult.Folder ? "Support d'installation" : "Image d'installation"), o.Final)).ToList();
+        plan.Contents = contents with { Outputs = [.. finals.OrderBy(f => f.Item1 is "ISO" or "Support d'installation" ? 0 : 1)] };
+
+        steps.Add(new PlanStep
+        {
+            Id = CheckId,
+            Title = "Contrôler l'image avant de remplacer la précédente",
+            Phase = PlanPhase.Media,
+            Report = report,
+            Actions = [new CheckCompositionAction(plan.Layout.Root, plan.Identity?.Id ?? string.Empty, [.. outputs.Select(o => o.Staged)])],
+        });
+        if (trial is not null)
+        {
+            var image = plan.System == PresetSystem.Windows && composition.Result == CompositionResult.Folder ? WinPath.Combine(outputs[0].Staged, "sources", WinPath.GetFileName(named[0].Path)) : outputs[0].Staged;
+            steps.Add(new PlanStep { Id = TrialId, Title = "Essayer l'image dans une machine virtuelle", Phase = PlanPhase.Media, IsLongRunning = true, Actions = [new TryCompositionAction(image, trial)] });
+        }
+
+        // La plus lointaine d'abord : l'autre rang ne bouge pas.
+        plan.Steps.Insert(plan.AfterBuildIndex, new PlanStep
+        {
+            Id = PlaceId,
+            Title = "Mettre l'image à la place de la précédente",
+            Phase = PlanPhase.Publish,
+            Actions = [new PlaceCompositionAction(outputs, staging)],
+        });
+        plan.Steps.InsertRange(plan.PublicationIndex, steps);
+        return outputs;
+    }
+}

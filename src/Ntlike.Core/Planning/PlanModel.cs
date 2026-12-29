@@ -205,6 +205,12 @@ public sealed class BuildPlan
     /// <summary>Problèmes de validation et avertissements de planification.</summary>
     public List<ValidationIssue> Issues { get; init; } = new();
 
+    /// <summary>Rang de la première étape qui suit les images et l'ISO : kits, serveurs, publications.</summary>
+    internal int PublicationIndex { get; set; }
+
+    /// <summary>Rang de la première commande libre d'après la construction.</summary>
+    internal int AfterBuildIndex { get; set; }
+
     /// <summary>Avis de la planification seule, avant le retrait de ceux que la validation a déjà donnés.</summary>
     internal IReadOnlyList<ValidationIssue> PlanningIssues { get; set; } = [];
 
