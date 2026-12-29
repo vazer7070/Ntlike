@@ -165,6 +165,31 @@ public sealed class PhysicalFileSystemTests : IDisposable
         Assert.Equal([Path.Combine(source, "a.txt")], _files.EnumerateFiles(source, "*", recurse: true));
     }
 
+    /// <summary>L'image d'un partage de déploiement ne reste jamais à moitié remplacée.</summary>
+    [Fact]
+    public void A_copy_that_fails_leaves_the_replaced_files_in_place()
+    {
+        Create(Path.Combine("nouveau", "install.swm"), "nouveau 1");
+        Create(Path.Combine("nouveau", "install2.swm"), "nouveau 2");
+        Create(Path.Combine("partage", "install.swm"), "ancien 1");
+        Create(Path.Combine("partage", "install2.swm"), "ancien 2");
+        var (source, share) = (Path.Combine(_directory.FullName, "nouveau"), Path.Combine(_directory.FullName, "partage"));
+
+        // La copie du deuxième morceau est impossible.
+        var obstacle = Path.Combine(share, "install2.swm.ntlike-copie");
+        Directory.CreateDirectory(obstacle);
+        Assert.ThrowsAny<Exception>(() => _files.Copy(source, share, recurse: true, overwrite: true));
+        Assert.Equal(("ancien 1", "ancien 2"), (File.ReadAllText(Path.Combine(share, "install.swm")), File.ReadAllText(Path.Combine(share, "install2.swm"))));
+        Assert.ThrowsAny<Exception>(() => _files.Copy(Path.Combine(source, "install2.swm"), Path.Combine(share, "install2.swm"), recurse: false, overwrite: true));
+        Assert.Equal("ancien 2", File.ReadAllText(Path.Combine(share, "install2.swm")));
+
+        Directory.Delete(obstacle);
+        File.SetAttributes(Path.Combine(share, "install.swm"), FileAttributes.ReadOnly);
+        _files.Copy(source, share, recurse: true, overwrite: true);
+        Assert.Equal(["install.swm", "install2.swm"], Relative(share));
+        Assert.Equal(("nouveau 1", "nouveau 2"), (File.ReadAllText(Path.Combine(share, "install.swm")), File.ReadAllText(Path.Combine(share, "install2.swm"))));
+    }
+
     [Fact]
     public void Deletes_files_and_read_only_trees()
     {
