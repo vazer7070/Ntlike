@@ -268,9 +268,7 @@ public sealed class DriverHardwareViewModelTests : IDisposable
 
         Preset.Components.Level = RemovalLevel.Native;
         Page.Inbox.Reload();
-        var (choice, text) = Choice();
-        Assert.Equal(RowChoice.Kept, choice);
-        Assert.StartsWith("Exclu : ", text, StringComparison.Ordinal);
+        Assert.Equal((RowChoice.None, "Exclu : natif"), Choice());
         Assert.Equal("1 pilote", Page.Inbox.Summary);
 
         Preset.Components.Level = RemovalLevel.Unlimited;
