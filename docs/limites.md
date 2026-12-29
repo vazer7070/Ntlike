@@ -100,8 +100,8 @@ Essais du 22 au 29 décembre 2026.
 | Ubuntu Server 26.04.1, exemple « serveur minimal », installé sans personne en UEFI dans une machine virtuelle | réussi en 64 min : système démarré, puis comptes, réseau, LVM, pare-feu, partage et étapes du premier démarrage vérifiés ; un délai de systemd allongé pour cette machine lente |
 | Ubuntu Server 26.04.1 sur deux disques en miroir, en ZFS puis en LVM, installé sans personne en UEFI, puis démarré avec chaque disque seul | réussi dans une machine virtuelle ; un disque perdu n'a pas été remplacé |
 | Ubuntu Server 20.04 (installeur Debian) sur deux disques en RAID 1, installé sans personne en UEFI | réussi dans une machine virtuelle : démarré avec les deux disques, avec chaque disque seul, puis avec un disque remplacé. La dernière étape, corrigée depuis, a été relancée sur le système installé, pas rejouée par l'installeur |
-| RAID avec Anaconda, YaST, Agama et archinstall | réponses contrôlées ; démarrage avec chaque disque seul réussi dans une machine virtuelle Ubuntu organisée comme eux ; jamais joué par un vrai installeur |
-| RAID 5, 6 ou 10 avec un disque en moins, RAID démarré en BIOS | jamais essayés |
+| RAID avec Anaconda, YaST, Agama et archinstall | réponses contrôlées. Réussi dans une machine virtuelle Ubuntu organisée comme eux : démarrage avec chaque disque seul, disque remplacé, second système en RAID du même poste laissé intact. Jamais joué par un vrai installeur |
+| RAID 5, 6 ou 10 avec un disque en moins, RAID chiffré, RAID démarré en BIOS | jamais essayés |
 | Xubuntu 20.04.6 (ancien installeur graphique d'Ubuntu), deux comptes, six logiciels retirés, installé sans personne en BIOS dans une machine virtuelle | réussi : aucune question, étapes de la fin d'installation et du premier démarrage sans échec, logiciels toujours absents, session ouverte avec le mot de passe du preset |
 | Session live de la même image, ouverte depuis l'ISO en UEFI | réussie : bureau, langue et heure du preset |
 | Ubuntu Desktop 24.04.5, exemple « poste bureautique », installé sans personne en UEFI dans une machine virtuelle | réussi : aucune question ; au premier démarrage, nom, compte, session GNOME en français, applications épinglées, marque-page réseau et pare-feu ; imprimante en attente, faute d'imprimante |
@@ -143,7 +143,7 @@ Essais du 22 au 29 décembre 2026.
 | Entra ID sous Linux | Par un script. |
 | RHEL et SUSE Linux Enterprise | Leurs dépôts ne s'ouvrent qu'aux abonnés : la recherche ne montre que les paquets du support. |
 | RHEL « boot » et SUSE « Online » sans miroir | La clé d'abonnement est dans le fichier de réponses, lisible sur le support. RHEL n'y accepte qu'une clé d'activation, pas un compte. |
-| Installeur de SUSE | Ne reçoit pas l'autorité de certification d'un serveur RMT. Une extension qui demande son propre code (LTSS, HA) s'ajoute par une commande. |
+| Installeur de SUSE | Ne reçoit pas l'autorité de certification d'un serveur RMT. Une extension qui demande son propre code (LTSS, HA) s'ajoute par une commande. Avec AutoYaST, les commandes ajoutées sont lancées par `/bin/sh` : sur la version 15, la syntaxe `<( )` de bash y est refusée. |
 | Nom fourni par plusieurs paquets | Debian et Ubuntu : `mail-transport-agent` est refusé ; nommer le paquet voulu. |
 | Secret d'un script de première session | Sous Linux, il reste lisible par chaque utilisateur du poste. |
 | Image d'un compte de plus de 1 Mo | Sous Linux, elle est ignorée, avec un avertissement, si le système n'a aucun outil pour la réduire. |
