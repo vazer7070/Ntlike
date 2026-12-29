@@ -2862,12 +2862,12 @@ ntlike host info --target E:\ --json
 
 Compare un Windows installé à un preset et liste les différences par section. Code de sortie 0 s'il est conforme, 10 s'il diffère ou n'a pas pu être lu en
 entier : assez rapide pour une tâche planifiée. Rien n'est modifié. Un logiciel sans détection et les mises à jour du catalogue Microsoft sont notés comme
-non vérifiables. Options `--target` et `-w`, `--workspace`
-[plus haut](#windows-installé).
+non vérifiables. Les langues qui manquent, celles en trop, la langue du système, de l'écran d'accueil et des nouveaux comptes, et l'édition sont comparées
+aussi. Options `--target` et `-w`, `--workspace` [plus haut](#windows-installé).
 
 | Option | Description |
 |---|---|
-| `--users` | Compare aussi les réglages personnels des comptes existants. |
+| `--users` | Compare aussi les réglages personnels et la langue des comptes existants. |
 | `-o`, `--output <FICHIER>` | Écrit le résultat : `.html` ou `.json`. |
 | `--json` | Sortie JSON. |
 
@@ -2888,14 +2888,20 @@ ntlike host check poste.ntlike.json --target D:\VM\poste.vhdx --json
 ### `ntlike host apply`
 
 Applique un preset à un Windows installé : applications, capacités, fonctionnalités, paquets, fichiers, tâches, services, registre, ajouts, pilotes,
-mises à jour et logiciels. Ce qui n'a pas de sens sur un Windows en service (fichier de réponses, support, FOG, images de démarrage) est dit une
+mises à jour, langues, édition et logiciels. Ce qui n'a pas de sens sur un Windows en service (fichier de réponses, support, FOG, images de démarrage) est dit une
 seule fois. Un retrait définitif est annoncé avant la confirmation. Une étape qui échoue n'arrête pas les suivantes et reste au rapport. Une correction
 arrêtée se relance : ce qui est fait n'est pas refait.
+
+- Langues : prises dans `languages.sources`, dans le support de Microsoft déjà téléchargé, sinon dans Windows Update (Windows client ;
+  avec des sources, seulement si `features.limitAccess` vaut `false`). La mise à jour cumulative du preset est ajoutée de nouveau après une langue prise dans un fichier.
+- Édition : la confirmation nomme les deux éditions, car le changement est sans retour. Windows vérifie d'abord la clé, puis redémarre seul dans les deux
+  heures. Windows Server démarré : NTLike affiche la commande DISM à lancer, qui contient la clé.
+
 Options `--target`, `-w`, `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
 
 | Option | Description |
 |---|---|
-| `--users` | Écrit aussi les réglages personnels dans les comptes existants. |
+| `--users` | Écrit aussi les réglages personnels et la langue dans les comptes existants. |
 | `--restore-point` | Crée d'abord un point de restauration (Windows client). |
 | `--no-online-updates` | Ignore `updates.online` : aucune mise à jour n'est cherchée ni téléchargée. |
 
@@ -2924,8 +2930,8 @@ powershell -ExecutionPolicy Bypass -File poste.ps1 -Action Apply
 | Action du script | Effet |
 |---|---|
 | `Check` | Compare ; code 10 s'il y a des différences. |
-| `Apply` | Corrige ; code 3010 si Windows doit redémarrer, 7 si une partie a échoué, 10 s'il manque encore ce que ce script n'installe pas (logiciels, mises à jour, applications ajoutées), qu'il nomme. |
-| `Again` | Refait seulement les retraits. |
+| `Apply` | Corrige ; code 3010 si Windows doit redémarrer, 7 si une partie a échoué, 10 s'il manque encore ce que ce script n'installe pas (logiciels, mises à jour, applications ajoutées, édition dont la clé n'est pas publique), qu'il nomme. |
+| `Again` | Refait seulement les retraits, langues comprises. |
 | `Register`, `Unregister` | Met en place, ou retire, la tâche qui refait les retraits après une mise à jour. |
 
 ### `ntlike host keep`

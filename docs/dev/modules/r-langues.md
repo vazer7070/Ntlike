@@ -42,7 +42,8 @@ fonctionnalités, mise à jour cumulative, applications (modules d'interface de 
 - Mise à jour cumulative dans le preset : première passe, langues et fonctionnalités, seconde passe, une seule fois.
 - Aucune : `UpdatePlanner.RequestCumulative(context, "les langues")` dit que l'ajout n'est pas à jour.
 - Rien à ajouter (langue par défaut, retraits) : avant les mises à jour, sans seconde passe ; après le module linguistique de `updates.packages` s'il y en a un.
-- Windows installé : aucune langue n'est ajoutée ni téléchargée ; `languages.sources` donne à DISM les fichiers des capacités, et Windows Update le reste.
+- Windows installé : éteint, les étapes d'une image ; démarré, `Templates/Installed/Languages.ps1` (voir `p-installe.md`). `LanguageNeeds` cherche les mêmes
+  sources ; le support de Microsoft n'est téléchargé que si Windows Update ne peut pas servir (`UsesWindowsUpdate`), et sert s'il l'est déjà.
 - `ServicedImages` : langues et fonctionnalités entrent dans l'empreinte (étapes, taille et date des sources) ; `lang.ini` et la relecture viennent après.
 
 Dans un script : langue, composants (`Basic`, puis `OCR`, `Handwriting`, `TextToSpeech`, enfin `Speech`), réglages, retraits dans l'ordre inverse.

@@ -135,6 +135,21 @@ public sealed class HostCommandTests : IDisposable
         Assert.Contains(_host.Files.Files, f => f.Key.EndsWith("rapport.json", StringComparison.OrdinalIgnoreCase) && f.Value.Contains("PC-12", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void Apply_NamesBothEditions_BeforeAChangeWithoutReturn()
+    {
+        var file = _folder.Write("edition.ntlike.json", PresetSerializer.Save(new Preset { Name = "Édition", Settings = new SystemSettingsOptions { Edition = "Education" } }));
+        _host.Interactive = true;
+        _host.Input.Add("n");
+
+        var asked = _host.Run("host", "apply", file);
+
+        Assert.Equal(ExitCodes.Cancelled, asked.ExitCode);
+        var output = string.Join(' ', asked.Output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("PC-12 passe de Professional à Education, sans retour : Windows redémarre seul dans les deux heures. Modifier PC-12 (", output, StringComparison.Ordinal);
+        Assert.Empty(_host.Runner.Requests);
+    }
+
     /// <summary>Un script court répond <paramref name="json"/> quand la ligne de commande contient <paramref name="fragment"/>.</summary>
     private void Reply(string fragment, string json, int exitCode = 0) => _host.Runner.Handler = request =>
         FakeProcessRunner.Ok(request.Arguments.Contains(fragment, StringComparison.Ordinal) ? "##ntlike result " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)) + "\r\n" : string.Empty, exitCode: exitCode);

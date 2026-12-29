@@ -64,6 +64,23 @@ public sealed class InstalledEditionScriptTests
         Assert.DoesNotContain("UpgradeEditionWithProductKeyMethod", Methods(pc));
     }
 
+    /// <summary>« edition-check », lancé par SYSTEM (Test-Host.ps1) : la réponse de Windows, sans rien changer.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheKeyCanBeCheckedAlone(bool applicable)
+    {
+        using var pc = Pc(applicable ? [Education] : []);
+        pc.State["isSystem"] = true;
+        var output = pc.PathOf("reponse.json");
+
+        var run = pc.Run(Preset("Education"), "System", $"-Section edition-check -Output \"{output}\"");
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Equal(applicable, JsonNode.Parse(File.ReadAllText(output))!["applicable"]!.GetValue<bool>());
+        Assert.Equal(["CheckApplicabilityMethod", "CheckApplicabilityMethod"], Methods(pc));
+    }
+
     [UnixPowerShellFact]
     public void AChangeAlreadyRunning_IsLeftAlone_AndAFailure_IsSaid()
     {

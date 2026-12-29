@@ -104,6 +104,22 @@ public sealed class InstalledLanguagePlanTests
         Assert.Contains(LanguageIssueCodes.SingleLanguageEdition, Codes(Build(German(), Pc with { EditionId = "CoreSingleLanguage" })));
     }
 
+    /// <summary>Une région n'a que des composants, que Windows Update donne aussi à un serveur.</summary>
+    [Fact]
+    public void Started_ARegionAlone_ComesFromWindowsUpdate()
+    {
+        var preset = new Preset { Name = "Région" };
+        preset.Languages.Add = ["fr-BE"];
+        preset.Languages.Features = [LanguageFeature.Basic];
+        preset.Features.LimitAccess = false;
+        foreach (var windows in new[] { Pc, Server })
+        {
+            var plan = Build(preset, windows);
+            Assert.Equal(["prepare", "installed-languages", "cleanup"], Ids(plan));
+            Assert.DoesNotContain(InstalledIssueCodes.LanguagesNotFound, Codes(plan));
+        }
+    }
+
     [Fact]
     public void Started_TheDefaultOfExistingAccounts_IsAChoice()
     {

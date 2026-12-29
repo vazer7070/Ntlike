@@ -75,12 +75,17 @@ function Invoke-NtlAsSystem {
 }
 
 function Invoke-NtlSystemWork {
-    # Travail fait par SYSTEM : « languages » ou « edition ».
+    # Travail fait par SYSTEM : « languages », « edition », ou « edition-check » qui ne modifie rien.
     param([string]$Work)
     try {
         switch ($Work) {
             'languages' { return (Set-NtlSystemAccountLanguage) }
             'edition' { return (Set-NtlEditionAsSystem) }
+            'edition-check' {
+                if (-not (Test-NtlEditionKey)) { throw 'clé de produit non fournie' }
+                $check = Test-NtlEditionApplicable
+                return @{ applicable = $check.Applicable; text = $check.Text; status = [int](Get-NtlLicensing).Status }
+            }
         }
         throw ('travail inconnu : ' + $Work)
     }
