@@ -99,20 +99,8 @@ public static class InstalledPlanBuilder
         }
 
         AddRemovals(context, reference, steps);
-        var removalsEnd = steps.Count;
-        steps.AddRange(UpdatePlanner.IntegrateUpdates(context).Select(s => ToInstalled(s, windows)));
-        if (steps.Count > removalsEnd)
-        {
-            // Une mise à jour remet des applications, des capacités et des paquets.
-            foreach (var (section, title, phase) in new[] { ("apps", "Applications revenues", PlanPhase.RemoveComponents), ("packages", "Paquets revenus", PlanPhase.RemoveComponents) })
-            {
-                if (Has(reference, section))
-                {
-                    steps.Add(SectionStep(context, options, title, section, phase));
-                }
-            }
-        }
 
+        // Avant les mises à jour, qui mettent ces fichiers à jour.
         if (Has(reference, "capabilities"))
         {
             steps.Add(SectionStep(context, options, "Capacités", "capabilities", PlanPhase.EnableFeatures));
@@ -121,6 +109,25 @@ public static class InstalledPlanBuilder
         if (Has(reference, "features"))
         {
             steps.Add(SectionStep(context, options, "Fonctionnalités", "features", PlanPhase.EnableFeatures));
+        }
+
+        var updates = Updates(context, windows);
+        steps.AddRange(updates);
+        if (updates.Count > 0)
+        {
+            // Une mise à jour remet des applications, des capacités et des paquets.
+            foreach (var (section, title, removes) in new[]
+            {
+                ("apps", "Applications revenues", Has(reference, "apps")),
+                ("packages", "Paquets revenus", Has(reference, "packages")),
+                ("capabilities", "Capacités revenues", reference.Remove.ContainsKey("capabilities")),
+            })
+            {
+                if (removes)
+                {
+                    steps.Add(SectionStep(context, options, title, section, PlanPhase.RemoveComponents));
+                }
+            }
         }
 
         steps.AddRange(Drivers(context, windows));
@@ -338,6 +345,20 @@ public static class InstalledPlanBuilder
         }
 
         return step;
+    }
+
+    /// <summary>
+    /// Fichiers de mises à jour. Le script ajoute les capacités et les fonctionnalités avant eux, et le nettoyage du magasin attend un
+    /// redémarrage : le calendrier d'une image n'en sait rien.
+    /// </summary>
+    private static List<PlanStep> Updates(PlanContext context, InstalledWindows windows)
+    {
+        var updates = context.Preset.Updates;
+        var copy = CreateContext(
+            new Preset { Name = context.Preset.Name, Updates = new UpdateOptions { Packages = updates.Packages, AutoOrder = updates.AutoOrder } }, context.Request, windows, context.Secrets, context.Tools, context.Inputs);
+        var steps = UpdatePlanner.IntegrateUpdates(copy).Select(s => ToInstalled(s, windows)).ToList();
+        context.Issues.AddRange(copy.Issues);
+        return steps;
     }
 
     /// <summary>Dossiers de pilotes : DISM n'en ajoute pas à un Windows démarré, pnputil les installe sur les périphériques présents.</summary>

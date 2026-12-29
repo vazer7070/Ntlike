@@ -102,6 +102,30 @@ public sealed class InstalledPlanTests
         Assert.DoesNotContain(plan.Issues, i => i.Path?.StartsWith("languages", StringComparison.Ordinal) == true);
     }
 
+    /// <summary>Ni les langues, ni les capacités d'une image ne passent entre les deux passes d'une mise à jour : le script du Windows installé ajoute les capacités avant elle.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Plan_NeverRunsTheLanguageStepsOfAnImage(bool online)
+    {
+        var preset = new Preset { Name = "Langues" };
+        preset.Languages.Add = ["de-DE"];
+        preset.Languages.Default = "de-DE";
+        preset.Features.CapabilitySource = @"D:\Langues\26100.iso";
+        preset.Features.AddCapabilities = ["OpenSSH.Server~~~~0.0.1.0"];
+        preset.Updates.Packages = [new UpdatePackage { Path = @"D:\MAJ\windows11.0-kb5079999-x64.msu", Kind = UpdateKind.Cumulative }];
+
+        var plan = Build(preset, online ? Pc : Pc with { Root = @"E:\", Online = false });
+
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
+        Assert.DoesNotContain(plan.Steps, s => s.Id.Contains("languages", StringComparison.Ordinal) || s.Id.Contains("capabilities-add", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Steps.ActionsOf<PowerShellAction>(), a => a.Script.Contains("NtlSources", StringComparison.Ordinal));
+        var ids = plan.Steps.Select(s => s.Id.Split(':')[1]).ToList();
+        Assert.Equal(["prepare", "installed-capabilities", "updates-cu", "cleanup"], ids);
+        Assert.DoesNotContain(plan.Issues, i => i.Path?.StartsWith("features", StringComparison.Ordinal) == true || i.Message.Contains("après", StringComparison.Ordinal));
+        Assert.Contains(plan.Issues, i => i.Code == InstalledIssueCodes.Ignored && i.Message.Contains("langues", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Plan_HoldsTheSecretOnlyInASensitiveFile()
     {
