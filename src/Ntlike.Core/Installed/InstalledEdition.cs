@@ -67,6 +67,24 @@ internal static class InstalledEdition
         };
     }
 
+    /// <summary>
+    /// Nom de l'édition que prend un ordinateur où passe le script du preset, sans secret ; null s'il n'en change pas. Pour ce qui n'a pas de
+    /// confirmation : la description d'un snapin.
+    /// </summary>
+    public static string? DescribeChange(Preset preset)
+    {
+        var settings = preset.Settings;
+        var id = Asked(settings);
+        if (HasPrivateKey(settings))
+        {
+            return null;
+        }
+
+        var known = ProductKeyCatalog.FindByKey(KeyOf(settings));
+        var taken = known is { EditionIds.Count: > 0 } && !Fits(known, id) ? known.EditionIds[0] : id;
+        return taken is null || (known is null && ProductKeyCatalog.FindGvlk(taken, null) is null) ? null : ShortName(taken);
+    }
+
     private static string? Asked(SystemSettingsOptions? settings) => string.IsNullOrWhiteSpace(settings?.Edition) ? null : settings.Edition.Trim();
 
     private static bool Fits(ProductKeyEntry key, string? edition) => edition is not null && key.EditionIds.Contains(edition, StringComparer.OrdinalIgnoreCase);

@@ -3155,7 +3155,7 @@ ntlike host repair boot --target E:\ --yes
 Met à niveau cet ordinateur sur place, ou répare Windows avec `--force`, en gardant applications et fichiers : le Setup d'un support, personnalisé ou non.
 La commande contrôle d'abord langue, architecture, édition, version, place, BitLocker et redémarrage en attente. Une autre édition est seulement annoncée :
 Setup décide, et ne garde les applications que dans la même famille. Une mise à niveau n'a pas de fichier de
-réponses. Avec `--preset`, le preset est appliqué au nouveau Windows avant l'ouverture de session. `--target` est refusée. Options `-w`, `--workspace`, `--what-if`, `-y`, `--yes`,
+réponses. Avec `--preset`, le preset est appliqué au nouveau Windows avant l'ouverture de session ; s'il en change l'édition, la confirmation nomme les deux. `--target` est refusée. Options `-w`, `--workspace`, `--what-if`, `-y`, `--yes`,
 `--verbose` et `--log` [plus haut](#windows-installé) ; les autres réglages sont ceux de
 [`deployment.upgrade`](presets.md#deployment--fog-wds-et-kit-réseau).
 

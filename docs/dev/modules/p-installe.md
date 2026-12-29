@@ -65,7 +65,8 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
 - `-Action System -Section edition-check -Output <fichier>`, lancé par SYSTEM, ne fait que ce contrôle (`Test-Host.ps1`).
 - Même édition, clé donnée : `InstallProductKey` (`SoftwareLicensingService`), relue par ses cinq derniers caractères parmi les clés de Windows, sans celles des modules complémentaires (ESU).
 - Serveur : la classe n'existe pas, et `DISM /Online /Set-Edition` veut la clé sur sa ligne de commande. NTLike donne la commande, sans la clé.
-- `InstalledConfirmation.EditionChange` : phrase de la confirmation, dans la page et dans `host apply`.
+- `InstalledConfirmation.EditionChange` : phrase de la confirmation, dans la page, `host apply` et `host upgrade` (le preset appliqué
+  après la mise à niveau change aussi l'édition). Le snapin de mise à niveau n'en a pas : sa description nomme l'édition.
 
 ## Retirer de nouveau
 
