@@ -298,6 +298,9 @@ public interface ITrialHost
     /// <summary>Écran de la machine, en JPEG ; null s'il n'est pas lisible.</summary>
     Task<byte[]?> CaptureAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default);
 
+    /// <summary>La machine a demandé, sur son port série, un nom pour ouvrir une session : son système a démarré. Faux si rien ne le dit.</summary>
+    bool HasLogin(TrialMachine machine) => false;
+
     /// <summary>Exécute un travail dans la machine et rend l'objet JSON qu'il écrit.</summary>
     /// <exception cref="TrialHostException">Machine injoignable, ou script sans résultat.</exception>
     Task<string> RunAsync(TrialMachine machine, IReadOnlyList<TrialAccount> accounts, TrialGuestJob job, WorkspaceLayout layout, CancellationToken cancellationToken = default);

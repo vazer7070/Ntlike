@@ -7,6 +7,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Trials;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Trials;
 
@@ -232,6 +233,23 @@ public sealed class TrialChecksTests
         {
             folder.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public void LinuxStart_IsProvedByWhatItWrites()
+    {
+        static FakeLinuxRoot Image() => new FakeLinuxRoot().File("/etc/hostname", "poste").File("/var/log/wtmp").File("/var/log/journal/abc/system.journal", "ancien").File("/var/lib/systemd/random-seed", "graine");
+        var before = TrialLinuxStart.Traces(Image());
+
+        // Le disque est resté celui de l'image : GRUB ou le micrologiciel n'a rien lancé.
+        Assert.False(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(Image()), before));
+        Assert.False(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(Image().File("/etc/hostname", "autre")), before));
+        Assert.True(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(Image().File("/var/log/journal/abc/system.journal", "ancien et nouveau")), before));
+        Assert.True(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(Image().File("/var/lib/systemd/timers/stamp-apt-daily.timer")), before));
+
+        // Après une installation, il n'y a pas d'avant ; la graine peut venir de l'installeur.
+        Assert.False(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(new FakeLinuxRoot().File("/var/lib/systemd/random-seed", "graine").File("/var/log/wtmp")), null));
+        Assert.True(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(new FakeLinuxRoot().File("/var/log/syslog", "Linux version")), null));
     }
 
     private static IEnumerable<string> Lines(IEnumerable<TrialCheck> checks, TrialCheckState state) => checks.Where(c => c.State == state).Select(c => $"{c.State} {c.Name} : {c.Actual}");

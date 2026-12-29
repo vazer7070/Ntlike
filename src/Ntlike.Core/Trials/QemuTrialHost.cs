@@ -129,7 +129,7 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
                 [
                     .. Hardware(machine, memory, fromMedia && machine.Media != TrialMediaKind.Disk),
                     "-display", "none",
-                    "-serial", "file:" + Escape(Path.Combine(Local(machine.Folder), "serie.log")),
+                    "-serial", "file:" + Escape(SerialOf(machine)),
                     "-qmp", "unix:" + Escape(running.Socket) + ",server=on,wait=off",
                     "-pidfile", PidOf(machine),
                     "-daemonize",
@@ -199,6 +199,30 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
         {
             return null;
         }
+    }
+
+    public bool HasLogin(TrialMachine machine)
+    {
+        ArgumentNullException.ThrowIfNull(machine);
+        try
+        {
+            // Le fichier repart de zéro à chaque démarrage.
+            using var stream = new FileStream(SerialOf(machine), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            while (reader.ReadLine() is { } line)
+            {
+                if (line.TrimEnd().EndsWith(" login:", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        return false;
     }
 
     public Task<string> RunAsync(TrialMachine machine, IReadOnlyList<TrialAccount> accounts, TrialGuestJob job, WorkspaceLayout layout, CancellationToken cancellationToken = default) =>
@@ -290,6 +314,8 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
     private static string Local(string path) => LocalPathFileSystem.PathForThisComputer(path);
 
     private static string VariablesOf(TrialMachine machine) => Path.Combine(Local(machine.Folder), "uefi.fd");
+
+    private static string SerialOf(TrialMachine machine) => Path.Combine(Local(machine.Folder), "serie.log");
 
     private static string PidOf(TrialMachine machine) => Path.Combine(Local(machine.Folder), "qemu.pid");
 

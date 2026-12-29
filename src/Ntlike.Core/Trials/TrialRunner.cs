@@ -199,7 +199,7 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
         private readonly WorkspaceLayout _layout = plan.Request.Layout;
         private TrialMachine _machine = item.Machine;
         private string _system = string.Empty, _reading = string.Empty, _refusal = string.Empty;
-        private string? _screenFile;
+        private string? _screenFile, _shown;
         private ComputerReport? _computer;
         private byte[]? _screen;
         private long _screenAt, _screenKeptAt, _changedAt;
@@ -537,6 +537,16 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
                 }
 
                 _system = reading.System.Length > 0 ? reading.System : _system;
+                if (plan.Image.System == PresetSystem.Linux)
+                {
+                    // Une machine qui ne fait plus rien peut n'avoir jamais dépassé son micrologiciel.
+                    var started = Host.HasLogin(_machine) ? true : reading.HasStarted;
+                    _checks.Add(new TrialCheck(TrialChecks.Setup, "Démarrage", started switch { true => TrialCheckState.Right, false => TrialCheckState.Failed, _ => TrialCheckState.Review })
+                    {
+                        Actual = started switch { true => string.Empty, false => "le système n'a rien écrit sur le disque : il n'a pas démarré", _ => "ne se vérifie pas sur ce disque" },
+                    });
+                }
+
                 _checks.AddRange(reading.Checks);
                 return;
             }
@@ -577,14 +587,19 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
             var isNew = _screen is null || !screen.AsSpan().SequenceEqual(_screen);
             if (isNew)
             {
-                (_screen, _changedAt) = (screen, _screenAt);
+                (_screen, _changedAt, _shown) = (screen, _screenAt, null);
                 progress?.Invoke(new TrialProgress(item.Scenario, number, plan.Scenarios.Count, string.Empty, (int)Elapsed.TotalSeconds) { Screen = screen, IsMoment = false });
             }
 
-            if (_screens < MaximumScreens && isNew && (keep || _screenKeptAt == 0 || runner.Time.GetElapsedTime(_screenKeptAt) >= ScreenKeptEvery))
+            if (keep && _shown is not null)
             {
+                _screenFile = _shown;
+            }
+            else if ((_screens < MaximumScreens && isNew && (_screenKeptAt == 0 || runner.Time.GetElapsedTime(_screenKeptAt) >= ScreenKeptEvery)) || (keep && _screens < MaximumScreens * 2))
+            {
+                // Le dernier écran d'une machine arrêtée est toujours gardé, même vu depuis longtemps.
                 _screenKeptAt = _screenAt;
-                _screenFile = runner.Store.SaveScreen(folder, number, ++_screens, screen);
+                _screenFile = _shown = runner.Store.SaveScreen(folder, number, ++_screens, screen);
                 if (!keep)
                 {
                     _moments.Add(new TrialMoment((int)Elapsed.TotalSeconds, string.Empty) { Screen = _screenFile });

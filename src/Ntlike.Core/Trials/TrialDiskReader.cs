@@ -16,6 +16,9 @@ public sealed record TrialDiskReading(string System, IReadOnlyList<TrialCheck> C
 {
     /// <summary>Le premier démarrage n'avait pas fini son travail.</summary>
     public bool IsUnfinished { get; init; }
+
+    /// <summary>Linux : le système du disque a démarré pendant l'essai ; null si le disque ne permet pas de le dire.</summary>
+    public bool? HasStarted { get; init; }
 }
 
 /// <summary>Lit le disque d'une machine d'essai éteinte, sans le modifier.</summary>
@@ -74,14 +77,21 @@ public sealed class TrialDiskReader(IInstalledHost installed, IImageInventory in
             var image = await Task.Run(() => LinuxImageProbe.Read(file, null, cancellationToken), cancellationToken).ConfigureAwait(false);
             if (image is null)
             {
-                return new TrialDiskReading(string.Empty, [new TrialCheck(TrialChecks.Setup, "Système installé", TrialCheckState.Failed) { Actual = "aucun Linux reconnu sur le disque" }]);
+                return new TrialDiskReading(string.Empty, [new TrialCheck(TrialChecks.Setup, "Système installé", TrialCheckState.Failed) { Actual = "aucun Linux reconnu sur le disque" }]) { HasStarted = false };
             }
 
             var target = LinuxTargets.Of(image, new LinuxImageOptions())[0];
             using var root = await linux.OpenAsync(file, image, target, cancellationToken).ConfigureAwait(false);
-            return root is null
-                ? new TrialDiskReading(image.Name ?? string.Empty, [Unread("ce disque ne se lit pas sans être monté")])
-                : await Task.Run(() => TrialLinuxChecks.Read(plan, root, image.Name ?? string.Empty, searched, cancellationToken), cancellationToken).ConfigureAwait(false);
+            if (root is null)
+            {
+                return new TrialDiskReading(image.Name ?? string.Empty, [Unread("ce disque ne se lit pas sans être monté")]);
+            }
+
+            var reading = await Task.Run(() => TrialLinuxChecks.Read(plan, root, image.Name ?? string.Empty, searched, cancellationToken), cancellationToken).ConfigureAwait(false);
+            var started = await HasStartedAsync(plan, root, cancellationToken).ConfigureAwait(false);
+
+            // Un système qui n'a pas démarré n'a rien commencé : le relancer n'y changerait rien.
+            return reading with { HasStarted = started, IsUnfinished = reading.IsUnfinished && started != false };
         }
         catch (Exception ex) when (ex is NotSupportedException or InvalidDataException)
         {
@@ -91,6 +101,28 @@ public sealed class TrialDiskReader(IInstalledHost installed, IImageInventory in
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new TrialHostException($"Disque illisible : {ShortText.Path(disk)}", ex.Message, ex);
+        }
+    }
+
+    /// <summary>L'image essayée n'a pas changé : ce qui diffère sur la copie vient du démarrage. Une ISO n'avait rien écrit avant.</summary>
+    private async Task<bool?> HasStartedAsync(TrialPlan plan, ILinuxRoot root, CancellationToken cancellationToken)
+    {
+        var after = TrialLinuxStart.Traces(root);
+        if (plan.Image.Kind != TrialMediaKind.Disk)
+        {
+            return TrialLinuxStart.HasStarted(after, null);
+        }
+
+        try
+        {
+            var source = LocalPathFileSystem.PathForThisComputer(plan.Image.Path);
+            var image = await Task.Run(() => LinuxImageProbe.Read(source, null, cancellationToken), cancellationToken).ConfigureAwait(false);
+            using var original = image is null ? null : await linux.OpenAsync(source, image, LinuxTargets.Of(image, new LinuxImageOptions())[0], cancellationToken).ConfigureAwait(false);
+            return original is null ? null : TrialLinuxStart.HasStarted(after, TrialLinuxStart.Traces(original));
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

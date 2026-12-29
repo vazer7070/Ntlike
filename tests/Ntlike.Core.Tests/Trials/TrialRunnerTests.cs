@@ -136,6 +136,23 @@ public sealed class TrialRunnerTests : IDisposable
         Assert.Contains("aucun compte", _disk.Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false, false, TrialCheckState.Failed)]
+    [InlineData(null, false, TrialCheckState.Review)]
+    [InlineData(true, false, TrialCheckState.Right)]
+    [InlineData(null, true, TrialCheckState.Right)]
+    public async Task Linux_ThatDoesNothing_MustProveThatItStarted(bool? started, bool login, TrialCheckState state)
+    {
+        // Un micrologiciel sans rien à lancer est aussi calme qu'un système installé.
+        _host.States = [new TrialMachineState { Running = true, Heartbeat = true, Cpu = 1, Uptime = 900 }];
+        _host.Screen = _ => "aucun disque ne démarre"u8.ToArray();
+        (_host.Login, _disk.Started) = (login, started);
+        var report = await RunAsync(new Preset { Name = "Serveur", System = PresetSystem.Linux });
+        Assert.Equal(state, Assert.Single(report.Checks, c => c.Name == "Démarrage").State);
+        Assert.Equal(state == TrialCheckState.Failed, report.State == TrialCheckState.Failed);
+        Assert.NotNull(report.Results[0].Moments.Single(m => m.Text == "La machine ne fait plus rien").Screen);
+    }
+
     [Fact]
     public async Task FrozenScreen_AndTimeout_StopTheTrial_WithTheReason()
     {
@@ -275,11 +292,13 @@ internal sealed class FakeDiskReader : ITrialDiskReader
 {
     public int Unfinished { get; set; }
 
+    public bool? Started { get; set; }
+
     public string Reason { get; private set; } = string.Empty;
 
     public Task<TrialDiskReading> ReadAsync(TrialPlan plan, string disk, string reason, IPlanInputs? inputs = null, IReadOnlyDictionary<string, string>? searched = null, CancellationToken cancellationToken = default)
     {
         Reason = reason;
-        return Task.FromResult(new TrialDiskReading("Windows lu", [new TrialCheck("Image", "Lu", TrialCheckState.Right)]) { IsUnfinished = Unfinished-- > 0 });
+        return Task.FromResult(new TrialDiskReading("Windows lu", [new TrialCheck("Image", "Lu", TrialCheckState.Right)]) { IsUnfinished = Unfinished-- > 0, HasStarted = Started });
     }
 }
