@@ -87,6 +87,26 @@ public sealed class PresetAnonymizerTests
         Assert.Contains("postSetup.scripts[0].content", result.ToReview);
     }
 
+    /// <summary>Un jeton de dossier n'est pas un nom : il reste la racine du chemin.</summary>
+    [Fact]
+    public void FolderToken_StaysTheRootOfThePath()
+    {
+        var preset = new Preset
+        {
+            Output = { IsoPath = @"{output}\Contoso.iso" },
+            Drivers = { Sources = [new() { Path = @"{preset}\Contoso\Pilotes" }, new() { Path = "{workspace}/Contoso" }] },
+            Linux = { Output = { Iso = { Path = "{output}/contoso.iso" } } },
+            Settings = { OemFolder = "{preset}" },
+        };
+        var result = PresetAnonymizer.Anonymize(preset).Preset;
+        Assert.Matches(@"^\{output\}\\fichier\d+\.iso$", result.Output.IsoPath);
+        Assert.Matches(@"^\{preset\}\\fichiers\\dossier\d+$", result.Drivers.Sources[0].Path);
+        Assert.Matches(@"^\{workspace\}/dossier\d+$", result.Drivers.Sources[1].Path);
+        Assert.Matches(@"^\{output\}/fichier\d+\.iso$", result.Linux.Output.Iso.Path);
+        Assert.Equal("{preset}", result.Settings.OemFolder);
+        Assert.Equal(PresetSerializer.Save(result), PresetSerializer.Save(PresetAnonymizer.Anonymize(result).Preset));
+    }
+
     [Fact]
     public void Result_HasNoNewError()
     {

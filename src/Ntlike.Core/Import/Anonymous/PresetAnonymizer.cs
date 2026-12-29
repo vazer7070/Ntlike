@@ -387,6 +387,12 @@ internal sealed partial class AnonymousNames
             return text;
         }
 
+        // « {output}\Contoso.iso » : le jeton est la racine.
+        if (FolderToken().Match(text) is { Success: true } token)
+        {
+            return token.Length == text.Length ? text : token.Value + LocalPath(text[token.Length..], isLinux);
+        }
+
         var separator = text.Contains('\\', StringComparison.Ordinal) ? '\\' : text.Contains('/', StringComparison.Ordinal) ? '/' : isLinux ? '/' : '\\';
         var trimmed = text.TrimEnd('\\', '/');
         var file = trimmed[(trimmed.LastIndexOfAny(['\\', '/']) + 1)..];
@@ -608,6 +614,9 @@ internal sealed partial class AnonymousNames
 
     [GeneratedRegex(@"%[^%]+%|\{[^}]+\}|\*+|#+", RegexOptions.CultureInvariant)]
     private static partial Regex Variable();
+
+    [GeneratedRegex(@"^\{\w+\}[\\/]*", RegexOptions.CultureInvariant)]
+    private static partial Regex FolderToken();
 
     [GeneratedRegex(@"DC=([^,]+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex DomainComponents();
