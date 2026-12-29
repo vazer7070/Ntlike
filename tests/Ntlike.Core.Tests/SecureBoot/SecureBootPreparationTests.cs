@@ -24,19 +24,39 @@ public sealed class SecureBootPreparationTests
         function Copy-TestDatabase { param([string]$From, [string]$To) [System.IO.File]::Copy((Join-Path $TestFirmware $From), (Join-Path $TestFirmware $To), $true) }
         function Get-TestBoots { $path = Join-Path $TestRoot 'restarts.txt'; if ([System.IO.File]::Exists($path)) { return [System.IO.File]::ReadAllLines($path).Count } return 0 }
         function Start-Sleep { param($Seconds) }
-        function Read-NtlikeSbVariable {
-            param([string]$Name)
+        function Get-SecureBootUEFI {
+            [CmdletBinding()] param([string]$Name)
             $path = Join-Path $TestFirmware ($Name + '.bin')
-            if ([System.IO.File]::Exists($path)) { return , [System.IO.File]::ReadAllBytes($path) }
+            if (-not [System.IO.File]::Exists($path)) { throw 'Variable absente' }
+            return [pscustomobject]@{ Bytes = [System.IO.File]::ReadAllBytes($path) }
         }
-        function Get-NtlikeSbValue {
-            param([string]$Key, [string]$Name)
+        function Assert-TestKey {
+            param([string]$Path, [string]$Name)
+            $key = 'Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecureBoot' + $(switch ($Name) { 'AvailableUpdates' { '' } 'UEFISecureBootEnabled' { '\State' } default { '\Servicing' } })
+            if ($Path -ne $key) { throw ('Clé inattendue : ' + $Path) }
+        }
+        function Get-ItemProperty {
+            [CmdletBinding()] param([string]$LiteralPath, [string]$Name)
+            Assert-TestKey $LiteralPath $Name
             $text = Read-TestText $Name
-            if ($Name -in 'AvailableUpdates', 'UEFISecureBootEnabled') { return [int]$text }
-            return $text
+            if ($null -eq $text) { throw 'Valeur absente' }
+            return [pscustomobject]@{ $Name = $(if ($Name -in 'AvailableUpdates', 'UEFISecureBootEnabled') { [int]$text } else { $text }) }
         }
-        function Set-NtlikeSbPending { param([int]$Value) Write-TestText 'AvailableUpdates' $Value; [System.IO.File]::AppendAllText((Join-Path $TestFirmware 'asked'), ('0x{0:X} ' -f $Value)) }
-        function Get-NtlikeSbBootManager { return [string](Read-TestText 'manager') }
+        function Set-ItemProperty {
+            [CmdletBinding()] param([string]$LiteralPath, [string]$Name, $Value, [string]$Type)
+            Assert-TestKey $LiteralPath $Name
+            Write-TestText $Name $Value
+            [System.IO.File]::AppendAllText((Join-Path $TestFirmware 'asked'), ('0x{0:X} ' -f $Value))
+        }
+        function Get-Partition { [CmdletBinding()] param() return [pscustomobject]@{ GptType = '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'; IsSystem = $true; AccessPaths = @('\\?\Volume{0}\') } }
+        function Copy-Item { [CmdletBinding()] param([string]$LiteralPath, [string]$Destination) [System.IO.File]::WriteAllText($Destination, $LiteralPath) }
+        function Get-AuthenticodeSignature {
+            [CmdletBinding()] param([string]$LiteralPath)
+            if ([System.IO.File]::ReadAllText($LiteralPath) -ne '\\?\Volume{0}\EFI\Microsoft\Boot\bootmgfw.efi') { throw 'Fichier inattendu' }
+            $signer = [pscustomobject]@{ Issuer = [string](Read-TestText 'manager') }
+            $signer | Add-Member -MemberType ScriptMethod -Name 'GetNameInfo' -Value { param($Type, $ForIssuer) if ($ForIssuer) { $this.Issuer } }
+            return [pscustomobject]@{ SignerCertificate = $signer }
+        }
         function Get-WinEvent {
             [CmdletBinding()] param($FilterHashtable, $MaxEvents)
             $id = Read-TestText 'event'

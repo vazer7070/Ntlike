@@ -18,10 +18,11 @@ public sealed class ComputerSecureBootTests
             if (-not [System.IO.File]::Exists($file)) { throw 'Variable absente' }
             return [pscustomobject]@{ Name = $Name; Bytes = [System.IO.File]::ReadAllBytes($file) }
         }
-        function Get-NtlikeSbValue {
-            param([string]$Key, [string]$Name)
-            $entry = $TestWindows.registry.PSObject.Properties[('SecureBoot' + $Key -replace '^.*\\', '') + '|' + $Name]
-            if ($entry) { return $entry.Value }
+        function Get-ItemProperty {
+            [CmdletBinding()] param([string]$LiteralPath, [string]$Name)
+            $entry = $TestWindows.registry.PSObject.Properties[($LiteralPath -replace '^.*\\', '') + '|' + $Name]
+            if (-not $entry) { throw 'Valeur absente' }
+            return [pscustomobject]@{ $Name = $entry.Value }
         }
         function Get-WinEvent {
             [CmdletBinding()] param($FilterHashtable, $MaxEvents)

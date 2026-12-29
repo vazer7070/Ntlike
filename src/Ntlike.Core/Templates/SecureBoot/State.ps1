@@ -3,7 +3,7 @@
 
 function Get-NtlikeSbValue {
     # Valeur du Registre, ou $null.
-    param([Parameter(Mandatory = $true)][string]$Key, [Parameter(Mandatory = $true)][string]$Name)
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Key, [Parameter(Mandatory = $true)][string]$Name)
     try { return (Get-ItemProperty -LiteralPath ('Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecureBoot' + $Key) -Name $Name -ErrorAction Stop).$Name } catch { return $null }
 }
 
