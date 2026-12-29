@@ -72,7 +72,8 @@
           </ItemsControl>
           <TextBlock DockPanel.Dock="Top" Text="Aucun support contrôlé" HorizontalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,48,0,0"
                      Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
-          <DataGrid ItemsSource="{Binding Source={StaticResource RowsView}}" Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}}" IsReadOnly="True" SelectionMode="Single" AutomationProperties.Name="Fichiers de démarrage">
+          <DataGrid ItemsSource="{Binding Source={StaticResource RowsView}}" Visibility="{Binding Rows.Count, Converter={StaticResource CountToVisibility}}" IsReadOnly="True" SelectionMode="Single" AutomationProperties.Name="Fichiers de démarrage"
+                    SizeChanged="OnGridSizeChanged">
             <DataGrid.GroupStyle>
               <GroupStyle>
                 <GroupStyle.ContainerStyle>
@@ -97,15 +98,15 @@
               </GroupStyle>
             </DataGrid.GroupStyle>
             <DataGrid.Columns>
-              <DataGridTextColumn Header="Emplacement" Binding="{Binding Place}" Width="5*" MinWidth="60" ElementStyle="{StaticResource TrimmedCell}" />
-              <DataGridTemplateColumn Header="Fichiers" Width="4*" MinWidth="60" SortMemberPath="Names">
+              <DataGridTextColumn x:Name="PlaceColumn" Header="Emplacement" Binding="{Binding Place}" Width="150" MinWidth="60" ElementStyle="{StaticResource TrimmedCell}" />
+              <DataGridTemplateColumn x:Name="FilesColumn" Header="Fichiers" Width="120" MinWidth="60" SortMemberPath="Names">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <TextBlock Text="{Binding Names}" ToolTip="{Binding Details}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                   </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
-              <DataGridTextColumn Header="Signé par" Binding="{Binding SignedBy}" Width="4*" MinWidth="60" ElementStyle="{StaticResource TrimmedCell}" />
+              <DataGridTextColumn x:Name="SignedByColumn" Header="Signé par" Binding="{Binding SignedBy}" Width="120" MinWidth="60" ElementStyle="{StaticResource TrimmedCell}" />
               <DataGridTextColumn Header="Niveau" Binding="{Binding Level}" Width="72" ElementStyle="{StaticResource TrimmedCell}" />
             <DataGridTemplateColumn Width="84" SortMemberPath="Only2011.State">
               <DataGridTemplateColumn.Header>

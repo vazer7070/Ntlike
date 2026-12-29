@@ -30,8 +30,8 @@ public sealed class LinuxNavigationTests : IDisposable
         Assert.Equal(
             [
                 "Accueil", "Source", "Télécharger", "Espace de travail", "Paquets", "Fichiers", "Dépôts", "Noyau et pilotes", "Logiciels", "Système",
-                "Réglages", "Services", "Bureau", "Réseau et sécurité", "Installation", "Domaine", "Scripts", "Commandes", "FOG", "PXE", "Support",
-                "Sortie", "Appliquer",
+                "Réglages", "Services", "Bureau", "Réseau et sécurité", "Installation", "Domaine", "Scripts", "Commandes", "FOG", "PXE", "Secure Boot",
+                "Support", "Sortie", "Appliquer",
             ],
             _host.Main.VisiblePages.Select(p => p.Title));
         Assert.IsType<HomeViewModel>(_host.Main.SelectedPage);

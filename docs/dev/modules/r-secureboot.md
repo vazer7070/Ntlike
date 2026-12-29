@@ -47,4 +47,10 @@ acceptée suffit. Un fichier ouvert par shim est aussi accepté par le certifica
 
 ## Codes
 
-`NTL-SB-001` à `003` viennent du plan, `101` à `104` du validateur. Tous sont dans `docs/presets.md`.
+| Code du plan | Gravité | Sens |
+|---|---|---|
+| `NTL-SB-001` | Information | Support à deux chargeurs : l'ISO démarre avec celui de 2023, celui de 2011 sert à une clé. |
+| `NTL-SB-002` | Avertissement | Révoquer 2011 ne se défait pas : les supports et serveurs PXE signés en 2011 ne démarreront plus ces ordinateurs. |
+| `NTL-SB-003` | Avertissement | Le SVN ne se défait pas : les gestionnaires de démarrage plus anciens ne démarreront plus ces ordinateurs. |
+
+Les codes `NTL-SB-1xx` du validateur sont dans `docs/presets.md`.
