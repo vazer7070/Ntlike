@@ -147,7 +147,7 @@ public class DeploymentPlannerTests
     {
         foreach (var name in new[]
         {
-            "Fog-PrepareCapture.ps1", "Wds-ClientCommon.ps1", "Wds-ServerCommon.ps1", "Wds-ImportInstallImage.ps1",
+            "Fog-PrepareCapture.ps1", "Fog-ModelDrivers.ps1", "Fog-DriversHook.ps1", "Wds-ClientCommon.ps1", "Wds-ServerCommon.ps1", "Wds-ImportInstallImage.ps1",
             "Wds-ImportBootImage.ps1", "Wds-ClientUnattend.ps1", "Wds-HandsFreeOverride.ps1",
         })
         {

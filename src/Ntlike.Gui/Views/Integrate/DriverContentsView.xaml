@@ -1,4 +1,5 @@
 <UserControl x:Class="Ntlike.Gui.Views.Integrate.DriverContentsView"
+             x:Name="Root"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
@@ -9,6 +10,7 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="IntegrateStyles.xaml" />
       </ResourceDictionary.MergedDictionaries>
+      <infra:BindingProxy x:Key="PageWidth" Data="{Binding ActualWidth, ElementName=Root}" />
     </ResourceDictionary>
   </UserControl.Resources>
   <ScrollViewer x:Name="ContentsScroll" VerticalScrollBarVisibility="Auto">
@@ -38,12 +40,16 @@
           </DataGrid.RowStyle>
           <DataGrid.Columns>
             <DataGridTextColumn Header="Pilote" Width="1.6*" MinWidth="110" Binding="{Binding FileName}" ElementStyle="{StaticResource ListCell}" />
-            <DataGridTextColumn Header="Source" Width="1.2*" MinWidth="80" Binding="{Binding Source}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTextColumn Header="Source" Width="1.2*" MinWidth="80" Binding="{Binding Source}" ElementStyle="{StaticResource ListCell}"
+                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
             <DataGridTextColumn Header="Classe" Width="1.2*" MinWidth="80" Binding="{Binding ClassLabel}" ElementStyle="{StaticResource ListCell}" />
             <DataGridTextColumn Header="Fournisseur" Width="1.2*" MinWidth="80" Binding="{Binding Provider}" ElementStyle="{StaticResource ListCell}" />
             <DataGridTextColumn Header="Version" Width="1.1*" MinWidth="80" Binding="{Binding Version}" ElementStyle="{StaticResource ListCell}" />
-            <DataGridTextColumn Header="Date" Width="84" Binding="{Binding Date, StringFormat={}{0:dd/MM/yyyy}}" ElementStyle="{StaticResource ListCell}" />
-            <DataGridTextColumn Header="Arch." Width="60" Binding="{Binding Architectures}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTextColumn Header="Date" Width="84" Binding="{Binding Date, StringFormat={}{0:dd/MM/yyyy}}" ElementStyle="{StaticResource ListCell}"
+                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
+            <DataGridTextColumn Header="Signature" Width="1.1*" MinWidth="90" Binding="{Binding Signature}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTextColumn Header="Arch." Width="60" Binding="{Binding Architectures}" ElementStyle="{StaticResource ListCell}"
+                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
             <DataGridTemplateColumn Header="État" Width="1.3*" MinWidth="100" SortMemberPath="Status">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>

@@ -222,6 +222,11 @@ public static partial class PresetValidator
                 yield return (Index("drivers.sources", i) + ".path", source.Path, true);
             }
 
+            foreach (var (i, file) in Items(P.Drivers?.Hardware))
+            {
+                yield return (Index("drivers.hardware", i), file, true);
+            }
+
             foreach (var (i, file) in Items(P.Registry?.RegFiles))
             {
                 yield return (Index("registry.regFiles", i), file, true);

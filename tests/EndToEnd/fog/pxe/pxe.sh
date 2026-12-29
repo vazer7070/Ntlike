@@ -151,7 +151,7 @@ deployed() { # le disque déployé contient les seuls pilotes attendus, install.
         trap 'cd /; umount -q /run/cible || true; rm -f $work/disks/partition.img' EXIT
         ntfs-3g -o ro $work/disks/partition.img /run/cible
         cd /run/cible/Windows/Setup
-        [ \"\$(cd NTLikeDrivers && find . -type f | sort | tr '\n' ' ')\" = './$1 ./install.cmd ' ]
+        [ \"\$(cd NTLikeDrivers && find . -type f | sort | tr '\n' ' ')\" = './$1 ./install.cmd ./install.ps1 ' ]
         [ \"\$(grep -c 'NTLikeDrivers.install.cmd' Scripts/SetupComplete.cmd)\" = 1 ]
         grep -q existant Scripts/SetupComplete.cmd"
     echo "Pilotes déposés : $1"

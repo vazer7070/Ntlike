@@ -224,10 +224,12 @@ public sealed partial class DownloadQueue : ObservableObject, IDownloadStatus
     /// <summary>Attend que plus rien ne soit en cours.</summary>
     public async Task WhenIdleAsync()
     {
-        while (_current is not null)
+        // La fin d'un téléchargement vide _current avant d'avoir rangé la liste : sa tâche compte aussi.
+        do
         {
             await _running.ConfigureAwait(true);
         }
+        while (_current is not null);
     }
 
     private DownloadItem? Find(LibraryEntry entry) =>

@@ -2,14 +2,16 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Drivers;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory.Hives;
 using Ntlike.Core.Registry;
 
 namespace Ntlike.Core.Inventory;
 
 /// <summary>
-/// Pilotes d'une image : base <c>DriverDatabase</c> (ruche DRIVERS, ou SYSTEM sur les versions plus anciennes), complétée par les
-/// .inf du magasin (<c>DriverStore\FileRepository</c>) qu'elle ne connaît pas.
+/// Pilotes d'une image : bases <c>DriverDatabase</c> des ruches SYSTEM et DRIVERS, complétées par les .inf du magasin
+/// (<c>DriverStore\FileRepository</c>) qu'elles ne connaissent pas. Windows 11 garde dans SYSTEM les pilotes nécessaires au démarrage
+/// (stornvme, storahci, pci, usbxhci) et dans DRIVERS tous les autres ; un Windows plus ancien a tout dans SYSTEM.
 /// </summary>
 internal sealed partial class DriverStoreReader(ImageFileTree files, ImageHives hives)
 {
@@ -23,16 +25,19 @@ internal sealed partial class DriverStoreReader(ImageFileTree files, ImageHives 
         var folders = (files.FindDirectory(Repository) is { } repository ? files.Enumerate(repository) : [])
             .OfType<DirectoryInfo>()
             .ToDictionary(d => d.Name, StringComparer.OrdinalIgnoreCase);
-        var database = hives.TryOpen(OfflineHiveKind.Drivers)?.OpenKey(Database) ?? hives.TryOpen(OfflineHiveKind.System)?.OpenKey(Database);
-        if (database?.OpenSubKey("DriverPackages") is { } packages)
+        var classes = new Dictionary<Guid, string?>();
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var database in Databases())
         {
             var (active, published) = InfFiles(database);
-            var classes = new Dictionary<Guid, string?>();
-            foreach (var package in packages.EnumerateSubKeys())
+            foreach (var package in database.OpenSubKey("DriverPackages")?.EnumerateSubKeys() ?? [])
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 folders.Remove(package.Name, out var folder);
-                drivers.Add(FromDatabase(package, active, published, classes, folder, cancellationToken));
+                if (known.Add(package.Name))
+                {
+                    drivers.Add(FromDatabase(package, active, published, classes, folder, cancellationToken));
+                }
             }
         }
 
@@ -53,6 +58,75 @@ internal sealed partial class DriverStoreReader(ImageFileTree files, ImageHives 
             .OrderBy(d => d.IsInbox)
             .ThenBy(d => d.InfName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(d => d.PackageFolder, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    private List<RegistryHiveKey> Databases() =>
+        [.. new[] { OfflineHiveKind.Drivers, OfflineHiveKind.System }.Select(h => hives.TryOpen(h)?.OpenKey(Database)).OfType<RegistryHiveKey>()];
+
+    /// <summary>
+    /// Pilotes et identifiants des bases ; null si l'image n'en a pas. Clé <c>DeviceIds</c> : une sous-clé par identifiant (un niveau par <c>\</c>), une
+    /// valeur par .inf dont les deux premiers octets sont le genre de correspondance (2 = matériel, 1 = compatible) et le score de fonction.
+    /// </summary>
+    public DriverDatabase? ReadDatabase(CancellationToken cancellationToken)
+    {
+        var roots = Databases().Select(d => d.OpenSubKey("DeviceIds")).OfType<RegistryHiveKey>().ToList();
+        if (roots.Count == 0)
+        {
+            return null;
+        }
+
+        var matches = new List<(string, DriverDatabaseMatch)>();
+        void Visit(RegistryHiveKey key, string path)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var value in key.GetValues())
+            {
+                if (value.Name is { Length: > 0 } inf && value.GetData() is [var kind, var score, ..])
+                {
+                    matches.Add((path, new DriverDatabaseMatch(inf, score, kind != 1)));
+                }
+            }
+
+            foreach (var child in key.EnumerateSubKeys())
+            {
+                Visit(child, path.Length == 0 ? child.Name : path + "\\" + child.Name);
+            }
+        }
+
+        roots.ForEach(ids => Visit(ids, string.Empty));
+        var drivers = Read(cancellationToken);
+        var known = matches.Select(m => m.Item2.InfName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var driver in drivers.Where(d => d is { IsInbox: false, PackageFolder: not null } && !known.Contains(d.PublishedName!)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            matches.AddRange(MatchesOfInf(driver));
+        }
+
+        return new DriverDatabase(drivers, matches);
+    }
+
+    /// <summary>Identifiants d'un pilote tiers que la base ne donne pas encore : lus dans son .inf, dans le magasin de l'image.</summary>
+    private IEnumerable<(string, DriverDatabaseMatch)> MatchesOfInf(ImageDriverInfo driver)
+    {
+        if (files.TryRead($@"{Repository}\{driver.PackageFolder}\{driver.InfName}") is not { } content)
+        {
+            yield break;
+        }
+
+        var platform = DriverPlatform.Of(
+            driver.Architecture?.ToLowerInvariant() switch { "x86" => ImageArchitecture.X86, "arm64" => ImageArchitecture.Arm64, _ => ImageArchitecture.Amd64 }, build: null);
+        foreach (var model in InfModels.Read(InfParser.Parse(InfParser.Decode(content)), platform))
+        {
+            if (model.HardwareId.Length > 0)
+            {
+                yield return (model.HardwareId, new DriverDatabaseMatch(driver.PublishedName!, model.FeatureScore, true));
+            }
+
+            foreach (var id in model.CompatibleIds)
+            {
+                yield return (id, new DriverDatabaseMatch(driver.PublishedName!, model.FeatureScore, false));
+            }
+        }
     }
 
     /// <summary>

@@ -130,11 +130,15 @@ internal static partial class PresetSummary
         static string From(string? file) => string.IsNullOrWhiteSpace(file) ? string.Empty : $" ({file.Trim()})";
     }
 
+    private static string ForHardware(bool only) => only ? ", pour le matériel importé" : string.Empty;
+
     private static IEnumerable<PresetSummaryGroup?> DescribeDrivers(DriverOptions options)
     {
         yield return List("Pilotes intégrés", options.Sources.Where(s => s.Enabled).Select(s =>
-            s.Path + (string.IsNullOrWhiteSpace(s.Label) ? string.Empty : $" — {s.Label}") + Targets(s.Targets)));
-        yield return List("Packs de pilotes", options.Packs.Where(p => p.Enabled).Select(p => PackName(p) + Targets(p.Targets)));
+            s.Path + (string.IsNullOrWhiteSpace(s.Label) ? string.Empty : $" — {s.Label}") + Targets(s.Targets) + ForHardware(s.OnlyForHardware)));
+        yield return List("Packs de pilotes", options.Packs.Where(p => p.Enabled).Select(p => PackName(p) + Targets(p.Targets) + ForHardware(p.OnlyForHardware)));
+        yield return List("Matériel à couvrir", options.Hardware);
+        yield return Statement(options.SkipDuplicates, "Un même pilote ajouté une seule fois, dans sa version la plus récente");
         yield return Statement(options.ForceUnsigned && (options.Sources.Exists(s => s.Enabled) || options.Packs.Exists(p => p.Enabled)), "Pilotes non signés acceptés");
         yield return List("Pilotes supprimés", options.RemoveDrivers.Select(d => d + Targets(options.RemoveDriverTargets)));
         yield return List("Pilotes de Windows supprimés", options.RemoveInboxDrivers);
@@ -392,6 +396,7 @@ internal static partial class PresetSummary
 
         yield return Value("Partage", options.SharePath);
         yield return Statement(true, $"Disque effacé et partitionné : {TargetDiskText.Describe(options.TargetDisk, options.DiskId)}, {DiskLayoutLabel(options.DiskLayout)}{(options.ConfirmBeforeWipe ? ", après confirmation" : ", sans confirmation")}");
+        yield return Statement(options.CollectHardware, "Matériel de chaque poste relevé avant l'installation");
         yield return Statement(options.PublishToShare, "Kit publié sur le partage à la fin de la construction");
     }
 

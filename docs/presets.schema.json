@@ -437,6 +437,10 @@
                   "string",
                   "null"
                 ]
+              },
+              "onlyForHardware": {
+                "type": "boolean",
+                "default": false
               }
             },
             "additionalProperties": false
@@ -502,10 +506,24 @@
               "latest": {
                 "type": "boolean",
                 "default": false
+              },
+              "onlyForHardware": {
+                "type": "boolean",
+                "default": false
               }
             },
             "additionalProperties": false
           }
+        },
+        "hardware": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "skipDuplicates": {
+          "type": "boolean",
+          "default": false
         },
         "forceUnsigned": {
           "type": "boolean",
@@ -3904,6 +3922,10 @@
                           "latest": {
                             "type": "boolean",
                             "default": false
+                          },
+                          "onlyForHardware": {
+                            "type": "boolean",
+                            "default": false
                           }
                         },
                         "additionalProperties": false
@@ -4213,6 +4235,10 @@
             "driversByModel": {
               "type": "boolean",
               "default": true
+            },
+            "collectHardware": {
+              "type": "boolean",
+              "default": false
             },
             "autoReboot": {
               "type": "boolean",

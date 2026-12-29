@@ -28,6 +28,8 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 - **Tâche de groupe** : FOG répond 500 si un poste du groupe est sans image, et un multicast envoie à tous l'image au plus petit numéro. La section
   nomme le poste en cause et la question indique l'image envoyée.
 - **Pilotes** : `FogDriversViewModel.AddModel(modèle, dossier)` ajoute ou complète une ligne. « Pack… » ouvre `IDriverPackPicker` ; le pack est téléchargé à l'envoi ou à la construction, et un dossier saisi passe avant lui. « Envoyer maintenant » n'a pas besoin d'image ouverte.
+- **Parc** (section « Pilotes ») : compare les hôtes de FOG aux dossiers de pilotes ; un modèle est complet, incomplet, sans dossier, ou à vérifier
+  faute de relevé de matériel. Calcul de `FogFleet`, le même que `fog models`.
 - **PXE** : les fichiers sont calculés à chaque modification ; « Générer » les écrit. Un nom de serveur n'est résolu qu'à ce moment-là.
 - **Diagnostic par une carte** (`PxeCardNetwork`) : la demande DHCP part de l'adresse de la carte ; les transferts suivent les routes du système.
 
@@ -35,7 +37,7 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 
 - `FakeFogSite` est un serveur FOG 1.8 en mémoire derrière le vrai client ; `FakePxeNetwork` répond au DHCP, au TFTP et aux noms.
 - `FogPresetEditingTests` et `PxeViewModelTests` échouent si une propriété de `deployment.fog` ou `deployment.pxe` ne se modifie dans aucune page.
-- Scénarios d'affichage : `fog`, `fog-poste`, `fog-lot`, `fog-import`, `fog-tache`, `fog-identite`, `fog-rapports`, `fog-rapport`, `fog-erreur`, `pxe`.
+- Scénarios d'affichage : `fog`, `fog-poste`, `fog-lot`, `fog-import`, `fog-tache`, `fog-identite`, `fog-rapports`, `fog-rapport`, `fog-erreur`, `parc`, `pxe`.
 
 ## Limites
 

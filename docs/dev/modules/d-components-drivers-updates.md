@@ -43,7 +43,14 @@ par `PlanContext.Inputs`, et ne produisent que des étapes de plan. Toutes les c
 | `Updates/WindowsSupport.cs`, `EditionSelector.cs` | Fin du support d'une édition ; choix des éditions d'un paquet. |
 | `src/Ntlike.Core/Drivers/InfParser.cs` | `InfParser`, `InfDocument`, `InfLine`. |
 | `Drivers/InfDriverInfo.cs` | `InfDriverInfo`, `DriverScanner`, `DriverScanResult`. |
-| `Drivers/DriverPlanner.cs`, `Drivers/DriverIssueCodes.cs` | `AddDrivers` ; codes `NTL-DRV-001` à `NTL-DRV-010`. |
+| `Drivers/DriverPlanner.cs`, `Drivers/DriverIssueCodes.cs` | `AddDrivers` ; codes `NTL-DRV-001` à `NTL-DRV-010` et `NTL-DRV-032` à `NTL-DRV-038`. |
+| `Drivers/InfModels.cs`, `Drivers/InfDates.cs` | Modèles retenus pour un système (`InfModels.For`) ; dates de `DriverVer`. |
+| `Drivers/DriverDatabase.cs`, `Drivers/ImageDrivers.cs`, `Inventory/DriverStoreReader.cs` | Pilotes de Windows lus dans une image. |
+| `Drivers/DriverChoice.cs` | Pilotes écartés d'une source : sans usage, en double. |
+| `Drivers/DriverExport.cs` | Export des pilotes tiers d'un ordinateur ou d'une image. |
+| `Drivers/VerifyDriversAction.cs` | Couverture du matériel relue dans l'image finie. |
+| `Drivers/Hardware/**`, `Templates/Drivers/**` | Listes de matériel (relevé, importation, fusion), couverture (`DriverCoverage`, `PresetCoverage`), tri (`DriverSelection`). |
+| `Drivers/Signing/**` | Signature d'un catalogue `.cat` et de son `.inf`. |
 | `src/Ntlike.Core/Catalog/Data/{appx,capabilities,features,packages}.json` | Catalogues intégrés (ressources incorporées). |
 | `tests/Ntlike.Core.Tests/{Components,Updates,Drivers}/**` | Tests du module. |
 
@@ -490,6 +497,52 @@ source est ignorée pour l'image (`NTL-DRV-008`).
 - Une source non vérifiable (entrées indisponibles, chemin du support ou de l'espace de travail) est passée telle quelle
   (`NTL-DRV-005`).
 
+### Matériel
+
+- **Relevé** : `Export-NtlikeHardware.ps1` (Windows PowerShell 5.1, lecture seule, sans droit d'administrateur) lit `Win32_PnPEntity` et
+  `SYSTEM\CurrentControlSet\Enum`, donc aussi ce qui n'est plus branché. `Get-NtlikeMissingDriver` (`HardwareScripts.Devices()`) donne les
+  périphériques au code 28. Dans WinPE, sans PowerShell, `Materiel.vbs` écrit la même liste (`deployment.network.collectHardware`).
+- **Importation** (`HardwareImporter`) : liste de NTLike, `pnputil` (texte, CSV, XML), `Get-PnpDevice` (CSV), msinfo32 (`.nfo`), NTLite (XML). Le
+  format est reconnu au contenu. `pnputil` est lu dans toute langue : par la forme des valeurs, pas par le nom des champs. Sans liste
+  d'identifiants, ils sont déduits de l'instance (`DeviceIds.FromInstance`) et la liste le signale.
+- **Modèle** : fabricant et nom, `ComputerIdentity` du module N. Une liste relue deux fois ne compte qu'un ordinateur.
+- **Disques** : `HardwareDiskTarget` applique `TargetDiskRule` aux disques relevés et dit lequel serait effacé.
+
+### Couverture
+
+`DriverCoverage` classe les pilotes comme Windows, par `0xSSGGTHHH` : signature, fonction, identifiant. À rang égal, la date puis la version.
+
+| Partie | Valeur retenue |
+|---|---|
+| `SS` | `00` signé, `80` sans signature valide (refusé par DISM sur x64 et ARM64). |
+| `GG` | `FeatureScore` du modèle, sinon `FF`. |
+| `THHH` | `0000` : identifiants matériels des deux côtés ; `1000` : compatible du pilote ; `2000` : compatible du périphérique ; `3000` : les deux. Plus la place dans la liste. |
+
+- **Section des modèles** : la décoration la plus proche du système (architecture, version, build, produit), comme l'écrit la page
+  « INF Manufacturer Section » ; les autres sont ignorées. Un INF d'extension complète le pilote, il ne le remplace pas.
+- **Pilotes de Windows** : `DriverDatabase` de l'image. Windows 11 le partage entre deux ruches, `SYSTEM` (démarrage : NVMe, AHCI, USB) et
+  `DRIVERS` ; les deux sont lues. Un pilote ajouté sans entrée dans la base est lu dans son `.inf` du magasin.
+- **Générique** : le périphérique n'est servi que par un identifiant de classe (`PCI\CC_0300`…).
+- **Images de démarrage** : seuls le stockage et le réseau comptent (`DriverCoverage.Relevant`).
+- Sans image lue, l'état est « À vérifier », jamais « Sans pilote ».
+
+Sources : learn.microsoft.com, `how-windows-ranks-driver-packages`, `overview-of-the-driver-selection-process`,
+`identifier-score--windows-vista-and-later-`, `inf-manufacturer-section`, `using-an-extension-inf-file`, `code-signing-validate`.
+
+### Tri, signature, export
+
+- `onlyForHardware` (source ou pack) : pilotes inutiles au matériel de `drivers.hardware` écartés, image par image. Gardés aussi : extensions d'un pilote gardé,
+  cibles de `CopyINF` et `AddComponent` d'un pilote gardé, bus que le relevé ne pouvait pas voir, `.inf` illisibles.
+- `skipDuplicates` : même nom, même éditeur, même classe ; la date la plus récente reste, puis la version. Un ancien pilote qui reconnaît
+  un identifiant de plus est gardé, et un pilote mal signé n'en remplace jamais un bien signé. DISM copie chaque pilote dans le magasin : aucun
+  lien physique n'y survivrait, seul un pilote en moins allège l'image.
+- La taille annoncée est celle des fichiers qu'aucun pilote gardé n'emploie.
+- Signature : PKCS #7 du catalogue, empreinte du `.inf`, nature d'après l'usage étendu (`1.3.6.1.4.1.311.10.3.5` WHQL, `…10.3.5.1` attestation,
+  `…10.3.6` Windows). La chaîne n'est contrôlée que sous Windows.
+- `DriverExport` : `/Export-Driver` puis classement par classe ; « seulement ceux employés » compare avec une liste de matériel.
+- `VerifyDriversAction` : après la construction, couverture relue dans chaque image montée, une ligne de rapport par modèle.
+- Rapport : `/Add-Driver` donne une ligne par pilote ajouté ou refusé. Un refus n'arrête pas l'étape si un autre pilote a été accepté.
+
 ## Codes de problèmes
 
 La plage `0xx` est réservée à la planification ; la validation du preset (module I) utilise `1xx`.
@@ -536,6 +589,13 @@ La plage `0xx` est réservée à la planification ; la validation du preset (mod
 | `NTL-DRV-007` | Avertissement | .inf illisible, conservé. |
 | `NTL-DRV-009` | Erreur | Fichier qui n'est pas un .inf. |
 | `NTL-DRV-010` | Avertissement | Motif qui retire tous les pilotes tiers. |
+| `NTL-DRV-032` | Avertissement | Pilotes sans signature valide : DISM les refusera (images x64 et ARM64). |
+| `NTL-DRV-033` | Information | Pilotes écartés, sans usage pour le matériel importé (nombre, taille, noms). |
+| `NTL-DRV-034` | Erreur | Liste de matériel introuvable ou non reconnue, alors qu'un filtre en dépend. |
+| `NTL-DRV-035` | Avertissement | Aucun pilote de la source ne sert au matériel importé dans cette image. |
+| `NTL-DRV-036` | Information | Exemplaires en trop d'un même pilote écartés. |
+| `NTL-DRV-037` | Avertissement | Liste de matériel ignorée : seule la vérification de l'image en dépend. |
+| `NTL-DRV-038` | Information | Le kit réseau relève le matériel : le compte du partage doit pouvoir écrire dans `Materiel`. |
 
 Un message tient en une phrase de 120 caractères au plus ; l'explication est dans `ValidationIssue.Detail`.
 Les problèmes sont dédoublonnés (gravité, code, message et chemin) : une même source signalée pour plusieurs éditions
@@ -571,6 +631,13 @@ n'apparaît qu'une fois.
 | `DriverPlanner.AddDrivers(context)`, `RemoveInboxDrivers(context)` | Planification des pilotes. |
 | `DriverScanner.Scan(inputs, path, recurse)`, `ReadInf(inputs, path)` | Liste des pilotes d'une source (classe, éditeur, version, architectures, anomalies). |
 | `InfParser.Parse(text)`, `InfParser.Decode(bytes)`, `InfDocument`, `InfDriverInfo.FromDocument`, `InfDriverInfo.ParseDecoration` | Lecture d'INF. |
+| `HardwareScripts.Export()`, `Devices()`, `WinPE()` ; `IHardwareCollector.ReadAsync` | Scripts de relevé, fonctions seules, relevé de cet ordinateur. |
+| `HardwareImporter.Read(octets, nom)`, `HardwareLibrary.Read(inputs, chemins)`, `HardwareList.Merge` | Listes de matériel. |
+| `PresetCoverage.Of(request, inputs)`, `DriverCoverage.Of(modèle, images)` | Couverture d'un preset, ou de pilotes quelconques. |
+| `ImageDrivers.ReadAsync(inventory, racine)` | Pilotes et système d'une image montée. |
+| `DriverSelection.NotNeeded`, `Duplicates`, `SizeOf` | Pilotes à écarter et place gagnée. |
+| `DriverSignatureReader`, `DriverSignature.TextOf` | Signature d'un pilote. |
+| `DriverExport.RunAsync` | Export d'un ordinateur ou d'une image. |
 | `ComponentIssueCodes`, `UpdateIssueCodes`, `DriverIssueCodes` | Constantes des codes (filtrage, aide contextuelle). |
 
 Les catalogues intégrés sont chargés une fois, de façon sûre entre fils ; les autres membres sont sans état.
@@ -638,6 +705,11 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
   à `/Add-Package` : la pile de maintenance n'en est jamais extraite par expand.exe, inutilisable sur un conteneur WIM.
 - **Architecture** : sans édition connue (`KnownImages`), aucun filtrage n'a lieu. Les modèles INF sans décoration sont
   considérés x86 seulement ; les plateformes ia64 et arm 32 bits ne sont pas reconnues.
+- **Couverture** : essayée avec les ruches d'une vraie image 25H2 et de vrais catalogues ; le choix n'a pas encore été comparé à celui d'un
+  Windows en marche. `tests/EndToEnd/Test-Drivers.ps1` le fait.
+- **Pilotes de boot.wim et de WinRE** : connus seulement une fois l'image montée.
+- **XML de `pnputil` et de NTLite** : formats non documentés, lus de façon tolérante.
+- **Script exporté** : il s'arrête au premier pilote que DISM refuse, contrairement à la construction par NTLike.
 - **NetFx3** : la limite de build 27964 est de confiance moyenne ; sur les builds suivantes l'activation est tentée sans
   bloquer le plan.
 - **Nettoyage** : W10UI ajuste des valeurs de `SideBySide\Configuration` (ex. `DisableResetbase`) autour du nettoyage ;

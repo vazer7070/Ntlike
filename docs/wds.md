@@ -114,6 +114,7 @@ Cette commande écrit les scripts. Le WinPE se construit dans **Construction** o
 | `Unattend\unattend.xml` | Le fichier de réponses |
 | `Drivers\<modèle>` | Pilotes d'un modèle. Nom exact : `reg query HKLM\HARDWARE\DESCRIPTION\System\BIOS /v SystemProductName` |
 | `Drivers\Common` | Pilotes de tous les postes |
+| `Materiel` | Avec **Relever le matériel** : la liste de chaque poste démarré sur le kit, à importer dans **Pilotes**. Le compte du partage doit pouvoir y écrire. |
 | `Scripts\menu.txt` | Images écrites par NTLike |
 | `Scripts\menu-local.txt` | Vos autres images, une par ligne : `titre\|fichier\|index\|fichier de réponses`. NTLike n'y touche pas. |
 

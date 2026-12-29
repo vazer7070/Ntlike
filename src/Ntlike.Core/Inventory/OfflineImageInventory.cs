@@ -1,3 +1,4 @@
+using Ntlike.Core.Drivers;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Inventory.Hives;
 using Ntlike.Core.Presets;
@@ -67,6 +68,9 @@ public sealed class OfflineImageInventory(IFileSystem files) : IImageInventory
 
     public Task<IReadOnlyList<ImageDriverInfo>> GetDriversAsync(string imageRoot, CancellationToken cancellationToken = default) =>
         Run(imageRoot, cancellationToken, image => new DriverStoreReader(image.Files, image.Hives).Read(cancellationToken));
+
+    public Task<DriverDatabase?> ReadDriverDatabaseAsync(string imageRoot, CancellationToken cancellationToken = default) =>
+        Run(imageRoot, cancellationToken, image => new DriverStoreReader(image.Files, image.Hives).ReadDatabase(cancellationToken));
 
     /// <inheritdoc />
     /// <remarks>Le contenu d'un lien n'est pas lu : la liste est vide.</remarks>

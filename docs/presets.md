@@ -171,7 +171,9 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | `updates.defender.atFirstStart` | `false` | Installe les dernières définitions au premier démarrage. |
 | `updates.defender.installer` | téléchargé | Fichier `mpam-fe.exe` de Microsoft. |
 | `updates.components` | `[]` | Composants publiés à part, ajoutés dans leur dernière version par winget : `appInstaller` (winget) et `terminal` dans l'image ; `windowsAppRuntime`, `powerShell` et `wsl` au premier démarrage. |
-| `drivers.sources` | `[]` | Pilotes : `path` (dossier ou fichier .inf), `recurse` (`true`), `targets` (`install`), `enabled`, `label` (libellé libre). |
+| `drivers.sources` | `[]` | Pilotes : `path` (dossier ou fichier .inf), `recurse` (`true`), `targets` (`install`), `enabled`, `label` (libellé libre), `onlyForHardware` (`false` ; `true` : seulement les pilotes du matériel de `drivers.hardware`, pour chaque image à part). |
+| `drivers.hardware` | `[]` | Matériel des ordinateurs à servir : fichiers ou dossiers (`.materiel.json` de NTLike, `pnputil /enum-devices`, `Get-PnpDevice` en CSV, `.nfo` de msinfo32). La construction vérifie ensuite que chaque périphérique a un pilote dans l'image. |
+| `drivers.skipDuplicates` | `false` | D'un même pilote présent plusieurs fois, n'ajoute que la version la plus récente. |
 | `drivers.packs` | `[]` | Packs de pilotes des constructeurs, téléchargés avant la construction (voir [ci-dessous](#driverspacks--packs-des-constructeurs)). |
 | `drivers.forceUnsigned` | `false` | Accepte les pilotes non signés (déconseillé). |
 | `drivers.skipArchitectureMismatch` | `true` | Ignore les .inf qui ne déclarent pas l'architecture de l'image. |
@@ -244,6 +246,7 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 | `address` | — | Pack hors catalogue : .cab, .zip, ou .exe d'un des trois constructeurs. |
 | `sha256` | — | Empreinte de ce fichier ; obligatoire pour une adresse http ou un .exe. |
 | `latest` | `false` | Cherche un pack plus récent à chaque construction ; sinon celui déjà téléchargé ressert sans réseau. |
+| `onlyForHardware` | `false` | N'ajoute que les pilotes du matériel de `drivers.hardware`, pour chaque image à part ; sans effet pour les pilotes copiés par FOG. |
 
 - Sans `osVersion`, le pack est celui de la version de l'image, sinon de la version la plus proche avant, avec un avertissement ;
   les images de démarrage reçoivent le pack Windows PE du constructeur, s'il en publie un.
@@ -630,7 +633,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `fog.capture.ssh.userName`, `fog.capture.ssh.password`, `fog.capture.ssh.keyFile`, `fog.capture.ssh.hostKeyFingerprint` | — | Comme dans `fog.ssh`, pour ce nœud. |
 | `fog.linuxHostName` | `true` | Linux : le nom du poste dans FOG est écrit dans le système à chaque déploiement, par un script de FOS installé sur le serveur avec l'accès SSH (sinon à lancer : `{output}\FOG\HostName\install.sh`). Sans effet si FOG_CHANGE_HOSTNAME_EARLY est coupé. |
 | `fog.modelDrivers.enabled`, `fog.modelDrivers.serverDirectory` | `false`, `/images/drivers` | Pilotes copiés par FOG au déploiement d'après le modèle du poste ; dossier sur le serveur. |
-| `fog.modelDrivers.models` | `[]` | Modèles : `model` (nom annoncé par le poste), `match` (`exact`, `prefix`, `contains`), `path` (dossier des .inf), `pack` (pack du constructeur, utilisé quand `path` est vide : `manufacturer`, `model`, `identifiers`, `osVersion`, `address`, `sha256`, `latest`, `enabled`, comme dans [`drivers.packs`](#driverspacks--packs-des-constructeurs) ; `targets` y est sans effet), `enabled`. |
+| `fog.modelDrivers.models` | `[]` | Modèles : `model` (nom annoncé par le poste), `match` (`exact`, `prefix`, `contains`), `path` (dossier des .inf), `pack` (pack du constructeur, utilisé quand `path` est vide : `manufacturer`, `model`, `identifiers`, `osVersion`, `address`, `sha256`, `latest`, `enabled`, comme dans [`drivers.packs`](#driverspacks--packs-des-constructeurs) ; `targets` et `onlyForHardware` y sont sans effet), `enabled`. |
 | `fog.ssh.enabled`, `fog.ssh.host`, `fog.ssh.port` | `false`, —, `22` | Accès SSH au serveur FOG, pour les fichiers que son API n'accepte pas. |
 | `fog.ssh.userName`, `fog.ssh.password`, `fog.ssh.keyFile` | — | Compte, mot de passe (secret) ou clé privée, dont le mot de passe est alors la phrase secrète. |
 | `fog.ssh.hostKeyFingerprint` | — | Empreinte de la clé du serveur (`SHA256:…`), exigée pour se connecter. |
@@ -668,6 +671,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `network.confirmBeforeWipe` | `true` | Demande de taper `OUI` avant d'effacer le disque. Avec `false`, seulement si le disque à effacer n'est pas certain : voir [Kit de déploiement réseau](#kit-de-déploiement-réseau). |
 | `network.autoDetectFirmware` | `false` | Choisit GPT ou MBR d'après le mode de démarrage du poste (UEFI ou BIOS), au lieu de s'arrêter s'il ne correspond pas à `diskLayout`. |
 | `network.driversByModel`, `network.autoReboot` | `true` | Pilotes du dossier `Drivers\<Modèle>` du modèle détecté ; redémarrage à la fin. |
+| `network.collectHardware` | `false` | Écrit le matériel de chaque poste dans `Materiel` du partage, avant l'installation : fichiers à donner à [`drivers.hardware`](#updates-et-drivers--mises-à-jour-et-pilotes). Le compte du partage doit pouvoir y écrire. |
 | `network.kitImageSource` | `auto` | Origine du WinPE : ADK s'il est installé, sinon boot.wim du support (`auto`) ; `adk`, `mediaBootImage` ou `none` (scripts et instructions seulement). |
 | `network.winPEOptionalComponents` | `[]` | Composants facultatifs de l'ADK à ajouter au WinPE (`WinPE-WMI`). NTLike ajoute de lui-même ceux dont le kit a besoin (`confirmBeforeWipe` à `false`, `useBootEx`). |
 | `network.keyboardLayout`, `network.networkTimeoutSeconds` | —, `120` | Clavier du WinPE (`040c:0000040c` ; absent : celui du fichier de réponses) et attente du réseau (10 à 3600 secondes). |
@@ -1385,6 +1389,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-DRV-104` | Erreur | Entrée vide dans la liste des pilotes à supprimer. |
 | `NTL-DRV-105` | Avertissement | Le motif retire tous les pilotes tiers (par exemple `*.inf`). |
 | `NTL-DRV-106` | Avertissement | Pilote de Windows à supprimer dont dépend le démarrage, le disque, le réseau, le clavier ou l'affichage. |
+| `NTL-DRV-107` | Avertissement | `onlyForHardware` sans aucune liste dans `drivers.hardware` : tous les pilotes sont ajoutés. |
 
 ### Registre
 

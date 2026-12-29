@@ -1,5 +1,6 @@
 using System.Text;
 using Ntlike.Core.Deployment.Disks;
+using Ntlike.Core.Drivers.Hardware;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.Deployment.Network;
@@ -60,6 +61,9 @@ internal sealed record KitSettings(
 
     /// <summary>Taille nécessaire à l'image et à ses partitions (Go) ; 0 = inconnue.</summary>
     public int RequiredGb { get; init; }
+
+    /// <summary>Le matériel du poste est écrit sur le partage avant l'installation.</summary>
+    public bool CollectHardware { get; init; }
 
     /// <summary>Paramètres des partitions d'une installation de Windows : tout le reste est propre au kit.</summary>
     public static KitSettings ForPartitions(DiskLayoutKind layout, int efiSizeMb, int recoverySizeMb, int systemSizeMb, int diskId, TargetDiskOptions disk) =>
@@ -252,6 +256,11 @@ internal static class NetworkKitScripts
         s.Line("set \"NTL_UNATTEND=%NTL_SRC%\\Unattend\\unattend.xml\"");
         s.Line("if not exist \"%NTL_WORK%\" md \"%NTL_WORK%\"");
         s.Line("call :ntl_log \"Debut du deploiement NTLike depuis %NTL_SRC%\"");
+        if (settings.CollectHardware)
+        {
+            AppendHardware(s);
+        }
+
         AppendMenu(s);
         s.Line("if not exist \"%NTL_IMAGE%\" goto ntl_fail_image");
 
@@ -504,6 +513,22 @@ internal static class NetworkKitScripts
             s.Line("if exist S:\\Boot\\ rd /s /q S:\\Boot");
             s.Line(":ntl_boot_clean");
         }
+    }
+
+    /// <summary>Matériel du poste écrit sur le partage ; un échec est dit et n'arrête rien.</summary>
+    private static void AppendHardware(CmdBuilder s)
+    {
+        const string Folder = "\"%NTL_SRC%\\" + HardwareScripts.ShareFolder + "\"";
+        const string Script = "\"%NTL_SRC%\\Scripts\\" + HardwareScripts.WinPEFileName + "\"";
+        s.Line("if not exist " + Folder + " md " + Folder + " >nul 2>&1");
+        s.Line("if not exist X:\\Windows\\System32\\cscript.exe goto ntl_no_hardware");
+        s.Line("X:\\Windows\\System32\\cscript.exe //Nologo //T:180 //E:vbscript " + Script + " " + Folder + " %NTL_SRC% >\"%NTL_WORK%\\materiel.log\" 2>&1");
+        s.Line(Failed + "goto ntl_no_hardware");
+        s.Line("type \"%NTL_WORK%\\materiel.log\"");
+        s.Line("goto ntl_hardware_done");
+        s.Line(":ntl_no_hardware");
+        s.Line("call :ntl_log \"AVERTISSEMENT : materiel non releve, voir materiel.log. Le compte doit pouvoir ecrire dans " + HardwareScripts.ShareFolder + ".\"");
+        s.Line(":ntl_hardware_done");
     }
 
     /// <summary>

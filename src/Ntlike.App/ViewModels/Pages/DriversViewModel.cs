@@ -5,8 +5,12 @@ using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
+using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Integrate;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Downloads.Drivers;
+using Ntlike.Core.Drivers;
+using Ntlike.Core.Drivers.Hardware;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -26,7 +30,7 @@ public sealed partial class DriversViewModel : PageViewModel
     private readonly BusyService _busy;
     private readonly ActivityLog _log;
     private readonly IDismService _dism;
-    private readonly IFileSystem _files;
+    private readonly IHardwareCollector _collector;
     private readonly IHostEnvironment _host;
     private readonly LatestTask _inspection = new();
     private bool _isActive;
@@ -39,9 +43,10 @@ public sealed partial class DriversViewModel : PageViewModel
         BusyService busy,
         ActivityLog log,
         IDismService dism,
-        IFileSystem files,
         IHostEnvironment host,
-        DriverPacksViewModel packs)
+        DriverPacksViewModel packs,
+        DriverHardwareViewModel hardware,
+        IHardwareCollector collector)
         : base(session)
     {
         _dialogs = dialogs;
@@ -49,9 +54,21 @@ public sealed partial class DriversViewModel : PageViewModel
         _busy = busy;
         _log = log;
         _dism = dism;
-        _files = files;
+        _collector = collector;
         _host = host;
         Packs = packs;
+        Hardware = hardware;
+        hardware.Edited += (_, _) =>
+        {
+            Session.MarkDirty();
+            Contents!.SourcesChanged();
+        };
+        hardware.Catalog.SourceAdded += (_, _) => Load();
+        hardware.PackWanted += (_, model) =>
+        {
+            Packs.Search.Show(model.Computers[0].ToIdentity()?.ToQuery() ?? new DriverPackQuery { Model = model.Name }, model.Name);
+            Packs.IsSelected = true;
+        };
         NewSource = new PathEntryViewModel(Add) { Placeholder = @"{preset}\Pilotes ou D:\Pilotes\e1d.inf" };
         Contents = new DriverContentsViewModel(session, inputs, dialogs, busy, log);
         ThirdParty = new DriverRemovalViewModel(session, dialogs, messenger, busy, log, inbox: false, session.MarkDirty);
@@ -64,22 +81,31 @@ public sealed partial class DriversViewModel : PageViewModel
             Contents.Reset();
             Load();
             Packs.Reload();
+            Hardware.Reset();
             InspectIfActive();
         };
         session.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(ProjectSession.Mounted))
+            {
+                OnPropertyChanged(nameof(HasImage));
+            }
+
             switch (e.PropertyName)
             {
                 case nameof(ProjectSession.PresetPath) or nameof(ProjectSession.MediaRoot):
                     InspectIfActive();
+                    Hardware.Invalidate();
                     break;
                 case nameof(ProjectSession.SelectedEdition):
                     RefreshOptions();
                     Contents.OptionsChanged();
                     Packs.Search.SourceChanged();
+                    Hardware.Invalidate();
                     break;
                 case nameof(ProjectSession.Mounted) when _isActive:
                     LoadImageAsync();
+                    Hardware.Invalidate();
                     break;
             }
         };
@@ -88,6 +114,7 @@ public sealed partial class DriversViewModel : PageViewModel
             if (page._isActive)
             {
                 page.LoadImageAsync();
+                page.Hardware.Invalidate();
             }
         });
     }
@@ -110,6 +137,9 @@ public sealed partial class DriversViewModel : PageViewModel
 
     /// <summary>Packs des constructeurs.</summary>
     public DriverPacksViewModel Packs { get; }
+
+    /// <summary>Matériel importé et pilote de chaque périphérique.</summary>
+    public DriverHardwareViewModel Hardware { get; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
@@ -147,6 +177,27 @@ public sealed partial class DriversViewModel : PageViewModel
         }
     }
 
+    /// <summary>Ne garde que le meilleur pilote de chaque famille parmi les sources.</summary>
+    public bool SkipDuplicates
+    {
+        get => Options.SkipDuplicates;
+        set
+        {
+            if (Options.SkipDuplicates != value)
+            {
+                Options.SkipDuplicates = value;
+                Session.MarkDirty();
+                OnPropertyChanged();
+                Contents.OptionsChanged();
+                Hardware.Invalidate();
+            }
+        }
+    }
+
+    /// <summary>L'export de ce PC ne garde que les pilotes de son matériel.</summary>
+    [ObservableProperty]
+    private bool _exportsOnlyUsed;
+
     /// <summary>Accepte les pilotes sans signature (<c>/ForceUnsigned</c>).</summary>
     public bool ForceUnsigned
     {
@@ -170,6 +221,7 @@ public sealed partial class DriversViewModel : PageViewModel
             Options.ForceUnsigned = value;
             Session.MarkDirty();
             RefreshOptions();
+            Hardware.Invalidate();
         }
     }
 
@@ -183,6 +235,7 @@ public sealed partial class DriversViewModel : PageViewModel
         _isActive = true;
         Load();
         Packs.Activate();
+        Hardware.Activate();
         await Task.WhenAll(Inspect(TimeSpan.Zero), LoadImageAsync());
     }
 
@@ -191,6 +244,7 @@ public sealed partial class DriversViewModel : PageViewModel
         _isActive = false;
         _inspection.Cancel();
         Packs.Deactivate();
+        Hardware.Deactivate();
         ThirdParty.Image.Cancel();
         Inbox.Image.Cancel();
         IsBusy = false;
@@ -270,11 +324,21 @@ public sealed partial class DriversViewModel : PageViewModel
     [RelayCommand]
     private void AddFiles() => AddPaths(_dialogs.OpenFiles("Ajouter des pilotes", DriverSourceItem.FileFilter, InitialDirectory()));
 
-    /// <summary>Copie les pilotes tiers de ce PC dans un dossier à son nom (<c>dism /online /export-driver</c>) et l'ajoute aux sources.</summary>
+    /// <summary>Copie les pilotes tiers de ce PC dans un dossier à son nom, rangés par classe, et l'ajoute aux sources.</summary>
     [RelayCommand(IncludeCancelCommand = true)]
-    private async Task ExportHostDriversAsync(CancellationToken cancellationToken)
+    private Task ExportHostDriversAsync(CancellationToken cancellationToken) =>
+        ExportAsync("Exporter les pilotes de ce PC", DismImageRef.Online, Environment.MachineName, ExportsOnlyUsed, cancellationToken);
+
+    /// <summary>Une image est montée.</summary>
+    public bool HasImage => Session.Mounted is not null;
+
+    /// <summary>Copie les pilotes tiers de l'image montée.</summary>
+    [RelayCommand(IncludeCancelCommand = true)]
+    private Task ExportImageDriversAsync(CancellationToken cancellationToken) => Session.Mounted is not { } mounted ? Task.CompletedTask
+        : ExportAsync("Exporter les pilotes de l'image", mounted.ImageRef, SafeFileName.From(mounted.DisplayName, "Image"), onlyUsed: false, cancellationToken);
+
+    private async Task ExportAsync(string title, DismImageRef image, string name, bool onlyUsed, CancellationToken cancellationToken)
     {
-        const string title = "Exporter les pilotes de ce PC";
         if (!_host.IsWindows || !_host.IsElevated)
         {
             _dialogs.ShowWarning(title, _host.IsWindows ? "Relancez NTLike en tant qu'administrateur." : "Disponible sous Windows seulement.");
@@ -286,14 +350,14 @@ public sealed partial class DriversViewModel : PageViewModel
             return;
         }
 
-        var folder = WinPath.Combine(parent, Environment.MachineName);
-        using var operation = _busy.Begin("Export des pilotes de ce PC…");
+        var folder = OperatingSystem.IsWindows() || !System.IO.Path.IsPathRooted(parent) ? WinPath.Combine(parent, name) : System.IO.Path.Combine(parent, name);
+        using var operation = _busy.Begin("Export des pilotes…");
         try
         {
-            await Task.Run(() => _files.CreateDirectory(folder), cancellationToken);
-            var progress = new Progress<double>(p => _busy.Report(p));
-            await _dism.RunAsync(DismArgs.ExportDriver(DismImageRef.Online, folder), progress, cancellationToken: cancellationToken);
-            _log.Success($"Pilotes de ce PC exportés dans {folder}.");
+            var computer = onlyUsed ? await Task.Run(() => _collector.ReadAsync(cancellationToken), cancellationToken) : null;
+            var result = await DriverExport.RunAsync(_dism, image, folder, computer, new Progress<double>(p => _busy.Report(p)), cancellationToken);
+            _log.Success($"{IntegrationText.Count(result.Drivers.Count, "pilote exporté", "pilotes exportés")} dans {folder}"
+                + (result.LeftOut.Count == 0 ? "." : $", {result.LeftOut.Count} sans usage."));
             Add(folder);
         }
         catch (OperationCanceledException)
@@ -345,6 +409,7 @@ public sealed partial class DriversViewModel : PageViewModel
         ThirdParty.Reload();
         Inbox.Reload();
         Contents.SourcesChanged();
+        Hardware.Reload();
         RefreshOptions();
     }
 
@@ -355,12 +420,14 @@ public sealed partial class DriversViewModel : PageViewModel
     {
         Session.MarkDirty();
         Contents.SourcesChanged();
+        Hardware.Invalidate();
         Inspect(InspectionDelay);
     }
 
     private void RefreshOptions()
     {
         OnPropertyChanged(nameof(SkipArchitectureMismatch));
+        OnPropertyChanged(nameof(SkipDuplicates));
         OnPropertyChanged(nameof(ForceUnsigned));
         OnPropertyChanged(nameof(ForceUnsignedNotice));
     }

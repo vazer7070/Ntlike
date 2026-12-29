@@ -30,6 +30,14 @@ Mises à jour, Pilotes, Fonctionnalités, Ajouts (`ViewModels/Pages`, `ViewModel
 - **Par modèle** (`DriverPacksViewModel`) : un pack coché entre tout de suite dans le preset (`drivers.packs`) ; s'il n'est pas encore téléchargé, la
   construction l'attend. Le système n'est écrit que s'il diffère de celui de l'image. La recherche est la même que dans la boîte « Pack de pilotes »,
   ouverte par la page FOG ([module N](../modules/n-driver-packs.md)).
+- **Matériel** (`DriverHardwareViewModel`) : listes de `drivers.hardware`, relevé de cet ordinateur, une ligne par modèle et par image. Le calcul se
+  refait en arrière-plan quand les listes, les sources, les packs ou l'image montée changent. « Chercher » interroge le catalogue Microsoft Update
+  pour l'identifiant du périphérique, ou ouvre les packs du modèle.
+- **Contenu** (`DriverContentsViewModel`) : une ligne par .inf des sources ; dit ce que `onlyForHardware` et `skipDuplicates` écartent, avec la
+  place gagnée, et la signature. Les colonnes secondaires disparaissent quand la fenêtre est étroite.
+- **Packs sur le disque** (`DriverShelfViewModel`) : « Inutilisés » se juge d'après le preset ouvert et les presets récents.
+- **Pilotes de Windows** (`DriverRemovalViewModel`) : `RemovalOutcome` décide, comme sur les pages de retrait ; un pilote d'une fonction protégée
+  dit « Conservé pour … ».
 
 ## Limites
 

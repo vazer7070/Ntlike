@@ -171,18 +171,18 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
             var targets = pack.Targets & ImageTargets.All;
             if (Text(pack.OsVersion) is not null || Text(pack.Address) is not null)
             {
-                yield return new Entry(pack, path, false, (p, folder, label) => AddSource(p, folder, label, targets));
+                yield return new Entry(pack, path, false, (p, folder, label) => AddSource(p, folder, label, targets, pack.OnlyForHardware));
                 continue;
             }
 
             if (targets.HasFlag(ImageTargets.Install))
             {
-                yield return new Entry(pack, path, false, (p, folder, label) => AddSource(p, folder, label, ImageTargets.Install));
+                yield return new Entry(pack, path, false, (p, folder, label) => AddSource(p, folder, label, ImageTargets.Install, pack.OnlyForHardware));
             }
 
             if ((targets & BootTargets) != ImageTargets.None)
             {
-                yield return new Entry(pack, path, true, (p, folder, label) => AddSource(p, folder, label, targets & BootTargets));
+                yield return new Entry(pack, path, true, (p, folder, label) => AddSource(p, folder, label, targets & BootTargets, pack.OnlyForHardware));
             }
         }
 
@@ -208,8 +208,8 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
         && (Text(pack.Address) is null ? IsDescribed(pack)
             : FileDownloader.Check(new DownloadRequest { Address = pack.Address!.Trim(), Destination = "pack", Sha256 = Text(pack.Sha256) }) is null);
 
-    private static void AddSource(Preset preset, string folder, string label, ImageTargets targets) =>
-        preset.Drivers.Sources.Add(new DriverSource { Path = folder, Recurse = true, Targets = targets, Label = label });
+    private static void AddSource(Preset preset, string folder, string label, ImageTargets targets, bool onlyForHardware) =>
+        preset.Drivers.Sources.Add(new DriverSource { Path = folder, Recurse = true, Targets = targets, Label = label, OnlyForHardware = onlyForHardware });
 
     private async Task ResolveAsync(Run run, Entry entry, Preset copy, CancellationToken cancellationToken)
     {
@@ -222,6 +222,11 @@ public sealed class DriverPackResolver(IDriverPackCatalog catalog, DriverPackSto
 
             var folder = DriverPackStore.Find(run.Stored, pack)?.Folder;
             var isPresent = folder is not null;
+            if (folder is not null && (run.Mode is OnlineUpdateMode.Download or OnlineUpdateMode.Resume))
+            {
+                DriverPackShelf.MarkUsed(run.Root, folder);
+            }
+
             if (folder is null && store.Check(pack) is { } refusal)
             {
                 run.Add(IssueSeverity.Error, DriverIssueCodes.PackUnavailable, entry.Path, $"Pack {pack.FullName} non obtenu.", refusal + "\n" + pack.Address);

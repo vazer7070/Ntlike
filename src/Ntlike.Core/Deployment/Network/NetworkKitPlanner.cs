@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Drivers;
+using Ntlike.Core.Drivers.Hardware;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Media;
@@ -317,6 +318,7 @@ internal static partial class NetworkKitPlanner
         {
             Menu = Menu(context, network),
             Disk = network.TargetDisk,
+            CollectHardware = network.CollectHardware,
             RequiredGb = network.StageImage
                 ? TargetDiskScript.RequiredGb(DeploymentSupport.DeployedEdition(context, network.ImageIndex)?.SizeBytes, efi, HasRecovery(network) ? recovery : 0)
                 : 0,
@@ -488,6 +490,11 @@ internal static partial class NetworkKitPlanner
             ReportDiskCheck(context, kit, settings, precise);
         }
 
+        if (settings.CollectHardware)
+        {
+            requested.AddRange(new[] { "WinPE-WMI", "WinPE-Scripting" }.Except(requested, StringComparer.OrdinalIgnoreCase).ToList());
+        }
+
         if (settings.UseBootEx)
         {
             if (kit.Source == KitBuildSource.Adk)
@@ -593,6 +600,17 @@ internal static partial class NetworkKitPlanner
             Encoding = TextFileEncoding.Ascii,
             Description = "Choix du disque cible",
         });
+
+        if (settings.CollectHardware)
+        {
+            actions.Add(new CreateDirectoryAction(WinPath.Combine(share, HardwareScripts.ShareFolder)) { Description = "Dossier du matériel relevé" });
+            actions.Add(new WriteTextFileAction(WinPath.Combine(scripts, HardwareScripts.WinPEFileName), HardwareScripts.WinPE())
+            {
+                Encoding = TextFileEncoding.Ascii,
+                Description = "Relevé du matériel du poste",
+            });
+            context.Report(IssueSeverity.Info, DriverIssueCodes.HardwareFolder, "Le compte du partage doit pouvoir écrire dans le dossier Materiel.", "deployment.network.collectHardware");
+        }
 
         actions.Add(new WriteTextFileAction(WinPath.Combine(scripts, NetworkKitScripts.MenuFileName), NetworkKitScripts.MenuFile(settings))
         {
@@ -785,6 +803,7 @@ internal static partial class NetworkKitPlanner
             {
                 steps.AddRange(DriverPlanner.AddDrivers(context));
                 steps.AddRange(DriverPlanner.RemoveInboxDrivers(context));
+                steps.AddRange(DriverPlanner.VerifyHardware(context));
             }
 
             steps.Add(StartnetInImage(context, settings));
@@ -994,7 +1013,8 @@ internal static partial class NetworkKitPlanner
         s.Append("## Étapes\n\n");
         var step = 1;
         void Step(string text) => s.Append(ScriptText.Int(step++)).Append(". ").Append(text).Append('\n');
-        Step("Créez le partage `" + settings.SharePath + "`, avec un compte dédié en lecture seule.");
+        Step("Créez le partage `" + settings.SharePath + "`, avec un compte dédié en lecture seule"
+            + (settings.CollectHardware ? ", sauf le dossier `" + HardwareScripts.ShareFolder + "` où il doit pouvoir écrire." : "."));
         if (!network.PublishToShare)
         {
             Step("Copiez-y le contenu de `Share\\`.");
@@ -1050,6 +1070,11 @@ internal static partial class NetworkKitPlanner
         s.Append("## Partage\n\n| Fichier | Contenu |\n|---|---|\n");
         s.Append("| `Drivers\\<modèle>\\`, `Drivers\\").Append(NetworkKitScripts.CommonDriversFolder).Append("\\` | Pilotes ajoutés à Windows (`Drivers\\README.txt`) |\n");
         s.Append("| `Unattend\\unattend.xml` | Fichier de réponses, facultatif |\n");
+        if (settings.CollectHardware)
+        {
+            s.Append("| `").Append(HardwareScripts.ShareFolder).Append("\\` | Matériel de chaque poste, écrit avant l'installation |\n");
+        }
+
         s.Append("| `Scripts\\").Append(NetworkKitScripts.MenuFileName).Append("` | Images proposées : `titre\\|fichier du partage\\|index\\|fichier de réponses` |\n");
         s.Append("| `Scripts\\").Append(NetworkKitScripts.LocalMenuFileName).Append("` | Vos images, même format ; NTLike n'y touche pas |\n\n");
 

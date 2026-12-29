@@ -63,6 +63,13 @@ FOG. Le code est dans `src/Ntlike.Core/Downloads/Drivers/`, les tests dans `test
 - **Catalogue injoignable** : sa dernière copie sert, avec sa date (`NTL-DRV-029`).
 - « FOG, envoyer maintenant », `fog drivers` et `fog publish` ne prennent que les packs des modèles de FOG.
 
+## Packs sur le disque
+
+`DriverPackShelf.Read` donne les packs extraits d'un dossier : taille, révision, dernier emploi, remplacé ou non. Le dernier emploi est la date de
+la note du pack, renouvelée à chaque construction ou recherche qui s'en sert. `Unused(packs, presets)` : ceux qu'aucun des presets donnés ne demande.
+`Delete` refuse un dossier hors de la racine, puis supprime le pack et sa note. Page : « Par modèle » ; commandes : `drivers packs list`,
+`delete`, `prune`.
+
 ## Interface
 
 `DriverPackSearchViewModel` (recherche, système, « Ce PC », modèles de FOG, pack hors catalogue) sert à l'onglet « Par modèle » (`DriverPacksViewModel`) et à la
@@ -86,4 +93,4 @@ boîte « Pack de pilotes » (`IDriverPackPicker.PickAsync`), que la page FOG ou
 - Les packs `.msi` ne sont pas pris en charge. Un `.exe` ne s'extrait que sous Windows.
 - Dell ne donne pas la version de Windows : un pack « Windows 11 » vaut pour toutes ses versions.
 - Un pack aux chemins de plus de 260 caractères dépend du programme du constructeur.
-- Les packs remplacés par un plus récent restent dans `Drivers`.
+- Un pack remplacé par un plus récent reste dans `Drivers` jusqu'à sa suppression.

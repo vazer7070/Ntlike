@@ -116,9 +116,12 @@ ensuite. [Référence](presets.md#updatesonline--mises-à-jour-en-ligne).
 
 ![Pilotes](images/pilotes.png)
 
-- **À ajouter** : dossiers de `.inf`. **Exporter les pilotes de ce PC…** copie ceux d'un poste déjà installé.
+- **À ajouter** : dossiers de `.inf`. **Exporter les pilotes de ce PC…** copie ceux d'un poste déjà installé. **Seulement pour le matériel importé**
+  n'ajoute que les pilotes utiles aux postes ; **Contenu** montre ceux qui sont écartés et la place gagnée.
+- **Matériel** : relever ce PC, ou importer les listes d'autres postes (pnputil, `Get-PnpDevice`, msinfo32, NTLite). Chaque modèle est complet, ou nomme les
+  périphériques sans pilote ; **Chercher le pilote** interroge le catalogue de Microsoft.
 - **Par modèle** : packs Dell, HP et Lenovo. **Ce PC** ou **Postes de FOG** propose les modèles ; pour un autre fabricant, donner l'adresse du
-  pack.
+  pack. Les packs gardés sur le disque se suppriment un par un, par ancienneté, ou quand ils ne servent plus.
 - **Pilotes tiers**, **Fournis avec Windows** : pilotes à retirer.
 
 **Images** choisit où vont les pilotes. Un contrôleur de stockage inconnu du programme d'installation doit aller aussi dans les images de
@@ -267,6 +270,7 @@ script tout de suite. [Variables disponibles](presets.md#commands--commandes-lib
 |---|---|
 | Nommer et joindre un poste inconnu dès son premier démarrage réseau | **Inscription**, [extension du serveur](fog.md#extension-dinscription) |
 | Mettre au même niveau les postes déjà inscrits | **Postes**, [**Appliquer aux postes…**](fog.md#appliquer-aux-postes-déjà-inscrits) |
+| Voir les modèles sans dossier de pilotes, ou dont le dossier est incomplet | **Pilotes**, **Parc** |
 | Partager un dock entre plusieurs portables | [Docks et adaptateurs USB](fog.md#docks-et-adaptateurs-usb) |
 
 ## Finaliser

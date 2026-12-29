@@ -329,6 +329,12 @@ public sealed class NetworkDeployOptions
     /// <summary>Injecte les pilotes du dossier <c>Drivers\&lt;Modèle&gt;</c> correspondant au modèle détecté.</summary>
     public bool DriversByModel { get; set; } = true;
 
+    /// <summary>
+    /// Écrit la liste du matériel de chaque poste dans le dossier <c>Materiel</c> du partage, avant l'installation. Le compte du partage doit pouvoir y
+    /// écrire.
+    /// </summary>
+    public bool CollectHardware { get; set; }
+
     /// <summary>Redémarre le poste à la fin du déploiement (<c>wpeutil reboot</c>).</summary>
     public bool AutoReboot { get; set; } = true;
 

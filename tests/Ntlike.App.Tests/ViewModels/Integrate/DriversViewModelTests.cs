@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
+using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Imaging;
@@ -10,6 +11,7 @@ using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Integrate;
 
@@ -235,18 +237,18 @@ public class DriversViewModelTests
         Assert.Equal("12.19.2.62", net.Version);
         Assert.Equal(new DateOnly(2024, 6, 21), net.Date);
         Assert.Equal("x64", net.Architectures);
-        Assert.Empty(net.Status);
-        Assert.Null(net.Severity);
+        Assert.Equal(("Non signé", "Aucune"), (net.Status, net.Signature));
+        Assert.Contains("mode test", net.ToolTip, StringComparison.Ordinal);
         Assert.Null(net.Folder);
         Assert.Equal("ARM64", contents.Drivers[0].Folder);
         Assert.True(contents.Drivers[0].IsSkipped);
         Assert.Equal("Non signé", contents.Drivers[1].Status);
         Assert.Contains("3 pilotes à intégrer (x64), 1 ignoré", contents.Summary, StringComparison.Ordinal);
-        Assert.Contains("1 à vérifier", contents.Summary, StringComparison.Ordinal);
+        Assert.Contains("3 à vérifier", contents.Summary, StringComparison.Ordinal);
         Assert.Contains("1 pilote inutile dans boot.wim", contents.Issues.Text, StringComparison.Ordinal);
 
         contents.Filter = DriverFilter.Attention;
-        Assert.Equal("hdx.inf", Assert.Single(contents.Drivers).FileName);
+        Assert.Equal(["hdx.inf", "e1d.inf", "iaStorVD.inf"], contents.Drivers.Select(d => d.FileName));
         contents.Filter = DriverFilter.Skipped;
         Assert.Equal("e1darm.inf", Assert.Single(contents.Drivers).FileName);
         contents.Filter = DriverFilter.All;
@@ -581,22 +583,46 @@ public class DriversViewModelTests
     });
 
     [Fact]
-    public void ExportsTheDriversOfThisPcAndAddsThem() => UiThread.Run(async () =>
+    public void ExportsTheDriversOfThisPcOrOfTheImageAndAddsThem() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();
         var page = Open(host);
-        host.Dialogs.FoldersToOpen.Enqueue(@"D:\Export");
+        var folder = Directory.CreateTempSubdirectory("ntlike-export-").FullName;
+        try
+        {
+            host.Dism.OnRun = arguments =>
+            {
+                var target = arguments.Split("/Destination:")[1].Trim('"');
+                foreach (var (name, id) in new[] { ("e1d", DriverSamples.NetworkId), ("autre", @"PCI\VEN_1234&DEV_0001") })
+                {
+                    var driver = Directory.CreateDirectory(Path.Combine(target, name + ".inf_amd64_1")).FullName;
+                    File.WriteAllText(Path.Combine(driver, name + ".inf"), DriverSamples.Inf(id, "Net"));
+                }
+            };
+            host.Dialogs.FoldersToOpen.Enqueue(folder);
+            page.ExportsOnlyUsed = true;
+            await page.ExportHostDriversCommand.ExecuteAsync(null);
 
-        await page.ExportHostDriversCommand.ExecuteAsync(null);
+            var export = Path.Combine(folder, Environment.MachineName);
+            Assert.Equal([Path.Combine(export, "Net", "e1d.inf_amd64_1")], Directory.EnumerateDirectories(Path.Combine(export, "Net")));
+            Assert.Contains("/online", Assert.Single(host.Dism.Calls, c => c.Contains("export-driver", StringComparison.OrdinalIgnoreCase)), StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(export, Assert.Single(host.Session.Preset.Drivers.Sources).Path);
+            Assert.False(host.Host.Get<BusyService>().IsBusy);
 
-        var folder = @"D:\Export\" + Environment.MachineName;
-        Assert.True(host.Files.DirectoryExists(folder));
-        var call = Assert.Single(host.Dism.Calls, c => c.Contains("export-driver", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains("/online", call, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(folder, call, StringComparison.Ordinal);
-        Assert.Equal(folder, Assert.Single(host.Session.Preset.Drivers.Sources).Path);
-        Assert.False(host.Host.Get<BusyService>().IsBusy);
-        await page.Inspection;
+            Assert.False(page.HasImage);
+            host.WithMountedImage();
+            Assert.True(page.HasImage);
+            host.Dialogs.FoldersToOpen.Enqueue(folder);
+            await page.ExportImageDriversCommand.ExecuteAsync(null);
+            Assert.Contains(IntegrateHost.MountDirectory, host.Dism.Calls.Last(), StringComparison.Ordinal);
+            Assert.Equal(2, Directory.GetDirectories(Path.Combine(folder, "Windows_11_Professionnel", "Net")).Length);
+            Assert.Equal(2, page.Sources.Count);
+            await page.Inspection;
+        }
+        finally
+        {
+            TestFolder.Delete(folder);
+        }
     });
 
     [Theory]
@@ -619,16 +645,17 @@ public class DriversViewModelTests
     public void FailedOrCancelledExportAddsNothing() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();
+        var folder = Directory.CreateTempSubdirectory("ntlike-export-").FullName;
         var page = Open(host);
         await page.ExportHostDriversCommand.ExecuteAsync(null);
         Assert.Empty(host.Dism.Calls);
 
-        host.Dialogs.FoldersToOpen.Enqueue(@"D:\Export");
+        host.Dialogs.FoldersToOpen.Enqueue(folder);
         host.Dism.FailNext = new DismException("Échec de DISM", 5, "5", string.Empty, "Accès refusé.");
         await page.ExportHostDriversCommand.ExecuteAsync(null);
         Assert.Equal(("error", "Accès refusé."), (host.Dialogs.Messages[^1].Kind, host.Dialogs.Messages[^1].Message));
 
-        host.Dialogs.FoldersToOpen.Enqueue(@"D:\Export");
+        host.Dialogs.FoldersToOpen.Enqueue(folder);
         host.Dism.Delay = TimeSpan.FromMinutes(1);
         var export = page.ExportHostDriversCommand.ExecuteAsync(null);
         Assert.True(host.Host.Get<BusyService>().IsBusy);
@@ -639,6 +666,7 @@ public class DriversViewModelTests
         Assert.Empty(page.Sources);
         Assert.False(host.Host.Get<BusyService>().IsBusy);
         Assert.True(page.ExportHostDriversCommand.CanExecute(null));
+        TestFolder.Delete(folder);
     });
 
     [Fact]

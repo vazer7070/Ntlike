@@ -298,6 +298,27 @@ public class NetworkKitPlannerTests
     }
 
     [Fact]
+    public void CollectHardware_WritesTheListToTheShareBeforeAnyQuestion()
+    {
+        var context = Deploy.Global(KitPreset(n => n.CollectHardware = true), tools: FakeAdkTools.Full);
+        var steps = Plan(context);
+
+        var files = steps.SelectMany(s => s.Actions).OfType<WriteTextFileAction>().ToList();
+        Assert.Equal(TextFileEncoding.Ascii, files.Single(f => f.Path.EndsWith(@"\Scripts\materiel.vbs", StringComparison.Ordinal)).Encoding);
+        Assert.Contains(steps.SelectMany(s => s.Actions).OfType<CreateDirectoryAction>(), d => d.Path.EndsWith(@"\Share\Materiel", StringComparison.Ordinal));
+        Assert.Single(context.Issues, i => i.Code == "NTL-DRV-038");
+
+        var deploy = files.Single(f => f.Path.EndsWith("deploy.cmd", StringComparison.Ordinal)).Content;
+        var collected = deploy.IndexOf(@"""%NTL_SRC%\Scripts\materiel.vbs"" ""%NTL_SRC%\Materiel"" %NTL_SRC%", StringComparison.Ordinal);
+        Assert.InRange(collected, 1, deploy.IndexOf("diskpart /s", StringComparison.Ordinal));
+        Assert.True(collected < deploy.IndexOf("if not exist \"%NTL_IMAGE%\"", StringComparison.Ordinal));
+        TestSupport.ScriptChecks.AssertBatchFile(deploy);
+
+        var plain = Deploy.Global(KitPreset(_ => { }), tools: FakeAdkTools.Full);
+        Assert.DoesNotContain(Plan(plain).SelectMany(s => s.Actions).OfType<WriteTextFileAction>(), f => f.Content.Contains("materiel", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void UseBootEx_WithAdk_AddsTheSecureBootCmdlets_AndChecksTheDbBeforeBootex()
     {
         var context = Deploy.Global(KitPreset(n => n.UseBootEx = true), tools: FakeAdkTools.Full);

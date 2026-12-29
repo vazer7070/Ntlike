@@ -7,6 +7,7 @@ using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Commands.Catalog;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Download;
+using Ntlike.Cli.Commands.Drivers;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Linux;
@@ -112,6 +113,15 @@ public partial class DocumentationTests
         [typeof(DriverPackJson)] = "drivers packs search",
         [typeof(DriverCatalogJson)] = "drivers packs search",
         [typeof(DriverPackGetJson)] = "drivers packs get",
+        [typeof(CoverageModelJson)] = "drivers coverage",
+        [typeof(CoverageImageJson)] = "drivers coverage",
+        [typeof(CoverageDeviceJson)] = "drivers coverage",
+        [typeof(CoverageDriverJson)] = "drivers coverage",
+        [typeof(DriverExportJson)] = "drivers export",
+        [typeof(DriverExportItemJson)] = "drivers export",
+        [typeof(DriverSignatureJson)] = "drivers signature",
+        [typeof(ShelvedPackJson)] = "drivers packs list",
+        [typeof(FogFleetModelJson)] = "fog models",
         [typeof(BuildJson)] = "report list",
         [typeof(UpdateJson)] = "updates list",
         [typeof(WdsStatusJson)] = "wds status",

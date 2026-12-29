@@ -72,6 +72,21 @@ public sealed partial class DriverSourceItem : IntegrationItem
         }
     }
 
+    /// <summary>Seuls les pilotes utiles au matériel importé sont ajoutés.</summary>
+    public bool OnlyForHardware
+    {
+        get => Model.OnlyForHardware;
+        set
+        {
+            if (Model.OnlyForHardware != value)
+            {
+                Model.OnlyForHardware = value;
+                OnPropertyChanged();
+                Changed();
+            }
+        }
+    }
+
     /// <summary>Le chemin désigne un dossier : l'option « sous-dossiers » a un sens.</summary>
     [ObservableProperty]
     private bool _isFolder;

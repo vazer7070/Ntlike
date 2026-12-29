@@ -43,6 +43,7 @@ construire d'abord une image, et l'installer dans une machine virtuelle.
 | Préparation d'un `.esd` avec le vrai DISM | non essayée |
 | Mises à jour en ligne | non essayées avec une vraie construction |
 | Packs de pilotes Dell, HP et Lenovo | non essayés avec de vrais fichiers |
+| Matériel sans pilote | calculé avec les règles publiées par Microsoft et les pilotes d'une vraie image de Windows 11 25H2 ; jamais comparé au choix d'un Windows en marche |
 | Clé USB | jamais écrite pour de vrai, ni démarrée |
 
 ### FOG et démarrage réseau
@@ -168,6 +169,9 @@ Essais du 22 au 28 décembre 2026.
 | Disque dans FOG | FOG ne reconnaît ni modèle, ni plage de taille, ni NVMe : il demande alors le disque si le poste en a plusieurs. Il n'inventorie qu'un disque par poste. Revenir à **Choisi par FOG** n'efface pas la règle déjà écrite sur les hôtes : la publication les compte. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
+| Pilotes de `boot.wim` et de WinRE | Connus seulement une fois l'image montée ; avant, l'état est « À vérifier ». |
+| Listes de matériel de pnputil (XML) et de NTLite | Formats non documentés : un champ inconnu est ignoré. |
+| Pilote refusé par DISM | Une construction continue avec les autres ; un script exporté s'arrête. |
 
 ## Retraits risqués
 

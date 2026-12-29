@@ -1,5 +1,6 @@
 using System.Text;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Drivers;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Inventory.Hives;
 using Ntlike.Core.Presets;
@@ -212,6 +213,61 @@ public sealed class OfflineImageInventoryTests : IDisposable
         Assert.Equal(("oem3.inf", "Net", "Realtek", "1.2.3.4", "amd64"), (realtek.PublishedName, realtek.ClassName, realtek.Provider, realtek.Version, realtek.Architecture));
         Assert.Equal((new DateOnly(2024, 5, 7), 5_000_000_000L), (realtek.Date, realtek.SizeBytes));
         Assert.Equal([(true, false), (true, true)], found.Skip(2).Select(d => (d.IsInbox, d.IsActive)));
+    }
+
+    [Fact]
+    public async Task DriverDatabase_GivesTheIdentifiers_AndReadsTheInfOfADriverItDoesNotKnowYet()
+    {
+        var drivers = new HiveBuilder();
+        var database = drivers.Key("DriverDatabase");
+        database.Key(@"DriverPackages\display.inf_amd64_1111111111111111").Set(null, "display.inf").Set("Provider", "Microsoft");
+        database.Key(@"DriverPackages\e1d.inf_amd64_2222222222222222").Set(null, "oem0.inf").Set("Provider", "Intel");
+        database.Key(@"DriverInfFiles\oem0.inf").Set(null, RegistryValueType.MultiString, "e1d.inf_amd64_2222222222222222");
+        database.Key(@"DeviceIds\PCI\CC_0300").Raw("display.inf", 3, [1, 0xFB, 0, 0]);
+        database.Key(@"DeviceIds\*PNP0C0A").Raw("cmbatt.inf", 3, [2, 0xFF, 0, 0]);
+        drivers.Save(_image[Hives + "DRIVERS"]);
+        _image.Write(@"Windows\System32\DriverStore\FileRepository\e1d.inf_amd64_2222222222222222\e1d.inf", """
+            [Manufacturer]
+            "Intel" = Intel, NTamd64.10.0...26200
+            [Intel.NTamd64.10.0...26200]
+            "I219" = Install, PCI\VEN_8086&DEV_15FB, PCI\VEN_8086
+            """);
+        Save();
+
+        var found = await _inventory.ReadDriverDatabaseAsync(_image.Path);
+
+        Assert.NotNull(found);
+        Assert.Equal((4, 2), (found.IdCount, found.Drivers.Count));
+        Assert.Equal(new DriverDatabaseMatch("display.inf", 0xFB, false), Assert.Single(found.Find(@"PCI\cc_0300")));
+        Assert.Equal(new DriverDatabaseMatch("cmbatt.inf", 0xFF, true), Assert.Single(found.Find("*pnp0c0a")));
+        Assert.Equal(new DriverDatabaseMatch("oem0.inf", 0xFF, true), Assert.Single(found.Find(@"PCI\VEN_8086&DEV_15FB")));
+        Assert.Equal(("e1d.inf", false), (found.DriverOf("OEM0.inf")!.InfName, found.DriverOf("oem0.inf")!.IsInbox));
+    }
+
+    /// <summary>Windows 11 : les pilotes du démarrage sont dans SYSTEM, les autres dans DRIVERS (ruches réelles d'une image 25H2 : 266 et 448).</summary>
+    [Fact]
+    public async Task DriverDatabase_JoinsTheTwoHives()
+    {
+        var drivers = new HiveBuilder();
+        var others = drivers.Key("DriverDatabase");
+        others.Key(@"DriverPackages\display.inf_amd64_1111111111111111").Set(null, "display.inf").Set("Provider", "Microsoft");
+        others.Key(@"DeviceIds\PCI\CC_0300").Raw("display.inf", 3, [1, 0xFB, 0, 0]);
+        drivers.Save(_image[Hives + "DRIVERS"]);
+        var boot = _system.Key("DriverDatabase");
+        boot.Key(@"DriverPackages\stornvme.inf_amd64_2222222222222222").Set(null, "stornvme.inf").Set("Provider", "Microsoft");
+        boot.Key(@"DriverPackages\display.inf_amd64_1111111111111111").Set(null, "display.inf").Set("Provider", "Microsoft");
+        boot.Key(@"DeviceIds\PCI\CC_010802").Raw("stornvme.inf", 3, [1, 0xFF, 0, 0]);
+        _system.Key(@"ControlSet001\Control\Session Manager\Environment").Set("PROCESSOR_ARCHITECTURE", "ARM64");
+        _software.Key(@"Microsoft\Windows NT\CurrentVersion").Set("CurrentBuildNumber", "26200").Set("InstallationType", "Client");
+        Save();
+
+        var found = await ImageDrivers.ReadAsync(_inventory, _image.Path);
+
+        Assert.NotNull(found);
+        Assert.Equal(["display.inf", "stornvme.inf"], found.Database.Drivers.Select(d => d.InfName));
+        Assert.Equal("stornvme.inf", Assert.Single(found.Database.Find(@"PCI\CC_010802")).InfName);
+        Assert.Equal("display.inf", Assert.Single(found.Database.Find(@"PCI\CC_0300")).InfName);
+        Assert.Equal(DriverPlatform.Of(Imaging.ImageArchitecture.Arm64, 26200), found.Platform);
     }
 
     [Fact]

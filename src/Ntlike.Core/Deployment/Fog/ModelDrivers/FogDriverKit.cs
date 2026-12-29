@@ -35,6 +35,12 @@ public sealed record FogDriverKit(IReadOnlyList<FogDriverModel> Models, string S
     public const string TargetFolder = @"Setup\NTLikeDrivers";
 
     /// <summary>
+    /// Ligne de lot qui installe les pilotes déposés par FOS, s'il y en a : <c>install.cmd</c> attend un autre passage en cours, puis
+    /// supprime le dossier. Celui d'un script de FOS plus ancien le laisse : la ligne s'en charge.
+    /// </summary>
+    internal const string CallLine = @"if exist ""%SystemRoot%\" + TargetFolder + @"\install.cmd"" (call ""%SystemRoot%\" + TargetFolder + @"\install.cmd"" >nul 2>&1 && rd /s /q ""%SystemRoot%\" + TargetFolder + @""" 2>nul)";
+
+    /// <summary>
     /// Chemin des pilotes vu par FOS, qui monte le stockage du nœud sur <c>/images</c>. Un nœud rangé ailleurs garde le dernier
     /// dossier du chemin.
     /// </summary>
@@ -66,8 +72,12 @@ public sealed record FogDriverKit(IReadOnlyList<FogDriverModel> Models, string S
         {
             ["MODELS"] = entries.ToString().TrimEnd('\n'),
             ["DIRECTORY"] = ShellQuote(FosDirectory),
+            ["INSTALL"] = InstallScriptOnTarget(),
         });
     }
+
+    /// <summary>Script du poste (<c>install.ps1</c>), écrit par FOS à côté des pilotes.</summary>
+    internal static string InstallScriptOnTarget() => ScriptText.Render("Fog-ModelDrivers.ps1", new Dictionary<string, string>()).TrimEnd();
 
     /// <summary>Script sh à lancer sur le serveur FOG (<c>sudo sh install.sh</c>, <c>--remove</c> pour tout retirer).</summary>
     public string InstallScript() => InstallScript(ScriptFileName, "/" + ServerDirectory.Replace('\\', '/').Trim('/'), Models.Select(m => m.Folder));

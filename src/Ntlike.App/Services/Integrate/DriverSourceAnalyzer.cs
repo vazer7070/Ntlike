@@ -1,5 +1,7 @@
 using System.Globalization;
 using Ntlike.Core.Drivers;
+using Ntlike.Core.Drivers.Hardware;
+using Ntlike.Core.Drivers.Signing;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -43,8 +45,19 @@ public sealed record DriverSourceRequest(string Name, string? Path, bool Recurse
 }
 
 /// <summary>Fichier INF lu dans une source.</summary>
+/// <param name="File">Pilote et ce qu'il sait piloter sur l'image.</param>
 /// <param name="Folder">Sous-dossier de la source qui le contient (vide à la racine).</param>
-public sealed record AnalyzedDriver(DriverSourceRequest Source, InfDriverInfo Info, string Folder);
+/// <param name="Signature">Signature de son catalogue.</param>
+public sealed record AnalyzedDriver(DriverSourceRequest Source, DriverFile File, string Folder, DriverSignature Signature)
+{
+    public InfDriverInfo Info => File.Info;
+
+    /// <summary>Le matériel importé ne l'emploie dans aucune image de sa source.</summary>
+    public bool IsUnused { get; init; }
+
+    /// <summary>Exemplaire en trop, et celui qui le remplace.</summary>
+    public SkippedDriver? Duplicate { get; init; }
+}
 
 /// <summary>Résultat de l'analyse des sources.</summary>
 /// <param name="Total">Nombre de fichiers .inf trouvés, y compris ceux qui n'ont pas été lus.</param>
@@ -80,13 +93,17 @@ public static class DriverSourceAnalyzer
     /// <summary>
     /// Lit les fichiers INF des sources. Une annulation n'est pas une erreur : les fichiers déjà lus sont renvoyés.
     /// </summary>
+    /// <param name="platform">Windows de l'image ; x64 par défaut.</param>
+    /// <param name="hardware">Matériel importé ; null ou vide = aucun pilote n'est dit sans usage.</param>
     /// <param name="progress">Nombre de fichiers lus et total.</param>
     public static DriverAnalysis Analyze(
         IReadOnlyList<DriverSourceRequest> sources,
         IPlanInputs inputs,
         IProgress<(int Done, int Total)>? progress = null,
         CancellationToken cancellationToken = default,
-        int maxFiles = MaxFiles)
+        int maxFiles = MaxFiles,
+        DriverPlatform? platform = null,
+        HardwareList? hardware = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(inputs);
@@ -102,6 +119,8 @@ public static class DriverSourceAnalyzer
         }
 
         var drivers = new List<AnalyzedDriver>();
+        var signatures = new DriverSignatureReader(inputs);
+        var windows = platform ?? DriverPlatform.Of(ImageArchitecture.Amd64, null);
         foreach (var (source, path) in files.Take(maxFiles))
         {
             if (cancellationToken.IsCancellationRequested)
@@ -109,14 +128,39 @@ public static class DriverSourceAnalyzer
                 break;
             }
 
-            drivers.Add(new AnalyzedDriver(source, DriverScanner.ReadInf(inputs, path), RelativeFolder(source.Path!, path)));
+            var file = DriverSet.ReadFile(inputs, path, source.Name, windows, signatures);
+            drivers.Add(new AnalyzedDriver(source, file, RelativeFolder(source.Path!, path), file.Signature ?? signatures.Read(file.Info)));
             if (drivers.Count % 20 == 0 || drivers.Count == files.Count)
             {
                 progress?.Report((drivers.Count, Math.Min(files.Count, maxFiles)));
             }
         }
 
-        return new DriverAnalysis(drivers, files.Count, drivers.Count == files.Count);
+        return new DriverAnalysis(Choose(drivers, hardware), files.Count, drivers.Count == files.Count);
+    }
+
+    /// <summary>Taille des pilotes laissés de côté, sans les fichiers qu'un pilote gardé partage.</summary>
+    public static long SizeOf(IPlanInputs inputs, IReadOnlyCollection<AnalyzedDriver> skipped, IEnumerable<AnalyzedDriver> kept) =>
+        skipped.Count == 0 ? 0 : DriverSelection.SizeOf(inputs, skipped.Select(d => d.File), kept.Select(d => d.File));
+
+    /// <summary>Mêmes règles que la construction : doublons entre toutes les sources, matériel image par image.</summary>
+    private static List<AnalyzedDriver> Choose(List<AnalyzedDriver> drivers, HardwareList? hardware)
+    {
+        var duplicates = DriverSelection.Duplicates([.. drivers.Select(d => d.File).DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase)])
+            .ToDictionary(s => s.Driver.Path, StringComparer.OrdinalIgnoreCase);
+        var unused = new HashSet<DriverFile>(ReferenceEqualityComparer.Instance);
+        if (hardware is { Computers.Count: > 0 })
+        {
+            foreach (var source in drivers.GroupBy(d => d.Source))
+            {
+                var files = source.Select(d => d.File).ToList();
+                var byImage = PresetCoverage.AllImages.Where(i => source.Key.Targets.HasFlag(i))
+                    .Select(i => DriverSelection.NotNeeded(files, hardware.Computers, i).Select(s => s.Driver).ToHashSet(ReferenceEqualityComparer.Instance)).ToList();
+                unused.UnionWith(files.Where(f => byImage.Count > 0 && byImage.TrueForAll(n => n.Contains(f))));
+            }
+        }
+
+        return [.. drivers.Select(d => d with { IsUnused = unused.Contains(d.File), Duplicate = duplicates.GetValueOrDefault(d.File.Path) })];
     }
 
     /// <summary>Date d'un pilote (<c>mm/jj/aaaa</c> dans les INF et dans DISM), ou null si elle est illisible.</summary>

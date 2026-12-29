@@ -240,8 +240,9 @@ ntlike fog task list --preset poste.ntlike.json
 3. **Accès SSH** : serveur, compte, mot de passe ou clé. **Lire et accepter** garde l'empreinte du serveur.
 4. **Envoyer maintenant**, ou à la construction.
 
-Au déploiement, FOG compare le modèle du poste, copie ses pilotes dans `C:\Windows\Setup\NTLikeDrivers`, et Windows les installe au premier
-démarrage. Sans SSH, les fichiers et `install.sh` sont dans `C:\NTLike\Output\FOG\Drivers`, à copier et lancer sur le serveur. `install.sh
+Au déploiement, FOG compare le modèle du poste et copie ses pilotes dans `C:\Windows\Setup\NTLikeDrivers`. Ils sont installés au premier
+démarrage, aussi avec une clé OEM : pendant specialize, puis par la première des tâches ou commandes de NTLike qui démarre. Le dossier est
+ensuite supprimé, et `C:\Windows\Logs\NTLike\Drivers.log` garde le résultat. Sans SSH, les fichiers et `install.sh` sont dans `C:\NTLike\Output\FOG\Drivers`, à copier et lancer sur le serveur. `install.sh
 --remove` retire tout.
 
 ## Snapins

@@ -187,6 +187,12 @@ public sealed partial class NetworkKitSettingsViewModel : WdsFormViewModel
 
     // ----- Pilotes -----
 
+    public bool CollectHardware
+    {
+        get => Kit.CollectHardware;
+        set => Set(Kit.CollectHardware, value, v => Kit.CollectHardware = v);
+    }
+
     public bool DriversByModel
     {
         get => Kit.DriversByModel;

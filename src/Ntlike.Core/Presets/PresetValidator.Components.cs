@@ -325,6 +325,19 @@ public static partial class PresetValidator
                 }
             }
 
+            if ((drivers.Hardware ?? []).TrueForAll(h => !Has(h)))
+            {
+                foreach (var (i, _) in Items(drivers.Sources).Where(s => s.Item is { Enabled: true, OnlyForHardware: true }))
+                {
+                    Report(IssueSeverity.Warning, "NTL-DRV-107", Index("drivers.sources", i) + ".onlyForHardware", NoHardware);
+                }
+
+                foreach (var (i, _) in Items(drivers.Packs).Where(p => p.Item is { Enabled: true, OnlyForHardware: true }))
+                {
+                    Report(IssueSeverity.Warning, "NTL-DRV-107", Index("drivers.packs", i) + ".onlyForHardware", NoHardware);
+                }
+            }
+
             if (drivers.ForceUnsigned)
             {
                 Report(
@@ -363,6 +376,8 @@ public static partial class PresetValidator
                 Error("NTL-UPD-109", "updates.defender.installer", $"{Brief(defender.Installer)} n'est pas un programme (.exe).");
             }
         }
+
+        private const string NoHardware = "Aucun matériel importé : tous les pilotes sont ajoutés.";
 
         private void CheckOnlineUpdates(OnlineUpdateOptions? online)
         {

@@ -4,6 +4,9 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Drivers;
+using Ntlike.Core.Drivers.Hardware;
+using Ntlike.Core.Drivers.Signing;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -22,7 +25,7 @@ public enum DriverFilter
 
 /// <summary>Pilote lu dans une source.</summary>
 /// <param name="Severity">Null si le pilote est utilisable sans remarque.</param>
-/// <param name="IsSkipped">Le pilote ne sera pas intégré (autre architecture).</param>
+/// <param name="IsSkipped">Le pilote ne sera pas intégré (autre architecture, sans usage, doublon).</param>
 public sealed record DriverLine(
     string FileName,
     string? Folder,
@@ -30,6 +33,7 @@ public sealed record DriverLine(
     string ClassLabel,
     string? Provider,
     string? Version,
+    string Signature,
     DateOnly? Date,
     string Architectures,
     string Status,
@@ -57,6 +61,10 @@ public sealed partial class DriverContentsViewModel : ObservableObject
     private readonly ActivityLog _log;
     private DriverAnalysis? _analysis;
     private List<DriverSourceRequest> _analyzedSources = [];
+    private List<string> _analyzedHardware = [];
+    private DriverPlatform? _analyzedPlatform;
+    private HashSet<string> _limited = [];
+    private int _measure;
     private List<DriverLine> _all = [];
 
     public DriverContentsViewModel(ProjectSession session, IPlanInputs inputs, IDialogService dialogs, BusyService busy, ActivityLog log)
@@ -121,15 +129,28 @@ public sealed partial class DriverContentsViewModel : ObservableObject
     /// <summary>Les sources ont pu changer : signale une analyse qui ne correspond plus au preset.</summary>
     internal void SourcesChanged()
     {
-        IsStale = HasAnalysis && !Files(EnabledSources()).SequenceEqual(Files(_analyzedSources));
+        var limited = SourcesForHardware();
+        if (!limited.SetEquals(_limited))
+        {
+            ShowAnalysis();
+        }
+
+        var usesHardware = _analyzedSources.Exists(s => s.Path is { } path && limited.Contains(path));
+        IsStale = HasAnalysis && (!Files(EnabledSources()).SequenceEqual(Files(_analyzedSources))
+            || (usesHardware && !HardwarePaths().SequenceEqual(_analyzedHardware))
+            || ((usesHardware || _session.Preset.Drivers.SkipDuplicates) && CurrentPlatform() != _analyzedPlatform));
         RefreshCommands();
 
         // Le libellé ne change pas les fichiers lus.
         static IEnumerable<DriverSourceRequest> Files(IEnumerable<DriverSourceRequest> sources) => sources.Select(s => s with { Name = string.Empty });
     }
 
-    /// <summary>L'option « ignorer les autres architectures » a changé : les pilotes sont réévalués sans relire les fichiers.</summary>
-    internal void OptionsChanged() => ShowAnalysis();
+    /// <summary>Un filtre a changé (architecture, matériel, doublons) : les pilotes sont réévalués sans relire les fichiers.</summary>
+    internal void OptionsChanged()
+    {
+        ShowAnalysis();
+        SourcesChanged();
+    }
 
     private bool CanAnalyze => _session.Preset.Drivers.Sources.Any(s => s is { Enabled: true } && !string.IsNullOrWhiteSpace(s.Path));
 
@@ -137,15 +158,20 @@ public sealed partial class DriverContentsViewModel : ObservableObject
     private async Task AnalyzeAsync(CancellationToken cancellationToken)
     {
         var sources = EnabledSources();
+        var hardwarePaths = HardwarePaths();
+        var platform = CurrentPlatform();
         using var operation = _busy.Begin("Recherche des pilotes…");
         try
         {
             var progress = new Progress<(int Done, int Total)>(p => _busy.Report(100.0 * p.Done / Math.Max(p.Total, 1), $"Lecture des pilotes : {p.Done} sur {p.Total}"));
 
             // L'annulation rend les fichiers déjà lus : elle n'est pas transmise à Task.Run, qui la transformerait en exception.
-            var analysis = await Task.Run(() => DriverSourceAnalyzer.Analyze(sources, _inputs, progress, cancellationToken), CancellationToken.None);
+            var analysis = await Task.Run(
+                () => DriverSourceAnalyzer.Analyze(sources, _inputs, progress, cancellationToken, platform: platform, hardware: ReadHardware(hardwarePaths)), CancellationToken.None);
             _analysis = analysis;
             _analyzedSources = sources;
+            _analyzedHardware = hardwarePaths;
+            _analyzedPlatform = platform;
             OnPropertyChanged(nameof(HasAnalysis));
             ShowAnalysis();
             SourcesChanged();
@@ -156,6 +182,28 @@ public sealed partial class DriverContentsViewModel : ObservableObject
             _log.Warning($"Analyse des pilotes impossible : {ex.Message}");
             _dialogs.ShowError("Analyse des pilotes", ex.Message);
         }
+    }
+
+    private List<string> HardwarePaths()
+    {
+        var paths = IntegrationPaths.FromSession(_session);
+        return [.. _session.Preset.Drivers.Hardware.Where(h => !string.IsNullOrWhiteSpace(h)).Select(h => paths.Resolve(h) ?? h)];
+    }
+
+    /// <summary>Une liste illisible est signalée dans l'onglet « Matériel » ; elle ne filtre rien ici.</summary>
+    private HardwareList? ReadHardware(List<string> paths) => paths.Count == 0 ? null : HardwareLibrary.Read(_inputs, paths).List;
+
+    /// <summary>Sources, dans le preset actuel, limitées au matériel importé.</summary>
+    private HashSet<string> SourcesForHardware()
+    {
+        var paths = IntegrationPaths.FromSession(_session);
+        return _session.Preset.Drivers.Sources.Where(s => s is { Enabled: true, OnlyForHardware: true }).Select(s => paths.Resolve(s.Path)).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private DriverPlatform CurrentPlatform()
+    {
+        var edition = _session.SelectedEdition;
+        return DriverPlatform.Of(TargetArchitecture(_session), edition?.Build is > 0 and var build ? build : null, edition?.IsServer == true);
     }
 
     private List<DriverSourceRequest> EnabledSources()
@@ -170,6 +218,7 @@ public sealed partial class DriverContentsViewModel : ObservableObject
 
     private void ShowAnalysis()
     {
+        _limited = SourcesForHardware();
         if (_analysis is not { } analysis)
         {
             return;
@@ -177,7 +226,14 @@ public sealed partial class DriverContentsViewModel : ObservableObject
 
         var architecture = TargetArchitecture(_session);
         var skip = _session.Preset.Drivers.SkipArchitectureMismatch;
-        _all = analysis.Drivers.Select(d => CreateLine(d, architecture, skip)).ToList();
+        var unused = analysis.Drivers.Where(d => d.IsUnused && d.Source.Path is { } path && _limited.Contains(path)).ToHashSet();
+        var unusedPaths = unused.Select(d => d.Info.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Un doublon reste si celui qui devait le remplacer est lui-même laissé de côté.
+        var duplicates = _session.Preset.Drivers.SkipDuplicates
+            ? analysis.Drivers.Where(d => !unused.Contains(d) && d.Duplicate?.ReplacedBy is { } other && !unusedPaths.Contains(other.Path)).ToHashSet()
+            : [];
+        _all = analysis.Drivers.Select(d => CreateLine(d, architecture, skip, unused.Contains(d) ? DriverSkipReason.NotNeeded : duplicates.Contains(d) ? d.Duplicate!.Reason : null)).ToList();
         ApplyFilter();
 
         var skipped = _all.Count(l => l.IsSkipped);
@@ -188,6 +244,31 @@ public sealed partial class DriverContentsViewModel : ObservableObject
                 + (skipped > 0 ? $", {IntegrationText.Count(skipped, "ignoré")}" : string.Empty)
                 + (attention > 0 ? $", {attention} à vérifier" : string.Empty);
         Issues.Set(GeneralIssues(analysis));
+        Measuring = MeasureAsync(++_measure, [.. unused, .. duplicates], analysis);
+    }
+
+    /// <summary>Mesure en cours de ce que les filtres laissent de côté.</summary>
+    internal Task Measuring { get; private set; } = Task.CompletedTask;
+
+    private async Task MeasureAsync(int version, HashSet<AnalyzedDriver> skipped, DriverAnalysis analysis)
+    {
+        if (skipped.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var size = await Task.Run(() => DriverSourceAnalyzer.SizeOf(_inputs, skipped, analysis.Drivers.Where(d => !skipped.Contains(d))));
+            if (version == _measure && size > 0)
+            {
+                Summary += $", {IntegrationText.Size(size)} de moins";
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _log.Info($"Taille des pilotes laissés de côté inconnue : {ex.Message}");
+        }
     }
 
     private static IEnumerable<IssueLine> GeneralIssues(DriverAnalysis analysis)
@@ -214,17 +295,19 @@ public sealed partial class DriverContentsViewModel : ObservableObject
         }
     }
 
-    private static DriverLine CreateLine(AnalyzedDriver driver, ImageArchitecture architecture, bool skipMismatch)
+    private static DriverLine CreateLine(AnalyzedDriver driver, ImageArchitecture architecture, bool skipMismatch, DriverSkipReason? skipped)
     {
         var info = driver.Info;
         var architectures = string.Join(", ", info.Architectures.Select(a => IntegrationText.Architecture(a)).OfType<string>());
         var supported = info.SupportsArchitecture(architecture);
+        var signature = driver.Signature;
         var (status, severity) = info switch
         {
             { IsReadable: false } => ("Illisible", IssueSeverity.Warning),
             _ when supported == false && skipMismatch => ("Ignoré", IssueSeverity.Info),
             _ when supported == false => ($"Incompatible avec {IntegrationText.Architecture(architecture)}", IssueSeverity.Warning),
-            { CatalogFiles.Count: 0 } => ("Non signé", IssueSeverity.Warning),
+            _ when skipped is { } reason => (reason switch { DriverSkipReason.NotNeeded => "Sans usage", DriverSkipReason.Duplicate => "Doublon", _ => "Version dépassée" }, IssueSeverity.Info),
+            _ when !signature.IsValid => (signature.Kind == DriverSignatureKind.Broken ? "Signature abîmée" : "Non signé", IssueSeverity.Warning),
             _ when supported is null => ("Architecture non déclarée", IssueSeverity.Info),
             _ => (string.Empty, (IssueSeverity?)null),
         };
@@ -236,17 +319,29 @@ public sealed partial class DriverContentsViewModel : ObservableObject
             classLabel,
             info.Provider,
             info.DriverVersion,
+            info.IsReadable ? signature.Text : string.Empty,
             DriverSourceAnalyzer.ParseDate(info.DriverDate),
             architectures,
             status,
             severity,
-            supported == false && skipMismatch,
-            string.Join("\n", info.Problems.Select(IntegrationText.Capitalize).Prepend(info.Path)));
+            (supported == false && skipMismatch) || (info.IsReadable && skipped is not null),
+            string.Join("\n", info.Problems.Select(IntegrationText.Capitalize).Prepend(info.Path).Concat(SkipLines(driver, skipped)).Concat(SignatureLines(signature))));
         return line with
         {
-            SearchKey = ChecklistViewModel.Fold(string.Join(' ', line.FileName, line.Folder, line.Source, classLabel, info.Class, line.Provider, line.Version, architectures, status)),
+            SearchKey = ChecklistViewModel.Fold(string.Join(' ', line.FileName, line.Folder, line.Source, classLabel, info.Class, line.Provider, line.Version, architectures, status, line.Signature, signature.Signer)),
         };
     }
+
+    private static IEnumerable<string> SkipLines(AnalyzedDriver driver, DriverSkipReason? reason) => reason switch
+    {
+        DriverSkipReason.NotNeeded => ["Aucun périphérique du matériel importé ne l'emploie."],
+        not null when driver.Duplicate?.ReplacedBy is { } other => [$"Gardé : {other.Info.DriverVersion} dans « {other.Source} »."],
+        _ => [],
+    };
+
+    /// <summary>Signataire, défaut de la signature et ce que Windows en fait.</summary>
+    private static IEnumerable<string> SignatureLines(DriverSignature signature) =>
+        new[] { signature.Signer is { } signer ? "Signé par " + signer : null, signature.Reason is { } reason ? IntegrationText.Capitalize(reason) : null, signature.IsTrusted == false ? "Chaîne de confiance refusée par Windows." : null, signature.SecureBootEffect }.OfType<string>();
 
     private void ApplyFilter()
     {

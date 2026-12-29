@@ -303,7 +303,11 @@ public sealed class FakeDismService : IDismService
 
     public Task CleanupMountpointsAsync(CancellationToken cancellationToken = default) => throw Unexpected();
 
-    public Task<DismRunResult> RunAsync(string arguments, IProgress<double>? progress = null, IProgress<string>? output = null, CancellationToken cancellationToken = default) => throw Unexpected();
+    /// <summary>Réponse aux commandes libres ; aucune par défaut.</summary>
+    public Func<string, DismRunResult>? Run { get; set; }
+
+    public Task<DismRunResult> RunAsync(string arguments, IProgress<double>? progress = null, IProgress<string>? output = null, CancellationToken cancellationToken = default) =>
+        Run is { } run ? Task.FromResult(run(arguments)) : throw Unexpected();
 
     private Task<IReadOnlyList<T>> List<T>(string kind, DismImageRef image, List<T> items)
     {

@@ -53,6 +53,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
             if ($xml -ge 0) { Copy-Item -LiteralPath $args[$xml + 1] -Destination (Join-Path $env:NTL_TEST_ROOT 'task.xml'); $args[$xml + 1] = '<xml>' }
             Write-Host ('TASK|' + ($args -join ' ')); $global:LASTEXITCODE = [int]$env:NTL_TEST_TASK_CODE
         }
+        function reg.exe { Write-Host ('REG|' + ($args -join ' ')) }
         function Start-Process {
             param([string]$FilePath, [string]$ArgumentList, [switch]$Wait, [switch]$PassThru, [switch]$NoNewWindow)
             Write-Host "RUN|$(Split-Path -Leaf $FilePath)|$ArgumentList"
@@ -194,6 +195,39 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         Assert.True(cleanup > 0 && cleanup < wait && wait < enable && enable < keep && keep < delete, clone);
         Assert.Equal(1, clone.Split("sc config fog-agent").Length - 1);
         Assert.EndsWith("del /f /q \"%~f0\" & exit /b 0\r\n", clone, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Pilotes par modèle : la tâche existe même sans rien d'autre à faire, les installe d'abord, et les clones cherchent aussi leurs
+    /// pilotes dans le dossier que remplit FOS.
+    /// </summary>
+    [Fact]
+    public void Clone_task_installs_the_drivers_of_the_model()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        WriteWindowsFiles("Setup/NTLikeDrivers/ancien.inf", "Setup/NTLikeDrivers.restart");
+        var lines = Run(services: string.Empty, configure: p =>
+        {
+            p.PostSetup.CleanupAnswerFiles = false;
+            p.Deployment.Fog.ModelDrivers.Enabled = true;
+            p.Deployment.Fog.ModelDrivers.Models.Add(new FogModelDrivers { Model = "Latitude 5450", Path = @"D:\Pilotes\Dell" });
+        });
+
+        Assert.Contains(@"TASK|/create /tn \NTLike\CloneSetup /xml <xml> /f", lines);
+        Assert.Contains(@"REG|add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion /v DevicePath /t REG_EXPAND_SZ /d %SystemRoot%\inf;%SystemRoot%\Setup\NTLikeDrivers /f", lines);
+        Assert.False(Directory.Exists(Path.Combine(Windows, "Setup", "NTLikeDrivers")));
+        Assert.False(File.Exists(Path.Combine(Windows, "Setup", "NTLikeDrivers.restart")));
+        Assert.False(File.Exists(SetupComplete));
+        var clone = File.ReadAllLines(Path.Combine(Windows, "Setup", "Scripts", "NTLikeClone.cmd"));
+        ScriptChecks.AssertBatchFile(string.Join("\r\n", clone) + "\r\n");
+        Assert.Equal(
+            @"if exist ""%SystemRoot%\Setup\NTLikeDrivers\install.cmd"" (call ""%SystemRoot%\Setup\NTLikeDrivers\install.cmd"" >nul 2>&1 && rd /s /q ""%SystemRoot%\Setup\NTLikeDrivers"" 2>nul)",
+            clone[3]);
+        Assert.StartsWith("if exist \"%~dpn0.ps1\"", clone[4]);
     }
 
     [Fact]

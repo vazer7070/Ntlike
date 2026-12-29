@@ -125,6 +125,7 @@ public sealed class PlanBuilder
             Add(DriverPlanner.AddDrivers(context));
             Add(SystemContentPlanner.Remove(context));
             Add(DriverPlanner.RemoveInboxDrivers(context));
+            Add(DriverPlanner.VerifyHardware(context));
             Add(ComponentPlanner.ProvisionApps(context));
             Add(SystemContentPlanner.CleanApps(context));
             Add(ServicedImages.Close(context, plan.Steps, mounted));
@@ -191,6 +192,7 @@ public sealed class PlanBuilder
                 Add(DriverPlanner.AddDrivers(context));
                 Add(UpdatePlanner.IntegrateUpdates(context));
                 Add(DriverPlanner.RemoveInboxDrivers(context));
+                Add(DriverPlanner.VerifyHardware(context));
                 Add(RegistryPlanner.ApplyBootImageRegistry(context));
                 Add(DeploymentPlanner.ApplyToBootImage(context));
                 Add(FilesPlanner.CopyFiles(context));
@@ -272,6 +274,7 @@ public sealed class PlanBuilder
         add(DriverPlanner.AddDrivers(context));
         add(UpdatePlanner.IntegrateUpdates(context));
         add(DriverPlanner.RemoveInboxDrivers(context));
+        add(DriverPlanner.VerifyHardware(context));
         add(FilesPlanner.CopyFiles(context));
         add(BuildCommandPlanner.At(context, BuildStage.WinREMounted));
         add(ImagePlanner.Unmount(context));

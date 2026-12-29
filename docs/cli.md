@@ -91,8 +91,18 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`updates search`](#ntlike-updates-search) | Cherche dans le catalogue Microsoft Update. | tous |
 | [`updates get`](#ntlike-updates-get) | Télécharge des mises à jour. | tous ; Windows, administrateur pour une source |
 | [`updates cache`](#ntlike-updates-cache) | Taille des mises à jour gardées ; les supprime. | tous |
+| [`drivers coverage`](#ntlike-drivers-coverage) | Dit, par modèle, quels périphériques resteront sans pilote. | tous |
+| [`drivers export`](#ntlike-drivers-export) | Copie les pilotes tiers de cet ordinateur ou d'une image. | Windows, administrateur |
+| [`drivers signature`](#ntlike-drivers-signature) | Contrôle la signature des pilotes d'un dossier. | tous |
+| [`drivers hardware export`](#ntlike-drivers-hardware-export) | Relève le matériel de cet ordinateur. | Windows |
+| [`drivers hardware script`](#ntlike-drivers-hardware-script) | Écrit le script qui relève le matériel d'un autre ordinateur. | tous |
+| [`drivers hardware import`](#ntlike-drivers-hardware-import) | Convertit des relevés d'autres outils en une liste NTLike. | tous |
+| [`drivers hardware show`](#ntlike-drivers-hardware-show) | Montre les ordinateurs, disques et périphériques d'une liste. | tous |
 | [`drivers packs search`](#ntlike-drivers-packs-search) | Cherche un modèle dans les catalogues de Dell, HP et Lenovo. | tous ; Windows avec `--this-computer` |
 | [`drivers packs get`](#ntlike-drivers-packs-get) | Télécharge et extrait le pack de pilotes d'un modèle. | tous ; Windows pour extraire un `.exe` |
+| [`drivers packs list`](#ntlike-drivers-packs-list) | Liste les packs gardés sur le disque. | tous |
+| [`drivers packs delete`](#ntlike-drivers-packs-delete) | Supprime du disque le pack d'un modèle. | tous |
+| [`drivers packs prune`](#ntlike-drivers-packs-prune) | Supprime les anciennes révisions ou les packs inutilisés. | tous |
 | [`unattend generate`](#ntlike-unattend-generate) | Génère le fichier de réponses d'un preset Windows. | tous |
 | [`answer generate`](#ntlike-answer-generate) | Écrit le fichier de réponses d'un preset Linux. | tous |
 | [`answer validate`](#ntlike-answer-validate) | Contrôle un fichier de réponses. | tous |
@@ -107,6 +117,7 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`fog capture`](#ntlike-fog-capture) | Capture par FOG l'image déjà construite (Hyper-V, administrateur), ou envoie l'image faite sans machine (SSH). | Windows, administrateur ; tous sans machine |
 | [`fog hostname`](#ntlike-fog-hostname) | Installe sur le serveur FOG le script qui donne au poste déployé son nom d'hôte (SSH). | tous |
 | [`fog drivers`](#ntlike-fog-drivers) | Envoie les pilotes par modèle au serveur FOG (SSH). | tous |
+| [`fog models`](#ntlike-fog-models) | Compare les modèles des postes aux pilotes par modèle du preset. | tous |
 | [`fog ssh-key`](#ntlike-fog-ssh-key) | Affiche l'empreinte de la clé SSH du serveur. | tous |
 | [`fog images`](#ntlike-fog-images) | Liste les images du serveur FOG. | tous |
 | [`fog groups`](#ntlike-fog-groups) | Liste les groupes. | tous |
@@ -239,7 +250,7 @@ peut rester montée. `ntlike build … --resume` continue la construction, `ntli
 | 7 | Terminé, avec des étapes ou des éléments en échec. |
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
-| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément. |
+| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature. |
 | 11 | Windows doit redémarrer avant la suite (installation de WSL) : relancez ensuite la commande. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
@@ -918,6 +929,133 @@ Avec `--json` :
 | `size` | Place occupée, en octets : `downloads`, `extracted`, `images`, `total`. |
 | `freed` | Avec `--clear` : place libérée, dans la même forme. |
 
+## Pilotes et matériel
+
+Pilotes pour Windows. Une liste de matériel est un fichier `*.materiel.json` de NTLike, ou un relevé d'un autre outil :
+
+| Relevé | Commande qui le produit |
+|---|---|
+| pnputil, en texte (toute langue), XML ou CSV | `pnputil /enum-devices /deviceids /format xml > poste.xml` |
+| PowerShell | `Get-PnpDevice \| Export-Csv poste.csv` |
+| Informations système | `msinfo32 /nfo poste.nfo` |
+| NTLite | Liste de matériel exportée en XML. |
+
+### `ntlike drivers coverage`
+
+Compare du matériel aux pilotes ajoutés et à ceux de l'image, et choisit comme Windows : rang (signature, fonction, identifiant), date,
+version. Windows installé et les images de démarrage sont séparés ; celles-ci n'ont besoin que du stockage et du réseau. Sans
+image montée, un périphérique sans pilote ajouté est « à vérifier ». Code de sortie 10 si un périphérique reste sans pilote.
+
+| Option | Description |
+|---|---|
+| `--hardware <CHEMIN>` | Liste de matériel ou dossier de listes ; répétable, en plus de `drivers.hardware`. |
+| `--drivers <DOSSIER>` | Dossier de pilotes ajouté à toutes les images ; répétable. |
+| `--mounted <DOSSIER>` | Image montée : ses propres pilotes comptent. |
+| `--image <IMAGE>` | `install`, `bootSetup`, `bootWinPE` ou `winRE`. Par défaut : toutes ; `--mounted` désigne `install`. |
+| `--built` | L'image montée est terminée : seuls ses pilotes comptent, sans ceux du preset. |
+| `--build <NUMERO>` | Build de Windows (26100), sans image montée. |
+| `--architecture <ARCHITECTURE>` | amd64, arm64 ou x86. Par défaut : celle de l'image, sinon du matériel. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail où sont les packs téléchargés. |
+| `--covered` | Montre aussi les périphériques couverts et leur pilote. |
+| `--json` | Sortie JSON (tous les périphériques). |
+
+| Propriété JSON | Contenu |
+|---|---|
+| `model`, `computers`, `images` | Modèle, nombre d'ordinateurs et images. |
+| `images[].image`, `isComplete`, `missing`, `unknown`, `devices` | Image, résultat, nombre de périphériques sans pilote et à vérifier. |
+| `devices[].name`, `class`, `isPresent`, `ids` | Nom, classe, branché ou non, identifiants. |
+| `devices[].state` | `covered` (pilote ajouté), `windows`, `generic` (pilote minimal), `unknown` (à vérifier) ou `missing`. |
+| `devices[].driver`, `others`, `extensions`, `refused` | Pilote choisi, autres candidats, extensions, pilotes refusés faute de signature : `infName`, `source`, `provider`, `version`, `date`, `rank`, `id`, `signature`. |
+
+```powershell
+ntlike drivers coverage poste.ntlike.json --mounted D:\Mount
+ntlike drivers coverage --hardware D:\parc.materiel.json --drivers D:\Pilotes --build 26100
+```
+
+### `ntlike drivers export`
+
+Copie les pilotes tiers (`dism /Export-Driver`) dans un dossier, un sous-dossier par classe : il sert ensuite de source. Un export
+déjà présent est complété. Sans argument, ceux de cet ordinateur ; sinon ceux d'une image montée ou d'un fichier `.wim`, `.vhd`, `.vhdx`.
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <DOSSIER>` | Dossier des pilotes, rangés par classe. Obligatoire. |
+| `-i`, `--index <INDEX>` | Index de l'image d'un fichier. Par défaut : 1. |
+| `--used` | Seulement les pilotes que le matériel emploie : celui de cet ordinateur, ou de `--hardware`. |
+| `--hardware <FICHIER>` | Liste de matériel de `--used`. |
+| `--json` | Sortie JSON : `folder`, `drivers` (`infName`, `class`, `provider`, `version`, `path`) et `leftOut` (pilotes sans usage). |
+
+```powershell
+ntlike drivers export --output D:\Pilotes\Poste --used
+ntlike drivers export D:\Images\reference.vhdx --output D:\Pilotes\Reference
+```
+
+### `ntlike drivers signature`
+
+Dit qui a signé chaque pilote et si son `.inf` est bien celui du catalogue. Sous Windows, la chaîne de confiance est vérifiée aussi. Code
+de sortie 10 si un pilote n'est pas signé, ou mal.
+
+`--json` : `path`, `class`, `provider`, `version`, `signature` (`microsoft`, `attestation`, `vendor`, `none`, `broken`), `signer`, `reason`
+et `isTrusted` (absent hors de Windows).
+
+```powershell
+ntlike drivers signature D:\Pilotes
+```
+
+### `ntlike drivers hardware export`
+
+Relève le modèle, les périphériques, leurs identifiants et les disques de cet ordinateur, sans droit d'administrateur.
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <FICHIER>` | Liste à écrire. Par défaut : modèle et nom de l'ordinateur, dans le dossier courant. |
+| `--json` | Sortie JSON (liste NTLike), sans fichier. |
+
+```powershell
+ntlike drivers hardware export
+ntlike drivers hardware export --output \\serveur\Materiel\accueil.materiel.json
+```
+
+### `ntlike drivers hardware script`
+
+Écrit `Export-NtlikeHardware.ps1`, à lancer sur un ordinateur sans NTLike (PowerShell 5.1) :
+`powershell -ExecutionPolicy Bypass -File Export-NtlikeHardware.ps1`.
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <FICHIER>` | Script à écrire. Par défaut : `Export-NtlikeHardware.ps1`. |
+| `--force` | Remplace un fichier existant. |
+
+```powershell
+ntlike drivers hardware script --output D:\Export-NtlikeHardware.ps1
+```
+
+### `ntlike drivers hardware import`
+
+Réunit des fichiers ou des dossiers de relevés dans une liste.
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <FICHIER>` | Liste à écrire. Obligatoire. |
+| `--force` | Remplace un fichier existant. |
+
+```powershell
+ntlike drivers hardware import D:\Releves --output D:\parc.materiel.json
+```
+
+### `ntlike drivers hardware show`
+
+| Option | Description |
+|---|---|
+| `--missing` | Seulement les périphériques que Windows signale sans pilote ou en erreur. |
+| `-p`, `--preset <FICHIER>` | Preset dont la règle désigne le disque à effacer. |
+| `--json` | Sortie JSON (liste NTLike). |
+
+```powershell
+ntlike drivers hardware show D:\parc.materiel.json --missing
+ntlike drivers hardware show D:\parc.materiel.json --preset poste.ntlike.json
+```
+
 ## Packs de pilotes
 
 Pilotes pour Windows. Ceux d'une image Linux viennent de ses dépôts, avec [`linux.kernel`](presets-linux.md#linuxkernel--noyaux-modules-pilotes-et-microprogrammes).
@@ -971,6 +1109,55 @@ ntlike drivers packs get --manufacturer Dell --os "PE 11" --output D:\Pilotes
 ```
 
 Placé dans `{workspace}\Drivers`, le dossier sert aux constructions sans réseau.
+
+### `ntlike drivers packs list`
+
+Packs gardés dans l'espace de travail : tous les presets les partagent.
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
+| `--packs-dir <DOSSIER>` | Autre dossier de packs (celui de `drivers packs get --output`). |
+| `--json` | Sortie JSON : `folder`, `size`, `lastUsed`, `isSuperseded` (révision plus récente présente) et `packs`, comme dans [`drivers packs search`](#ntlike-drivers-packs-search). |
+
+```powershell
+ntlike drivers packs list
+```
+
+### `ntlike drivers packs delete`
+
+Le modèle est un nom, un identifiant ou le dossier du pack.
+
+| Option | Description |
+|---|---|
+| `--os <SYSTEME>` | Système (`11 24H2`). |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
+| `--packs-dir <DOSSIER>` | Autre dossier de packs (celui de `drivers packs get --output`). |
+| `--json` | Sortie JSON : packs supprimés, comme dans [`drivers packs list`](#ntlike-drivers-packs-list). |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike drivers packs delete "Latitude 5450" --yes
+```
+
+### `ntlike drivers packs prune`
+
+Supprime les packs qui répondent à l'un des critères.
+
+| Option | Description |
+|---|---|
+| `--old-revisions` | Packs dont une révision plus récente est sur le disque. |
+| `--unused-for <JOURS>` | Packs sans emploi depuis ce nombre de jours. |
+| `--not-in <PRESET>` | Packs qu'aucun de ces presets ne demande ; répétable, dossier accepté. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
+| `--packs-dir <DOSSIER>` | Autre dossier de packs (celui de `drivers packs get --output`). |
+| `--json` | Sortie JSON : packs supprimés, comme dans [`drivers packs list`](#ntlike-drivers-packs-list). |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike drivers packs prune --old-revisions
+ntlike drivers packs prune --not-in D:\Presets --unused-for 180 --yes
+```
 
 ## Fichier de réponses
 
@@ -1328,6 +1515,26 @@ et doit être acceptée. Avec les [options communes](#preset-source-et-espace-de
 ```powershell
 ntlike fog drivers poste.ntlike.json --what-if
 ntlike fog drivers poste.ntlike.json --host-key SHA256:AbCdEf0123456789AbCdEf0123456789AbCdEf01234 --yes
+```
+
+### `ntlike fog models`
+
+Compare les modèles de l'inventaire de FOG aux [pilotes par modèle](presets.md#fog) du preset : sans dossier, dossier vide, incomplet ou
+complet d'après le matériel importé. Code de sortie 10 si un modèle du parc n'a pas de pilotes ou s'il en manque. Avec les
+[options de connexion](#connexion-au-serveur-fog) :
+
+| Option | Description |
+|---|---|
+| `--hardware <CHEMIN>` | Liste de matériel ou dossier de listes ; répétable, en plus de celles du preset. |
+| `--mounted <DOSSIER>` | Image montée que FOG déploie : ses pilotes comptent. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail où sont les packs téléchargés. |
+
+`--json` : `model`, `state` (`noEntry`, `folderMissing`, `folderEmpty`, `notChecked`, `incomplete`, `complete`), `text`, `hosts`, `folders` et
+`missing` (identifiants sans pilote).
+
+```powershell
+ntlike fog models poste.ntlike.json
+ntlike fog models poste.ntlike.json --hardware D:\Materiel --json
 ```
 
 ### `ntlike fog ssh-key`

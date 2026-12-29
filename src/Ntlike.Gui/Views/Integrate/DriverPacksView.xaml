@@ -91,12 +91,17 @@
             <TextBox Grid.Row="2" Grid.Column="3" Margin="0,8,0,0" Text="{Binding Sha256, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="SHA-256 du pack" />
             <TextBlock Grid.Row="3" Text="Images" Style="{StaticResource FieldLabel}" Margin="0,10,12,0" />
             <ContentControl Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,10,0,0" Content="{Binding Targets}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-            <CheckBox Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,8,0,0" HorizontalAlignment="Left" Content="Chercher plus récent à chaque construction" IsChecked="{Binding Latest}" />
+            <WrapPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,6,0,0">
+              <CheckBox Margin="0,2,24,2" Content="Chercher plus récent à chaque construction" IsChecked="{Binding Latest}" />
+              <CheckBox Margin="0,2" Content="Seulement pour le matériel importé" IsChecked="{Binding OnlyForHardware}" />
+            </WrapPanel>
             <ContentControl Grid.Row="5" Grid.ColumnSpan="4" Margin="0,6,0,0" Content="{Binding Issues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
                             Visibility="{Binding Issues.Count, Converter={StaticResource CountToVisibility}}" />
           </Grid>
         </Border>
       </StackPanel>
+
+      <ContentControl Margin="0,8,0,0" Content="{Binding Shelf}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
     </integrate:FillPanel>
   </ScrollViewer>
 </UserControl>

@@ -35,6 +35,12 @@ public sealed record InfDriverInfo
     /// <summary>Version de <c>DriverVer</c> (ex. <c>10.0.26100.1</c>).</summary>
     public string? DriverVersion { get; init; }
 
+    /// <summary>Identifiant d'extension (<c>ExtensionId</c>) d'un .inf qui complète le pilote d'un autre ; null pour un pilote ordinaire.</summary>
+    public string? ExtensionId { get; init; }
+
+    /// <summary>.inf de classe <c>Extension</c> : il s'ajoute au pilote du périphérique et ne le remplace pas.</summary>
+    public bool IsExtension => string.Equals(Class, "Extension", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Catalogues de signature déclarés (<c>CatalogFile</c>, <c>CatalogFile.NTamd64</c>…).</summary>
     public IReadOnlyList<string> CatalogFiles { get; init; } = [];
 
@@ -156,6 +162,7 @@ public sealed record InfDriverInfo
             Provider = document.GetValue("Version", "Provider"),
             DriverDate = driverVer.Count > 0 && driverVer[0].Length > 0 ? driverVer[0] : null,
             DriverVersion = driverVer.Count > 1 && driverVer[1].Length > 0 ? driverVer[1] : null,
+            ExtensionId = document.GetValue("Version", "ExtensionId"),
             CatalogFiles = catalogs,
             Architectures = architectures.Order().ToList(),
             HasManufacturerSection = manufacturer.Count > 0,

@@ -44,5 +44,6 @@ public static class DriverPackServices
         services.TryAddTransient<DriverPackSearchViewModel>();
         services.TryAddTransient<DriverPackPickerViewModel>();
         services.TryAddTransient<DriverPacksViewModel>();
+        services.TryAddTransient<DriverShelfViewModel>();
     }
 }

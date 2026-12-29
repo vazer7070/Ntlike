@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Network;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Files;
@@ -87,6 +88,8 @@ internal static class FogArtifactsPlanner
             ["ANSWER_SENSITIVE"] = ScriptText.PsBool(answer.MayContainSecrets),
             ["CLEAN_ANSWER_FILES"] = ScriptText.PsBool(context.Preset.PostSetup.CleanupAnswerFiles),
             ["CLONE_SCRIPT"] = ScriptText.PsQuote(DeploymentLayout.CloneScriptFileName),
+            ["MODEL_DRIVERS"] = ScriptText.PsQuote(FogModelDriversPlanner.IsRequested(fog) ? FogDriverKit.CallLine : null),
+            ["DEVICE_PATH"] = FogModelDriversPlanner.DevicePath,
             ["SYSPREP_FILE"] = ScriptText.PsQuote(DeploymentLayout.SysprepAnswerFileName),
         });
 

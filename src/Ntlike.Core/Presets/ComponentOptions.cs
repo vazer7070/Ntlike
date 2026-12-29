@@ -306,6 +306,15 @@ public sealed class DriverOptions
     /// <summary>Packs des constructeurs, téléchargés avant la construction et ajoutés après <see cref="Sources"/>.</summary>
     public List<DriverPackReference> Packs { get; set; } = new();
 
+    /// <summary>
+    /// Matériel des ordinateurs à servir : fichiers ou dossiers (liste de NTLike, <c>pnputil</c>, <c>Get-PnpDevice</c>, <c>msinfo32</c>). Ses pilotes sont
+    /// vérifiés dans l'image terminée.
+    /// </summary>
+    public List<string> Hardware { get; set; } = new();
+
+    /// <summary>D'un même pilote présent plusieurs fois, n'ajoute que la version la plus récente.</summary>
+    public bool SkipDuplicates { get; set; }
+
     /// <summary>Autorise les pilotes non signés (<c>/ForceUnsigned</c>, images x64 uniquement).</summary>
     public bool ForceUnsigned { get; set; }
 
@@ -336,6 +345,9 @@ public sealed class DriverSource
 
     /// <summary>Libellé libre (ex. « Dell Latitude 5450 »).</summary>
     public string? Label { get; set; }
+
+    /// <summary>N'ajoute que les pilotes d'un périphérique de <see cref="DriverOptions.Hardware"/>, pour chaque image à part.</summary>
+    public bool OnlyForHardware { get; set; }
 }
 
 /// <summary>Pack de pilotes d'un modèle, trouvé dans le catalogue de son constructeur ou à une adresse donnée.</summary>
@@ -371,4 +383,7 @@ public sealed class DriverPackReference
 
     /// <summary>Cherche un pack plus récent à chaque construction ; sinon celui déjà téléchargé ressert sans réseau.</summary>
     public bool Latest { get; set; }
+
+    /// <summary>N'ajoute que les pilotes d'un périphérique de <see cref="DriverOptions.Hardware"/> ; sans effet pour les pilotes copiés par FOG.</summary>
+    public bool OnlyForHardware { get; set; }
 }

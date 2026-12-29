@@ -150,6 +150,8 @@ public class PresetValidatorRuleTests
         ["UPD-109 définitions de Defender"] = new("NTL-UPD-109", Error, p => p.Updates.Defender = new DefenderUpdateOptions { AtFirstStart = true, Installer = @"C:\MAJ\mpam.zip" }, "updates.defender.installer"),
         ["DRV-101 aucune cible"] = new("NTL-DRV-101", Error, p => p.Drivers.Sources.Add(new DriverSource { Path = @"C:\Pilotes", Targets = ImageTargets.None }), "drivers.sources[0].targets"),
         ["DRV-102 cible non traitée"] = new("NTL-DRV-102", Warning, p => p.Drivers.Sources.Add(new DriverSource { Path = @"C:\Pilotes", Targets = ImageTargets.BootWinPE }), "drivers.sources[0].targets"),
+        ["DRV-107 source"] = new("NTL-DRV-107", Warning, p => p.Drivers.Sources.Add(new DriverSource { Path = @"D:\pilotes", OnlyForHardware = true }), "drivers.sources[0].onlyForHardware"),
+        ["DRV-107 pack"] = new("NTL-DRV-107", Warning, p => p.Drivers.Packs.Add(new DriverPackReference { Model = "Latitude 5450", OnlyForHardware = true }), "drivers.packs[0].onlyForHardware"),
         ["DRV-103 non signés"] = new("NTL-DRV-103", Warning, p => p.Drivers.ForceUnsigned = true, "drivers.forceUnsigned"),
         ["DRV-104 motif vide"] = new("NTL-DRV-104", Error, p => p.Drivers.RemoveDrivers.Add(""), "drivers.removeDrivers[0]"),
         ["DRV-105 motif trop large"] = new("NTL-DRV-105", Warning, p => p.Drivers.RemoveDrivers.Add("*.inf"), "drivers.removeDrivers[0]"),
