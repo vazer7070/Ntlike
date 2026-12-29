@@ -89,6 +89,17 @@ public sealed class PresetImporterTests
         Assert.Empty(import.Parts);
     }
 
+    /// <summary>MDT calcule ce qui est entre deux <c>#</c> et ce qui est entre deux <c>%</c>, dans toute propriété.</summary>
+    [Fact]
+    public void ComputedValues_AreRecognisedEverywhere()
+    {
+        var import = Read("[Settings]\nPriority=Default\n[Default]\nAdminPassword=Mot#passe\nJoinWorkgroup=%Atelier%\nAdministrators1=%UserDomain%\\%UserID%\nAdministrators2=WOODGROVE\\Support\n");
+        Assert.Equal("Mot#passe", import.Preset.Unattend.AdministratorPassword?.Data);
+        Assert.Equal([@"WOODGROVE\Support"], import.Preset.Domain.LocalAdministrators);
+        Assert.Equal(DomainJoinMode.None, import.Preset.Domain.Mode);
+        Assert.Equal(["[Default] JoinWorkgroup", "[Default] Administrators1"], import.NotImported.Select(i => i.Path));
+    }
+
     [Fact]
     public void WingetExport_FindsTheCatalogEntries()
     {

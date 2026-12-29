@@ -61,15 +61,7 @@ internal static partial class DeploymentToolkitReader
             {
                 Missing("Propre à certains postes : cette section ne s'applique pas à tous.");
             }
-            else if (Numbered().Match(name) is { Success: true } numbered && numbered.Groups[1].Value.Equals("Administrators", StringComparison.OrdinalIgnoreCase))
-            {
-                preset.Domain.LocalAdministrators.Add(value);
-            }
-            else if (name.Equals("JoinWorkgroup", StringComparison.OrdinalIgnoreCase))
-            {
-                workgroup = value;
-            }
-            else if (!Known.TryGetValue(name, out var apply))
+            else if (!Known.TryGetValue(name, out var apply) && !IsAdministrator(name) && !IsWorkgroup(name))
             {
                 Missing(Reason(name));
             }
@@ -77,9 +69,17 @@ internal static partial class DeploymentToolkitReader
             {
                 Missing("Valeur calculée par MDT au déploiement.");
             }
+            else if (IsAdministrator(name))
+            {
+                preset.Domain.LocalAdministrators.Add(value);
+            }
+            else if (IsWorkgroup(name))
+            {
+                workgroup = value;
+            }
             else
             {
-                apply(preset, value, options);
+                apply!(preset, value, options);
             }
 
             void Missing(string reason) =>
@@ -117,7 +117,12 @@ internal static partial class DeploymentToolkitReader
         ]);
     }
 
-    private static bool IsComputed(string value) => value.Contains('#', StringComparison.Ordinal) || Variable().IsMatch(value);
+    private static bool IsAdministrator(string name) => Numbered().Match(name) is { Success: true } numbered && numbered.Groups[1].Value.Equals("Administrators", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsWorkgroup(string name) => name.Equals("JoinWorkgroup", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>MDT calcule ce qui est entre deux <c>#</c> ; un seul fait partie de la valeur.</summary>
+    private static bool IsComputed(string value) => Calculation().IsMatch(value) || Variable().IsMatch(value);
 
     private static string Reason(string name) =>
         name.StartsWith("Skip", StringComparison.OrdinalIgnoreCase) ? "Écran de l'assistant de MDT."
@@ -155,6 +160,9 @@ internal static partial class DeploymentToolkitReader
 
     [GeneratedRegex("%SerialNumber%", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SerialNumber();
+
+    [GeneratedRegex("#[^#]+#", RegexOptions.CultureInvariant)]
+    private static partial Regex Calculation();
 
     [GeneratedRegex("%[A-Za-z0-9_]+%", RegexOptions.CultureInvariant)]
     private static partial Regex Variable();
