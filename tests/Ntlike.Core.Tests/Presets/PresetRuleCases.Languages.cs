@@ -50,6 +50,19 @@ internal sealed class LanguageRuleCases : IRuleCaseSource
         ["LANG-108 source"] = Case("NTL-LANG-108", IssueSeverity.Error, "sources[0]", o => o.Sources.Add(string.Empty)),
         ["LANG-109 région"] = Case("NTL-LANG-109", IssueSeverity.Warning, "default", o => o.Default = "fr-BE"),
         ["LANG-110 repli"] = Case("NTL-LANG-110", IssueSeverity.Warning, "fallback", o => o.Default = o.Fallback = "de-DE"),
+        ["LANG-112 réglages"] = new("NTL-LANG-112", IssueSeverity.Warning, p =>
+        {
+            p.Languages.Add.Add("de-DE");
+            p.Languages.Layout = LanguageLayout.ImagePerLanguage;
+            p.Settings.UILanguage = "fr-FR";
+        }, "settings.uiLanguage"),
+        ["LANG-112 fichier de réponses"] = new("NTL-LANG-112", IssueSeverity.Warning, p =>
+        {
+            p.Languages.Add.Add("de-DE");
+            p.Languages.Layout = LanguageLayout.ImagePerLanguage;
+            p.Unattend.Enabled = true;
+            p.Unattend.UILanguage = "fr-FR";
+        }, "unattend.uiLanguage"),
         ["LANG-111 sans langue"] = Case("NTL-LANG-111", IssueSeverity.Warning, "layout", o => o.Layout = LanguageLayout.ImagePerLanguage),
     };
 

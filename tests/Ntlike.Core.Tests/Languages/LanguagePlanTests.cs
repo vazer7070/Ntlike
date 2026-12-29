@@ -295,6 +295,53 @@ public class LanguagePlanTests
         Assert.True(code != LanguageIssueCodes.SourceVersion || downloaded < script.IndexOf(source, StringComparison.Ordinal), "Le support de la bonne version passe avant.");
     }
 
+    /// <summary>lang.ini nomme toutes les langues du support, écrit une seule fois : aucune édition ne les connaît toutes.</summary>
+    [Theory]
+    [InlineData(false, "languages.media")]
+    [InlineData(true, "languages.setup")]
+    public void OneEditionPerLanguage_WritesTheLanguagesOfTheMediaOnce(bool setup, string step)
+    {
+        var plan = Build(p =>
+        {
+            p.Languages.Add = ["de-DE", "es-ES"];
+            p.Languages.Layout = LanguageLayout.ImagePerLanguage;
+            p.Languages.Setup = p.BootImage.Enabled = p.BootImage.ProcessSetup = setup;
+        });
+
+        var writers = plan.Steps.Where(s => s.Id.Contains("languages.media", StringComparison.Ordinal) || s.Id.Contains("languages.setup", StringComparison.Ordinal)).ToList();
+        Assert.Contains(step, Assert.Single(writers).Id, StringComparison.Ordinal);
+        var script = Script(plan, step);
+        Assert.Contains("/Gen-LangINI", script, StringComparison.Ordinal);
+        Assert.Contains("'es-ES'", script, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un module linguistique donné par <c>updates.packages</c> : la langue par défaut et le retrait de l'ancienne viennent après lui, avant la dernière passe.</summary>
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void ADefaultLanguage_WaitsForItsPack(bool autoOrder, bool cumulative)
+    {
+        const string pack = @"D:\MAJ\Microsoft-Windows-Client-Language-Pack_x64_de-de.cab";
+        var plan = Build(p =>
+        {
+            p.Languages.Default = "de-DE";
+            p.Languages.Remove = ["fr-FR"];
+            p.Updates.AutoOrder = autoOrder;
+            p.Updates.Packages = [new() { Path = pack, Kind = UpdateKind.LanguagePack }, .. cumulative ? [new UpdatePackage { Path = Cumulative, Kind = UpdateKind.Cumulative }] : (UpdatePackage[])[]];
+        }, Inputs().AddFile(pack, 1 << 20));
+
+        var ids = plan.Steps.Where(s => s.Id.StartsWith("install#1", StringComparison.Ordinal)).ToList();
+        var change = Assert.Single(Enumerable.Range(0, ids.Count), i => ids[i].Id.Contains("languages-add", StringComparison.Ordinal));
+        var added = ids.FindIndex(s => new[] { s }.CommandLines().Any(c => c.Contains("Language-Pack_x64_de-de", StringComparison.Ordinal)));
+        Assert.InRange(added, 0, change - 1);
+        if (cumulative)
+        {
+            Assert.InRange(ids.FindLastIndex(s => new[] { s }.CommandLines().Any(c => c.Contains("kb5072033", StringComparison.Ordinal))), change + 1, ids.Count);
+        }
+    }
+
     [Fact]
     public void KeptEditions_ComeBackAfterTheCopies()
     {

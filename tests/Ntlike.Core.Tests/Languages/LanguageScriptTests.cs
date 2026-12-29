@@ -221,6 +221,27 @@ public sealed class LanguageScriptTests : IDisposable
     }
 
     [UnixPowerShellFact]
+    public void Media_NamesTheLanguagesOfEveryEdition()
+    {
+        var preset = new Preset { Name = "Test" };
+        preset.Languages.Add = ["de-DE", "es-ES"];
+        preset.Languages.Layout = LanguageLayout.ImagePerLanguage;
+        var request = TestContexts.IsoRequest([1]);
+        request.KnownImages = [TestContexts.Windows11Pro(1)];
+        var plan = new PlanBuilder(new TestTools { DismPath = Dism() }).Build(preset, request);
+        var step = plan.Steps.Single(s => s.Id.Contains("languages.media", StringComparison.Ordinal));
+        var script = ((PowerShellAction)step.Actions[0]).Script.Replace(plan.Layout.MediaDirectory, Path.Combine(_root, "media"), StringComparison.Ordinal);
+
+        var result = PwshRunner.Run(script);
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal(["/Gen-LangINI /Distribution:/media"], Calls);
+        Assert.Equal(
+            "[Available UI Languages]\r\nfr-FR = 3\r\nde-DE = 0\r\nes-ES = 0\r\n\r\n[Fallback Languages]\r\nfr-FR = en-us\r\n",
+            File.ReadAllText(Path.Combine(_root, "media", "sources", "lang.ini")));
+    }
+
+    [UnixPowerShellFact]
     public void ACapabilityThatDismRefuses_StopsTheStep()
     {
         AddSource(LanguageFiles.Media("de-DE"));

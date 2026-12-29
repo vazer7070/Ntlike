@@ -94,6 +94,15 @@ public static partial class PresetValidator
                 {
                     Warning("NTL-LANG-106", path, $"{tag} est retiré de l'image, mais {owner} l'emploie{(owner.StartsWith("les", StringComparison.Ordinal) ? "nt" : string.Empty)}.");
                 }
+                else if (options.Layout == LanguageLayout.ImagePerLanguage)
+                {
+                    if (request.Add.Where(t => !t.Equals(tag, StringComparison.OrdinalIgnoreCase)).ToList() is { Count: > 0 } others)
+                    {
+                        WarningDetailed(
+                            "NTL-LANG-112", path, $"Une édition par langue, mais {owner} choisi{(owner.StartsWith("les", StringComparison.Ordinal) ? "ssent" : "t")} {tag} pour toutes.",
+                            $"Aussi pour les éditions en {string.Join(", ", others)}.");
+                    }
+                }
                 else if (Has(options.Default) && !tag.Equals(options.Default.Trim(), StringComparison.OrdinalIgnoreCase)
                     && !tag.Equals(LanguageRequest.BaseOf(options.Default.Trim(), []), StringComparison.OrdinalIgnoreCase))
                 {

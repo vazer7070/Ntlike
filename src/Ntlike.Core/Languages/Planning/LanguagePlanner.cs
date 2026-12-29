@@ -33,7 +33,15 @@ internal static class LanguagePlanner
         _ => false,
     };
 
-    /// <summary>Changement de langue par défaut et retraits quand rien n'est ajouté : avant les mises à jour, qui n'ont alors plus à les traiter.</summary>
+    /// <summary>L'édition change de langue par défaut ou en perd, sans rien recevoir.</summary>
+    public static bool ChangesOnly(PlanContext context) =>
+        context.Target is { Kind: ImageTargetKind.Install } && !AddsPackages(context)
+        && LanguageRequest.Of(context) is var request && (request.Remove.Count > 0 || Settings(request, context.Preset.Languages).Count > 0);
+
+    /// <summary>
+    /// Changement de langue par défaut et retraits quand rien n'est ajouté : avant les mises à jour, qui n'ont alors plus à les traiter, sauf
+    /// si l'une d'elles apporte la langue.
+    /// </summary>
     public static IEnumerable<PlanStep> BeforeUpdates(PlanContext context)
     {
         if (context.Target is not { Kind: ImageTargetKind.Install })
@@ -42,12 +50,12 @@ internal static class LanguagePlanner
         }
 
         Check(context);
-        return AddsPackages(context) ? [] : Install(context, PlanPhase.RemoveComponents);
+        return AddsPackages(context) || UpdateScheduler.Compute(context).HandlesLanguages ? [] : Install(context, PlanPhase.RemoveComponents);
     }
 
     /// <summary>Ajouts à l'image courante, dans la phase des mises à jour.</summary>
     public static IEnumerable<PlanStep> Add(PlanContext context) =>
-        !AddsPackages(context) ? [] : context.RequireTarget().Kind == ImageTargetKind.Install ? Install(context, PlanPhase.Updates) : WinPE(context);
+        !AddsPackages(context) && !ChangesOnly(context) ? [] : context.RequireTarget().Kind == ImageTargetKind.Install ? Install(context, PlanPhase.Updates) : WinPE(context);
 
     /// <summary>Ajouts que les mises à jour n'ont pas pris en charge.</summary>
     public static IEnumerable<PlanStep> Remaining(PlanContext context)
@@ -131,7 +139,7 @@ internal static class LanguagePlanner
         }
 
         var request = LanguageRequest.Of(context);
-        if (request.ChangesLanguages && context is { IsFirstEdition: true, MediaRoot: { } media, EditionLanguages.Count: 0 })
+        if (request.ChangesLanguages && context is { IsFirstEdition: true, MediaRoot: { } media } && !(context.EditionLanguages.Count > 0 && WritesSetup(context.Preset)))
         {
             yield return new PlanStep
             {
@@ -139,7 +147,13 @@ internal static class LanguagePlanner
                 Title = "Langues du support (lang.ini)",
                 Phase = PlanPhase.Settings,
                 TargetLabel = "Support d'installation",
-                Actions = [DismCommand.Create(context, DismArgs.GenLangIni(DismImageRef.Offline(target.MountDirectory), media), "Écrit sources\\lang.ini d'après les langues de l'édition", servicing: true)],
+                Actions =
+                [
+                    // Avec une édition par langue, aucune ne connaît toutes les langues du support.
+                    context.EditionLanguages.Count > 0
+                        ? LanguageScripts.Create(context, "LangIni.ps1", "Écrit sources\\lang.ini d'après les langues des éditions", [], ("NtlMedia", media), ("NtlLanguages", MediaLanguages(context)))
+                        : DismCommand.Create(context, DismArgs.GenLangIni(DismImageRef.Offline(target.MountDirectory), media), "Écrit sources\\lang.ini d'après les langues de l'édition", servicing: true),
+                ],
             };
         }
 
@@ -200,6 +214,12 @@ internal static class LanguagePlanner
             },
         ];
     }
+
+    /// <summary>L'index 2 de boot.wim reçoit toutes les langues, et écrit <c>lang.ini</c>.</summary>
+    private static bool WritesSetup(Preset preset) => preset is { Languages.Setup: true, BootImage: { Enabled: true, ProcessSetup: true } };
+
+    private static List<string> MediaLanguages(PlanContext context) =>
+        [.. context.EditionLanguages.OrderBy(l => l.Key).Select(l => l.Value).Concat(context.Request.KnownImages.Where(i => !context.EditionLanguages.ContainsKey(i.Index)).SelectMany(i => i.Languages)).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     private static string? SetupLanguage(LanguageRequest request) => request.Default is not { } tag ? null : LanguageRequest.BaseOf(tag, request.Installed) ?? tag;
 

@@ -1419,6 +1419,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-LANG-109` | Avertissement | Langue par défaut sans interface (`fr-BE`) : seuls les formats et le clavier changent. |
 | `NTL-LANG-110` | Avertissement | Langue de repli égale à la langue par défaut. |
 | `NTL-LANG-111` | Avertissement | Une édition par langue, sans langue à ajouter. |
+| `NTL-LANG-112` | Avertissement | Une édition par langue, alors que `settings` ou `unattend` choisit la même langue pour toutes. |
 
 ### Mises à jour
 

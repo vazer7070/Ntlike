@@ -497,7 +497,10 @@ internal static class UpdateScheduler
         var hasCumulative = applicable.Any(f => IsCumulative(f.Kind));
         schedule.HandlesCapabilities = capabilitiesRequested && hasCumulative;
         var addsLanguages = LanguagePlanner.AddsPackages(context);
-        schedule.HandlesLanguages = addsLanguages && hasCumulative;
+
+        // Une langue par défaut, ou le retrait de l'ancienne, attend le module qu'une mise à jour apporte.
+        var changesLanguages = !addsLanguages && applicable.Any(f => f.Kind == UpdateKind.LanguagePack) && LanguagePlanner.ChangesOnly(context);
+        schedule.HandlesLanguages = (addsLanguages && hasCumulative) || changesLanguages;
         var enablesNetFx3 = ComponentPlanner.EnablesNetFx3(context.Preset);
         var addsPayload = enablesNetFx3 || ComponentPlanner.EnablesFromSource(context.Preset);
         var deferDotNet = enablesNetFx3 && applicable.Any(f => f.Kind == UpdateKind.DotNet);
@@ -884,8 +887,9 @@ internal static class UpdateScheduler
 
         // WinRE : la mise à jour cumulative n'y pose que sa pile de maintenance, et c'est Safe OS qui met les langues à jour.
         var languagesBefore = target.Kind == ImageTargetKind.WinRE ? UpdateKind.SafeOS : UpdateKind.Cumulative;
-        schedule.HandlesLanguages = LanguagePlanner.AddsPackages(context) && sequence.Exists(f => f.Kind == languagesBefore || (languagesBefore == UpdateKind.Cumulative && IsCumulative(f.Kind)));
-        var languagesPending = schedule.HandlesLanguages;
+        var languagePack = target.Kind == ImageTargetKind.Install && LanguagePlanner.ChangesOnly(context) ? sequence.FindLastIndex(f => f.Kind == UpdateKind.LanguagePack) : -1;
+        schedule.HandlesLanguages = languagePack >= 0 || LanguagePlanner.AddsPackages(context) && sequence.Exists(f => f.Kind == languagesBefore || (languagesBefore == UpdateKind.Cumulative && IsCumulative(f.Kind)));
+        var languagesPending = schedule.HandlesLanguages && languagePack < 0;
         var run = new List<UpdateFileInfo>();
         void Flush()
         {
@@ -910,8 +914,15 @@ internal static class UpdateScheduler
             run.Clear();
         }
 
-        foreach (var file in sequence)
+        for (var i = 0; i < sequence.Count; i++)
         {
+            var file = sequence[i];
+            if (languagePack >= 0 && i == languagePack + 1)
+            {
+                Flush();
+                ops.Add(LanguageOperation());
+            }
+
             if (languagesPending && (file.Kind == languagesBefore || (languagesBefore == UpdateKind.Cumulative && IsCumulative(file.Kind))))
             {
                 Flush();
@@ -942,6 +953,11 @@ internal static class UpdateScheduler
         }
 
         Flush();
+        if (languagePack >= 0 && languagePack == sequence.Count - 1)
+        {
+            ops.Add(LanguageOperation());
+        }
+
         var cumulatives = sequence.Where(f => !f.IsFolder && f.Kind == UpdateKind.Cumulative).ToList();
         if (reapplyCumulative && (cumulatives.Count > 0 ? cumulatives : sequence.Where(f => !f.IsFolder && f.Kind == UpdateKind.Checkpoint).ToList()) is { Count: > 0 } pool)
         {
