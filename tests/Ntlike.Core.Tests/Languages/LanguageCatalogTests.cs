@@ -23,6 +23,7 @@ public sealed class LanguageCatalogTests
             Assert.True(m.MinBuild <= m.MaxBuild && m.Content.Count > 0, m.Id);
         });
         Assert.All(FeatureOnDemandCatalog.All, f => Assert.StartsWith(f.Name + "~", f.Identity, StringComparison.Ordinal));
+        Assert.All(FeatureOnDemandCatalog.All.Where(f => f.Package is not null), f => Assert.EndsWith("-Package", f.Package, StringComparison.Ordinal));
         Assert.All(FeatureOnDemandCatalog.All, f => Assert.All(f.Requires, r => Assert.NotNull(FeatureOnDemandCatalog.Find(r))));
     }
 
@@ -42,6 +43,7 @@ public sealed class LanguageCatalogTests
 
     [Theory]
     [InlineData(26200, false, true)]
+    [InlineData(26300, false, true)]
     [InlineData(22631, false, true)]
     [InlineData(19045, false, true)]
     [InlineData(26100, true, true)]
