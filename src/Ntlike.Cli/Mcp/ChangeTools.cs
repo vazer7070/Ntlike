@@ -203,12 +203,12 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         var existing = (plan.Contents?.Outputs ?? []).Select(o => o.Path).Where(p => files.FileExists(p) || files.DirectoryExists(p)).ToList();
         if (existing.Count > 0)
         {
-            risks.Add($"remplace {string.Join(", ", existing)}");
+            risks.Add($"remplace {string.Join(", ", existing.Select(output.Show))}");
         }
 
         if (plan.Contents?.ModifiesSource == true)
         {
-            risks.Add($"modifie l'original : {settings.MountedDirectory ?? settings.Source}");
+            risks.Add($"modifie l'original : {output.Show(settings.MountedDirectory ?? settings.Source ?? string.Empty)}");
         }
 
         if (arguments.Contains("--restart"))
@@ -221,12 +221,14 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
             risks.Add("construit malgré des erreurs");
         }
 
-        foreach (var step in plan.Steps.Where(s => s.Phase is PlanPhase.Commands or PlanPhase.Publish))
+        risks.AddRange(OutsideEffects.Of(plan).Select(e => e switch
         {
-            risks.Add(step.Phase == PlanPhase.Commands ? $"lance sur cet ordinateur : {step.Title}" : $"publie : {step.Title}");
-        }
+            UserProgramEffect program => $"lance « {output.Show(program.Name).Replace('»', '>')} » ({program.Kind}) : {output.Show(program.Text)}{(string.IsNullOrWhiteSpace(program.Arguments) ? string.Empty : " " + output.Show(program.Arguments))}",
+            DestinationEffect destination => $"écrit hors de l'espace de travail : {output.Show(destination.Where)}",
+            _ => throw new InvalidOperationException(e.GetType().Name),
+        }));
 
-        return risks.Count == 0 ? null : $"Un assistant demande une construction qui {string.Join(" ; ", risks)}.";
+        return risks.Count == 0 ? null : $"Un assistant demande une construction qui :\n- {string.Join("\n- ", risks)}";
 
         string? Value(string name) => Values(name).FirstOrDefault();
 

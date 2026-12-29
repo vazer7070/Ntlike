@@ -150,6 +150,8 @@ public sealed record PublishLinuxNetworkAction(string Iso, LinuxNetworkSettings 
 
     public override string Summary => "Fichiers d'installation vers " + Ssh.Host;
 
+    public override OutsideEffect? Effect => new DestinationEffect(Ssh.Host);
+
     public override IReadOnlyList<string> Details =>
         [$"{Ssh.UserName}@{Ssh.Host}:{Settings.ServerFolder ?? "racine web/ntlike/" + Settings.Name}", Settings.Url, .. Settings.NfsFolder is { } nfs ? [nfs] : Array.Empty<string>()];
 

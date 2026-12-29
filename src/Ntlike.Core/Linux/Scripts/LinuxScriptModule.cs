@@ -151,6 +151,9 @@ public sealed class LinuxScriptModule : LinuxModule
                 Stage = item.Moment == LinuxScriptMoment.ImageStart ? LinuxStage.Start : LinuxStage.Scripts,
                 Body = $"{source}\n{(arguments.Contains("${NTL_WORDS[@]}", StringComparison.Ordinal) ? "ntl_script_words \"$SECRET_1\"\n" : string.Empty)}ntl_script_run {LinuxShell.Quote(file)} {minutes} '{codes}'{arguments}",
                 Lines = [line],
+                Effect = item.Content is { Length: > 0 } text && !string.IsNullOrWhiteSpace(text)
+                    ? new UserProgramEffect(name, "script Linux", text, IsFile: false, item.Arguments)
+                    : new UserProgramEffect(name, "script Linux", item.Path ?? string.Empty, IsFile: true, item.Arguments),
                 Inputs = input is null ? [] : [input],
                 Secrets = secrets,
                 NeedsNetwork = item.NeedsNetwork,

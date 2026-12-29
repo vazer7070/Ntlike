@@ -85,6 +85,8 @@ public sealed record PublishFogHostNameAction(FogSshSettings Ssh, ISecretResolve
 
     public override string Summary => $"{Subject} vers {Ssh.Host}";
 
+    public override OutsideEffect? Effect => new DestinationEffect(Ssh.Host);
+
     public override IReadOnlyList<string> Details => [$"{Ssh.UserName}@{Ssh.Host} : {ScriptFileName}"];
 
     public override string Command => "fog hostname";

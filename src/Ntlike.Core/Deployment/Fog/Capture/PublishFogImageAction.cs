@@ -19,6 +19,8 @@ public sealed record PublishFogImageAction(FogOptions Fog, FogImageDefinition Im
 
     public override string Summary => $"Image FOG {Image.Name} vers {Ssh.Host}";
 
+    public override OutsideEffect? Effect => new DestinationEffect(Ssh.Host);
+
     public override IReadOnlyList<string> Details => [Folder, $"{Ssh.UserName}@{Ssh.Host}:{FogImagePublisher.DefaultRoot}/{Image.Path}"];
 
     public override string Command => "fog capture";

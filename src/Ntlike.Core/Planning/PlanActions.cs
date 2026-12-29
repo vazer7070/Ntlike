@@ -19,6 +19,9 @@ public abstract record PlanAction
     /// l'action, seule, y fait le même travail.
     /// </summary>
     public ActionGuard? Guard { get; init; }
+
+    /// <summary>Ce que l'action fait au-delà de l'image et de l'espace de travail ; null si elle n'y touche pas.</summary>
+    public virtual OutsideEffect? Effect { get; init; }
 }
 
 /// <summary>Contrôle fait par NTLike autour d'une action (<see cref="PlanAction.Guard"/>).</summary>

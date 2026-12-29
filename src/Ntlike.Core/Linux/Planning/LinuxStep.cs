@@ -117,6 +117,9 @@ public sealed record LinuxStep
     /// <summary>Secrets que l'étape laisse dans le système, tels que les avertissements les nomment ; vide = aucun n'y reste.</summary>
     public IReadOnlyList<string> SecretNames { get; init; } = [];
 
+    /// <summary>Script de l'utilisateur que lance l'étape ; null pour les autres.</summary>
+    public OutsideEffect? Effect { get; init; }
+
     /// <summary>L'étape a besoin d'Internet.</summary>
     public bool NeedsNetwork { get; init; }
 

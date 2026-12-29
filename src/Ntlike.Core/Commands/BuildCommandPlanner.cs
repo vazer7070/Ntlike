@@ -197,6 +197,7 @@ public static partial class BuildCommandPlanner
                     OutputKind = ProcessOutputKind.Dism,
                     AllowFailure = item.ContinueOnError,
                     TimeoutSeconds = command.TimeoutSeconds,
+                    Effect = Effect(command, item),
                 }));
             return new CommandPlan(command.Name, actions, []);
         }
@@ -234,7 +235,14 @@ public static partial class BuildCommandPlanner
         AllowFailure = item.ContinueOnError,
         TimeoutSeconds = command.TimeoutSeconds,
         Reads = command.SourceFile is { } file ? [file] : [],
+        Effect = Effect(command, item),
     };
+
+    private static UserProgramEffect Effect(PreparedBuildCommand command, BuildCommandItem item)
+    {
+        var inline = !string.IsNullOrWhiteSpace(item.Content);
+        return new UserProgramEffect(string.IsNullOrWhiteSpace(item.Name) ? command.Name : item.Name, item.Kind.ToString(), inline ? item.Content! : command.SourceFile ?? item.Path ?? string.Empty, !inline, item.Arguments);
+    }
 
     private static PreparedBuildCommand? Prepare(PlanContext context, int index, BuildCommandItem item)
     {

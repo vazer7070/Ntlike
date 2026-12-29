@@ -69,6 +69,9 @@ public sealed class PresetView
         PresetAnonymizer.Walk(_document, null, PresetContract.PresetTypeInfo, string.Empty, (_, _, value) => Clean(value));
     }
 
+    /// <summary>Texte libre sans les mots de passe qu'une commande connue y porte en clair.</summary>
+    public static string HideTypedSecrets(string text) => AnonymousNames.WithoutSecrets(text);
+
     /// <summary>Preset sans ses secrets.</summary>
     /// <param name="preset">Preset ; il n'est pas modifié.</param>
     /// <param name="showNames">Garde les noms, les comptes, les adresses et les dossiers.</param>
