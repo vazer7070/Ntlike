@@ -5,6 +5,7 @@ using Ntlike.Cli.Commands;
 using Ntlike.Cli.Commands.AnswerFiles;
 using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Commands.Catalog;
+using Ntlike.Cli.Commands.Conversion;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Commands.Drivers;
@@ -15,6 +16,7 @@ using Ntlike.Cli.Commands.Linux;
 using Ntlike.Cli.Commands.Mcp;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
+using Ntlike.Cli.Commands.Queue;
 using Ntlike.Cli.Commands.Report;
 using Ntlike.Cli.Commands.Secret;
 using Ntlike.Cli.Commands.SecureBoot;
@@ -544,7 +546,7 @@ public static class Program
 
         config.AddBranch("image", image =>
         {
-            image.SetDescription("Lit une image Windows ou Linux ; monte et démonte celles d'un fichier WIM.");
+            image.SetDescription("Lit, convertit, modifie, réunit et monte des images, sans preset.");
             image.AddCommand<ImageListCommand>("list")
                 .WithDescription("Affiche les images d'un fichier WIM, ESD, SWM, VHD ou VHDX, ou les couches d'une image Linux.")
                 .WithExample("image", "list", @"D:\Support\sources\boot.wim", "--details");
@@ -583,6 +585,38 @@ public static class Program
                 .WithDescription("Abandonne la construction interrompue et supprime les points de montage orphelins ou endommagés.")
                 .WithExample("image", "cleanup")
                 .WithExample("image", "cleanup", "--workspace", @"D:\NTLike");
+            image.AddCommand<ImageConvertCommand>("convert")
+                .WithDescription("Convertit une image, un support ou un disque ; capture un disque virtuel.")
+                .WithExample("image", "convert", @"D:\ISO\Win11.iso", "-o", @"D:\Images\install.wim", "--index", "6")
+                .WithExample("image", "convert", @"D:\Support", "-o", @"D:\Support", "--format", "swm", "--force")
+                .WithExample("image", "convert", @"D:\VM\modele.vhdx", "-o", @"D:\Images\modele.wim", "--name", "Modèle 2026")
+                .WithExample("image", "convert", @"D:\ISO\noble.img", "-o", @"D:\VM\noble.vhdx");
+            image.AddCommand<ImageEditCommand>("edit")
+                .WithDescription("Renomme, range, copie et supprime les éditions d'une image.")
+                .WithExample("image", "edit", @"D:\Images\install.wim", "--name", "1=Atelier", "--delete", "3")
+                .WithExample("image", "edit", @"D:\Images\install.wim", "--order", "6", "--duplicate", "6=Salle 12", "-o", @"D:\Images\postes.wim");
+            image.AddCommand<ImageMergeCommand>("merge")
+                .WithDescription("Réunit les éditions de plusieurs sources.")
+                .WithExample("image", "merge", @"D:\ISO\Win11.iso", @"D:\ISO\Win10.iso", "-o", @"D:\ISO\Postes.iso", "--index", "1:6", "--index", "2:6");
+        });
+
+        config.AddBranch("queue", queue =>
+        {
+            queue.SetDescription("Constructions faites l'une après l'autre.");
+            queue.AddCommand<QueueAddCommand>("add")
+                .WithDescription("Ajoute une construction à la liste.")
+                .WithExample("queue", "add", "poste.ntlike.json", "--source", @"D:\ISO\Win11.iso", "--index", "6");
+            queue.AddCommand<QueueListCommand>("list")
+                .WithDescription("Affiche la liste, ses résultats et ses échecs.")
+                .WithExample("queue", "list", "--json");
+            queue.AddCommand<QueueRemoveCommand>("remove")
+                .WithDescription("Retire des constructions de la liste, sans toucher à leurs fichiers.")
+                .WithExample("queue", "remove", "2")
+                .WithExample("queue", "remove", "--done");
+            queue.AddCommand<QueueRunCommand>("run")
+                .WithDescription("Exécute les constructions en attente ; code de sortie de la plus grave.")
+                .WithExample("queue", "run", "--yes")
+                .WithExample("queue", "run", "2", "3", "--stop-on-error");
         });
 
         config.AddBranch("host", host =>

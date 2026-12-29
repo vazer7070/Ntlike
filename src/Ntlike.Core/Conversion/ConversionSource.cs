@@ -57,6 +57,9 @@ public sealed record ConversionSource
     /// <summary>Fichiers de l'image d'installation, dans l'ordre des parties.</summary>
     public IReadOnlyList<string> Parts { get; init; } = [];
 
+    /// <summary>Identifiant de l'image d'installation : il change quand elle est refaite.</summary>
+    public Guid ImageId { get; init; }
+
     /// <summary>Éditions, par index ; un seul Windows, sans nom, pour un disque virtuel.</summary>
     public IReadOnlyList<ConversionImage> Images { get; init; } = [];
 

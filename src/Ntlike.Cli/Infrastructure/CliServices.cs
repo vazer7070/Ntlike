@@ -102,6 +102,8 @@ public static class CliServices
         services.AddSingleton<Core.Import.ComputerRegistryRead>(_ => LiveRegistryReader.ReadAsync);
         services.AddSingleton<PlanPreparer>();
         services.AddSingleton<PlanRunner>();
+        services.AddSingleton<Commands.Conversion.ConversionRunner>();
+        services.AddSingleton(_ => new Core.Conversion.BuildQueue());
         services.AddSingleton<Commands.Report.ReportSource>();
         services.AddSingleton<IInstalledHost>(sp => sp.GetRequiredService<InstalledHost>());
         services.AddSingleton<Core.Trials.ITrialDiskReader, Core.Trials.TrialDiskReader>();

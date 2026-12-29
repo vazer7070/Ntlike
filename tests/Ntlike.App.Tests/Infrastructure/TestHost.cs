@@ -88,6 +88,9 @@ public sealed class TestHost : IDisposable
         services.AddSingleton(_ => new Ntlike.Core.Import.PresetHistory(Path.Combine(_packages.FullName, "historique")));
         services.AddSingleton(_ => new Ntlike.Core.Import.PresetAutosave(Path.Combine(_packages.FullName, "travail")));
 
+        // Ni liste de constructions du profil.
+        services.AddSingleton(_ => new Ntlike.Core.Conversion.BuildQueue(Path.Combine(_packages.FullName, "constructions.json")));
+
         // Messagerie isolée par hôte de test (WeakReferenceMessenger.Default est global).
         services.AddSingleton<IMessenger>(Messenger);
         configure?.Invoke(services);

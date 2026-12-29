@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Ntlike.App.ViewModels.Pages;
@@ -77,6 +78,60 @@ public partial class SourceView : UserControl
             // Presse-papiers verrouillé par une autre application.
             return [];
         }
+    }
+
+    // ----- Menu d'une édition -----
+
+    /// <summary>Le clic droit choisit la ligne ; ailleurs que sur une ligne, il n'y a pas de menu.</summary>
+    private void OnEditionMenu(object sender, ContextMenuEventArgs e)
+    {
+        // Au clavier, la ligne choisie est la bonne.
+        if (e.CursorLeft < 0)
+        {
+            e.Handled = EditionsGrid.SelectedItem is null;
+        }
+        else if (FindRow(e.OriginalSource as DependencyObject) is { } row)
+        {
+            row.IsSelected = true;
+        }
+        else
+        {
+            e.Handled = true;
+        }
+    }
+
+    private void OnEditionMenuButton(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && FindRow(button) is { } row)
+        {
+            row.IsSelected = true;
+            var menu = EditionsGrid.ContextMenu!;
+            menu.DataContext = DataContext;
+            menu.PlacementTarget = button;
+            menu.Placement = PlacementMode.Bottom;
+            menu.Closed += Restore;
+            menu.IsOpen = true;
+        }
+
+        // Le menu revient au clic droit.
+        static void Restore(object closed, RoutedEventArgs e)
+        {
+            var menu = (ContextMenu)closed;
+            menu.Closed -= Restore;
+            menu.ClearValue(ContextMenu.PlacementProperty);
+            menu.ClearValue(ContextMenu.PlacementTargetProperty);
+            menu.ClearValue(DataContextProperty);
+        }
+    }
+
+    private static DataGridRow? FindRow(DependencyObject? element)
+    {
+        while (element is not null and not DataGridRow)
+        {
+            element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element);
+        }
+
+        return element as DataGridRow;
     }
 
     // ----- Clavier et molette -----
