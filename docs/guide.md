@@ -32,6 +32,9 @@ Ouvrir une image, un preset, ou un des dix [modèles](presets.md#modèles-fourni
 - Cocher les éditions à traiter. Les autres restent dans l'image, sauf si **Sortie** les supprime.
 - **Montage** ouvre une édition en lecture seule : les autres pages montrent alors ce qu'elle contient. C'est facultatif.
   **Lecture-écriture** sert à modifier l'image soi-même, avec d'autres outils.
+- **Convertir…** fait d'une image un WIM, un ESD, un SWM, un disque virtuel, un dossier ou un ISO, avec les éditions choisies. Un disque virtuel passé par
+  sysprep devient une image. Plusieurs images sont réunies dans un support ou un seul fichier ; le programme d'installation est celui de la plus récente.
+- Le menu **…** d'une édition la renomme, la copie, la déplace ou la supprime. NTLike demande confirmation avant de remplacer le fichier.
 
 ### Télécharger
 
@@ -433,6 +436,8 @@ choisie. **Script** exporte la même construction en PowerShell, à lancer sur u
   est refaite.
 - **Rapport** : `<preset>.rapport.html`, à côté du résultat, dit ce qui a été demandé et ce qui a été fait, avant et après une reprise. **Historique** garde les
   constructions ; `ntlike report compare` en compare deux.
+- **Liste** : constructions exécutées l'une après l'autre, chacune avec son espace de travail, son journal et son rapport. Un échec n'arrête pas les
+  suivantes, sauf avec **Arrêter au premier échec**. En ligne de commande : `ntlike queue`.
 - **Point de reprise** : l'image est enregistrée après les mises à jour. Quelques minutes de plus par édition, et rien à refaire avant ce point si la
   suite échoue.
 

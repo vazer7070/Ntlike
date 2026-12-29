@@ -33,6 +33,8 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Secure Boot : certificats de 2023 installés, 2011 révoqué, SVN, chargeur changé sur une ISO ou une clé de Windows | essayés avec des commandes et des images simulées, jamais avec un vrai micrologiciel |
 | Assistant relié à la fenêtre de NTLike | réussi avec un client du protocole et les programmes de Windows sous Wine ; plusieurs fenêtres, ou une fenêtre lancée en administrateur face à une application qui ne l'est pas : simulé seulement ; jamais sur un vrai Windows ni avec un assistant du commerce |
 | Essai d'une image dans une machine virtuelle | réussi avec QEMU et une image Ubuntu ; avec Hyper-V, donc pour Windows, simulé seulement |
+| Conversion, éditions modifiées, sources réunies, capture d'un disque virtuel | essayées avec un DISM simulé, jamais avec le vrai |
+| Liste de constructions | jamais essayée avec de vraies constructions |
 | Import d'un fichier de réponses | réussi avec 36 fichiers publics : NTLike récrit le même contenu |
 | Import d'un preset NTLite, d'un `CustomSettings.ini`, d'une liste winget, de cet ordinateur | essayé avec des extraits publiés, des exemples de documentation et des données de test |
 | Redémarrage demandé par un pilote de modèle FOG sur un clone | non essayé sur un vrai poste |
@@ -107,6 +109,7 @@ Essais du 22 au 29 décembre 2026.
 | Ubuntu Desktop 24.04.5, exemple « poste bureautique », installé sans personne en UEFI dans une machine virtuelle | réussi : aucune question ; au premier démarrage, nom, compte, session GNOME en français, applications épinglées, marque-page réseau et pare-feu ; imprimante en attente, faute d'imprimante |
 | Disque prêt à démarrer, Ubuntu 24.04 (qcow2) | ouvert en BIOS et en UEFI ; avec Secure Boot, en ext4 seulement |
 | Disque chiffré (LUKS et LVM), Ubuntu Server 26.04 | déverrouillé et agrandi, invite de connexion atteinte en UEFI ; en BIOS, arrêté avant |
+| Image Ubuntu 24.04 minimale convertie en VHDX, VMDK et QCOW2 | réussie, contenu identique à la source |
 | Disques VHDX, VHD, VMDK et VDI | contenu comparé ; jamais démarrés dans Hyper-V, VMware ni VirtualBox |
 | Distribution `.wsl` | contenu contrôlé ; jamais importée dans un vrai Windows |
 | Disque, archive et `.wsl` modifiés puis rendus dans leur format | réussi, original intact ; disque déjà chiffré jamais ouvert |
@@ -157,6 +160,9 @@ Essais du 22 au 29 décembre 2026.
 | Arch | Pas de version figée ni de mises à jour de sécurité seules. La signature du système modifié est remplacée par une somme de contrôle. |
 | Disque Linux ouvert comme source | En xfs, btrfs, LVM ou LUKS, son contenu n'est lu qu'à la construction. |
 | Téléchargement Linux | La somme de contrôle est vérifiée, pas la signature OpenPGP de sa liste. |
+| Plusieurs versions de Windows dans une image | Microsoft ne décrit que plusieurs éditions et plusieurs architectures : essayer le support avant de le distribuer. |
+| Image `.wim` ou `.esd` seule dans la liste | Une construction la modifie sur place : deux constructions sur le même fichier s'enchaînent. Un ISO ou un dossier de support est copié. |
+| Disque virtuel chiffré par BitLocker | Son Windows ne se lit pas : il n'est ni converti ni capturé. |
 | Reprise | Le preset doit être enregistré. Un mot de passe changé entre-temps n'est pas détecté. Une image perdue pendant son enregistrement est refaite depuis la source, ou depuis le point de reprise. Si l'enregistrement échoue après l'écriture du fichier, les étapes sont refaites sur l'image déjà modifiée. |
 | Reprise d'une image Linux | Les étapes du système sont refaites depuis la source ; seule une construction coupée à sa fermeture est gardée. |
 | Rapport d'une image Linux | Pas d'inventaire avant et après : il dit seulement ce que les étapes ont fait. |
