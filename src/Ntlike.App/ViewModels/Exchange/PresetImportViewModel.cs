@@ -151,7 +151,7 @@ public sealed partial class PresetImportViewModel : ExchangeWindowViewModel
 
     public string NotImportedTitle => $"Non repris ({NotImported.Count})";
 
-    public IReadOnlyList<ValidationIssue> Issues => _import.Issues;
+    public IReadOnlyList<ValidationIssue> Issues => [.. PresetMerger.Check(_current, _import.Preset), .. _import.Issues];
 
     public string IssuesTitle => $"Remarques ({Issues.Count})";
 
@@ -168,7 +168,7 @@ public sealed partial class PresetImportViewModel : ExchangeWindowViewModel
         foreach (var part in _import.Parts)
         {
             var mode = known.GetValueOrDefault(part.Id)?.Mode ?? _import.DefaultMode(part.Id);
-            var row = new ImportPart(part, mode, (id, m) => PresetMergeSelection.Items(_current, _import.Preset, id, m));
+            var row = new ImportPart(part, mode, (id, m) => PresetMergeSelection.Items(_current, _import.Preset, id, m, _import.Given));
             if (row.Rows.Count > 0)
             {
                 Parts.Add(row);
@@ -214,7 +214,7 @@ public sealed partial class PresetImportViewModel : ExchangeWindowViewModel
     private void Import()
     {
         var modes = Parts.ToDictionary(p => p.Id, p => p.Mode, StringComparer.Ordinal);
-        Result = PresetMergeSelection.Merge(_current, _import.Preset, id => modes.GetValueOrDefault(id), Parts.SelectMany(p => p.Rows).Where(r => r.IsChecked).Select(r => r.Item));
+        Result = PresetMergeSelection.Merge(_current, _import.Preset, id => modes.GetValueOrDefault(id), Parts.SelectMany(p => p.Rows).Where(r => r.IsChecked).Select(r => r.Item), _import.Given);
         Accept();
     }
 }

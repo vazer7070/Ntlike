@@ -4,6 +4,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Ntlike.Core.Files;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Unattend;
 
@@ -64,9 +65,14 @@ internal static partial class UnattendFragments
             // L'enveloppe tient sur la première ligne : les numéros de ligne restent ceux du fragment.
             var body = XmlDeclaration().Replace(fragment.Xml ?? string.Empty, string.Empty, 1);
             var text = $"<fragment xmlns=\"{UnattendXml.Ns.NamespaceName}\" xmlns:wcm=\"{UnattendXml.Wcm.NamespaceName}\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">{body}</fragment>";
-            using var reader = XmlReader.Create(
-                new StringReader(text),
-                new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true, IgnoreProcessingInstructions = true });
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true, IgnoreProcessingInstructions = true };
+            if (!XmlDepth.IsAccepted(text, settings))
+            {
+                error = $"XML trop emboîté, plus de {XmlDepth.Maximum} niveaux";
+                return null;
+            }
+
+            using var reader = XmlReader.Create(new StringReader(text), settings);
             wrapper = XElement.Load(reader);
         }
         catch (XmlException ex)

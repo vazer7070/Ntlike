@@ -9,6 +9,8 @@ dans `src/Ntlike.Cli/Commands/Presets/`, les fenêtres dans `src/Ntlike.App/View
 - **Analyse par synthèse.** Les éléments connus deviennent des réglages, puis `UnattendGenerator` réécrit le fichier : ce qui diffère de l'original
   (`AnswerFileComparer`, comparaison XML sans tenir compte de l'ordre des listes numérotées) devient un fragment. Un réglage n'est donc jamais perdu, et ce
   que NTLike ajoute de lui-même est retiré par un fragment `wcm:action="remove"`.
+- Un client WDS est aussi comparé à ce qu'une construction écrira : sans compte, et avec une image nommée.
+- Un XML de plus de 256 niveaux est refusé avant d'être construit (`XmlDepth`) : ses éléments se parcourent par appels emboîtés.
 - Une différence qui reste est `NTL-IMP-001`. Les blocs et scripts écrits par NTLike sont reconnus mot pour mot ; ceux d'un autre outil restent des commandes.
 - `AnswerFileRoundTripTests` : pour chaque scénario, 250 presets tirés au hasard parmi des valeurs de chaque propriété de `unattend` et `domain`, et tous les
   modèles : aller et retour identiques.
@@ -21,9 +23,15 @@ dans `src/Ntlike.Cli/Commands/Presets/`, les fenêtres dans `src/Ntlike.App/View
   est comparée, fusionnée, gardée et anonymisée sans rien écrire. `PresetFiller` (tests) remplit chaque propriété de chaque section et le prouve.
 - Une liste se compare par la clé de ses éléments (`PresetElementKey` : `id`, `name`, chemin…) ; un objet facultatif et un élément de liste se prennent entiers.
 - Compléter : une valeur encore à celle d'origine est remplie, deux valeurs différentes sont un conflit. Un secret ne se mélange jamais à un autre compte.
-- `PresetHistory` : une version par enregistrement, 50 et un an au plus. Un mot de passe en clair y est chiffré, ou demandé à la construction.
+- Une valeur importée égale à celle d'un preset neuf ne dit rien, sauf si le lecteur la nomme dans `PresetImport.Given`. Dans un élément de liste, seul un
+  champ vide se complète : un mode, un oui ou non et un nombre sont des choix.
+- `PresetFolder` : `{preset}` et les chemins relatifs d'un preset repris dans un autre dossier deviennent le chemin de son dossier. Un essai compare la liste
+  de ces chemins à celle de `PresetValidator` (`NTL-PRESET-028`).
+- `PresetHistory` : une version par enregistrement, 50 et un an au plus. Un champ de mot de passe en clair y est chiffré, ou demandé à la construction ; un
+  script ou une valeur de registre y reste tel quel. Une version qui ne diffère que par un mot de passe est gardée quand l'ordinateur sait le chiffrer.
 - `PresetAutosave` : une copie par NTLike en cours (numéro et instant de démarrage du processus) ; celle d'un programme arrêté est proposée.
 - `PresetAnonymizer` : `PrivacyKind` donne la nature de chaque propriété ; une propriété de texte absente de la table est remplacée, et un essai la réclame.
+  `KnownNames` garde les noms des catalogues ; les fragments XML sont lus comme un texte, valides ou non (`AnonymousNames.Xml.cs`).
 
 ## Autres sources (`Sources/`)
 

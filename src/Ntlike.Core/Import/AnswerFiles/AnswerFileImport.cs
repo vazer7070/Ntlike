@@ -49,6 +49,9 @@ public sealed class AnswerFileImport
     /// <summary>Remarques (codes <c>NTL-IMP-*</c>).</summary>
     public IReadOnlyList<ValidationIssue> Issues { get; }
 
+    /// <summary>Réglages que le fichier donne, même à la valeur d'un preset neuf (voir <see cref="PresetImport.Given"/>).</summary>
+    public IReadOnlyCollection<string> Given { get; internal init; } = [];
+
     /// <summary>Pose les réglages dans <paramref name="preset"/> ; une section dont le fichier ne parle pas reste inchangée.</summary>
     public void ApplyTo(Preset preset)
     {

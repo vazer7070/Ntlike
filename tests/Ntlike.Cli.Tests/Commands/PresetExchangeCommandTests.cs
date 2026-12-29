@@ -71,6 +71,67 @@ public sealed class PresetExchangeCommandTests : IDisposable
         Assert.Equal("Woodgrove Bank", PresetSerializer.LoadFile(target).Preset.Unattend.RegisteredOrganization);
     }
 
+    /// <summary>Un réglage écrit dans la source compte, même s'il vaut celui d'un preset neuf.</summary>
+    [Fact]
+    public void Import_TakesValuesEqualToTheDefaults()
+    {
+        var target = _directory.Save(new Preset { Name = "Atelier", Unattend = { Enabled = true, TimeZone = "UTC", UILanguage = "en-US", UserLocale = "en-US" }, Domain = { Mode = DomainJoinMode.Workgroup, Workgroup = "ATELIER" } });
+        var rules = _directory.Write("r.ini", "[Settings]\nPriority=Default\n[Default]\nTimeZoneName=Romance Standard Time\nUILanguage=fr-FR\nJoinWorkgroup=WORKGROUP\n");
+        using var json = JsonDocument.Parse(_host.Run("preset", "import", rules, "--into", target, "--json").Output);
+        Assert.Equal(["unattend.uiLanguage", "unattend.timeZone", "domain.workgroup"], json.RootElement.GetProperty("conflicts").EnumerateArray().Select(c => c.GetProperty("path").GetString()));
+        Assert.Equal(["domain", "unattend"], json.RootElement.GetProperty("sources")[0].GetProperty("parts").EnumerateArray().Select(p => p.GetString()).Order());
+        Assert.Equal("UTC", PresetSerializer.LoadFile(target).Preset.Unattend.TimeZone);
+
+        _host.Run("preset", "import", rules, "--into", target, "--prefer-import");
+        var taken = PresetSerializer.LoadFile(target).Preset;
+        Assert.Equal(("Romance Standard Time", "fr-FR", "en-US", "WORKGROUP"), (taken.Unattend.TimeZone, taken.Unattend.UILanguage, taken.Unattend.UserLocale, taken.Domain.Workgroup));
+    }
+
+    /// <summary>Un preset neuf prend le système de ce qu'il reçoit ; un preset rempli garde le sien, et c'est dit.</summary>
+    [Fact]
+    public void ImportAndMerge_KeepTheSystemOfThePreset()
+    {
+        var linux = _directory.Save(new Preset { Name = "Serveur", System = PresetSystem.Linux, Linux = { Packages = { Install = ["nginx"] } } }, "linux.ntlike.json");
+        var windows = _directory.Save(new Preset { Name = "Poste", Components = { RemoveAppx = ["Un"] } }, "windows.ntlike.json");
+        var alone = _host.Run("preset", "import", linux, "-o", _directory.File("neuf"));
+        Assert.DoesNotContain("NTL-IMP-", alone.All, StringComparison.Ordinal);
+        Assert.Equal(PresetSystem.Linux, PresetSerializer.LoadFile(_directory.File("neuf.ntlike.json")).Preset.System);
+
+        foreach (var result in new[] { _host.Run("preset", "import", linux, "--into", windows, "-o", _directory.File("un")), _host.Run("preset", "merge", windows, linux, "-o", _directory.File("deux")) })
+        {
+            Assert.Equal(ExitCodes.Success, result.ExitCode);
+            Assert.Contains("NTL-IMP-008", result.Errors, StringComparison.Ordinal);
+        }
+
+        var both = PresetSerializer.LoadFile(_directory.File("un.ntlike.json")).Preset;
+        Assert.Equal((PresetSystem.Windows, "nginx"), (both.System, Assert.Single(both.Linux.Packages.Install)));
+        using var json = JsonDocument.Parse(_host.Run("preset", "merge", windows, linux, "--json").Output);
+        Assert.Equal("NTL-IMP-008", json.RootElement.GetProperty("issues")[0].GetProperty("code").GetString());
+    }
+
+    /// <summary>Les fichiers d'un preset repris dans un autre dossier restent les siens ; à côté de lui, rien n'est récrit.</summary>
+    [Fact]
+    public void ImportAndMerge_KeepTheFilesOfEachPreset()
+    {
+        Directory.CreateDirectory(_directory.File("a"));
+        Directory.CreateDirectory(_directory.File("b"));
+        var first = _directory.Save(new Preset { Name = "A", Drivers = { Sources = [new() { Path = "PilotesA" }] } }, Path.Combine("a", "a.ntlike.json"));
+        var second = _directory.Save(new Preset { Name = "B", Drivers = { Sources = [new() { Path = @"{preset}\PilotesB" }] } }, Path.Combine("b", "b.ntlike.json"));
+        var (a, b) = (_directory.File("a"), _directory.File("b"));
+
+        Run("import", second, "--into", first);
+        Assert.Equal(["PilotesA", b + @"\PilotesB"], Sources(first));
+        Run("merge", second, first, "-o", _directory.File("c"));
+        Assert.Equal([b + @"\PilotesB", Path.Combine(a, "PilotesA")], Sources(_directory.File("c.ntlike.json")));
+        Run("import", second, "-o", Path.Combine(b, "copie"));
+        Assert.Equal([@"{preset}\PilotesB"], Sources(Path.Combine(b, "copie.ntlike.json")));
+        Run("import", second, "--into", first, "-o", Path.Combine(b, "tout"));
+        Assert.Contains(Path.Combine(a, "PilotesA"), Sources(Path.Combine(b, "tout.ntlike.json")));
+
+        void Run(params string[] arguments) => Assert.Equal(ExitCodes.Success, _host.Run(["preset", .. arguments]).ExitCode);
+        static IEnumerable<string> Sources(string file) => PresetSerializer.LoadFile(file).Preset.Drivers.Sources.Select(s => s.Path);
+    }
+
     [Fact]
     public void Import_RefusesWhatItCannotRead()
     {
@@ -117,6 +178,22 @@ public sealed class PresetExchangeCommandTests : IDisposable
         using var json = JsonDocument.Parse(_host.Run("preset", "diff", first, second, "--parts", "components", "--json").Output);
         Assert.All(json.RootElement.EnumerateArray(), d => Assert.Equal("components", d.GetProperty("part").GetString()));
         Assert.Contains("Aucune différence.", _host.Run("preset", "diff", first, first).Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un groupe, un réglage précis ou un réglage d'un objet montré en entier : la différence est la même.</summary>
+    [Theory]
+    [InlineData("deployment")]
+    [InlineData("deployment.fog")]
+    [InlineData("deployment.fog.imageName")]
+    [InlineData("media")]
+    [InlineData("media.editionConfig.editionId")]
+    public void Diff_FindsWhatIsInsideTheRequestedPart(string part)
+    {
+        var first = _directory.Save(new Preset { Name = "A" }, "a.ntlike.json");
+        var second = _directory.Save(new Preset { Name = "A", Deployment = { Fog = { ImageName = "Edu77" } }, Media = { EditionConfig = new EditionConfigOptions { EditionId = "Edu77" } }, Unattend = { TimeZone = "UTC" } }, "b.ntlike.json");
+        var result = _host.Run("preset", "diff", first, second, "--parts", part);
+        Assert.DoesNotContain("timeZone", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Edu77", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

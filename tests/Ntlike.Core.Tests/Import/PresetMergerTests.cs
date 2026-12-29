@@ -133,6 +133,105 @@ public sealed class PresetMergerTests
         Assert.Equal(("services.changes[1]", "Spooler"), (conflict.Path, conflict.Item));
     }
 
+    /// <summary>« Désactivé » est un choix comme un autre, même si c'est le mode de départ d'un service.</summary>
+    [Fact]
+    public void ChoiceEqualToADefault_IsAConflict()
+    {
+        static Preset Service(ServiceStartMode mode) => new() { Services = { Changes = [new() { Name = "Spooler", StartMode = mode }] } };
+        static Preset Software(bool enabled) => new() { PostSetup = { Software = [new() { Name = "Outil", PackageId = "Exemple.Outil", Enabled = enabled }] } };
+        foreach (var (left, right) in new[] { (ServiceStartMode.Manual, ServiceStartMode.Disabled), (ServiceStartMode.Disabled, ServiceStartMode.Manual) })
+        {
+            var kept = PresetMerger.Merge(Service(left), Service(right));
+            Assert.Equal(left, Assert.Single(kept.Preset.Services.Changes).StartMode);
+            var conflict = Assert.Single(kept.Conflicts);
+            Assert.Contains("startMode", conflict.Current, StringComparison.Ordinal);
+            Assert.Contains("startMode", conflict.Other, StringComparison.Ordinal);
+            Assert.Equal(right, Assert.Single(PresetMerger.Merge(Service(left), Service(right), new PresetMergeOptions { TakeOther = _ => true }).Preset.Services.Changes).StartMode);
+        }
+
+        var software = PresetMerger.Merge(Software(false), Software(true));
+        Assert.False(Assert.Single(software.Preset.PostSetup.Software).Enabled);
+        Assert.Contains("enabled = oui", Assert.Single(software.Conflicts).Other, StringComparison.Ordinal);
+        Assert.Contains("startMode = disabled", Assert.Single(PresetComparison.Compare(new Preset(), Service(ServiceStartMode.Disabled))).After, StringComparison.Ordinal);
+
+        // Un champ vide n'est pas un choix : l'élément le plus complet l'emporte.
+        var complete = Software(true);
+        complete.PostSetup.Software[0].Version = "1.2";
+        var merged = PresetMerger.Merge(Software(true), complete);
+        Assert.Empty(merged.Conflicts);
+        Assert.Equal("1.2", Assert.Single(merged.Preset.PostSetup.Software).Version);
+    }
+
+    /// <summary>Un fichier .reg écrit les racines en entier, NTLike en abrégé : c'est la même valeur.</summary>
+    [Fact]
+    public void RegistryRoots_AreTheSameShortOrLong()
+    {
+        var current = new Preset { Registry = { Operations = [RegistryOperation.SetDword(@"HKLM\SOFTWARE\Exemple", "A", 1), RegistryOperation.SetDword(@"HKCU\Software\Exemple", "B", 1)] } };
+        var other = new Preset { Registry = { Operations = [RegistryOperation.SetDword(@"HKEY_LOCAL_MACHINE\SOFTWARE\Exemple", "A", 2), RegistryOperation.SetDword(@"HKEY_CURRENT_USER\Software\Exemple", "B", 1)] } };
+        var kept = PresetMerger.Merge(current, other);
+        Assert.Equal(2, kept.Preset.Registry.Operations.Count);
+        Assert.Equal(@"HKLM\SOFTWARE\Exemple, A", Assert.Single(kept.Conflicts).Item);
+        Assert.Equal(["2", "1"], PresetMerger.Merge(current, other, new PresetMergeOptions { TakeOther = _ => true }).Preset.Registry.Operations.Select(o => o.Data));
+        Assert.Equal(["registry.operations[0].data"], PresetComparison.Compare(current, other).Select(d => d.Path));
+        other.Registry.Operations[0].Data = "1";
+        Assert.Empty(PresetComparison.Compare(current, other));
+    }
+
+    /// <summary>Une valeur marquée ou nommée secrète, un script qui contient un secret : la différence se voit, pas le secret.</summary>
+    [Fact]
+    public void MarkedSecrets_AreNeverShown()
+    {
+        var current = Secrets("Mot2passe-un");
+        var other = Secrets("Mot2passe-deux");
+        var different = PresetComparison.Compare(current, other);
+        Assert.Equal(
+            ["registry.operations[0].data", "registry.operations[1].data", "additions.environmentVariables[0].value", "postSetup.scripts[0].content", "postSetup.scripts[0].arguments"],
+            different.Select(d => d.Path));
+        Assert.All(different, d => Assert.Equal((PresetComparison.Hidden, PresetComparison.Hidden), (d.Before, d.After)));
+        var texts = different.Concat(PresetComparison.Compare(new Preset(), other)).SelectMany(d => new[] { d.Before, d.After })
+            .Concat(PresetMerger.Merge(current, other).Conflicts.SelectMany(c => new[] { c.Current, c.Other }))
+            .Concat(new[] { "registry", "additions", "postSetup" }.SelectMany(p => PresetMergeSelection.Items(current, other, p, PresetMergeMode.Replace)).SelectMany(i => new[] { i.Current, i.Other }))
+            .ToList();
+        Assert.True(texts.Count(t => t?.Contains(PresetComparison.Hidden, StringComparison.Ordinal) == true) > 15);
+        Assert.All(texts, t => Assert.DoesNotContain("Mot2passe", t ?? string.Empty, StringComparison.Ordinal));
+
+        static Preset Secrets(string secret) => new()
+        {
+            Registry =
+            {
+                Operations =
+                [
+                    new() { Key = @"HKLM\SOFTWARE\A", Name = "Licence", Type = RegistryValueType.String, Data = secret, Sensitive = true },
+                    new() { Key = @"HKLM\SOFTWARE\A", Name = "DefaultPassword", Type = RegistryValueType.String, Data = secret },
+                ],
+            },
+            Additions = { EnvironmentVariables = [new() { Name = "API_TOKEN", Value = secret }] },
+            PostSetup = { Scripts = [new() { Name = "Agent", Content = "inscrire " + secret, Arguments = "-x " + secret, ContainsSecret = true }] },
+        };
+    }
+
+    /// <summary>Une clé vidée puis remplie par l'import garde aussi les valeurs que le preset avait déjà.</summary>
+    [Fact]
+    public void KeyResetByAnImport_KeepsItsValues()
+    {
+        const string key = @"HKLM\SOFTWARE\Exemple";
+        var current = new Preset { Registry = { Operations = [RegistryOperation.SetDword(key, "a", 1), RegistryOperation.SetDword(@"HKLM\SOFTWARE\Autre", "x", 1), RegistryOperation.SetDword(key + @"\Sous", "c", 1)] } };
+        var import = PresetImporter.Read(System.Text.Encoding.UTF8.GetBytes(
+            "Windows Registry Editor Version 5.00\r\n\r\n[-HKEY_LOCAL_MACHINE\\SOFTWARE\\Exemple]\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Exemple]\r\n\"a\"=dword:1\r\n\"b\"=dword:2\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Exemple\\Sous]\r\n\"c\"=dword:1\r\n"), "a.reg");
+        string[] expected = ["x", "-", "a", "b", "c"];
+        static IEnumerable<string> Names(Preset preset) => preset.Registry.Operations.Select(o => o.Kind == RegistryOperationKind.DeleteKey ? "-" : o.Name!);
+        Assert.Equal(expected, Names(PresetMerger.Merge(current, import.Preset).Preset));
+
+        // Dans la fenêtre, les valeurs déjà présentes ne sont pas proposées, mais elles suivent la clé.
+        var items = PresetMergeSelection.Items(current, import.Preset, "registry", PresetMergeMode.Complete);
+        Assert.Equal(2, items.Count);
+        Assert.Equal(expected, Names(PresetMergeSelection.Merge(current, import.Preset, _ => PresetMergeMode.Complete, items).Preset));
+
+        // Une seconde fois, plus rien ne change.
+        var again = PresetMerger.Merge(PresetMerger.Merge(current, import.Preset).Preset, import.Preset);
+        Assert.Empty(again.Changes);
+    }
+
     [Fact]
     public void PasswordOfAnotherAccount_IsNeverMixedIn()
     {

@@ -85,7 +85,8 @@ public sealed partial class PresetExchangeViewModel : ObservableObject
     public async Task ImportAsync(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        await ShowAsync(() => Task.Run(() => PresetImporter.Read(path, new PresetImportOptions { Secret = Protect }))).ConfigureAwait(true);
+        var folder = _session.PresetPath is { Length: > 0 } current ? Path.GetDirectoryName(current) : null;
+        await ShowAsync(() => Task.Run(() => PresetImporter.Read(path, new PresetImportOptions { Secret = Protect }).Into(folder))).ConfigureAwait(true);
     }
 
     private bool CanImportComputer() => _host.IsWindows;
@@ -141,7 +142,7 @@ public sealed partial class PresetExchangeViewModel : ObservableObject
         try
         {
             var window = new PresetHistoryViewModel(_history.List(path), _session.Preset, path, _dialogs);
-            if (_windows.Show(window) && window.Result is { } version)
+            if (_windows.Show(window) && window.Result is { } version && _presets.ConfirmDiscard())
             {
                 // Le fichier ne change qu'à l'enregistrement, qui gardera la version actuelle.
                 _presets.ReplaceContent(version);
@@ -186,7 +187,7 @@ public sealed partial class PresetExchangeViewModel : ObservableObject
                 import = await read().ConfigureAwait(true);
             }
         }
-        catch (Exception ex) when (ex is ImportException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ImportException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             _dialogs.ShowError("Importer", ex.Message);
             return;

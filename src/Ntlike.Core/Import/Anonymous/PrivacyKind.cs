@@ -49,6 +49,9 @@ internal enum PrivacyKind
     Mac,
 
     Serial,
+
+    /// <summary>Disque ou partition de Linux, dont l'identifiant peut contenir le numéro de série : gardé sans lui.</summary>
+    Disk,
 }
 
 /// <summary>
@@ -96,10 +99,10 @@ internal static class PrivacyMap
             linux.printers.packages linux.printers.paperSize linux.printers.options linux.shares.version linux.software.items.catalogId
             linux.software.items.sha256 linux.software.items.conditions.editions linux.software.items.conditions.manufacturers
             linux.software.items.conditions.models linux.scripts.items.conditions.editions linux.scripts.items.conditions.manufacturers
-            linux.scripts.items.conditions.models linux.install.variant linux.install.bootloader linux.install.fileSystem
+            linux.scripts.items.conditions.models linux.install.variant linux.install.fileSystem
             linux.install.partitions.mount linux.install.partitions.fileSystem linux.install.partitions.options linux.install.removeFromMedia
             linux.install.profiles.variant linux.install.profiles.fileSystem linux.install.profiles.partitions.mount
-            linux.install.profiles.partitions.fileSystem linux.install.profiles.partitions.device linux.install.profiles.partitions.name
+            linux.install.profiles.partitions.fileSystem linux.install.profiles.partitions.name
             linux.install.profiles.partitions.label linux.install.profiles.partitions.options linux.media.removeKernelParameters
             linux.media.removeEntries linux.media.remove linux.media.packages linux.output.variants linux.output.disk.fileSystem
             """),
@@ -177,11 +180,15 @@ internal static class PrivacyMap
             """),
         (PrivacyKind.Name, """
             name deployment.fog.imageName deployment.fog.imagePath deployment.fog.ipxeMenuEntryName deployment.fog.registration.slug deployment.fog.registration.plugin.images
-            deployment.wds.installImageName deployment.wds.bootImageName linux.shares.name additions.printers.name linux.printers.name
+            deployment.wds.installImageName deployment.wds.bootImageName linux.shares.name additions.printers.name linux.printers.name linux.output.archive.wsl.name
             """),
         (PrivacyKind.Ssid, "additions.wifiProfiles.ssid linux.network.wifi.ssid"),
         (PrivacyKind.Mac, "unattend.computerNameIgnoredAddresses deployment.pxe.linux.machines.mac"),
-        (PrivacyKind.Serial, "unattend.targetDisk.serialNumbers deployment.fog.publish.targetDisk.serialNumbers deployment.network.targetDisk.serialNumbers"));
+        (PrivacyKind.Serial, "unattend.targetDisk.serialNumbers deployment.fog.publish.targetDisk.serialNumbers deployment.network.targetDisk.serialNumbers"),
+        (PrivacyKind.Disk, """
+            linux.install.disk linux.install.moreDisks linux.install.bootloader linux.install.partitions.device linux.install.profiles.disk
+            linux.install.profiles.partitions.device
+            """));
 
     /// <summary>Tous les chemins nommés ici (un test vérifie qu'ils existent).</summary>
     public static IEnumerable<string> Paths => Kinds.Keys;

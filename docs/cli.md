@@ -441,6 +441,7 @@ ntlike preset merge base.ntlike.json atelier.ntlike.json --parts registry,servic
 | `output` | Preset écrit ; null si rien n'est écrit. |
 | `changes` | Différences apportées au premier preset, comme dans [`preset diff`](#ntlike-preset-diff). |
 | `conflicts` | Conflits : `path`, `item`, `current`, `other`, `tookOther` (vrai si la valeur du second est gardée). |
+| `issues` | Remarques : `severity`, `code`, `message`, `detail`, `path`. |
 
 ### `ntlike preset diff`
 
@@ -465,7 +466,8 @@ ntlike preset diff base.ntlike.json poste.ntlike.json --parts unattend --json
 ### `ntlike preset history`
 
 Liste les versions précédentes d'un preset. Chaque enregistrement garde l'ancienne : 50 par preset, un an au plus, dans
-`%LOCALAPPDATA%\NTLike\Historique`. Un mot de passe en clair y est chiffré, ou remplacé par une demande à la construction.
+`%LOCALAPPDATA%\NTLike\Historique`. Un champ de mot de passe en clair y est chiffré, ou remplacé par une demande à la
+construction ; un secret écrit dans un script ou une valeur de registre y reste tel quel.
 
 | Option | Description |
 |---|---|
