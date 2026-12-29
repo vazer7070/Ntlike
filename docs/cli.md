@@ -2661,7 +2661,7 @@ confirmation qui nomme l'ordinateur (`--yes` : sans confirmation), écrit un jou
 
 | Option | Description |
 |---|---|
-| `--target <CIBLE>` | Autre volume (`E:\`) ou disque virtuel (`.vhd`, `.vhdx`), monté le temps de la commande. Par défaut : cet ordinateur. |
+| `--target <CIBLE>` | Autre volume (`E:\`) ou disque virtuel (`.vhd`, `.vhdx`), attaché le temps de la commande et écrit seulement par une modification. Par défaut : cet ordinateur. |
 | `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
 | `--what-if` | Simule : aucune action n'est exécutée. |
 | `-y`, `--yes` | Sans confirmation. |

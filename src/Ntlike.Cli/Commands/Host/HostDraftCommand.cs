@@ -40,8 +40,8 @@ internal sealed class HostDraftCommand(IAnsiConsole console, HostPlans plans, In
         {
             try
             {
-                var (file, index) = await draft.FindOriginalAsync(windows, HostPaths.ToAbsolute(settings.Image), cancellationToken).ConfigureAwait(false);
-                var result = await draft.ReadAsync(windows, file, settings.Index ?? index, settings.Layout, cancellationToken: cancellationToken).ConfigureAwait(false);
+                var (file, index) = await draft.FindOriginalAsync(windows, HostPaths.ToAbsolute(settings.Image), settings.Index, cancellationToken).ConfigureAwait(false);
+                var result = await draft.ReadAsync(windows, file, index, settings.Layout, cancellationToken: cancellationToken).ConfigureAwait(false);
                 var path = OutputFiles.WriteText(settings.Output!, PresetSerializer.Save(result.Preset));
                 foreach (var note in result.Notes)
                 {

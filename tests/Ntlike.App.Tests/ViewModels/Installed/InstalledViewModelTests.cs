@@ -73,6 +73,32 @@ public sealed class InstalledViewModelTests : IDisposable
         Assert.Equal([@"open D:\VM\poste.vhdx", @"close D:\VM\poste.vhdx"], _host.Host.Installed.Calls);
     }
 
+    /// <summary>Le disque n'est ouvert en écriture que le temps de l'exécution ; ses points de contrôle sont annoncés avant.</summary>
+    [Fact]
+    public async Task VirtualDisk_IsWritableOnlyWhileAPlanRuns()
+    {
+        var computer = _host.Host.Installed;
+        computer.Children = ["poste_1.avhdx", "poste_2.avhdx"];
+        await Page.OnActivatedAsync();
+        Page.Target = @"D:\VM\poste.vhdx";
+        await Page.OpenCommand.ExecuteAsync(null);
+        computer.Calls.Clear();
+
+        await Page.Repair.SimulateCommand.ExecuteAsync(null);
+        Assert.Empty(computer.Calls);
+        await Page.Repair.RepairCommand.ExecuteAsync(null);
+        Assert.Equal([@"write D:\VM\poste.vhdx", @"read D:\VM\poste.vhdx"], computer.Calls);
+        Assert.EndsWith("\nModifier poste.vhdx rend inutilisable : poste_1.avhdx et 1 autre(s).", _host.Dialogs.Messages[^1].Message, StringComparison.Ordinal);
+        Assert.NotNull(_host.Session.Mounted);
+
+        // Le disque pris entre-temps : rien n'est lancé.
+        computer.Error = new InstalledHostException("Disque utilisé.");
+        var runs = _host.Runner.Commands.Count;
+        await Page.Repair.RepairCommand.ExecuteAsync(null);
+        Assert.Equal(("error", "Disque utilisé.", runs), (_host.Dialogs.Messages[^1].Kind, _host.Dialogs.Messages[^1].Message, _host.Runner.Commands.Count));
+        Assert.Null(_host.Session.Mounted);
+    }
+
     [Fact]
     public async Task Compare_ShowsDifferencesBySection_AndSavesThem()
     {

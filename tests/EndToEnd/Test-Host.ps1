@@ -231,7 +231,9 @@ try {
             services = @{ changes = @(@{ name = 'MapsBroker'; startMode = 'disabled' }) }
         }
         $target = @('--target', $vhd)
+        $written = (Get-Item -LiteralPath $vhd).LastWriteTimeUtc
         Confirm-Equal 'Éteint : code 10' 10 (Invoke-Program (@('host', 'check', $offlinePreset) + $target + $common)).Code
+        Confirm-That 'Comparer n''écrit pas dans le disque virtuel' { (Get-Item -LiteralPath $vhd).LastWriteTimeUtc -eq $written }
         $run = Invoke-Program (@('host', 'apply', $offlinePreset, '--yes') + $target + $common)
         Confirm-Equal 'Éteint : corrigé' 0 $run.Code
         Confirm-Equal 'Éteint : conforme' 0 (Invoke-Program (@('host', 'check', $offlinePreset) + $target + $common)).Code
@@ -250,8 +252,8 @@ try {
         Write-Section 'Contrôle d''une mise à niveau'
         $run = Invoke-Program (@('host', 'upgrade', $Image, '--check', '--json') + $common)
         Confirm-That 'Support lu, verdict rendu' { $run.Code -in 0, 10 -and (Read-Json $run).edition } "$((Read-Json $run).findings | ForEach-Object text)"
-        # Un support client ne met pas à niveau un serveur.
-        if ($nt.InstallationType -like 'Server*' -and $Image -notlike '*erver*') { Confirm-Equal 'Édition différente : impossible' 10 $run.Code }
+        # Un support client sur un serveur : annoncé, Setup décide.
+        if ($nt.InstallationType -like 'Server*' -and $Image -notlike '*erver*') { Confirm-That 'Édition différente : annoncée' { @((Read-Json $run).findings | Where-Object { $_.text -match '^Support .+, Windows Server' -and $_.severity -eq 'warning' }).Count -eq 1 } }
     }
 }
 catch { Add-Check 'Déroulement' 'ECHEC' ('{0} (ligne {1})' -f $_.Exception.Message, $_.InvocationInfo.ScriptLineNumber) }

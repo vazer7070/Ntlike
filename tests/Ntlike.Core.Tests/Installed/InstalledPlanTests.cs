@@ -259,6 +259,6 @@ public sealed class InstalledPlanTests
     public void Scripts_ArePowerShell51()
     {
         ScriptChecks.AssertPowerShell51(new PowerShellScriptExporter().Export(Build(Full(), restorePoint: true)));
-        ScriptChecks.AssertPowerShell51(InstalledHost.Compose("Disk", new Dictionary<string, object?> { ["NtlDisk"] = @"D:\l'image.vhdx", ["NtlAttach"] = true }));
+        ScriptChecks.AssertPowerShell51(InstalledHost.Compose("Disk", InstalledHost.DiskVariables(@"D:\l'image.vhdx", @"C:\NTLike\lecture.vhdx", "F", attach: true)));
     }
 }

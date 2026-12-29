@@ -25,6 +25,9 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
 - Les retraits sont ceux d'une image (`Templates/Components`). La comparaison remplace `Invoke-NtlRemoval` par une fonction qui note.
 - Aucun secret dans le script. Une valeur secrète passe par `-SecretFile`, écrit `Sensitive`, lu puis supprimé.
 - Un Windows installé n'a ni retour arrière ni reprise : une correction arrêtée se relance, ce qui est fait n'est pas refait.
+- Un disque virtuel est lu à travers un disque enfant temporaire (`CreateVirtualDisk`, `Temp\Installed\lecture-*`) : monter un volume et charger ses ruches
+  écrit, et modifier un parent rend ses points de contrôle inutilisables. `ReopenAsync` attache le disque lui-même, à la même lettre, le temps d'un plan ; les
+  disques enfants trouvés à côté sont nommés avant la confirmation.
 - Codes des scripts : 0, 3010 redémarrage, 7 en partie, 9 occupé, 10 différences ou impossible. `ntlike` rend 11 pour 3010.
 
 ## Retirer de nouveau

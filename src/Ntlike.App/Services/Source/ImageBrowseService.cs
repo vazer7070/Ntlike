@@ -87,7 +87,7 @@ public sealed class ImageBrowseService
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly IInstalledHost _installed;
     private string? _temporaryImage;
-    private string? _attachedDisk;
+    private OpenedDisk? _attachedDisk;
 
     public ImageBrowseService(
         ProjectSession session,
@@ -226,10 +226,45 @@ public sealed class ImageBrowseService
             }
 
             var (windows, disk) = await _installed.OpenAsync(target, Layout, cancellationToken).ConfigureAwait(false);
-            var state = new MountedImageState(disk ?? windows.Root, 1, windows.Root, ReadOnly: true, windows.ToImageInfo()) { Installed = windows };
+            var state = new MountedImageState(disk?.Path ?? windows.Root, 1, windows.Root, ReadOnly: true, windows.ToImageInfo()) { Installed = windows };
             await SetMountedAsync(state, temporaryImage: null).ConfigureAwait(false);
             _attachedDisk = disk;
             return state;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Disque virtuel du Windows installé ouvert ; null sans disque attaché par NTLike.</summary>
+    public OpenedDisk? InstalledDisk => _attachedDisk;
+
+    /// <summary>
+    /// Ouvre le disque du Windows installé en écriture le temps de le modifier, ou de nouveau en lecture. Un disque qui ne revient pas ferme ce
+    /// Windows.
+    /// </summary>
+    /// <exception cref="InstalledHostException">Disque ou lettre pris entre-temps.</exception>
+    public async Task ReopenInstalledAsync(bool write, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_attachedDisk is not { } disk)
+            {
+                return;
+            }
+
+            _attachedDisk = null;
+            try
+            {
+                _attachedDisk = await _installed.ReopenAsync(disk, write, Layout, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (InstalledHostException)
+            {
+                await SetMountedAsync(null, temporaryImage: null).ConfigureAwait(false);
+                throw;
+            }
         }
         finally
         {

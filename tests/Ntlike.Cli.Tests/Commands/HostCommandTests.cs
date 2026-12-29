@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 
@@ -153,6 +154,57 @@ public sealed class HostCommandTests : IDisposable
         Assert.Contains("Ce Windows devient celui qui démarre par défaut.", repaired.All, StringComparison.Ordinal);
         Assert.Equal(["store", "boot"], _host.Runner.Requests.Select(r => r.Arguments).Where(a => a.Contains("-Repair ", StringComparison.Ordinal)).Select(a => a.Split("-Repair ")[1].Split(' ')[0]));
         Assert.Equal(ExitCodes.InvalidArguments, _host.Run("host", "repair", "disque").ExitCode);
+    }
+
+    /// <summary>Un disque virtuel n'est attaché lui-même que pour exécuter un plan ; tout le reste lit un disque enfant.</summary>
+    [Fact]
+    public void VirtualDisk_IsOnlyWrittenByAPlanThatRuns()
+    {
+        var disks = new List<string>();
+        _host.Services.AddSingleton<IImageInventory>(new EmptyInventory());
+        _host.Files.Add(@"F:\Windows\System32\config\SOFTWARE", string.Empty);
+        _host.Runner.Handler = request =>
+        {
+            if (!request.Arguments.Contains("disk-", StringComparison.Ordinal))
+            {
+                disks.Add(request.Arguments.Contains("-Repair ", StringComparison.Ordinal) ? "répare" : "autre");
+                return FakeProcessRunner.Ok("##ntlike result " + Convert.ToBase64String("""{"kind":"store","state":"healthy","text":"Sain"}"""u8.ToArray()) + "\r\n");
+            }
+
+            var script = _host.Files.Files.Single(f => f.Key.Contains("disk-", StringComparison.Ordinal)).Value;
+            var copy = !script.Contains("\r\n$NtlCopy = $null\r\n", StringComparison.Ordinal);
+            disks.Add((script.Contains("$NtlAttach = $true", StringComparison.Ordinal) ? "attache " : "détache ") + (copy ? "l'enfant" : "le disque"));
+            return FakeProcessRunner.Ok("##ntlike result " + Convert.ToBase64String("""{"root":"F:\\","attached":true,"children":["poste_1.avhdx"]}"""u8.ToArray()) + "\r\n");
+        };
+
+        var check = _host.Run("host", "repair", "store", "--check", "--target", @"D:\VM\poste.vhdx");
+        Assert.True(check.ExitCode == ExitCodes.Success, check.All);
+        Assert.Equal(["attache l'enfant", "autre", "détache l'enfant"], disks);
+
+        disks.Clear();
+        var repaired = _host.Run("host", "repair", "store", "--yes", "--target", @"D:\VM\poste.vhdx");
+        Assert.True(repaired.ExitCode == ExitCodes.Success, repaired.All);
+        Assert.Contains("Modifier poste.vhdx rend inutilisable : poste_1.avhdx.", repaired.Errors, StringComparison.Ordinal);
+        Assert.Equal(["attache l'enfant", "détache l'enfant", "attache le disque", "répare", "détache le disque"], disks);
+    }
+
+    private sealed class EmptyInventory : IImageInventory
+    {
+        public Task<IReadOnlyList<ImageServiceInfo>> GetServicesAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageServiceInfo>>([]);
+
+        public Task<IReadOnlyList<ImageTaskInfo>> GetTasksAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageTaskInfo>>([]);
+
+        public Task<IReadOnlyList<ImageSystemAppInfo>> GetSystemAppsAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageSystemAppInfo>>([]);
+
+        public Task<IReadOnlyList<ImageCbsPackageInfo>> GetPackagesAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageCbsPackageInfo>>([]);
+
+        public Task<IReadOnlyList<ImageDriverInfo>> GetDriversAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageDriverInfo>>([]);
+
+        public Task<IReadOnlyList<ImageFileInfo>> ListFolderAsync(string imageRoot, string relativePath, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImageFileInfo>>([]);
+
+        public Task<long> MeasureAsync(string imageRoot, string relativePath, CancellationToken cancellationToken = default) => Task.FromResult(0L);
+
+        public Task<OfflineRegistryKey?> ReadRegistryKeyAsync(string imageRoot, string key, CancellationToken cancellationToken = default) => Task.FromResult<OfflineRegistryKey?>(new OfflineRegistryKey(key, [], []));
     }
 
     [Fact]

@@ -136,7 +136,7 @@ public sealed partial class InstalledPresetViewModel : ObservableObject
         await _context.Operation.RunAsync("Comparaison à l'image d'origine…", title, async (progress, token) =>
         {
             var windows = _context.Windows!;
-            var (file, index) = await _draft.FindOriginalAsync(windows, image, token).ConfigureAwait(true);
+            var (file, index) = await _draft.FindOriginalAsync(windows, image, cancellationToken: token).ConfigureAwait(true);
             var steps = new ImmediateProgress<double>(p => progress.Report(new SourceProgress("Montage de l'image d'origine…", p)));
             result = await _draft.ReadAsync(windows, file, index, _context.Build.Layout, steps, token).ConfigureAwait(true);
         }).ConfigureAwait(true);
