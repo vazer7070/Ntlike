@@ -25,7 +25,7 @@ public sealed class AssistantLinkService
     }
 
     /// <summary>Ouvre le canal jusqu'à la fermeture de la fenêtre.</summary>
-    /// <param name="name">Nom du canal ; null : celui de l'utilisateur.</param>
+    /// <param name="name">Début du nom du canal ; null : celui de l'utilisateur.</param>
     public Task Start(string? name = null)
     {
         var closed = new CancellationTokenSource();

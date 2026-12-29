@@ -112,6 +112,30 @@ public sealed class UndoServiceTests : IDisposable
         Assert.Null(Undo.RedoText);
     }
 
+    /// <summary>Un autre programme a écrit le fichier ouvert : l'enregistrer effacerait son travail sans le dire.</summary>
+    [Fact]
+    public void Saving_WarnsWhenTheFileChangedMeanwhile()
+    {
+        var file = Path.Combine(_directory, "p.ntlike.json");
+        PresetSerializer.SaveFile(file, new Preset { Name = "ouvert" });
+        var presets = _host.Get<PresetDocumentService>();
+        Assert.True(presets.Open(file));
+        Assert.True(presets.Save());
+        Assert.True(presets.Save());
+        Assert.DoesNotContain(_host.Dialogs.Messages, m => m.Kind == "confirm");
+
+        PresetSerializer.SaveFile(file, new Preset { Name = "changé ailleurs" });
+        _host.Dialogs.ConfirmAnswer = false;
+        Assert.False(presets.Save());
+        Assert.Contains("a changé depuis son ouverture", Assert.Single(_host.Dialogs.Messages, m => m.Kind == "confirm").Message);
+        Assert.Equal("changé ailleurs", PresetSerializer.LoadFile(file).Preset.Name);
+        _host.Dialogs.ConfirmAnswer = true;
+        Assert.True(presets.Save());
+        Assert.Equal("ouvert", PresetSerializer.LoadFile(file).Preset.Name);
+        Assert.True(presets.Save());
+        Assert.Equal(2, _host.Dialogs.Messages.Count(m => m.Kind == "confirm"));
+    }
+
     [Fact]
     public void ConvertedPreset_StaysToBeSaved()
     {

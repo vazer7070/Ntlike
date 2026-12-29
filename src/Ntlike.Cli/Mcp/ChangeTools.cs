@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,6 +33,9 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
 
     /// <summary>Un support Windows contient un de ces fichiers dans <c>sources</c>.</summary>
     private static readonly string[] MediaImages = ["install.wim", "install.esd", "install.swm", "boot.wim"];
+
+    /// <summary>Fichiers que la personne laisse modifier alors qu'une fenêtre de NTLike ne répond pas.</summary>
+    private readonly ConcurrentDictionary<string, bool> _behindAWindow = new(StringComparer.Ordinal);
 
     public IEnumerable<NtlikeTool> Create() => [Edit(), Build(), Fog(), Host(), Download()];
 
@@ -391,7 +395,10 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         }
     }
 
-    /// <summary>Demande avant d'écrire un fichier qui n'est pas entièrement un preset : ce que NTLike n'y connaît pas disparaîtrait.</summary>
+    /// <summary>
+    /// Demande avant d'écrire un fichier qui n'est pas entièrement un preset : ce que NTLike n'y connaît pas disparaîtrait ; et, une fois
+    /// par fichier, s'il est peut-être ouvert dans une fenêtre qui ne répond pas.
+    /// </summary>
     /// <param name="call">Appel.</param>
     /// <param name="opened">Preset lu.</param>
     /// <param name="other">Autre raison de demander.</param>
@@ -406,10 +413,20 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
             reasons.Add($"efface ce que NTLike n'y connaît pas : {string.Join(", ", opened.Unknown.Take(shown).Select(output.Show))}{(more > 0 ? $" et {more} autres" : string.Empty)}");
         }
 
+        var isBehindAWindow = opened.MayBeOpen && opened.File is { } file && !_behindAWindow.ContainsKey(file);
+        if (isBehindAWindow)
+        {
+            reasons.Add("écrit le fichier sans passer par la fenêtre de NTLike, qui ne répond pas : à rouvrir s'il y est ouvert");
+        }
+
         if (reasons.Count > 0)
         {
             var place = opened.File is null ? "le preset ouvert" : output.Show(opened.File);
             await consent.EnsureAsync(call.Request, $"Un assistant modifie {place} :\n{string.Join('\n', reasons)}", ["preset", "show", opened.File ?? "…"], opened.Bytes is { } bytes ? Convert.ToHexString(SHA256.HashData(bytes)) : PresetSerializer.Save(opened.Preset), cancellationToken).ConfigureAwait(false);
+            if (isBehindAWindow)
+            {
+                _behindAWindow.TryAdd(opened.File!, true);
+            }
         }
     }
 
@@ -432,7 +449,7 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
             }
         }
 
-        var answer = await presets.SendAsync(new PresetLinkRequest(PresetLinkAction.Replace) { Content = PresetSerializer.Save(preset), Version = opened.Window.Version, Name = name.Length > 60 ? name[..60] : name }, cancellationToken).ConfigureAwait(false);
+        var answer = await PresetLink.SendAsync(new PresetLinkRequest(PresetLinkAction.Replace) { Content = PresetSerializer.Save(preset), Version = opened.Window.Version, Name = name.Length > 60 ? name[..60] : name }, opened.Pipe!, cancellationToken).ConfigureAwait(false);
         if (answer is null || answer.Error is not null)
         {
             throw new CliException(ExitCodes.InvalidArguments, answer?.Error ?? "NTLike n'a pas répondu ; rien n'a changé.");
@@ -448,7 +465,7 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
             var opened = await presets.OpenAsync(call.Text("preset"), cancellationToken).ConfigureAwait(false);
             if (opened.Window is not null)
             {
-                var answer = await presets.SendAsync(new PresetLinkRequest(PresetLinkAction.Undo), cancellationToken).ConfigureAwait(false);
+                var answer = await PresetLink.SendAsync(new PresetLinkRequest(PresetLinkAction.Undo), opened.Pipe!, cancellationToken).ConfigureAwait(false);
                 return answer is { Error: null } ? new ToolResult("preset", new JsonObject { ["undone"] = true, ["where"] = "NTLike" }) : throw new CliException(ExitCodes.InvalidArguments, answer?.Error ?? "NTLike n'a pas répondu ; rien n'a changé.");
             }
 

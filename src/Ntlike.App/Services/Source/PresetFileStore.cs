@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
 
@@ -21,6 +22,9 @@ public interface IPresetFileStore
     /// <exception cref="IOException">Le fichier n'a pas pu être écrit.</exception>
     /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
     void Save(string path, Preset preset);
+
+    /// <summary>Empreinte du contenu du fichier, pour savoir s'il change ; null s'il ne se lit pas.</summary>
+    string? Fingerprint(string path) => null;
 }
 
 /// <summary>Implémentation par <see cref="PresetSerializer"/>.</summary>
@@ -33,6 +37,19 @@ public sealed class PresetFileStore : IPresetFileStore
     }
 
     public void Save(string path, Preset preset) => PresetSerializer.SaveFile(path, preset);
+
+    public string? Fingerprint(string path)
+    {
+        try
+        {
+            using var file = File.OpenRead(path);
+            return Convert.ToHexString(SHA256.HashData(file));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 }
 
 /// <summary>Modèle choisi et nom à donner au nouveau preset.</summary>
