@@ -160,6 +160,7 @@ public sealed partial class DriverContentsViewModel : ObservableObject
         var sources = EnabledSources();
         var hardwarePaths = HardwarePaths();
         var platform = CurrentPlatform();
+        var architecture = _session.SelectedEdition?.Architecture ?? ImageArchitecture.Unknown;
         using var operation = _busy.Begin("Recherche des pilotes…");
         try
         {
@@ -167,7 +168,7 @@ public sealed partial class DriverContentsViewModel : ObservableObject
 
             // L'annulation rend les fichiers déjà lus : elle n'est pas transmise à Task.Run, qui la transformerait en exception.
             var analysis = await Task.Run(
-                () => DriverSourceAnalyzer.Analyze(sources, _inputs, progress, cancellationToken, platform: platform, hardware: ReadHardware(hardwarePaths)), CancellationToken.None);
+                () => DriverSourceAnalyzer.Analyze(sources, _inputs, progress, cancellationToken, platform: platform, hardware: ReadHardware(hardwarePaths)?.For(architecture)), CancellationToken.None);
             _analysis = analysis;
             _analyzedSources = sources;
             _analyzedHardware = hardwarePaths;

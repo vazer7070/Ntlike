@@ -236,7 +236,8 @@ public sealed partial class FogCaptureScriptTests : IDisposable
             At("if %ERRORLEVEL% NEQ 0 goto ntl_wait"),
             At("if not \"%NTL_CODE%\"==\"0\" exit /b 0"),
             At(@"if not exist ""%SystemRoot%\Setup\NTLikeDrivers.restart"" goto ntl_clean"),
-            At(@"reg.exe query ""HKLM\SOFTWARE\NTLikeDriversRestart"" >nul 2>&1 || goto ntl_clean"),
+            At(@"reg.exe query ""HKLM\SOFTWARE\NTLikeDriversRestart"" >nul 2>&1"),
+            At("if %ERRORLEVEL% NEQ 0 goto ntl_clean"),
             At(@"for /f ""delims="" %%s in ('reg.exe query HKU ^| findstr.exe /c:""S-1-5-21-"" /c:""S-1-12-1-""') do reg.exe query ""%%s\Volatile Environment"" >nul 2>&1 && exit /b 0"),
             At("set \"NTL_RESTART=1\""),
             At(":ntl_clean"),
@@ -247,7 +248,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         ];
         Assert.DoesNotContain(-1, order);
         Assert.Equal(order.Order(), order);
-        Assert.Contains(@"\Setup\NTLikeDrivers.restart""", clone[order[8]], StringComparison.Ordinal);
+        Assert.Contains(@"\Setup\NTLikeDrivers.restart""", clone[order[9]], StringComparison.Ordinal);
     }
 
     [Fact]

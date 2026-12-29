@@ -136,7 +136,7 @@ public static class DriverSourceAnalyzer
             }
         }
 
-        return new DriverAnalysis(Choose(drivers, platform is null ? hardware : hardware?.For(platform.Architecture)), files.Count, drivers.Count == files.Count);
+        return new DriverAnalysis(Choose(drivers, hardware), files.Count, drivers.Count == files.Count);
     }
 
     /// <summary>Taille des pilotes laissés de côté, sans les fichiers qu'un pilote gardé partage.</summary>

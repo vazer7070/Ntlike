@@ -433,7 +433,8 @@ function Register-NtlikeCloneTask {
         'if not "%NTL_CODE%"=="0" exit /b 0'
         # Redémarrage demandé par un pilote du modèle et pas encore fait : seulement sans session ouverte, sinon au passage suivant.
         'if not exist "%SystemRoot%\Setup\NTLikeDrivers.restart" goto ntl_clean'
-        'reg.exe query "HKLM\SOFTWARE\NTLikeDriversRestart" >nul 2>&1 || goto ntl_clean'
+        'reg.exe query "HKLM\SOFTWARE\NTLikeDriversRestart" >nul 2>&1'
+        'if %ERRORLEVEL% NEQ 0 goto ntl_clean'
         'for /f "delims=" %%s in (''reg.exe query HKU ^| findstr.exe /c:"S-1-5-21-" /c:"S-1-12-1-"'') do reg.exe query "%%s\Volatile Environment" >nul 2>&1 && exit /b 0'
         'set "NTL_RESTART=1"'
         ':ntl_clean'

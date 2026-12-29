@@ -4,6 +4,8 @@ using Ntlike.App.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Downloads.Drivers;
+using Ntlike.Core.Drivers;
+using Ntlike.Core.Drivers.Hardware;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
@@ -45,6 +47,8 @@ public sealed class DriverHardwareViewModelTests : IDisposable
     {
         _host.Inputs.AddText(@"D:\Pilotes\iaStorVD.inf", DriverSamples.Inf(DriverSamples.StorageId, "SCSIAdapter"));
         Preset.Drivers.ForceUnsigned = true;
+        Preset.BootImage.Enabled = true;
+        Preset.BootImage.ServiceWinRE = true;
         Preset.Drivers.Sources.Add(new DriverSource { Path = @"D:\Pilotes", Targets = ImageTargets.All });
         var tab = await OpenAsync(List);
 
@@ -91,6 +95,68 @@ public sealed class DriverHardwareViewModelTests : IDisposable
 
         var optiplex = tab.Models[1];
         Assert.Equal(("Complet", "Complet", "Complet", "1 à vérifier"), (optiplex.Windows.Text, optiplex.WinPE.Text, optiplex.Setup.Text, optiplex.WinRE.Text));
+    });
+
+    /// <summary>Liste de Get-PnpDevice : sans identifiants de classe, un pilote de Windows peut servir ; monter l'image n'y changerait rien.</summary>
+    [Fact]
+    public void IncompleteList_StaysToVerify_AndNeverAsksForAMountedImage() => UiThread.Run(async () =>
+    {
+        const string Path = @"D:\Presets\pnp.materiel.json";
+        _host.Inputs.AddText(Path, DriverSamples.Json(new HardwareComputer
+        {
+            Name = "PC",
+            Model = "Vieux",
+            Devices = [new HardwareDevice { Name = "NVMe", Class = "SCSIAdapter", InstanceId = @"PCI\VEN_144D&DEV_A80A\4", HardwareIds = [@"PCI\VEN_144D&DEV_A80A"], AreIdsDerived = true }],
+        }));
+        _host.Inventory.DriverDatabase = DriverSamples.Windows;
+        _host.WithEdition().WithMountedImage();
+        var tab = await OpenAsync(Path);
+        Assert.Equal("1 à vérifier", tab.Models[0].Windows.Text);
+        foreach (var index in new[] { 1, 2 })
+        {
+            _host.Session.Mounted = _host.Session.Mounted! with { ImageFile = IntegrateHost.MediaRoot + @"\sources\boot.wim", Index = index };
+            await tab.Comparison;
+        }
+
+        // Il ne reste que WinRE, dont les pilotes ne sont pas connus.
+        var issue = Assert.Single(tab.Issues.Items, i => i.Message.Contains("montez", StringComparison.Ordinal));
+        Assert.Equal("À vérifier : montez WinRE pour lire ses pilotes.", issue.Message);
+    });
+
+    [Fact]
+    public void GenericDriver_IsToTreat_ForInformation() => UiThread.Run(async () =>
+    {
+        const string Path = @"D:\Presets\carte.materiel.json";
+        _host.Inputs.AddText(Path, DriverSamples.Json(new HardwareComputer { Name = "PC", Model = "Station", Devices = [new HardwareDevice { Name = "NVIDIA", HardwareIds = [@"PCI\VEN_10DE&DEV_2684"], CompatibleIds = [@"PCI\CC_0300"] }] }));
+        _host.Inventory.DriverDatabase = new([new("display.inf")], [(@"PCI\CC_0300", new DriverDatabaseMatch("display.inf", 0xFB, false))]);
+        _host.WithEdition().WithMountedImage();
+        var tab = await OpenAsync(Path);
+
+        Assert.Equal(("1 pilote générique", IssueSeverity.Info), (tab.Models[0].Windows.Text, tab.Models[0].Windows.Severity));
+        Assert.Equal(DeviceFilter.Open, tab.Filter);
+        Assert.Equal(("NVIDIA", "Pilote générique"), (Assert.Single(tab.Devices).Name, tab.Devices[0].State));
+    });
+
+    /// <summary>Le dossier que FOS copie pour ce modèle compte pour Windows installé ; une liste illisible ne filtre rien.</summary>
+    [Fact]
+    public void FogFolders_Count_AndAnUnreadableListFiltersNothing() => UiThread.Run(async () =>
+    {
+        _host.Inputs.AddText(@"D:\FOG\r.inf", DriverSamples.Inf(DriverSamples.StorageId, "SCSIAdapter")).AddText(@"D:\Pilotes\inutile.inf", DriverSamples.Inf(@"PCI\VEN_9999&DEV_0001", "Net"));
+        Preset.Drivers.ForceUnsigned = true;
+        Preset.Deployment.Fog.Enabled = true;
+        Preset.Deployment.Fog.ModelDrivers.Enabled = true;
+        Preset.Deployment.Fog.ModelDrivers.Models.Add(new FogModelDrivers { Model = "Latitude 5450", Path = @"D:\FOG" });
+        Preset.Drivers.Sources.Add(new DriverSource { Path = @"D:\Pilotes", OnlyForHardware = true });
+        var tab = await OpenAsync(List);
+
+        // Lu dans le dossier de FOG, et refusé : pnputil n'a pas l'option de DISM pour un pilote non signé.
+        Assert.Equal("Signature refusée", tab.Devices.Single(d => d.Id == DriverSamples.StorageId && d.Driver == "r.inf").State);
+
+        await Page.Contents.AnalyzeCommand.ExecuteAsync(null);
+        Assert.True(Assert.Single(Page.Contents.Drivers).IsSkipped);
+        Preset.Drivers.Hardware.Add(@"D:\absent.json");
+        await Page.Contents.AnalyzeCommand.ExecuteAsync(null);
+        Assert.False(Assert.Single(Page.Contents.Drivers).IsSkipped);
     });
 
     [Fact]

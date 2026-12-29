@@ -943,8 +943,9 @@ Pilotes pour Windows. Une liste de matériel est un fichier `*.materiel.json` de
 ### `ntlike drivers coverage`
 
 Compare du matériel aux pilotes ajoutés et à ceux de l'image, et choisit comme Windows : rang (signature, fonction, identifiant), date,
-version. Windows installé et les images de démarrage sont séparés ; celles-ci n'ont besoin que du stockage et du réseau. Sans
-image montée, un périphérique sans pilote ajouté est « à vérifier ». Code de sortie 10 si un périphérique reste sans pilote.
+version. Windows installé et les images de démarrage sont séparés ; celles-ci n'ont besoin que du stockage et du réseau. Les pilotes par
+modèle de FOG comptent pour Windows installé. Sans image montée, ou d'après une liste de `Get-PnpDevice` ou de msinfo32, un périphérique
+sans pilote est « à vérifier ». Code de sortie 10 si un périphérique reste sans pilote.
 
 | Option | Description |
 |---|---|
@@ -962,7 +963,7 @@ image montée, un périphérique sans pilote ajouté est « à vérifier ». Cod
 | Propriété JSON | Contenu |
 |---|---|
 | `model`, `computers`, `images` | Modèle, nombre d'ordinateurs et images. |
-| `images[].image`, `isComplete`, `missing`, `unknown`, `devices` | Image, résultat, nombre de périphériques sans pilote et à vérifier. |
+| `images[].image`, `isComplete`, `missing`, `unknown`, `generic`, `devices` | Image, résultat, nombre de périphériques sans pilote, à vérifier et servis par un pilote générique. |
 | `devices[].name`, `class`, `isPresent`, `ids` | Nom, classe, branché ou non, identifiants. |
 | `devices[].state` | `covered` (pilote ajouté), `windows`, `generic` (pilote minimal), `unknown` (à vérifier) ou `missing`. |
 | `devices[].driver`, `others`, `extensions`, `refused` | Pilote choisi, autres candidats, extensions, pilotes refusés faute de signature : `infName`, `source`, `provider`, `version`, `date`, `rank`, `id`, `signature`. |
