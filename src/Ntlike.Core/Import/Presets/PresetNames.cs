@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Presets;
 
 namespace Ntlike.Core.Import;
 
@@ -61,6 +62,24 @@ public static partial class PresetNames
         var names = value.ToString().Split(", ").Select(n => All.Values.GetValueOrDefault($"{value.GetType().Name}.{n}")).ToList();
         return names.Contains(null) ? null : string.Join(", ", names);
     }
+
+    /// <summary>Textes des choix d'un réglage ; vide s'il ne propose pas de choix nommés.</summary>
+    /// <param name="path">Chemin, avec ou sans le numéro des éléments.</param>
+    public static IReadOnlyList<string> Choices(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var template = Template(path);
+        var type = PresetContract.ResolveType(template.Replace("[]", "[0]", StringComparison.Ordinal)) ?? typeof(string);
+        type = PresetContract.TypeInfo(type).ElementType ?? Nullable.GetUnderlyingType(type) ?? type;
+        var named = type.IsEnum ? Enum.GetNames(type).Select(n => All.Values.GetValueOrDefault($"{type.Name}.{n}")).OfType<string>() : [];
+        return [.. named.Concat(OwnValues.Value[template]).Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>Valeurs propres à un réglage, sans les nombres ni les oui et non.</summary>
+    private static readonly Lazy<ILookup<string, string>> OwnValues = new(() => All.Values
+        .Select(v => (Key: v.Key.Split('=', 2), Text: v.Value))
+        .Where(v => v.Key.Length == 2 && !bool.TryParse(v.Key[1], out _) && !v.Key[1].All(char.IsAsciiDigit))
+        .ToLookup(v => v.Key[0], v => v.Text, StringComparer.Ordinal));
 
     /// <summary>Range des réglages dans l'ordre des pages ; ceux d'une même liste gardent le leur.</summary>
     /// <param name="settings">Réglages.</param>
