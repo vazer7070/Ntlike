@@ -66,8 +66,10 @@ $key = 'HKLM:\SOFTWARE\NTLikeEssai'
 function New-TestItems {
     New-Item -ItemType Directory -Force -Path $folder | Out-Null
     [IO.File]::WriteAllText((Join-Path $folder 'fichier.txt'), 'essai', $utf8)
-    if (-not (Get-Service -Name $service -ErrorAction SilentlyContinue)) {
-        New-Service -Name $service -BinaryPathName "$env:SystemRoot\System32\svchost.exe -k NtlikeEssai" -StartupType Manual | Out-Null
+    # Un service qui vient d'être supprimé peut encore être tenu quelques secondes (1072).
+    for ($try = 0; $try -lt 15 -and -not (Test-Path -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\$service"); $try++) {
+        if ($try) { Start-Sleep -Seconds 2 }
+        & sc.exe create $service 'binPath=' "$env:SystemRoot\System32\svchost.exe -k NtlikeEssai" 'start=' demand | Out-Null
     }
     Register-ScheduledTask -TaskPath $taskPath -TaskName $taskName -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c exit 0') -Force | Out-Null
 }
@@ -113,6 +115,9 @@ try {
     $nt = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     Confirm-Equal 'Version' ('{0}.{1}' -f $nt.CurrentBuildNumber, $nt.UBR) $info.version
     Confirm-Equal 'Édition' $nt.EditionID $info.edition
+
+    $services = Read-Json (Invoke-Program @('image', 'inventory', "$env:SystemDrive\", '--only', 'services,features', '--json'))
+    Confirm-That 'Contenu lu comme une image' { $services.name -contains $service -and @($services | Where-Object name -like 'NetFx*').Count -gt 0 } "$(@($services).Count) éléments"
 
     Write-Section 'Comparer'
     $clock = [Diagnostics.Stopwatch]::StartNew()

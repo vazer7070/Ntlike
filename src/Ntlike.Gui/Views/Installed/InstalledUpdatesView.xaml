@@ -54,7 +54,7 @@
         <Button Content="Simuler" Margin="0,0,8,8" Command="{Binding SimulatePresetCommand}" />
         <Button Content="Installer…" Style="{StaticResource DangerButton}" Margin="0,0,0,8" Command="{Binding InstallPresetCommand}" AutomationProperties.Name="Installer les mises à jour du preset" />
       </WrapPanel>
-      <TextBlock Text="Refaire les retraits après une mise à jour" Style="{StaticResource SectionTitleText}" Margin="0,16,0,8" />
+      <TextBlock Text="Refaire les retraits après mise à jour" Style="{StaticResource SectionTitleText}" Margin="0,16,0,8" />
       <WrapPanel>
         <Button Content="Mettre en place…" Margin="0,0,8,8" Command="{Binding StartKeepingCommand}" ToolTip="Tâche planifiée qui refait les retraits du preset, sans NTLike" />
         <Button Content="Arrêter…" Margin="0,0,8,8" Command="{Binding StopKeepingCommand}" />

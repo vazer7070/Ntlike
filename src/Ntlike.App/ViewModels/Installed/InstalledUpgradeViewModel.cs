@@ -47,7 +47,7 @@ public sealed partial class InstalledUpgradeViewModel : ObservableObject
         };
     }
 
-    public static IReadOnlyList<Choice<UpgradeDownloads>> DownloadChoices { get; } = Choices.ForEnum<UpgradeDownloads>(d => d switch
+    public IReadOnlyList<Choice<UpgradeDownloads>> DownloadChoices { get; } = Choices.ForEnum<UpgradeDownloads>(d => d switch
     {
         UpgradeDownloads.Enable => "Mises à jour et pilotes",
         UpgradeDownloads.Disable => "Rien",
@@ -56,7 +56,7 @@ public sealed partial class InstalledUpgradeViewModel : ObservableObject
         _ => "Ni pilotes, ni cumulative",
     });
 
-    public static IReadOnlyList<Choice<UpgradeBitLocker>> BitLockerChoices { get; } = Choices.ForEnum<UpgradeBitLocker>(b => b switch
+    public IReadOnlyList<Choice<UpgradeBitLocker>> BitLockerChoices { get; } = Choices.ForEnum<UpgradeBitLocker>(b => b switch
     {
         UpgradeBitLocker.TryKeepActive => "Gardé si possible",
         UpgradeBitLocker.AlwaysSuspend => "Suspendu",

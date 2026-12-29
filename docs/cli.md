@@ -2157,6 +2157,7 @@ applications et les fonctionnalités de Windows, lues par DISM, manquent. Une im
 ```powershell
 ntlike image inventory C:\Montage --only apps,services
 ntlike image inventory C:\Montage --search xbox --json
+ntlike image inventory C:\ --only apps,features
 ntlike image inventory D:\ISO\ubuntu.iso --only packages,snaps --search firefox
 ntlike image inventory D:\ISO\ubuntu.iso --path /etc/netplan
 ```

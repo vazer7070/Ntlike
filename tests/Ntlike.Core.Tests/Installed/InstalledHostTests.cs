@@ -78,7 +78,9 @@ public sealed class InstalledHostTests : IDisposable
         string Script(bool attach) => InstalledHost.Compose("Disk", new Dictionary<string, object?> { ["NtlDisk"] = disk, ["NtlAttach"] = attach }).Replace("$NtlDisk = [System.IO.Path]", doubles + "$NtlDisk = [System.IO.Path]", StringComparison.Ordinal);
 
         var found = _ps.RunScript("$env:NTL_PART = 3\n" + Script(true));
-        Assert.Equal((0, """{"attached":true,"root":"F:\\"}"""), (found.ExitCode, Json(found)));
+        Assert.Equal(0, found.ExitCode);
+        var answer = System.Text.Json.JsonDocument.Parse(Json(found)).RootElement;
+        Assert.Equal((@"F:\", true), (answer.GetProperty("root").GetString(), answer.GetProperty("attached").GetBoolean()));
         var none = _ps.RunScript("$env:NTL_PART = 9\n" + Script(true));
         Assert.Equal(1, none.ExitCode);
         Assert.Contains("détaché", none.Error, StringComparison.Ordinal);

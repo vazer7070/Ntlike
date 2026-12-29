@@ -1339,7 +1339,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-105` | Avertissement | Suppression ou désactivation d'un composant dont dépendent d'autres fonctions : achats du Store, source de winget, Microsoft Edge, services avancés de .NET 4, mises à jour intégrées. |
 | `NTL-COMP-106` | Avertissement | App Installer (`Microsoft.DesktopAppInstaller`) ou la source de winget (`Microsoft.Winget.Platform.Source`) est supprimé alors que des logiciels de la post-installation utilisent winget. |
 | `NTL-COMP-107` | Avertissement | Suppression de paquets du magasin de composants (`removePackages`) ou affichage des paquets masqués (`unhidePackages`) : l'image peut ne plus accepter les mises à jour. |
-| `NTL-COMP-108` | Avertissement | Suppression de fichiers dans l'image (`removePaths`) : une mise à jour de Windows peut les remettre. |
+| `NTL-COMP-108` | Avertissement | Suppression de fichiers dans l'image (`removePaths`) sans `removeAgain` : une mise à jour de Windows peut les remettre. |
 | `NTL-COMP-109` | Avertissement | Fichier ou dossier à supprimer dont Windows ou NTLike a besoin (`Windows`, `Windows\System32`, `Program Files`, `Users`…), ou motif qui en désigne un (`Windows\System32\*.dll`). |
 | `NTL-COMP-110` | Avertissement | Fonctionnalité désactivée (`components.disableFeatures`) puis activée (`features.enableFeatures`). |
 | `NTL-COMP-111` | Avertissement | Capacité retirée (`components.removeCapabilities`) puis ajoutée (`features.addCapabilities`). |
