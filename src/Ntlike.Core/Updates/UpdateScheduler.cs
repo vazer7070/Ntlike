@@ -389,13 +389,12 @@ internal static class UpdateScheduler
     /// </summary>
     private static List<UpdateFileInfo> ForMedia(PlanContext context, List<UpdateFileInfo> files, ImageTargets concerned, string image, List<ValidationIssue>? issues)
     {
-        var groups = UpdateGroup.Of(context.Request).Groups;
-        if (groups.Count < 2)
+        if (UpdateGroup.OfMedia(context.Request.KnownImages, context.Request.Indexes) is not { } versions)
         {
             return files;
         }
 
-        var media = groups.First(g => g.ServesMedia);
+        var (media, groups) = versions;
         bool Serves(UpdateGroup group, UpdateFileInfo file) =>
             context.Request.KnownImages.Any(i => group.Indexes.Contains(i.Index) && EditionSelector.Matches(file.Editions, i.Index, i));
         var others = files.Where(f => f.Editions.Count > 0 && !Serves(media, f) && groups.Any(g => Serves(g, f))).ToList();

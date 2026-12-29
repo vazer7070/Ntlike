@@ -84,7 +84,7 @@ public class UpdatePlanTests
     public void TheBootImage_OnlyGetsTheUpdatesOfItsVersion()
     {
         const string older = @"D:\MAJ\windows11.0-kb5079999-x64_o.msu", setup = @"D:\MAJ\windows11.0-kb5079998-x64_s.cab";
-        BuildPlan Plan(int first) => Build(
+        BuildPlan Plan(int first, params int[] indexes) => Build(
             p =>
             {
                 p.BootImage.Enabled = p.BootImage.ProcessSetup = p.BootImage.ProcessWinPE = true;
@@ -96,7 +96,7 @@ public class UpdatePlanTests
                 ];
             },
             Files(older, Pro, setup),
-            null,
+            r => r.Indexes = indexes.Length == 0 ? r.Indexes : [.. indexes],
             Info(3, first, _ => { }),
             Info(6, 28000, _ => { }));
 
@@ -107,6 +107,10 @@ public class UpdatePlanTests
         Assert.DoesNotContain(plan.Steps, s => s.Title.Contains("point de contrôle", StringComparison.Ordinal) && s.Id.StartsWith("boot", StringComparison.Ordinal));
         Assert.DoesNotContain(plan.Steps, s => s.Id.Contains("setup-du", StringComparison.Ordinal));
         Assert.Contains(plan.Issues, i => i.Code == UpdateIssueCodes.NotApplicable && i.Severity == IssueSeverity.Info && i.Message.Contains("autre version", StringComparison.Ordinal));
+
+        // Seules les éditions traitées comptent.
+        Assert.Equal(["KB5072033"], Added(Plan(26200, 6), "boot#2").Distinct());
+        Assert.Equal(["KB5079999"], Added(Plan(26200, 3), "boot#2").Distinct());
 
         // Une seule version : le choix d'une édition ne concerne pas boot.wim.
         Assert.Contains("KB5079999", Added(Plan(28000), "boot#2"));
