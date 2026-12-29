@@ -39,7 +39,7 @@ public sealed class PresetNamesTextTests
         Assert.Equal("+ Image : système : Windows 11\n+ Image : type : Un disque, redimensionnable", Set(p => (p.Deployment.Fog.OsId, p.Deployment.Fog.ImageTypeId) = (10, 1)));
         Assert.Equal("+ Paquets du réseau : Aucun", Set(p => p.Linux.Install.Offline = true));
         Assert.Equal("+ Écran gardé : Réseau", Set(p => p.Linux.Install.Questions.Add("network")));
-        Assert.Equal("+ Disque : Le plus petit disque", Set(p => p.Linux.Install.Disk = "smallest"));
+        Assert.Equal("Disque : Le plus grand disque → Le plus petit disque", Set(p => p.Linux.Install.Disk = "smallest"));
         Assert.Equal("Fuseau horaire : Romance Standard Time → vide", Set(p => p.Unattend.TimeZone = string.Empty));
         Assert.Equal("Taille d'un fichier : 3800 Mo → 2000 Mo", Set(p => p.Output.SplitSizeMb = 2000));
     }

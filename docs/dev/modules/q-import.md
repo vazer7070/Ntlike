@@ -25,6 +25,19 @@ dans `src/Ntlike.Cli/Commands/Presets/`, les fenêtres dans `src/Ntlike.App/View
 - `PresetAutosave` : une copie par NTLike en cours (numéro et instant de démarrage du processus) ; celle d'un programme arrêté est proposée.
 - `PresetAnonymizer` : `PrivacyKind` donne la nature de chaque propriété ; une propriété de texte absente de la table est remplacée, et un essai la réclame.
 
+## Noms des réglages (`Presets/PresetNames*`)
+
+- `PresetNames.txt` (embarqué) est la seule table : nom de chaque réglage, de chaque liste et de son élément, texte de chaque valeur, dans l'ordre des pages.
+  Les parties ont le leur dans `PresetParts`. Le format est décrit en tête du fichier.
+- `PresetNamesTests` réclame le nom d'une propriété ou d'une valeur ajoutée, et refuse un nom mort, long, répété dans une partie, anglais ou du JSON.
+- `PageNameTests` relie les libellés des vues aux réglages : chaque champ est changé dans le vrai ViewModel, et la différence du preset dit lequel il porte.
+  `PageNameTests.txt` garde les noms raccourcis à dessein, avec le texte de la page, et les réglages qu'aucun libellé ne nomme (listes, cases de lignes).
+- Un réglage ajouté : une ligne dans `PresetNames.txt`, à sa place dans la page, avec le texte de la page. « Bloc : nom » quand la partie a deux fois le même.
+- `PresetDifference`, `PresetConflict`, `PresetMergeItem` et `AnonymizedSetting` portent les deux formes : `Path`, `Before`, `After` pour le JSON ; `Name`,
+  `BeforeText`, `AfterText` pour les yeux. `PresetNamesText` les écrit : clé d'un élément, puis ce qui diffère ; titres des catalogues ; première ligne différente
+  d'un texte. Un réglage que `sensitive` ou `containsSecret` déclare secret est masqué dans les deux formes.
+- `PresetChangeText.Of(differences)` résume une modification en 60 caractères au plus : « Fuseau horaire », « 12 retraits », « Ensemble : Edge ».
+
 ## Autres sources (`Sources/`)
 
 | Lecteur | Format | Essayé avec |

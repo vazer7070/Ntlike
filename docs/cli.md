@@ -438,7 +438,7 @@ ntlike preset merge base.ntlike.json atelier.ntlike.json --parts registry,servic
 
 ### `ntlike preset diff`
 
-Compare deux presets. Un secret différent est signalé sans être montré.
+Compare deux presets, avec les noms, les valeurs et l'ordre des pages. Un secret différent est signalé sans être montré.
 
 | Option | Description |
 |---|---|
@@ -452,9 +452,9 @@ ntlike preset diff base.ntlike.json poste.ntlike.json --parts unattend --json
 
 | Propriété JSON | Contenu |
 |---|---|
-| `part`, `path`, `item` | Partie, réglage et élément de liste. |
+| `part`, `path`, `item` | Partie, chemin du réglage dans le preset et élément de liste. |
 | `kind` | `added`, `removed`, `changed` ou `reordered`. |
-| `before`, `after` | Valeurs des deux presets. |
+| `before`, `after` | Valeurs des deux presets, comme dans le fichier. |
 
 ### `ntlike preset history`
 
