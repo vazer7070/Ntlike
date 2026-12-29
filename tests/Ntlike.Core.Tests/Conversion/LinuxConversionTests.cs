@@ -1,5 +1,6 @@
 using Ntlike.Core.Conversion;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
@@ -57,6 +58,17 @@ public sealed class LinuxConversionTests
             // Un fichier par système, au nom du système.
             Assert.Equal(image.Variants.Select(v => $"/resultats/copie-{v.Id}{extension}").Order(StringComparer.Ordinal), outputs.Order(StringComparer.Ordinal));
         }
+    }
+
+    [Fact]
+    public void A_disk_is_copied_without_being_opened()
+    {
+        var image = LinuxSamples.UbuntuServer() with { Kind = LinuxImageKind.Disk };
+        var request = new BuildRequest { SourcePath = "/images/x.img", WorkspaceRoot = "/travail", LinuxImage = image };
+        var scripts = new PlanBuilder().Build(LinuxConversion.CreatePreset(image, "/resultats/a.vhdx")!, request).Steps.SelectMany(s => s.Actions).OfType<LinuxScriptAction>().Select(a => a.Script.Body).ToList();
+
+        Assert.Contains(scripts, s => s.Contains("ntl_image_copy \"$SOURCE\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(scripts, s => s.Contains("ntl_image_open", StringComparison.Ordinal) || s.Contains("ntl_image_close", StringComparison.Ordinal));
     }
 
     [Fact]

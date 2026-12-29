@@ -3093,7 +3093,7 @@ ntlike image convert D:\ISO\noble.img -o D:\VM\noble.vhdx
 ```
 
 Une image Linux devient un disque (`.qcow2`, `.vhdx`, `.vmdk`, `.vdi`, `.raw`, `.vhd`), une archive (`.tar`, `.tar.gz`, `.tar.xz`,
-`.tar.zst`, `.squashfs`, `.wsl`) ou, pour une ISO, son contenu (`.zip`). Son système n'est pas modifié. Options du système Linux :
+`.tar.zst`, `.squashfs`, `.wsl`) ou, pour une ISO, son contenu (`.zip`). Aucun changement n'est appliqué à son système ; un disque est copié à l'identique. Options du système Linux :
 [Choix du système Linux](#choix-du-système-linux).
 
 ### `ntlike image edit`
