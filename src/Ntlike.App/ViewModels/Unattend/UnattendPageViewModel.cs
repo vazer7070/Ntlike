@@ -18,11 +18,11 @@ public abstract class UnattendPageViewModel : PageViewModel
         : base(session)
     {
         _checker = checker ?? throw new ArgumentNullException(nameof(checker));
-        session.PresetReplaced += (_, _) =>
+        ReloadWithPreset(() =>
         {
             Load();
             StartCheck(TimeSpan.Zero);
-        };
+        });
         session.PropertyChanged += (_, e) =>
         {
             // Dossier du preset, support et édition visée.

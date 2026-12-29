@@ -17,7 +17,7 @@ public abstract class PostSetupPageViewModel : PageViewModel
         : base(session)
     {
         _checker = checker ?? throw new ArgumentNullException(nameof(checker));
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         session.PropertyChanged += (_, e) =>
         {
             // Valeurs des jetons et édition visée.

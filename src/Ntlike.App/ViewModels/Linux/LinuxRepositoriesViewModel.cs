@@ -74,7 +74,7 @@ public sealed partial class LinuxRepositoriesViewModel : PageViewModel
             }
         };
         choices.OptionsChanged += (_, _) => ShowOptions();
-        services.Session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         contents.Invalidated += (_, _) => Invalidate();
         contents.PropertyChanged += (_, e) =>
         {

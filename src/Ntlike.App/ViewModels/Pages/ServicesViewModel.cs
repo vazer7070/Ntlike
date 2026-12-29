@@ -78,7 +78,7 @@ public sealed partial class ServicesViewModel : PageViewModel
         Links = new DependencyPanelViewModel(RemoveToo, KeepCauses);
         ImageStatus = new ImageStatusViewModel(session, messenger);
         Patterns = new StringListEditorViewModel(() => Session.Preset.Services.Remove, OnPatternsChanged) { EmptyText = "Aucun motif" };
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         session.PropertyChanged += OnSessionPropertyChanged;
         session.Contents.Invalidated += (_, _) => ReadImage();
         Reload();

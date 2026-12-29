@@ -42,7 +42,7 @@ public sealed class NetworkKitViewModel : PageViewModel
         Build = new NetworkKitBuildViewModel(plans, operation, host, dialogs, shell, clipboard, log);
         Settings.Changed += (_, _) => OnPresetChanged();
         Build.Built += (_, _) => _ = Share.RefreshAsync();
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         Validate();
     }
 

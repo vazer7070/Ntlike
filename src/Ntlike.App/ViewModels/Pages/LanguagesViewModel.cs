@@ -86,11 +86,11 @@ public sealed partial class LanguagesViewModel : PageViewModel
             () => ShowImage(null));
         Features = [.. LanguageCapability.Order.Append(LanguageFeature.Fonts).Select(f => new LanguageFeatureItem(f, x => Options.Features.Contains(x), SetFeature))];
         Load();
-        session.PresetReplaced += (_, _) =>
+        ReloadWithPreset(() =>
         {
             Load();
             AnalyzeIfActive();
-        };
+        });
         session.PropertyChanged += (_, e) =>
         {
             switch (e.PropertyName)

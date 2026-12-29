@@ -101,7 +101,7 @@ public sealed partial class SecureBootViewModel : PageViewModel
         };
         operation.IdleChanged += (_, _) => NotifyCommands();
         fog.Changed += (_, _) => ReadFleetCommand.NotifyCanExecuteChanged();
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         Reload();
     }
 

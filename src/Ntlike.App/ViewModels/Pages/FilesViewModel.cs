@@ -48,7 +48,7 @@ public sealed partial class FilesViewModel : PageViewModel
         {
             EmptyText = "Aucun chemin",
         };
-        session.PresetReplaced += (_, _) => Refresh();
+        ReloadWithPreset(Refresh);
         session.PropertyChanged += OnSessionPropertyChanged;
         messenger.Register<FilesViewModel, ImageContentsChanged>(this, static (page, _) => page.OnImageChanged());
         Refresh();

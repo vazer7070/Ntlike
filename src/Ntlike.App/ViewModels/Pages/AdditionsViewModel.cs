@@ -34,11 +34,11 @@ public sealed partial class AdditionsViewModel : PageViewModel
         NewApp = new PathEntryViewModel(AddPath) { Placeholder = @"{preset}\Applications\Contoso.App.msixbundle" };
         Capabilities = new CapabilityAdditionsViewModel(session, messenger, busy, log, files, Edited);
         Load();
-        session.PresetReplaced += (_, _) =>
+        ReloadWithPreset(() =>
         {
             Load();
             AnalyzeIfActive();
-        };
+        });
         session.PropertyChanged += (_, e) =>
         {
             switch (e.PropertyName)

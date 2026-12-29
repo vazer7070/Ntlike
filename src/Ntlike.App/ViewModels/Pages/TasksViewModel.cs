@@ -67,7 +67,7 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
             Source("Retirer", "components.removeTasks", () => Session.Preset.Components.RemoveTasks),
             Source("Désactiver", "components.disableTasks", () => Session.Preset.Components.DisableTasks),
         ], validator, OnPatternsChanged);
-        session.PresetReplaced += (_, _) => Refresh();
+        ReloadWithPreset(Refresh);
         session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ProjectSession.Mounted))

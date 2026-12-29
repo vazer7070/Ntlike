@@ -25,10 +25,13 @@ public sealed record MountedImageState(string ImageFile, int Index, string Mount
 }
 
 /// <summary>Remplacement de <see cref="ProjectSession.Preset"/>.</summary>
-public sealed class PresetReplacedEventArgs(bool isOpened) : EventArgs
+public sealed class PresetReplacedEventArgs(bool isOpened, Action<Action>? later = null) : EventArgs
 {
     /// <summary>Vrai pour un autre preset (ouvert, nouveau) ; faux si celui qui est ouvert change (annulation, import).</summary>
     public bool IsOpened { get; } = isOpened;
+
+    /// <summary>Remet à plus tard ce que la fenêtre ne montre pas ; null si tout doit être relu tout de suite.</summary>
+    public Action<Action>? Later { get; } = later;
 }
 
 /// <summary>Modification de <see cref="ProjectSession.Preset"/>.</summary>
@@ -45,6 +48,10 @@ public sealed class PresetChangedEventArgs(string? name) : EventArgs
 /// </summary>
 public sealed partial class ProjectSession : ObservableObject
 {
+    private int _state;
+    private int _reloading;
+    private bool _isLate;
+
     public ProjectSession(IDismService dism, AppSettings settings, IImageInventory inventory, Favorites favorites)
     {
         Contents = new ImageContentsCache(dism, inventory);
@@ -111,20 +118,60 @@ public sealed partial class ProjectSession : ObservableObject
         Preset = preset ?? throw new ArgumentNullException(nameof(preset));
         PresetPath = path;
         IsDirty = false;
-        PresetReplaced?.Invoke(this, new PresetReplacedEventArgs(isOpened: true));
+        Replaced(new PresetReplacedEventArgs(isOpened: true));
     }
 
     /// <summary>Remplace tous les réglages du preset ouvert : le fichier et l'état « modifié » restent à l'appelant.</summary>
-    public void ReplaceContent(Preset preset)
+    /// <param name="preset">Nouveau contenu.</param>
+    /// <param name="later">Relit plus tard les pages cachées ; null = toutes tout de suite.</param>
+    public void ReplaceContent(Preset preset, Action<Action>? later = null)
     {
         Preset = preset ?? throw new ArgumentNullException(nameof(preset));
-        PresetReplaced?.Invoke(this, new PresetReplacedEventArgs(isOpened: false));
+        Replaced(new PresetReplacedEventArgs(isOpened: false, later));
+    }
+
+    /// <summary>Numéro de l'état du preset pendant que des pages le relisent, sinon null : ce qui en est calculé sert à toutes.</summary>
+    internal int? ReloadedState => _reloading > 0 ? _state : null;
+
+    /// <summary>Relecture d'une page cachée, plus tard : elle ne modifie pas le preset.</summary>
+    internal void Reload(Action reload)
+    {
+        var wasLate = _isLate;
+        (_isLate, _reloading) = (true, _reloading + 1);
+        try
+        {
+            reload();
+        }
+        finally
+        {
+            (_isLate, _reloading) = (wasLate, _reloading - 1);
+        }
+    }
+
+    private void Replaced(PresetReplacedEventArgs e)
+    {
+        _state++;
+        _reloading++;
+        try
+        {
+            PresetReplaced?.Invoke(this, e);
+        }
+        finally
+        {
+            _reloading--;
+        }
     }
 
     /// <summary>Signale que le preset vient d'être modifié.</summary>
     /// <param name="name">Nom de la modification dans « Annuler » ; null = d'après ce qui a changé.</param>
     public void MarkDirty(string? name)
     {
+        _state++;
+        if (_isLate)
+        {
+            return;
+        }
+
         IsDirty = true;
         PresetChanged?.Invoke(this, new PresetChangedEventArgs(name));
     }

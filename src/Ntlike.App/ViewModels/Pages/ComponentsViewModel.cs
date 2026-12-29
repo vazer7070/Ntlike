@@ -92,7 +92,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
                 (pattern, _) => Task.FromResult(CountMatches(g, pattern)))).ToList(),
             validator,
             Changed);
-        session.PresetReplaced += (_, _) => Refresh();
+        ReloadWithPreset(Refresh);
         session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(ProjectSession.Mounted) or nameof(ProjectSession.SelectedEdition))

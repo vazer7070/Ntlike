@@ -152,7 +152,7 @@ public sealed partial class OutputViewModel : PageViewModel
         _messenger = messenger;
         _usbKey = usbKey ?? new NoUsbKeyDialog();
         _analysis = analyzer.Analyze();
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         session.Editions.CollectionChanged += OnSourceChanged;
         session.SelectedIndexes.CollectionChanged += OnSourceChanged;
         session.PropertyChanged += (_, e) =>

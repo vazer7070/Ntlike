@@ -158,7 +158,7 @@ public sealed partial class UndoService : ObservableObject
         _isRestoring = true;
         try
         {
-            _session.ReplaceContent(preset);
+            _session.ReplaceContent(preset, _dispatcher.PostLater);
         }
         finally
         {

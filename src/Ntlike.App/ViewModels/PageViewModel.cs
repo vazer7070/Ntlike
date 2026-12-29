@@ -43,6 +43,9 @@ public enum PageSystems
 /// </summary>
 public abstract partial class PageViewModel : ObservableObject
 {
+    private readonly List<Action> _reloads = [];
+    private bool _isShown;
+
     protected PageViewModel(ProjectSession session)
     {
         Session = session;
@@ -72,6 +75,52 @@ public abstract partial class PageViewModel : ObservableObject
 
     [ObservableProperty]
     private string? _statusMessage;
+
+    /// <summary>Vrai tant que la fenêtre montre la page ; elle relit d'abord un preset remplacé pendant qu'elle était cachée.</summary>
+    internal bool IsShown
+    {
+        get => _isShown;
+        set
+        {
+            _isShown = value;
+            if (value)
+            {
+                ReloadNow();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Relit la page quand le preset est remplacé. Pour une annulation, une page cachée attend que la fenêtre n'ait rien d'autre à
+    /// faire, ou qu'on la montre : les relire toutes d'un coup la figerait.
+    /// </summary>
+    protected void ReloadWithPreset(Action reload)
+    {
+        ArgumentNullException.ThrowIfNull(reload);
+        Session.PresetReplaced += (_, e) =>
+        {
+            if (e.Later is not { } later || IsShown)
+            {
+                _reloads.Remove(reload);
+                reload();
+            }
+            else if (!_reloads.Contains(reload))
+            {
+                _reloads.Add(reload);
+                later(ReloadNow);
+            }
+        };
+    }
+
+    private void ReloadNow()
+    {
+        if (_reloads.Count > 0)
+        {
+            List<Action> reloads = [.. _reloads];
+            _reloads.Clear();
+            Session.Reload(() => reloads.ForEach(r => r()));
+        }
+    }
 
     /// <summary>Appelé quand la page devient visible.</summary>
     public virtual Task OnActivatedAsync() => Task.CompletedTask;
