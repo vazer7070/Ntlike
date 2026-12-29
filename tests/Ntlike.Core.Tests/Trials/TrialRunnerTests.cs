@@ -1,11 +1,11 @@
 using System.Text;
-using System.Text.Json;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Downloads;
 using Ntlike.Core.Trials;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Trials;
 
@@ -107,8 +107,9 @@ public sealed class TrialRunnerTests : IDisposable
     {
         var update = Path.Combine(_folder.FullName, "kb.msu");
         File.WriteAllText(update, "x");
+        File.WriteAllText(Path.Combine(_folder.FullName, "fod.iso"), "x");
         var preset = Preset(TrialScenario.Maintenance);
-        (preset.Trial.Update, preset.Trial.Capability, preset.Trial.CapabilitySource) = (update, "OpenSSH.Server~~~~0.0.1.0", @"D:\fod.iso");
+        (preset.Trial.Update, preset.Trial.Capability, preset.Trial.CapabilitySource) = (update, "OpenSSH.Server~~~~0.0.1.0", Path.Combine(_folder.FullName, "fod.iso"));
         _host.States = [Over(), Over(), Booting(), Over(), Over()];
         _host.Maintenance = """{"before":"26200.1","after":"26200.1","parts":[{"name":"kb.msu","done":true,"restart":true,"message":"","seconds":700},{"name":"OpenSSH.Server~~~~0.0.1.0","done":false,"restart":false,"message":"0x800f0950","seconds":3}]}""";
         _host.Version = "10.0.26200.900";
@@ -280,130 +281,5 @@ internal sealed class FakeDiskReader : ITrialDiskReader
     {
         Reason = reason;
         return Task.FromResult(new TrialDiskReading("Windows lu", [new TrialCheck("Image", "Lu", TrialCheckState.Right)]) { IsUnfinished = Unfinished-- > 0 });
-    }
-}
-
-/// <summary>Machine d'essai simulée : chaque lecture rend l'état suivant, le dernier se répète.</summary>
-internal sealed class FakeTrialHost : ITrialHost
-{
-    private int _read, _reads;
-
-    public TrialHostStatus Status { get; set; } = new() { State = TrialHostState.Ready };
-
-    public List<TrialMachineState> States { get; set; } = [];
-
-    public List<string> Calls { get; } = [];
-
-    public List<TrialGuestJob> Jobs { get; } = [];
-
-    public IReadOnlyList<TrialAccount> Accounts { get; private set; } = [];
-
-    public TrialMachine? Machine { get; private set; }
-
-    public Action<TrialMachine>? OnCreate { get; set; }
-
-    public Action<int>? OnRead { get; set; }
-
-    public Func<int, byte[]>? Screen { get; set; }
-
-    public Queue<string> Fingerprints { get; set; } = new();
-
-    public Queue<string> InstallDates { get; set; } = new();
-
-    public string Maintenance { get; set; } = "{}";
-
-    public string Version { get; set; } = "10.0.26200.1";
-
-    public long Free { get; set; } = 40L << 30;
-
-    public int Runs { get; set; }
-
-    public List<TrialLeftover> Leftovers { get; } = [];
-
-    public void Reset(List<TrialMachineState> states)
-    {
-        Calls.Clear();
-        Jobs.Clear();
-        (States, _read, _reads) = (states, 0, 0);
-    }
-
-    public Task<TrialHostStatus> ReadStatusAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default) => Task.FromResult(Status);
-
-    public Task<bool> EnableAsync(WorkspaceLayout layout, Action<string>? output = null, CancellationToken cancellationToken = default) => Task.FromResult(true);
-
-    public Task<IReadOnlyList<string>> CreateAsync(TrialMachine machine, WorkspaceLayout layout, Action<string>? output = null, CancellationToken cancellationToken = default)
-    {
-        (Machine, _read) = (machine, 0);
-        Calls.Add("create");
-        OnCreate?.Invoke(machine);
-        return Task.FromResult<IReadOnlyList<string>>([]);
-    }
-
-    public Task<string?> StartAsync(TrialMachine machine, bool fromMedia, WorkspaceLayout layout, CancellationToken cancellationToken = default)
-    {
-        Calls.Add(fromMedia ? "start media" : "start disk");
-        return Task.FromResult<string?>(null);
-    }
-
-    public Task StopAsync(TrialMachine machine, bool cut, WorkspaceLayout layout, CancellationToken cancellationToken = default)
-    {
-        Calls.Add(cut ? "cut" : "stop");
-        return Task.CompletedTask;
-    }
-
-    public Task<TrialMachineState> ReadAsync(TrialMachine machine, IReadOnlyList<TrialAccount> accounts, WorkspaceLayout layout, CancellationToken cancellationToken = default)
-    {
-        Accounts = accounts;
-        _reads++;
-        OnRead?.Invoke(_reads);
-        return Task.FromResult(States[Math.Min(_read++, States.Count - 1)]);
-    }
-
-    public Task<byte[]?> CaptureAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default) =>
-        Task.FromResult<byte[]?>(Screen is null ? Encoding.UTF8.GetBytes("écran " + _reads) : Screen(_reads));
-
-    public Task<string> RunAsync(TrialMachine machine, IReadOnlyList<TrialAccount> accounts, TrialGuestJob job, WorkspaceLayout layout, CancellationToken cancellationToken = default)
-    {
-        Calls.Add("job");
-        Jobs.Add(job);
-        return Task.FromResult(job.Main == "Maintenance.ps1" ? Maintenance : JsonSerializer.Serialize(new
-        {
-            name = "PC-ESSAI",
-            system = "Windows 11",
-            version = Version,
-            installed = InstallDates.TryDequeue(out var date) ? date : "x",
-            size = 80L << 30,
-            free = Free,
-            accounts = new[] { new { name = "admin", enabled = true, administrator = true } },
-            report = """{"format":1,"kind":"ntlike-computer","verdict":"right","name":{"current":"PC-ESSAI"}}""",
-            comparison = """{"format":1,"kind":"ntlike-installed"}""",
-        }));
-    }
-
-    public Task<string> FingerprintAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
-    {
-        Calls.Add("fingerprint");
-        return Task.FromResult(Fingerprints.Dequeue());
-    }
-
-    public Task KeepAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
-    {
-        Calls.Add("keep");
-        return Task.CompletedTask;
-    }
-
-    public Task RemoveAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
-    {
-        Assert.False(cancellationToken.CanBeCanceled);
-        Calls.Add("remove");
-        return Task.CompletedTask;
-    }
-
-    public Task<IReadOnlyList<TrialLeftover>> FindAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<TrialLeftover>>([.. Leftovers]);
-
-    public Task RemoveAsync(TrialLeftover leftover, WorkspaceLayout layout, CancellationToken cancellationToken = default)
-    {
-        Leftovers.Remove(leftover);
-        return Task.CompletedTask;
     }
 }

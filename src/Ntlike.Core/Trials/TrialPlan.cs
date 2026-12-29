@@ -35,6 +35,27 @@ public sealed record TrialRequest
     public DateTimeOffset Date { get; init; } = DateTimeOffset.Now;
 
     public required WorkspaceLayout Layout { get; init; }
+
+    /// <summary>Dossier du preset, d'où partent ses chemins relatifs et <c>{preset}</c>.</summary>
+    public string? PresetDirectory { get; init; }
+
+    /// <summary>Fichier nommé par le preset ; null s'il n'en nomme pas.</summary>
+    internal string? FileOf(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var text = path.Trim();
+        if (PresetDirectory is not { Length: > 0 } directory)
+        {
+            return text;
+        }
+
+        text = text.Replace("{preset}", directory, StringComparison.OrdinalIgnoreCase);
+        return WinPath.IsRooted(text) ? text : WinPath.Combine(directory, text);
+    }
 }
 
 /// <summary>Fichier de réponses qui accompagne l'image.</summary>
@@ -93,9 +114,10 @@ public sealed record TrialPlan
     /// <summary>La machine n'a aucun réseau.</summary>
     public bool Isolated => Hardware.Switch.Length == 0;
 
-    /// <summary>Lit les secrets, au moment de lancer l'essai.</summary>
-    internal TrialSecrets Resolve(ISecretResolver secrets)
+    /// <summary>Lit les secrets, au moment de lancer l'essai ; ceux qui se saisissent sont demandés sur le fil appelant.</summary>
+    public TrialSecrets Resolve(ISecretResolver secrets)
     {
+        ArgumentNullException.ThrowIfNull(secrets);
         var preset = Request.Preset;
         var accounts = new List<TrialAccount>();
         void Add(string? user, string? password)
@@ -150,15 +172,18 @@ public sealed record TrialPlan
 }
 
 /// <summary>Secrets d'un essai, gardés en mémoire le temps de l'essai.</summary>
-internal sealed class TrialSecrets(IReadOnlyList<TrialAccount> accounts, string? answer, IReadOnlyDictionary<string, string> searched)
+public sealed class TrialSecrets
 {
-    public IReadOnlyList<TrialAccount> Accounts { get; } = accounts;
+    internal TrialSecrets(IReadOnlyList<TrialAccount> accounts, string? answer, IReadOnlyDictionary<string, string> searched) =>
+        (Accounts, Answer, Searched) = (accounts, answer, searched);
+
+    internal IReadOnlyList<TrialAccount> Accounts { get; }
 
     /// <summary>Fichier de réponses à donner à la machine.</summary>
-    public string? Answer { get; } = answer;
+    internal string? Answer { get; }
 
     /// <summary>Secrets du preset que l'image a reçus, par libellé.</summary>
-    public IReadOnlyDictionary<string, string> Searched { get; } = searched;
+    internal IReadOnlyDictionary<string, string> Searched { get; }
 
     public override string ToString() => "(secrets)";
 }
@@ -235,7 +260,7 @@ public static class TrialPlanner
         var chosen = (options.Scenarios ?? []).Distinct().DefaultIfEmpty(TrialScenario.Normal);
         foreach (var scenario in chosen)
         {
-            if (Refusal(scenario, request, media, hardware) is { } refusal)
+            if (Refusal(scenario, request, media, hardware, inputs) is { } refusal)
             {
                 Warn(refusal.Code, refusal.Message, refusal.Path, refusal.Detail);
                 continue;
@@ -255,7 +280,7 @@ public static class TrialPlanner
                 Hardware = hardware,
                 LogDirectory = TrialRunner.LogDirectory(preset),
                 DataDisk = scenario == TrialScenario.TwoDisks ? DataDisk(answer == TrialAnswer.Minimal ? new UnattendOptions() : preset.Unattend, hardware.DiskSizeGb) : null,
-                ExtraIso = scenario == TrialScenario.Maintenance && !string.IsNullOrWhiteSpace(options.CapabilitySource) ? options.CapabilitySource.Trim() : null,
+                ExtraIso = scenario == TrialScenario.Maintenance ? request.FileOf(options.CapabilitySource) : null,
             }));
         }
 
@@ -428,10 +453,11 @@ public static class TrialPlanner
             : null;
     }
 
-    private static ValidationIssue? Refusal(TrialScenario scenario, TrialRequest request, TrialMediaKind media, TrialHardware hardware)
+    private static ValidationIssue? Refusal(TrialScenario scenario, TrialRequest request, TrialMediaKind media, TrialHardware hardware, IPlanInputs inputs)
     {
         var options = request.Preset.Trial;
         ValidationIssue Issue(string code, string message, string? path = "trial.scenarios", string? detail = null) => new(IssueSeverity.Warning, code, message) { Path = path, Detail = detail };
+        bool IsMissing(string? path) => request.FileOf(path) is { } file && inputs.IsAvailable && inputs.GetFileSize(file) is null;
         var name = TrialText.Name(scenario);
         if (request.Preset.System != PresetSystem.Windows && scenario != TrialScenario.Normal)
         {
@@ -448,6 +474,10 @@ public static class TrialPlanner
                 return Issue(TrialIssues.Maintenance, "« Maintenance » : indiquez une mise à jour ou une capacité.", "trial.update");
             case TrialScenario.Maintenance when !string.IsNullOrWhiteSpace(options.Capability) && string.IsNullOrWhiteSpace(options.CapabilitySource) && hardware.Switch.Length == 0 && string.IsNullOrWhiteSpace(options.Update):
                 return Issue(TrialIssues.Maintenance, "« Maintenance » : la capacité exige une ISO de fonctionnalités ou un réseau.", "trial.capabilitySource");
+            case TrialScenario.Maintenance when IsMissing(options.Update):
+                return Issue(TrialIssues.Maintenance, $"« Maintenance » : fichier introuvable, {ShortText.Path(options.Update!)}", "trial.update");
+            case TrialScenario.Maintenance when IsMissing(options.CapabilitySource):
+                return Issue(TrialIssues.Maintenance, $"« Maintenance » : fichier introuvable, {ShortText.Path(options.CapabilitySource!)}", "trial.capabilitySource");
             default:
                 return null;
         }

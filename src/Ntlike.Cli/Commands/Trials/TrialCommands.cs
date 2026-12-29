@@ -211,6 +211,7 @@ internal sealed class TrialRunCommand(IAnsiConsole console, ErrorConsole errors,
                     : SecretValue.PromptAtBuild($"Mot de passe de {settings.User}"),
                 Date = host.Now,
                 Layout = layout,
+                PresetDirectory = PresetFiles.DirectoryOf(settings.PresetPath),
             },
             inputs);
         var notes = settings.Json ? errors.Console : console;

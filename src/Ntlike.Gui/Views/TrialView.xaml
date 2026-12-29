@@ -1,0 +1,313 @@
+<UserControl x:Class="Ntlike.Gui.Views.TrialView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:deploy="clr-namespace:Ntlike.Gui.Views.Deploy">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Shared/GridStyles.xaml" />
+        <ResourceDictionary Source="Deploy/FogStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- État d'un contrôle ou d'un essai (State : TrialCheckState). -->
+      <Style x:Key="StateIcon" TargetType="TextBlock" BasedOn="{StaticResource IconText}">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Text" Value="&#xE73E;" />
+        <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding State}" Value="Review">
+            <Setter Property="Text" Value="&#xE7BA;" />
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding State}" Value="Failed">
+            <Setter Property="Text" Value="&#xE783;" />
+            <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+          </DataTrigger>
+          <DataTrigger Binding="{Binding State}" Value="Skipped">
+            <Setter Property="Text" Value="&#xE738;" />
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+
+      <DataTemplate x:Key="StateCell">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Style="{StaticResource StateIcon}" Width="22" />
+          <TextBlock Text="{Binding StateText}" VerticalAlignment="Center" />
+        </StackPanel>
+      </DataTemplate>
+      <DataTemplate x:Key="AfterCell">
+        <TextBlock Text="{Binding After}" ToolTip="{Binding Detail}" VerticalAlignment="Center" TextWrapping="Wrap" />
+      </DataTemplate>
+      <Style x:Key="WrappedCell" TargetType="TextBlock">
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top">
+      <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource OperationTemplate}" Focusable="False" />
+      <Border Style="{StaticResource WarningBanner}" Visibility="{Binding HostProblem, Converter={StaticResource NullToVisibility}}">
+        <DockPanel ToolTip="{Binding HostDetail}" Background="Transparent">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
+            <Button Content="Activer Hyper-V…" Command="{Binding EnableHostCommand}" Visibility="{Binding CanEnable, Converter={StaticResource BoolToVisibility}}" />
+            <Button Content="Relancer en administrateur" Command="{Binding RestartElevatedCommand}" Visibility="{Binding CanRestartElevated, Converter={StaticResource BoolToVisibility}}" />
+            <Button Style="{StaticResource ToolbarButton}" Margin="8,0,0,0" ToolTip="Vérifier de nouveau" AutomationProperties.Name="Vérifier de nouveau" Command="{Binding RefreshHostCommand}">
+              <TextBlock Text="&#xE72C;" Style="{StaticResource IconText}" />
+            </Button>
+          </StackPanel>
+          <TextBlock Text="{Binding HostProblem}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+      </Border>
+    </StackPanel>
+
+    <TabControl SelectedIndex="{Binding SelectedTab}">
+      <TabItem Header="Essai">
+        <Grid Margin="0,12,0,0">
+          <!-- ===== Machine en cours ===== -->
+          <Grid Visibility="{Binding IsTrying, Converter={StaticResource BoolToVisibility}}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="3*" />
+              <ColumnDefinition Width="2*" MinWidth="260" />
+            </Grid.ColumnDefinitions>
+            <Border Background="{StaticResource ConsoleBackgroundBrush}" CornerRadius="6" VerticalAlignment="Top" MinHeight="260">
+              <Image Source="{Binding Screen}" Stretch="Uniform" Margin="4" AutomationProperties.Name="Écran de la machine" />
+            </Border>
+            <ListBox Grid.Column="1" Margin="12,0,0,0" ItemsSource="{Binding Moments}" AutomationProperties.Name="Déroulement">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Time}" Style="{StaticResource CaptionText}" Width="62" VerticalAlignment="Top" />
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                  </DockPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+
+          <!-- ===== Réglages ===== -->
+          <DockPanel Visibility="{Binding IsTrying, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <Button DockPanel.Dock="Right" Content="Essayer" Style="{StaticResource PrimaryButton}" MinWidth="96" Margin="8,0,0,0" VerticalAlignment="Top" Command="{Binding RunCommand}" />
+              <Button DockPanel.Dock="Right" Content="Parcourir…" Margin="8,0,0,0" VerticalAlignment="Top" Command="{Binding BrowseImageCommand}"
+                      Visibility="{Binding HasImage, Converter={StaticResource BoolToVisibility}}" />
+              <CheckBox DockPanel.Dock="Right" Content="Réseau" Margin="16,0,8,0" MinHeight="32" VerticalContentAlignment="Center" IsChecked="{Binding StartsFromNetwork}"
+                        ToolTip="Démarre sur le serveur PXE du commutateur : WDS, FOG ou kit réseau" />
+              <Grid>
+                <ComboBox IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding Images}" Text="{Binding Image, UpdateSourceTrigger=PropertyChanged}"
+                          infra:Placeholder.Text="Image à essayer" AutomationProperties.Name="Image à essayer"
+                          Visibility="{Binding HasImage, Converter={StaticResource BoolToVisibility}}" />
+                <TextBlock Text="Démarrage par le réseau" VerticalAlignment="Center" Visibility="{Binding StartsFromNetwork, Converter={StaticResource BoolToVisibility}}" />
+              </Grid>
+            </DockPanel>
+            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" Margin="0,0,0,8" />
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+              <StackPanel Margin="0,0,8,8">
+                <Border Style="{StaticResource CardBorder}" Visibility="{Binding IsWindowsPreset, Converter={StaticResource BoolToVisibility}}">
+                  <StackPanel>
+                    <TextBlock Text="Scénarios" Style="{StaticResource SectionTitleText}" />
+                    <ItemsControl ItemsSource="{Binding Scenarios}" Focusable="False">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" ToolTip="{Binding Description}" Width="190" Margin="0,4" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Margin="0,8,0,0" Visibility="{Binding HasMaintenance, Converter={StaticResource BoolToVisibility}}">
+                      <deploy:FogField Header="Mise à jour">
+                        <DockPanel>
+                          <Button DockPanel.Dock="Right" Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseUpdateCommand}" />
+                          <TextBox Text="{Binding Update, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="windows11.0-kb5072033-x64.msu" AutomationProperties.Name="Mise à jour" />
+                        </DockPanel>
+                      </deploy:FogField>
+                      <deploy:FogField Header="Capacité">
+                        <TextBox Text="{Binding Capability, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="OpenSSH.Server~~~~0.0.1.0" AutomationProperties.Name="Capacité" />
+                      </deploy:FogField>
+                      <deploy:FogField Header="ISO des capacités">
+                        <DockPanel>
+                          <Button DockPanel.Dock="Right" Content="Parcourir…" Margin="8,0,0,0" Command="{Binding BrowseCapabilitySourceCommand}" />
+                          <TextBox Text="{Binding CapabilitySource, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Windows Update" AutomationProperties.Name="ISO des capacités" />
+                        </DockPanel>
+                      </deploy:FogField>
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardBorder}">
+                  <StackPanel>
+                    <TextBlock Text="Machine" Style="{StaticResource SectionTitleText}" />
+                    <deploy:FogField Header="Édition n°" Visibility="{Binding HasEdition, Converter={StaticResource BoolToVisibility}}">
+                      <TextBox Text="{Binding Edition, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Numéro de l'édition" />
+                    </deploy:FogField>
+                    <deploy:FogField Header="Mémoire">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBox Text="{Binding MemoryMb, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Mémoire en Mo" />
+                        <TextBlock Text="Mo" Style="{StaticResource UnitText}" />
+                      </StackPanel>
+                    </deploy:FogField>
+                    <deploy:FogField Header="Processeurs">
+                      <TextBox Text="{Binding Processors, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Processeurs" />
+                    </deploy:FogField>
+                    <deploy:FogField Header="Disque" Visibility="{Binding HasDiskSize, Converter={StaticResource BoolToVisibility}}">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBox Text="{Binding DiskSizeGb, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Disque en Go" />
+                        <TextBlock Text="Go" Style="{StaticResource UnitText}" />
+                      </StackPanel>
+                    </deploy:FogField>
+                    <deploy:FogField Header="Commutateur">
+                      <ComboBox IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding Switches}" Text="{Binding Switch, UpdateSourceTrigger=PropertyChanged}"
+                                infra:Placeholder.Text="Réseau isolé" AutomationProperties.Name="Commutateur" />
+                    </deploy:FogField>
+                    <deploy:FogField Header="Secure Boot">
+                      <ComboBox ItemsSource="{Binding SecureBootChoices}" SelectedValue="{Binding SecureBoot}" Style="{StaticResource ChoiceBox}" AutomationProperties.Name="Secure Boot" />
+                    </deploy:FogField>
+                    <deploy:FogField Header="TPM 2.0">
+                      <CheckBox IsChecked="{Binding Tpm}" AutomationProperties.Name="TPM 2.0" />
+                    </deploy:FogField>
+                    <deploy:FogField Header="Durée maximale">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBox Text="{Binding TimeoutMinutes, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Durée maximale en minutes" />
+                        <TextBlock Text="min par scénario" Style="{StaticResource UnitText}" />
+                      </StackPanel>
+                    </deploy:FogField>
+                    <deploy:FogField Header="Garder la machine">
+                      <CheckBox IsChecked="{Binding KeepMachine}" AutomationProperties.Name="Garder la machine" />
+                    </deploy:FogField>
+                  </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource CardBorder}">
+                  <StackPanel>
+                    <TextBlock Text="Contrôles" Style="{StaticResource SectionTitleText}" />
+                    <StackPanel Visibility="{Binding IsWindowsPreset, Converter={StaticResource BoolToVisibility}}">
+                      <deploy:FogField>
+                        <deploy:FogField.Header>
+                          <TextBlock Text="Administrateur" ToolTip="Compte de la machine, si le preset n'en a pas ; jamais enregistré" />
+                        </deploy:FogField.Header>
+                        <TextBox Text="{Binding User, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Celui du preset" AutomationProperties.Name="Administrateur" />
+                      </deploy:FogField>
+                      <deploy:FogField Header="Mot de passe">
+                        <PasswordBox infra:PasswordBoxAssistant.BoundPassword="{Binding Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Mot de passe" />
+                      </deploy:FogField>
+                    </StackPanel>
+                    <deploy:FogField>
+                      <deploy:FogField.Header>
+                        <TextBlock Text="Ignorés" ToolTip="Sans effet sur le résultat ; jokers * et ? acceptés" />
+                      </deploy:FogField.Header>
+                      <ContentControl Content="{Binding IgnoredChecks}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+                    </deploy:FogField>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Grid>
+      </TabItem>
+
+      <!-- ===== Résultats ===== -->
+      <TabItem Header="Résultats">
+        <Grid Margin="0,12,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="300" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" Visibility="{Binding Machines.Count, Converter={StaticResource CountToVisibility}}">
+              <TextBlock Text="Machines" Style="{StaticResource SectionTitleText}" />
+              <ItemsControl ItemsSource="{Binding Machines}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel Margin="0,4">
+                      <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" ToolTip="Effacer la machine" AutomationProperties.Name="Effacer la machine"
+                              Command="{Binding DataContext.RemoveMachineCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                              Visibility="{Binding CanRemove, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" />
+                      </Button>
+                      <StackPanel>
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                        <TextBlock Text="{Binding Text}" Style="{StaticResource CaptionText}" />
+                      </StackPanel>
+                    </DockPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+            <Grid>
+              <TextBlock Text="Aucun essai" Style="{StaticResource CaptionText}" Visibility="{Binding Results.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+              <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" AutomationProperties.Name="Essais" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       Visibility="{Binding Results.Count, Converter={StaticResource CountToVisibility}}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel>
+                      <TextBlock DockPanel.Dock="Left" Style="{StaticResource StateIcon}" Width="24" VerticalAlignment="Top" Margin="0,2,0,0" />
+                      <StackPanel>
+                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Verdict}" Style="{StaticResource CaptionText}" />
+                        <TextBlock Text="{Binding DateText}" Style="{StaticResource CaptionText}" />
+                      </StackPanel>
+                    </DockPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </DockPanel>
+
+          <DockPanel Grid.Column="1" Margin="16,0,0,0" Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="12,0,0,0">
+                <Button Content="Rapport" Command="{Binding OpenReportCommand}" CommandParameter="{Binding SelectedResult}" />
+                <Button Content="Exporter…" Margin="8,0,0,0" Command="{Binding ExportReportCommand}" CommandParameter="{Binding SelectedResult}" />
+                <Button Style="{StaticResource ToolbarButton}" Margin="8,0,0,0" ToolTip="Effacer l'essai" AutomationProperties.Name="Effacer l'essai"
+                        Command="{Binding DeleteResultCommand}" CommandParameter="{Binding SelectedResult}">
+                  <TextBlock Text="&#xE74D;" Style="{StaticResource IconText}" />
+                </Button>
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Text="{Binding ResultText}" Style="{StaticResource SectionTitleText}" Margin="0" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding SelectedResult.Description}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" />
+              </StackPanel>
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding Others.Count, Converter={StaticResource CountToVisibility}}">
+              <TextBlock DockPanel.Dock="Left" Text="Comparer à" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Margin="4,0,0,0" ToolTip="Ne plus comparer" AutomationProperties.Name="Ne plus comparer" Command="{Binding ClearComparisonCommand}"
+                      Visibility="{Binding IsComparing, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="&#xE711;" Style="{StaticResource IconText}" FontSize="12" />
+              </Button>
+              <ComboBox ItemsSource="{Binding Others}" SelectedItem="{Binding ComparedTo}" DisplayMemberPath="Label" AutomationProperties.Name="Essai à comparer" />
+            </DockPanel>
+            <Grid>
+              <DataGrid ItemsSource="{Binding Checks}" IsReadOnly="True" AutomationProperties.Name="Contrôles"
+                        Visibility="{Binding IsComparing, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+                <DataGrid.Columns>
+                  <DataGridTemplateColumn Header="Résultat" Width="126" SortMemberPath="State" CellTemplate="{StaticResource StateCell}" />
+                  <DataGridTextColumn Header="Partie" Binding="{Binding Section}" Width="130" ElementStyle="{StaticResource WrappedCell}" />
+                  <DataGridTextColumn Header="Contrôle" Binding="{Binding Name}" Width="*" MinWidth="110" ElementStyle="{StaticResource WrappedCell}" />
+                  <DataGridTextColumn Header="Attendu" Binding="{Binding Before}" Width="0.7*" MinWidth="70" ElementStyle="{StaticResource WrappedCell}" />
+                  <DataGridTemplateColumn Header="Constaté" Width="*" MinWidth="110" SortMemberPath="After" CellTemplate="{StaticResource AfterCell}" />
+                </DataGrid.Columns>
+              </DataGrid>
+              <DataGrid ItemsSource="{Binding Checks}" IsReadOnly="True" AutomationProperties.Name="Différences"
+                        Visibility="{Binding IsComparing, Converter={StaticResource BoolToVisibility}}">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="Partie" Binding="{Binding Section}" Width="130" ElementStyle="{StaticResource WrappedCell}" />
+                  <DataGridTextColumn Header="Contrôle" Binding="{Binding Name}" Width="*" MinWidth="110" ElementStyle="{StaticResource WrappedCell}" />
+                  <DataGridTextColumn Header="Avant" Binding="{Binding Before}" Width="*" MinWidth="100" ElementStyle="{StaticResource WrappedCell}" />
+                  <DataGridTemplateColumn Header="Après" Width="*" MinWidth="100" SortMemberPath="After" CellTemplate="{StaticResource AfterCell}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Grid>
+          </DockPanel>
+        </Grid>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

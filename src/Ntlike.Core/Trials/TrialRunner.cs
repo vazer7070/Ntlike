@@ -73,10 +73,24 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
 
     /// <summary>Fait l'essai et écrit son rapport.</summary>
     /// <exception cref="TrialHostException">Le programme de machine virtuelle n'est pas prêt : rien n'a commencé.</exception>
-    public async Task<TrialReport> RunAsync(TrialPlan plan, ISecretResolver secrets, IPlanInputs? inputs = null, Action<TrialProgress>? progress = null, CancellationToken cancellationToken = default)
+    public Task<TrialReport> RunAsync(TrialPlan plan, ISecretResolver secrets, IPlanInputs? inputs = null, Action<TrialProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(secrets);
+        return RunAsync(plan, () => plan.Resolve(secrets), inputs, progress, cancellationToken);
+    }
+
+    /// <summary>Fait l'essai avec des secrets déjà lus (<see cref="TrialPlan.Resolve"/>).</summary>
+    /// <exception cref="TrialHostException">Le programme de machine virtuelle n'est pas prêt : rien n'a commencé.</exception>
+    public Task<TrialReport> RunAsync(TrialPlan plan, TrialSecrets secrets, IPlanInputs? inputs = null, Action<TrialProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(secrets);
+        return RunAsync(plan, () => secrets, inputs, progress, cancellationToken);
+    }
+
+    private async Task<TrialReport> RunAsync(TrialPlan plan, Func<TrialSecrets> secrets, IPlanInputs? inputs, Action<TrialProgress>? progress, CancellationToken cancellationToken)
+    {
         if (plan.HasErrors)
         {
             throw new ArgumentException("L'essai a des erreurs.", nameof(plan));
@@ -96,7 +110,7 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
 
         var first = plan.Scenarios[0].Scenario;
         await CleanAsync(layout, text => progress?.Invoke(new TrialProgress(first, 1, plan.Scenarios.Count, text, 0)), cancellationToken).ConfigureAwait(false);
-        var known = plan.Resolve(secrets);
+        var known = secrets();
         var started = Time.GetTimestamp();
         var report = new TrialReport
         {
@@ -456,7 +470,7 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
         private async Task<(TrialMaintenance? Result, string? Version, End End)> MaintainAsync(CancellationToken cancellationToken)
         {
             var options = plan.Request.Preset.Trial;
-            var update = options.Update?.Trim() ?? string.Empty;
+            var update = plan.Request.FileOf(options.Update) ?? string.Empty;
             var capability = options.Capability?.Trim() ?? string.Empty;
             Moment("Maintenance");
             var arguments = new List<string>();

@@ -72,7 +72,8 @@ public sealed partial class ApplyViewModel : PageViewModel
         ActivityLog log,
         IMessenger messenger,
         IUsbKeyDialog? usbKey = null,
-        StoppedBuildOpener? opener = null)
+        StoppedBuildOpener? opener = null,
+        TrialService? trials = null)
         : base(session)
     {
         _build = build;
@@ -89,6 +90,12 @@ public sealed partial class ApplyViewModel : PageViewModel
         _messenger = messenger;
         _usbKey = usbKey ?? new NoUsbKeyDialog();
         _opener = opener;
+        _trials = trials;
+        if (trials is not null)
+        {
+            trials.Changed += (_, _) => _ = RefreshBuildsAsync();
+        }
+
         _summary = PresetSummary.Describe(session.Preset);
         session.PresetReplaced += (_, _) => OnPresetReplaced();
         runs.PropertyChanged += OnRunsChanged;

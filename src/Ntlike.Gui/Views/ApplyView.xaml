@@ -515,6 +515,14 @@
                           Command="{Binding DataContext.OpenReportCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding Report}"
                           Visibility="{Binding Report, Converter={StaticResource NullToVisibility}}" />
+                  <Button DockPanel.Dock="Right" Content="{Binding TrialText}" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                          Command="{Binding DataContext.OpenReportCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding Trial.Html}"
+                          Visibility="{Binding Trial, Converter={StaticResource NullToVisibility}}" />
+                  <Button DockPanel.Dock="Right" Content="Essayer" Style="{StaticResource LinkButton}" Margin="12,0,0,0" ToolTip="Installe l'image dans une machine virtuelle"
+                          Command="{Binding DataContext.TryImageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding ImageToTry}"
+                          Visibility="{Binding ImageToTry, Converter={StaticResource NullToVisibility}}" />
                   <Button DockPanel.Dock="Right" Content="Reprendre" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
                           Command="{Binding DataContext.ResumeRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding}"

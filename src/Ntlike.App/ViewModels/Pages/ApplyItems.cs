@@ -1,5 +1,6 @@
 using Ntlike.App.Services.Finish;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Trials;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -74,6 +75,15 @@ public sealed record BuildRow(DateTimeOffset Date, string Title, string StateTex
 
     /// <summary>En échec ou annulée, et rien n'a été construit depuis.</summary>
     public bool CanResume { get; init; }
+
+    /// <summary>Dernier essai de l'image produite, ou null.</summary>
+    public StoredTrial? Trial { get; init; }
+
+    /// <summary>Image à essayer ; null si la construction n'en a pas produit, ou si elle a déjà un essai.</summary>
+    public string? ImageToTry { get; init; }
+
+    /// <summary>« Essai : conforme ».</summary>
+    public string? TrialText => Trial is null ? null : $"Essai : {FrenchFormat.Culture.TextInfo.ToLower(Trial.Report.Verdict[..1])}{Trial.Report.Verdict[1..]}";
 }
 
 /// <summary>Où vont les contenus sensibles (mots de passe) d'un script exporté.</summary>
