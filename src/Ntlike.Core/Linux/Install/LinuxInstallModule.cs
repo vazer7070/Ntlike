@@ -158,9 +158,16 @@ public sealed partial class LinuxInstallModule : LinuxModule
             var check = new LinuxCheckContext(context.Preset, image, issues.Add);
             writer.Check(check, options);
 
-            // En UEFI, seuls Anaconda et Agama suivent ce choix ; ceux de Debian acceptent plusieurs disques.
-            if (LinuxStorage.Of(options, image.Installer, image.Distribution) is { IsAsked: false, IsRedundant: true } && KickstartStorage.Place(options) is { } place && !place.Any(char.IsWhiteSpace)
-                && (options.Firmware != LinuxFirmware.Uefi || image.Installer is LinuxInstaller.Anaconda or LinuxInstaller.Agama))
+            // YaST ajoute le chargeur des autres disques (ntl_raid_bios) ; Anaconda le met sur chacun, sauf pour un disque hors du RAID. En UEFI, les autres
+            // ne suivent pas ce choix, sauf Agama ; ceux de Debian acceptent plusieurs disques.
+            if (LinuxStorage.Of(options, image.Installer, image.Distribution) is { IsAsked: false, IsRedundant: true } storage && KickstartStorage.Place(options) is { } place && !place.Any(char.IsWhiteSpace)
+                && image.Installer switch
+                {
+                    LinuxInstaller.Agama => true,
+                    LinuxInstaller.Yast => false,
+                    LinuxInstaller.Anaconda => !storage.Disks.Any(d => d.IsExact && d.Value == (place.StartsWith('/') ? place : "/dev/" + place)),
+                    _ => options.Firmware != LinuxFirmware.Uefi,
+                })
             {
                 check.Warn("NTL-LINS-127", Root + ".bootloader", "Chargeur de démarrage sur un seul disque du RAID : le poste ne démarrera plus sans lui.");
             }
@@ -364,7 +371,7 @@ public sealed partial class LinuxInstallModule : LinuxModule
         }
 
         var installations = install.Profiles.Select(p => LinuxAnswers.Merge(install, p)).Prepend(install);
-        if (!LinuxBootScripts.IsInAnswers(context.Image.Installer) && installations.FirstOrDefault(i => LinuxBootScripts.HasRaid(context.Image.Installer, i)) is { } raid)
+        if (!LinuxBootScripts.IsInAnswers(context.Image.Installer) && installations.Any(i => LinuxBootScripts.HasRaid(context.Image.Installer, i)))
         {
             yield return new LinuxStep
             {
@@ -372,7 +379,7 @@ public sealed partial class LinuxInstallModule : LinuxModule
                 Title = "Démarrage sur chaque disque du RAID",
                 Moment = LinuxMoment.Install,
                 Stage = LinuxStage.Finish,
-                Body = LinuxBootScripts.Raid(LinuxStorage.Of(raid, context.Image.Installer, context.Image.Distribution)),
+                Body = LinuxBootScripts.Raid,
             };
         }
     }

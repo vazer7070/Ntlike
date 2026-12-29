@@ -512,7 +512,8 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
 
         if (LinuxBootScripts.For(answers) is { } boot)
         {
-            chroot.Add(Script("ntlike-boot.sh", boot, true));
+            // YaST lance /bin/sh : le bash de SUSE 15 y refuse « <( ».
+            chroot.Add(Script("ntlike-boot.sh", $"bash -s <<'NTLIKE_BOOT'\n{boot}NTLIKE_BOOT\n", true));
         }
 
         if (install.Oem)

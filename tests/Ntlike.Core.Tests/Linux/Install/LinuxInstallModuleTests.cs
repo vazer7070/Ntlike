@@ -13,6 +13,29 @@ namespace Ntlike.Core.Tests.Linux.Install;
 
 public sealed class LinuxInstallModuleTests
 {
+    /// <summary>Anaconda et YaST mettent le chargeur sur chaque disque du RAID, même quand le preset en désigne un.</summary>
+    [Theory]
+    [InlineData("alma", "/dev/sdb", LinuxFirmware.Automatic, false)]
+    [InlineData("alma", "sda", LinuxFirmware.Uefi, false)]
+    [InlineData("alma", "/dev/sdc", LinuxFirmware.Automatic, true)]
+    [InlineData("leap15", "/dev/sda", LinuxFirmware.Bios, false)]
+    [InlineData("leap16", "/dev/sda", LinuxFirmware.Uefi, true)]
+    [InlineData("debian", "/dev/sda", LinuxFirmware.Automatic, true)]
+    [InlineData("debian", "/dev/sda", LinuxFirmware.Uefi, false)]
+    [InlineData("arch", "/dev/sda", LinuxFirmware.Bios, true)]
+    public void Loader_on_one_disk_of_a_raid_is_said_only_when_true(string name, string place, LinuxFirmware firmware, bool isWarned)
+    {
+        var image = name switch
+        {
+            "alma" => LinuxSamples.AlmaLinux(), "leap15" => LinuxSamples.Leap15(), "leap16" => LinuxSamples.Leap16(), "debian" => LinuxSamples.DebianInstaller(), _ => LinuxSamples.Arch(),
+        };
+        var preset = new Preset { System = PresetSystem.Linux };
+        var install = preset.Linux.Install;
+        (install.Enabled, install.Raid, install.Disk, install.Bootloader, install.Firmware) = (true, LinuxRaid.Raid1, "/dev/sda", place, firmware);
+        install.MoreDisks.Add("/dev/sdb");
+        Assert.Equal(isWarned, PresetValidator.Validate(preset, new PresetValidationContext { LinuxImage = image }).Any(i => i.Code == "NTL-LINS-127"));
+    }
+
     [Fact]
     public void Disk_secrets_never_reach_a_command()
     {

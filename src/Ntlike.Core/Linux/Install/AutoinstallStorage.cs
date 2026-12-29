@@ -426,7 +426,7 @@ internal static partial class AutoinstallStorage
             if (item.Mount.Length > 0 || item.Kind == LinuxVolumeKind.Swap)
             {
                 var mount = new JsonObject { ["type"] = "mount", ["id"] = "mount-" + volume, ["device"] = "format-" + volume, ["path"] = item.Mount };
-                if (item.Partition?.Options is { Length: > 0 } options)
+                if (_storage.MountOptions(item) is { Length: > 0 } options)
                 {
                     mount["options"] = options;
                 }

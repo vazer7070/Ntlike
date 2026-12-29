@@ -419,7 +419,8 @@ public sealed class AutoinstallWriterTests
     [InlineData("zfs", LinuxRaid.Raid1, true)]
     [InlineData("zfs", LinuxRaid.Raid5, false)]
     [InlineData("ext4", LinuxRaid.Raid1, false)]
-    public async Task Raid_starts_without_one_of_its_disks(string fileSystem, LinuxRaid raid, bool isRefused)
+    [InlineData("ext4", LinuxRaid.Raid1, false, true)]
+    public async Task Raid_starts_without_one_of_its_disks(string fileSystem, LinuxRaid raid, bool isRefused, bool isEncrypted = false)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -442,6 +443,8 @@ public sealed class AutoinstallWriterTests
                 ["udevadm"] = "case $6 in /dev/vdb*) echo \"/dev/disk/by-partuuid/$6 /dev/disk/by-label/x\" ;; *) echo \"/dev/disk/by-partuuid/x /dev/disk/by-id/B${6#/dev/}\" ;; esac",
                 ["mdadm"] = "printf 'MD_LEVEL=raid5\nMD_UUID=1:2:3:4\n'",
                 ["curtin"] = $"echo \"curtin $*\" >>{At("fait")}",
+                ["lsblk"] = "[ \"$*\" = '-nrpso NAME /dev/mapper/dm_crypt-0' ] && printf '/dev/mapper/dm_crypt-0\n/dev/md0\n/dev/vdb3\n'",
+                ["cryptsetup"] = "[ \"$*\" = 'luksUUID /dev/md0' ] && echo 1234-56",
             });
             Directory.CreateDirectory(At("target/usr/bin"));
             Directory.CreateDirectory(At("target") + folder);
@@ -452,6 +455,7 @@ public sealed class AutoinstallWriterTests
                 Account(o);
                 (o.Install.FileSystem, o.Install.Raid, o.Install.Disk) = (fileSystem, raid, "/dev/nvme0n1");
                 o.Install.MoreDisks.AddRange(["/dev/vdb", "/dev/vdc"]);
+                o.Install.DiskPassphrase = isEncrypted ? Plain("phrase") : null;
             }));
             await File.WriteAllTextAsync(At("storage.py"), LinuxShell.Template("install/storage.py").Replace("\"/target\"", $"\"{At("target")}\"", StringComparison.Ordinal).Replace("/etc/zfs/zpool.cache", At("zpool.cache"), StringComparison.Ordinal));
             const string command = "export PATH=\"$1:$PATH\"; python3 -c 'import yaml' 2>/dev/null || exit 77; python3 \"$1/storage.py\" --mirror \"$1/auto.yaml\"";
@@ -488,7 +492,7 @@ public sealed class AutoinstallWriterTests
                 attached);
             Assert.Equal(isOwn, File.Exists(At("target") + At("zpool.cache")));
             Assert.Equal(
-                $"hostonly_cmdline=\"no\"\nkernel_cmdline+=\" rd.auto=1{(raid == LinuxRaid.Raid5 ? " rd.md.uuid=1:2:3:4" : string.Empty)} \"\n",
+                $"hostonly_cmdline=\"no\"\nkernel_cmdline+=\" rd.auto=1{(raid == LinuxRaid.Raid5 ? " rd.md.uuid=1:2:3:4" : string.Empty)}{(isEncrypted ? " rd.luks.uuid=luks-1234-56" : string.Empty)} \"\n",
                 await File.ReadAllTextAsync(At("target/etc/dracut.conf.d/60-ntlike-raid.conf")));
             Assert.Equal(raid == LinuxRaid.Raid5, File.Exists(At("target/etc/systemd/system/zfs-import-cache.service.d/ntlike.conf")));
         }

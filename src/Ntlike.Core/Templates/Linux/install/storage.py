@@ -290,6 +290,9 @@ def mirror(path):
             for raid in [a for a in config if a["type"] == "raid"]:
                 words += ["rd.md.uuid=" + line[8:] for line in act("mdadm", "--detail", "--export", "/dev/" + raid["name"]).splitlines() if line.startswith("MD_UUID=")]
             write("/etc/systemd/system/zfs-import-cache.service.d/ntlike.conf", "[Unit]\nAfter=dracut-initqueue.service\n")
+        for crypt in [a for a in config if a["type"] == "dm_crypt"]:
+            # Sans eux, rd.auto demande aussi la phrase de passe de chaque autre disque chiffré du poste, et l'attend.
+            words.append("rd.luks.uuid=luks-" + act("cryptsetup", "luksUUID", act("lsblk", "-nrpso", "NAME", "/dev/mapper/" + crypt["dm_name"]).splitlines()[1]))
         write("/etc/dracut.conf.d/60-ntlike-raid.conf", f'hostonly_cmdline="no"\nkernel_cmdline+=" {" ".join(words)} "\n')
     if has_dracut or own:
         act("curtin", "in-target", "-t", TARGET, "--", "update-initramfs", "-u", "-k", "all")

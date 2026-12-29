@@ -1,11 +1,26 @@
 # RAID : le poste démarre avec n'importe lequel de ses disques.
 
-# ntl_raid_disks : disques des RAID qui supportent une perte.
+# ntl_raid_mounted DOSSIER… : volumes montés là, dans le système installé.
+ntl_raid_mounted() {
+    local folder
+    for folder in "$@"; do findmnt -nvro SOURCE "$NTL_TARGET$folder" || :; done | sort -u
+}
+
+# ntl_raid_under COLONNES VOLUME… : tout ce qui porte ces volumes, jusqu'aux disques : LVM, chiffrement, RAID, partitions.
+ntl_raid_under() {
+    local columns=$1 volume
+    shift
+    for volume in "$@"; do lsblk -nrpso "$columns" "$volume" 2>/dev/null || :; done
+}
+
+# ntl_raid_disks : disques du système installé, s'il est sur des RAID qui supportent une perte. Les autres RAID du poste portent un autre système ou des
+# données : rien n'y est écrit.
 ntl_raid_disks() {
-    local array
-    for array in $(lsblk -nrpo NAME,TYPE | awk '$2 ~ /^raid(1|4|5|6|10)$/ && !seen[$1]++ { print $1 }'); do
-        lsblk -nrpso NAME,TYPE "$array"
-    done | awk '$2 == "disk" && !seen[$1]++ { print $1 }'
+    local arrays
+    # shellcheck disable=SC2046
+    arrays=$(ntl_raid_under NAME,TYPE $(ntl_raid_mounted / /boot /boot/efi /efi) | awk '$2 ~ /^raid(1|4|5|6|10)$/ && !seen[$1]++ { print $1 }')
+    # shellcheck disable=SC2086
+    ntl_raid_under NAME,TYPE $arrays | awk '$2 == "disk" && !seen[$1]++ { print $1 }'
 }
 
 # ntl_raid_parts TYPE DISQUE… : partitions de ce type GPT.
@@ -34,12 +49,16 @@ ntl_raid_same() {
     done <<<"$list"
 }
 
-# ntl_raid_fill DOSSIER PARTITION : copie la partition EFI montée. Une partition vide, comme celle d'un disque remplacé, est d'abord formatée.
+# ntl_raid_blank PARTITION : son premier Mio n'a que des zéros. Une lecture refusée ne compte pas pour un vide.
+ntl_raid_blank() { [ "$(head -c 1048576 "$1" | tr -cd '\0' | wc -c)" = 1048576 ]; }
+
+# ntl_raid_fill DOSSIER PARTITION [install] : copie la partition EFI montée. Une partition vide, comme celle d'un disque remplacé, est d'abord formatée.
+# À la fin d'une installation, un reste d'avant l'effacement des disques l'est aussi ; plus tard, un contenu inconnu est peut-être une partition abîmée.
 ntl_raid_fill() {
     local work type code=0
     type=$(blkid -p -s TYPE -o value "$2") || code=$?
-    # Sans contenu : 2, ou 0 et aucun type, car blkid a lu la table de partitions du disque. 8 : contenu ambigu.
-    if [ -z "$type" ] && [ "$code" != 8 ] && mkfs.fat -F 32 "$2" >/dev/null; then type=vfat; fi
+    # Contenu inconnu : 2, ou 0 et aucun type, car blkid a lu la table de partitions du disque. 4 : illisible ; 8 : contenu ambigu.
+    if [ -z "$type" ] && { { [ "${3:-}" = install ] && [[ $code == [02] ]]; } || ntl_raid_blank "$2"; } && mkfs.fat -F 32 "$2" >/dev/null; then type=vfat; fi
     code=1
     work=$(mktemp -d)
     if [ "$type" = vfat ] && mount -t vfat "$2" "$work"; then
@@ -75,7 +94,7 @@ ntl_raid_move() {
     done
 }
 
-# ntl_raid_efi DOSSIER [start] : la partition EFI montée là, copiée sur les autres disques du RAID. Celle d'un disque sorti du RAID ne remplace rien.
+# ntl_raid_efi DOSSIER [start|install] : la partition EFI montée là, copiée sur les autres disques du RAID. Celle d'un disque sorti du RAID ne remplace rien.
 ntl_raid_efi() {
     local source disks part
     if [ "${2:-}" = start ] && ! findmnt -t vfat "$1" >/dev/null; then ntl_raid_move "$1"; fi
@@ -85,7 +104,7 @@ ntl_raid_efi() {
     if ! grep -qxF -- "$(lsblk -dnrpo PKNAME "$source")" <<<"$disks"; then return 0; fi
     # shellcheck disable=SC2086
     for part in $(ntl_raid_parts "$NTL_EFI_TYPE" $disks); do
-        if [ "$part" != "$source" ]; then ntl_raid_fill "$1" "$part"; fi
+        if [ "$part" != "$source" ]; then ntl_raid_fill "$1" "$part" "${2:-}"; fi
     done
 }
 NTL_EFI_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
@@ -97,7 +116,7 @@ ntl_raid_keep() {
     ntl_write /usr/local/lib/ntlike/efi-mirror 0755 "#!/bin/bash
 # Écrit par NTLike : la même partition EFI sur chaque disque du RAID.
 NTL_EFI_TYPE=$NTL_EFI_TYPE NTL_TARGET=''; ntl_warn() { echo \"\$*\" >&2; }
-$(declare -f ntl_raid_disks ntl_raid_parts ntl_raid_same ntl_raid_fill ntl_raid_move ntl_raid_efi)
+$(declare -f ntl_raid_mounted ntl_raid_under ntl_raid_disks ntl_raid_parts ntl_raid_same ntl_raid_blank ntl_raid_fill ntl_raid_move ntl_raid_efi)
 ntl_raid_efi $1 \"\${1:-}\"
 "
     # Après le montage, qu'il réussisse ou non.
@@ -119,11 +138,18 @@ WantedBy=$unit
 }
 
 # ntl_raid_entries PARTITION… : une entrée du micrologiciel par partition EFI, la première d'abord, les autres après toutes celles qui existent.
-# Leur nom n'est pas celui de la distribution : grub-install efface toutes les entrées qui le portent.
+# Leur nom n'est pas celui de la distribution : grub-install efface toutes les entrées qui le portent. Celles d'une installation précédente, dont la partition
+# n'est plus sur aucun disque, s'en vont.
 ntl_raid_entries() {
-    local variables=/sys/firmware/efi/efivars mounted='' part id known order now number=0
+    local variables=/sys/firmware/efi/efivars mounted='' present part id known order now number=0
     command -v efibootmgr >/dev/null && [ -d "$variables" ] || return 0
     if [ -z "$(ls -A "$variables")" ]; then mount -t efivarfs efivarfs "$variables" 2>/dev/null || return 0; mounted=1; fi
+    present=$(lsblk -nro PARTUUID | grep .) || :
+    if [ -n "$present" ]; then
+        for part in $(efibootmgr -v 2>/dev/null | sed -nE 's/^Boot([0-9A-Fa-f]{4})[* ] Linux \(disque [0-9]+\)[[:space:]]+HD\([0-9]+,GPT,([^,]+),.*/\1:\2/p'); do
+            if ! grep -qixF -- "${part#*:}" <<<"$present"; then efibootmgr -q -B -b "${part%%:*}" || :; fi
+        done
+    fi
     for part in "$@"; do
         number=$((number + 1))
         id=$(lsblk -dnro PARTUUID "$part")
@@ -140,9 +166,17 @@ ntl_raid_entries() {
     if [ -n "$mounted" ]; then umount "$variables" || :; fi
 }
 
+# ntl_raid_luks : identifiants des volumes chiffrés que l'initramfs ouvre, comme avec les réglages de dracut : système, /boot et échange.
+ntl_raid_luks() {
+    local swaps volume
+    swaps=$(awk '$1 !~ /^#/ && $3 == "swap" { print $1 }' "$NTL_TARGET/etc/fstab" 2>/dev/null | while read -r volume; do findfs "$volume" 2>/dev/null || :; done) || :
+    # shellcheck disable=SC2046,SC2086
+    ntl_raid_under FSTYPE,UUID $swaps $(ntl_raid_mounted / /usr /boot) | awk '$1 == "crypto_LUKS" && !seen[$2]++ { print $2 }'
+}
+
 # ntl_raid_dracut : l'initramfs démarre avec ce qui reste. dracut attend sinon, sans fin, chaque volume monté quand il l'a créé.
 ntl_raid_dracut() {
-    local file=/etc/dracut.conf.d/60-ntlike-raid.conf name last
+    local file=/etc/dracut.conf.d/60-ntlike-raid.conf name last words=rd.auto=1
     command -v dracut >/dev/null && [ ! -e "$NTL_TARGET$file" ] || return 0
     # Comme dracut : dracut.conf, puis les autres dans l'ordre de leurs noms.
     last=$({
@@ -150,7 +184,9 @@ ntl_raid_dracut() {
         find "$NTL_TARGET/usr/lib/dracut/dracut.conf.d" "$NTL_TARGET/etc/dracut.conf.d" -maxdepth 1 -name '*.conf' -printf '%f %p\n' | sort -s -k 1,1 | while read -r _ name; do cat "$name"; echo; done
     } 2>/dev/null | sed -n 's/^[[:space:]]*hostonly_cmdline=["'\'']*\([a-z]*\).*/\1/p' | tail -n 1) || :
     if [ "$last" = no ]; then return 0; fi
-    ntl_write "$file" 0644 $'hostonly_cmdline="no"\nkernel_cmdline+=" rd.auto=1 "\n'
+    # Sans eux, rd.auto demande aussi la phrase de passe de chaque autre disque chiffré du poste, et l'attend.
+    for name in $(ntl_raid_luks); do words+=" rd.luks.uuid=luks-$name"; done
+    ntl_write "$file" 0644 "hostonly_cmdline=\"no\""$'\n'"kernel_cmdline+=\" $words \""$'\n'
     ntl_initramfs_all || ntl_warn "Initramfs refusé."
 }
 
@@ -176,14 +212,20 @@ ntl_raid_name() {
     echo "$1"
 }
 
-# ntl_raid_boot [nofail] : à la fin de l'installation. Sans RAID, ou sans partition EFI sur ses disques, il n'y a rien à faire.
-# nofail : le preset ne donne pas d'options à la partition EFI, le poste démarre sans l'attendre.
+# ntl_raid_optional DOSSIER : le poste démarre sans attendre la partition EFI montée là. Les autres options restent.
+ntl_raid_optional() {
+    sed -i -E "\\|^[^#[:space:]]+[[:space:]]+$1[[:space:]]|{/nofail|noauto/!s|^([^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+)([^[:space:]]+)|\\1\\2,nofail|}" "$NTL_TARGET/etc/fstab"
+}
+
+# ntl_raid_boot : à la fin de l'installation. Sans RAID sous le système, ou sans partition EFI sur ses disques, il n'y a rien à faire.
 ntl_raid_boot() {
     local disks parts source type
     disks=$(ntl_raid_disks)
     if [ -z "$disks" ]; then return 0; fi
     ntl_raid_dracut
     if [ ! -d /sys/firmware/efi ]; then
+        # Les profils de SUSE montent celle du premier disque quel que soit le micrologiciel.
+        ntl_raid_optional /boot/efi
         # shellcheck disable=SC2086
         ntl_raid_bios $disks
         return 0
@@ -204,11 +246,9 @@ ntl_raid_boot() {
         if ! grep -qxF -- "$(lsblk -dnrpo PKNAME "$source")" <<<"$disks"; then return 0; fi
         # shellcheck disable=SC2086
         parts="$source $(ntl_raid_parts "$NTL_EFI_TYPE" $disks | grep -vxF -- "$source" || :)"
-        ntl_raid_efi "$NTL_TARGET$NTL_ESP"
+        ntl_raid_efi "$NTL_TARGET$NTL_ESP" install
         ntl_raid_keep "$NTL_ESP"
-        if [ "${1:-}" = nofail ]; then
-            sed -i -E "\\|^[^#[:space:]]+[[:space:]]+${NTL_ESP}[[:space:]]|{/nofail/!s|^([^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+)([^[:space:]]+)|\\1\\2,nofail|}" "$NTL_TARGET/etc/fstab"
-        fi
+        ntl_raid_optional "$NTL_ESP"
     fi
     # shellcheck disable=SC2086
     ntl_raid_entries $parts

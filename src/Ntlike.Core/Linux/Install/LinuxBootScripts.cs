@@ -23,9 +23,8 @@ internal static class LinuxBootScripts
     /// <summary>YaST lance les étapes du support avant de configurer le chargeur de démarrage : ces commandes sont dans son profil.</summary>
     public static bool IsInAnswers(LinuxInstaller installer) => installer == LinuxInstaller.Yast;
 
-    /// <summary>Appel de l'étape du RAID : la partition EFI devient facultative, sauf si le preset donne ses options.</summary>
-    public static string Raid(LinuxStorage storage) =>
-        "ntl_raid_boot" + (storage.Volumes.Any(v => v.Kind == LinuxVolumeKind.Efi && !string.IsNullOrWhiteSpace(v.Partition?.Options)) ? string.Empty : " nofail");
+    /// <summary>Appel de l'étape du RAID.</summary>
+    public const string Raid = "ntl_raid_boot";
 
     /// <summary>Commandes que lancent les réponses, dans le système installé ; null si une étape du support s'en charge ou s'il n'y a rien à faire.</summary>
     public static string? For(LinuxAnswers answers)
@@ -39,7 +38,7 @@ internal static class LinuxBootScripts
         List<string> calls =
         [
             .. answers.Install.RemovableBootloader && IsInAnswers(installer) ? ["ntl_boot_removable"] : Array.Empty<string>(),
-            .. HasRaid(installer, answers.Install) ? [Raid(answers.Storage)] : Array.Empty<string>(),
+            .. HasRaid(installer, answers.Install) ? [Raid] : Array.Empty<string>(),
         ];
         return calls.Count == 0
             ? null
