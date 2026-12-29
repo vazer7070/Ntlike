@@ -28,6 +28,8 @@ L'interface est décrite dans `docs/dev/ui/history.md`.
 
 - `PresetLink` : canal nommé, `PipeOptions.CurrentUserOnly`, un nom par utilisateur. Trois demandes : lire, écrire, annuler.
 - L'écriture porte la version lue : si la personne a changé le preset entre-temps, elle est refusée et l'assistant relit.
+- Essayé sous Wine avec les programmes publiés : preset de la fenêtre lu, modifié, annulé. `tests/EndToEnd/Test-Assistant.ps1 -Window` refait la même
+  chose sous Windows.
 - La modification s'appelle « Assistant : … » dans « Annuler ». L'assistant n'annule que la sienne, et seulement si c'est la dernière.
 
 ## Annulation
