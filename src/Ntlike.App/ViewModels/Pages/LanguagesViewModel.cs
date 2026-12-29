@@ -10,6 +10,7 @@ using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Languages;
 using Ntlike.Core.Languages.Files;
+using Ntlike.Core.Languages.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -306,8 +307,10 @@ public sealed partial class LanguagesViewModel : PageViewModel
             .Concat(Tags(Options.Remove.Select(PatternEditing.Bare).Where(t => !Wildcard.HasWildcards(t))))
             .Concat(Tags([Options.Default]))
             .Distinct(StringComparer.OrdinalIgnoreCase);
-        List.SetRows(tags.Select(tag => CreateRow(tag, installed, parts.GetValueOrDefault(tag))).OrderByDescending(r => r.IsPresent).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase));
-        RefreshRows();
+        var rows = tags.Select(tag => CreateRow(tag, installed, parts.GetValueOrDefault(tag))).OrderByDescending(r => r.IsPresent).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        SetChoices(rows);
+        List.SetRows(rows);
+        ShowCounts();
     }
 
     private ContentRow CreateRow(string tag, IReadOnlyList<string> installed, ImageLanguage? known)
@@ -393,10 +396,17 @@ public sealed partial class LanguagesViewModel : PageViewModel
 
     private void RefreshRows()
     {
+        SetChoices(List.AllRows);
+        List.Refresh();
+        ShowCounts();
+    }
+
+    private void SetChoices(IReadOnlyList<ContentRow> rows)
+    {
         var added = Tags(Options.Add).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var chosen = Tags([Options.Default]).FirstOrDefault() ?? ImageDefault;
         var issues = Remarks();
-        foreach (var row in List.AllRows)
+        foreach (var row in rows)
         {
             var isAdded = added.Contains(row.Id);
             var hit = PatternEditing.Find(Options.Remove, row.Names);
@@ -409,13 +419,18 @@ public sealed partial class LanguagesViewModel : PageViewModel
             };
             row.ChoiceDetail = isRemoved ? hit.Pattern : null;
             row.ShowDefault(row.Id.Equals(chosen, StringComparison.OrdinalIgnoreCase));
-            row.Origin = row.IsPresent || _result is not { } result ? null : result.Needs.OriginOf(row.Id, result.Edition).Text;
+            row.Origin = row.IsPresent || _result is not { } result || result.Needs.OriginOf(row.Id, result.Edition) is not { } origin || (result.Edition is null && origin.Kind == LanguageOriginKind.ToProvide)
+                ? null
+                : origin.Text;
             row.Warning = issues[row.Id].FirstOrDefault() is { } issue ? IssueLine.From(issue).Message
                 : isRemoved && row.IsDefault && !isAdded ? "Langue par défaut retirée : choisissez-en une autre."
                 : null;
         }
+    }
 
-        List.Refresh();
+    private void ShowCounts()
+    {
+        var added = Tags(Options.Add).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var present = List.AllRows.Count(r => r.State == "Installée");
         var removed = List.AllRows.Count(r => r.Choice == RowChoice.Removed);
         Summary = string.Join(", ", new[]

@@ -40,6 +40,7 @@ public sealed partial class LanguageFilesViewModel : ObservableObject
         {
             FileFilter = FileFilter,
             DialogTitle = "ISO de langues et de fonctionnalités",
+            Header = "Sources",
             EmptyText = "Aucune source",
         };
         queue.Items.CollectionChanged += OnQueueChanged;

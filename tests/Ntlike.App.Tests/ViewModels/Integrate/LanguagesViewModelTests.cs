@@ -62,6 +62,19 @@ public class LanguagesViewModelTests
     });
 
     [Fact]
+    public void WithoutAnImage_NothingIsSaidAboutTheFiles() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = Open(host);
+        await page.OnActivatedAsync();
+
+        Assert.Null(page.List.Find("de-DE")!.Origin);
+        Assert.Null(page.Files.Missing);
+        Assert.Empty(page.Summary);
+        page.OnDeactivated();
+    });
+
+    [Fact]
     public void AddingRemovingAndDefaultAreWritten() => UiThread.Run(async () =>
     {
         using var host = HostWith(Edition(languages: ["fr-FR", "en-US"]));
@@ -327,7 +340,12 @@ public class LanguagesViewModelTests
         var row = page.List.Find("xx-YY")!;
         Assert.True(row.IsAdded);
         Assert.Contains("inconnue du catalogue", row.Warning);
-        Assert.Equal(ContentFilter.All, page.List.Filter);
+
+        // Le filtre voit les choix du preset dès son ouverture.
+        page.List.Filter = ContentFilter.Changed;
+        host.Session.LoadPreset(host.Session.Preset, IntegrateHost.PresetPath);
+        Assert.Equal(["xx-YY"], page.List.Rows.Select(r => r.Id));
+        await page.Analysis;
         page.OnDeactivated();
     });
 }
