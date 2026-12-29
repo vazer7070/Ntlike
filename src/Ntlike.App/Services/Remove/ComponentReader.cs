@@ -42,7 +42,7 @@ public sealed class ComponentReader
         var capabilities = await Read("Capacités", () => contents.GetCapabilitiesAsync(reference, refresh, cancellationToken));
         var features = await Read("Fonctionnalités", () => contents.GetFeaturesAsync(reference, refresh, cancellationToken));
         var cbs = await Read("Paquets", () => contents.GetCbsPackagesAsync(image, refresh, cancellationToken));
-        var packages = cbs.Select(p => new ImagePackage(p.Identity, p.State is null or InstalledState, p.IsHidden)).ToList();
+        var packages = cbs.Select(p => new ImagePackage(p.Identity, p.State is null || p.IsInstalled, p.IsHidden)).ToList();
         if (packages.Count == 0)
         {
             packages = (await Read("Paquets", () => contents.GetPackagesAsync(reference, refresh, cancellationToken)))
@@ -94,9 +94,6 @@ public sealed class ComponentReader
         var parts = packageFullName.Split('_');
         return parts.Length < 3 ? packageFullName : parts[0] + "_" + parts[^1];
     }
-
-    /// <summary><c>CurrentState</c> d'un paquet installé.</summary>
-    private const int InstalledState = 112;
 }
 
 /// <summary>Textes communs aux pages « Alléger ».</summary>

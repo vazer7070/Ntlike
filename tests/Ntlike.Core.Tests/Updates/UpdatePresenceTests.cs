@@ -305,6 +305,23 @@ public sealed class UpdatePresenceTests : IDisposable
     }
 
     [Fact]
+    public async Task AnUpdateThatTheFirstStartFinishes_IsNotMissing()
+    {
+        UpdateFileInfo Expected(string name, UpdateKind kind) => UpdateClassifier.Classify(@"D:\MAJ\" + name, kind);
+        var action = new VerifyUpdatesAction("install.wim #1", _directory.FullName, [
+            Expected("windows11.0-kb5072033-x64.msu", UpdateKind.Cumulative), Expected("windows11.0-kb5066128-x64-ndp481.msu", UpdateKind.DotNet)]);
+        var context = new RealContext(new PackagesOnly(
+            Cumulative with { State = 80 },
+            new($"Package_for_RollupFix{Token}26100.7462.1.5") { State = 96, Kb = 5072033 },
+            new($"Package_for_DotNetRollup_481{Token}10.0.9321.1") { State = 96, Kb = 5066128 }));
+
+        await action.RunAsync(context, default);
+
+        Assert.Empty(context.Warnings);
+        Assert.Contains("KB5072033 (mise à jour cumulative) 26100.7462.1.5, installation en attente", Assert.Single(context.Entries).Detail);
+    }
+
+    [Fact]
     public async Task ASource_IsReadWithItsRecoveryAndSetupImages_ThenClosed()
     {
         var media = Directory.CreateDirectory(Path.Combine(_directory.FullName, "sources")).FullName;

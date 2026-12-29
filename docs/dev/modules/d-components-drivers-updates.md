@@ -421,8 +421,10 @@ NetFx3. Une mise à jour cumulative 24H2 non vérifiable est copiée dans le dos
 ### Déjà présent
 
 `UpdatePackageGuard` s'exécute juste avant `/Add-Package` : l'identité annoncée par le fichier (`update.mum`, ou `*-pkgProperties*.txt` et le
-.cab d'un .msu) est comparée aux paquets de l'image montée, à l'état 112. Même nom, même architecture, même langue et version au moins égale :
-l'ajout est sauté et le rapport dit « Déjà présent ». Une construction reprise n'ajoute donc rien deux fois.
+.cab d'un .msu) est comparée aux paquets de l'image montée, installés (112) ou que le premier démarrage finira d'installer (96, l'état où DISM
+laisse souvent un paquet ajouté à une image). Même nom, même architecture, même langue et version au moins égale : l'ajout est sauté et le rapport
+dit « Déjà présent ». Une construction reprise n'ajoute donc rien deux fois. Les paquets masqués (`Visibility` = 2, comme
+`Package_for_KB5066613_GM`), que DISM ne montre pas, sont laissés de côté.
 
 - Sans identité lisible (paquet différentiel ou WIM de 24H2, `cabextract` absent), le numéro KB du manifeste installé décide, puis la révision du titre.
   Sans preuve, le paquet est ajouté : DISM refuse lui-même un doublon.

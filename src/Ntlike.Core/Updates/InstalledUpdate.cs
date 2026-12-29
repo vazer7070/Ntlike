@@ -15,13 +15,14 @@ public sealed record InstalledUpdate(string Identity)
 
     public string? Version { get; init; }
 
-    /// <summary>État dans le magasin (<c>CurrentState</c>) : 112 = installé.</summary>
+    /// <summary>État dans le magasin (<c>CurrentState</c>) : 112 = installé, 96 = installation à finir au démarrage.</summary>
     public int? State { get; init; }
 
     public DateTimeOffset? InstalledAt { get; init; }
 
+    /// <inheritdoc cref="ImageCbsPackageInfo.IsInstalled"/>
     [JsonIgnore]
-    public bool IsInstalled => State == ImageCbsPackageInfo.InstalledState;
+    public bool IsInstalled => State is ImageCbsPackageInfo.InstalledState or ImageCbsPackageInfo.InstallPendingState;
 
     /// <summary>État, en clair.</summary>
     [JsonIgnore]
@@ -29,7 +30,7 @@ public sealed record InstalledUpdate(string Identity)
     {
         ImageCbsPackageInfo.InstalledState => "installé",
         101 => "installé en partie",
-        96 => "installation en attente",
+        ImageCbsPackageInfo.InstallPendingState => "installation en attente",
         80 => "remplacé",
         64 => "présent, non installé",
         5 => "retrait en attente",
@@ -43,13 +44,16 @@ public sealed record InstalledUpdate(string Identity)
     public string Display => (Kb is { } kb ? $"KB{kb}" : CbsIdentity.TryParse(Identity)?.Name ?? Identity)
         + (Kind == UpdateKind.Other ? string.Empty : $" ({UpdateClassifier.KindLabel(Kind)})");
 
-    /// <summary>Mises à jour parmi les paquets d'une image ; les parties de Windows, langues et fonctionnalités sont laissées de côté.</summary>
+    /// <summary>
+    /// Mises à jour parmi les paquets d'une image. Les parties de Windows, langues et fonctionnalités sont laissées de côté, comme les
+    /// paquets masqués, que DISM ne montre pas : ils accompagnent une mise à jour qui y est déjà.
+    /// </summary>
     public static IReadOnlyList<InstalledUpdate> From(IEnumerable<ImageCbsPackageInfo> packages)
     {
         ArgumentNullException.ThrowIfNull(packages);
         return
         [
-            .. packages.Select(p => (Package: p, Identity: CbsIdentity.TryParse(p.Identity)))
+            .. packages.Where(p => !p.IsHidden).Select(p => (Package: p, Identity: CbsIdentity.TryParse(p.Identity)))
                 .Where(p => p.Identity is { IsUpdate: true })
                 .Select(p => new InstalledUpdate(p.Package.Identity)
                 {
