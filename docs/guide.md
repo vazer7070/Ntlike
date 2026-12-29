@@ -454,6 +454,9 @@ d'administrateur et son mot de passe dans le preset, Windows est contrôlé en m
 - Sans commutateur choisi, la machine est isolée : domaine, logiciels à télécharger et activation ne sont pas contrôlés, et le rapport le dit.
 - `ntlike trial run poste.ntlike.json` fait de même, avec le code de sortie 10 si un contrôle échoue ; `ntlike trial compare` compare deux essais ;
   `ntlike trial clean` efface ce qu'un essai coupé a laissé.
+- Sans `--index`, l'essai d'un WIM ou d'une ISO sans fichier de réponses prend l'édition du preset ; l'édition installée est contrôlée.
+- Un scénario demandé et pas joué reste dans le rapport avec sa raison ; `ntlike trial compare` compte comme moins bien un contrôle qui
+  n'est plus fait.
 
 ## Exemples
 
