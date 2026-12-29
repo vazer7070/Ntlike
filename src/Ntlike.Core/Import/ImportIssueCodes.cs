@@ -23,7 +23,4 @@ public static class ImportIssueCodes
 
     /// <summary>Commande ajoutée par NTLike, qui la remettra : elle n'est pas reprise.</summary>
     public const string OwnCommand = "NTL-IMP-007";
-
-    /// <summary>Mots de passe lus en clair.</summary>
-    public const string PasswordsRead = "NTL-IMP-008";
 }
