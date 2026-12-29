@@ -286,10 +286,13 @@ public sealed class LanguageNeeds
         }
 
         var isApp = language.IsApp(image?.Build);
-        return Origin(
+        var origin = Origin(
             s => isApp ? s.FindApp(tag) is not null : s.FindPack(language, isServer, architecture) is not null,
             isApp ? LanguageMediaContent.Interfaces : LanguageMediaContent.Languages,
             image);
+
+        // Une langue inconnue de Microsoft n'est sur aucun de ses supports.
+        return origin.Kind == LanguageOriginKind.Download && LanguageCatalog.Find(tag) is null ? LanguageOrigin.ToProvide : origin;
     }
 
     /// <summary>D'où viendra une fonctionnalité à la demande.</summary>

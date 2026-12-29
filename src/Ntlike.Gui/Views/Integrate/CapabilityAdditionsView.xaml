@@ -43,8 +43,8 @@
             <DataGridTextColumn Header="Catégorie" Width="1.1*" MinWidth="90" Binding="{Binding Group, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data.List.IsGrouped, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
             <DataGridTextColumn Header="Taille" Width="72" Binding="{Binding SizeText, Mode=OneWay}" SortMemberPath="TotalSize" ElementStyle="{StaticResource ListRightCell}" />
-            <DataGridTextColumn Header="Fichiers" Width="1.1*" MinWidth="96" Binding="{Binding Origin, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
-            <DataGridTemplateColumn Header="Choix" Width="*" MinWidth="88" SortMemberPath="ChoiceText" CellTemplate="{StaticResource ContentChoiceCell}" />
+            <DataGridTextColumn Header="Fichiers" Width="1.1*" MinWidth="88" Binding="{Binding Origin, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTemplateColumn Header="Choix" Width="*" MinWidth="80" SortMemberPath="ChoiceText" CellTemplate="{StaticResource ContentChoiceCell}" />
           </DataGrid.Columns>
         </DataGrid>
         <TextBlock Text="{Binding List.EmptyText}" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"

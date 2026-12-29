@@ -340,6 +340,7 @@ public class LanguagesViewModelTests
         var row = page.List.Find("xx-YY")!;
         Assert.True(row.IsAdded);
         Assert.Contains("inconnue du catalogue", row.Warning);
+        Assert.Equal("À fournir", row.Origin);
 
         // Le filtre voit les choix du preset dès son ouverture.
         page.List.Filter = ContentFilter.Changed;
