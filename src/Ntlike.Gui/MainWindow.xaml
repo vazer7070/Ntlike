@@ -224,7 +224,15 @@
       </Border>
 
       <!-- En-tête de page (les vues ne répètent pas le titre) -->
-      <TextBlock Grid.Row="2" Text="{Binding SelectedPage.Title}" Style="{StaticResource PageTitleText}" Margin="28,20,28,12" />
+      <DockPanel Grid.Row="2" Margin="28,20,28,12">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Content="&#xE7A7;" Style="{StaticResource IconButton}" Command="{Binding Undo.UndoCommand}" ToolTip="{Binding Undo.UndoText}"
+                  AutomationProperties.Name="Annuler la modification" AutomationProperties.HelpText="{Binding Undo.UndoText}" />
+          <Button Content="&#xE7A6;" Style="{StaticResource IconButton}" Command="{Binding Undo.RedoCommand}" ToolTip="{Binding Undo.RedoText}" Margin="4,0,0,0"
+                  AutomationProperties.Name="Rétablir la modification" AutomationProperties.HelpText="{Binding Undo.RedoText}" />
+        </StackPanel>
+        <TextBlock Text="{Binding SelectedPage.Title}" Style="{StaticResource PageTitleText}" TextTrimming="CharacterEllipsis" />
+      </DockPanel>
 
       <!-- Contenu de la page : vue trouvée par convention (ViewLocator). Chaque vue gère son propre défilement. -->
       <ContentControl Grid.Row="3"

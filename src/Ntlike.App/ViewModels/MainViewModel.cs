@@ -6,6 +6,8 @@ using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Exchange;
+using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.History;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Source;
@@ -81,7 +83,8 @@ public sealed partial class MainViewModel : ObservableObject
         IEnumerable<IBackgroundActivity> activities,
         LinuxContents linux,
         PresetExchangeViewModel exchange,
-        AutosaveService autosave)
+        AutosaveService autosave,
+        UndoService undo)
     {
         Session = session;
         Log = log;
@@ -93,6 +96,7 @@ public sealed partial class MainViewModel : ObservableObject
         _linux = linux;
         _autosave = autosave;
         Exchange = exchange;
+        Undo = undo;
         Activities = activities.ToList();
 
         var ordered = pages.OrderBy(p => p.Group).ThenBy(p => p.Order).ThenBy(p => p.Title, StringComparer.CurrentCulture).ToList();
@@ -115,6 +119,7 @@ public sealed partial class MainViewModel : ObservableObject
         _presets.PropertiesChanged += (_, _) => RefreshPreset();
         _presets.HealthChanged += (_, _) => ShowHealth();
         _browse.LeftoversChanged += (_, _) => ShowLeftovers();
+        Undo.Restored += (_, e) => ShowRestored(e.Edit.Paths);
 
         messenger.Register<MainViewModel, OpenPresetRequest>(this, static (r, m) =>
         {
@@ -144,6 +149,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Import, comparaison, versions et copie anonyme du preset.</summary>
     public PresetExchangeViewModel Exchange { get; }
+
+    /// <summary>« Annuler » et « Rétablir ».</summary>
+    public UndoService Undo { get; }
 
     public ObservableCollection<PageViewModel> Pages { get; }
 
@@ -442,6 +450,20 @@ public sealed partial class MainViewModel : ObservableObject
         if (VisiblePages.FirstOrDefault(p => string.Equals(p.GetType().Name, pageTypeName, StringComparison.Ordinal)) is { } page)
         {
             SelectedPage = page;
+        }
+    }
+
+    /// <summary>Montre ce qui vient d'être annulé ou rétabli : la page reste celle qui est ouverte si elle le montre.</summary>
+    private void ShowRestored(IReadOnlyList<string> paths)
+    {
+        var pages = paths.Select(p => IssuePages.FromPath(p)?.PageTypeName).OfType<string>().ToList();
+        if (pages.Count > 0 && SelectedPage is { } current && !pages.Contains(current.GetType().Name))
+        {
+            GoTo(pages[0]);
+        }
+        else if (NoticeText is not null)
+        {
+            _presets.CheckHealth();
         }
     }
 

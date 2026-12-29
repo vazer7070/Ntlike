@@ -9,6 +9,7 @@ using Ntlike.Core.Import;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Exchange;
 
@@ -145,7 +146,7 @@ public sealed partial class PresetExchangeViewModel : ObservableObject
             if (_windows.Show(window) && window.Result is { } version && _presets.ConfirmDiscard())
             {
                 // Le fichier ne change qu'à l'enregistrement, qui gardera la version actuelle.
-                _presets.ReplaceContent(version);
+                _presets.ReplaceContent(version, $"Version du {window.Selected!.Date}");
                 _log.Success($"Version du {window.Selected!.Date} reprise, à enregistrer.");
             }
         }
@@ -196,7 +197,7 @@ public sealed partial class PresetExchangeViewModel : ObservableObject
         var window = new PresetImportViewModel(import, _session.Preset, _dialogs, withWifiKeys);
         if (_windows.Show(window) && window.Result is { Changes.Count: > 0 } result)
         {
-            _presets.ReplaceContent(result.Preset);
+            _presets.ReplaceContent(result.Preset, $"Import : {WinPath.GetFileName(import.Source)}");
             _log.Success($"Importé : {import.Source} ({result.Changes.Count} {(result.Changes.Count > 1 ? "changements" : "changement")}).");
         }
     }

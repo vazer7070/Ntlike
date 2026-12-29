@@ -24,6 +24,8 @@ public sealed class WpfDispatcher : IUiDispatcher
 
     public bool CheckAccess() => _dispatcher.CheckAccess();
 
+    public void PostLater(Action action) => _dispatcher.BeginInvoke(action, DispatcherPriority.Background);
+
     public void Post(Action action)
     {
         if (_dispatcher.CheckAccess())

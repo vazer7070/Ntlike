@@ -30,6 +30,9 @@ public partial class MainWindow : Window
 
         // Le clic est annoncé avant l'exécution de la commande du bouton.
         AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((_, _) => CommitFocusedField()), handledEventsToo: true);
+
+        // La saisie d'un champ ne fait qu'une modification à annuler ; elle finit avec le focus.
+        AddHandler(GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, e) => SetTypingField(e.NewFocus)), handledEventsToo: true);
     }
 
     private MainViewModel? ViewModel => DataContext as MainViewModel;
@@ -40,26 +43,65 @@ public partial class MainWindow : Window
     /// </summary>
     private void CommitFocusedField()
     {
-        if (FocusManager.GetFocusedElement(this) is not TextBox box)
+        if (FocusManager.GetFocusedElement(this) is TextBox box)
         {
-            return;
+            BindingOperations.GetBindingExpression(box, TextBox.TextProperty)?.UpdateSource();
+            if (box.TemplatedParent is ComboBox list)
+            {
+                BindingOperations.GetBindingExpression(list, ComboBox.TextProperty)?.UpdateSource();
+            }
         }
 
-        BindingOperations.GetBindingExpression(box, TextBox.TextProperty)?.UpdateSource();
-        if (box.TemplatedParent is ComboBox list)
+        ViewModel?.Undo.Seal();
+    }
+
+    private void SetTypingField(IInputElement? focused)
+    {
+        if (ViewModel is { } vm)
         {
-            BindingOperations.GetBindingExpression(list, ComboBox.TextProperty)?.UpdateSource();
+            vm.Undo.Field = focused is TextBoxBase or PasswordBox ? focused : null;
         }
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (InputBindings.OfType<InputBinding>().Any(b => b.Gesture.Matches(this, e)))
+        // « Entrée » valide : ce qui est tapé ensuite est une autre modification.
+        if (e.Key == Key.Enter)
+        {
+            ViewModel?.Undo.Seal();
+        }
+
+        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) && e.Key is (Key.Z or Key.Y))
+        {
+            e.Handled = UndoPreset(isRedo: e.Key == Key.Y || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+        }
+        else if (InputBindings.OfType<InputBinding>().Any(b => b.Gesture.Matches(this, e)))
         {
             CommitFocusedField();
         }
 
         base.OnPreviewKeyDown(e);
+    }
+
+    /// <summary>
+    /// Annule ou rétablit une modification du preset, sauf si le champ actif a encore de quoi le faire dans son texte. Un champ
+    /// garde la touche même quand il n'a plus rien à annuler : elle est donc prise avant lui.
+    /// </summary>
+    private bool UndoPreset(bool isRedo)
+    {
+        if (ViewModel is not { } vm || (Keyboard.FocusedElement is TextBoxBase { IsReadOnly: false } box && (isRedo ? box.CanRedo : box.CanUndo)))
+        {
+            return false;
+        }
+
+        CommitFocusedField();
+        var command = isRedo ? vm.Undo.RedoCommand : vm.Undo.UndoCommand;
+        if (command.CanExecute(null))
+        {
+            command.Execute(null);
+        }
+
+        return true;
     }
 
     protected override void OnSourceInitialized(EventArgs e)

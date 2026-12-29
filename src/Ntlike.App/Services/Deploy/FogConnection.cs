@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 
 namespace Ntlike.App.Services.Deploy;
@@ -42,7 +43,7 @@ public sealed record FogServerLists
 
 /// <summary>
 /// Connexion au serveur FOG du preset, partagée par les pages « FOG » et « PXE ». Rien n'est demandé au serveur avant
-/// <see cref="ConnectAsync"/> ; un preset remplacé ferme la connexion.
+/// <see cref="ConnectAsync"/> ; ouvrir un autre preset, ou changer de serveur, ferme la connexion.
 /// </summary>
 /// <remarks>S'utilise sur le fil de l'interface ; les échanges ont lieu ailleurs.</remarks>
 public sealed partial class FogConnection : ObservableObject, IDisposable
@@ -52,6 +53,9 @@ public sealed partial class FogConnection : ObservableObject, IDisposable
     private readonly ActivityLog _log;
     private readonly IAppSettingsStore _settingsStore;
     private CancellationTokenSource? _connecting;
+
+    /// <summary>Serveur et compte de la dernière connexion.</summary>
+    private object? _connectedTo;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsConnected), nameof(IsConnecting), nameof(IsFailed), nameof(StateText))]
@@ -87,7 +91,14 @@ public sealed partial class FogConnection : ObservableObject, IDisposable
         _log = log ?? throw new ArgumentNullException(nameof(log));
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         Secrets = new FogUiSecrets(secrets ?? throw new ArgumentNullException(nameof(secrets)), dispatcher ?? throw new ArgumentNullException(nameof(dispatcher)));
-        _session.PresetReplaced += (_, _) => Disconnect();
+        _session.PresetReplaced += (_, e) =>
+        {
+            // Annuler un réglage d'une autre page ne coupe pas la connexion.
+            if (e.IsOpened || !Equals(_connectedTo, AccessOf(_session.Preset.Deployment.Fog)))
+            {
+                Disconnect();
+            }
+        };
     }
 
     /// <summary>Résolution des secrets, utilisable depuis tous les fils.</summary>
@@ -118,6 +129,13 @@ public sealed partial class FogConnection : ObservableObject, IDisposable
     /// <summary>La connexion s'est ouverte ou fermée, ou les listes ont été relues.</summary>
     public event EventHandler? Changed;
 
+    /// <summary>Réglages dont dépend la connexion.</summary>
+    private static object AccessOf(FogOptions fog) => (
+        fog.ServerUrl, fog.AuthMode, Of(fog.ApiToken), Of(fog.UserToken), (fog.OAuthClientId, fog.OAuthScope, Of(fog.OAuthClientSecret)),
+        (fog.CaFingerprint, fog.CaCertificatePath, fog.AllowInsecureHttp, fog.IgnoreCertificateErrors), (fog.Publish.UserName, Of(fog.Publish.Password)));
+
+    private static (SecretStorage, string?, string?)? Of(SecretValue? secret) => secret is null ? null : (secret.Storage, secret.Data, secret.Protector);
+
     /// <summary>Client de l'API, ou l'erreur à montrer sans connexion.</summary>
     /// <exception cref="InvalidOperationException">Pas de connexion.</exception>
     public FogApiClient Require() => Client ?? throw new InvalidOperationException("Connectez-vous d'abord au serveur FOG.");
@@ -142,6 +160,7 @@ public sealed partial class FogConnection : ObservableObject, IDisposable
         State = FogConnectionState.Connecting;
         var fog = _session.Preset.Deployment.Fog;
         var address = fog.ServerUrl;
+        _connectedTo = AccessOf(fog);
         FogApiClient? client = null;
         FogWebSession? web = null;
         try
