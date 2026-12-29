@@ -21,7 +21,8 @@
       <ProgressBar DataContext="{Binding Image}" Style="{StaticResource LoadingLine}" />
 
       <Grid integrate:FillPanel.Fill="True" MinHeight="200">
-        <DataGrid ItemsSource="{Binding List.Rows}" infra:ContentGrid.List="{Binding List}" RowStyle="{StaticResource ContentRowStyle}" IsReadOnly="True"
+        <DataGrid ItemsSource="{Binding List.Rows}" infra:FavoriteColumn.Path="FavoriteId" infra:FavoriteColumn.List="{Binding List.Favorites}"
+                  infra:ContentGrid.List="{Binding List}" RowStyle="{StaticResource ContentRowStyle}" IsReadOnly="True"
                   AutomationProperties.Name="Langues">
           <DataGrid.InputBindings>
             <KeyBinding Key="Delete" Command="{Binding List.ToggleRemoveCommand}" />

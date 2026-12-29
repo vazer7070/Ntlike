@@ -61,14 +61,14 @@ public sealed partial class LanguagesViewModel : PageViewModel
         Files.Changed = Edited;
         List = new ContentListViewModel(Apply, "Toutes les langues")
         {
-            Filters =
+            Filters = ListFilters.With(
             [
                 new(ContentFilter.All, "Toutes"),
-                new(ContentFilter.Changed, "Modifiées"),
                 new(ContentFilter.Present, "Installées"),
                 new(ContentFilter.Absent, "Absentes"),
                 new(ContentFilter.Attention, "À vérifier"),
-            ],
+            ], ContentFilter.Changed, ContentFilter.Favorites, ContentFilter.Different, isFeminine: true),
+            Favorites = session.Favorites["languages"],
             EmptyText = "Aucune langue",
         };
         Image = new ImageReadingViewModel(

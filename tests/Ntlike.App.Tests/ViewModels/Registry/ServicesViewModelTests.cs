@@ -250,7 +250,7 @@ public class ServicesViewModelTests
         var preset = new Preset();
         preset.Services.Changes.AddRange([new ServiceChange { Name = string.Empty }, new ServiceChange { Name = @"a\b" }]);
         host.Session.LoadPreset(preset, null);
-        page.Filter = ServiceFilter.Chosen;
+        page.Filter = ServiceFilter.Modified;
 
         Assert.Equal(2, page.Rows.Count);
         Assert.All(page.Rows, r => Assert.NotNull(r.Warning));
@@ -337,7 +337,7 @@ public class ServicesViewModelTests
         Assert.Equal("Désactivé : Télémétrie et commentaires", disabled.Choice);
 
         // Tous les services des ensembles, même hors catalogue, comptés et filtrés.
-        page.Filter = ServiceFilter.Chosen;
+        page.Filter = ServiceFilter.Modified;
         var expected = BundleCatalog.Default.Find("telemetry")!.RemoveServices.Concat(BundleCatalog.Default.Find("gaming")!.RemoveServices).ToList();
         Assert.Equal(expected.Append("dmwappushservice").Order(StringComparer.OrdinalIgnoreCase), page.Rows.Select(r => r.Name).Order(StringComparer.OrdinalIgnoreCase));
         Assert.Equal($"{expected.Count + 1} affichés, 1 modifiés, {expected.Count} supprimés", page.Summary);
@@ -399,7 +399,7 @@ public class ServicesViewModelTests
             new ImageServiceInfo("ContosoAgent") { StartMode = ServiceStartMode.Automatic, Dependencies = ["DiagTrack"] });
         host.Session.Preset.Components.RemoveBundles.Add("telemetry");
         var page = await ShowMountedAsync(host);
-        page.Filter = ServiceFilter.Chosen;
+        page.Filter = ServiceFilter.Modified;
 
         Assert.Equal("DiagTrack", Assert.Single(page.Rows).Name);
         Assert.Equal("1 affichés, 0 modifiés, 1 supprimés", page.Summary);
@@ -424,6 +424,14 @@ public class ServicesViewModelTests
         Assert.Equal("Agent Contoso", custom.DisplayName);
         Assert.Contains("LocalSystem", custom.ToolTip);
         Assert.Contains(@"C:\Contoso\agent.exe", custom.ToolTip);
+
+        Choose(Row(page, "DiagTrack"), ServiceStartMode.Manual);
+        Choose(custom, ServiceStartMode.Disabled);
+        page.Filter = ServiceFilter.Modified;
+        Assert.Equal(2, page.Rows.Count);
+        page.Filter = ServiceFilter.Different;
+        Assert.Equal("ContosoAgent", Assert.Single(page.Rows).Name);
+        host.Session.LoadPreset(new Preset(), null);
 
         page.Filter = ServiceFilter.Drivers;
         Assert.Equal("contosoflt", Assert.Single(page.Rows).Name);
@@ -547,7 +555,7 @@ public class ServicesViewModelTests
         page.SelectedCategory = Row(page, "XblGameSave").Category;
         Assert.All(page.Rows, r => Assert.Equal(page.SelectedCategory, r.Category));
 
-        page.Filter = ServiceFilter.Chosen;
+        page.Filter = ServiceFilter.Modified;
         Assert.Empty(page.Rows);
         page.Filter = ServiceFilter.Suggested;
         Assert.All(page.Rows, r => Assert.NotEmpty(r.SuggestedLabel));

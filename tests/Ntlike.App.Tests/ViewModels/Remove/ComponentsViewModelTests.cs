@@ -241,7 +241,9 @@ public class ComponentsViewModelTests
         page.SearchText = string.Empty;
         page.Rows[0].IsRemoved = true;
         page.Filter = ComponentFilter.Removed;
-        Assert.Single(page.Rows);
+        var removed = Assert.Single(page.Rows);
+        page.Filter = ComponentFilter.Different;
+        Assert.Same(removed, Assert.Single(page.Rows));
         page.Filter = ComponentFilter.Kept;
         Assert.Empty(page.Rows);
         page.Filter = ComponentFilter.Safe;

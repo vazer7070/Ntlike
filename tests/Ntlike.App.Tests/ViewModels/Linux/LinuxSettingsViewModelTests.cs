@@ -132,7 +132,7 @@ public sealed class LinuxSettingsViewModelTests : IDisposable
         _bench.AssertWritten(() => Page.ApplyCommand.Execute(null));
         Assert.Equal(3, Settings.Apply.Count);
         Assert.EndsWith("3 choisis", Page.Summary, StringComparison.Ordinal);
-        Page.Filter = LinuxSettingFilter.Chosen;
+        Page.Filter = LinuxSettingFilter.Modified;
         Assert.Equal(3, Page.Rows.Count);
 
         Page.Selection = [.. Page.Rows];

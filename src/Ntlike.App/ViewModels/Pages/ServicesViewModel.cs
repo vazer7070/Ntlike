@@ -29,12 +29,16 @@ public enum ServiceFilter
     /// <summary>Services, sans les pilotes ni ceux que l'image n'a pas.</summary>
     Services,
     Drivers,
-    Chosen,
     Suggested,
 
     /// <summary>Services du catalogue que l'image n'a pas.</summary>
     Missing,
     All,
+    Modified,
+    Favorites,
+
+    /// <summary>Choix que l'image n'a pas encore.</summary>
+    Different,
 }
 
 /// <summary>
@@ -88,18 +92,18 @@ public sealed partial class ServicesViewModel : PageViewModel
 
     public override int Order => 20;
 
-    public static IReadOnlyList<Choice<ServiceFilter>> FilterChoices { get; } = Choices.ForEnum<ServiceFilter>(f => f switch
-    {
-        ServiceFilter.Services => "Services",
-        ServiceFilter.Drivers => "Pilotes",
-        ServiceFilter.Chosen => "Choisis",
-        ServiceFilter.Suggested => "Conseillés",
-        ServiceFilter.Missing => "Absents de l'image",
-        ServiceFilter.All => "Tous",
-        _ => null,
-    });
+    public static IReadOnlyList<Choice<ServiceFilter>> FilterChoices { get; } = ListFilters.With(
+    [
+        new(ServiceFilter.Services, "Services"),
+        new(ServiceFilter.Drivers, "Pilotes"),
+        new(ServiceFilter.Suggested, "Conseillés"),
+        new(ServiceFilter.Missing, "Absents de l'image"),
+        new(ServiceFilter.All, "Tous"),
+    ], ServiceFilter.Modified, ServiceFilter.Favorites, ServiceFilter.Different);
 
     public IReadOnlyList<Choice<ServiceFilter>> Filters => FilterChoices;
+
+    public FavoriteList Favorites => Session.Favorites["services"];
 
     public ImageStatusViewModel ImageStatus { get; }
 
@@ -552,7 +556,9 @@ public sealed partial class ServicesViewModel : PageViewModel
             {
                 ServiceFilter.Services => !r.IsDriver && (!hasImage || r.Image is not null || r.IsChosen),
                 ServiceFilter.Drivers => r.IsDriver && (!hasImage || r.Image is not null || r.IsChosen),
-                ServiceFilter.Chosen => r.IsChosen,
+                ServiceFilter.Modified => r.IsChosen,
+                ServiceFilter.Favorites => Favorites.Contains(r.Name),
+                ServiceFilter.Different => r.Image is { } image && (r.IsRemoved || (r.PlannedMode is { } mode && mode != image.StartMode)),
                 ServiceFilter.Suggested => r.Entry?.SuggestedStartMode is not null && (!hasImage || r.Image is not null),
                 ServiceFilter.Missing => hasImage && r.Image is null,
                 _ => true,

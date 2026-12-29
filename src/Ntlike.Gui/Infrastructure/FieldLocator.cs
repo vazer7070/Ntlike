@@ -63,7 +63,7 @@ public static class FieldLocator
 
     private static bool Reveal(FrameworkElement root, string label)
     {
-        var found = Descendants(root).OfType<FrameworkElement>().FirstOrDefault(e => e.IsVisible && IsLabel(e, label));
+        var found = Descendants(root).OfType<FrameworkElement>().FirstOrDefault(e => e.IsVisible && IsLabel(e, label)) ?? FindInSection(root, label);
         if (found is null)
         {
             return false;
@@ -82,6 +82,44 @@ public static class FieldLocator
         // Le champ peut être sous son libellé.
         (Keyboard.FocusedElement as FrameworkElement)?.BringIntoView();
         return true;
+    }
+
+    /// <summary>« Disque : format » : le champ « Format » qui suit le titre « Disque ».</summary>
+    private static FrameworkElement? FindInSection(FrameworkElement root, string label)
+    {
+        if (label.Split(" : ", 2) is not [var section, var name])
+        {
+            return null;
+        }
+
+        var isInside = false;
+        foreach (var element in Descendants(root).OfType<FrameworkElement>().Where(e => e.IsVisible))
+        {
+            if (isInside && IsLabel(element, name))
+            {
+                return element;
+            }
+
+            // L'en-tête d'un onglet ou d'une section fermés ne dit rien de ce qui est affiché.
+            isInside |= element is TextBlock title && title.Text.Contains(section, StringComparison.CurrentCultureIgnoreCase)
+                && Ancestor<TabItem>(title) is not { IsSelected: false } && Ancestor<Expander>(title) is not { IsExpanded: false };
+        }
+
+        return null;
+    }
+
+    private static T? Ancestor<T>(DependencyObject element)
+        where T : DependencyObject
+    {
+        for (var parent = VisualTreeHelper.GetParent(element); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            if (parent is T found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     private static bool IsLabel(FrameworkElement element, string label) => element switch

@@ -47,6 +47,9 @@ public sealed partial class TaskRow : ObservableObject
 
     public bool IsFolder => Task is null;
 
+    /// <summary>Vide pour un dossier, qui n'a pas d'étoile.</summary>
+    public string? FavoriteId => IsFolder ? null : Path;
+
     public string? Action => Task?.Action;
 
     public string? Author => Task?.Author;

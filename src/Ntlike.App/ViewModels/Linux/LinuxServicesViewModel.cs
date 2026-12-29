@@ -30,8 +30,11 @@ public enum LinuxUnitFilter
     /// <summary>Le catalogue conseille de les arrêter.</summary>
     Unneeded,
 
-    /// <summary>Changées par le preset.</summary>
-    Chosen,
+    Modified,
+    Favorites,
+
+    /// <summary>Choix que l'image n'a pas encore.</summary>
+    Different,
 }
 
 /// <summary>Unités systemd et tâches planifiées (<c>linux.services</c>).</summary>
@@ -114,14 +117,15 @@ public sealed partial class LinuxServicesViewModel : AdditionPageViewModel
     [ObservableProperty]
     private string? _selectedCategory = AllCategories;
 
-    public IReadOnlyList<Choice<LinuxUnitFilter>> Filters { get; } = Choices.ForEnum<LinuxUnitFilter>(f => f switch
-    {
-        LinuxUnitFilter.All => "Toutes les unités",
-        LinuxUnitFilter.Started => "Activées",
-        LinuxUnitFilter.Unneeded => "À arrêter",
-        LinuxUnitFilter.Chosen => "Modifiées",
-        _ => "Principales",
-    });
+    public IReadOnlyList<Choice<LinuxUnitFilter>> Filters { get; } = ListFilters.With(
+    [
+        new(LinuxUnitFilter.Main, "Principales"),
+        new(LinuxUnitFilter.All, "Toutes les unités"),
+        new(LinuxUnitFilter.Started, "Activées"),
+        new(LinuxUnitFilter.Unneeded, "À arrêter"),
+    ], LinuxUnitFilter.Modified, LinuxUnitFilter.Favorites, LinuxUnitFilter.Different, isFeminine: true);
+
+    public FavoriteList Favorites => Session.Favorites["linux-services"];
 
     [ObservableProperty]
     private LinuxUnitFilter _filter;
@@ -401,7 +405,9 @@ public sealed partial class LinuxServicesViewModel : AdditionPageViewModel
                 LinuxUnitFilter.All => true,
                 LinuxUnitFilter.Started => r.IsStarted,
                 LinuxUnitFilter.Unneeded => r.IsUnneeded,
-                LinuxUnitFilter.Chosen => r.IsChosen,
+                LinuxUnitFilter.Modified => r.IsChosen,
+                LinuxUnitFilter.Favorites => Favorites.Contains(r.Unit),
+                LinuxUnitFilter.Different => r.ChangesImage,
                 _ => r.IsMain || r.IsChosen || terms.Length > 0 || SelectedCategory is not (null or AllCategories),
             }
             && terms.All(t => r.SearchKey.Contains(t, StringComparison.Ordinal))).ToList());

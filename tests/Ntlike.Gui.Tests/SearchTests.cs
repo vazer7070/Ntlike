@@ -6,12 +6,11 @@ using Ntlike.Core.Import;
 using Ntlike.Core.Tests.Import;
 using Ntlike.Gui.Infrastructure;
 using Ntlike.Gui.Tests.Infrastructure;
-using Xunit.Abstractions;
 
 namespace Ntlike.Gui.Tests;
 
 /// <summary>Recherche dans la vraie fenêtre : la page montre le champ trouvé.</summary>
-public class SearchTests(ITestOutputHelper output)
+public class SearchTests
 {
     private static readonly Size Size = new(1320, 860);
 

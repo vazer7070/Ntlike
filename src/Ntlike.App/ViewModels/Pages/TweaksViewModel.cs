@@ -23,9 +23,15 @@ public enum TweakFilter
     /// <summary>Valables pour la build et l'édition visées, et ceux du preset.</summary>
     Applicable,
     All,
-    Chosen,
     Recommended,
     Applied,
+
+    /// <summary>L'image fixe une autre valeur que le réglage.</summary>
+    OtherValue,
+    Modified,
+    Favorites,
+
+    /// <summary>Choix que l'image n'a pas encore.</summary>
     Different,
 }
 
@@ -69,16 +75,14 @@ public sealed partial class TweaksViewModel : PageViewModel
 
     public override int Order => 10;
 
-    public static IReadOnlyList<Choice<TweakFilter>> FilterChoices { get; } = Choices.ForEnum<TweakFilter>(f => f switch
-    {
-        TweakFilter.Applicable => "Applicables",
-        TweakFilter.All => "Tous",
-        TweakFilter.Chosen => "Choisis",
-        TweakFilter.Recommended => "Recommandés",
-        TweakFilter.Applied => "Déjà appliqués",
-        TweakFilter.Different => "Différents dans l'image",
-        _ => null,
-    });
+    public static IReadOnlyList<Choice<TweakFilter>> FilterChoices { get; } = ListFilters.With(
+    [
+        new(TweakFilter.Applicable, "Applicables"),
+        new(TweakFilter.All, "Tous"),
+        new(TweakFilter.Recommended, "Recommandés"),
+        new(TweakFilter.Applied, "Déjà appliqués"),
+        new(TweakFilter.OtherValue, "Autre valeur dans l'image"),
+    ], TweakFilter.Modified, TweakFilter.Favorites, TweakFilter.Different);
 
     public static IReadOnlyList<Choice<RiskLevel?>> RiskChoices { get; } =
     [
@@ -92,6 +96,8 @@ public sealed partial class TweaksViewModel : PageViewModel
     public IReadOnlyList<Choice<TweakFilter>> Filters => FilterChoices;
 
     public IReadOnlyList<Choice<RiskLevel?>> Risks => RiskChoices;
+
+    public FavoriteList Favorites => Session.Favorites["tweaks"];
 
     /// <summary>Réglages affichés.</summary>
     public RowList<TweakRow> Rows { get; } = [];
@@ -404,14 +410,28 @@ public sealed partial class TweaksViewModel : PageViewModel
             && Filter switch
             {
                 TweakFilter.Applicable => r.IsApplicable || r.IsChosen,
-                TweakFilter.Chosen => r.IsChosen,
+                TweakFilter.Modified => r.IsChosen,
+                TweakFilter.Favorites => Favorites.Contains(r.Id),
+                TweakFilter.Different => ChangesImage(r),
                 TweakFilter.Recommended => r.Entry?.Recommended == true,
                 TweakFilter.Applied => r.ImageState == TweakImageState.Applied,
-                TweakFilter.Different => r.ImageState is TweakImageState.Different or TweakImageState.Partial,
+                TweakFilter.OtherValue => r.ImageState is TweakImageState.Different or TweakImageState.Partial,
                 _ => true,
             }
             && terms.All(t => r.SearchKey.Contains(t, StringComparison.Ordinal))).ToList());
         OnPropertyChanged(nameof(Summary));
+    }
+
+    /// <summary>Le choix écrirait autre chose que ce que l'image contient. Ce que l'image ne montre pas n'est pas compté.</summary>
+    private bool ChangesImage(TweakRow row)
+    {
+        var operations = row.Choice switch
+        {
+            TweakChoice.Apply => row.Operations.Select(o => TweakChoices.FindValue(Session.Preset, o) ?? o),
+            TweakChoice.Revert => row.Entry?.GetRevertOperations() ?? [],
+            _ => [],
+        };
+        return operations.Any(o => _imageKeys.TryGetValue(o.Key, out var key) && !RegistryComparison.IsInPlace(o, key));
     }
 
     private void RefreshDetails()

@@ -15,7 +15,7 @@
   </UserControl.Resources>
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-      <ComboBox DockPanel.Dock="Right" Width="150" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
+      <ComboBox DockPanel.Dock="Right" Width="172" Margin="8,0,0,0" ItemsSource="{Binding Filters}" DisplayMemberPath="Label" SelectedValuePath="Value"
                 SelectedValue="{Binding Filter}" infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Filtre" />
       <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" infra:Placeholder.Text="Rechercher"
                AutomationProperties.Name="Rechercher" />
@@ -42,7 +42,8 @@
                ToolTip="{Binding Danger}" />
     <TextBlock DockPanel.Dock="Bottom" Height="18" Margin="0,6,0,0" Text="{Binding Preview}" TextTrimming="CharacterEllipsis" ToolTip="{Binding PreviewDetail}" />
     <Grid>
-        <DataGrid x:Name="Items" ItemsSource="{Binding Rows}" IsReadOnly="True" infra:GridCheckBoxes.KeepSelection="True" EnableRowVirtualization="True"
+        <DataGrid x:Name="Items" infra:FavoriteColumn.Path="Name" infra:FavoriteColumn.List="{Binding Favorites}"
+                  ItemsSource="{Binding Rows}" IsReadOnly="True" infra:GridCheckBoxes.KeepSelection="True" EnableRowVirtualization="True"
                   SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Paquets">
           <DataGrid.InputBindings>
             <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />

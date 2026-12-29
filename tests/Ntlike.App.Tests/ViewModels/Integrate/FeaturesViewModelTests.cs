@@ -189,6 +189,8 @@ public class FeaturesViewModelTests
 
         page.List.Filter = ContentFilter.Changed;
         Assert.Equal(["Absente", "Printing-PrintToPDFServices-Features", "SMB1Protocol", "SMB1Protocol-Client", "TelnetClient"], page.List.Rows.Select(f => f.Id).Order(StringComparer.Ordinal));
+        page.List.Filter = ContentFilter.Different;
+        Assert.Equal(["Absente", "SMB1Protocol"], page.List.Rows.Select(f => f.Id).Order(StringComparer.Ordinal));
         page.List.Filter = ContentFilter.Present;
         Assert.Equal(4, page.List.Rows.Count);
         page.List.Filter = ContentFilter.All;

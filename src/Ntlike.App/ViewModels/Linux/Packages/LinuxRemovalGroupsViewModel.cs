@@ -1,3 +1,4 @@
+using Ntlike.App.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Integrate;
@@ -16,7 +17,11 @@ public enum LinuxGroupFilter
 {
     InImage,
     All,
-    Removed,
+    Modified,
+    Favorites,
+
+    /// <summary>Retraits que l'image n'a pas encore.</summary>
+    Different,
 }
 
 /// <summary>Groupe du catalogue à retirer.</summary>
@@ -96,8 +101,11 @@ public sealed partial class LinuxRemovalGroupsViewModel : ObservableObject
         Load();
     }
 
-    public IReadOnlyList<Choice<LinuxGroupFilter>> Filters { get; } =
-        [new(LinuxGroupFilter.InImage, "Dans l'image"), new(LinuxGroupFilter.All, "Tout"), new(LinuxGroupFilter.Removed, "Retirés")];
+    public IReadOnlyList<Choice<LinuxGroupFilter>> Filters { get; } = ListFilters.With(
+        [new(LinuxGroupFilter.InImage, "Dans l'image"), new(LinuxGroupFilter.All, "Tout")],
+        LinuxGroupFilter.Modified, LinuxGroupFilter.Favorites, LinuxGroupFilter.Different);
+
+    public FavoriteList Favorites => _choices.Session.Favorites["linux-groups"];
 
     [ObservableProperty]
     private LinuxGroupFilter _filter;
@@ -230,7 +238,9 @@ public sealed partial class LinuxRemovalGroupsViewModel : ObservableObject
     private bool Shows(LinuxRemovalGroupRow row) => Filter switch
     {
         LinuxGroupFilter.All => true,
-        LinuxGroupFilter.Removed => row.IsRemoved,
+        LinuxGroupFilter.Modified => row.IsRemoved,
+        LinuxGroupFilter.Favorites => Favorites.Contains(row.Group.Id),
+        LinuxGroupFilter.Different => row is { IsRemoved: true, IsInImage: true, Count: not null },
         _ => row.IsInImage || row.IsRemoved,
     };
 

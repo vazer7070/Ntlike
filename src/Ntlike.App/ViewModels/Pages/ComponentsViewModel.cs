@@ -38,6 +38,11 @@ public enum ComponentFilter
     Removed,
     Kept,
     Safe,
+    Modified,
+    Favorites,
+
+    /// <summary>Retraits que l'image n'a pas encore.</summary>
+    Different,
 }
 
 /// <summary>Retrait des ensembles, applications, capacités, fonctionnalités et paquets de l'image.</summary>
@@ -130,14 +135,16 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     /// <summary>La colonne « Type » n'a d'intérêt que toutes listes confondues.</summary>
     public bool ShowsType => SelectedTab is { Group: null, IsList: true };
 
-    public IReadOnlyList<Choice<ComponentFilter>> Filters { get; } =
+    public IReadOnlyList<Choice<ComponentFilter>> Filters { get; } = ListFilters.With(
     [
         new(ComponentFilter.InImage, "Dans l'image"),
         new(ComponentFilter.All, "Tout"),
         new(ComponentFilter.Removed, "Retirés"),
         new(ComponentFilter.Kept, "Conservés"),
         new(ComponentFilter.Safe, "Sans risque"),
-    ];
+    ], ComponentFilter.Modified, ComponentFilter.Favorites, ComponentFilter.Different);
+
+    public FavoriteList Favorites => Session.Favorites["components"];
 
     [ObservableProperty]
     private ComponentFilter _filter = ComponentFilter.InImage;
@@ -858,6 +865,9 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         ComponentFilter.InImage => row.IsInImage,
         ComponentFilter.Removed => row.State is RemovalState.Removed or RemovalState.Partial,
         ComponentFilter.Kept => row.State == RemovalState.Kept,
+        ComponentFilter.Modified => row.State != RemovalState.None,
+        ComponentFilter.Favorites => Favorites.Contains(row.FavoriteId),
+        ComponentFilter.Different => Session.IsMounted && row.IsInImage && row.State is RemovalState.Removed or RemovalState.Partial,
         ComponentFilter.Safe => row is { IsInImage: true, Risk: RiskLevel.Safe },
         _ => true,
     };

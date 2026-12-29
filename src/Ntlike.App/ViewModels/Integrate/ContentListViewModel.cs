@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ntlike.App.Services;
 using Ntlike.App.ViewModels.Shared;
 
 namespace Ntlike.App.ViewModels.Integrate;
@@ -20,6 +21,10 @@ public enum ContentFilter
 
     /// <summary>Avec un problème ou un risque.</summary>
     Attention,
+    Favorites,
+
+    /// <summary>Choix que l'image n'a pas encore.</summary>
+    Different,
 }
 
 /// <summary>
@@ -49,6 +54,8 @@ public sealed partial class ContentListViewModel : ObservableObject
     public string AllGroups { get; }
 
     public required IReadOnlyList<Choice<ContentFilter>> Filters { get; init; }
+
+    public required FavoriteList Favorites { get; init; }
 
     /// <summary>Texte affiché quand la liste est vide.</summary>
     public string EmptyText { get; init; } = "Aucun élément";
@@ -241,6 +248,8 @@ public sealed partial class ContentListViewModel : ObservableObject
             ContentFilter.Present => row.IsPresent,
             ContentFilter.Absent => !row.IsPresent,
             ContentFilter.Attention => row.Warning is not null,
+            ContentFilter.Favorites => Favorites.Contains(row.Id),
+            ContentFilter.Different => row.IsPresent ? row.IsRemoved == true : row.IsAdded == true,
             _ => true,
         };
 }

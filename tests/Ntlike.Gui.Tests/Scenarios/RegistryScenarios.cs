@@ -38,7 +38,7 @@ internal sealed class RegistryScenarios : IGuiScenarioSource
 
             var services = host.Get<ServicesViewModel>();
             services.SelectedRow = services.AllRows.Single(r => r.Name == "TermService");
-            services.Filter = ServiceFilter.Chosen;
+            services.Filter = ServiceFilter.Modified;
             services.SelectedAddition = services.Additions[1];
 
             var registry = host.Get<RegistryViewModel>();

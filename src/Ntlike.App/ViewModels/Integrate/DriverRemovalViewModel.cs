@@ -43,12 +43,12 @@ public sealed partial class DriverRemovalViewModel : ObservableObject
         IsInbox = inbox;
         List = new ContentListViewModel(Apply, "Toutes les classes")
         {
-            Filters =
+            Filters = ListFilters.With(
             [
                 new(ContentFilter.All, "Tous"),
-                new(ContentFilter.Removed, "À retirer"),
                 new(ContentFilter.Attention, "Démarrage"),
-            ],
+            ], ContentFilter.Changed, ContentFilter.Favorites, ContentFilter.Different),
+            Favorites = session.Favorites["drivers"],
             EmptyText = "Aucun pilote",
             IsGrouped = inbox,
         };

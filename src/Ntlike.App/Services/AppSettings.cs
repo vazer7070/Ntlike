@@ -73,6 +73,9 @@ public sealed class AppSettings
 
     /// <summary>Révocations (dbx) appliquées en plus aux supports contrôlés.</summary>
     public string? SecureBootRevocations { get; set; }
+
+    /// <summary>Éléments à étoile, par liste (voir <see cref="Services.Favorites"/>).</summary>
+    public Dictionary<string, List<string>> Favorites { get; set; } = new(StringComparer.Ordinal);
 }
 
 public interface IAppSettingsStore

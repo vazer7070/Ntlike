@@ -48,6 +48,9 @@ public sealed partial class ContentRow : ObservableObject
 
     public string Id => Names[0];
 
+    /// <summary>Vide pour un groupe, qui n'a pas d'étoile.</summary>
+    public string? FavoriteId => IsGroup ? null : Id;
+
     /// <summary>Nom affiché.</summary>
     public string Name { get; }
 

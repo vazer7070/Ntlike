@@ -1,3 +1,4 @@
+using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.ViewModels.Integrate;
 using Ntlike.Core.Validation;
@@ -25,6 +26,7 @@ public class ContentListViewModelTests
             "Tous")
         {
             Filters = [],
+            Favorites = new TestHost().Session.Favorites["essai"],
         };
         _list.SetRows([Row("a1", "Réseau", 1024 * 1024), Row("a2", "Réseau", 1536 * 1024), Row("b1", "Son", null)]);
     }

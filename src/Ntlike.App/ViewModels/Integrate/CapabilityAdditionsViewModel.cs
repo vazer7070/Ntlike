@@ -52,14 +52,14 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
             () => Show(null));
         List = new ContentListViewModel(Apply, "Toutes les catégories")
         {
-            Filters =
+            Filters = ListFilters.With(
             [
                 new(ContentFilter.All, "Toutes"),
-                new(ContentFilter.Added, "À ajouter"),
                 new(ContentFilter.Present, "Présentes"),
                 new(ContentFilter.Absent, "Absentes"),
                 new(ContentFilter.Attention, "À vérifier"),
-            ],
+            ], ContentFilter.Changed, ContentFilter.Favorites, ContentFilter.Different, isFeminine: true),
+            Favorites = session.Favorites["capabilities"],
             EmptyText = "Aucune capacité",
         };
         Identities = new StringListEditorViewModel(() => Options.AddCapabilities, OnIdentitiesChanged, CapabilityNames.Validate) { EmptyText = "Aucune identité" };

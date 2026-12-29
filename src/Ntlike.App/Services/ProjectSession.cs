@@ -45,13 +45,17 @@ public sealed class PresetChangedEventArgs(string? name) : EventArgs
 /// </summary>
 public sealed partial class ProjectSession : ObservableObject
 {
-    public ProjectSession(IDismService dism, AppSettings settings, IImageInventory inventory)
+    public ProjectSession(IDismService dism, AppSettings settings, IImageInventory inventory, Favorites favorites)
     {
         Contents = new ImageContentsCache(dism, inventory);
         Settings = settings;
+        Favorites = favorites;
     }
 
     public AppSettings Settings { get; }
+
+    /// <summary>Étoiles des longues listes.</summary>
+    public Favorites Favorites { get; }
 
     [ObservableProperty]
     private Preset _preset = new();
