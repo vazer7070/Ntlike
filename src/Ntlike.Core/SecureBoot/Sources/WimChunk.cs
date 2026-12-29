@@ -297,7 +297,7 @@ internal sealed class LzxDecoder(byte[] data, byte[] output, int windowSize)
         return slots;
     }
 
-    private int Block(ref WimBits bits, int at, int size, Span<int> recent, bool isAligned)
+    private int Block(ref WimBits bits, int at, int size, scoped Span<int> recent, bool isAligned)
     {
         PrefixTree? aligned = null;
         if (isAligned)

@@ -71,7 +71,7 @@ public sealed record FirmwareTrust
         {
             if (Revoked.Contains(signature.Authority) || signature.Chain.Any(Forbidden.Contains))
             {
-                return new StartResult(false, $"{AuthorityName(signature)} révoquée");
+                return new StartResult(false, $"{AuthorityName(signature)} révoqué");
             }
         }
 
@@ -99,7 +99,7 @@ public sealed record FirmwareTrust
         return new StartResult(false, file.Signatures switch
         {
             [] => "non signé",
-            _ when file.Signatures.FirstOrDefault(s => s.IsValid) is { } unknown => $"{unknown.AuthorityName} inconnue",
+            _ when file.Signatures.Any(s => s.IsValid) => "autorité inconnue",
             [var first, ..] => first.Problem!,
         });
     }

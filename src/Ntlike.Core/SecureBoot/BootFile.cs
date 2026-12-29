@@ -42,8 +42,8 @@ public sealed record BootFile
 
     public bool IsSigned => Signatures.Count > 0;
 
-    /// <summary>Charge un second chargeur qu'il contrôle lui-même.</summary>
-    public bool IsShim => Sbat.Any(e => e.Component == "shim");
+    /// <summary>shim : charge un second chargeur qu'il contrôle avec ses propres certificats. MokManager, du même projet, n'en a pas.</summary>
+    public bool IsShim => VendorCertificates.Count > 0;
 
     /// <summary>Autorités des signatures valables, sans doublon.</summary>
     public IReadOnlyList<BootAuthority> Authorities => [.. Signatures.Where(s => s.IsValid).Select(s => s.Authority).Distinct()];
@@ -51,8 +51,8 @@ public sealed record BootFile
     /// <summary>« Windows UEFI CA 2023 », « Microsoft UEFI CA 2011 + Microsoft UEFI CA 2023 », « non signé ».</summary>
     public string SignedBy => IsSigned ? string.Join(" + ", Signatures.Select(s => s.AuthorityName).Distinct()) : BootAuthorities.Name(BootAuthority.None);
 
-    /// <summary>« SVN 7.0 », « shim 4, shim.ubuntu 1 » ou vide.</summary>
-    public string Level => SecurityVersion is { } version ? $"SVN {version}" : string.Join(", ", Sbat.Where(e => e.Component != "sbat"));
+    /// <summary>« SVN 7.0 », « shim 4, shim.ubuntu 1 », « sans SBAT » pour un shim d'avant 2021, ou vide.</summary>
+    public string Level => SecurityVersion is { } version ? $"SVN {version}" : IsShim && Sbat.Count == 0 ? "sans SBAT" : string.Join(", ", Sbat.Where(e => e.Component != "sbat"));
 }
 
 /// <summary>Lecteur de fichiers de démarrage. Les certificats du site font reconnaître ce qu'il a signé.</summary>

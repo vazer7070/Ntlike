@@ -67,7 +67,7 @@ public class BootFileTests
         Assert.Equal("Essai Windows 2011 Signer", Assert.Single(file.Signatures).Signer);
         Assert.Equal("SVN 7.3", file.Level);
         Assert.Equal("oon", Verdicts(file));
-        Assert.Equal("Windows Production PCA 2011 révoquée", FirmwareTrust.Revoked2011.Check(file).Reason);
+        Assert.Equal("Windows Production PCA 2011 révoqué", FirmwareTrust.Revoked2011.Check(file).Reason);
     }
 
     [Theory]
@@ -82,7 +82,7 @@ public class BootFileTests
     [Fact]
     public void SeveralSignatures_OneIsEnough_ButARevokedOneBlocks()
     {
-        var shim = TestBoot.Read(new TestBootFile().Sbat(("shim", 4)).SignedBy(TestBoot.Uefi2011, TestBoot.Uefi2023), "shimx64.efi");
+        var shim = TestBoot.Read(new TestBootFile().Sbat(("shim", 4)).Vendor(TestBoot.Site.Certificate).SignedBy(TestBoot.Uefi2011, TestBoot.Uefi2023), "shimx64.efi");
         var windows = TestBoot.Read(new TestBootFile().SignedBy(TestBoot.Windows2023, TestBoot.Windows2011));
 
         Assert.Equal("Microsoft UEFI CA 2011 + Microsoft UEFI CA 2023", shim.SignedBy);
@@ -125,7 +125,7 @@ public class BootFileTests
         Assert.Equal("nnn", Verdicts(loader));
         Assert.Equal("ooo", Verdicts(loader, shim));
         Assert.Equal("accepté par shimx64.efi", FirmwareTrust.Both.Check(loader, shim).Reason);
-        Assert.Equal("Site Contoso inconnue", FirmwareTrust.Both.Check(loader).Reason);
+        Assert.Equal("autorité inconnue", FirmwareTrust.Both.Check(loader).Reason);
 
         // Un shim que le micrologiciel refuse n'ouvre rien.
         var unsigned = TestBoot.Read(new TestBootFile().Sbat(("shim", 4)).Vendor(TestBoot.Site.Certificate), "shimx64.efi");
@@ -158,8 +158,7 @@ public class BootFileTests
         Assert.Equal([new RequiredSecurityVersion(BootManagerKind.BootManager, new SecurityVersion(8, 0))], dbx.SecurityVersions);
         Assert.Equal("SVN 7.0, minimum 8.0", pc.Check(old).Reason);
         Assert.True(pc.Check(recent).Starts);
-        Assert.Equal("Essai Windows 2011 révoquée", pc.Check(TestBoot.Read(new TestBootFile().SignedBy(TestBoot.Windows2011)) with { SecurityVersion = null }).Reason
-            .Replace("Windows Production PCA 2011", "Essai Windows 2011", StringComparison.Ordinal));
+        Assert.Equal("Windows Production PCA 2011 révoqué", pc.Check(TestBoot.Read(new TestBootFile().SignedBy(TestBoot.Windows2011)) with { SecurityVersion = null }).Reason);
 
         var byHash = FirmwareTrust.Of("PC", db, SignatureDatabase.Read(TestSignatureList.Hashes(Convert.FromHexString(recent.Hash))));
         Assert.Equal("empreinte révoquée", byHash.Check(recent).Reason);

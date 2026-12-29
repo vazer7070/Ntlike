@@ -156,6 +156,7 @@ internal sealed class UdfImage
         var width = form switch { 0 => 8, 1 => 16, _ => throw Damaged() };
         var extents = new List<(long Offset, long Length)>();
         var list = entry.AsMemory(at, size);
+        var lists = 0;
         for (long read = 0; list.Length >= width && read < length;)
         {
             var item = list.Span;
@@ -172,12 +173,11 @@ internal sealed class UdfImage
             {
                 var next = ReadBlock(block);
                 list = next.AsMemory(24, Math.Clamp(BinaryPrimitives.ReadInt32LittleEndian(next.AsSpan(20)), 0, Block - 24));
-                if (extents.Count > MaxExtents || list.Length < width)
+                if (++lists > MaxExtents / width || list.Length < width)
                 {
                     throw Damaged();
                 }
 
-                extents.EnsureCapacity(extents.Count + 1);
                 continue;
             }
 
