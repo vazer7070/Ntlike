@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -31,7 +32,7 @@ public static partial class HardwareImporter
     {
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(fileName);
-        var text = InfParser.Decode(content).TrimStart('\uFEFF');
+        var text = Decode(content).TrimStart('\uFEFF');
         var name = NameOf(fileName);
         var start = text.TrimStart();
         try
@@ -48,6 +49,22 @@ public static partial class HardwareImporter
         }
     }
 
+    /// <summary>
+    /// Texte d'un relevé. Sans marque ni UTF-8, l'invite de commandes a écrit dans sa page de code : ses accents tombent là où Windows-1252 n'a presque
+    /// que de la ponctuation.
+    /// </summary>
+    private static string Decode(byte[] content)
+    {
+        var text = InfParser.Decode(content);
+        if (Array.TrueForAll(content, b => b < 0x80) || !Encoding.Latin1.GetBytes(text).AsSpan().SequenceEqual(content))
+        {
+            return text;
+        }
+
+        var codePage = content.Count(b => b is >= 0x80 and < 0xA0) >= content.Count(b => b >= 0xC0) ? 850 : 1252;
+        return (CodePagesEncodingProvider.Instance.GetEncoding(codePage) ?? Encoding.Latin1).GetString(content);
+    }
+
     private static HardwareImport Unknown() => new([], null, ["Format non reconnu."]);
 
     /// <summary>Nom du fichier sans ses extensions.</summary>
@@ -60,7 +77,7 @@ public static partial class HardwareImporter
 
     private static HardwareImport Finish(string format, string name, List<HardwareDevice> devices, params string[] notes)
     {
-        var computer = new HardwareComputer { Name = name, Devices = devices };
+        var computer = new HardwareComputer { Name = name, IsNameFromFile = true, Devices = devices };
         return devices.Count == 0
             ? Unknown()
             : new HardwareImport([computer], format, [NoModelNote, .. notes, .. devices.Any(d => d.AreIdsDerived) ? [DerivedNote] : Array.Empty<string>()]);
@@ -74,7 +91,7 @@ public static partial class HardwareImporter
             return device;
         }
 
-        if (!DeviceIds.IsDeviceId(device.InstanceId))
+        if (!DeviceIds.HasIdForm(device.InstanceId) && !DeviceIds.IsDeviceId(device.InstanceId))
         {
             return null;
         }
@@ -151,7 +168,7 @@ public static partial class HardwareImporter
     {
         var rows = new List<List<string>>();
         var row = new List<string>();
-        var value = new System.Text.StringBuilder();
+        var value = new StringBuilder();
         var isQuoted = false;
         for (var i = 0; i < text.Length; i++)
         {
@@ -229,8 +246,12 @@ public static partial class HardwareImporter
         return devices.Count == 0 ? null : Finish((isPnpDevice ? "Get-PnpDevice " : "pnputil ") + kind, name, devices);
     }
 
-    /// <summary>Identifiants d'une cellule : un par ligne, ou séparés par <c>;</c>, <c>|</c> ou une virgule.</summary>
-    private static IEnumerable<string> SplitIds(string cell) => cell.Split(['\n', '\r', ';', '|', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(DeviceIds.IsDeviceId);
+    /// <summary>
+    /// Identifiants d'une cellule : un par ligne, ou séparés par <c>;</c>, <c>|</c> ou une virgule. Le nom du champ suffit à les reconnaître
+    /// (<c>HID_DEVICE_SYSTEM_KEYBOARD</c>) ; <c>System.String[]</c> est une liste que PowerShell n'a pas écrite.
+    /// </summary>
+    private static IEnumerable<string> SplitIds(string cell) => cell.Split(['\n', '\r', ';', '|', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Where(v => DeviceIds.IsDeviceId(v) || (!v.Any(char.IsWhiteSpace) && !v.EndsWith("[]", StringComparison.Ordinal)));
 
     /// <summary>Code d'un problème : nombre, ou nom de l'énumération de Get-PnpDevice (<c>CM_PROB_FAILED_INSTALL</c>).</summary>
     private static int? ProblemOf(string? text) =>
@@ -265,7 +286,13 @@ public static partial class HardwareImporter
     {
         var devices = new List<HardwareDevice>();
         var block = new List<(string? Label, string Value)>();
-        string? instanceLabel = null;
+        var lines = text.Split('\n').Select(l => l.TrimEnd('\r', ' ', '\t')).Where(l => l.Length > 0).ToList();
+        var instanceLabel = lines.Where(l => !char.IsWhiteSpace(l[0])).Select(l => TextLine().Match(l)).FirstOrDefault(m => m.Success && IsInstance(m.Groups[2].Value.Trim()))?.Groups[1].Value.Trim();
+        if (instanceLabel is null)
+        {
+            return null;
+        }
+
         void Flush()
         {
             if (block.Count > 0 && DeviceOf(block) is { } device)
@@ -276,25 +303,20 @@ public static partial class HardwareImporter
             block.Clear();
         }
 
-        foreach (var raw in text.Split('\n'))
+        foreach (var line in lines)
         {
-            var line = raw.TrimEnd('\r', ' ', '\t');
-            if (line.Length == 0)
-            {
-                continue;
-            }
-
             var isNested = char.IsWhiteSpace(line[0]);
-            var match = TextLine().Match(line);
+
+            // Une valeur seule en retrait continue la liste ouverte, même avec un « : » (HID_DEVICE_UP:0001_U:0006).
+            var match = TextLine().Match(isNested && !line.Trim().Any(char.IsWhiteSpace) ? string.Empty : line);
             var label = match.Success ? match.Groups[1].Value.Trim() : null;
             var value = match.Success ? match.Groups[2].Value.Trim() : line.Trim();
-            if (!isNested && label is not null && (instanceLabel is null ? IsInstance(value) : label == instanceLabel))
+            if (!isNested && label == instanceLabel)
             {
                 Flush();
-                instanceLabel = label;
             }
 
-            if (instanceLabel is not null)
+            if (block.Count > 0 || label == instanceLabel)
             {
                 block.Add((isNested && label is not null ? "\t" + label : label, value));
             }
@@ -317,7 +339,7 @@ public static partial class HardwareImporter
         {
             if (label is null)
             {
-                if (DeviceIds.IsDeviceId(value))
+                if (DeviceIds.IsDeviceId(value) || !value.Any(char.IsWhiteSpace))
                 {
                     list?.Add(value);
                 }
@@ -339,7 +361,8 @@ public static partial class HardwareImporter
                 continue;
             }
 
-            if (DeviceIds.IsDeviceId(value))
+            // Après le nom du périphérique, seule une liste d'identifiants a cette forme ; les compatibles suivent aussitôt les matériels.
+            if (DeviceIds.IsDeviceId(value) || (flat.Count > 0 && DeviceIds.HasIdForm(value)) || (list is not null && lists.Count == 1 && value.Length > 0 && !value.Any(char.IsWhiteSpace)))
             {
                 list = [value];
                 lists.Add(list);
@@ -399,7 +422,7 @@ public static partial class HardwareImporter
         var devices = new List<HardwareDevice>();
         void Visit(XElement element)
         {
-            var isDevice = element.Attributes().Any(a => DeviceIds.IsDeviceId(a.Value)) || element.Elements().Any(e => !e.HasElements && DeviceIds.IsDeviceId(e.Value.Trim()) && !IsListItem(e));
+            var isDevice = element.Attributes().Any(a => DeviceIds.IsDeviceId(a.Value) || (Simplify(a.Name.LocalName) == "instanceid" && DeviceIds.HasIdForm(a.Value))) || element.Elements().Any(e => !e.HasElements && DeviceIds.IsDeviceId(e.Value.Trim()) && !IsListItem(e));
             if (!isDevice)
             {
                 foreach (var child in element.Elements())
@@ -418,7 +441,9 @@ public static partial class HardwareImporter
             string? Value(params string[] names) => names.Select(n => values.FirstOrDefault(v => v.Name == n).Value).FirstOrDefault(v => v is not null);
 
             // « MatchingDeviceId » est l'identifiant d'un pilote (/drivers), pas du périphérique.
-            var ids = values.Where(v => !v.Name.StartsWith("matching", StringComparison.Ordinal)).SelectMany(v => SplitIds(v.Value).Select(i => (v.Name, Value: i))).ToList();
+            var ids = values.Where(v => !v.Name.StartsWith("matching", StringComparison.Ordinal)).SelectMany(v => SplitIds(v.Value)
+                .Where(i => DeviceIds.IsDeviceId(i) || v.Name.StartsWith("hardwareid", StringComparison.Ordinal) || v.Name.StartsWith("compatibleid", StringComparison.Ordinal))
+                .Select(i => (v.Name, Value: i))).ToList();
             var instance = Value("instanceid", "deviceinstanceid", "pnpdeviceid") ?? ids.FirstOrDefault(i => IsInstance(i.Value)).Value;
             var others = ids.Where(i => i.Value != instance).ToList();
             var inf = InfOf(Value("drivername", "driverinf", "inf", "infname"));
@@ -534,6 +559,7 @@ public static partial class HardwareImporter
         var computer = new HardwareComputer
         {
             Name = summary.GetValueOrDefault("name") ?? name,
+            IsNameFromFile = !summary.ContainsKey("name"),
             Manufacturer = summary.GetValueOrDefault("manufacturer"),
             Model = summary.GetValueOrDefault("model"),
             Sku = summary.GetValueOrDefault("sku"),

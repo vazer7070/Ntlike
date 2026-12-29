@@ -29,6 +29,12 @@ public static partial class DeviceIds
         text is { Length: > 3 and < 400 } && DeviceId().IsMatch(text)
         && (HardwareBuses.Contains(Bus(text)) || SoftwareBuses.Contains(Bus(text)) || OtherBuses.Contains(Bus(text)) || VendorField().IsMatch(text));
 
+    /// <summary>
+    /// Le texte a la forme d'un identifiant, quel que soit son bus (<c>EBDRV\L2ND&amp;PCI_163D14E4</c>, <c>*MSFT0101</c>). À réserver aux champs dont le
+    /// nom ou la place dit déjà ce qu'ils contiennent.
+    /// </summary>
+    public static bool HasIdForm(string? text) => text is { Length: > 1 and < 400 } && !text.Any(char.IsWhiteSpace) && (text[0] == '*' || DeviceId().IsMatch(text));
+
     /// <summary>Bus d'un identifiant (<c>PCI</c>) ; vide pour <c>*PNP0C0A</c>.</summary>
     public static string Bus(string id)
     {
@@ -57,6 +63,7 @@ public static partial class DeviceIds
             "PCI" or "HDAUDIO" or "INTELAUDIO" => !Has("DEV_"),
             "USB" => !Has("PID_"),
             "HID" => !Has("PID_") && !Has("DEV_"),
+            "" when name.StartsWith("HID_DEVICE", StringComparison.OrdinalIgnoreCase) => true,
             "" or "ACPI" => name.StartsWith("PNP", StringComparison.OrdinalIgnoreCase) || name.StartsWith("CLS_", StringComparison.OrdinalIgnoreCase),
             _ => false,
         };

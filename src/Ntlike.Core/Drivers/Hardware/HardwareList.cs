@@ -61,7 +61,7 @@ public sealed record HardwareDevice
 
     /// <summary>Un pilote est à chercher pour ce périphérique : ni disque, ni écran, ni périphérique logiciel.</summary>
     [JsonIgnore]
-    public bool NeedsDriver => AllIds.Any() && !DeviceIds.IsSoftware(HardwareIds.FirstOrDefault() ?? CompatibleIds[0]);
+    public bool NeedsDriver => AllIds.Any() && !DeviceIds.IsSoftware(HardwareIds.FirstOrDefault() ?? CompatibleIds[0]) && InstanceId?.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) != true;
 
     /// <summary>Contrôleur de stockage, nécessaire à Windows PE.</summary>
     [JsonIgnore]
@@ -123,6 +123,10 @@ public sealed record HardwareComputer
 {
     /// <summary>Nom de l'ordinateur.</summary>
     public string? Name { get; init; }
+
+    /// <summary>Le relevé ne donne pas le nom : <see cref="Name"/> est celui du fichier.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsNameFromFile { get; init; }
 
     public string? Manufacturer { get; init; }
 
@@ -199,8 +203,8 @@ public sealed record HardwareList
     public string ToJson() => NtlikeJson.Serialize(this);
 
     /// <summary>
-    /// Réunit des listes. Un même ordinateur (numéro de série, sinon nom) relevé plusieurs fois ne garde que son relevé le plus récent ; un relevé de
-    /// Windows passe avant celui de Windows PE.
+    /// Réunit des listes. Un même ordinateur (modèle et numéro de série, sinon nom) relevé plusieurs fois ne garde que son relevé le plus récent ; un
+    /// relevé de Windows passe avant celui de Windows PE. Dans le doute, les deux restent : un double ne coûte rien, un ordinateur perdu coûte ses pilotes.
     /// </summary>
     public static HardwareList Merge(IEnumerable<HardwareComputer> computers)
     {
@@ -230,11 +234,21 @@ public sealed record HardwareList
         .OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
         .ToList();
 
-    /// <summary>Numéros de série que les constructeurs laissent en usine.</summary>
-    private static readonly string[] PlaceholderSerials = ["to be filled by o.e.m.", "default string", "system serial number", "none", "0", "not specified", "invalid"];
+    private static string? Key(HardwareComputer computer)
+    {
+        var model = computer.Manufacturer?.Trim() + "|" + computer.Model?.Trim() + "|";
+        return IsRealSerial(computer.SerialNumber) ? (model + computer.SerialNumber!.Trim()).ToUpperInvariant()
+            : !computer.IsNameFromFile && computer.Name?.Trim() is { Length: > 0 } name ? ("nom|" + model + name).ToUpperInvariant()
+            : null;
+    }
 
-    private static string? Key(HardwareComputer computer) =>
-        computer.SerialNumber?.Trim() is { Length: > 2 } serial && !PlaceholderSerials.Contains(serial.ToLowerInvariant())
-            ? (computer.Manufacturer?.Trim() + "|" + serial).ToUpperInvariant()
-            : computer.Name?.Trim() is { Length: > 0 } name ? "nom|" + name.ToUpperInvariant() : null;
+    /// <summary>
+    /// Faux pour ce que les constructeurs laissent en usine : un texte sans chiffre (« To be filled by O.E.M. »), un seul caractère répété, ou une suite
+    /// (« 123456789 »).
+    /// </summary>
+    private static bool IsRealSerial(string? serial)
+    {
+        var text = new string([.. (serial ?? string.Empty).Where(char.IsLetterOrDigit)]);
+        return text.Length > 2 && text.Any(char.IsDigit) && text.Distinct().Count() > 1 && !"012345678901234567890".Contains(text, StringComparison.Ordinal);
+    }
 }
