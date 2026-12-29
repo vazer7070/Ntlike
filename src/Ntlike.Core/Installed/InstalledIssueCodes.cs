@@ -36,15 +36,6 @@ public static class InstalledIssueCodes
     /// <summary>Retraits à refaire après une mise à jour, sans aucun retrait.</summary>
     public const string NothingToRemoveAgain = "NTL-HOST-101";
 
-    /// <summary>Mise à niveau sur place sans support.</summary>
-    public const string UpgradeWithoutMedia = "NTL-HOST-102";
-
-    /// <summary>Support sur un lecteur local, lu par des ordinateurs qui ne l'ont pas.</summary>
-    public const string UpgradeLocalMedia = "NTL-HOST-103";
-
     /// <summary>Arguments de Setup incompatibles avec une mise à niveau.</summary>
     public const string UpgradeArguments = "NTL-HOST-104";
-
-    /// <summary>Snapin de mise à niveau demandé sans FOG.</summary>
-    public const string UpgradeWithoutFog = "NTL-HOST-105";
 }

@@ -29,14 +29,17 @@ public sealed partial class InstalledViewModel : PageViewModel
     [ObservableProperty]
     private int _selectedTab;
 
-    public InstalledViewModel(ProjectSession session, InstalledContext context, ImageBrowseService browse, IHostEnvironment host, IToolStatusProvider toolStatus)
+    public InstalledViewModel(ProjectSession session, InstalledContext context, ImageBrowseService browse, IHostEnvironment host, IToolStatusProvider toolStatus, InstalledDraft draft, PresetDocumentService documents)
         : base(session)
     {
         Context = context ?? throw new ArgumentNullException(nameof(context));
         _browse = browse;
         _host = host;
         _toolStatus = toolStatus;
-        Preset = new InstalledPresetViewModel(context);
+        Preset = new InstalledPresetViewModel(context, draft, documents);
+        Repair = new InstalledRepairViewModel(context);
+        Upgrade = new InstalledUpgradeViewModel(context);
+        Updates = new InstalledUpdatesViewModel(context);
         context.Changed += (_, _) =>
         {
             OpenCommand.NotifyCanExecuteChanged();
@@ -59,11 +62,17 @@ public sealed partial class InstalledViewModel : PageViewModel
 
     public override NavGroup Group => NavGroup.Source;
 
-    public override int Order => 20;
+    public override int Order => 25;
 
     public InstalledContext Context { get; }
 
     public InstalledPresetViewModel Preset { get; }
+
+    public InstalledRepairViewModel Repair { get; }
+
+    public InstalledUpgradeViewModel Upgrade { get; }
+
+    public InstalledUpdatesViewModel Updates { get; }
 
     public ObservableCollection<string> Targets { get; } = [ThisComputer];
 

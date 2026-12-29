@@ -76,6 +76,7 @@ internal static partial class PresetSummary
         Section("deployment.fog", "Intégration FOG", DescribeFog(preset, preset.Deployment.Fog)),
         Section("deployment.wds", "Intégration WDS", DescribeWds(preset.Deployment.Wds)),
         Section("deployment.network", "Kit de déploiement réseau", DescribeNetwork(preset.Deployment.Network)),
+        Section("deployment.upgrade", "Mise à niveau sur place", DescribeUpgrade(preset.Deployment.Upgrade)),
         Section("deployment.pxe", "Démarrage réseau", DescribePxe(preset.Deployment.Pxe)),
     ];
 
@@ -383,6 +384,29 @@ internal static partial class PresetSummary
         { AttachUnattendSecrets: true } => ", avec son fichier de réponses, mots de passe compris",
         _ => ", avec son fichier de réponses",
     };
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeUpgrade(UpgradeOptions options)
+    {
+        if (!options.Enabled && string.IsNullOrWhiteSpace(options.Media))
+        {
+            yield break;
+        }
+
+        yield return Statement(options.Enabled, "Snapin FOG à lancer sur les ordinateurs choisis");
+        yield return Value("Support", options.Media);
+        yield return Statement(options.ApplyPreset, "Preset appliqué au nouveau Windows");
+        yield return Statement(options.AllowUnsupportedHardware, "Ordinateurs non pris en charge acceptés");
+        yield return Statement(options.IgnoreWarnings, "Avertissements de Setup ignorés");
+        yield return Statement(options.Downloads != UpgradeDownloads.Enable, options.Downloads switch
+        {
+            UpgradeDownloads.Disable => "Sans rien télécharger",
+            UpgradeDownloads.NoDrivers => "Sans télécharger de pilotes",
+            UpgradeDownloads.NoLcu => "Sans télécharger la mise à jour cumulative",
+            _ => "Sans télécharger pilotes ni mise à jour cumulative",
+        });
+        yield return Statement(options.BitLocker != UpgradeBitLocker.TryKeepActive, options.BitLocker == UpgradeBitLocker.AlwaysSuspend ? "BitLocker suspendu" : "BitLocker gardé, quitte à échouer");
+        yield return Value("Arguments de Setup", options.Arguments);
+    }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeNetwork(NetworkDeployOptions options)
     {

@@ -522,7 +522,7 @@ public static class Program
             host.AddCommand<HostRepairCommand>("repair")
                 .WithDescription("Vérifie et répare un Windows installé, étape par étape.")
                 .WithExample("host", "repair", "--check")
-                .WithExample("host", "repair", "store", "files", "--source", @"D:\Win11.iso", "--limit-access")
+                .WithExample("host", "repair", "store", "--source", @"D:\Win11.iso", "--limit-access")
                 .WithExample("host", "repair", "boot", "--target", @"E:\", "--yes");
             host.AddCommand<HostUpgradeCommand>("upgrade")
                 .WithDescription("Met à niveau ou répare sur place, en gardant applications et fichiers.")

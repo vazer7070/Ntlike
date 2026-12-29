@@ -20,7 +20,7 @@ internal sealed class HostRepairCommand(IAnsiConsole console, HostPlans plans, I
         [Description("Vérifie seulement ; code de sortie 10 s'il faut réparer.")]
         public bool Check { get; set; }
 
-        [CommandOption("--source <IMAGE>")]
+        [CommandOption("-s|--source <IMAGE>")]
         [Description("Image du même Windows : .wim, .esd, .iso ou dossier d'installation.")]
         public string? Source { get; set; }
 

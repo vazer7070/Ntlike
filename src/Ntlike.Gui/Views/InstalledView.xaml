@@ -67,6 +67,15 @@
       <TabItem Header="Preset">
         <ContentControl Content="{Binding Preset}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </TabItem>
+      <TabItem Header="Réparer">
+        <ContentControl Content="{Binding Repair}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="Mettre à niveau">
+        <ContentControl Content="{Binding Upgrade}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
+      <TabItem Header="Mettre à jour">
+        <ContentControl Content="{Binding Updates}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
     </TabControl>
   </DockPanel>
 </UserControl>

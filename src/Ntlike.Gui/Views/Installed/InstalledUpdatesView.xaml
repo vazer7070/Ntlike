@@ -1,0 +1,66 @@
+<UserControl x:Class="Ntlike.Gui.Views.Installed.InstalledUpdatesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Margin="0,12,0,0">
+    <StackPanel Margin="0,0,8,8">
+      <TextBlock Text="Windows Update" Style="{StaticResource SectionTitleText}" Margin="0,0,0,8" />
+      <WrapPanel>
+        <Button Content="Rechercher" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Command="{Binding SearchCommand}" />
+        <Button Content="Installer…" Style="{StaticResource DangerButton}" Margin="0,0,8,8" Command="{Binding InstallCommand}" />
+        <Button Content="Historique" Margin="0,0,0,8" Command="{Binding ReadHistoryCommand}" />
+      </WrapPanel>
+      <TextBlock Text="Windows est à jour" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,8" Visibility="{Binding IsUpToDate, Converter={StaticResource BoolToVisibility}}" />
+      <ItemsControl ItemsSource="{Binding Available}" Focusable="False">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <CheckBox IsChecked="{Binding IsSelected}" Margin="0,4" AutomationProperties.Name="{Binding Update.Title}">
+              <StackPanel>
+                <TextBlock Text="{Binding Update.Title}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Description}" Style="{StaticResource CaptionText}" />
+              </StackPanel>
+            </CheckBox>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <ItemsControl ItemsSource="{Binding History}" Focusable="False" Margin="0,8,0,0">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Grid Margin="0,3">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="130" />
+                <ColumnDefinition Width="3*" />
+                <ColumnDefinition Width="2*" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="{Binding Date}" Style="{StaticResource CaptionText}" />
+              <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" Margin="0,0,12,0" />
+              <TextBlock Grid.Column="2" Text="{Binding State}" TextWrapping="Wrap">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsFailure}" Value="True">
+                        <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="Mises à jour du preset" Style="{StaticResource SectionTitleText}" Margin="0,16,0,8" />
+      <WrapPanel>
+        <Button Content="Simuler" Margin="0,0,8,8" Command="{Binding SimulatePresetCommand}" />
+        <Button Content="Installer…" Style="{StaticResource DangerButton}" Margin="0,0,0,8" Command="{Binding InstallPresetCommand}" AutomationProperties.Name="Installer les mises à jour du preset" />
+      </WrapPanel>
+      <TextBlock Text="Refaire les retraits après une mise à jour" Style="{StaticResource SectionTitleText}" Margin="0,16,0,8" />
+      <WrapPanel>
+        <Button Content="Mettre en place…" Margin="0,0,8,8" Command="{Binding StartKeepingCommand}" ToolTip="Tâche planifiée qui refait les retraits du preset, sans NTLike" />
+        <Button Content="Arrêter…" Margin="0,0,8,8" Command="{Binding StopKeepingCommand}" />
+        <Button Content="État" Margin="0,0,12,8" Command="{Binding ReadKeepCommand}" />
+        <TextBlock Text="{Binding KeepText}" VerticalAlignment="Center" Margin="0,0,0,8" TextWrapping="Wrap" />
+      </WrapPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

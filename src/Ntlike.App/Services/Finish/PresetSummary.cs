@@ -169,6 +169,7 @@ public static class PresetSummary
         Add(IssuePages.Pxe, Dhcp(deployment.Pxe), Wds(deployment.Pxe));
         Add(IssuePages.Wds, deployment.Wds.Enabled ? deployment.Wds.RunImport ? "importation dans WDS" : "scripts d'importation WDS" : null);
         Add(IssuePages.NetworkKit, deployment.Network.Enabled ? "kit de déploiement réseau" : null);
+        Add(IssuePages.Installed, deployment.Upgrade.Enabled ? "mise à niveau sur place" : null);
 
         var boot = preset.BootImage;
         Add(

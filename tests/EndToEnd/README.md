@@ -11,6 +11,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-Resume.ps1` | Coupe deux fois une construction (pendant les suppressions, puis pendant une commande DISM), la reprend et compare l'image avec celle d'une construction d'une traite ; mesure aussi l'inventaire. |
 | `Test-Protection.ps1` | Fonctions protégées, liens entre composants, retrait de ce que les ajouts ramènent, anciennes versions des applications. À part : `Invoke-FullTest.ps1` ne le lance pas. |
 | `Test-Updates.ps1` | Mises à jour lues dans une vraie image et comparées avec DISM, intégration, second passage qui ne doit rien ajouter, tâche de nettoyage du poste. À part, comme le précédent. |
+| `Test-Host.ps1` | `ntlike host` sur la machine d'essai : comparer, corriger, refaire les retraits après une fausse mise à jour, vérifier et réparer, lire les mises à jour. Avec `-Image` : Windows éteint sur un disque virtuel, preset repris d'après l'image, contrôle d'une mise à niveau. Dix minutes, une heure avec `-Full -Image` ; machine jetable. |
 | `Test-Wds.ps1` | Installe un serveur WDS autonome, puis vérifie les images importées par NTLike. |
 | `Test-Snapins.ps1` | Installe des snapins produits sur la machine d'essai, comme le client FOG : 32 bits, compte SYSTEM. |
 | `Test-ComputerName.ps1` | Nom de l'ordinateur sur de vraies cartes réseau, adresse déposée par FOG, étape en attente rejouée avec ses secrets puis supprimée. Ne renomme pas la machine. Lancé à chaque version par `ci.yml`. |

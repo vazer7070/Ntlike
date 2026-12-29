@@ -29,7 +29,7 @@ public static partial class PresetValidator
                 CheckProtections(components);
                 if (components.RemoveAgain && P.System == PresetSystem.Windows && !InstalledScript.RemovesAgain(P))
                 {
-                    Report(IssueSeverity.Info, InstalledIssueCodes.NothingToRemoveAgain, "components.removeAgain", "Aucun retrait à refaire après une mise à jour.");
+                    Report(IssueSeverity.Info, "NTL-HOST-101", "components.removeAgain", "Aucun retrait à refaire après une mise à jour.");
                 }
 
                 // Ce qui n'est pas retiré (niveau, fonctions protégées) n'a pas à être signalé.
@@ -230,11 +230,15 @@ public static partial class PresetValidator
                 return;
             }
 
-            Report(
-                IssueSeverity.Warning,
-                "NTL-COMP-108",
-                "components.removePaths",
-                "Une mise à jour de Windows peut remettre les fichiers supprimés.");
+            if (!components.RemoveAgain)
+            {
+                Report(
+                    IssueSeverity.Warning,
+                    "NTL-COMP-108",
+                    "components.removePaths",
+                    "Une mise à jour de Windows peut remettre les fichiers supprimés.");
+            }
+
             foreach (var notice in RemovalAdvice.ForPaths(components.RemovePaths, "components.removePaths"))
             {
                 if (notice.Reason == RemovalReason.InvalidPath)

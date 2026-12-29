@@ -135,6 +135,132 @@ public sealed class InstalledViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Repair_ChecksOneByOne_ThenAsksWithTheConsequences()
+    {
+        await OpenAsync();
+        var computer = _host.Host.Installed;
+        computer.Repairs[RepairKind.Store] = new RepairResult { Kind = RepairKind.Store, State = RepairState.Damaged, Text = "Réparable", Details = ["un", "deux"] };
+        foreach (var row in Page.Repair.Rows)
+        {
+            row.IsSelected = row.Kind is RepairKind.Store or RepairKind.Boot;
+        }
+
+        await Page.Repair.CheckCommand.ExecuteAsync(null);
+        Assert.Equal(["inspect store", "inspect boot"], computer.Calls.Skip(1));
+        Assert.Equal(("Réparable", "un\ndeux", true), (Page.Repair.Rows[0].Text, Page.Repair.Rows[0].Details, Page.Repair.Rows[0].NeedsRepair));
+
+        await Page.Repair.RepairCommand.ExecuteAsync(null);
+        Assert.Contains(_host.Dialogs.Messages, m => m.Message == "Modifier PC-COMPTA-12 ?\nMagasin de composants, Fichiers de démarrage\nCe Windows devient celui qui démarre par défaut.");
+        Assert.Equal(PlanRunState.Succeeded, Page.Context.Run!.State);
+        Assert.Null(Page.Repair.Rows[0].Result);
+
+        foreach (var row in Page.Repair.Rows)
+        {
+            row.IsSelected = false;
+        }
+
+        Assert.False(Page.Repair.CheckCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Repair_OfAnotherWindows_LeavesWhatNeedsAStartedOne()
+    {
+        await Page.OnActivatedAsync();
+        Page.Target = @"E:\";
+        await Page.OpenCommand.ExecuteAsync(null);
+
+        Assert.Equal([RepairKind.Apps, RepairKind.Recovery, RepairKind.Wmi], Page.Repair.Rows.Where(r => !r.IsAvailable).Select(r => r.Kind));
+        Assert.False(Page.Upgrade.ReadResultCommand.CanExecute(null));
+        Assert.False(Page.Updates.SearchCommand.CanExecute(null));
+        Assert.True(Page.Updates.InstallPresetCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Upgrade_WritesThePreset_ChecksFirst_ThenRuns()
+    {
+        await OpenAsync();
+        Assert.False(Page.Upgrade.UpgradeCommand.CanExecute(null));
+        Page.Upgrade.Media = @"\\nas\win11 ";
+        Page.Upgrade.Downloads = UpgradeDownloads.NoDrivers;
+        Page.Upgrade.PublishSnapin = true;
+        var options = _host.Session.Preset.Deployment.Upgrade;
+        Assert.Equal((@"\\nas\win11", UpgradeDownloads.NoDrivers, true, true), (options.Media, options.Downloads, options.Enabled, _host.Session.IsDirty));
+
+        await Page.Upgrade.UpgradeCommand.ExecuteAsync(null);
+        Assert.Equal(@"check \\nas\win11", _host.Host.Installed.Calls[^1]);
+        Assert.Contains(_host.Dialogs.Messages, m => m.Message.StartsWith("Modifier PC-COMPTA-12 ?\n26200.6584 vers Windows 11 Professionnel 26200.7462.", StringComparison.Ordinal));
+        Assert.Contains(_host.Runner.Commands, c => c.Contains("-Action Upgrade", StringComparison.Ordinal));
+
+        // Un contrôle qui refuse ne lance rien.
+        _host.Host.Installed.Upgrade = _host.Host.Installed.Upgrade with { Findings = [new UpgradeFinding { Severity = Core.Validation.IssueSeverity.Error, Text = "Langue différente" }] };
+        await Page.Upgrade.ScanCommand.ExecuteAsync(null);
+        Assert.EndsWith(" : impossible", Page.Upgrade.CheckText, StringComparison.Ordinal);
+        await Page.Upgrade.UpgradeCommand.ExecuteAsync(null);
+        Assert.Equal(("error", "Langue différente"), (_host.Dialogs.Messages[^1].Kind, _host.Dialogs.Messages[^1].Message));
+
+        _host.Host.Installed.LastUpgrade = new UpgradeResult { State = UpgradeState.Failed, Text = "Échec 0xC1900208", Advice = "Application incompatible", Details = ["Ancien antivirus"] };
+        await Page.Upgrade.ReadResultCommand.ExecuteAsync(null);
+        Assert.Equal(("Échec 0xC1900208", "Application incompatible\nAncien antivirus"), (Page.Upgrade.ResultText, Page.Upgrade.ResultDetails));
+
+        // Un autre preset remplace les champs.
+        _host.Session.LoadPreset(CreatePreset(), null);
+        Assert.Null(Page.Upgrade.Media);
+        Assert.Null(Page.Upgrade.CheckText);
+    }
+
+    [Fact]
+    public async Task Updates_AreChosen_Installed_AndTheirHistoryShown()
+    {
+        await OpenAsync();
+        var computer = _host.Host.Installed;
+        await Page.Updates.SearchCommand.ExecuteAsync(null);
+        Assert.True(Page.Updates.IsUpToDate);
+
+        computer.Updates.AddRange([new() { Id = "a", Title = "Cumulative", Kb = 5072033, Size = 1 << 20 }, new() { Id = "b", Title = "Intel - net", Driver = true }]);
+        await Page.Updates.SearchCommand.ExecuteAsync(null);
+        Assert.Equal([true, false], Page.Updates.Available.Select(u => u.IsSelected));
+        await Page.Updates.InstallCommand.ExecuteAsync(null);
+        Assert.Contains(_host.Dialogs.Messages, m => m.Message == "Modifier PC-COMPTA-12 ?\n– Cumulative");
+        Assert.Empty(Page.Updates.Available);
+
+        computer.History.Add(new() { Title = "Cumulative", State = UpdateHistoryState.Failed, Code = "0x80073712", Meaning = "Magasin de composants endommagé" });
+        await Page.Updates.ReadHistoryCommand.ExecuteAsync(null);
+        Assert.Equal(("échec 0x80073712 : Magasin de composants endommagé", true), (Page.Updates.History[0].State, Page.Updates.History[0].IsFailure));
+
+        // Sans mise à jour dans le preset, rien n'est lancé.
+        await Page.Updates.InstallPresetCommand.ExecuteAsync(null);
+        Assert.Contains(_host.Dialogs.Messages, m => m == ("info", "Installer", "Rien à faire sur PC-COMPTA-12."));
+    }
+
+    [Fact]
+    public async Task RemovalsAgain_AreSetUp_Shown_AndStopped()
+    {
+        await OpenAsync();
+        await Page.Updates.ReadKeepCommand.ExecuteAsync(null);
+        Assert.Equal("Aucune tâche", Page.Updates.KeepText);
+        Assert.False(Page.Updates.StopKeepingCommand.CanExecute(null));
+
+        _host.Host.Installed.Keep = new KeepState { Registered = true, Preset = "Poste", Removed = 2, Written = new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero) };
+        await Page.Updates.StartKeepingCommand.ExecuteAsync(null);
+        Assert.Equal("« Poste », 2 retraits refaits le 28/12/2026", Page.Updates.KeepText);
+        Assert.Contains(_host.Runner.Commands, c => c.Contains("-Action Register", StringComparison.Ordinal));
+        await Page.Updates.StopKeepingCommand.ExecuteAsync(null);
+        Assert.Contains(_host.Runner.Commands, c => c.Contains("-Action Unregister", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Draft_SaysWhenNothingChanged()
+    {
+        await OpenAsync();
+        _host.Dialogs.FilesToOpen.Enqueue(@"D:\install.wim");
+        await Page.Preset.DraftCommand.ExecuteAsync(null);
+
+        // Image absente : l'erreur est expliquée, le preset courant reste.
+        Assert.Contains(_host.Dialogs.Messages, m => m.Kind == "error" && m.Message.Contains("install.wim", StringComparison.Ordinal));
+        Assert.Equal("Poste", _host.Session.Preset.Name);
+    }
+
+    [Fact]
     public void Source_LeadsToThePage()
     {
         var messages = _host.Capture<NavigateToPageNamedRequest>();

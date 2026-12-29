@@ -28,7 +28,7 @@ internal sealed class HostUpdatesCommand(IAnsiConsole console, ErrorConsole erro
         [Description("Prend aussi les pilotes proposés.")]
         public bool Drivers { get; set; }
 
-        [CommandOption("--preset <FICHIER>")]
+        [CommandOption("-p|--preset <FICHIER>")]
         [Description("Installe plutôt les mises à jour de ce preset avec DISM.")]
         public string? PresetPath { get; set; }
 
@@ -117,7 +117,7 @@ internal sealed class HostUpdatesCommand(IAnsiConsole console, ErrorConsole erro
 
         foreach (var update in updates)
         {
-            var more = string.Join(", ", new[] { update.Category, update.Driver ? "pilote" : string.Empty, update.Optional ? "facultative" : string.Empty, update.Size > 0 ? FrenchFormat.Size(update.Size) : string.Empty }.Where(t => t.Length > 0));
+            var more = string.Join(", ", new[] { update.Category, update.Driver && update.Category.Length == 0 ? "pilote" : string.Empty, update.Optional ? "facultative" : string.Empty, update.Size > 0 ? FrenchFormat.Size(update.Size) : string.Empty }.Where(t => t.Length > 0));
             console.WriteMarkupLine($"{update.Title} [grey]({more})[/]");
         }
     }

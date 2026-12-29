@@ -39,6 +39,7 @@ public static class ServiceRegistration
         services.TryAddSingleton<ILiveHives, ThisComputerHives>();
         services.TryAddSingleton<IImageInventory, OfflineImageInventory>();
         services.TryAddSingleton<IInstalledHost, InstalledHost>();
+        services.TryAddSingleton<InstalledDraft>();
         services.AddSingleton<ProjectSession>();
         services.TryAddSingleton<IHostEnvironment>(_ => new HostEnvironment());
         services.TryAddSingleton<IShellService>(_ => new ShellService());

@@ -1,10 +1,10 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ntlike.App.Services.Source;
 using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
-using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Installed;
@@ -25,8 +25,13 @@ public sealed partial class InstalledPresetViewModel : ObservableObject
     [ObservableProperty]
     private bool _restorePoint;
 
-    public InstalledPresetViewModel(InstalledContext context)
+    private readonly InstalledDraft _draft;
+    private readonly PresetDocumentService _documents;
+
+    public InstalledPresetViewModel(InstalledContext context, InstalledDraft draft, PresetDocumentService documents)
     {
+        _draft = draft;
+        _documents = documents;
         _context = context ?? throw new ArgumentNullException(nameof(context));
         context.Changed += (_, _) => Notify();
         context.PropertyChanged += (_, e) =>
@@ -104,7 +109,7 @@ public sealed partial class InstalledPresetViewModel : ObservableObject
             return;
         }
 
-        Write("Enregistrer la comparaison", path, path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? result.ToJson() : result.ToHtml());
+        _context.WriteFile("Enregistrer la comparaison", path, path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? result.ToJson() : result.ToHtml());
     }
 
     /// <summary>Script qui compare et corrige un poste sans NTLike.</summary>
@@ -113,22 +118,51 @@ public sealed partial class InstalledPresetViewModel : ObservableObject
     {
         if (_context.Dialogs.SaveFile("Exporter le script", "Script PowerShell (*.ps1)|*.ps1", "poste.ps1") is { } path)
         {
-            Write("Exporter le script", path, InstalledScript.Generate(_context.Session.Preset));
+            _context.WriteFile("Exporter le script", path, InstalledScript.Generate(_context.Session.Preset));
         }
     }
 
-    private void Write(string title, string path, string content)
+    /// <summary>Écrit un preset d'après ce Windows et son image d'origine, puis l'ouvre.</summary>
+    [RelayCommand(CanExecute = nameof(CanDraft))]
+    private async Task DraftAsync()
     {
-        try
+        const string title = "Preset d'après ce Windows";
+        if (_context.Dialogs.OpenFile("Image d'origine", "Image (*.wim)|*.wim") is not { } image)
         {
-            File.WriteAllText(path, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: !path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)));
-            _context.Log.Success($"{title} : {path}");
+            return;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+
+        DraftResult? result = null;
+        await _context.Operation.RunAsync("Comparaison à l'image d'origine…", title, async (progress, token) =>
         {
-            _context.Dialogs.ShowError(title, ex.Message);
+            var windows = _context.Windows!;
+            var (file, index) = await _draft.FindOriginalAsync(windows, image, token).ConfigureAwait(true);
+            var steps = new ImmediateProgress<double>(p => progress.Report(new SourceProgress("Montage de l'image d'origine…", p)));
+            result = await _draft.ReadAsync(windows, file, index, _context.Build.Layout, steps, token).ConfigureAwait(true);
+        }).ConfigureAwait(true);
+        if (result is null)
+        {
+            return;
+        }
+
+        if (result.IsEmpty)
+        {
+            _context.Dialogs.ShowInfo(title, "Rien n'a changé depuis l'image d'origine.");
+            return;
+        }
+
+        if (_context.Dialogs.SaveFile(title, "Preset (*.ntlike.json)|*.ntlike.json", result.Preset.Name + ".ntlike.json") is { } path
+            && _context.WriteFile(title, path, PresetSerializer.Save(result.Preset)))
+        {
+            _context.Dialogs.ShowInfo(title, string.Join('\n', result.Notes));
+            if (_documents.ConfirmDiscard())
+            {
+                _documents.Open(path);
+            }
         }
     }
+
+    private bool CanDraft => _context.IsReady;
 
     private InstalledRequest Request() => new()
     {
@@ -139,7 +173,7 @@ public sealed partial class InstalledPresetViewModel : ObservableObject
 
     private async Task ApplyCoreAsync(bool whatIf)
     {
-        var request = CreateRequest();
+        var request = _context.PresetRequest(Request());
         BuildPlan? plan = null;
         var title = whatIf ? "Simuler" : "Appliquer";
         if (!await _context.Operation.RunAsync("Préparation…", title, async (_, token) => plan = await _context.Build.CreatePlanAsync(request, preview: whatIf, token).ConfigureAwait(true)).ConfigureAwait(true)
@@ -160,26 +194,11 @@ public sealed partial class InstalledPresetViewModel : ObservableObject
         }
     }
 
-    private BuildRequest CreateRequest()
-    {
-        var windows = _context.Windows!;
-        var path = _context.Session.PresetPath is { Length: > 0 } file ? file : null;
-        return new BuildRequest
-        {
-            SourcePath = windows.Root,
-            WorkspaceRoot = _context.Build.Layout.Root,
-            Indexes = [1],
-            KnownImages = [windows.ToImageInfo()],
-            PresetDirectory = path is null ? null : WinPath.GetDirectoryName(path),
-            PresetFile = path,
-            Installed = Request(),
-        };
-    }
-
     private void Notify()
     {
         CompareCommand.NotifyCanExecuteChanged();
         SimulateCommand.NotifyCanExecuteChanged();
         ApplyCommand.NotifyCanExecuteChanged();
+        DraftCommand.NotifyCanExecuteChanged();
     }
 }

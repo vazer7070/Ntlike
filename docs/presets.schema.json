@@ -144,6 +144,10 @@
         "cleanApps": {
           "type": "boolean",
           "default": false
+        },
+        "removeAgain": {
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,
@@ -2858,6 +2862,10 @@
               "type": "boolean",
               "default": false
             },
+            "compare": {
+              "type": "boolean",
+              "default": false
+            },
             "ignoredDevices": {
               "type": "array",
               "items": {
@@ -4527,6 +4535,58 @@
                 }
               },
               "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "upgrade": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "media": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "downloads": {
+              "enum": [
+                "enable",
+                "disable",
+                "noDrivers",
+                "noLcu",
+                "noDriversNoLcu"
+              ],
+              "default": "enable"
+            },
+            "bitLocker": {
+              "enum": [
+                "tryKeepActive",
+                "alwaysSuspend",
+                "forceKeepActive"
+              ],
+              "default": "tryKeepActive"
+            },
+            "ignoreWarnings": {
+              "type": "boolean",
+              "default": false
+            },
+            "allowUnsupportedHardware": {
+              "type": "boolean",
+              "default": false
+            },
+            "applyPreset": {
+              "type": "boolean",
+              "default": true
+            },
+            "arguments": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "additionalProperties": false

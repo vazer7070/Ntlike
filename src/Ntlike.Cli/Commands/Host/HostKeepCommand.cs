@@ -23,7 +23,7 @@ internal sealed class HostKeepCommand(IAnsiConsole console, HostPlans plans, Ins
         public bool Remove { get; set; }
 
         [CommandOption("--json")]
-        [Description("État en JSON.")]
+        [Description("Sortie JSON : état de la tâche.")]
         public bool Json { get; set; }
 
         public override ValidationResult Validate() =>

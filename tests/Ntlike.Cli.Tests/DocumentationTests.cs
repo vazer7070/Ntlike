@@ -17,6 +17,7 @@ using Ntlike.Cli.Commands.Secret;
 using Ntlike.Cli.Reports;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Serialization;
 
@@ -114,6 +115,17 @@ public partial class DocumentationTests
         [typeof(DriverPackGetJson)] = "drivers packs get",
         [typeof(BuildJson)] = "report list",
         [typeof(UpdateJson)] = "updates list",
+        [typeof(HostInfoJson)] = "host info",
+        [typeof(InstalledComparison)] = "host check",
+        [typeof(ComparedComputer)] = "host check",
+        [typeof(InstalledDifference)] = "host check",
+        [typeof(KeepState)] = "host keep",
+        [typeof(RepairResult)] = "host repair",
+        [typeof(UpgradeCheck)] = "host upgrade",
+        [typeof(UpgradeFinding)] = "host upgrade",
+        [typeof(UpgradeResult)] = "host upgrade",
+        [typeof(AvailableUpdate)] = "host updates",
+        [typeof(UpdateHistoryEntry)] = "host updates",
         [typeof(WdsStatusJson)] = "wds status",
         [typeof(WdsBootProgramJson)] = "wds status",
         [typeof(WdsInstallImageJson)] = "wds status",

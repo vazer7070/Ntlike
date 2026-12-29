@@ -36,6 +36,32 @@ public sealed class FakeInstalledHost : IInstalledHost
     public Task<InstalledComparison> CompareAsync(Preset preset, InstalledRequest options, WorkspaceLayout layout, IPlanInputs? inputs = null, CancellationToken cancellationToken = default) =>
         Answer("compare" + (options.Users ? " users" : string.Empty), () => Comparison ?? new InstalledComparison { Kind = "ntlike-installed", Preset = preset.Name, Computer = new ComparedComputer { Name = options.Windows.Computer } });
 
+    public Dictionary<RepairKind, RepairResult> Repairs { get; } = [];
+
+    public UpgradeCheck Upgrade { get; set; } = new() { Edition = "Windows 11 Professionnel", Version = "26200.7462", From = "26200.6584", Languages = ["fr-FR"], Architecture = "x64" };
+
+    public UpgradeResult LastUpgrade { get; set; } = new() { Text = "Aucune mise à niveau" };
+
+    public List<AvailableUpdate> Updates { get; } = [];
+
+    public List<UpdateHistoryEntry> History { get; } = [];
+
+    public KeepState Keep { get; set; } = new();
+
+    public Task<RepairResult> InspectAsync(RepairKind kind, InstalledWindows windows, WorkspaceLayout layout, CancellationToken cancellationToken = default) =>
+        Answer("inspect " + InstalledRepair.Id(kind), () => Repairs.GetValueOrDefault(kind) ?? new RepairResult { Kind = kind, State = RepairState.Healthy, Text = "Rien à réparer" });
+
+    public Task<UpgradeCheck> CheckUpgradeAsync(UpgradeOptions options, bool scan, WorkspaceLayout layout, CancellationToken cancellationToken = default) =>
+        Answer((scan ? "scan " : "check ") + options.Media, () => Upgrade);
+
+    public Task<UpgradeResult> ReadUpgradeAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default) => Answer("result", () => LastUpgrade);
+
+    public Task<IReadOnlyList<AvailableUpdate>> SearchUpdatesAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default) => Answer<IReadOnlyList<AvailableUpdate>>("updates", () => [.. Updates]);
+
+    public Task<IReadOnlyList<UpdateHistoryEntry>> ReadUpdateHistoryAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default) => Answer<IReadOnlyList<UpdateHistoryEntry>>("history", () => [.. History]);
+
+    public Task<KeepState> ReadKeepAsync(Preset preset, WorkspaceLayout layout, CancellationToken cancellationToken = default) => Answer("keep", () => Keep);
+
     private Task<T> Answer<T>(string call, Func<T> result)
     {
         Calls.Add(call);

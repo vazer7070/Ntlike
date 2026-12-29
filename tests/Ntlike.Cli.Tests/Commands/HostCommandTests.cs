@@ -134,6 +134,121 @@ public sealed class HostCommandTests : IDisposable
         Assert.Contains(_host.Files.Files, f => f.Key.EndsWith("rapport.json", StringComparison.OrdinalIgnoreCase) && f.Value.Contains("PC-12", StringComparison.Ordinal));
     }
 
+    /// <summary>Un script court répond <paramref name="json"/> quand la ligne de commande contient <paramref name="fragment"/>.</summary>
+    private void Reply(string fragment, string json, int exitCode = 0) => _host.Runner.Handler = request =>
+        FakeProcessRunner.Ok(request.Arguments.Contains(fragment, StringComparison.Ordinal) ? "##ntlike result " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)) + "\r\n" : string.Empty, exitCode: exitCode);
+
+    [Fact]
+    public void Repair_ChecksOrRepairsTheChosenSteps()
+    {
+        Reply("repair-", """{"kind":"wmi","state":"damaged","text":"Dépôt incohérent","details":["Repository is inconsistent"],"restart":false}""");
+        var check = _host.Run("host", "repair", "wmi", "--check");
+        Assert.True(check.ExitCode == ExitCodes.ChecksFailed, check.All);
+        Assert.Contains("WMI : Dépôt incohérent", check.Output, StringComparison.Ordinal);
+        Assert.Equal("Damaged", JsonDocument.Parse(_host.Run("host", "repair", "wmi", "--check", "--json").Output).RootElement[0].GetProperty("state").GetString(), ignoreCase: true);
+
+        Answer(null);
+        var repaired = _host.Run("host", "repair", "boot", "store", "--yes");
+        Assert.True(repaired.ExitCode == ExitCodes.Success, repaired.All);
+        Assert.Contains("Ce Windows devient celui qui démarre par défaut.", repaired.All, StringComparison.Ordinal);
+        Assert.Equal(["store", "boot"], _host.Runner.Requests.Select(r => r.Arguments).Where(a => a.Contains("-Repair ", StringComparison.Ordinal)).Select(a => a.Split("-Repair ")[1].Split(' ')[0]));
+        Assert.Equal(ExitCodes.InvalidArguments, _host.Run("host", "repair", "disque").ExitCode);
+    }
+
+    [Fact]
+    public void Upgrade_ChecksFirst_ThenRuns_AndReadsTheResult()
+    {
+        const string check = """{"edition":"Windows 11 Pro","version":"26200.7462","languages":["fr-FR"],"architecture":"x64","from":"26200.6584","findings":[]}""";
+        _host.Files.Add(@"D:\Win11.iso", string.Empty);
+        Reply("upgrade-", check);
+        var possible = _host.Run("host", "upgrade", @"D:\Win11.iso", "--check");
+        Assert.True(possible.ExitCode == ExitCodes.Success, possible.All);
+        Assert.Contains("Mise à niveau possible", possible.Output, StringComparison.Ordinal);
+
+        Reply("upgrade-", check, 3010);
+        _host.Runner.Handler = Chain(_host.Runner.Handler!, check);
+        var done = _host.Run("host", "upgrade", @"D:\Win11.iso", "--preset", Preset(), "--yes");
+        Assert.True(done.ExitCode == ExitCodes.RestartRequired, done.All);
+        Assert.Contains(_host.Runner.Requests, r => r.Arguments.Contains("-Action Upgrade -Apply ", StringComparison.Ordinal));
+
+        Reply("upgrade-", check.Replace("[]", """[{"severity":"error","text":"Langue différente","detail":"en-US"}]""", StringComparison.Ordinal));
+        var blocked = _host.Run("host", "upgrade", @"D:\Win11.iso", "--scan");
+        Assert.Equal(ExitCodes.ChecksFailed, blocked.ExitCode);
+        Assert.Contains("Langue différente", blocked.Output, StringComparison.Ordinal);
+
+        Reply("upgrade-", """{"state":"failed","code":"0xC1900208","text":"Échec 0xC1900208","advice":"Application incompatible","details":[],"logs":""}""");
+        var result = _host.Run("host", "upgrade", "--result");
+        Assert.Equal(ExitCodes.ChecksFailed, result.ExitCode);
+        Assert.Contains("Application incompatible", result.Output, StringComparison.Ordinal);
+
+        Assert.Equal(ExitCodes.InvalidArguments, _host.Run("host", "upgrade").ExitCode);
+        var script = _folder.File("niveau.ps1");
+        Assert.Equal(ExitCodes.Success, _host.Run("host", "upgrade", @"\\nas\win11", "--script", script).ExitCode);
+        Assert.Contains(@"\\nas\win11", File.ReadAllText(script), StringComparison.Ordinal);
+
+        // Le contrôle répond 0 ; seule la mise à niveau demande un redémarrage.
+        static Func<ProcessRequest, ProcessResult?> Chain(Func<ProcessRequest, ProcessResult?> upgrade, string check) => request =>
+            request.Arguments.Contains("-Action Upgrade", StringComparison.Ordinal) ? upgrade(request)
+                : FakeProcessRunner.Ok("##ntlike result " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(check)) + "\r\n");
+    }
+
+    [Fact]
+    public void Keep_ShowsThenChangesTheTask()
+    {
+        Reply("keep-", """{"registered":true,"preset":"Poste","version":"26200.6584","written":"2026-12-28T07:00:00Z","removed":2,"failed":0,"log":""}""");
+        Assert.Contains("26200.6584", _host.Run("host", "keep").Output, StringComparison.Ordinal);
+
+        Answer(null);
+        Assert.Equal(ExitCodes.Success, _host.Run("host", "keep", Preset(), "--yes").ExitCode);
+        Assert.Contains(_host.Runner.Requests, r => r.Arguments.Contains("-Action Register", StringComparison.Ordinal));
+        Assert.Equal(ExitCodes.Success, _host.Run("host", "keep", "--remove", "--yes").ExitCode);
+        Assert.Contains(_host.Runner.Requests, r => r.Arguments.Contains("-Action Unregister", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Updates_AreListed_Chosen_AndTheirHistoryRead()
+    {
+        const string list = """{"items":[{"id":"a","title":"Cumulative (KB5072033)","kb":5072033,"size":1048576,"category":"Sécurité","driver":false,"optional":false,"downloaded":false,"restart":true},{"id":"b","title":"Intel - net","kb":0,"size":0,"category":"Pilotes","driver":true,"optional":false,"downloaded":false,"restart":false}]}""";
+        Reply("updates-", list);
+        Assert.Contains("Cumulative (KB5072033) (Sécurité, 1 Mo)", _host.Run("host", "updates").Output.Replace('\u00A0', ' ').Replace('\u202F', ' '), StringComparison.Ordinal);
+        Assert.Equal(2, JsonDocument.Parse(_host.Run("host", "updates", "--json").Output).RootElement.GetArrayLength());
+
+        var installed = _host.Run("host", "updates", "--install", "--yes");
+        Assert.True(installed.ExitCode == ExitCodes.Success, installed.All);
+        Assert.Contains("Cumulative (KB5072033)", installed.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Intel", installed.Output, StringComparison.Ordinal);
+        Assert.Contains("KB1 n'est pas proposée à PC-12.", _host.Run("host", "updates", "KB1", "--yes").All, StringComparison.Ordinal);
+
+        Reply("updates-", """{"items":[{"date":"2026-12-10T08:00:00Z","title":"Cumulative","kb":5072033,"state":"failed","uninstall":false,"code":"0x80073712","meaning":"Magasin de composants endommagé"}]}""");
+        Assert.Contains("échec 0x80073712 : Magasin de composants endommagé", _host.Run("host", "updates", "--history").Output, StringComparison.Ordinal);
+        Assert.Equal(ExitCodes.InvalidArguments, _host.Run("host", "updates", "abc").ExitCode);
+    }
+
+    [Fact]
+    public void Updates_OfAPreset_GoThroughDism()
+    {
+        var package = _folder.Write("windows11.0-kb5072033-x64.msu", "MSCF");
+        var preset = new Preset { Name = "Mises à jour" };
+        preset.Components.RemoveAppx.Add("Clipchamp.Clipchamp");
+        preset.Updates.Packages.Add(new UpdatePackage { Path = package });
+        var file = _folder.Write("maj.ntlike.json", PresetSerializer.Save(preset));
+
+        var simulated = _host.Run("host", "updates", "--preset", file, "--what-if");
+        Assert.True(simulated.ExitCode == ExitCodes.Success, simulated.All);
+        Assert.Contains("windows11.0-kb5072033-x64.msu", simulated.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Clipchamp", simulated.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Draft_ExplainsAMissingImage()
+    {
+        var output = _folder.File("poste-lu.ntlike.json");
+        var result = _host.Run("host", "draft", @"D:\absent.wim", "-o", output);
+        Assert.Equal(ExitCodes.ExecutionFailed, result.ExitCode);
+        Assert.Contains("install.wim", result.Errors, StringComparison.Ordinal);
+        Assert.False(File.Exists(output));
+    }
+
     [Fact]
     public void Script_IsWrittenAnywhere()
     {

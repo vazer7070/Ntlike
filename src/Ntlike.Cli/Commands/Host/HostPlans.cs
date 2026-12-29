@@ -13,7 +13,7 @@ namespace Ntlike.Cli.Commands.Host;
 /// <summary>Options des commandes qui travaillent sur un Windows installé.</summary>
 internal abstract class HostSettings : CommandSettings
 {
-    [CommandOption("-t|--target <CIBLE>")]
+    [CommandOption("--target <CIBLE>")]
     [Description("Autre volume (E:\\) ou disque virtuel (.vhd, .vhdx). Par défaut : cet ordinateur.")]
     public string? Target { get; set; }
 

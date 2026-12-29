@@ -135,6 +135,40 @@ public sealed partial class InstalledContext : ObservableObject
         return run.State is PlanRunState.Succeeded or PlanRunState.SucceededWithWarnings or PlanRunState.CompletedWithErrors;
     }
 
+    /// <summary>Demande de plan pour le Windows ouvert et le preset courant.</summary>
+    internal BuildRequest PresetRequest(InstalledRequest? installed = null)
+    {
+        var windows = Windows!;
+        var path = Session.PresetPath is { Length: > 0 } file ? file : null;
+        return new BuildRequest
+        {
+            SourcePath = windows.Root,
+            WorkspaceRoot = Build.Layout.Root,
+            Indexes = [1],
+            KnownImages = [windows.ToImageInfo()],
+            PresetDirectory = path is null ? null : WinPath.GetDirectoryName(path),
+            PresetFile = path,
+            Installed = installed,
+        };
+    }
+
+    /// <summary>Écrit un fichier choisi par l'utilisateur ; un échec est affiché.</summary>
+    internal bool WriteFile(string title, string path, string content)
+    {
+        try
+        {
+            // Windows PowerShell 5.1 ne lit les accents d'un script qu'avec la marque UTF-8.
+            File.WriteAllText(path, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: !path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)));
+            Log.Success($"{title} : {path}");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Dialogs.ShowError(title, ex.Message);
+            return false;
+        }
+    }
+
     [RelayCommand]
     private void CancelRun()
     {
