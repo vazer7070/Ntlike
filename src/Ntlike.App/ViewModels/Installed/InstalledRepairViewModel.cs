@@ -128,13 +128,16 @@ public sealed partial class InstalledRepairViewModel : ObservableObject
     private Task<bool> RunAsync(string title, bool whatIf)
     {
         var rows = Selected;
+
+        // Tout est coché : ce qui est sain est laissé tel quel.
+        var everything = rows.Count == Rows.Count(r => r.IsAvailable);
         var plan = InstalledRepair.Plan(
             _context.Windows!,
             rows.Select(r => r.Kind),
-            new RepairOptions { Source = string.IsNullOrWhiteSpace(Source) ? null : Source.Trim(), LimitAccess = LimitAccess },
+            new RepairOptions { Source = string.IsNullOrWhiteSpace(Source) ? null : Source.Trim(), LimitAccess = LimitAccess, IfNeeded = everything },
             new BuildRequest { WorkspaceRoot = _context.Build.Layout.Root },
             _context.Build.Tools);
-        var consequences = rows.Select(r => InstalledRepair.Consequence(r.Kind)).OfType<string>().ToList();
+        var consequences = rows.Select(r => InstalledRepair.Consequence(r.Kind, everything)).OfType<string>().ToList();
         return _context.RunAsync(title, plan, whatIf, string.Join('\n', consequences.Prepend(string.Join(", ", rows.Select(r => r.Title)))));
     }
 

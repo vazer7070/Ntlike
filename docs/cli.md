@@ -2782,8 +2782,9 @@ ntlike host keep --remove --yes
 ### `ntlike host repair`
 
 Vérifie ou répare un Windows installé : toutes les étapes, ou celles qui sont nommées (`host repair store files`), toujours dans cet ordre : `store` (magasin de composants), `files` (fichiers système), `update` (Windows Update),
-`apps` (applications), `recovery` (environnement de récupération), `boot` (fichiers de démarrage), `wmi`. Chaque étape dit ce qu'elle a trouvé et ne répare
-que ce qui est endommagé. `update` remet à zéro l'historique affiché par Windows Update ; `boot` fait de ce Windows celui qui démarre par défaut. Avec
+`apps` (applications), `recovery` (environnement de récupération), `boot` (fichiers de démarrage), `wmi`. Chaque étape dit ce qu'elle a trouvé.
+`update` remet à zéro l'historique affiché par Windows Update ; `boot` fait de ce Windows celui qui démarre par défaut : sans étape nommée, ces deux-là ne
+sont faites que si leur vérification trouve un défaut ; nommées, elles le sont toujours. Avec
 `--target`, `apps`, `recovery` et `wmi` sont ignorées : elles demandent un Windows démarré. Options `--target`, `-w`, `--workspace`, `--what-if`,
 `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
 

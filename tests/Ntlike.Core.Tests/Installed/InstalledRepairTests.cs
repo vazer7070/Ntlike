@@ -96,6 +96,15 @@ public sealed class InstalledRepairTests : IDisposable
         Assert.False(File.Exists(cache) || File.Exists(catalogs));
         Assert.Contains("type bits Manual", repaired.Trace);
         Assert.Equal("lance wuauserv", repaired.Trace[^1]);
+
+        // Tout réparer laisse un Windows Update sain tel quel ; l'étape choisie le refait toujours.
+        cache = _ps.CreateFile("x", "disque", "Windows", "SoftwareDistribution", "DataStore", "DataStore.edb");
+        var healthy = Run("update", update, options: new RepairOptions { IfNeeded = true });
+        Assert.Equal((0, "Windows Update : aucun échec récent", 0, true), (healthy.Code, healthy.Entry.Name, healthy.Trace.Count, File.Exists(cache)));
+        var broken = Run("update", update, after: "bits", options: new RepairOptions { IfNeeded = true });
+        Assert.Equal(("Windows Update remis à neuf", "Service bits désactivé ; KB5043080 (0x80073712)", false), (broken.Entry.Name, broken.Entry.Detail, File.Exists(cache)));
+        _ps.CreateFile("x", "disque", "Windows", "SoftwareDistribution", "DataStore", "DataStore.edb");
+        Assert.Equal("Windows Update remis à neuf", Run("update", update).Entry.Name);
     }
 
     [UnixPowerShellFact]
@@ -166,6 +175,48 @@ public sealed class InstalledRepairTests : IDisposable
         var repaired = Run("boot", boot);
         Assert.Equal((0, "Fichiers de démarrage réécrits (UEFI)"), (repaired.Code, repaired.Entry.Name));
         Assert.Equal($"bcdboot.exe \"{_ps.PathOf("disque", "Windows")}\" /s S: /f UEFI", repaired.Trace[1]);
+
+        // Tout réparer ne touche pas à un démarrage sain, qui resterait sinon à ce Windows.
+        Assert.Equal(["lettre", @"retire S:\"], Run("boot", boot, after: "x", options: new RepairOptions { IfNeeded = true }).Trace);
+        Assert.Equal(3, Run("boot", boot, after: "x").Trace.Count);
+    }
+
+    /// <summary>Deux disques, une partition EFI chacun : celle qui a démarré l'ordinateur compte, pas celle du disque de Windows.</summary>
+    [UnixPowerShellFact]
+    public void Boot_OfAStartedWindows_IsThePartitionThatStartedIt()
+    {
+        const string boot = """
+            $efi = '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'
+            $global:Parts = @(
+                [pscustomobject]@{ DiskNumber = 0; PartitionNumber = 1; GptType = $efi; DriveLetter = 'S'; IsActive = $false; IsSystem = $true }
+                [pscustomobject]@{ DiskNumber = 1; PartitionNumber = 1; GptType = $efi; DriveLetter = 'T'; IsActive = $false; IsSystem = $false }
+                [pscustomobject]@{ DiskNumber = 1; PartitionNumber = 2; GptType = 'x'; DriveLetter = 'C'; IsActive = $false; IsSystem = $false })
+            function Get-Partition { param($DriveLetter, $DiskNumber) $global:Parts | Where-Object { ($null -eq $DriveLetter -or $_.DriveLetter -eq 'C') -and ($null -eq $DiskNumber -or $_.DiskNumber -eq $DiskNumber) } }
+            function Test-NtlFile { param($Path) return $Path.StartsWith($env:NTL_AFTER) }
+            function Invoke-NtlProgram { param([string]$File, [string[]]$Arguments, [switch]$Unicode, [int]$Minutes) Trace ($Arguments -join ' '); return @{ code = 0; lines = @(); last = '' } }
+            """;
+        Assert.Equal((0, "Fichiers de démarrage présents (UEFI)"), (Run("boot", boot, fix: false, after: "S").Code, Run("boot", boot, fix: false, after: "S").Entry.Name));
+        Assert.EndsWith("/s S: /f UEFI", Assert.Single(Run("boot", boot, after: "S").Trace), StringComparison.Ordinal);
+        Assert.EndsWith("/s T: /f UEFI", Assert.Single(Run("boot", boot, after: "T", online: false).Trace), StringComparison.Ordinal);
+    }
+
+    /// <summary>Un point d'une correction précédente ne prouve pas que celui-ci existe.</summary>
+    [Ntlike.Core.Tests.Media.Usb.UnixPowerShellTheory]
+    [InlineData("", 1)]
+    [InlineData("$global:Points += [pscustomobject]@{ Description = 'NTLike'; SequenceNumber = 7 }", 0)]
+    public void RestorePoint_MustBeNew(string created, int code)
+    {
+        var run = _ps.RunScript($$"""
+            $global:Points = @([pscustomobject]@{ Description = 'NTLike'; SequenceNumber = 4 }, [pscustomobject]@{ Description = 'Autre'; SequenceNumber = 6 })
+            function Get-ComputerRestorePoint { $global:Points }
+            function Get-ItemProperty { [CmdletBinding()] param($LiteralPath, $Name) }
+            function Set-ItemProperty { param($LiteralPath, $Name, $Value, $Type) }
+            function Remove-ItemProperty { [CmdletBinding()] param($LiteralPath, $Name) }
+            function Enable-ComputerRestore { param($Drive) }
+            function Checkpoint-Computer { param($Description, $RestorePointType) {{created}} }
+            """ + "\n" + InstalledScript.Template("RestorePoint").TrimStart('\uFEFF'));
+        Assert.Equal(code, run.ExitCode);
+        Assert.Equal(code == 0, run.Output.Contains("Point de restauration créé.", StringComparison.Ordinal));
     }
 
     [UnixPowerShellFact]
@@ -193,6 +244,9 @@ public sealed class InstalledRepairTests : IDisposable
         Assert.Empty(plan.Issues);
         Assert.EndsWith("-Repair store -Fix", Assert.IsType<RunProcessAction>(Assert.Single(plan.Steps[1].Actions)).Arguments, StringComparison.Ordinal);
 
+        var all = InstalledRepair.Plan(Windows, InstalledRepair.All, new RepairOptions { IfNeeded = true }, new BuildRequest { WorkspaceRoot = @"D:\NTLike" }, new DefaultToolLocator());
+        Assert.Equal(["update", "boot"], all.Steps.SelectMany(s => s.Actions).OfType<RunProcessAction>().Where(a => a.Arguments.EndsWith(" -IfNeeded", StringComparison.Ordinal)).Select(a => a.Arguments.Split(' ')[^3]));
+
         // Un Windows éteint : ce qui demande un Windows démarré est dit une fois.
         var offline = InstalledRepair.Plan(Windows with { Online = false, Root = @"E:\" }, InstalledRepair.All, new RepairOptions(), new BuildRequest { WorkspaceRoot = @"D:\NTLike" }, new DefaultToolLocator());
         Assert.Equal(6, offline.Steps.Count);
@@ -200,16 +254,16 @@ public sealed class InstalledRepairTests : IDisposable
         Assert.Equal(IssueSeverity.Info, offline.Issues[0].Severity);
     }
 
-    private (int Code, ReportEntry Entry, IReadOnlyList<string> Trace) Run(string kind, string doubles, bool fix = true, RepairOptions? options = null, string after = "", string refusal = "")
+    private (int Code, ReportEntry Entry, IReadOnlyList<string> Trace) Run(string kind, string doubles, bool fix = true, RepairOptions? options = null, string after = "", string refusal = "", bool online = true)
     {
         const string start = "$NtlFix = [bool]$Fix";
         var trace = _ps.PathOf("trace.txt");
         File.Delete(trace);
-        var script = InstalledRepair.Script(Windows with { Root = Directory.CreateDirectory(_ps.PathOf("disque")).FullName }, options ?? new RepairOptions(), Directory.CreateDirectory(_ps.PathOf("scratch")).FullName);
+        var script = InstalledRepair.Script(Windows with { Root = Directory.CreateDirectory(_ps.PathOf("disque")).FullName, Online = online }, options ?? new RepairOptions(), Directory.CreateDirectory(_ps.PathOf("scratch")).FullName);
         Assert.Contains(start, script, StringComparison.Ordinal);
         script = script.Replace(start, $"function Trace {{ param($Text) [System.IO.File]::AppendAllText('{trace}', $Text + \"`n\") }}\r\nfunction Start-Sleep {{ }}\r\n{doubles.ReplaceLineEndings("\r\n")}\r\n{start}", StringComparison.Ordinal);
         File.WriteAllText(_ps.PathOf("reparation.ps1"), script, new UTF8Encoding(true));
-        var run = _ps.RunScript($"$env:SystemRoot = '{_ps.PathOf("disque")}'\n$env:NTL_AFTER = '{after}'\n$env:NTL_REFUS = '{refusal}'\n& '{_ps.PathOf("reparation.ps1")}' -Repair {kind} {(fix ? "-Fix" : string.Empty)}\nexit $LASTEXITCODE\n");
+        var run = _ps.RunScript($"$env:SystemRoot = '{_ps.PathOf("disque")}'\n$env:NTL_AFTER = '{after}'\n$env:NTL_REFUS = '{refusal}'\n& '{_ps.PathOf("reparation.ps1")}' -Repair {kind} {(fix ? "-Fix" : string.Empty)}{(options is { IfNeeded: true } ? " -IfNeeded" : string.Empty)}\nexit $LASTEXITCODE\n");
         var entry = Assert.Single(InstalledSandbox.ReportOf(run));
         Assert.Equal(ReportSections.Repair, entry.Section);
         return (run.ExitCode, entry, File.Exists(trace) ? File.ReadAllLines(trace) : []);

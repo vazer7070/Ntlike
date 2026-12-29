@@ -35,8 +35,9 @@ refait les seuls retraits et note la version dans `state.json`. Snapins FOG : `F
 
 ## Réparer
 
-Ordre : magasin (DISM), fichiers (SFC, hors ligne compris), Windows Update, applications, WinRE, démarrage (`bcdboot`), WMI. Chaque étape regarde d'abord et ne
-répare que ce qui est endommagé. `Templates/Installed/Repair.ps1` : une fonction par étape, qui rend `healthy`, `damaged`, `repaired`, `failed` ou `skipped`.
+Ordre : magasin (DISM), fichiers (SFC, hors ligne compris), Windows Update, applications, WinRE, démarrage (`bcdboot`), WMI. Windows Update et
+démarrage sont refaits quand ils sont choisis ; quand tout est demandé (`-IfNeeded`), seulement si leur vérification n'est pas saine. Un Windows démarré
+répare la partition qui l'a démarré (`IsSystem`). `Templates/Installed/Repair.ps1` : une fonction par étape, qui rend `healthy`, `damaged`, `repaired`, `failed` ou `skipped`.
 
 ## Mettre à niveau
 
