@@ -104,7 +104,7 @@ public sealed record TrialMachine
     /// <summary>Édition appliquée (<see cref="TrialMediaKind.Wim"/>).</summary>
     public int MediaIndex { get; init; } = 1;
 
-    /// <summary>L'ISO de Microsoft attend une touche au démarrage.</summary>
+    /// <summary>L'ISO attend une touche au démarrage, ou rien ne dit le contraire.</summary>
     public bool AsksForKey { get; init; }
 
     public TrialHardware Hardware { get; init; } = new();

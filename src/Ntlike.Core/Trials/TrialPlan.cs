@@ -276,7 +276,7 @@ public static class TrialPlanner
                 Media = media,
                 MediaPath = request.Image,
                 MediaIndex = request.Index,
-                AsksForKey = media == TrialMediaKind.Iso && windows && AsksForKey(request, inputs),
+                AsksForKey = media == TrialMediaKind.Iso && windows && inputs.WaitsForKey(request.Image) != false,
                 Hardware = hardware,
                 LogDirectory = TrialRunner.LogDirectory(preset),
                 DataDisk = scenario == TrialScenario.TwoDisks ? DataDisk(answer == TrialAnswer.Minimal ? new UnattendOptions() : preset.Unattend, hardware.DiskSizeGb) : null,
@@ -498,9 +498,6 @@ public static class TrialPlanner
         Deployment.Disks.TargetDiskChoice.Largest => new TrialDataDisk(Math.Max(8, sizeGb / 2), First: true),
         _ => new TrialDataDisk(sizeGb + 40, First: unattend.DiskId == 1),
     };
-
-    /// <summary>L'ISO d'origine de Microsoft attend une touche ; celle de NTLike, non.</summary>
-    private static bool AsksForKey(TrialRequest request, IPlanInputs inputs) => request.BuildId.Length == 0 && Root(request, inputs, "autounattend.xml") != true;
 
     private static bool? Root(TrialRequest request, IPlanInputs inputs, string name) =>
         inputs.ListImage(request.Image)?.Any(f => f.Path.TrimStart('\\', '/').Equals(name, StringComparison.OrdinalIgnoreCase));

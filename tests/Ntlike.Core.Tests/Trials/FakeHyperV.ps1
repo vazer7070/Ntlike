@@ -1,6 +1,6 @@
 # Faux Hyper-V des essais : l'état est gardé entre deux scripts, comme le vrai ; les commandes du module et de Windows sont remplacées.
 $FakeFile = Join-Path $env:NTL_FAKE 'etat.xml'
-$Fake = @{ Machines = @{}; Disks = @{}; Calls = @(); Switches = @('Entreprise'); Edition = 'Professional'; Feature = 'Enabled'; Memory = 8192; Service = 'Running'; Hypervisor = $true; Refused = @(); Guest = $null; Heartbeat = 'OkApplicationsHealthy' }
+$Fake = @{ Machines = @{}; Disks = @{}; Calls = @(); Switches = @('Entreprise'); Edition = 'Professional'; Feature = 'Enabled'; Memory = 8192; Service = 'Running'; Hypervisor = $true; Refused = @(); Guest = $null; Heartbeat = 'OkApplicationsHealthy'; Screens = @() }
 if (Test-Path -LiteralPath $FakeFile) { $Fake = Import-Clixml -LiteralPath $FakeFile }
 function Save-Fake { $Fake | Export-Clixml -LiteralPath $FakeFile -Depth 8 }
 function Add-FakeCall { param([string]$Text) $Fake.Calls = @($Fake.Calls) + $Text; Save-Fake }
@@ -24,6 +24,18 @@ function Get-CimAssociatedInstance {
     if ($ResultClassName -eq 'Msvm_Keyboard') { return [pscustomobject]@{ Keyboard = $true } }
     $items = foreach ($pair in @(@('OSName', 'Windows 11 Pro'), @('OSVersion', '10.0.26200'), @('FullyQualifiedDomainName', 'PC-ESSAI.exemple.lan'))) { '<INSTANCE CLASSNAME="Msvm_KvpExchangeDataItem"><PROPERTY NAME="Name"><VALUE>{0}</VALUE></PROPERTY><PROPERTY NAME="Data"><VALUE>{1}</VALUE></PROPERTY></INSTANCE>' -f $pair }
     [pscustomobject]@{ GuestIntrinsicExchangeItems = @($items) }
+}
+# Écrans successifs : « message » (une ligne en haut), « noir », « logo » (au milieu) ; le dernier reste.
+function Get-WmiObject {
+    param($Namespace, $Class, $Filter)
+    return [pscustomobject]@{ Class = $Class } | Add-Member -PassThru ScriptMethod GetVirtualSystemThumbnailImage {
+        param($system, $width, $height)
+        if (-not @($Fake.Screens).Count) { throw 'Pas d''écran.' }
+        $data = New-Object byte[] ($width * $height * 2)
+        switch (@($Fake.Screens)[0]) { 'message' { $data[$width * 2 * 4 + 20] = 255 } 'logo' { $data[$width * $height] = 255 } }
+        if (@($Fake.Screens).Count -gt 1) { $Fake.Screens = @($Fake.Screens | Select-Object -Skip 1); Save-Fake }
+        return [pscustomobject]@{ ImageData = $data }
+    }
 }
 function Invoke-CimMethod { param($InputObject, $MethodName, $Arguments) Add-FakeCall ('touche ' + $Arguments.keyCode) }
 function Get-ItemProperty { param($LiteralPath) [pscustomobject]@{ EditionID = $Fake.Edition } }

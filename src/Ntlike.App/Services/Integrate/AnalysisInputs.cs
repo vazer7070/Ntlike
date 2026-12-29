@@ -46,6 +46,12 @@ internal sealed class AnalysisInputs(IPlanInputs inner, CancellationToken cancel
         return inner.ListImage(path);
     }
 
+    public bool? WaitsForKey(string path)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.WaitsForKey(path);
+    }
+
     private T Remember<T>(Dictionary<string, T> cache, string key, Func<T> read)
     {
         cancellationToken.ThrowIfCancellationRequested();

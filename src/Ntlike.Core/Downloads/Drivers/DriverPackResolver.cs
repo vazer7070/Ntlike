@@ -482,6 +482,8 @@ internal sealed class DriverPackPlanInputs(IPlanInputs inner, IEnumerable<Resolv
 
     public IReadOnlyList<DiscFile>? ListImage(string path) => inner.ListImage(path);
 
+    public bool? WaitsForKey(string path) => inner.WaitsForKey(path);
+
     public long? GetFileSize(string path) => PackOf(path) is null ? inner.GetFileSize(path) : null;
 
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse) =>

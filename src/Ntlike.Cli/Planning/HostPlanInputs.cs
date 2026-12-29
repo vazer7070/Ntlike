@@ -61,6 +61,8 @@ internal sealed class HostPlanInputs : IPlanInputs
 
     public IReadOnlyList<DiscFile>? ListImage(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.ListImage(local) : null;
 
+    public bool? WaitsForKey(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.WaitsForKey(local) : null;
+
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse)
     {
         if (Resolve(directory, out _) is not { } local || !Directory.Exists(local))

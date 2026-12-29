@@ -719,6 +719,8 @@ internal sealed class OnlinePlanInputs(IPlanInputs inner, IEnumerable<string> pa
 
     public IReadOnlyList<DiscFile>? ListImage(string path) => inner.ListImage(path);
 
+    public bool? WaitsForKey(string path) => inner.WaitsForKey(path);
+
     public long? GetFileSize(string path) => _files.Contains(WinPath.Normalize(path)) && !File.Exists(path) ? null : inner.GetFileSize(path);
 
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse)

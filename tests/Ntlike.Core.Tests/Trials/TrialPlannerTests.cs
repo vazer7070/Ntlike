@@ -4,6 +4,7 @@ using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Trials;
 using Ntlike.Core.Validation;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Trials;
 
@@ -22,7 +23,7 @@ public sealed class TrialPlannerTests
         Assert.Equal(TrialAnswer.None, plan.Answer);
         var machine = Assert.Single(plan.Scenarios).Machine;
         Assert.Equal($@"D:\NTLike\Essais\{plan.Id}\1\systeme.vhdx", machine.SystemDisk);
-        Assert.Equal(($"NTLike-Essai-{plan.Id}-1", false), (machine.Name, machine.AsksForKey));
+        Assert.Equal($"NTLike-Essai-{plan.Id}-1", machine.Name);
         Assert.Equal((4096, 2, 80, TrialSecureBoot.Windows, true, string.Empty), (plan.Hardware.MemoryMb, plan.Hardware.Processors, plan.Hardware.DiskSizeGb, plan.Hardware.SecureBoot, plan.Hardware.Tpm, plan.Hardware.Switch));
         Assert.True(plan.Isolated);
     }
@@ -134,12 +135,40 @@ public sealed class TrialPlannerTests
     }
 
     [Fact]
-    public void IsoOfAnother_AsksForAKey()
+    public void KeysAreSent_UnlessTheIsoStartsWithoutOne()
     {
+        // L'ISO d'une construction attend une touche, sauf avec output.isoNoPrompt ; un fichier de réponses n'y change rien.
+        Assert.True(Plan(TrialRunnerTests.Preset(), build: "20261229-100000-ABCDEF").Scenarios[0].Machine.AsksForKey);
         Assert.True(Plan(new Preset()).Scenarios[0].Machine.AsksForKey);
-        var inputs = Inputs().AddImage(Iso, "autounattend.xml");
-        var plan = TrialPlanner.Create(Request(new Preset(), Iso), inputs);
-        Assert.Equal((TrialAnswer.None, false), (plan.Answer, plan.Scenarios[0].Machine.AsksForKey));
+        var plan = TrialPlanner.Create(Request(new Preset(), Iso), Inputs().AddImage(Iso, "autounattend.xml"));
+        Assert.Equal((TrialAnswer.None, true), (plan.Answer, plan.Scenarios[0].Machine.AsksForKey));
+        Assert.False(TrialPlanner.Create(Request(new Preset(), Iso), Inputs().SetPrompt(Iso, false)).Scenarios[0].Machine.AsksForKey);
+    }
+
+    [Theory]
+    [InlineData("efisys.bin", true)]
+    [InlineData("efisys_noprompt.bin", false)]
+    [InlineData("efisys_noprompt_EX.bin", false)]
+    [InlineData("autre.img", null)]
+    [InlineData(null, null)]
+    public void Prompt_IsReadInTheIso(string? boot, bool? waits)
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-iso-");
+        try
+        {
+            const string Folder = "efi/microsoft/boot/";
+            var iso = new TestIso("ESSAI") { UefiBoot = boot is null ? null : Folder + boot }.File("sources/install.wim", "image");
+            foreach (var name in new[] { "efisys.bin", "efisys_noprompt.bin", "efisys_noprompt_EX.bin", "autre.img" })
+            {
+                iso.File(Folder + name, new string(name[^5], 3000) + name);
+            }
+
+            Assert.Equal(waits, PhysicalPlanInputs.Instance.WaitsForKey(iso.Save(Path.Combine(folder.FullName, "essai.iso"))));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     private static TrialPlan Plan(Preset preset, string image = Iso, string build = "") => TrialPlanner.Create(Request(preset, image) with { BuildId = build }, Inputs());

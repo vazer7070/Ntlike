@@ -5,6 +5,7 @@ using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Media.Usb;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Trials;
 
@@ -92,6 +93,28 @@ public sealed class HyperVTrialHostTests : IDisposable
         Assert.Equal("effacée " + machine.Name, _world.Calls()[^1]);
         Assert.False(Directory.Exists(Path.Combine(_folder.FullName, "Essais", "x")));
         Assert.Empty(await Host.FindAsync(Layout));
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData("'noir', 'message', 'message', 'noir', 'logo'", 3)]
+    [InlineData("'logo', 'message', 'logo'", 2)]
+    [InlineData("'noir'", 15)]
+    [InlineData("", 15)]
+    public async Task Keys_StopAsSoonAsThePromptIsGone(string screens, int keys)
+    {
+        // Au-delà, elles arriveraient dans l'installation de Windows, où elles ouvrent « Lien vers le support technique ».
+        var machine = Machine() with { AsksForKey = true };
+        await Host.CreateAsync(machine, Layout);
+        _world.Set("Screens", $"@({screens})");
+        _world.ClearCalls();
+        await Host.StartAsync(machine, fromMedia: true, Layout);
+        Assert.Equal(keys, _world.Calls().Count(c => c == "touche 32"));
+
+        // Redémarrée sur son disque, elle ne demande plus rien.
+        await Host.StopAsync(machine, cut: true, Layout);
+        _world.ClearCalls();
+        await Host.StartAsync(machine, fromMedia: false, Layout);
+        Assert.DoesNotContain("touche 32", _world.Calls());
     }
 
     [UnixPowerShellFact]
