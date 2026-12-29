@@ -2,8 +2,8 @@
 .SYNOPSIS
   Cherche des mots de passe d'essai dans tout un Windows, sous toutes les formes connues, et dit où ils sont, jamais leur valeur.
 .DESCRIPTION
-  Sans -Root : le Windows qui tourne, dans une console d'administrateur. Les ruches du registre sont d'abord copiées, et le secret LSA
-  de l'ouverture de session automatique est comparé.
+  Sans -Root : le Windows qui tourne, dans une console d'administrateur. Les ruches du registre sont d'abord copiées, sauf SAM et
+  SECURITY, où tout est chiffré ; le secret LSA de l'ouverture de session automatique est comparé.
   Avec -Root : un disque monté (E:\) ou un dossier. Les ruches sont lues comme des fichiers.
   Formes : texte, texte échappé (XML, JSON, URL, PowerShell), Base64 d'un texte UTF-16 ou UTF-8 (mots de passe d'un fichier de
   réponses compris) ; chacune en UTF-8, UTF-16 et Latin-1. Journaux d'événements, tâches et ruches sont lus octet par octet. Un
@@ -450,6 +450,10 @@ if ($live) {
             $file = "$($list.GetValue($entry))"
             # Les autres noms sont ceux de ruches d'applications, que reg.exe ne copie pas.
             if (-not $file -or $entry -notmatch '^\\REGISTRY\\(MACHINE|USER)\\') { continue }
+            $path = $file -replace '^\\Device\\HarddiskVolume\d+', $env:SystemDrive
+            foreach ($suffix in '', '.LOG1', '.LOG2') { $hives["$path$suffix"] = $true }
+            # Windows n'y garde que des empreintes et des secrets chiffrés, et un antivirus peut prendre leur copie pour un vol de mots de passe.
+            if ($entry -in '\REGISTRY\MACHINE\SAM', '\REGISTRY\MACHINE\SECURITY') { continue }
             $key = $entry -replace '^\\REGISTRY\\MACHINE\\', 'HKLM\' -replace '^\\REGISTRY\\USER\\', 'HKU\'
             $copy = Join-Path $copies ("{0}.hiv" -f $index++)
             $previous = $ErrorActionPreference
@@ -459,8 +463,6 @@ if ($live) {
             $ErrorActionPreference = $previous
             if ($code -ne 0) { $scanner.Unreadable.Add("Registre $key"); continue }
             $scanner.ScanFile($copy, "Registre $key")
-            $path = $file -replace '^\\Device\\HarddiskVolume\d+', $env:SystemDrive
-            foreach ($suffix in '', '.LOG1', '.LOG2') { $hives["$path$suffix"] = $true }
         }
     }
     finally { Remove-Item -LiteralPath $copies -Recurse -Force -ErrorAction SilentlyContinue }
