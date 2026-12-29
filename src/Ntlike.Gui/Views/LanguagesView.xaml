@@ -29,12 +29,12 @@
             <KeyBinding Key="Space" Command="{Binding List.ToggleAddCommand}" />
           </DataGrid.InputBindings>
           <DataGrid.Columns>
-            <DataGridTemplateColumn Header="Langue" Width="2*" MinWidth="170" SortMemberPath="Name" CellTemplate="{StaticResource ContentNameCell}" />
-            <DataGridTextColumn Header="Code" Width="92" Binding="{Binding Caption, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}" />
-            <DataGridTextColumn Header="État" Width="96" Binding="{Binding State, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTemplateColumn Header="Langue" Width="2*" MinWidth="136" SortMemberPath="Name" CellTemplate="{StaticResource ContentNameCell}" />
+            <DataGridTextColumn Header="Code" Width="84" Binding="{Binding Caption, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}" />
+            <DataGridTextColumn Header="État" Width="76" Binding="{Binding State, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
             <DataGridTemplateColumn Header="Ajouter" Width="72" CanUserResize="False" SortMemberPath="IsAdded" CellTemplate="{StaticResource ContentAddCell}" />
             <DataGridTemplateColumn Header="Retirer" Width="68" CanUserResize="False" SortMemberPath="IsRemoved" CellTemplate="{StaticResource ContentRemoveCell}" />
-            <DataGridTemplateColumn Header="Par défaut" Width="86" CanUserResize="False" SortMemberPath="IsDefault">
+            <DataGridTemplateColumn Header="Par défaut" Width="82" CanUserResize="False" SortMemberPath="IsDefault">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <RadioButton Margin="0" HorizontalAlignment="Center" VerticalAlignment="Center" IsChecked="{Binding IsDefault}"
@@ -43,7 +43,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Fichiers" Width="1.2*" MinWidth="96" Binding="{Binding Origin, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTextColumn Header="Fichiers" Width="1.2*" MinWidth="98" Binding="{Binding Origin, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
             <DataGridTemplateColumn Width="32" CanUserResize="False" SortMemberPath="Warning">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>

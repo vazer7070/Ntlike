@@ -44,7 +44,9 @@ public static class FavoriteColumn
             var star = new FrameworkElementFactory(typeof(FavoriteStar));
             star.SetValue(FavoriteStar.ListProperty, list);
             star.SetBinding(FavoriteStar.IdProperty, new Binding(GetPath(grid)) { Mode = BindingMode.OneWay });
-            grid.Columns.Insert(0, new StarColumn { CellTemplate = new DataTemplate { VisualTree = star }, Width = 30, CanUserResize = false, CanUserSort = false });
+            var cell = new Style(typeof(DataGridCell), grid.CellStyle ?? grid.TryFindResource(typeof(DataGridCell)) as Style);
+            cell.Setters.Add(new Setter(Control.PaddingProperty, default(Thickness)));
+            grid.Columns.Insert(0, new StarColumn { CellTemplate = new DataTemplate { VisualTree = star }, CellStyle = cell, Width = 30, MinWidth = 30, CanUserResize = false, CanUserSort = false });
         }
     }
 

@@ -139,7 +139,7 @@ public sealed class PresetChangesViewModelTests : IDisposable
     [Fact]
     public void ASetting_IsShownOnItsPage()
     {
-        Preset.Registry.Tweaks.Add("disable-telemetry");
+        Preset.Registry.Tweaks.Add("privacy.disable-telemetry");
         Preset.Unattend.TimeZone = "UTC";
         string? field = null;
         _host.Main.FieldRequested += (_, label) => field = label;
@@ -150,7 +150,7 @@ public sealed class PresetChangesViewModelTests : IDisposable
             window.ShowCommand.Execute(null);
         });
         var tweaks = Assert.IsType<TweaksViewModel>(_host.Main.SelectedPage);
-        Assert.Equal("disable-telemetry", tweaks.SelectedRow?.Id);
+        Assert.Equal("privacy.disable-telemetry", tweaks.SelectedRow?.Id);
 
         Show(window =>
         {

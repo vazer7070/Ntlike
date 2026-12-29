@@ -20,9 +20,10 @@ internal sealed class FavoritesScenarios : IGuiScenarioSource
         {
             host.Session.LoadPreset(PresetTemplates.Create("windows11-pro-allege"), @"C:\Presets\windows11-pro-allege.ntlike.json");
             SampleImage.Mount(host, dism);
-            Star(host, "tweaks", "disable-telemetry", "disable-advertising-id");
+            Star(host, "tweaks", "privacy.disable-telemetry", "privacy.disable-advertising-id");
             Star(host, "services", "DiagTrack", "BITS");
             Star(host, "components", "Appx:Microsoft.BingNews", "Appx:Microsoft.Paint");
+            Star(host, "tasks", @"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser");
             Star(host, "features", "NetFx3", "SMB1Protocol");
             Star(host, "languages", "fr-FR");
             Star(host, "capabilities", "OpenSSH.Server~~~~0.0.1.0");
