@@ -221,7 +221,7 @@ public sealed partial class CompositionRunner : ObservableObject
         }
 
         (Text, Detail, Percent) = (IsCancelling ? "Annulation…" : progress.Title, progress.Detail, progress.Percent);
-        _busy.Report(progress.Percent, $"{Name} : {Text}");
+        _busy.Report(Math.Floor(progress.Percent), $"{Name} : {Text}");
     });
 
     private sealed class Progress(CompositionRunner owner) : IProgress<CompositionProgress>

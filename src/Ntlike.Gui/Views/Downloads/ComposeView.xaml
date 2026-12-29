@@ -4,8 +4,6 @@
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
   <UserControl.Resources>
     <Style x:Key="ItemDetails" TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
-      <Setter Property="TextWrapping" Value="NoWrap" />
-      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
       <Setter Property="Margin" Value="0,3,0,0" />
     </Style>
     <Style x:Key="ReadingBar" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
@@ -56,7 +54,7 @@
                          Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVisibility}}" />
               <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
             </DockPanel>
-            <TextBlock Text="{Binding Details}" Style="{StaticResource ItemDetails}" ToolTip="{Binding Details}" />
+            <TextBlock Text="{Binding Details}" Style="{StaticResource ItemDetails}" />
             <TextBlock Text="{Binding News}" Style="{StaticResource ItemDetails}" Foreground="{StaticResource TextPrimaryBrush}" ToolTip="{Binding NewsDetail}"
                        Visibility="{Binding News, Converter={StaticResource NullToVisibility}}" />
             <TextBlock Text="{Binding Needs}" Style="{StaticResource ItemDetails}" Foreground="{StaticResource TextPrimaryBrush}" ToolTip="{Binding NeedsDetail}"
@@ -78,11 +76,11 @@
     </Grid.RowDefinitions>
 
     <!-- Construction en cours : un seul avancement, une seule annulation. -->
-    <Grid Visibility="{Binding Runner.IsRunning, Converter={StaticResource BoolToVisibility}}">
+    <Grid Margin="0,0,8,0" Visibility="{Binding Runner.IsRunning, Converter={StaticResource BoolToVisibility}}">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="*" MaxWidth="980" />
       </Grid.ColumnDefinitions>
-      <Border Style="{StaticResource CardBorder}" Margin="0,0,8,12">
+      <Border Style="{StaticResource CardBorder}">
         <DockPanel>
           <Button DockPanel.Dock="Right" Content="Annuler" Margin="16,0,0,0" VerticalAlignment="Center" Command="{Binding CancelBuildCommand}" />
           <StackPanel VerticalAlignment="Center">
@@ -142,7 +140,7 @@
                 <StackPanel Grid.Row="1" Margin="0,12,0,0">
                   <TextBlock Text="Éditions" Style="{StaticResource LabelText}" />
                   <ComboBox IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding EditionChoices}" Text="{Binding Editions, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Éditions" ToolTip="Plusieurs éditions : Pro ; Éducation"
+                            AutomationProperties.Name="Éditions" ToolTip="Plusieurs : Pro ; Éducation"
                             Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                   <ComboBox IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding Variants}" Text="{Binding Variant, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Édition de la distribution" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}}" />

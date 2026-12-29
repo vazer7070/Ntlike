@@ -47,7 +47,7 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
             };
             page.UpdateCommand.Execute(page.Rows[^1]);
             Describe(page);
-        }),
+        }) { StaysBusy = true },
 
         // Première image à décrire, avec une erreur.
         new("composition-nouvelle", static (host, _) =>
@@ -142,7 +142,7 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
         const string preset = @"D:\Presets\poste-comptabilite.json";
         var kept = host.Compositions;
         var right = FakeCompositions.Image("26300.7019") with { Trial = TrialCheckState.Right };
-        Add(new Composition { Version = "26H2", Languages = ["fr-FR"], Editions = ["Professional"], Preset = preset }, right, FakeCompositions.Look(912_000_000, "Mise à jour cumulative KB5099999 publiée.", "Mise à jour .NET KB5098888 publiée."));
+        Add(new Composition { Version = "26H2", Languages = ["fr-FR"], Editions = ["Professional"], Preset = preset }, right, FakeCompositions.Look(912_000_000, "Mise à jour cumulative KB5099999", "Mise à jour .NET KB5098888"));
         Add(new Composition { Version = "26H2", Languages = ["fr-FR", "en-US"], Editions = ["Enterprise"] }, right with { Trial = null }, new CompositionLook());
         Add(new Composition { Family = WindowsFamily.Server, Version = "2025", Languages = ["fr-FR"], Evaluation = true }, null, FakeCompositions.Look(7_120_000_000));
         Add(new Composition { Version = "24H2", Languages = ["fr-FR"], Trial = CompositionTrial.Required }, null, FakeCompositions.Look() with
@@ -256,6 +256,35 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
 
 public class DownloadPageTests
 {
+    /// <summary>Passer d'un onglet à l'autre ne change rien à la description commencée.</summary>
+    [Fact]
+    public void ADescriptionSurvivesTheOtherTab()
+    {
+        var (before, after, errors) = WpfHost.Run(() =>
+        {
+            using var session = new GuiSession(GuiScenario.Get("composition-nouvelle"), new Size(1320, 860));
+            var page = session.Host.Get<DownloadViewModel>();
+            session.Host.Main.SelectedPage = page;
+            WpfHost.Pump(TimeSpan.FromMilliseconds(200));
+            var first = Texts();
+            page.SelectedTab = DownloadViewModel.FilesTab;
+            WpfHost.Pump(TimeSpan.FromMilliseconds(200));
+            page.SelectedTab = DownloadViewModel.ComposeTab;
+            WpfHost.Pump(TimeSpan.FromMilliseconds(200));
+            return (first, Texts(), session.TakeExceptions());
+
+            string Texts()
+            {
+                var compose = page.Compose;
+                return string.Join(" | ", compose.SelectedSystem?.Label, compose.SelectedVersion?.Label, compose.Architecture, compose.Editions, compose.Language, compose.AddedLanguages, compose.Updates, compose.Build, compose.Result, compose.Trial, compose.Preset);
+            }
+        });
+
+        Assert.Empty(errors);
+        Assert.Equal(@"Windows 11 | La plus récente | Amd64 | Pro ; Éducation | fr-FR | en-US ; de-DE | Build | dernier | Iso | WhenPossible | \\srv-images.contoso.local\presets\Poste comptabilité\poste-comptabilite-2026.json", before);
+        Assert.Equal(before, after);
+    }
+
     /// <summary>Les vraies listes déroulantes suivent le choix fait dans l'une d'elles, sans jamais perdre leur sélection.</summary>
     [Fact]
     public void DropDownListsFollowEachOther()
