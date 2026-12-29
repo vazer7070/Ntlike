@@ -1,0 +1,50 @@
+# Module R : Secure Boot
+
+Dire qui a signé chaque fichier de démarrage et sur quels PC il démarre, choisir le chargeur d'un support, préparer les ordinateurs aux certificats de 2023.
+Le code est dans `src/Ntlike.Core/SecureBoot/`, les scripts dans `Templates/SecureBoot/`, les commandes dans `src/Ntlike.Cli/Commands/SecureBoot/`, la page
+dans `SecureBootViewModel`. Tests : `tests/Ntlike.Core.Tests/SecureBoot/`, `SecureBootCommandTests`, `SecureBootViewModelTests`,
+`tests/EndToEnd/Test-SecureBoot.ps1`.
+
+## Lecture d'un fichier
+
+- `BootFileReader` lit le PE lui-même : empreinte Authenticode (SHA-256), signatures imbriquées ou en table, chaîne, SBAT, SVN, version. Une signature n'est
+  valide que si l'empreinte, les attributs signés et la chaîne se vérifient ; les dates ne comptent pas, comme dans un micrologiciel.
+- Les certificats de Microsoft sont dans `Catalog/Data/secureboot-certificates.json` ; `BootFileTests` compare leurs empreintes avec celles publiées.
+- `SignatureDatabase` lit `db`, `dbx`, `PK`, `KEK` et un fichier `.esl` ou `.auth`. Un SVN de `dbx` est une fausse empreinte SHA-256 au nom d'une application.
+- `SiteCertificates` : `.cer`, `.der`, `.pem`, `.esl`, `.auth` d'un site.
+
+## Règles du micrologiciel
+
+`FirmwareTrust.Check` suit UEFI 32.5.3.3 : une empreinte ou une autorité refusée arrête tout, même si une autre signature conviendrait ; sinon une signature
+acceptée suffit. Un fichier ouvert par shim est aussi accepté par le certificat de celui-ci. Quinze démarrages de QEMU avec OVMF donnent les mêmes résultats.
+
+`FirmwareTrust.Families` : les trois sortes de PC des tableaux (2011 seul, 2011 et 2023, 2011 révoqué). `ComputerSecureBoot.Family` y place un PC lu.
+
+## Contrôle d'une source
+
+- `BootAuditor.ReadAsync(source)` : fichier, dossier, ISO, WIM, image FAT, `http(s)://`, `tftp://`, et ce qu'ils contiennent. Ni montage, ni droits.
+  `Sources/` lit WIM (XPRESS, LZX), FAT et UDF. La compression solide (`.esd`) et les `.swm` donnent un problème dans `BootAudit.Problems`.
+- `BootAuditRow.IsEntry` : premier fichier que le micrologiciel ouvre. `BootAudit.Blocked(famille)` ne garde que ceux-là.
+- `BootForecast.Of(preset, audit)` : chargeurs que le preset donnera à l'ISO, au kit réseau et au disque des PC, avant la construction.
+- `VerifyBootFilesAction` relit le support produit (étapes `iso.secureboot`, `net-kit-secureboot`, clé USB) et l'inscrit au rapport.
+
+## Chargeur d'un support
+
+`BootLoaderSwitch.Apply(racine, choix)` prend dans `boot.wim` les fichiers de `Windows\Boot\EFI` ou `EFI_EX`. `Both` ajoute celui de 2011 dans
+`efi\boot2011` ; une ISO n'en démarre qu'un (`NTL-SB-001`), et `bcdboot` n'en écrit qu'un.
+
+## Ordinateurs
+
+- `Templates/SecureBoot/State.ps1` (`Get-NtlikeSecureBoot`) lit variables, registre, tâche et événements TPM-WMI. Le même script sert au rapport des
+  ordinateurs, à `secureboot host` et à la préparation.
+- `Templates/SecureBoot/Prepare.ps1` pose `AvailableUpdates` et lance la tâche `Secure-Boot-Update` de Windows : `0x5944`, puis `0x80`, puis `0x200`
+  (KB5025885, KB5085046). NTLike n'écrit jamais dans `db` ou `dbx`.
+- Avant une révocation ou le SVN, le script refuse si « Windows UEFI CA 2023 » n'est pas dans `db`, si le gestionnaire de démarrage n'est pas celui de 2023,
+  ou si un événement récent dit que le micrologiciel bloque ; BitLocker est suspendu pour deux redémarrages.
+- Après l'installation : trois passages pour les certificats, deux pour chaque étape suivante, un redémarrage entre eux (`PostSetupHook.RestartAfter`).
+- `SecureBootFleet.Of(rapports)` : modèles à 2011 seul, modèles révoqués, chargeur que tous démarrent.
+- `secureBoot.revoke2011` et `secureBoot.applySvn` ne se défont pas : jamais dans un exemple, un modèle ou une valeur par défaut.
+
+## Codes
+
+`NTL-SB-001` à `003` viennent du plan, `101` à `104` du validateur. Tous sont dans `docs/presets.md`.

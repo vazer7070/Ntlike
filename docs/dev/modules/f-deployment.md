@@ -539,7 +539,7 @@ première, l'édition d'`ImageIndex`. Une image .swm est reconnue à son extensi
 7. Windows RE sur la partition de récupération (`Reagentc /Setreimage`) ;
 8. `bcdboot W:\Windows /s S: /f UEFI|BIOS` ; avec `UseBootEx`, `/bootex` seulement si `W:\Windows\Boot\EFI_EX` existe
    et si la base db du micrologiciel contient « Windows UEFI CA 2023 » (`Get-SecureBootUEFI`, composants WinPE-PowerShell
-   et WinPE-SecureBootCmdlets ajoutés au kit) ;
+   et WinPE-SecureBootCmdlets ajoutés au kit) ; `ForceBootEx` se passe de cette lecture ;
 9. journal `X:\NTLike\deploy.log` (et journaux DISM), redémarrage (`AutoReboot`).
 
 Les fichiers .cmd sont en ASCII (messages français sans accents) avec des fins de ligne CRLF ; les valeurs du preset
@@ -594,7 +594,7 @@ Les options sont décrites dans `DeploymentOptions.cs` (documentation XML). Ajou
   `Registration`, `Menu` (`FogAutomationOptions.cs`) ;
 - `WdsOptions` : `ImportInstallImage` (vrai par défaut), `InstallImageIndex`, `StagingPath`, `BootImagePath`,
   `IncludeBiosClients` ;
-- `NetworkDeployOptions` : `EmbedSharePassword`, `ConfirmBeforeWipe`, `AutoDetectFirmware`, `UseBootEx`,
+- `NetworkDeployOptions` : `EmbedSharePassword`, `ConfirmBeforeWipe`, `AutoDetectFirmware`, `UseBootEx`, `ForceBootEx`, `BootCertificate`,
   `KeyboardLayout`, `WinPEOptionalComponents`, `KitImageSource` (`NetworkKitImageSource`), `StageImage`,
   `PublishToShare`, `NetworkTimeoutSeconds`.
 

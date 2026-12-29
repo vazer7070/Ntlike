@@ -148,6 +148,7 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
 | `PxeViewModel` | PXE | Deploy | 20 | `deployment.pxe` |
 | `WdsViewModel` | WDS | Deploy | 30 | `deployment.wds` |
 | `NetworkKitViewModel` | Kit réseau | Deploy | 40 | `deployment.network` |
+| `SecureBootViewModel` | Secure Boot | Deploy | 50 | `secureBoot` |
 | `BootImageViewModel` | Images de démarrage | Finish | 10 | `bootImage` |
 | `MediaViewModel` | Support | Finish | 20 | `media` |
 | `OutputViewModel` | Sortie | Finish | 30 | `output` |
