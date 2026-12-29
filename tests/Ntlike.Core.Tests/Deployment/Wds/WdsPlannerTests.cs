@@ -1,8 +1,10 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Media;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Validation;
 
@@ -31,6 +33,24 @@ public class WdsPlannerTests
 
     private static IReadOnlyList<WriteTextFileAction> Scripts(IEnumerable<PlanStep> steps) =>
         steps.ActionsOf<WriteTextFileAction>().Where(a => a.Path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)).ToList();
+
+    /// <summary>Par un tube, wdsutil écrit en UTF-16 : son message reste lisible dans l'erreur.</summary>
+    [Fact]
+    public void ErrorOfWdsutil_IsReadable()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = PwshRunner.Run(EmbeddedTemplates.ReadText("Deployment/Wds-ServerCommon.ps1") + """
+
+            Set-Item -Path 'function:global:wdsutil.exe' -Value { $global:LASTEXITCODE = 5; ''; 'Accès refusé.'.ToCharArray() -join [char]0 }
+            try { Invoke-NtlikeWdsUtil -Arguments '/Set-Server' } catch { [string]$_ }
+            """);
+
+        Assert.Contains("wdsutil /Set-Server a échoué (code 5) : Accès refusé.", result.Output, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void Disabled_ProducesNothing()

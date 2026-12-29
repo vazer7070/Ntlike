@@ -100,7 +100,12 @@ function Get-Service {
 function Start-Service { param([string]$Name) $global:Fake.Services[$Name] = 'Running'; Save-FakeServer }
 function Stop-Service { param([string]$Name, [switch]$Force) $global:Fake.Services[$Name] = 'Stopped'; Save-FakeServer }
 function Restart-Service { param([string]$Name, [switch]$Force) $global:Calls.Add("redémarrage $Name") }
-function Stop-FakeUtil([int]$Code, [string]$Text) { $global:LASTEXITCODE = $Code; $Text }
+function Stop-FakeUtil([int]$Code, [string]$Text) {
+    # Le vrai wdsutil écrit en UTF-16 dans un tube, et PowerShell 7 le lit octet par octet.
+    $global:LASTEXITCODE = $Code
+    [string][char]0xFFFD * 2
+    foreach ($line in '', 'Windows Deployment Services Management Utility [Version 10.0.26100.1150]', '', $Text) { [char]0 + -join ($line.ToCharArray() | ForEach-Object { [string]$_ + [char]0 }) }
+}
 Set-Item -Path 'function:global:wdsutil.exe' -Value {
     $global:Calls.Add('wdsutil ' + ($args -join ' '))
     $options = @{}
@@ -121,8 +126,7 @@ Set-Item -Path 'function:global:wdsutil.exe' -Value {
         $global:Fake.Registry[$key][$pair[1]] = $program
     }
     Save-FakeServer
-    $global:LASTEXITCODE = 0
-    'La commande a réussi.'
+    Stop-FakeUtil 0 'La commande a réussi.'
 }
 
 # --- Fonctionnalités, droits, pare-feu ---

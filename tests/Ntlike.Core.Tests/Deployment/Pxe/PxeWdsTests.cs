@@ -320,6 +320,21 @@ public sealed class PxeWdsTests : IDisposable
         Assert.Contains("GONE|WDS WDS-Deployment", result);
     }
 
+    /// <summary>Par un tube, wdsutil écrit en UTF-16 : la raison de son refus reste lisible dans l'avertissement.</summary>
+    [Fact]
+    public void Refusal_of_wdsutil_is_readable()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer("Garder", withIis: true, "x86 x64 x64uefi x86uefi", "([string](& $server 3>&1 6>$null)).Contains([char]0); & $server 3>&1 6>$null | ForEach-Object { 'WARN|' + $_ }");
+
+        Assert.Contains("False", result);
+        Assert.Contains(result, l => l.StartsWith("WARN|Architecture arm64", StringComparison.Ordinal) && l.EndsWith("Architecture non valide : arm64", StringComparison.Ordinal));
+    }
+
     /// <summary>L'essai sur un vrai serveur Windows ne se lance qu'à la demande : sa syntaxe est contrôlée ici.</summary>
     [Fact]
     public void Script_of_the_real_test_is_valid_in_powershell_51() =>
