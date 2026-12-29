@@ -177,6 +177,39 @@ public sealed class PresetMergerTests
         Assert.Empty(PresetComparison.Compare(current, other));
     }
 
+    /// <summary>Une valeur marquée ou nommée secrète, un script qui contient un secret : la différence se voit, pas le secret.</summary>
+    [Fact]
+    public void MarkedSecrets_AreNeverShown()
+    {
+        var current = Secrets("Mot2passe-un");
+        var other = Secrets("Mot2passe-deux");
+        var different = PresetComparison.Compare(current, other);
+        Assert.Equal(
+            ["registry.operations[0].data", "registry.operations[1].data", "additions.environmentVariables[0].value", "postSetup.scripts[0].content", "postSetup.scripts[0].arguments"],
+            different.Select(d => d.Path));
+        Assert.All(different, d => Assert.Equal((PresetComparison.Hidden, PresetComparison.Hidden), (d.Before, d.After)));
+        var texts = different.Concat(PresetComparison.Compare(new Preset(), other)).SelectMany(d => new[] { d.Before, d.After })
+            .Concat(PresetMerger.Merge(current, other).Conflicts.SelectMany(c => new[] { c.Current, c.Other }))
+            .Concat(new[] { "registry", "additions", "postSetup" }.SelectMany(p => PresetMergeSelection.Items(current, other, p, PresetMergeMode.Replace)).SelectMany(i => new[] { i.Current, i.Other }))
+            .ToList();
+        Assert.True(texts.Count(t => t?.Contains(PresetComparison.Hidden, StringComparison.Ordinal) == true) > 15);
+        Assert.All(texts, t => Assert.DoesNotContain("Mot2passe", t ?? string.Empty, StringComparison.Ordinal));
+
+        static Preset Secrets(string secret) => new()
+        {
+            Registry =
+            {
+                Operations =
+                [
+                    new() { Key = @"HKLM\SOFTWARE\A", Name = "Licence", Type = RegistryValueType.String, Data = secret, Sensitive = true },
+                    new() { Key = @"HKLM\SOFTWARE\A", Name = "DefaultPassword", Type = RegistryValueType.String, Data = secret },
+                ],
+            },
+            Additions = { EnvironmentVariables = [new() { Name = "API_TOKEN", Value = secret }] },
+            PostSetup = { Scripts = [new() { Name = "Agent", Content = "inscrire " + secret, Arguments = "-x " + secret, ContainsSecret = true }] },
+        };
+    }
+
     /// <summary>Une clé vidée puis remplie par l'import garde aussi les valeurs que le preset avait déjà.</summary>
     [Fact]
     public void KeyResetByAnImport_KeepsItsValues()
