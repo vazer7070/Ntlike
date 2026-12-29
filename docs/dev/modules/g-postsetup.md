@@ -398,7 +398,7 @@ non retrouvé n'est pas écrit.
 | `Panther\unattend.xml`, `unattend-original.xml`, `Panther\Unattend\*`, `Panther\UnattendGC\*`, `$WINDOWS.~BT\Sources\Panther` | oui (fichier intégré), et Windows en fait des copies | fin de la phase système ; reportée si la première session en dépend, mais les mots de passe sont alors masqués dès que l'installation est finie |
 | `System32\Sysprep\unattend.xml`, `Sysprep\Panther\*`, racine du lecteur système, fichier de `HKLM\SYSTEM\Setup!UnattendFile` | non, mais WDS, FOG ou Sysprep le peuvent | comme ci-dessus ; la valeur `UnattendFile` part aussi |
 | `Winlogon!DefaultPassword`, secret LSA `DefaultPassword` | non : Windows, avec `AutoLogon` ; `Protect-NtlikeAutoLogon` ne les lit pas | après la dernière ouverture automatique (FirstLogon.ps1 ou Deferred.ps1) ; une ouverture automatique sans fin est un choix : elle est signalée |
-| `Setup\NTLike\Scripts\Secrets` (extraits, arguments, jonction, agent FOG) | oui, accès SYSTEM et Administrateurs | chaque fichier juste après son élément, le dossier à la fin |
+| `Setup\NTLike\Scripts\Secrets` (extraits, arguments, jonction, agent FOG) | oui, accès SYSTEM et Administrateurs | chaque fichier juste après son élément, le dossier à la fin, avant l'avancement : une coupure ne le laisse pas |
 | `Scripts\LogonSecrets`, scripts sensibles de `Scripts\Custom` (première session) | oui | par FirstLogon.ps1 ; signalés tant qu'ils restent |
 | Scripts sensibles de `Scripts\Custom` (chaque utilisateur) | oui, lisibles par tous (`NTL-POST-021`) | restent ; signalés |
 | `Scripts\UserHooks` (chaque utilisateur) | oui, lisible par tous (`NTL-POST-021`) | reste : chaque utilisateur en a besoin ; signalé |

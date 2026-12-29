@@ -528,6 +528,38 @@ public class PostSetupLaunchTests
         Assert.True(File.Exists(sandbox.Payload("State", "PostSetup.done")));
     }
 
+    /// <summary>
+    /// Coupure juste après l'effacement de l'avancement, à la fin d'une phase arrêtée par un échec bloquant : rien ne la relancera,
+    /// les secrets des étapes ignorées sont donc déjà partis.
+    /// </summary>
+    [Theory]
+    [InlineData(PostSetupPhase.SetupComplete)]
+    [InlineData(PostSetupPhase.FirstLogon)]
+    public void PowerCut_AtTheEndLeavesNoSecretOfTheIgnoredSteps(PostSetupPhase phase)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Simple(PostSetupLaunch.Automatic);
+        (preset.PostSetup.Software[0].Phase, preset.PostSetup.Software[0].ContinueOnError) = (phase, false);
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Deux", Phase = phase, Content = "param($a)", SecretArguments = SecretValue.FromPlain(Secret) });
+        using var sandbox = Create(preset, "exit 1", Cut + """
+            function Test-NtlikeElevated { return $true }
+            $end = ${function:Unregister-NtlikeResume}
+            function Unregister-NtlikeResume { & $end; Cut 'x' }
+            """);
+        Assert.NotEmpty(sandbox.FilesContaining(Secret));
+
+        var name = phase == PostSetupPhase.FirstLogon ? PostSetupPaths.FirstLogonScriptName : PostSetupPaths.PostSetupScriptName;
+        Assert.Equal(99, sandbox.Run(name).ExitCode);
+
+        Assert.Contains("Étape ignorée (arrêt après un échec bloquant) : Script 01 : Deux", sandbox.Log(Path.GetFileNameWithoutExtension(name)));
+        Assert.False(sandbox.ResumeRegistered(Path.GetFileNameWithoutExtension(name)));
+        Assert.Empty(sandbox.FilesContaining(Secret));
+    }
+
     /// <summary>Coupure pendant la première session : elle reprend, rien n'est refait, et l'ouverture automatique se referme.</summary>
     [Fact]
     public void PowerCut_DuringTheFirstSessionResumesAndClosesTheAutomaticLogon()

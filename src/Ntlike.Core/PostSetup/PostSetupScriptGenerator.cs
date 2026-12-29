@@ -240,6 +240,8 @@ internal static partial class PostSetupScriptGenerator
                     .Append(Indent).Append(Indent).Append('}').Append(NewLine);
             }
 
+            // Les secrets d'abord : sans avancement, plus rien ne les supprimerait après une coupure de courant.
+            cleanupBody.Append(Indent).Append(Indent).Append("Remove-NtlikeSecrets").Append(NewLine);
             cleanupBody.Append(Indent).Append(Indent).Append("Clear-NtlikeProgress").Append(NewLine);
             cleanupBody.Append(Indent).Append(Indent).Append("Remove-NtlikePayloadFiles -Paths ").Append(PowerShellLiteral.StringArray(paths)).Append(NewLine);
         }
@@ -326,6 +328,7 @@ internal static partial class PostSetupScriptGenerator
                 body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Remove-NtlikeSoftwarePayload -Keys ").Append(PowerShellLiteral.StringArray(keys)).Append(NewLine);
             }
 
+            body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Remove-NtlikePath -Path (Join-Path $NtlikeRoot ").Append(PowerShellLiteral.Quote(WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.LogonSecretsFolder))).Append(')').Append(NewLine);
             body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Clear-NtlikeProgress").Append(NewLine);
             body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Remove-NtlikePayloadFiles -Paths ").Append(PowerShellLiteral.StringArray(paths)).Append(NewLine);
             body.Append(Indent).Append(Indent).Append(Indent).Append('}').Append(NewLine);
