@@ -163,16 +163,15 @@ internal static class TrialLinuxChecks
         }
 
         var installed = inventory.Packages.Select(p => p.Name.Split(':')[0]).ToHashSet(StringComparer.Ordinal);
-        var problems = 0;
         foreach (var name in added.Where(n => !installed.Contains(n)))
         {
-            problems++;
             yield return new TrialCheck(PackagesSection, name, TrialCheckState.Failed) { Expected = "installé", Actual = "absent" };
         }
 
         // Une ligne « ! » sort du choix ce que les lignes précédentes y ont mis.
         var left = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var pattern in removed.Select(p => new LinuxPackagePattern(p, options.Languages)))
+        var patterns = removed.Select(p => new LinuxPackagePattern(p, options.Languages)).ToList();
+        foreach (var pattern in patterns)
         {
             foreach (var package in inventory.Packages.Where(pattern.Matches))
             {
@@ -182,14 +181,17 @@ internal static class TrialLinuxChecks
 
         foreach (var name in left.Order(StringComparer.Ordinal))
         {
-            problems++;
             yield return new TrialCheck(PackagesSection, name, TrialCheckState.Failed) { Expected = "retiré", Actual = "présent" };
         }
 
-        if (problems == 0)
+        var present = added.Count(installed.Contains);
+        var absent = patterns.Count(p => !p.IsExcluded && !inventory.Packages.Any(k => left.Contains(k.Name) && p.Matches(k)));
+        if (present + absent > 0)
         {
-            yield return new TrialCheck(PackagesSection, "Conforme au preset", TrialCheckState.Right) { Actual = $"{added.Count} ajouté{(added.Count > 1 ? "s" : string.Empty)}, {removed.Count} retrait{(removed.Count > 1 ? "s" : string.Empty)}" };
+            yield return new TrialCheck(PackagesSection, "Conforme au preset", TrialCheckState.Right) { Actual = string.Join(", ", new[] { Count(present, "ajouté"), Count(absent, "retiré") }.Where(t => t.Length > 0)) };
         }
+
+        static string Count(int count, string word) => count == 0 ? string.Empty : $"{count} {word}{(count > 1 ? "s" : string.Empty)}";
 
         // Une version, une suite, un groupe ou une tâche n'est pas un nom de paquet.
         static string? Name(string text)

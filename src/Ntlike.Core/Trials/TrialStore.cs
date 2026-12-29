@@ -20,7 +20,7 @@ public sealed record StoredTrial(TrialReport Report, string Folder)
 /// </summary>
 public sealed class TrialStore(IFileSystem files)
 {
-    private const string Folder = TrialPlanner.FolderName;
+    private const string Folder = TrialPlanner.FolderName, Screens = "captures";
 
     public string FolderOf(TrialReport report, WorkspaceLayout layout)
     {
@@ -76,7 +76,7 @@ public sealed class TrialStore(IFileSystem files)
         var inFolder = WinPath.Combine(text, BuildReportWriter.JsonName);
         return files.DirectoryExists(text) && files.FileExists(inFolder) ? Load(inFolder)
             : List(layout) is var all && all.FirstOrDefault(t => t.Report.Id.Equals(text, StringComparison.OrdinalIgnoreCase)) is { } exact ? exact
-            : all.Where(t => t.Report.Id.EndsWith(text, StringComparison.OrdinalIgnoreCase)).ToList() is [var only] ? only : null;
+            : all.Where(t => t.Report.Id.StartsWith(text, StringComparison.OrdinalIgnoreCase) || t.Report.Id.EndsWith(text, StringComparison.OrdinalIgnoreCase)).ToList() is [var only] ? only : null;
     }
 
     /// <summary>Efface un rapport et ses captures ; une machine gardée dans le même dossier reste.</summary>
@@ -91,21 +91,42 @@ public sealed class TrialStore(IFileSystem files)
             }
         }
 
-        if (WinPath.Combine(trial.Folder, "captures") is var screens && files.DirectoryExists(screens))
+        DeleteFolder(trial.Folder);
+    }
+
+    /// <summary>Efface les captures, puis le dossier s'il est vide.</summary>
+    private void DeleteFolder(string folder)
+    {
+        if (WinPath.Combine(folder, Screens) is var screens && files.DirectoryExists(screens))
         {
             files.Delete(screens, recurse: true);
         }
 
-        if (files.DirectoryExists(trial.Folder) && !files.EnumerateFiles(trial.Folder, "*", recurse: true).Any())
+        if (files.DirectoryExists(folder) && !files.EnumerateFiles(folder, "*", recurse: true).Any())
         {
-            files.Delete(trial.Folder, recurse: true);
+            files.Delete(folder, recurse: true);
+        }
+    }
+
+    /// <summary>Efface les captures d'un essai coupé, qui n'a pas de rapport.</summary>
+    /// <param name="id">Identifiant de l'essai.</param>
+    /// <param name="layout">Espace de travail.</param>
+    internal void Forget(string id, WorkspaceLayout layout)
+    {
+        string[] roots = [WinPath.Combine(layout.Root, Folder), WinPath.Combine(layout.Root, BuildJournals.FolderName)];
+        var folders = roots.SelectMany(r => Files(r, "1-*")).Select(WinPath.GetDirectoryName).OfType<string>()
+            .Where(f => WinPath.GetFileName(f) == Screens).Select(f => WinPath.GetDirectoryName(f) ?? string.Empty)
+            .Where(f => WinPath.GetFileName(f).Equals(id, StringComparison.OrdinalIgnoreCase)).Distinct().ToList();
+        foreach (var folder in folders.Where(f => !files.FileExists(WinPath.Combine(f, BuildReportWriter.JsonName))))
+        {
+            DeleteFolder(folder);
         }
     }
 
     /// <summary>Garde une capture ; rend son nom, relatif au dossier du rapport.</summary>
     internal string SaveScreen(string folder, int machine, int number, byte[] content)
     {
-        var name = $"captures/{machine}-{number:000}.{(content.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47]) ? "png" : "jpg")}";
+        var name = $"{Screens}/{machine}-{number:000}.{(content.AsSpan().StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47]) ? "png" : "jpg")}";
         var path = WinPath.Combine(folder, name);
         files.CreateDirectory(WinPath.GetDirectoryName(path)!);
         files.WriteAllBytes(path, content);
@@ -134,11 +155,13 @@ public sealed class TrialStore(IFileSystem files)
 
     private bool IsBuildFolder(string buildId, WorkspaceLayout layout) => buildId.Length > 0 && files.DirectoryExists(BuildJournals.FolderOf(layout.Root, buildId));
 
-    private List<string> Files(string root)
+    private List<string> Files(string root) => Files(root, BuildReportWriter.JsonName);
+
+    private List<string> Files(string root, string pattern)
     {
         try
         {
-            return [.. files.EnumerateFiles(root, BuildReportWriter.JsonName, recurse: true)];
+            return [.. files.EnumerateFiles(root, pattern, recurse: true)];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

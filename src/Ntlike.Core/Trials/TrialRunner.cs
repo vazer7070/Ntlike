@@ -58,17 +58,29 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
         {
             try
             {
-                await host.RemoveAsync(leftover, layout, cancellationToken).ConfigureAwait(false);
+                await RemoveAsync(leftover, layout, cancellationToken).ConfigureAwait(false);
                 removed.Add(leftover);
                 report?.Invoke($"Reste d'un essai coupé effacé : {leftover.Name}");
             }
-            catch (TrialHostException ex)
+            catch (Exception ex) when (ex is TrialHostException or IOException or UnauthorizedAccessException)
             {
                 report?.Invoke($"Non effacé : {leftover.Name}. {ex.Message}");
             }
         }
 
         return removed;
+    }
+
+    /// <summary>Efface une machine, et les captures d'un essai qui n'a pas eu de rapport.</summary>
+    /// <exception cref="TrialHostException">La machine n'a pas pu être effacée.</exception>
+    public async Task RemoveAsync(TrialLeftover machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(machine);
+        await host.RemoveAsync(machine, layout, cancellationToken).ConfigureAwait(false);
+        if (TrialMachine.TrialOf(machine.Name) is { } id)
+        {
+            store.Forget(id, layout);
+        }
     }
 
     /// <summary>Fait l'essai et écrit son rapport.</summary>

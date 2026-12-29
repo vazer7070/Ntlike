@@ -8,6 +8,7 @@ using Ntlike.Core.Linux.Images.Compression;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Trials;
 using Ntlike.Gui.Tests.Infrastructure;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Gui.Tests.Scenarios;
 

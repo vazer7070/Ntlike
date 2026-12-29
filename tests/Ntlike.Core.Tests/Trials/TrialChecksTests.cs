@@ -207,7 +207,7 @@ public sealed class TrialChecksTests
                 Linux = new LinuxOptions
                 {
                     Identity = new LinuxIdentityOptions { HostName = "poste-1", Language = "fr_FR.utf8", TimeZone = "Europe/Paris", Accounts = [new LinuxAccount { Name = "admin", Administrator = true }, new LinuxAccount { Name = "eleve" }], RemoveAccounts = ["root"] },
-                    Packages = new() { Install = ["vim", "curl=8.*", "@bureau"], Remove = ["snap*"] },
+                    Packages = new() { Install = ["vim", "curl=8.*", "@bureau"], Remove = ["snap*", "nano"] },
                     Services = new LinuxServiceOptions { Enable = ["a"], Disable = ["absent"] },
                 },
             };
@@ -226,7 +226,7 @@ public sealed class TrialChecksTests
                 "Failed a : a.service désactivée",
                 "Failed Mot de passe : présent : /var/log/installer.log",
             ], Lines(reading.Checks, TrialCheckState.Failed));
-            Assert.Equal(["Right Image de cette construction : B1", "Right Système installé : Ubuntu", "Right Nom : poste-1", "Right Langue : fr_FR.UTF-8", "Right admin : administrateur"], Lines(reading.Checks, TrialCheckState.Right));
+            Assert.Equal(["Right Image de cette construction : B1", "Right Système installé : Ubuntu", "Right Nom : poste-1", "Right Langue : fr_FR.UTF-8", "Right admin : administrateur", "Right Conforme au preset : 1 ajouté, 1 retiré"], Lines(reading.Checks, TrialCheckState.Right));
         }
         finally
         {

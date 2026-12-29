@@ -29,7 +29,7 @@ public static class TrialReportHtml
             new[] { "Image", Text(Name(image)) },
             ["Construction", Text(image.BuildId)],
             ["Date", Text(FrenchFormat.DateAndTime(report.Started))],
-            ["Machine", Text($"{TrialText.Name(report.Engine)}, {hardware.MemoryMb} Mo, {hardware.Processors} processeur{(hardware.Processors > 1 ? "s" : string.Empty)}, disque de {hardware.DiskSizeGb} Go, "
+            ["Machine", Text($"{TrialText.Name(report.Engine)}, {hardware.MemoryMb} Mo, {hardware.Processors} processeur{(hardware.Processors > 1 ? "s" : string.Empty)}, {(image.Kind == TrialMediaKind.Disk ? string.Empty : $"disque de {hardware.DiskSizeGb} Go, ")}"
                 + (hardware.SecureBoot == Presets.TrialSecureBoot.Off ? "sans Secure Boot" : "Secure Boot") + (hardware.Tpm ? ", TPM" : ", sans TPM"))],
             ["Réseau", Text(hardware.Switch.Length == 0 ? "isolé" : hardware.Switch)],
             ["Ajouté à côté de l'image", Text(string.Join('\n', report.Additions))],

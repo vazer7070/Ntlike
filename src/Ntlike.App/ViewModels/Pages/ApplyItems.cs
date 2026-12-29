@@ -83,7 +83,13 @@ public sealed record BuildRow(DateTimeOffset Date, string Title, string StateTex
     public string? ImageToTry { get; init; }
 
     /// <summary>« Essai : conforme ».</summary>
-    public string? TrialText => Trial is null ? null : $"Essai : {FrenchFormat.Culture.TextInfo.ToLower(Trial.Report.Verdict[..1])}{Trial.Report.Verdict[1..]}";
+    public string? TrialText => Trial?.Report is not { } report ? null : "Essai : " + (report.Stopped is not null ? "arrêté" : report.State switch
+    {
+        TrialCheckState.Failed => report.Verdict.Split(',')[0],
+        TrialCheckState.Review => "à regarder",
+        TrialCheckState.Right => "conforme",
+        _ => "non contrôlé",
+    });
 }
 
 /// <summary>Où vont les contenus sensibles (mots de passe) d'un script exporté.</summary>

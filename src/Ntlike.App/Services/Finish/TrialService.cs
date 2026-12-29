@@ -155,7 +155,7 @@ public sealed class TrialService
     /// <summary>Machines gardées, ou restées d'un essai coupé.</summary>
     public Task<IReadOnlyList<TrialLeftover>> FindMachinesAsync() => Task.Run(() => _host.FindAsync(Layout));
 
-    public Task RemoveMachineAsync(TrialLeftover machine, CancellationToken cancellationToken) => Task.Run(() => _host.RemoveAsync(machine, Layout, cancellationToken), cancellationToken);
+    public Task RemoveMachineAsync(TrialLeftover machine, CancellationToken cancellationToken) => Task.Run(() => _runner.RemoveAsync(machine, Layout, cancellationToken), cancellationToken);
 
     /// <summary>Un essai arrêté efface sa machine avant que NTLike se ferme.</summary>
     private bool ConfirmClose()

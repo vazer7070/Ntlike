@@ -515,7 +515,7 @@
                           Command="{Binding DataContext.OpenReportCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding Report}"
                           Visibility="{Binding Report, Converter={StaticResource NullToVisibility}}" />
-                  <Button DockPanel.Dock="Right" Content="{Binding TrialText}" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                  <Button DockPanel.Dock="Right" Content="{Binding TrialText}" Style="{StaticResource LinkButton}" Margin="12,0,0,0" ToolTip="{Binding Trial.Report.Verdict}"
                           Command="{Binding DataContext.OpenReportCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding Trial.Html}"
                           Visibility="{Binding Trial, Converter={StaticResource NullToVisibility}}" />

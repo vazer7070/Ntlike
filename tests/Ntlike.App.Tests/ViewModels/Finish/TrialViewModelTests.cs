@@ -10,6 +10,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Trials;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Finish;
 

@@ -86,6 +86,10 @@ public sealed record TrialMachine
 
     public required string Name { get; init; }
 
+    /// <summary>Identifiant de l'essai d'une machine, d'après son nom ; null si ce n'est pas celui d'une machine d'essai.</summary>
+    internal static string? TrialOf(string name) =>
+        name.StartsWith(Prefix, StringComparison.Ordinal) && name.LastIndexOf('-') is var end && end > Prefix.Length ? name[Prefix.Length..end] : null;
+
     /// <summary>Dossier de ses disques, effacé avec elle.</summary>
     public required string Folder { get; init; }
 

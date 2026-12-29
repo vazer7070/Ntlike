@@ -94,6 +94,23 @@ public sealed class TrialPlannerTests
     }
 
     [Fact]
+    public void QemuHasNoTpm_AndMaintenanceNeedsItsFiles()
+    {
+        var linux = new Preset { System = PresetSystem.Linux };
+        Assert.False(TrialPlanner.Create(Request(linux, Iso) with { Engine = TrialEngine.Qemu }, Inputs()).Hardware.Tpm);
+
+        // Un fichier absent retire le scénario ; à côté du preset, son chemin est relatif.
+        var preset = TrialRunnerTests.Preset(TrialScenario.Normal, TrialScenario.Maintenance);
+        preset.Trial.Update = @"maj\kb.msu";
+        var request = Request(preset, Iso) with { PresetDirectory = @"D:\Presets" };
+        var plan = TrialPlanner.Create(request, Inputs());
+        Assert.Contains(plan.Issues, i => i.Code == TrialIssues.Maintenance && i.Message.Contains("introuvable", StringComparison.Ordinal));
+        Assert.Equal(TrialScenario.Normal, Assert.Single(plan.Scenarios).Scenario);
+        plan = TrialPlanner.Create(request, Inputs().AddFile(@"D:\Presets\maj\kb.msu", 1));
+        Assert.Equal(2, plan.Scenarios.Count);
+    }
+
+    [Fact]
     public void Secrets_AreReadOnlyWhenTheTrialStarts_AndNeverShown()
     {
         var preset = TrialRunnerTests.Preset();

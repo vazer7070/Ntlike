@@ -139,7 +139,7 @@ public sealed class PresetSummaryTests
             Set(preset, option, Active(option[^1], new Preset(), option));
         }
 
-        var expected = typeof(LinuxOptions).GetProperties().Select(p => "linux." + Camel(p.Name)).Concat(["commands", "build", "deployment.fog", "deployment.pxe"]);
+        var expected = typeof(LinuxOptions).GetProperties().Select(p => "linux." + Camel(p.Name)).Concat(["commands", "build", "deployment.fog", "deployment.pxe", "trial"]);
 
         Assert.Equal(expected.Order(StringComparer.Ordinal), Sections(preset));
     }

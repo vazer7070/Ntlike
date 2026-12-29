@@ -103,6 +103,8 @@ public static class CliServices
         services.AddSingleton<Core.Trials.HyperVTrialHost>();
         services.AddSingleton<Core.Trials.QemuTrialHost>();
         services.AddSingleton<Core.Trials.ITrialHost>(sp => sp.GetRequiredService<IHostEnvironment>().IsWindows ? sp.GetRequiredService<Core.Trials.HyperVTrialHost>() : sp.GetRequiredService<Core.Trials.QemuTrialHost>());
+        services.AddSingleton<Core.Trials.TrialStore>();
+        services.AddSingleton<Core.Trials.TrialRunner>();
         services.AddSingleton<Commands.Trials.TrialServices>();
         services.AddSingleton<DeploymentArtifacts>();
         services.AddSingleton(_ => new DownloadConnection());

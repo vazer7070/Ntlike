@@ -33,9 +33,12 @@
       </Style>
 
       <DataTemplate x:Key="StateCell">
-        <StackPanel Orientation="Horizontal">
-          <TextBlock Style="{StaticResource StateIcon}" Width="22" />
-          <TextBlock Text="{Binding StateText}" VerticalAlignment="Center" />
+        <TextBlock Style="{StaticResource StateIcon}" ToolTip="{Binding StateText}" AutomationProperties.Name="{Binding StateText}" HorizontalAlignment="Center" />
+      </DataTemplate>
+      <DataTemplate x:Key="NameCell">
+        <StackPanel VerticalAlignment="Center" Margin="0,3">
+          <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding Section}" Style="{StaticResource CaptionText}" />
         </StackPanel>
       </DataTemplate>
       <DataTemplate x:Key="AfterCell">
@@ -75,7 +78,7 @@
               <ColumnDefinition Width="2*" MinWidth="260" />
             </Grid.ColumnDefinitions>
             <Border Background="{StaticResource ConsoleBackgroundBrush}" CornerRadius="6" VerticalAlignment="Top" MinHeight="260">
-              <Image Source="{Binding Screen}" Stretch="Uniform" Margin="4" AutomationProperties.Name="Écran de la machine" />
+              <Image Source="{Binding Screen, TargetNullValue={x:Null}}" Stretch="Uniform" Margin="4" AutomationProperties.Name="Écran de la machine" />
             </Border>
             <ListBox Grid.Column="1" Margin="12,0,0,0" ItemsSource="{Binding Moments}" AutomationProperties.Name="Déroulement">
               <ListBox.ItemTemplate>
@@ -104,9 +107,10 @@
                 <TextBlock Text="Démarrage par le réseau" VerticalAlignment="Center" Visibility="{Binding StartsFromNetwork, Converter={StaticResource BoolToVisibility}}" />
               </Grid>
             </DockPanel>
-            <ItemsControl DockPanel.Dock="Top" ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" Margin="0,0,0,8" />
             <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
               <StackPanel Margin="0,0,8,8">
+                <ItemsControl ItemsSource="{Binding Issues}" ItemTemplate="{StaticResource ValidationIssueTemplate}" Focusable="False" Margin="0,-6,0,8"
+                              Visibility="{Binding Issues.Count, Converter={StaticResource CountToVisibility}}" />
                 <Border Style="{StaticResource CardBorder}" Visibility="{Binding IsWindowsPreset, Converter={StaticResource BoolToVisibility}}">
                   <StackPanel>
                     <TextBlock Text="Scénarios" Style="{StaticResource SectionTitleText}" />
@@ -217,8 +221,8 @@
       <TabItem Header="Résultats">
         <Grid Margin="0,12,0,0">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="300" />
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="2*" MinWidth="230" MaxWidth="320" />
+            <ColumnDefinition Width="5*" />
           </Grid.ColumnDefinitions>
           <DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" Visibility="{Binding Machines.Count, Converter={StaticResource CountToVisibility}}">
@@ -288,9 +292,8 @@
               <DataGrid ItemsSource="{Binding Checks}" IsReadOnly="True" AutomationProperties.Name="Contrôles"
                         Visibility="{Binding IsComparing, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
                 <DataGrid.Columns>
-                  <DataGridTemplateColumn Header="Résultat" Width="126" SortMemberPath="State" CellTemplate="{StaticResource StateCell}" />
-                  <DataGridTextColumn Header="Partie" Binding="{Binding Section}" Width="130" ElementStyle="{StaticResource WrappedCell}" />
-                  <DataGridTextColumn Header="Contrôle" Binding="{Binding Name}" Width="*" MinWidth="110" ElementStyle="{StaticResource WrappedCell}" />
+                  <DataGridTemplateColumn Width="38" SortMemberPath="State" CellTemplate="{StaticResource StateCell}" />
+                  <DataGridTemplateColumn Header="Contrôle" Width="1.2*" MinWidth="130" SortMemberPath="Name" CellTemplate="{StaticResource NameCell}" />
                   <DataGridTextColumn Header="Attendu" Binding="{Binding Before}" Width="0.7*" MinWidth="70" ElementStyle="{StaticResource WrappedCell}" />
                   <DataGridTemplateColumn Header="Constaté" Width="*" MinWidth="110" SortMemberPath="After" CellTemplate="{StaticResource AfterCell}" />
                 </DataGrid.Columns>
@@ -298,8 +301,7 @@
               <DataGrid ItemsSource="{Binding Checks}" IsReadOnly="True" AutomationProperties.Name="Différences"
                         Visibility="{Binding IsComparing, Converter={StaticResource BoolToVisibility}}">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="Partie" Binding="{Binding Section}" Width="130" ElementStyle="{StaticResource WrappedCell}" />
-                  <DataGridTextColumn Header="Contrôle" Binding="{Binding Name}" Width="*" MinWidth="110" ElementStyle="{StaticResource WrappedCell}" />
+                  <DataGridTemplateColumn Header="Contrôle" Width="1.2*" MinWidth="130" SortMemberPath="Name" CellTemplate="{StaticResource NameCell}" />
                   <DataGridTextColumn Header="Avant" Binding="{Binding Before}" Width="*" MinWidth="100" ElementStyle="{StaticResource WrappedCell}" />
                   <DataGridTemplateColumn Header="Après" Width="*" MinWidth="100" SortMemberPath="After" CellTemplate="{StaticResource AfterCell}" />
                 </DataGrid.Columns>

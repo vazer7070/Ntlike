@@ -2,7 +2,7 @@ using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Trials;
 
-namespace Ntlike.App.Tests.Infrastructure;
+namespace Ntlike.Tests.Shared;
 
 /// <summary>Essais préparés.</summary>
 internal static class TrialSamples

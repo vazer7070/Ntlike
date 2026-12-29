@@ -239,7 +239,7 @@ public sealed class TrialRunnerTests : IDisposable
     {
         var image = _folder.FullName + "/image.iso";
         File.WriteAllText(image, "iso");
-        return TrialPlanner.Create(new TrialRequest { Image = image, Preset = preset, Layout = Layout, Date = new DateTimeOffset(2026, 12, 29, 10, 0, 0, TimeSpan.Zero).AddSeconds(_host.Runs++) }, new InMemoryPlanInputs().AddFile(image, 5L << 30));
+        return TrialPlanner.Create(new TrialRequest { Image = image, Preset = preset, Layout = Layout, Date = new DateTimeOffset(2026, 12, 29, 10, 0, 0, TimeSpan.Zero).AddSeconds(_host.Runs++) }, new InMemoryPlanInputs().AddFile(image, 5L << 30).AddFile(_folder.FullName + "/kb.msu", 1).AddFile(_folder.FullName + "/fod.iso", 1));
     }
 
     private Task<TrialReport> RunAsync(Preset preset) => RunAsync(Plan(preset));

@@ -851,17 +851,21 @@ langue, retraits, fonctions gardées, logiciels, services, pilotes, secrets lais
 | `--scenario <SCENARIO>` | normal, twoDisks, powerCut, reinstall ou maintenance ; répétable. Remplace ceux du preset. |
 | `--switch <NOM>` | Commutateur Hyper-V ; pour QEMU, `user` ou un pont. Sans lui, réseau isolé. |
 | `--timeout <MINUTES>` | Durée maximale d'un scénario. |
-| `--update <FICHIER>` | Scénario `maintenance` : mise à jour .msu ou .cab. |
+| `--update-file <FICHIER>` | Scénario `maintenance` : mise à jour .msu ou .cab. |
 | `--user <COMPTE>` | Administrateur de la machine, quand le preset n'en a pas ; son mot de passe est demandé. |
 | `--what-if` | Montre ce qui serait essayé, sans rien créer. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
 
 ```powershell
-ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --iso D:\ISO\Poste.iso --yes && ntlike trial run poste.ntlike.json
+ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --iso D:\ISO\Poste.iso --yes
+ntlike trial run poste.ntlike.json
 ntlike trial run poste.ntlike.json D:\ISO\Poste.iso --scenario twoDisks --scenario powerCut -o D:\ISO\Poste.essai.html
-ntlike trial run poste.ntlike.json --scenario maintenance --update D:\MAJ\windows11.0-kb5000001-x64.msu
+ntlike trial run poste.ntlike.json --scenario maintenance --update-file D:\MAJ\windows11.0-kb5000001-x64.msu
 ```
 
-Le code de sortie est 10 quand un contrôle échoue ; « à regarder » ne fait pas échouer l'essai. `--json` écrit le rapport entier.
+Le code de sortie est 10 quand un contrôle échoue ; « à regarder » ne fait pas échouer l'essai. Chaque nuit, dans un script : `if ($LASTEXITCODE -eq 0)` entre
+la construction et l'essai. `--json` écrit le rapport entier.
 
 | Code | Gravité | Signification |
 |---|---|---|
@@ -879,6 +883,11 @@ Le code de sortie est 10 quand un contrôle échoue ; « à regarder » ne fait 
 
 ### `ntlike trial list`
 
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
+
 ```powershell
 ntlike trial list
 ```
@@ -890,6 +899,8 @@ JSON, par essai : `id`, `date`, `preset`, `image`, `build`, `state` (`right`, `r
 | Option | Description |
 |---|---|
 | `-o`, `--output <FICHIER>` | Fichier à écrire : .html, captures comprises, ou .json. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
 
 ```powershell
 ntlike trial show
@@ -903,6 +914,8 @@ Code 10 quand le second essai est moins bon que le premier.
 | Option | Description |
 |---|---|
 | `-o`, `--output <FICHIER>` | Page HTML à écrire. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
 
 ```powershell
 ntlike trial compare 20261228-201500-1B7D30 20261229-221503-4F2A9C -o avant-apres.html
@@ -913,6 +926,11 @@ JSON : `before`, `after`, `verdict`, `isWorse` et `differences`.
 ### `ntlike trial delete`
 
 Efface un rapport et ses captures ; une machine gardée reste.
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
 
 ```powershell
 ntlike trial delete 20261229-221503-4F2A9C
@@ -925,6 +943,8 @@ ntlike trial delete 20261229-221503-4F2A9C
 | `--kept` | Efface aussi les machines gardées. |
 | `--what-if` | Montre les machines d'essai, sans rien effacer. |
 | `-y`, `--yes` | Sans confirmation. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
 
 ```powershell
 ntlike trial clean --what-if
@@ -939,6 +959,8 @@ JSON, par machine : `name`, `folder`, `kept`, `busy`, `bytes` et `erased`.
 |---|---|
 | `--enable` | Active Hyper-V. L'ordinateur n'est pas redémarré : code 11 s'il doit l'être. |
 | `-y`, `--yes` | Sans confirmation. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
 
 ```powershell
 ntlike trial host

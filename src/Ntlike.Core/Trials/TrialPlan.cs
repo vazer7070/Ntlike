@@ -337,7 +337,7 @@ public static class TrialPlanner
             Processors = Math.Clamp(options.Processors, 1, 240),
             DiskSizeGb = Math.Clamp(options.DiskSizeGb, 8, 64 * 1024),
             SecureBoot = secureBoot,
-            Tpm = options.Tpm,
+            Tpm = options.Tpm && request.Engine != TrialEngine.Qemu,
             Switch = options.Switch?.Trim() ?? string.Empty,
         };
     }

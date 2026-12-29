@@ -27,15 +27,15 @@ internal abstract class TrialSettings : CommandSettings
 }
 
 /// <summary>Essais d'un espace de travail, et programme de machine virtuelle de cet ordinateur.</summary>
-internal sealed class TrialServices(IHostEnvironment host, IFileSystem files, ITrialHost machines, ITrialDiskReader disks)
+internal sealed class TrialServices(IHostEnvironment host, IFileSystem files, ITrialHost machines, TrialStore store, TrialRunner runner)
 {
     public ITrialHost Machines { get; } = machines;
 
-    public TrialStore Store { get; } = new(files);
+    public TrialStore Store { get; } = store;
 
     public BuildJournals Journals { get; } = new(files);
 
-    public TrialRunner Runner { get; } = new(machines, disks, files, new TrialStore(files));
+    public TrialRunner Runner { get; } = runner;
 
     public WorkspaceLayout Layout(string? workspace) => new(HostPaths.Workspace(workspace, host.IsWindows ? null : new Preset { System = PresetSystem.Linux }, host.IsWindows));
 
@@ -138,7 +138,7 @@ internal sealed class TrialRunCommand(IAnsiConsole console, ErrorConsole errors,
         [Description("Taille du disque, en Go.")]
         public int? Disk { get; set; }
 
-        [CommandOption("--update <FICHIER>")]
+        [CommandOption("--update-file <FICHIER>")]
         [Description("Scénario maintenance : mise à jour .msu ou .cab.")]
         public string? Update { get; set; }
 
@@ -538,7 +538,7 @@ internal sealed class TrialCleanCommand(IAnsiConsole console, ErrorConsole error
         {
             foreach (var machine in erased)
             {
-                await trials.Machines.RemoveAsync(machine, layout, cancellationToken).ConfigureAwait(false);
+                await trials.Runner.RemoveAsync(machine, layout, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -557,7 +557,7 @@ internal sealed class TrialCleanCommand(IAnsiConsole console, ErrorConsole error
         var table = ConsoleOutput.CreateTable("Machine", "État", "Place", "Dossier");
         foreach (var machine in found)
         {
-            table.AddTextRow(machine.Name, machine.Busy ? "Essai en cours" : !settings.WhatIf && erased.Contains(machine) ? "Effacée" : machine.Kept ? "Gardée" : "Reste d'un essai coupé", FrenchFormat.Size(machine.Bytes), machine.Folder);
+            table.AddTextRow(machine.Name, machine.Busy ? "Essai en cours" : !settings.WhatIf && erased.Contains(machine) ? "Effacée" : machine.Kept ? "Gardée" : "Reste d'un essai coupé", FrenchFormat.Size(machine.Bytes), HostPaths.ToLocal(machine.Folder) ?? machine.Folder);
         }
 
         console.WriteFull(table);

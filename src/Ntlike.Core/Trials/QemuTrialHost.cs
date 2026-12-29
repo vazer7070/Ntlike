@@ -26,7 +26,7 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
     private static readonly TimeSpan PowerDown = TimeSpan.FromMinutes(3);
 
     /// <summary>Firmware avec et sans Secure Boot : Debian et Ubuntu, Fedora, openSUSE.</summary>
-    private static readonly (string Code, string Variables, bool IsSecure)[] Firmwares =
+    private static readonly (string Code, string Variables, bool IsSecure)[] KnownFirmwares =
     [
         ("/usr/share/OVMF/OVMF_CODE_4M.ms.fd", "/usr/share/OVMF/OVMF_VARS_4M.ms.fd", true),
         ("/usr/share/OVMF/OVMF_CODE.ms.fd", "/usr/share/OVMF/OVMF_VARS.ms.fd", true),
@@ -42,6 +42,9 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
     private readonly Dictionary<string, Running> _running = new(StringComparer.Ordinal);
 
     public TrialEngine Engine => TrialEngine.Qemu;
+
+    /// <summary>Firmware cherché. Remplaçable dans les tests.</summary>
+    internal IReadOnlyList<(string Code, string Variables, bool IsSecure)> Firmwares { get; init; } = KnownFirmwares;
 
     /// <summary>Le programme qui a créé cette machine travaille encore. Remplaçable dans les tests.</summary>
     internal Func<TrialMark, bool> IsAlive { get; init; } = mark => BuildJournals.Lives(mark.Computer, mark.ProcessId, mark.ProcessStarted, mark.Created);
@@ -99,11 +102,6 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
         if (secure && !firmware.IsSecure)
         {
             notes.Add("Sans Secure Boot : ce firmware n'a pas les clés de Microsoft");
-        }
-
-        if (machine.Hardware.Tpm)
-        {
-            notes.Add("Sans puce TPM : QEMU n'en a pas ici");
         }
 
         File.Copy(firmware.Variables, VariablesOf(machine), overwrite: true);
@@ -253,7 +251,7 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
     }
 
     /// <summary>Machine : même matériel à chaque démarrage, le support en premier la première fois.</summary>
-    internal static IReadOnlyList<string> Hardware(TrialMachine machine, int memoryMb, bool fromMedia)
+    internal IReadOnlyList<string> Hardware(TrialMachine machine, int memoryMb, bool fromMedia)
     {
         var hardware = machine.Hardware;
         var firmware = Firmware(hardware.SecureBoot != TrialSecureBoot.Off) ?? throw new TrialHostException("OVMF manque sur cet ordinateur : paquet ovmf.");
@@ -300,7 +298,7 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
 
     private static string Quote(string value) => "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 
-    private static (string Code, string Variables, bool IsSecure)? Firmware(bool secure)
+    private (string Code, string Variables, bool IsSecure)? Firmware(bool secure)
     {
         var found = Firmwares.Where(f => File.Exists(f.Code) && File.Exists(f.Variables)).ToList();
         return found.Count == 0 ? null : found.OrderBy(f => f.IsSecure == secure ? 0 : 1).First();
