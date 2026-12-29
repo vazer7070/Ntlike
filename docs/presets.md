@@ -1951,7 +1951,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | Code | Gravité | Signification |
 |---|---|---|
 | `NTL-SB-101` | Avertissement | Le preset révoque 2011 et crée une ISO signée en 2011. |
-| `NTL-SB-102` | Avertissement | Le preset révoque 2011 et le kit réseau démarre, ou écrit sur le disque, des fichiers signés en 2011. |
+| `NTL-SB-102` | Avertissement | Le preset révoque 2011 et le kit réseau démarre, ou écrit sur le disque, des fichiers signés en 2011, ou garde le chargeur d'origine. |
 | `NTL-SB-103` | Avertissement | Le fichier UEFI annoncé par le DHCP n'est pas signé : Secure Boot le refuse. |
 | `NTL-SB-104` | Avertissement | Révocation sans les certificats de 2023, ou SVN sans révocation : l'étape est refusée sur un ordinateur qui n'a pas déjà fait la précédente. |
 
