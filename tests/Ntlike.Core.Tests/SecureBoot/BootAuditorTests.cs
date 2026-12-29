@@ -111,6 +111,22 @@ public sealed class BootAuditorTests : IDisposable
     }
 
     [Fact]
+    public void Disc_image_is_judged_by_the_version_asked_of_cdboot()
+    {
+        var loader = new TestBootFile().SecurityVersion(3, 0).SignedBy(TestBoot.Windows2023).ToArray();
+        Write("efisys.bin", TestFat.Image("bootx64.efi", loader));
+        Write("cle.img", TestFat.Image("bootx64.efi", loader));
+        var pc = FirmwareTrust.Both with
+        {
+            MinimumVersions = [new(BootManagerKind.BootManager, new SecurityVersion(7, 0)), new(BootManagerKind.Media, new SecurityVersion(3, 0))],
+        };
+        var auditor = new BootAuditor(TestBoot.Reader(), [pc]);
+
+        Assert.True(auditor.ReadPath(Path.Combine(_folder, "efisys.bin")).Rows[0].Results[0].Starts);
+        Assert.Equal("SVN 3.0, minimum 7.0", auditor.ReadPath(Path.Combine(_folder, "cle.img")).Rows[0].Results[0].Reason);
+    }
+
+    [Fact]
     public void Udf_names_and_contents_are_exact()
     {
         var content = new byte[70_000];

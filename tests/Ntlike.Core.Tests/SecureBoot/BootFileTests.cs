@@ -164,6 +164,19 @@ public class BootFileTests
         Assert.Equal("empreinte révoquée", byHash.Check(recent).Reason);
     }
 
+    [Theory]
+    [InlineData("cdboot.efi", "BOOTX64.EFI", BootManagerKind.Media)]
+    [InlineData("bootmgr.exe", "cdboot.efi", BootManagerKind.BootManager)]
+    [InlineData("wdsmgfw.efi", "a.efi", BootManagerKind.Wds)]
+    [InlineData("autre.exe", "wdsmgfw.efi", BootManagerKind.Wds)]
+    [InlineData("", "bootx64.efi", BootManagerKind.BootManager)]
+    public void Manager_IsKnownByItsOriginalName(string original, string name, BootManagerKind expected)
+    {
+        var file = TestBoot.Read(original.Length == 0 ? new TestBootFile() : new TestBootFile().OriginalName(original), name);
+
+        Assert.Equal((original, expected), (file.OriginalName, file.Kind));
+    }
+
     [Fact]
     public void Database_AcceptsTheFormsOfFilesAndVariables()
     {

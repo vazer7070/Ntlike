@@ -29,6 +29,15 @@ public sealed record BootFile
     /// <summary>SVN d'un gestionnaire de démarrage de Windows.</summary>
     public SecurityVersion? SecurityVersion { get; init; }
 
+    /// <summary>Nom d'origine, dans la ressource de version ; vide s'il est absent.</summary>
+    internal string OriginalName { get; init; } = string.Empty;
+
+    /// <summary>Lu dans l'image de démarrage d'une ISO de Windows : cdboot.efi y porte le nom de secours, <c>EFI\BOOT\BOOTX64.EFI</c>.</summary>
+    internal bool IsInDiscImage { get; init; }
+
+    /// <summary>Gestionnaire de démarrage de Windows dont dbx fixe le SVN.</summary>
+    public BootManagerKind Kind => KindOf(OriginalName) ?? KindOf(Name) ?? (IsInDiscImage ? BootManagerKind.Media : BootManagerKind.BootManager);
+
     /// <summary>Génération de chaque composant d'un chargeur de Linux ou d'iPXE.</summary>
     public IReadOnlyList<SbatEntry> Sbat { get; init; } = [];
 
@@ -53,6 +62,12 @@ public sealed record BootFile
 
     /// <summary>« SVN 7.0 », « shim 4, shim.ubuntu 1 », « sans SBAT » pour un shim d'avant 2021, ou vide.</summary>
     public string Level => SecurityVersion is { } version ? $"SVN {version}" : IsShim && Sbat.Count == 0 ? "sans SBAT" : string.Join(", ", Sbat.Where(e => e.Component != "sbat"));
+
+    private static BootManagerKind? KindOf(string name) =>
+        name.Contains("cdboot", StringComparison.OrdinalIgnoreCase) ? BootManagerKind.Media
+        : name.Contains("wdsmgfw", StringComparison.OrdinalIgnoreCase) ? BootManagerKind.Wds
+        : name.Contains("bootmg", StringComparison.OrdinalIgnoreCase) ? BootManagerKind.BootManager
+        : null;
 }
 
 /// <summary>Lecteur de fichiers de démarrage. Les certificats du site font reconnaître ce qu'il a signé.</summary>
@@ -155,6 +170,7 @@ public sealed class BootFileReader
                 Hash = Convert.ToHexString(file.Hash(HashAlgorithmName.SHA256)),
                 Version = PeVersion.Read(new MemoryStream(content, writable: false)),
                 SecurityVersion = SecurityVersion.Read(file.Resource(ResourceData, SecureBoot.SecurityVersion.ResourceName)),
+                OriginalName = file.VersionText("OriginalFilename"),
                 Sbat = Sbat(file.SectionData(".sbat")),
                 Signatures = [.. file.Signatures().Select(m => BootSignature.Read(m, file, this))],
                 VendorCertificates = VendorCertificates(file.SectionData(".vendor_cert")),

@@ -79,7 +79,7 @@ public sealed record FirmwareTrust
         }
 
         if (file.SecurityVersion is { } version
-            && Forbidden.SecurityVersions.Concat(MinimumVersions).Where(v => v.Kind == KindOf(file.Name)).Select(v => v.Version).DefaultIfEmpty().Max() is var minimum && version < minimum)
+            && Forbidden.SecurityVersions.Concat(MinimumVersions).Where(v => v.Kind == file.Kind).Select(v => v.Version).DefaultIfEmpty().Max() is var minimum && version < minimum)
         {
             return new StartResult(false, $"SVN {version}, minimum {minimum}");
         }
@@ -114,9 +114,4 @@ public sealed record FirmwareTrust
 
     private static string AuthorityName(BootSignature signature) =>
         signature.Authority == BootAuthority.None && signature.Chain.Count > 0 ? BootAuthorities.Name(signature.Chain[^1]) : signature.AuthorityName;
-
-    private static BootManagerKind KindOf(string name) =>
-        name.Contains("cdboot", StringComparison.OrdinalIgnoreCase) ? BootManagerKind.Media
-        : name.Contains("wdsmgfw", StringComparison.OrdinalIgnoreCase) ? BootManagerKind.Wds
-        : BootManagerKind.BootManager;
 }

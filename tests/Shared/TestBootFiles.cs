@@ -203,6 +203,30 @@ internal sealed class TestBootFile
         }
     }
 
+    /// <summary>Ressource de version qui ne porte que le nom d'origine.</summary>
+    public TestBootFile OriginalName(string name)
+    {
+        var address = Address(_sections.Count);
+        var data = new byte[0x200];
+        const int At = 0x60;
+        foreach (var (at, id, target) in new[] { (0x00, 16u, 0x18 | 0x8000_0000), (0x18, 1u, 0x30 | 0x8000_0000), (0x30, 0x409u, 0x48u) })
+        {
+            data[at + 14] = 1;
+            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(at + 16), id);
+            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(at + 20), target);
+        }
+
+        // String : taille, taille de la valeur, type, clé, alignement, valeur.
+        var key = Encoding.Unicode.GetBytes("OriginalFilename\0");
+        var value = (At + 6 + key.Length + 3) & ~3;
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(0x48), address + At);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(0x4C), (uint)(value - At + ((name.Length + 1) * 2)));
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(At + 2), (ushort)(name.Length + 1));
+        key.CopyTo(data, At + 6);
+        Encoding.Unicode.GetBytes(name).CopyTo(data, value);
+        return Section(".rsrc", data);
+    }
+
     public TestBootFile SignedBy(params TestBootAuthority[] authorities)
     {
         _signers.AddRange(authorities);

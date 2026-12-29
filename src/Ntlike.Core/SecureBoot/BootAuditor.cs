@@ -135,6 +135,10 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
     [GeneratedRegex(@"^(efisys.*\.bin|efi(boot)?\.img|efi)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FatName();
 
+    /// <summary>Image de démarrage d'une ISO de Windows, dans l'ISO ou dans son dossier.</summary>
+    [GeneratedRegex(@"^(El Torito|efisys.*\.bin)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DiscImageName();
+
     /// <summary>« #1-3, 6 ».</summary>
     private static string Ranges(IEnumerable<int> indexes)
     {
@@ -209,7 +213,7 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
                         foreach (var (inner, _, read) in fat.Files().Where(f => IsLoader(FileName(f.Path))))
                         {
                             using var content = new MemoryStream(read());
-                            Add(here, inner, content);
+                            Add(here, inner, content, isInDiscImage: DiscImageName().IsMatch(name));
                         }
                     }
                     else if (isAsked)
@@ -254,14 +258,14 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
         }
 
         /// <summary>Ajoute un exécutable ; rien si le contenu n'en est pas un.</summary>
-        public void Add(Container? container, string path, Stream content, bool isAsked = false)
+        public void Add(Container? container, string path, Stream content, bool isAsked = false, bool isInDiscImage = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
             path = path.Replace('\\', '/');
             if (owner._reader.Read(content, path) is { } file && (file.IsEfi || isAsked))
             {
                 var directory = path.LastIndexOf('/') is > 0 and var slash ? path[..slash] : string.Empty;
-                _items.Add(new Item(container, directory, file, IsEntry(container, directory, file, isAsked)));
+                _items.Add(new Item(container, directory, file with { IsInDiscImage = isInDiscImage }, IsEntry(container, directory, file, isAsked)));
             }
             else if (isAsked)
             {
