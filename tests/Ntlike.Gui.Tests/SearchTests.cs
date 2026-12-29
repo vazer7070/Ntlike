@@ -70,7 +70,6 @@ public class SearchTests(ITestOutputHelper output)
             return (found, missing);
         });
 
-        output.WriteLine($"{shown.Count} montrés, {lost.Count} non trouvés :{Environment.NewLine}{string.Join(Environment.NewLine, lost)}");
-        Assert.True(shown.Count > 3 * lost.Count, $"{shown.Count} montrés, {lost.Count} non trouvés.");
+        Assert.True(shown.Count > 3 * lost.Count, $"{shown.Count} montrés, {lost.Count} non trouvés.{Environment.NewLine}{string.Join(Environment.NewLine, lost)}");
     }
 }

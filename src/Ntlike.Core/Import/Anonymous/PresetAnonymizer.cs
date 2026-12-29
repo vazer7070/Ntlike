@@ -99,7 +99,7 @@ public static class PresetAnonymizer
     }
 
     /// <summary>Copie sans les valeurs que le preset dit secrètes, ou que leur nom annonce.</summary>
-    private static Preset WithoutMarkedSecrets(Preset preset, JsonObject original, List<AnonymizedSetting> changes)
+    internal static Preset WithoutMarkedSecrets(Preset preset, JsonObject original, List<AnonymizedSetting> changes)
     {
         var copy = PresetTree.FromJson(PresetTree.ToJson(preset));
         foreach (var (i, operation) in copy.Registry.Operations.Index())

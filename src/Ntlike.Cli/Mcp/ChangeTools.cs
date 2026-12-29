@@ -1,0 +1,343 @@
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using Ntlike.Cli.Commands.Build;
+using Ntlike.Cli.Commands.Deploy;
+using Ntlike.Cli.Commands.Download;
+using Ntlike.Cli.Commands.Host;
+using Ntlike.Cli.Commands.Languages;
+using Ntlike.Cli.Commands.Online;
+using Ntlike.Cli.Commands.Presets;
+using Ntlike.Cli.Planning;
+using Ntlike.Core.Assistants;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Import;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
+using Spectre.Console;
+
+namespace Ntlike.Cli.Mcp;
+
+/// <summary>
+/// Outils qui changent quelque chose, présents seulement si la personne a donné ce droit. Ce qui efface, publie ou touche cet ordinateur
+/// attend en plus son accord, à chaque fois.
+/// </summary>
+internal sealed class ChangeTools(AssistantTools reading, CommandHost host, PresetSources presets, SafeOutput output, BackgroundJobs jobs, PersonConsent consent)
+{
+    /// <summary>Attente du premier résultat : les applications abandonnent un appel après une minute.</summary>
+    private static readonly TimeSpan FirstWait = TimeSpan.FromSeconds(20);
+
+    public IEnumerable<NtlikeTool> Create() => [Edit(), Build(), Fog(), Host(), Download()];
+
+    private NtlikeTool Edit()
+    {
+        var create = CommandAction.Of<PresetNewCommand>("create", "preset new", "preset", "nouveau fichier preset", "output", "template", "system", "source", "name", "description");
+        return Tool("preset_edit", "Modifier un preset", "Modifie un preset. Sans « preset », celui ouvert dans NTLike : la personne voit le changement et peut l'annuler.",
+            [
+                ("edit", "applique « operations » ; répond par les changements et les problèmes nouveaux", EditAsync),
+                ("create", create.Description, (call, token) => CreateAsync(create, call, token)),
+                ("undo", "annule la dernière modification", UndoAsync),
+            ],
+            [
+                new ToolParameter("operations", Operations()),
+                ToolParameter.Text("reason", "edit : nom court de la modification, montré dans « Annuler »."),
+                ToolParameter.Flag("whatIf", "edit : montre les changements sans rien écrire."),
+                ToolParameter.Text("preset", "Fichier preset (*.ntlike.json)."),
+                .. create.ToolParameters,
+            ],
+            openWorld: false);
+    }
+
+    private NtlikeTool Build() => Run("build_run", "Construire", "Construit une image. Suite de l'opération : outil build, action state.", openWorld: false,
+    [
+        new(BuildAction("simulate", "déroule les étapes sans rien exécuter", "--what-if"), null),
+        new(BuildAction("start", "construit"), BuildRiskAsync),
+        new(BuildAction("resume", "continue la construction interrompue de l'espace de travail", "--resume"), BuildRiskAsync),
+    ],
+        new AssistantTools.Extra("cancel", "arrête l'opération en cours", CancelAsync));
+
+    private static CommandAction BuildAction(string name, string description, params string[] always) =>
+        CommandAction.Of<BuildCommand>(name, "build", "ntlike", description, ["source", "index", "workspace", "iso", "mounted", "in-place", "winre-per-edition", "no-online-updates", "continue-on-error", "strict", "allow-errors", .. name == "start" ? new[] { "start-at", "restart" } : []])
+            with { Fixed = always, UsesSecrets = name != "simulate" };
+
+    private NtlikeTool Fog() => Run("fog_run", "Agir sur FOG", "Change le serveur FOG du preset. La personne donne son accord à chaque action.", openWorld: true,
+    [
+        FogAction<FogTaskDeployCommand>("deploy", "fog task deploy", "envoie l'image à un hôte ou à un groupe : le disque est effacé", "group", "image", "name", "shutdown", "no-wol", "at", "cron", "replace", "no-snapins"),
+        FogAction<FogTaskCaptureCommand>("capture", "fog task capture", "relève l'image d'un hôte : celle du serveur est remplacée", "image", "name", "shutdown", "no-wol", "at", "cron"),
+        FogAction<FogTaskStartCommand>("task", "fog task start", "autre tâche : inventaire, snapin, multidiffusion…", "group", "image", "name", "shutdown", "no-wol", "at", "cron", "replace", "snapin", "stop-on-failure", "debug", "split"),
+        FogAction<FogTaskCancelCommand>("cancel-task", "fog task cancel", "annule une tâche", "host", "group", "scheduled", "multicast"),
+        FogAction<FogHostCreateCommand>("host-create", "fog hosts create", "crée un hôte", "mac", "description", "image", "group", "snapin", "domain", "ou", "domain-user", "enforce"),
+        FogAction<FogHostEditCommand>("host-edit", "fog hosts edit", "modifie un hôte", "name", "mac", "description", "image", "group", "snapin", "remove-group", "remove-snapin", "ignore-mac", "domain", "ou", "domain-user", "no-domain", "enforce"),
+        FogAction<FogHostDeleteCommand>("host-delete", "fog hosts delete", "supprime un hôte"),
+        FogAction<FogHostImportCommand>("host-import", "fog hosts import", "enregistre les hôtes d'un fichier CSV", "column", "mac-prefix", "update", "image", "group", "ignore-mac"),
+        FogAction<FogHostSyncCommand>("host-sync", "fog hosts sync", "corrige les hôtes enregistrés d'après le preset", "rename"),
+        FogAction<FogMenuSetCommand>("menu-set", "fog menu set", "ajoute ou modifie une entrée du menu", "label", "script", "kernel-args", "winpe", "visible", "order", "default"),
+        FogAction<FogMenuDeleteCommand>("menu-delete", "fog menu delete", "supprime une entrée du menu"),
+        FogAction<FogRegistrationSetCommand>("registration-set", "fog registration set", "modifie une règle d'enregistrement", "name", "mask", "next", "image", "deploy", "menu", "enabled"),
+        FogAction<FogRegistrationDeleteCommand>("registration-delete", "fog registration delete", "supprime une règle d'enregistrement"),
+        FogAction<FogPublishCommand>("publish", "fog publish", "publie l'image, les snapins, les groupes et le menu du preset", "output", "workspace"),
+        FogAction<FogCaptureCommand>("capture-image", "fog capture", "fait l'image du serveur à partir de la construction", "source", "index", "workspace", "recreate", "no-send"),
+        FogAction<FogDriversCommand>("drivers", "fog drivers", "envoie les pilotes par modèle", "source", "index", "workspace"),
+        FogAction<FogReportRequestCommand>("report-request", "fog report request", "redemande leur rapport à des postes"),
+    ]);
+
+    private NtlikeTool Host() => Run("host_run", "Changer ce Windows", "Change le Windows installé. La personne donne son accord à chaque action.", openWorld: false,
+    [
+        HostAction<HostApplyCommand>("apply", "host apply", "applique un preset", [], "target", "users", "restore-point", "no-online-updates"),
+        HostAction<HostKeepCommand>("keep", "host keep", "maintient un preset après les mises à jour de Windows", []),
+        HostAction<HostKeepCommand>("keep-stop", "host keep", "cesse de maintenir le preset", ["--remove"]),
+        HostAction<HostRepairCommand>("repair", "host repair", "répare les fichiers de Windows", [], "source", "limit-access"),
+        HostAction<HostUpgradeCommand>("upgrade", "host upgrade", "met Windows à niveau", [], "preset", "force", "downloads", "ignore-warnings", "unsupported-hardware", "users"),
+        HostAction<HostUpdatesCommand>("update", "host updates", "installe des mises à jour", ["--install"], "with-drivers"),
+    ]);
+
+    private NtlikeTool Download() => Run("download_get", "Télécharger", "Télécharge un fichier. Suite de l'opération : outil build, action state.", openWorld: true,
+    [
+        new(Online<DownloadGetCommand>("image", "download get", "image de la liste", "language", "output", "no-prepare"), null),
+        new(Online<DownloadUrlCommand>("url", "download url", "image à une autre adresse", "sha256", "output", "no-prepare"), AlwaysAsync) { Confirmed = ["--yes"] },
+        new(Online<UpdateGetCommand>("update", "updates get", "mise à jour, ou toutes celles d'une source", "output", "index", "architecture", "all", "previews"), null),
+        new(Online<DriverPackGetCommand>("driver-pack", "drivers packs get", "pack de pilotes d'un modèle", "output", "archive"), null),
+        new(Online<LanguageGetCommand>("languages", "languages get", "support de langues", "output"), null),
+    ]);
+
+    private static CommandAction Online<TCommand>(string name, string path, string description, params string[] options)
+        where TCommand : Spectre.Console.Cli.ICommand => CommandAction.Of<TCommand>(name, path, "server", description, options) with { IsOpenWorld = true };
+
+    private Risky FogAction<TCommand>(string name, string path, string description, params string[] options)
+        where TCommand : Spectre.Console.Cli.ICommand
+    {
+        var hasPreset = CommandAction.Of<TCommand>(name, path, "server", description).IsPresetRequired;
+        return new Risky(CommandAction.Of<TCommand>(name, path, "server", description, hasPreset ? options : ["preset", .. options]) with { IsOpenWorld = true, UsesSecrets = true }, AlwaysAsync)
+        {
+            Confirmed = CommandAction.HasOption<TCommand>("yes") ? ["--yes"] : [],
+        };
+    }
+
+    private Risky HostAction<TCommand>(string name, string path, string description, string[] always, params string[] options)
+        where TCommand : Spectre.Console.Cli.ICommand => new(CommandAction.Of<TCommand>(name, path, "image", description, options) with { Fixed = always, UsesSecrets = true }, AlwaysAsync)
+        {
+            Confirmed = CommandAction.HasOption<TCommand>("yes") ? ["--yes"] : [],
+        };
+
+    /// <summary>Action, et ce qui y demande l'accord de la personne.</summary>
+    /// <param name="Action">Commande.</param>
+    /// <param name="Risk">Question à poser, ou null s'il n'y a rien à perdre ; <paramref name="Risk"/> null : jamais.</param>
+    private sealed record Risky(CommandAction Action, Func<CommandAction, List<string>, CancellationToken, Task<string?>>? Risk)
+    {
+        /// <summary>Options ajoutées une fois l'accord donné.</summary>
+        public string[] Confirmed { get; init; } = [];
+    }
+
+    private NtlikeTool Run(string name, string title, string description, bool openWorld, IReadOnlyList<Risky> actions, params AssistantTools.Extra[] extras) =>
+        Tool(name, title, description,
+            [.. actions.Select(a => (a.Action.Name, a.Action.Description, (Func<ToolCall, CancellationToken, Task<ToolResult>>)((call, token) => StartAsync(a, call, token)))), .. extras.Select(e => (e.Name, e.Description, e.Run))],
+            AssistantTools.Merge([.. actions.Select(a => a.Action)], []), openWorld);
+
+    private NtlikeTool Tool(string name, string title, string description, IReadOnlyList<(string Name, string Description, Func<ToolCall, CancellationToken, Task<ToolResult>> Run)> actions, IReadOnlyList<ToolParameter> parameters, bool openWorld) =>
+        new(name, title, description,
+            [ToolParameter.Choice("action", string.Join(" ; ", actions.Select(a => $"{a.Name} : {a.Description}")) + ".", actions.Select(a => a.Name)), .. parameters.DistinctBy(p => p.Name)],
+            changes: true, openWorld, output, (call, token) => actions.First(a => a.Name == call.Required("action")).Run(call, token));
+
+    private async Task<ToolResult> StartAsync(Risky risky, ToolCall call, CancellationToken cancellationToken)
+    {
+        var action = risky.Action;
+        action.Check(call.Arguments);
+        if (jobs.Last is { IsRunning: true } running)
+        {
+            throw new CliException(ExitCodes.Busy, $"Une opération est déjà en cours : {running.Title}.");
+        }
+
+        var arguments = await reading.ArgumentsAsync(action, call.Arguments, cancellationToken).ConfigureAwait(false);
+        if (risky.Risk is not null && await risky.Risk(action, arguments, cancellationToken).ConfigureAwait(false) is { } question)
+        {
+            await consent.EnsureAsync(call.Request, question, CommandLine.Join(["ntlike", .. arguments.Where(a => a != "--json")]), Digest(arguments), cancellationToken).ConfigureAwait(false);
+        }
+
+        // La construction demande toujours « oui » ; ici, le droit donné et l'accord en tiennent lieu.
+        arguments.AddRange(risky.Confirmed);
+        if (action.Path is ["build"] && action.Name != "simulate")
+        {
+            arguments.Add("--yes");
+        }
+
+        var job = jobs.Start(string.Join(' ', action.Path) + (action.Name == "simulate" ? " (simulation)" : string.Empty), action.Origin, arguments);
+        await job.WaitAsync(FirstWait, cancellationToken).ConfigureAwait(false);
+        return new ToolResult(job.Origin, job.ToJson());
+    }
+
+    private static Task<string?> AlwaysAsync(CommandAction action, List<string> arguments, CancellationToken cancellationToken) =>
+        Task.FromResult<string?>($"Un assistant demande : {action.Description}.");
+
+    /// <summary>Contenu des fichiers nommés dans la commande : l'accord vaut pour eux, pas pour ce qu'ils deviendraient.</summary>
+    private static string Digest(IEnumerable<string> arguments)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var file in arguments.Where(a => a.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || a.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)).Select(a => a.StartsWith("--", StringComparison.Ordinal) ? a[(a.IndexOf('=') + 1)..] : a).Where(File.Exists))
+        {
+            hash.AppendData(File.ReadAllBytes(file));
+        }
+
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    /// <summary>Ce qu'une construction remplacerait, publierait ou lancerait sur cet ordinateur.</summary>
+    private async Task<string?> BuildRiskAsync(CommandAction action, List<string> arguments, CancellationToken cancellationToken)
+    {
+        using var provider = host.CreateProvider();
+        var settings = new PlanPreparationSettings
+        {
+            PresetPath = arguments[1],
+            Source = Value("source"),
+            Workspace = Value("workspace"),
+            IsoOutput = Value("iso"),
+            MountedDirectory = Value("mounted"),
+            InPlace = arguments.Contains("--in-place"),
+            Editions = [.. Values("index")],
+            NoOnlineUpdates = arguments.Contains("--no-online-updates"),
+        };
+        var plan = (await ActivatorUtilities.CreateInstance<PlanPreparer>(provider)
+            .PrepareAsync(settings, new PlanPreparationOptions(SecretMode.Placeholder, InspectSource: true, RequireInspection: false), provider.GetRequiredService<IAnsiConsole>(), null, cancellationToken).ConfigureAwait(false)).Plan;
+        var risks = new List<string>();
+        var existing = (plan.Contents?.Outputs ?? []).Select(o => HostPaths.ToLocal(o.Path)).Where(p => p is not null && (File.Exists(p) || (Directory.Exists(p) && Directory.EnumerateFileSystemEntries(p).Any()))).ToList();
+        if (existing.Count > 0)
+        {
+            risks.Add($"remplace {string.Join(", ", existing)}");
+        }
+
+        if (settings.InPlace || settings.MountedDirectory is not null)
+        {
+            risks.Add($"modifie l'original : {settings.MountedDirectory ?? settings.Source}");
+        }
+
+        if (arguments.Contains("--restart"))
+        {
+            risks.Add("abandonne la construction interrompue");
+        }
+
+        if (arguments.Contains("--allow-errors"))
+        {
+            risks.Add("construit malgré des erreurs");
+        }
+
+        foreach (var step in plan.Steps.Where(s => s.Phase is PlanPhase.Commands or PlanPhase.Publish))
+        {
+            risks.Add(step.Phase == PlanPhase.Commands ? $"lance sur cet ordinateur : {step.Title}" : $"publie : {step.Title}");
+        }
+
+        return risks.Count == 0 ? null : $"Un assistant demande une construction qui {string.Join(" ; ", risks)}.";
+
+        string? Value(string name) => Values(name).FirstOrDefault();
+
+        IEnumerable<string> Values(string name) => arguments.Where(a => a.StartsWith($"--{name}=", StringComparison.Ordinal)).Select(a => a[(name.Length + 3)..]);
+    }
+
+    private async Task<ToolResult> CancelAsync(ToolCall call, CancellationToken cancellationToken)
+    {
+        var job = jobs.Last is { IsRunning: true } running ? running : throw new CliException(ExitCodes.InvalidArguments, "Aucune opération en cours.");
+        job.Cancel();
+        await job.WaitAsync(FirstWait, cancellationToken).ConfigureAwait(false);
+        return new ToolResult(job.Origin, job.ToJson());
+    }
+
+    private async Task<ToolResult> CreateAsync(CommandAction action, ToolCall call, CancellationToken cancellationToken)
+    {
+        action.Check(call.Arguments);
+        call.Required("output");
+        return AssistantTools.Read(action, await host.RunAsync(action.Arguments(call.Arguments), null, cancellationToken).ConfigureAwait(false));
+    }
+
+    private async Task<ToolResult> EditAsync(ToolCall call, CancellationToken cancellationToken)
+    {
+        if (call.Arguments["operations"] is not JsonArray { Count: > 0 } operations)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, "Il manque « operations ».");
+        }
+
+        var opened = await presets.OpenAsync(call.Text("preset"), cancellationToken).ConfigureAwait(false);
+        var patched = PresetPatch.Apply(opened.Preset, operations, opened.View);
+        output.Add(patched.Preset);
+        var before = Problems(opened.Preset);
+        var result = new JsonObject
+        {
+            ["changes"] = new JsonArray([.. patched.Changes.Select(c => new JsonObject { ["path"] = c.Path, ["text"] = c.ToString() })]),
+            ["newProblems"] = new JsonArray([.. Problems(patched.Preset).Where(p => !before.Contains(p)).Select(p => new JsonObject { ["severity"] = p.Severity, ["code"] = p.Code, ["message"] = p.Message, ["path"] = p.Path })]),
+            ["written"] = false,
+        };
+        if (call.Flag("whatIf") || patched.Changes.Count == 0)
+        {
+            return new ToolResult("preset", result);
+        }
+
+        if (patched.SecretsAtRisk.Count > 0)
+        {
+            var place = opened.File is null ? "le preset ouvert" : opened.File;
+            await consent.EnsureAsync(call.Request, $"Un assistant change, dans {place}, où vont des secrets :\n{string.Join('\n', patched.SecretsAtRisk)}", "ntlike preset show " + CommandLine.Join([opened.File ?? "…"]), PresetSerializer.Save(opened.Preset), cancellationToken).ConfigureAwait(false);
+        }
+
+        await WriteAsync(opened, patched.Preset, call.Text("reason") is { } reason ? output.CleanQuestion(reason).Replace('\n', ' ') : "Assistant", cancellationToken).ConfigureAwait(false);
+        result["written"] = true;
+        result["where"] = opened.Window is null ? opened.File : "NTLike";
+        return new ToolResult("preset", result);
+    }
+
+    private async Task WriteAsync(OpenedPreset opened, Preset preset, string name, CancellationToken cancellationToken)
+    {
+        if (opened.Window is null)
+        {
+            using var provider = host.CreateProvider();
+            provider.GetRequiredService<PresetWriter>().Save(opened.File!, preset);
+            return;
+        }
+
+        var answer = await presets.SendAsync(new PresetLinkRequest(PresetLinkAction.Replace) { Content = PresetSerializer.Save(preset), Version = opened.Window.Version, Name = name.Length > 60 ? name[..60] : name }, cancellationToken).ConfigureAwait(false);
+        if (answer is null || answer.Error is not null)
+        {
+            throw new CliException(ExitCodes.InvalidArguments, answer?.Error ?? "NTLike n'a pas répondu ; rien n'a changé.");
+        }
+    }
+
+    private async Task<ToolResult> UndoAsync(ToolCall call, CancellationToken cancellationToken)
+    {
+        var opened = await presets.OpenAsync(call.Text("preset"), cancellationToken).ConfigureAwait(false);
+        if (opened.Window is not null)
+        {
+            var answer = await presets.SendAsync(new PresetLinkRequest(PresetLinkAction.Undo), cancellationToken).ConfigureAwait(false);
+            return answer is { Error: null } ? new ToolResult("preset", new JsonObject { ["undone"] = true, ["where"] = "NTLike" }) : throw new CliException(ExitCodes.InvalidArguments, answer?.Error ?? "NTLike n'a pas répondu ; rien n'a changé.");
+        }
+
+        using var provider = host.CreateProvider();
+        var previous = provider.GetRequiredService<PresetHistory>().List(opened.File!).FirstOrDefault() ?? throw new CliException(ExitCodes.InvalidArguments, "Aucune version précédente de ce preset.");
+        var restored = PresetHistory.Load(previous);
+        output.Add(restored);
+        var changes = PresetComparison.Compare(opened.Preset, restored);
+        provider.GetRequiredService<PresetWriter>().Save(opened.File!, restored);
+        return new ToolResult("preset", new JsonObject
+        {
+            ["undone"] = true,
+            ["where"] = opened.File,
+            ["changes"] = new JsonArray([.. changes.Select(c => new JsonObject { ["path"] = c.Path, ["text"] = c.ToString() })]),
+        });
+    }
+
+    private static List<(string Severity, string? Code, string Message, string? Path)> Problems(Preset preset) =>
+        [.. PresetValidator.Validate(preset).Select(i => (i.Severity.ToString().ToLowerInvariant(), (string?)i.Code, i.Message, (string?)i.Path))];
+
+    private static JsonObject Operations() => new()
+    {
+        ["type"] = "array",
+        ["description"] = "edit : JSON Patch (RFC 6902). « path » s'écrit unattend.localAccounts[0].name ou /unattend/localAccounts/0/name ; « - » ajoute à la fin d'une liste. Les noms et les valeurs sont dans l'action schema de l'outil preset.",
+        ["items"] = new JsonObject
+        {
+            ["type"] = "object",
+            ["properties"] = new JsonObject
+            {
+                ["op"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("add", "remove", "replace", "move", "copy", "test") },
+                ["path"] = new JsonObject { ["type"] = "string" },
+                ["from"] = new JsonObject { ["type"] = "string" },
+                ["value"] = new JsonObject(),
+            },
+            ["required"] = new JsonArray("op", "path"),
+        },
+    };
+}

@@ -1,11 +1,22 @@
 using System.Net;
 using System.Security;
 using System.Text;
+using Ntlike.Core.Execution;
 
 namespace Ntlike.Core.Import;
 
 internal sealed partial class AnonymousNames
 {
+    /// <summary>Les noms restent, un mot de passe est masqué au lieu d'être vidé.</summary>
+    private bool _onlySecrets;
+
+    /// <summary>Texte libre dont seuls les mots de passe et les clés de produit reconnaissables sont masqués.</summary>
+    internal static string WithoutSecrets(string text)
+    {
+        text = text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n').StartsWith('<') ? new AnonymousNames { _onlySecrets = true }.RewriteXml(text) : text;
+        return ProductKey().Replace(WithoutCommandSecrets(SecretMasker.Default.Apply(text)), SecretMasker.Mask);
+    }
+
     /// <summary>
     /// Vide les mots de passe d'un XML et remplace les noms que ses éléments annoncent. Lu comme un texte : un fragment peut avoir plusieurs racines, des préfixes de Windows non
     /// déclarés, ou une faute qui l'empêche d'être lu ; tout le reste garde sa forme.
@@ -50,7 +61,7 @@ internal sealed partial class AnonymousNames
             var next = xml.IndexOf('<', i + 1);
             next = next < 0 ? xml.Length : next;
             var text = xml[i..next];
-            result.Append(string.IsNullOrWhiteSpace(text) ? text : depth == 0 ? Leaf(element, text) : element == "PlainText" ? text : string.Empty);
+            result.Append(string.IsNullOrWhiteSpace(text) ? text : depth == 0 ? Leaf(element, text) : element == "PlainText" ? text : _onlySecrets ? SecretMasker.Mask : string.Empty);
             i = next;
 
             bool Enclosed(string open, string close)
@@ -80,7 +91,7 @@ internal sealed partial class AnonymousNames
     private string Leaf(string element, string text)
     {
         var value = WebUtility.HtmlDecode(text).Trim();
-        if (value.AsSpan().IndexOfAny('%', '{', '*') >= 0)
+        if (_onlySecrets || value.AsSpan().IndexOfAny('%', '{', '*') >= 0)
         {
             return text;
         }

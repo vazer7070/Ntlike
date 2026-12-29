@@ -15,11 +15,17 @@
     <PackageReference Include="Spectre.Console" />
     <PackageReference Include="Spectre.Console.Cli" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="ModelContextProtocol.Core" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Ntlike.Core\Ntlike.Core.csproj" />
     <ProjectReference Include="..\Ntlike.Platform.Windows\Ntlike.Platform.Windows.csproj" />
+  </ItemGroup>
+
+  <!-- Documentation que « ntlike mcp » donne aux assistants. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\docs\*.md" LogicalName="Ntlike.Cli.Docs.%(Filename).md" Link="Docs\%(Filename).md" />
   </ItemGroup>
 
   <ItemGroup>

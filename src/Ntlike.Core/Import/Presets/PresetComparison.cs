@@ -216,7 +216,7 @@ public static class PresetComparison
     /// <summary>Clé de produit, ou texte qui porte un mot de passe.</summary>
     internal static bool IsHidden(JsonPropertyInfo property, string text) => IsSecretName(property.Name) || HasSecret(text);
 
-    private static bool IsSecretName(string name) => name.EndsWith("productKey", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsSecretName(string name) => name.EndsWith("productKey", StringComparison.OrdinalIgnoreCase);
 
     private static bool HasSecret(string text) => text.Contains('<') && AnswerFileSecretScan.Find(text) != AnswerFileSecrets.None;
 }

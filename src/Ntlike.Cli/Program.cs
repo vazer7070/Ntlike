@@ -12,6 +12,7 @@ using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Languages;
 using Ntlike.Cli.Commands.Linux;
+using Ntlike.Cli.Commands.Mcp;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Report;
@@ -731,6 +732,22 @@ public static class Program
                 .WithDescription("Affiche ou change les réglages du système Linux, communs avec la fenêtre.")
                 .WithExample("linux", "set", "--linux-host", "admin@srv-linux:2222", "--linux-key", @"C:\Users\admin\.ssh\id_ed25519")
                 .WithExample("linux", "set", "--linux-host", "auto", "--cache-limit", "40");
+        });
+
+        config.AddBranch("mcp", mcp =>
+        {
+            mcp.SetDescription("Assistants (Model Context Protocol) : sert une application, et règle ses droits.");
+            mcp.SetDefaultCommand<McpServeCommand>();
+            mcp.AddCommand<McpListCommand>("list")
+                .WithDescription("Liste les applications inscrites et leurs droits.")
+                .WithExample("mcp", "list");
+            mcp.AddCommand<McpAddCommand>("add")
+                .WithDescription("Inscrit une application, ou change ses droits, et affiche sa configuration.")
+                .WithExample("mcp", "add", "Bureau")
+                .WithExample("mcp", "add", "Bureau", "--allow-changes");
+            mcp.AddCommand<McpRemoveCommand>("remove")
+                .WithDescription("Oublie une application.")
+                .WithExample("mcp", "remove", "Bureau");
         });
 
         config.AddCommand<ToolsCommand>("tools")
