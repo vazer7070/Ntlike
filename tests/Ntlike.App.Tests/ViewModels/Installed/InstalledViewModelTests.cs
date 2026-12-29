@@ -213,6 +213,10 @@ public sealed class InstalledViewModelTests : IDisposable
     {
         await OpenAsync();
         var computer = _host.Host.Installed;
+        Page.Updates.Time = new DayClock(2026, 6, 1);
+        Assert.Null(Page.Updates.SupportText);
+        Page.Updates.Time = new DayClock(2030, 1, 2);
+        Assert.Equal("Windows 11 25H2 : plus de mises à jour depuis le 12/10/2027.", Page.Updates.SupportText);
         await Page.Updates.SearchCommand.ExecuteAsync(null);
         Assert.True(Page.Updates.IsUpToDate);
 
@@ -266,5 +270,12 @@ public sealed class InstalledViewModelTests : IDisposable
         var messages = _host.Capture<NavigateToPageNamedRequest>();
         _host.Get<SourceViewModel>().ShowInstalledCommand.Execute(null);
         Assert.Equal(nameof(InstalledViewModel), Assert.Single(messages).PageTypeName);
+    }
+
+    private sealed class DayClock(int year, int month, int day) : TimeProvider
+    {
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+
+        public override DateTimeOffset GetUtcNow() => new(year, month, day, 12, 0, 0, TimeSpan.Zero);
     }
 }

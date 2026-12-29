@@ -192,6 +192,15 @@ public sealed class InstalledHostTests : IDisposable
         Assert.Contains("Accès refusé", Assert.Throws<IOException>(() => refused.Find(root, @"Windows\System32\config\SYSTEM")).Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(26200, "Professional", "Client", null)]
+    [InlineData(22631, "Professional", "Client", "Windows 11 23H2 : plus de mises à jour depuis le 11/11/2025.")]
+    [InlineData(19045, "Professional", "Client", "Windows 10 22H2 : plus de mises à jour depuis le 14/10/2025, sauf ESU.")]
+    [InlineData(26100, "ServerStandard", "Server", null)]
+    [InlineData(1, "Professional", "Client", null)]
+    public void Support_IsToldOnceItIsOver(int build, string edition, string type, string? expected) =>
+        Assert.Equal(expected, InstalledUpdates.SupportText(new InstalledWindows { Root = @"C:\", Build = build, EditionId = edition, InstallationType = type }, new DateOnly(2026, 6, 1)));
+
     private static string Answer(string json) => InstalledHost.ResultPrefix + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)) + "\r\n";
 
     private static string Json(PowerShellRun run) =>

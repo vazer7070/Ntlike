@@ -49,6 +49,7 @@ public sealed partial class InstalledUpdatesViewModel : ObservableObject
                 History.Clear();
                 IsUpToDate = false;
                 Keep = null;
+                OnPropertyChanged(nameof(SupportText));
             }
         };
     }
@@ -58,6 +59,12 @@ public sealed partial class InstalledUpdatesViewModel : ObservableObject
     public ObservableCollection<AvailableUpdateRow> Available { get; } = [];
 
     public ObservableCollection<UpdateHistoryRow> History { get; } = [];
+
+    /// <summary>Support terminé de ce Windows ; null tant qu'il dure.</summary>
+    public string? SupportText => _context.Windows is { } windows ? InstalledUpdates.SupportText(windows, DateOnly.FromDateTime(Time.GetLocalNow().Date)) : null;
+
+    /// <summary>Date du jour, pour la fin du support.</summary>
+    internal TimeProvider Time { get; set; } = TimeProvider.System;
 
     /// <summary>État de la tâche des retraits, ou null avant sa lecture.</summary>
     public string? KeepText => Keep switch

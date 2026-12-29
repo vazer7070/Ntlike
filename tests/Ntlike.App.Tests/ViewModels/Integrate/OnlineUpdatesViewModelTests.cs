@@ -346,6 +346,17 @@ public sealed class OnlineUpdatesViewModelTests : IDisposable
     });
 
     [Fact]
+    public void InstalledWindows_GetsItsUpdates_WithoutSource() => UiThread.Run(async () =>
+    {
+        var windows = new Core.Installed.InstalledWindows { Root = @"C:\", Online = true, Computer = "PC-12", EditionId = "Professional", Build = 26100, Revision = 4349 };
+        _host.Session.Mounted = new MountedImageState(@"C:\", 1, @"C:\", true, windows.ToImageInfo()) { Installed = windows };
+        var online = await OpenAsync(withSource: false);
+        Assert.StartsWith("Windows 11 24H2 x64", online.Summary, StringComparison.Ordinal);
+        Assert.Null(online.EmptyText);
+        Assert.NotEmpty(online.Rows);
+    });
+
+    [Fact]
     public void Driver_IsExtractedAndAddedToTheDrivers() => UiThread.Run(async () =>
     {
         var online = await OpenAsync();

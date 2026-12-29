@@ -9,6 +9,8 @@
         <Button Content="Installer…" Style="{StaticResource DangerButton}" Margin="0,0,8,8" Command="{Binding InstallCommand}" />
         <Button Content="Historique" Margin="0,0,0,8" Command="{Binding ReadHistoryCommand}" />
       </WrapPanel>
+      <TextBlock Text="{Binding SupportText}" Style="{StaticResource WarningText}" TextWrapping="Wrap" Margin="0,0,0,8"
+                 Visibility="{Binding SupportText, Converter={StaticResource NullToVisibility}}" />
       <TextBlock Text="Windows est à jour" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,8" Visibility="{Binding IsUpToDate, Converter={StaticResource BoolToVisibility}}" />
       <ItemsControl ItemsSource="{Binding Available}" Focusable="False">
         <ItemsControl.ItemTemplate>

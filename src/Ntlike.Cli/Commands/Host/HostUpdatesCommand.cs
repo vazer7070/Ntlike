@@ -12,7 +12,7 @@ using Spectre.Console.Cli;
 namespace Ntlike.Cli.Commands.Host;
 
 /// <summary>Cherche et installe les mises à jour de cet ordinateur, ou montre leur historique.</summary>
-internal sealed class HostUpdatesCommand(IAnsiConsole console, ErrorConsole errors, HostPlans plans, InstalledHost installed, IToolLocator tools, PlanPreparer preparer) : AsyncCommand<HostUpdatesCommand.Settings>
+internal sealed class HostUpdatesCommand(IAnsiConsole console, ErrorConsole errors, HostPlans plans, InstalledHost installed, IToolLocator tools, PlanPreparer preparer, TimeProvider? time = null) : AsyncCommand<HostUpdatesCommand.Settings>
 {
     internal sealed class Settings : HostChangeSettings
     {
@@ -70,6 +70,11 @@ internal sealed class HostUpdatesCommand(IAnsiConsole console, ErrorConsole erro
             {
                 WriteHistory(settings, await installed.ReadUpdateHistoryAsync(settings.Layout, cancellationToken).ConfigureAwait(false));
                 return ExitCodes.Success;
+            }
+
+            if (InstalledUpdates.SupportText(windows, DateOnly.FromDateTime((time ?? TimeProvider.System).GetLocalNow().Date)) is { } support)
+            {
+                errors.Console.WriteWarning(support);
             }
 
             var available = await installed.SearchUpdatesAsync(settings.Layout, cancellationToken).ConfigureAwait(false);

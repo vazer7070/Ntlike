@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Text;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
+using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using PowerShellLiteral = Ntlike.Core.PostSetup.PowerShellLiteral;
@@ -80,6 +82,16 @@ public sealed record UpdateHistoryEntry
 public static class InstalledUpdates
 {
     private const string ScriptName = "ntlike-mises-a-jour.ps1";
+
+    /// <summary>« Windows 10 22H2 : plus de mises à jour depuis le 14/10/2025, sauf ESU. » ; null tant que le support dure, ou s'il n'est pas connu.</summary>
+    public static string? SupportText(InstalledWindows windows, DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(windows);
+        return WindowsReleases.Find(windows.Build, windows.InstallationType.StartsWith("Server", StringComparison.OrdinalIgnoreCase)) is { } release
+            && WindowsSupport.For(release, windows.EditionId) is { } support && support.IsOver(today)
+            ? $"{release.Name} : plus de mises à jour depuis le {support.End.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}{(support.IsExtended ? ", sauf ESU" : string.Empty)}."
+            : null;
+    }
 
     public static BuildPlan Plan(InstalledWindows windows, IReadOnlyList<AvailableUpdate> updates, BuildRequest request, IToolLocator tools)
     {
