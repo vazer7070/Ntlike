@@ -3,18 +3,21 @@ using Ntlike.Core.Tests.TestSupport;
 
 namespace Ntlike.Core.Tests.EndToEnd;
 
-/// <summary><c>tests/EndToEnd/Test-Updates.ps1</c>, lancé seulement sur un vrai Windows.</summary>
-public sealed class UpdateScriptTests
+/// <summary>Scripts de <c>tests/EndToEnd</c> qui montent une image, lancés seulement sur un vrai Windows.</summary>
+public sealed class ImageTrialScriptTests
 {
-    [Fact]
-    public void Script_RunsUnderWindowsPowerShell51()
+    [Theory]
+    [InlineData("Image.ps1")]
+    [InlineData("Test-Updates.ps1")]
+    [InlineData("Test-Drivers.ps1")]
+    public void Script_RunsUnderWindowsPowerShell51(string name)
     {
-        var bytes = File.ReadAllBytes(ScriptPath());
+        var bytes = File.ReadAllBytes(ScriptPath(name));
 
         Assert.True(bytes is [0xEF, 0xBB, 0xBF, ..], "Windows PowerShell 5.1 lit les accents d'un script seulement avec un BOM.");
-        ScriptChecks.AssertPowerShell51(File.ReadAllText(ScriptPath()));
+        ScriptChecks.AssertPowerShell51(File.ReadAllText(ScriptPath(name)));
     }
 
-    private static string ScriptPath([CallerFilePath] string source = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", "EndToEnd", "Test-Updates.ps1"));
+    private static string ScriptPath(string name, [CallerFilePath] string source = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", "EndToEnd", name));
 }
