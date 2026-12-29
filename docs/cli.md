@@ -2809,7 +2809,8 @@ ntlike host repair boot --target E:\ --yes
 ### `ntlike host upgrade`
 
 Met à niveau cet ordinateur sur place, ou répare Windows avec `--force`, en gardant applications et fichiers : le Setup d'un support, personnalisé ou non.
-La commande contrôle d'abord langue, architecture, édition, version, place, BitLocker et redémarrage en attente. Une mise à niveau n'a pas de fichier de
+La commande contrôle d'abord langue, architecture, édition, version, place, BitLocker et redémarrage en attente. Une autre édition est seulement annoncée :
+Setup décide, et ne garde les applications que dans la même famille. Une mise à niveau n'a pas de fichier de
 réponses. Avec `--preset`, le preset est appliqué au nouveau Windows avant l'ouverture de session. `--target` est refusée. Options `-w`, `--workspace`, `--what-if`, `-y`, `--yes`,
 `--verbose` et `--log` [plus haut](#windows-installé) ; les autres réglages sont ceux de
 [`deployment.upgrade`](presets.md#deployment--fog-wds-et-kit-réseau).
@@ -2820,7 +2821,8 @@ réponses. Avec `--preset`, le preset est appliqué au nouveau Windows avant l'o
 | `--check` | Contrôle seulement ; code de sortie 10 si c'est impossible. |
 | `--scan` | Comme `--check`, avec l'analyse de compatibilité de Setup. |
 | `--result` | Relit les journaux de la dernière mise à niveau ; code de sortie 10 si elle a échoué. |
-| `--script <FICHIER>` | Écrit le script de mise à niveau, pour un partage ou un autre outil. |
+| `--users` | Le preset écrit aussi les réglages personnels dans les comptes existants. |
+| `--script <FICHIER>` | Écrit le script de mise à niveau, pour un partage ou un autre outil. Celui du preset, `<nom>.preset.ps1`, est écrit à côté et doit y rester. |
 | `--force` | Refait la même version (réparation) ; remplace aussi le fichier de `--script`. |
 | `--downloads <CHOIX>` | Ce que Setup télécharge : `Enable`, `Disable`, `NoDrivers`, `NoLcu` ou `NoDriversNoLcu`. |
 | `--ignore-warnings` | Passe les avertissements de compatibilité de Setup. |

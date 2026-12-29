@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Ntlike.Cli.Planning;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
@@ -10,7 +11,7 @@ using Spectre.Console.Cli;
 namespace Ntlike.Cli.Commands.Host;
 
 /// <summary>Met à niveau, ou répare, cet ordinateur sur place avec un support d'installation.</summary>
-internal sealed class HostUpgradeCommand(IAnsiConsole console, ErrorConsole errors, HostPlans plans, InstalledHost installed, IToolLocator tools) : AsyncCommand<HostUpgradeCommand.Settings>
+internal sealed class HostUpgradeCommand(IAnsiConsole console, ErrorConsole errors, HostPlans plans, InstalledHost installed, IToolLocator tools, PlanPreparer preparer) : AsyncCommand<HostUpgradeCommand.Settings>
 {
     internal sealed class Settings : HostChangeSettings
     {
@@ -54,6 +55,10 @@ internal sealed class HostUpgradeCommand(IAnsiConsole console, ErrorConsole erro
         [Description("Accepte un ordinateur sans TPM 2.0, Secure Boot ou processeur pris en charge.")]
         public bool UnsupportedHardware { get; set; }
 
+        [CommandOption("--users")]
+        [Description("Le preset écrit aussi les réglages personnels dans les comptes existants.")]
+        public bool Users { get; set; }
+
         [CommandOption("--json")]
         [Description("Sortie JSON, avec --check, --scan ou --result.")]
         public bool Json { get; set; }
@@ -70,9 +75,18 @@ internal sealed class HostUpgradeCommand(IAnsiConsole console, ErrorConsole erro
         var preset = CreatePreset(settings);
         if (settings.Script is { } script)
         {
-            OutputFiles.EnsureCanWrite(script, settings.Force);
-            var path = OutputFiles.WriteText(script, InstalledUpgrade.Script(preset.Deployment.Upgrade), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            console.WriteMarkupLine($"Script : {path}");
+            var inputs = settings.PresetPath is { } source ? preparer.CreateInputs(InstalledPresetSettings.For(source, settings.Workspace).ToRequest(), PresetFiles.DirectoryOf(source)) : null;
+            var files = InstalledUpgrade.Export(preset, script, inputs);
+            foreach (var file in files)
+            {
+                OutputFiles.EnsureCanWrite(file.Path, settings.Force);
+            }
+
+            foreach (var (file, content) in files)
+            {
+                console.WriteMarkupLine($"Script : {OutputFiles.WriteText(file, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true))}");
+            }
+
             return Task.FromResult(ExitCodes.Success);
         }
 
@@ -119,6 +133,7 @@ internal sealed class HostUpgradeCommand(IAnsiConsole console, ErrorConsole erro
         options.Downloads = settings.Downloads ?? options.Downloads;
         options.IgnoreWarnings |= settings.IgnoreWarnings;
         options.AllowUnsupportedHardware |= settings.UnsupportedHardware;
+        options.ApplyToUsers |= settings.Users;
         return preset;
     }
 

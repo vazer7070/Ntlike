@@ -186,6 +186,13 @@ public sealed class HostCommandTests : IDisposable
         Assert.Equal(ExitCodes.Success, _host.Run("host", "upgrade", @"\\nas\win11", "--script", script).ExitCode);
         Assert.Contains(@"\\nas\win11", File.ReadAllText(script), StringComparison.Ordinal);
 
+        // Avec un preset, celui-ci est écrit à côté et appliqué, comme par la commande.
+        Assert.False(File.Exists(_folder.File("niveau.preset.ps1")));
+        Assert.Equal(ExitCodes.Success, _host.Run("host", "upgrade", @"\\nas\win11", "--preset", Preset(), "--users", "--script", script, "--force").ExitCode);
+        Assert.Contains("$NtlApply = 'niveau.preset.ps1'", File.ReadAllText(script), StringComparison.Ordinal);
+        Assert.Contains("$NtlUsers = $true", File.ReadAllText(script), StringComparison.Ordinal);
+        Assert.Contains("Clipchamp", File.ReadAllText(_folder.File("niveau.preset.ps1")), StringComparison.Ordinal);
+
         // Le contrôle répond 0 ; seule la mise à niveau demande un redémarrage.
         static Func<ProcessRequest, ProcessResult?> Chain(Func<ProcessRequest, ProcessResult?> upgrade, string check) => request =>
             request.Arguments.Contains("-Action Upgrade", StringComparison.Ordinal) ? upgrade(request)

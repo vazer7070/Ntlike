@@ -668,7 +668,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `wds.runImport` | `false` | Exécute l'import depuis NTLike (sinon seuls les scripts sont produits) ; un autre serveur est atteint par PowerShell à distance. |
 | `upgrade.enabled`, `upgrade.media` | `false`, — | Snapin FOG « NTLike - Mise à niveau - *preset* », jamais associé à un groupe : à lancer sur les ordinateurs choisis. Il garde applications et fichiers. Support : partage, dossier ou `.iso`, vu de l'ordinateur et lisible par son compte. Sert aussi à [`ntlike host upgrade`](cli.md#ntlike-host-upgrade). |
 | `upgrade.downloads`, `upgrade.bitLocker` | `enable`, `tryKeepActive` | Ce que Setup télécharge (`enable`, `disable`, `noDrivers`, `noLcu`, `noDriversNoLcu`) et protection BitLocker pendant la mise à niveau (`tryKeepActive`, `alwaysSuspend`, `forceKeepActive`). |
-| `upgrade.applyPreset` | `true` | Applique le preset au nouveau Windows, avant l'ouverture de session. |
+| `upgrade.applyPreset`, `upgrade.applyToUsers` | `true`, `false` | Applique le preset au nouveau Windows, avant l'ouverture de session ; avec les réglages personnels des comptes existants. Les logiciels, les mises à jour, les pilotes et les applications ajoutées n'en font pas partie. |
 | `upgrade.ignoreWarnings`, `upgrade.allowUnsupportedHardware` | `false` | Passe les avertissements de compatibilité de Setup ; accepte un ordinateur sans TPM 2.0, Secure Boot ou processeur pris en charge. |
 | `upgrade.arguments` | — | Arguments de plus pour `setup.exe` (`/InstallDrivers \\serveur\pilotes`). |
 | `network.enabled`, `network.sharePath` | `false`, `\\serveur\NTLikeDeploy$` | Kit de déploiement réseau et partage qui contient les images. |

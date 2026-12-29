@@ -61,6 +61,9 @@ public sealed class UpgradeOptions
     /// <summary>Applique le preset au nouveau Windows, avant l'ouverture de session.</summary>
     public bool ApplyPreset { get; set; } = true;
 
+    /// <summary>Avec <see cref="ApplyPreset"/> : les réglages personnels vont aussi aux comptes existants.</summary>
+    public bool ApplyToUsers { get; set; }
+
     /// <summary>Arguments de plus pour <c>setup.exe</c> (ex. <c>/InstallDrivers \\serveur\pilotes</c>).</summary>
     public string? Arguments { get; set; }
 }

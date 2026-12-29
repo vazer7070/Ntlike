@@ -398,7 +398,7 @@ internal static partial class PresetSummary
 
         yield return Statement(options.Enabled, "Snapin FOG à lancer sur les ordinateurs choisis");
         yield return Value("Support", options.Media);
-        yield return Statement(options.ApplyPreset, "Preset appliqué au nouveau Windows");
+        yield return Statement(options.ApplyPreset, options.ApplyToUsers ? "Preset appliqué au nouveau Windows, comptes existants compris" : "Preset appliqué au nouveau Windows");
         yield return Statement(options.AllowUnsupportedHardware, "Ordinateurs non pris en charge acceptés");
         yield return Statement(options.IgnoreWarnings, "Avertissements de Setup ignorés");
         yield return Statement(options.Downloads != UpgradeDownloads.Enable, options.Downloads switch

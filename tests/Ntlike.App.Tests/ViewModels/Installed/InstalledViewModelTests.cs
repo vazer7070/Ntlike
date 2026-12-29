@@ -202,6 +202,22 @@ public sealed class InstalledViewModelTests : IDisposable
         await Page.Upgrade.ReadResultCommand.ExecuteAsync(null);
         Assert.Equal(("Échec 0xC1900208", "Application incompatible\nAncien antivirus"), (Page.Upgrade.ResultText, Page.Upgrade.ResultDetails));
 
+        var folder = Directory.CreateTempSubdirectory("ntlike-niveau-").FullName;
+        try
+        {
+            var script = Path.Combine(folder, "niveau.ps1");
+            _host.Dialogs.FilesToSave.Enqueue(script);
+            Page.Upgrade.ApplyToUsers = true;
+            Page.Upgrade.ExportScriptCommand.Execute(null);
+            Assert.Contains("$NtlApply = 'niveau.preset.ps1'", File.ReadAllText(script), StringComparison.Ordinal);
+            Assert.Contains("$NtlUsers = $true", File.ReadAllText(script), StringComparison.Ordinal);
+            Assert.True(File.Exists(Path.Combine(folder, "niveau.preset.ps1")));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
         // Un autre preset remplace les champs.
         _host.Session.LoadPreset(CreatePreset(), null);
         Assert.Null(Page.Upgrade.Media);

@@ -117,6 +117,13 @@ public sealed partial class InstalledUpgradeViewModel : ObservableObject
         set => Set(Options.ApplyPreset, value, v => Options.ApplyPreset = v);
     }
 
+    /// <summary>Avec les réglages personnels des comptes existants.</summary>
+    public bool ApplyToUsers
+    {
+        get => Options.ApplyToUsers;
+        set => Set(Options.ApplyToUsers, value, v => Options.ApplyToUsers = v);
+    }
+
     /// <summary>Snapin publié dans FOG avec l'image.</summary>
     public bool PublishSnapin
     {
@@ -176,13 +183,19 @@ public sealed partial class InstalledUpgradeViewModel : ObservableObject
         }
     }
 
-    /// <summary>Script de mise à niveau, à poser sur un partage.</summary>
+    /// <summary>Script de mise à niveau, à poser sur un partage, avec celui du preset s'il est appliqué.</summary>
     [RelayCommand]
     private void ExportScript()
     {
         if (_context.Dialogs.SaveFile("Exporter le script", "Script PowerShell (*.ps1)|*.ps1", InstalledUpgrade.FileName) is { } path)
         {
-            _context.WriteFile("Exporter le script", path, InstalledUpgrade.Script(Options));
+            foreach (var (file, content) in InstalledUpgrade.Export(_context.Session.Preset, path, PhysicalPlanInputs.Instance))
+            {
+                if (!_context.WriteFile("Exporter le script", file, content))
+                {
+                    return;
+                }
+            }
         }
     }
 

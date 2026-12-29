@@ -41,7 +41,8 @@ répare que ce qui est endommagé. `Templates/Installed/Repair.ps1` : une foncti
 ## Mettre à niveau
 
 `setup.exe /Auto Upgrade /Quiet …` : pas de fichier de réponses avec `/Auto`. Contrôles du script : langue, architecture, édition, build, place, BitLocker,
-redémarrage en attente, espace ; `Scan` ajoute `/Compat ScanOnly`. `/PostOOBE` lance un `setupcomplete.cmd` qui remet `Setup\NTLike` depuis `Windows.old` et
+redémarrage en attente, espace. Une autre édition n'est qu'un avertissement : l'image prise est la plus proche de la même famille. `Scan` ajoute
+`/Compat ScanOnly` et remet le registre comme il était (`Save-NtlBypass`, `Restore-NtlBypass`). `/PostOOBE` lance un `setupcomplete.cmd` qui remet `Setup\NTLike` depuis `Windows.old` et
 applique le preset. Résultat : codes de Setup, `SetupDiagResults.xml`, `CompatData*.xml`. État dans `%ProgramData%\NTLike\Upgrade`, réservé aux administrateurs.
 
 ## Codes du plan

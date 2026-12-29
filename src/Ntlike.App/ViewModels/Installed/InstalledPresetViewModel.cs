@@ -118,7 +118,7 @@ public sealed partial class InstalledPresetViewModel : ObservableObject
     {
         if (_context.Dialogs.SaveFile("Exporter le script", "Script PowerShell (*.ps1)|*.ps1", "poste.ps1") is { } path)
         {
-            _context.WriteFile("Exporter le script", path, InstalledScript.Generate(_context.Session.Preset));
+            _context.WriteFile("Exporter le script", path, InstalledScript.Generate(_context.Session.Preset, PhysicalPlanInputs.Instance));
         }
     }
 
