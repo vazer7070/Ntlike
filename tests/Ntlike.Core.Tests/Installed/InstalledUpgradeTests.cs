@@ -38,8 +38,8 @@ public sealed class InstalledUpgradeTests : IDisposable
 
         (code, entries, _, _) = Run("Check", "$Global:Edition = 'Education'; $Global:Language = 'en-US (Default)'; $Global:Version = '10.0.22631.1'; $Global:Architecture = 12");
         Assert.Equal(10, code);
-        Assert.Equal(["Support arm64, Windows x64", "Édition Professional absente du support", "Support en-US, Windows fr-FR", "Support plus ancien que Windows (22631 avant 26100)"], entries.Select(e => e.Name));
-        Assert.All(entries, e => Assert.Equal(ReportStatus.Refused, e.Status));
+        Assert.Equal(["Support arm64, Windows x64", "Support Education, Windows Professional", "Support en-US, Windows fr-FR", "Support plus ancien que Windows (22631 avant 26100)"], entries.Select(e => e.Name));
+        Assert.Equal([ReportStatus.Refused, ReportStatus.Info, ReportStatus.Refused, ReportStatus.Refused], entries.Select(e => e.Status));
 
         (code, entries, _, _) = Run("Check", "$Global:Version = '10.0.26100.1742'");
         Assert.Equal((0, "Mises à jour du support plus anciennes que celles de Windows"), (code, Assert.Single(entries).Name));
@@ -67,12 +67,90 @@ public sealed class InstalledUpgradeTests : IDisposable
         Assert.StartsWith("Some Wallpaper Apps : Your PC has an app ; Pilote non repris : oem12.inf", entries[0].Detail, StringComparison.Ordinal);
     }
 
+    /// <summary>Setup décide : l'autre édition est annoncée, jamais refusée par NTLike.</summary>
+    [Ntlike.Core.Tests.Media.Usb.UnixPowerShellTheory]
+    [InlineData("Core,Enterprise,Education", "Education", "Windows peut changer d'édition")]
+    [InlineData("ProfessionalN,EnterpriseS,Core", "Core", "Windows peut changer d'édition")]
+    [InlineData("EducationN,EnterpriseS", "EducationN", "ne pas garder les applications")]
+    public void AnotherEdition_IsTheNearestOfTheFamily_AndIsOnlyAWarning(string editions, string chosen, string detail)
+    {
+        var images = string.Join(", ", editions.Split(',').Select((e, i) => $"[pscustomobject]@{{ ImageIndex = {i + 1}; ImageName = '{e}'; EditionId = '{e}'; Version = '10.0.26200.6584'; Languages = @('fr-FR'); Architecture = 9 }}"));
+        var media = $"function Get-WindowsImage {{ param($ImagePath, $Index) $all = @({images}); if ($Index) {{ $all | Where-Object {{ $_.ImageIndex -eq $Index }} }} else {{ $all }} }}";
+
+        var (code, entries, _, _) = Run("Check", media);
+        Assert.Equal((0, ReportStatus.Info, $"Support {chosen}, Windows Professional"), (code, Assert.Single(entries).Status, entries[0].Name));
+        Assert.Contains(detail, entries[0].Detail, StringComparison.Ordinal);
+
+        (code, _, _, var trace) = Run("Upgrade", media);
+        Assert.Equal(InstalledSandbox.Restart, code);
+        Assert.Contains($"/ImageIndex {Array.IndexOf(editions.Split(','), chosen) + 1} ", Assert.Single(trace), StringComparison.Ordinal);
+    }
+
+    /// <summary>L'analyse accepte le matériel le temps de Setup, puis remet le registre comme il était.</summary>
+    [UnixPowerShellFact]
+    public void Scan_LeavesTheRegistryAsItWas()
+    {
+        const string registry = """
+            $Global:SetupCode = -1047526896
+            $Global:Keys = @{ 'HKLM:\SYSTEM\Setup\MoSetup' = @{ Autre = 5 }; ($NtlAppCompat + '\CompatMarkers') = @{ Ancien = 1 } }
+            $Global:Files = @{}
+            function Test-Path { param($Path, $LiteralPath, $PathType) $p = $(if ($LiteralPath) { $LiteralPath } else { $Path }); if ($p -like 'HKLM:*') { return $Global:Keys.ContainsKey($p) } ; if ($PathType) { return (Microsoft.PowerShell.Management\Test-Path -LiteralPath $p -PathType $PathType) } ; return (Microsoft.PowerShell.Management\Test-Path -LiteralPath $p) }
+            function New-Item { param($Path, $ItemType, [switch]$Force) if ($Path -like 'HKLM:*') { $Global:Keys[$Path] = @{} } else { Microsoft.PowerShell.Management\New-Item -Path $Path -ItemType $ItemType -Force:$Force } }
+            function Remove-Item { [CmdletBinding()] param($LiteralPath, [switch]$Recurse, [switch]$Force) if ($LiteralPath -like 'HKLM:*') { $Global:Keys.Remove($LiteralPath) } else { Microsoft.PowerShell.Management\Remove-Item -LiteralPath $LiteralPath -Recurse:$Recurse -Force:$Force -ErrorAction SilentlyContinue } }
+            function Set-ItemProperty { param($LiteralPath, $Name, $Type, $Value) $Global:Keys[$LiteralPath][$Name] = $Value }
+            function Remove-ItemProperty { [CmdletBinding()] param($LiteralPath, $Name) $Global:Keys[$LiteralPath].Remove($Name) }
+            function Get-ChildItem { [CmdletBinding()] param($LiteralPath, $Path, $Filter, [switch]$Force) if ($LiteralPath -like 'HKLM:*') { return @() } }
+            function Get-Item { [CmdletBinding()] param($LiteralPath, [switch]$Force) if ($LiteralPath -like 'HKLM:*') { return [pscustomobject]@{ Property = @($Global:Keys[$LiteralPath].Keys) } } }
+            $old = ${function:Get-NtlValue}
+            function Get-NtlValue { param($Key, $Name) if ($Global:Keys.ContainsKey($Key)) { return $Global:Keys[$Key][$Name] } ; return (& $old $Key $Name) }
+            function Invoke-NtlReg { param([string[]]$Arguments) if ($Arguments[0] -eq 'export') { $Global:Files[$Arguments[2]] = @{ key = $Arguments[1] -replace '^HKLM', 'HKLM:'; data = $Global:Keys[($Arguments[1] -replace '^HKLM', 'HKLM:')].Clone() } } else { $f = $Global:Files[$Arguments[1]]; $Global:Keys[$f.key] = $f.data } }
+            function Show { param($When) Write-NtlLine ($When + ' ' + (@($Global:Keys.Keys | Sort-Object | ForEach-Object { $k = $_; (Split-Path -Path ($k -replace '\\', '/') -Leaf) + '(' + (@($Global:Keys[$k].Keys | Sort-Object) -join ',') + ')' }) -join ' ')) }
+            $Global:During = { Show 'PENDANT'; $Global:Keys[($NtlAppCompat + '\CompatMarkers')] = @{ Nouveau = 1 } }
+            Show 'AVANT'
+            $write = ${function:Get-NtlSetupMeaning}
+            function Get-NtlSetupMeaning { param([string]$Code) Show 'APRES'; & $write $Code }
+            """;
+
+        var (code, entries, output, _) = Run("Scan", registry, new UpgradeOptions { AllowUnsupportedHardware = true });
+
+        Assert.True(code == 0, output);
+        Assert.Equal("Aucun obstacle trouvé par Setup", Assert.Single(entries).Name);
+        const string before = "CompatMarkers(Ancien) MoSetup(Autre)";
+        Assert.Contains("AVANT " + before, output, StringComparison.Ordinal);
+        Assert.Contains("PENDANT HwReqChk(HwReqChkVars) MoSetup(AllowUpgradesWithUnsupportedTPMOrCPU,Autre)", output, StringComparison.Ordinal);
+        Assert.Contains("APRES " + before, output, StringComparison.Ordinal);
+    }
+
+    /// <summary>Le script exporté applique le preset comme le bouton : celui du preset est à côté de lui.</summary>
+    [UnixPowerShellFact]
+    public void Export_CarriesThePreset_ForTheAccountsAsked()
+    {
+        var preset = new Preset { Name = "Poste", Components = { RemoveAppx = ["Clipchamp.Clipchamp"] } };
+        preset.Deployment.Upgrade.Media = Media;
+        var files = InstalledUpgrade.Export(preset, Path.Combine("/partage", "MiseANiveau.ps1"));
+        Assert.Equal(["MiseANiveau.ps1", "MiseANiveau.preset.ps1"], files.Select(f => Path.GetFileName(f.Path)));
+        Assert.Contains("Clipchamp", files[1].Content, StringComparison.Ordinal);
+
+        // Sans le script du preset, rien n'est lancé à moitié.
+        var (code, entries, _, trace) = Run("Upgrade", options: new UpgradeOptions(), script: o => InstalledUpgrade.Script(o, "MiseANiveau.preset.ps1"));
+        Assert.Equal((7, 0), (code, trace.Count));
+        Assert.StartsWith("Script du preset introuvable", entries[^1].Name, StringComparison.Ordinal);
+
+        _ps.CreateFile("# preset", "MiseANiveau.preset.ps1");
+        Assert.Equal(InstalledSandbox.Restart, Run("Upgrade", options: new UpgradeOptions(), script: o => InstalledUpgrade.Script(o, "MiseANiveau.preset.ps1")).Code);
+        var after = _ps.PathOf("ProgramData", "NTLike", "Upgrade", "setupcomplete.cmd");
+        Assert.Contains("Installed.ps1\" -Action Apply\r\n", File.ReadAllText(after), StringComparison.Ordinal);
+
+        preset.Deployment.Upgrade.ApplyPreset = false;
+        Assert.Single(InstalledUpgrade.Export(preset, "MiseANiveau.ps1"));
+    }
+
     [UnixPowerShellFact]
     public void Upgrade_IsPrepared_ThenReadAfterTheRestart()
     {
         _ps.CreateFile("# preset", "Installed.ps1");
         Directory.CreateDirectory(_ps.PathOf("Windows", "Setup", "NTLike"));
-        var options = new UpgradeOptions { Downloads = UpgradeDownloads.NoDriversNoLcu, BitLocker = UpgradeBitLocker.AlwaysSuspend, IgnoreWarnings = true, Arguments = "/Telemetry Disable" };
+        var options = new UpgradeOptions { Downloads = UpgradeDownloads.NoDriversNoLcu, BitLocker = UpgradeBitLocker.AlwaysSuspend, IgnoreWarnings = true, Arguments = "/Telemetry Disable", ApplyToUsers = true };
         var (code, entries, _, trace) = Run("Upgrade -Apply Installed.ps1", options: options);
 
         Assert.Equal(InstalledSandbox.Restart, code);
@@ -136,12 +214,15 @@ public sealed class InstalledUpgradeTests : IDisposable
         var preset = new Preset { Name = "Poste" };
         preset.Deployment.Upgrade.Media = @"\\nas\win11";
         preset.Domain.Mode = DomainJoinMode.Unattend;
+        preset.PostSetup.Software = [new SoftwareItem { Name = "Outil" }];
+        preset.Updates.Packages = [new UpdatePackage { Path = @"D:\maj.msu" }];
+        preset.Features.AddAppx = [new AppxProvisioning { PackagePath = @"D:\outil.msix" }];
         var plan = InstalledUpgrade.Plan(Windows, preset, new BuildRequest { WorkspaceRoot = @"D:\NTLike" }, new DefaultToolLocator(), force: true);
 
         Assert.Equal("PC-12 — Mise à niveau", plan.Title);
         var step = Assert.Single(plan.Steps, s => s.Title == "Mise à niveau sur place");
         Assert.EndsWith("-Action Upgrade -Force -Apply \"D:\\NTLike\\Temp\\Installed\\apres-mise-a-niveau.ps1\"", step.Actions.OfType<RunProcessAction>().Single().Arguments, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("jonction au domaine", Assert.Single(plan.Issues).Message, StringComparison.Ordinal);
+        Assert.Equal("Non fait par la mise à niveau : jonction au domaine, logiciels, mises à jour, applications ajoutées.", Assert.Single(plan.Issues).Message);
 
         preset.Deployment.Upgrade.Media = null;
         preset.Deployment.Upgrade.Arguments = "/quiet";
@@ -177,13 +258,13 @@ public sealed class InstalledUpgradeTests : IDisposable
     private static List<string> Codes(Preset preset) =>
         [.. PresetValidator.Validate(preset).Where(i => i.Code.StartsWith("NTL-HOST", StringComparison.Ordinal)).Select(i => i.Code).Order(StringComparer.Ordinal)];
 
-    private (int Code, IReadOnlyList<ReportEntry> Entries, string Output, IReadOnlyList<string> Trace) Run(string action, string setting = "", UpgradeOptions? options = null)
+    private (int Code, IReadOnlyList<ReportEntry> Entries, string Output, IReadOnlyList<string> Trace) Run(string action, string setting = "", UpgradeOptions? options = null, Func<UpgradeOptions, string>? script = null)
     {
         const string start = "$script:NtlCurrent = Get-NtlCurrent";
         var trace = _ps.PathOf("trace.txt");
         File.Delete(trace);
-        var script = InstalledUpgrade.Script(Json(options, Media));
-        Assert.Contains(start, script, StringComparison.Ordinal);
+        var text = (script ?? (o => InstalledUpgrade.Script(o)))(Json(options, Media));
+        Assert.Contains(start, text, StringComparison.Ordinal);
         var doubles = $$"""
             $env:SystemDrive = '{{_ps.PathOf()}}'
             $script:NtlSetup = Join-Path $env:SystemDrive 'BT'
@@ -200,7 +281,7 @@ public sealed class InstalledUpgradeTests : IDisposable
             function Start-NtlSetup { param($Arguments) [System.IO.File]::AppendAllText('{{trace}}', $Arguments + "`n"); & $Global:During; return $Global:SetupCode }
             {{setting}}
             """.ReplaceLineEndings("\r\n");
-        File.WriteAllText(_ps.PathOf("MiseANiveau.ps1"), script.Replace(start, doubles + "\r\n" + start, StringComparison.Ordinal), new UTF8Encoding(true));
+        File.WriteAllText(_ps.PathOf("MiseANiveau.ps1"), text.Replace(start, doubles + "\r\n" + start, StringComparison.Ordinal), new UTF8Encoding(true));
         var run = _ps.RunScript($"$env:SystemRoot = '{_ps.PathOf("Windows")}'\n$env:ProgramData = '{_ps.PathOf("ProgramData")}'\n$env:SystemDrive = '{_ps.PathOf()}'\n& '{_ps.PathOf("MiseANiveau.ps1")}' -Action {action}\nexit $LASTEXITCODE\n");
         return (run.ExitCode, InstalledSandbox.ReportOf(run), run.Output + run.Error, File.Exists(trace) ? File.ReadAllLines(trace) : []);
     }

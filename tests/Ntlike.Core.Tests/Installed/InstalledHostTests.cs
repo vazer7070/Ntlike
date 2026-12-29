@@ -36,16 +36,22 @@ public sealed class InstalledHostTests : IDisposable
         _inventory.Keys[@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion"] = [new("EditionID", RegistryValueType.String, "Enterprise"), new("CurrentBuildNumber", RegistryValueType.String, "26100"), new("UBR", RegistryValueType.DWord, "0x1a2b")];
         _inventory.Keys[@"HKLM\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName"] = [new("ComputerName", RegistryValueType.String, "VM-7")];
         _files.AddFile(@"F:\Windows\System32\config\SOFTWARE");
-        _runner.On("disk-", FakeProcessRunner.Ok(Answer("""{"root":"F:\\","attached":true}""")));
+        _runner.On("disk-", FakeProcessRunner.Ok(Answer("""{"root":"F:\\","attached":true,"children":["poste_1.avhdx"]}""")));
 
         var opened = await Host.OpenAsync(@"D:\VM\poste.vhdx", Layout);
-        Assert.Equal((@"D:\VM\poste.vhdx", "VM-7", "Enterprise", "26100.6699", false), (opened.Disk, opened.Windows.Computer, opened.Windows.EditionId, opened.Windows.Version, opened.Windows.Online));
+        Assert.Equal((@"D:\VM\poste.vhdx", "VM-7", "Enterprise", "26100.6699", false), (opened.Disk!.Path, opened.Windows.Computer, opened.Windows.EditionId, opened.Windows.Version, opened.Windows.Online));
+
+        // Lire passe par un disque enfant ; seul un plan ouvre le disque lui-même.
+        Assert.StartsWith(@"D:\NTLike\Temp\Installed\lecture-", opened.Disk.Copy, StringComparison.Ordinal);
+        Assert.Equal("Modifier poste.vhdx rend inutilisable : poste_1.avhdx.", opened.Disk.Warning);
+        Assert.Null((await Host.ReopenAsync(opened.Disk, write: true, Layout)).Copy);
+        _runner.Requests.Clear();
 
         // Le script est supprimé après usage, et le disque détaché quand il n'a pas de Windows.
         Assert.DoesNotContain(_files.Files.Keys, f => f.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase));
         _files.Delete(@"F:\Windows\System32\config\SOFTWARE", recurse: false);
         await Assert.ThrowsAsync<InstalledHostException>(() => Host.OpenAsync(@"D:\VM\poste.vhdx", Layout));
-        Assert.Equal(3, _runner.Requests.Count);
+        Assert.Equal(2, _runner.Requests.Count);
         await Assert.ThrowsAsync<InstalledHostException>(() => Host.OpenAsync(@"G:\", Layout));
     }
 
@@ -63,28 +69,67 @@ public sealed class InstalledHostTests : IDisposable
     [UnixPowerShellFact]
     public void Disk_ChoosesTheVolumeOfWindows_AndDetachesOtherwise()
     {
-        var disk = _ps.CreateFile("x", "poste.vhdx");
+        var disk = _ps.CreateFile("x", "vm", "poste.vhdx");
+        var copy = _ps.CreateFile("ancienne", "lecture-1.vhdx");
+        File.SetLastWriteTime(copy, DateTime.Now.AddDays(-1));
+        copy = _ps.PathOf("lecture-2.vhdx");
         _ps.CreateFile("x", @"volumeWindows\System32\config\SOFTWARE");
         var doubles = $$"""
-            $script:Attached = $false
-            function Get-DiskImage { [pscustomobject]@{ Attached = $script:Attached; Number = 4 } }
-            function Mount-DiskImage { param($ImagePath, $Access, [switch]$NoDriveLetter) $script:Attached = $true }
-            function Dismount-DiskImage { param($ImagePath) [Console]::Error.WriteLine('détaché') }
+            $script:Attached = $env:NTL_ATTACHED
+            function Get-DiskImage { param($ImagePath) [pscustomobject]@{ Attached = $script:Attached -eq (Split-Path -Path $ImagePath -Leaf); Number = 4 } }
+            function Mount-DiskImage { param($ImagePath, $Access, [switch]$NoDriveLetter) $script:Attached = Split-Path -Path $ImagePath -Leaf; [Console]::Error.WriteLine('attache ' + $script:Attached + ' ' + $Access) }
+            function Dismount-DiskImage { param($ImagePath) [Console]::Error.WriteLine('détache ' + (Split-Path -Path $ImagePath -Leaf)); $script:Attached = '' }
+            function Set-Partition { param([Parameter(ValueFromPipeline = $true)]$Partition, $NewDriveLetter) process { [Console]::Error.WriteLine('lettre ' + $NewDriveLetter) } }
             function Get-Disk { [pscustomobject]@{ IsOffline = $false; IsReadOnly = $false } }
             function Get-Partition { @([pscustomobject]@{ Size = 10; PartitionNumber = 3; DriveLetter = 'F' }, [pscustomobject]@{ Size = 90; PartitionNumber = 2; DriveLetter = 'E' }) }
             function Get-Volume { param([Parameter(ValueFromPipeline = $true)]$Partition) process { [pscustomobject]@{ FileSystem = 'NTFS'; Path = $(if ($Partition.PartitionNumber -eq $env:NTL_PART) { '{{_ps.PathOf("volume")}}' } else { '/absent' }) } } }
 
             """;
-        string Script(bool attach) => InstalledHost.Compose("Disk", new Dictionary<string, object?> { ["NtlDisk"] = disk, ["NtlAttach"] = attach }).Replace("$NtlDisk = [System.IO.Path]", doubles + "$NtlDisk = [System.IO.Path]", StringComparison.Ordinal);
+        string Script(bool attach, string? child = null, string? letter = null) => InstalledHost.Compose("Disk", InstalledHost.DiskVariables(disk, child, letter, attach))
+            .Replace("$NtlDisk = [System.IO.Path]", doubles + "$NtlDisk = [System.IO.Path]", StringComparison.Ordinal)
+            .Replace("function Get-NtlChildren {", "function New-NtlChildDisk { param($Path, $Parent) [System.IO.File]::WriteAllText($Path, $Parent) }\r\nfunction Get-NtlChildren {", StringComparison.Ordinal);
 
-        var found = _ps.RunScript("$env:NTL_PART = 3\n" + Script(true));
-        Assert.Equal(0, found.ExitCode);
+        // Lire : seul le disque enfant est attaché, puis il disparaît.
+        var found = _ps.RunScript("$env:NTL_PART = 3\n" + Script(true, copy));
+        Assert.True(found.ExitCode == 0, found.Error);
         var answer = System.Text.Json.JsonDocument.Parse(Json(found)).RootElement;
-        Assert.Equal((@"F:\", true), (answer.GetProperty("root").GetString(), answer.GetProperty("attached").GetBoolean()));
-        var none = _ps.RunScript("$env:NTL_PART = 9\n" + Script(true));
+        Assert.Equal((@"F:\", true, 0), (answer.GetProperty("root").GetString(), answer.GetProperty("attached").GetBoolean(), answer.GetProperty("children").GetArrayLength()));
+        Assert.Equal("attache lecture-2.vhdx ReadWrite", found.Error.Trim());
+        Assert.Equal((disk, false), (File.ReadAllText(copy), File.Exists(_ps.PathOf("lecture-1.vhdx"))));
+        var closed = _ps.RunScript("$env:NTL_ATTACHED = 'lecture-2.vhdx'\n" + Script(false, copy));
+        Assert.Equal(("détache lecture-2.vhdx", false, true), (closed.Error.Trim(), File.Exists(copy), File.Exists(disk)));
+
+        var none = _ps.RunScript("$env:NTL_PART = 9\n" + Script(true, copy));
         Assert.Equal(1, none.ExitCode);
-        Assert.Contains("détaché", none.Error, StringComparison.Ordinal);
+        Assert.Contains("détache lecture-2.vhdx", none.Error, StringComparison.Ordinal);
         Assert.Contains("Pas de Windows sur ce disque.", none.Error, StringComparison.Ordinal);
+        Assert.False(File.Exists(copy));
+
+        // Écrire : le disque lui-même, à la même lettre, et ce qui dépend de lui est nommé.
+        _ps.CreateFile("x", "vm", "poste_4F.avhdx");
+        File.WriteAllBytes(_ps.PathOf("vm", "enfant.vhdx"), [0, .. System.Text.Encoding.Unicode.GetBytes(@"..\vm\Poste.vhdx"), 0]);
+        File.WriteAllBytes(_ps.PathOf("vm", "parent.vhd"), [.. System.Text.Encoding.BigEndianUnicode.GetBytes(@"D:\vm\poste.vhdx")]);
+        _ps.CreateFile("autre", "vm", "autre.vhdx");
+        var write = _ps.RunScript("$env:NTL_PART = 3\n" + Script(true, letter: "K"));
+        Assert.Equal("attache poste.vhdx ReadWrite\nlettre K", write.Error.ReplaceLineEndings("\n").Trim());
+        answer = System.Text.Json.JsonDocument.Parse(Json(write)).RootElement;
+        Assert.Equal(@"K:\", answer.GetProperty("root").GetString());
+        Assert.Equal(["enfant.vhdx", "parent.vhd", "poste_4F.avhdx"], answer.GetProperty("children").EnumerateArray().Select(e => e.GetString()).Order(StringComparer.Ordinal));
+
+        // Un disque déjà attaché par l'utilisateur sert tel quel et le reste.
+        var already = _ps.RunScript("$env:NTL_PART = 3\n$env:NTL_ATTACHED = 'poste.vhdx'\n" + Script(true, copy));
+        Assert.Equal((string.Empty, false), (already.Error.Trim(), File.Exists(copy)));
+        Assert.False(System.Text.Json.JsonDocument.Parse(Json(already)).RootElement.GetProperty("attached").GetBoolean());
+    }
+
+    /// <summary>Le type qui crée le disque enfant se compile.</summary>
+    [UnixPowerShellFact]
+    public void ChildDisk_Compiles()
+    {
+        var text = InstalledScript.Template("Disk");
+        var start = text.IndexOf("Add-Type -TypeDefinition @'", StringComparison.Ordinal);
+        var run = _ps.RunScript(text[start..(text.IndexOf("\n'@", start, StringComparison.Ordinal) + 3)] + "\n[Ntlike.Installed.ChildDisk].GetMethod('Create').GetParameters().Count\n");
+        Assert.Equal("2", run.Output.Trim());
     }
 
     [UnixPowerShellFact]

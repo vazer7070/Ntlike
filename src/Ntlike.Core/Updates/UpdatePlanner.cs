@@ -344,6 +344,9 @@ public static partial class UpdatePlanner
 
         // Une mise à jour .NET groupée a un fichier par version de .NET : que l'un d'eux ne serve pas est normal.
         var isGrouped = groups.Count > 1 && calls.All(c => c.File.Kind == UpdateKind.DotNet);
+
+        // Un Windows démarré finit l'ajout au redémarrage : le script le dit à la fin.
+        var isOnline = calls.Any(c => Dism.DismErrors.IsOnline(c.Arguments));
         static string Line(ReportStatus status, string name, string? detail = null) =>
             PlanningSupport.PowerShellLiteral(new ReportEntry(ReportSections.Updates, status, name) { Detail = detail }.ToLine());
         return PlanningSupport.Script(
@@ -358,6 +361,7 @@ public static partial class UpdatePlanner
                 + "); Prerequisites = @(" + string.Join(", ", g.Where(c => c.IsPrerequisite).Select(c => PlanningSupport.PowerShellLiteral(c.Arguments))) + ") }" + (i < groups.Count - 1 ? "," : string.Empty)),
             ")",
             "$total = 0",
+            .. isOnline ? ["$restart = $false"] : (string[])[],
             "foreach ($group in $groups) {",
             "    $added = 0",
             "    foreach ($arguments in $group.Calls) {",
@@ -375,6 +379,7 @@ public static partial class UpdatePlanner
             "        }",
             $"        elseif (@({string.Join(", ", DismCommand.SuccessCodes)}) -contains $code) {{",
             "            if ($group.Prerequisites -notcontains $arguments) { $added++ }",
+            .. isOnline ? ["            if ($code -eq 3010) { $restart = $true }"] : (string[])[],
             "        }",
             "        else {",
             "            exit $code",
@@ -388,6 +393,7 @@ public static partial class UpdatePlanner
             "    Write-Host " + PlanningSupport.PowerShellLiteral(
                 PowerShellAction.WarningPrefix + "Aucun paquet applicable à l'image : " + string.Join(", ", calls.Select(c => c.File.KbNumber is { } kb ? $"KB{kb}" : c.File.FileName).Distinct(StringComparer.Ordinal)) + "."),
             "}",
+            .. isOnline ? ["if ($restart) { exit 3010 }"] : (string[])[],
         ]);
     }
 

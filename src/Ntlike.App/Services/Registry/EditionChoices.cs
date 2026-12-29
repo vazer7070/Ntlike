@@ -55,6 +55,14 @@ public sealed partial class EditionChoices
     public static string? DescribeEdition(string edition) =>
         Editions(null).FirstOrDefault(c => c.Value.Equals(edition, StringComparison.OrdinalIgnoreCase))?.Label;
 
+    /// <summary>Nom complet d'une édition installée : « Windows 11 Professionnel » ; l'identifiant si elle est inconnue.</summary>
+    public static string ProductName(string edition, int build) => DescribeEdition(edition) switch
+    {
+        null => edition,
+        var label when label.StartsWith("Windows", StringComparison.Ordinal) => label,
+        var label => $"Windows {(build >= 22000 ? "11" : "10")} {label}",
+    };
+
     /// <summary>Nom du produit d'une clé générique, ou null.</summary>
     public static string? DescribeKey(string key) => ProductKeyCatalog.FindByKey(key)?.Name;
 
@@ -72,7 +80,7 @@ public sealed partial class EditionChoices
         }
 
         var generation = _generation;
-        var result = await _dism.RunAsync(DismArgs.GetTargetEditions(DismImageRef.Offline(image.MountDirectory)), cancellationToken: cancellationToken);
+        var result = await _dism.RunAsync(DismArgs.GetTargetEditions(image.ImageRef), cancellationToken: cancellationToken);
         var targets = TargetEditionRegex().Matches(result.Output).Select(m => m.Groups[1].Value).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (result.ExitCode != 0 || targets.Count == 0)
         {

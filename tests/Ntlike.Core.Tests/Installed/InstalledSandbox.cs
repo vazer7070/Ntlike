@@ -28,7 +28,7 @@ internal sealed class InstalledSandbox : IDisposable
             public static class Registry
             {
                 public static bool Online;
-                private static readonly SortedDictionary<string, SortedDictionary<string, object>> Keys = new SortedDictionary<string, SortedDictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+                private static readonly SortedDictionary<string, SortedDictionary<string, Data>> Keys = new SortedDictionary<string, SortedDictionary<string, Data>>(StringComparer.OrdinalIgnoreCase);
 
                 public static void Load(string file)
                 {
@@ -38,7 +38,28 @@ internal sealed class InstalledSandbox : IDisposable
                         CreateKey(f[0]);
                         if (f.Length < 4) { continue; }
                         string text = f[3].Replace("\\n", "\n");
-                        Keys[f[0]][f[1]] = f[2] == "d" ? (object)int.Parse(text) : f[2] == "m" ? (object)text.Split('\n') : f[2] == "b" ? (object)Convert.FromHexString(text) : text;
+                        Keys[f[0]][f[1]] = f[2] == "d" ? new Data(4, BitConverter.GetBytes(int.Parse(text)))
+                            : f[2] == "m" ? new Data(7, Encoding.Unicode.GetBytes(text.Replace("\n", "\0") + "\0\0"))
+                            : f[2] == "s" ? new Data(1, Encoding.Unicode.GetBytes(text + "\0"))
+                            : f[2] == "x" ? new Data(2, Encoding.Unicode.GetBytes(text + "\0"))
+                            : new Data(f[2] == "b" ? 3 : int.Parse(f[2]), Convert.FromHexString(text));
+                    }
+                }
+
+                private sealed class Data
+                {
+                    public readonly int Type;
+                    public readonly byte[] Bytes;
+
+                    public Data(int type, byte[] bytes) { Type = type; Bytes = bytes; }
+
+                    public object Value
+                    {
+                        get
+                        {
+                            string text = Type == 1 || Type == 2 || Type == 7 ? Encoding.Unicode.GetString(Bytes) : null;
+                            return Type == 4 ? (object)BitConverter.ToInt32(Bytes, 0) : Type == 7 ? text.Split(new char[] { '\0' }, StringSplitOptions.RemoveEmptyEntries) : text != null ? (object)text.TrimEnd('\0') : Bytes;
+                        }
                     }
                 }
 
@@ -50,8 +71,9 @@ internal sealed class InstalledSandbox : IDisposable
                         lines.Add(key.Key);
                         foreach (var value in key.Value)
                         {
-                            object v = value.Value;
-                            string kind = v is int ? "d" : v is string[] ? "m" : v is byte[] ? "b" : "s";
+                            object v = value.Value.Value;
+                            int type = value.Value.Type;
+                            string kind = type == 1 ? "s" : type == 2 ? "x" : type == 3 ? "b" : type == 4 ? "d" : type == 7 ? "m" : type.ToString();
                             string text = v is string[] ? string.Join("\n", (string[])v) : v is byte[] ? Convert.ToHexString((byte[])v) : v.ToString();
                             lines.Add(key.Key + "\t" + value.Key + "\t" + kind + "\t" + text.Replace("\n", "\\n"));
                         }
@@ -71,8 +93,28 @@ internal sealed class InstalledSandbox : IDisposable
 
                 public static object Read(string key, string name)
                 {
-                    object value;
-                    return Exists(key) && Keys[key].TryGetValue(name, out value) ? value : null;
+                    Data data;
+                    return Exists(key) && Keys[key].TryGetValue(name, out data) ? data.Value : null;
+                }
+
+                public static byte[] ReadBytes(string key, string name, out int type)
+                {
+                    Data data;
+                    type = 0;
+                    if (!Exists(key) || !Keys[key].TryGetValue(name, out data)) { return null; }
+                    type = data.Type;
+                    return data.Bytes;
+                }
+
+                // Copie d'une ruche : une comparaison lit celle du profil par défaut.
+                public static void Copy(string from, string to)
+                {
+                    CreateKey(to);
+                    foreach (string key in Keys.Keys.Where(k => k.StartsWith(from + "\\", StringComparison.OrdinalIgnoreCase)).ToArray())
+                    {
+                        CreateKey(to + key.Substring(from.Length));
+                        foreach (var value in Keys[key]) { Keys[to + key.Substring(from.Length)][value.Key] = value.Value; }
+                    }
                 }
 
                 public static void CreateKey(string key)
@@ -81,19 +123,24 @@ internal sealed class InstalledSandbox : IDisposable
                     for (int i = key.IndexOf('\\'); ; i = key.IndexOf('\\', i + 1))
                     {
                         string part = i < 0 ? key : key.Substring(0, i);
-                        if (!Keys.ContainsKey(part)) { Keys[part] = new SortedDictionary<string, object>(StringComparer.OrdinalIgnoreCase); }
+                        if (!Keys.ContainsKey(part)) { Keys[part] = new SortedDictionary<string, Data>(StringComparer.OrdinalIgnoreCase); }
                         if (i < 0) { return; }
                     }
                 }
 
-                public static void Write(string key, string name, object value) { CreateKey(key); Keys[key][name] = value; }
+                public static void Write(string key, string name, object value)
+                {
+                    CreateKey(key);
+                    Keys[key][name] = value is int ? new Data(4, BitConverter.GetBytes((int)value)) : value is string[] ? new Data(7, Encoding.Unicode.GetBytes(string.Join("\0", (string[])value) + "\0\0")) : new Data(1, Encoding.Unicode.GetBytes((string)value + "\0"));
+                }
 
                 public static void WriteBytes(string key, string name, int type, byte[] data)
                 {
                     CreateKey(key);
                     if (Keys[key].ContainsKey("REFUS")) { throw new InvalidOperationException("Accès refusé"); }
-                    string text = Encoding.Unicode.GetString(data).TrimEnd('\0');
-                    Keys[key][name] = type == 4 ? (object)BitConverter.ToInt32(data, 0) : type == 1 || type == 2 ? text : type == 7 ? (object)text.Split('\0') : data;
+                    // UCPD : l'écriture semble réussir.
+                    if (Keys[key].ContainsKey("MUET")) { return; }
+                    Keys[key][name] = new Data(type, data);
                 }
 
                 public static bool DeleteValue(string key, string name) { return Exists(key) && Keys[key].Remove(name); }
@@ -148,7 +195,7 @@ internal sealed class InstalledSandbox : IDisposable
             return $scheduler
         }
         function Invoke-NtlTool { param([string]$File, [string[]]$Arguments, [int[]]$Success = @(0))
-            if ($Arguments[0] -eq 'load') { if (@($TestState.locked) -contains $Arguments[1]) { throw 'fichier verrouillé' }; [Ntlike.Offline.Registry]::CreateKey($Arguments[1].Substring(5)) }
+            if ($Arguments[0] -eq 'load') { if (@($TestState.locked) -contains $Arguments[1]) { throw 'fichier verrouillé' }; $hive = $Arguments[1].Substring(5); [Ntlike.Offline.Registry]::CreateKey($hive); if ($hive -eq 'NTLIKE_INSTALLED_COPY') { [Ntlike.Offline.Registry]::Copy('NTLIKE_INSTALLED_USER', $hive) } }
             Write-TestCall (($File + ' ' + ($Arguments -join ' ')) -replace [regex]::Escape($TestRoot), '') }
         function Test-NtlikeDetection { param([hashtable]$Detection) return (@($TestState.detected) -contains ([string]$Detection.ProductCode + $Detection.Path)) }
         function Get-NtlikeUnmetCondition { param($Conditions) if (@($Conditions.Models) -contains 'Autre') { return 'modèle' } }
@@ -266,7 +313,7 @@ internal sealed class InstalledSandbox : IDisposable
         }
     }
 
-    /// <summary>Compare le preset et relit le résultat.</summary>
+    /// <summary>Compare le preset et relit le résultat ; le code 10 dit une différence ou une lecture incomplète.</summary>
     public InstalledComparison Compare(Preset preset, string arguments = "", IPlanInputs? inputs = null)
     {
         var path = _ps.PathOf("resultat.json");
@@ -275,7 +322,7 @@ internal sealed class InstalledSandbox : IDisposable
         Assert.True(File.Exists(path), run.Output + run.Error);
         var result = InstalledComparison.Parse(File.ReadAllText(path));
         Assert.NotNull(result);
-        Assert.Equal(result.Differences.Count == 0 ? 0 : 10, run.ExitCode);
+        Assert.Equal(result.IsCompliant ? 0 : 10, run.ExitCode);
         return result;
     }
 

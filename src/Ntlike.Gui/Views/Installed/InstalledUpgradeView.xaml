@@ -46,6 +46,7 @@
         <TextBlock Text="{Binding ResultText}" Style="{StaticResource SectionTitleText}" TextWrapping="Wrap" Margin="0,8,0,4" Visibility="{Binding ResultText, Converter={StaticResource NullToVisibility}}" />
         <TextBlock Text="{Binding ResultDetails}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Visibility="{Binding ResultDetails, Converter={StaticResource NullToVisibility}}" />
         <CheckBox Content="Appliquer le preset au nouveau Windows" Margin="0,10,0,4" IsChecked="{Binding ApplyPreset}" />
+        <CheckBox Content="Comptes existants" Margin="24,4,0,4" IsChecked="{Binding ApplyToUsers}" IsEnabled="{Binding ApplyPreset}" ToolTip="Réglages personnels de chaque compte, pas seulement des nouveaux" ToolTipService.ShowOnDisabled="True" />
         <CheckBox Content="Même version : réparer" Margin="0,4" IsChecked="{Binding Force}" ToolTip="Réinstalle la version déjà en place" />
         <CheckBox Content="Ordinateurs non pris en charge" Margin="0,4" IsChecked="{Binding AllowUnsupportedHardware}" ToolTip="Sans TPM 2.0, Secure Boot ou processeur admis ; Microsoft ne garantit rien" />
         <CheckBox Content="Ignorer les avertissements de Setup" Margin="0,4" IsChecked="{Binding IgnoreWarnings}" />

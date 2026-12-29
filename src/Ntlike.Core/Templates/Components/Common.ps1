@@ -97,6 +97,31 @@ namespace Ntlike.Offline
 
         public static object Read(string key, string name)
         {
+            int type;
+            byte[] data = ReadBytes(key, name, out type);
+            if (data == null)
+            {
+                return null;
+            }
+
+            switch (type)
+            {
+                case 1:
+                case 2:
+                    return Encoding.Unicode.GetString(data).TrimEnd('\0');
+                case 4:
+                    return data.Length < 4 ? (object)data : BitConverter.ToInt32(data, 0);
+                case 7:
+                    return Encoding.Unicode.GetString(data).Split(new char[] { '\0' }, StringSplitOptions.RemoveEmptyEntries);
+                default:
+                    return data;
+            }
+        }
+
+        // Donnée telle que Windows la garde, et son type ; null si la valeur est absente.
+        public static byte[] ReadBytes(string key, string name, out int type)
+        {
+            type = 0;
             IntPtr handle = Open(key, false);
             if (handle == IntPtr.Zero)
             {
@@ -105,7 +130,6 @@ namespace Ntlike.Offline
 
             try
             {
-                int type;
                 int length = 0;
                 int status = RegQueryValueEx(handle, name, IntPtr.Zero, out type, null, ref length);
                 if (status == 2)
@@ -116,18 +140,8 @@ namespace Ntlike.Offline
                 Check(status, key);
                 byte[] data = new byte[length];
                 Check(RegQueryValueEx(handle, name, IntPtr.Zero, out type, data, ref length), key);
-                switch (type)
-                {
-                    case 1:
-                    case 2:
-                        return Encoding.Unicode.GetString(data, 0, length).TrimEnd('\0');
-                    case 4:
-                        return BitConverter.ToInt32(data, 0);
-                    case 7:
-                        return Encoding.Unicode.GetString(data, 0, length).Split(new char[] { '\0' }, StringSplitOptions.RemoveEmptyEntries);
-                    default:
-                        return data;
-                }
+                Array.Resize(ref data, length);
+                return data;
             }
             finally
             {

@@ -69,7 +69,7 @@ public static class InstalledScript
         Line("#Requires -Version 5.1");
         Line("# " + PowerShellLiteral.SingleLine(EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300));
         Line($"# Windows installé et preset {PowerShellLiteral.SingleLine(reference.Preset, 100)}. Sans argument : compare, sans rien modifier.");
-        Line("# Windows PowerShell 5.1 ; fichier UTF-8 avec BOM. Codes : 0 conforme ou fait, 3010 redémarrage, 7 fait en partie, 10 différences.");
+        Line("# Windows PowerShell 5.1 ; fichier UTF-8 avec BOM. Codes : 0 conforme ou fait, 3010 redémarrage, 7 fait en partie, 9 occupé, 10 différences.");
         Line();
         Line("param(");
         Line("    [ValidateSet('Check', 'Apply', 'Again', 'Register', 'Unregister')][string]$Action = 'Check',");
@@ -79,6 +79,7 @@ public static class InstalledScript
         Line("    [string]$Output,");
         Line("    [string]$SecretFile,");
         Line("    [switch]$Users,");
+        Line("    [switch]$IfUpdated,");
         Line("    [switch]$Report");
         Line(")");
         Line();

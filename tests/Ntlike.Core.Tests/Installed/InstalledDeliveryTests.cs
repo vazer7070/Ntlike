@@ -64,6 +64,24 @@ public class InstalledDeliveryTests
         Assert.Contains("Registre illisible", computer.JournalText, StringComparison.Ordinal);
     }
 
+    /// <summary>Une section illisible : le poste est à vérifier, même sans différence trouvée.</summary>
+    [UnixPowerShellFact]
+    public void Report_IncompleteComparison_IsToReview()
+    {
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Phase("PostSetup", 0);
+        Comparison(computer, """
+            [System.IO.File]::WriteAllText($Output, (ConvertTo-Json -Depth 4 -InputObject @{ format = 1; kind = 'ntlike-installed'; differences = @(); incomplete = $true; notes = @('Services non lus : accès refusé') }))
+            exit 10
+            """);
+
+        var report = computer.Report("Request");
+        Assert.Equal(ComputerVerdict.Review, report.Verdict);
+        Assert.Equal(["Comparaison avec le preset incomplète"], report.Reasons);
+        Assert.Empty(report.Differences);
+        Assert.Contains("Services non lus : accès refusé", report.Notes);
+    }
+
     [Fact]
     public void Image_CarriesTheScript_AndRegistersTheTask()
     {

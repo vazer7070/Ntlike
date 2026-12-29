@@ -13,16 +13,18 @@ internal static partial class PostSetupScriptGenerator
     /// Script du paquet : il installe le logiciel de <paramref name="model"/> (<see cref="PostSetupAnalyzer.AnalyzeStandalone"/>)
     /// avec les fichiers placés à côté de lui. Aucune date n'y figure : il ne change qu'avec le preset.
     /// </summary>
-    internal static string StandaloneScript(PostSetupModel model)
+    /// <param name="model">Le logiciel.</param>
+    /// <param name="report">Écrit aussi ce que le logiciel est devenu, pour le rapport de la correction d'un Windows installé.</param>
+    internal static string StandaloneScript(PostSetupModel model, bool report = false)
     {
         ArgumentNullException.ThrowIfNull(model);
         var software = model.Software.Single();
         model.BuildStamp = string.Empty;
-        model.BuildStamp = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(StandaloneText(model, software))))[..8];
-        return StandaloneText(model, software);
+        model.BuildStamp = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(StandaloneText(model, software, report))))[..8];
+        return StandaloneText(model, software, report);
     }
 
-    private static string StandaloneText(PostSetupModel model, PlannedSoftware software)
+    private static string StandaloneText(PostSetupModel model, PlannedSoftware software, bool report)
     {
         var name = PowerShellLiteral.Quote("Snapin-" + software.Key);
         var sb = new StringBuilder();
@@ -51,6 +53,11 @@ internal static partial class PostSetupScriptGenerator
             .Append(software.Execution.RestartAfter == RestartBehavior.Always ? " -RestartAlways" : string.Empty).Append(NewLine);
         AppendFatalHandler(sb);
         sb.Append("finally {").Append(NewLine);
+        if (report)
+        {
+            sb.Append(Indent).Append("Write-NtlikeSoftwareReport -Name ").Append(PowerShellLiteral.Quote(software.DisplayName)).Append(NewLine);
+        }
+
         sb.Append(Indent).Append("Remove-NtlikeSecrets").Append(NewLine);
         sb.Append('}').Append(NewLine).Append(NewLine);
         sb.Append("exit $script:NtlikeExitCode").Append(NewLine);

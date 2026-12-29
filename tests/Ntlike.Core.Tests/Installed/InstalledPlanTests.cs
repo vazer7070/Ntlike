@@ -1,9 +1,18 @@
+using Ntlike.Core.Downloads.Drivers;
+using Ntlike.Core.Drivers;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Installed;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Reports;
+using Ntlike.Core.Tests.Drivers.Hardware;
+using Ntlike.Core.Tests.Media;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Tests.Updates;
+using Ntlike.Core.Updates;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Tests.Installed;
@@ -44,8 +53,8 @@ public sealed class InstalledPlanTests
         Domain = new DomainJoinOptions { Mode = DomainJoinMode.Unattend, Domain = "exemple.local" },
     };
 
-    internal static BuildPlan Build(Preset preset, InstalledWindows? windows = null, bool restorePoint = false, bool users = false) =>
-        new PlanBuilder(DefaultToolLocator.Instance, NoPlanInputs.Instance).Build(preset, new BuildRequest
+    internal static BuildPlan Build(Preset preset, InstalledWindows? windows = null, bool restorePoint = false, bool users = false, IPlanInputs? inputs = null) =>
+        new PlanBuilder(DefaultToolLocator.Instance, inputs ?? NoPlanInputs.Instance).Build(preset, new BuildRequest
         {
             WorkspaceRoot = TestContexts.Workspace,
             Timestamp = TestContexts.FixedTime,
@@ -61,13 +70,21 @@ public sealed class InstalledPlanTests
         Assert.False(plan.HasErrors, string.Join('\n', plan.Issues.Select(i => $"{i.Code} {i.Message} {i.Path}")));
         Assert.Contains("PC-12", plan.Title, StringComparison.Ordinal);
         Assert.All(plan.Steps, s => Assert.StartsWith("PC-12", s.TargetLabel, StringComparison.Ordinal));
-        var commands = plan.Steps.CommandLines();
+        var commands = plan.Steps.CommandLines().ToList();
         Assert.DoesNotContain(commands, c => c.Contains("/Image:", StringComparison.Ordinal));
         Assert.Contains(commands, c => c.Contains("/Online", StringComparison.Ordinal) && c.Contains("/Add-Package", StringComparison.Ordinal) && c.Contains("/NoRestart", StringComparison.Ordinal));
         Assert.Contains(commands, c => c.Contains("/Online /Add-ProvisionedAppxPackage", StringComparison.Ordinal));
         Assert.Contains(commands, c => c.Contains(@"/add-driver ""D:\Pilotes\*.inf"" /subdirs /install", StringComparison.Ordinal));
         Assert.All(commands.Where(c => c.Contains("-Action Apply", StringComparison.Ordinal)), c => Assert.Contains("-Computer \"PC-12\"", c, StringComparison.Ordinal));
         Assert.Contains(commands, c => c.Contains("-Section registry", StringComparison.Ordinal) && c.Contains("-Users", StringComparison.Ordinal));
+
+        // Les capacités sont ajoutées par le script, avant la mise à jour qui les actualise, et jamais par une étape qui arrête tout.
+        Assert.DoesNotContain(commands, c => c.Contains("/Add-Capability", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Issues, i => i.Code == UpdateIssueCodes.CapabilitiesBeforeCumulative);
+        var added = commands.FindIndex(c => c.Contains("/Add-Package", StringComparison.Ordinal));
+        Assert.InRange(commands.FindIndex(c => c.Contains("-Section capabilities", StringComparison.Ordinal)), 0, added);
+        Assert.InRange(commands.FindIndex(c => c.Contains("-Section features", StringComparison.Ordinal)), 0, added);
+        Assert.All(plan.Steps.Where(s => s.Phase == PlanPhase.Updates), s => Assert.Equal(FailurePolicy.Continue, s.OnFailure));
 
         var titles = plan.Steps.Select(s => s.Title).ToList();
         Assert.Equal("Préparation de PC-12", titles[0]);
@@ -123,7 +140,7 @@ public sealed class InstalledPlanTests
         var plan = Build(Full(), Pc with { Root = @"E:\", Online = false, Computer = "PC-40" }, restorePoint: true);
 
         PlanAssert.WellFormed(plan.Steps, plan.Issues);
-        var commands = plan.Steps.CommandLines();
+        var commands = plan.Steps.CommandLines().ToList();
         Assert.DoesNotContain(commands, c => c.Contains("/Online", StringComparison.Ordinal));
         Assert.Contains(commands, c => c.Contains(@"/Image:""E:\\""", StringComparison.Ordinal) && c.Contains("/Add-Driver", StringComparison.Ordinal));
         Assert.All(commands.Where(c => c.Contains("-Action Apply", StringComparison.Ordinal)), c => Assert.Contains(@"-Mount ""E:\\""", c, StringComparison.Ordinal));
@@ -142,9 +159,128 @@ public sealed class InstalledPlanTests
     }
 
     [Fact]
+    public async Task AnUpdateTheComputerHas_IsNeitherCopiedNorAdded()
+    {
+        const string folder = @"D:\MAJ";
+        var preset = new Preset { Name = "Poste", Updates = new UpdateOptions { Packages = [new UpdatePackage { Path = folder + @"\windows11.0-kb5079999-x64.msu", Kind = UpdateKind.Cumulative }] } };
+        var inputs = new InMemoryPlanInputs().AddFile(folder + @"\windows11.0-kb5079999-x64.msu", 900L << 20).AddFile(folder + @"\autre-kb5070000-x64.msu", 900L << 20);
+        var actions = Build(preset, inputs: inputs).Steps.Where(s => s.Phase == PlanPhase.Updates).SelectMany(s => s.Actions).ToList();
+
+        // La copie dans un dossier à part et l'ajout ont le même contrôle : l'un ne va pas sans l'autre.
+        Assert.Contains(actions, a => a.Guard is UpdatePackageGuard { IsPreparation: true });
+        var present = new PackagesOnly(new ImageCbsPackageInfo("Package_for_RollupFix~31bf3856ad364e35~amd64~~26200.9999.1.1") { State = 112, Kb = 5079999 });
+        foreach (var action in actions)
+        {
+            Assert.Null(await action.Guard!.PrepareAsync(action, new RealContext(present), default));
+        }
+
+        // Ce que le contrôle réécrit reste pour le Windows démarré.
+        Assert.All(actions.Select(a => a.Guard).OfType<UpdatePackageGuard>().SelectMany(g => g.Calls).Where(c => c.Arguments.Length > 0), c =>
+        {
+            Assert.DoesNotContain("/Image:", c.Arguments, StringComparison.Ordinal);
+            Assert.Contains("/Online /NoRestart", c.Arguments, StringComparison.Ordinal);
+        });
+        var script = UpdatePlanner.ApplicableScript("dism.exe", [.. actions.Select(a => a.Guard).OfType<UpdatePackageGuard>().Last().Calls]);
+        Assert.Contains("exit 3010", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Plan_SaysWhatOnlyAnImageGets_AndNothingOfThatStopsTheCorrection()
+    {
+        var preset = new Preset
+        {
+            Name = "Poste",
+            Components = { RemoveAppx = ["Clipchamp.Clipchamp"], CleanApps = true, UnhidePackages = true, RemovePackages = ["Paquet*"] },
+            Updates = new UpdateOptions { StartComponentCleanup = true, ResetBase = true, ResetBaseAtFirstStart = true, Defender = { InImage = true, Kit = @"D:\kit.exe" }, Components = [WindowsComponent.Wsl] },
+        };
+
+        var plan = Build(preset);
+
+        Assert.False(plan.HasErrors, string.Join('\n', plan.Issues.Select(i => $"{i.Code} {i.Message}")));
+        Assert.DoesNotContain(plan.Issues, i => i.Code is UpdateIssueCodes.ResetBase or "NTL-UPD-107" or "NTL-UPD-108" || i.Path == "components.unhidePackages");
+        var ignored = Assert.Single(plan.Issues, i => i.Code == InstalledIssueCodes.Ignored);
+        var text = ignored.Message + ignored.Detail;
+        Assert.All(["nettoyage du magasin", "anciennes versions", "paquets masqués", "Microsoft Defender", "composants de Windows"], t => Assert.Contains(t, text, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Drivers_AreChosenAsForAnImage_AndEachCallHasItsLine()
+    {
+        const string network = @"PCI\VEN_8086&DEV_15FB";
+        var inputs = new InMemoryPlanInputs()
+            .AddText(@"D:\Pilotes\net\net.inf", HardwareSamples.Inf([network]))
+            .AddText(@"D:\Pilotes\net\autre.inf", HardwareSamples.Inf([@"PCI\VEN_10EC&DEV_8168"]))
+            .AddText(@"D:\Pilotes\double\net.inf", HardwareSamples.Inf([network]))
+            .AddText(@"D:\Pilotes\audio\audio.inf", HardwareSamples.Inf([@"PCI\VEN_8086&DEV_1111"]));
+        var preset = new Preset { Name = "Poste", Drivers = new DriverOptions { SkipDuplicates = true, ForceUnsigned = true, Sources = [new DriverSource { Path = @"D:\Pilotes" }] } };
+
+        var plan = Build(preset, inputs: inputs);
+
+        var step = Assert.Single(plan.Steps, s => s.Phase == PlanPhase.Drivers);
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions)).Script;
+        Assert.Contains("/add-driver", script, StringComparison.Ordinal);
+        Assert.Single([@"D:\Pilotes\net", @"D:\Pilotes\double"], f => !script.Contains($"{f}\\*.inf", StringComparison.Ordinal) && !script.Contains($"{f}\\net.inf", StringComparison.Ordinal));
+        Assert.Contains(plan.Issues, i => i.Code == DriverIssueCodes.DuplicatesSkipped && i.Message.Contains("PC-12", StringComparison.Ordinal));
+        Assert.Contains(plan.Issues, i => i.Code == DriverIssueCodes.ForceUnsignedIgnored);
+        Assert.DoesNotContain("ForceUnsigned", script, StringComparison.OrdinalIgnoreCase);
+        ScriptChecks.AssertPowerShell51(script);
+    }
+
+    [Fact]
+    public void Packs_AreIgnoredOnlyWhenTheirDriversAreNotThere()
+    {
+        var preset = Full();
+        preset.Drivers.Packs = [new DriverPackReference { Model = "Latitude 5450" }];
+        static string Ignored(BuildPlan plan) => plan.Issues.Single(i => i.Code == InstalledIssueCodes.Ignored).Message;
+
+        Assert.Contains("packs de pilotes", Ignored(Build(preset)), StringComparison.Ordinal);
+        preset.Drivers.Sources.Add(new DriverSource { Path = WinPath.Combine(DriverPackStore.DefaultRoot(TestContexts.Workspace), "Dell") });
+        Assert.DoesNotContain("packs de pilotes", Ignored(Build(preset)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Logo_IsCopied_BeforeTheRegistryNamesIt()
+    {
+        var preset = new Preset { Name = "Poste", Settings = { Oem = new OemInformation { Manufacturer = "Exemple", LogoPath = @"D:\logo.bmp" } } };
+
+        var steps = Build(preset).Steps;
+
+        var copy = steps.FindIndex(s => s.Actions.OfType<CopyAction>().Any(a => a is { Source: @"D:\logo.bmp", Destination: @"C:\Windows\System32\oemlogo.bmp" }));
+        Assert.InRange(copy, 1, steps.FindIndex(s => s.Title == "Réglages"));
+        Assert.Equal(FailurePolicy.Continue, steps[copy].OnFailure);
+    }
+
+    [Ntlike.Core.Tests.Media.Usb.UnixPowerShellTheory]
+    [InlineData(true, "/etc/hosts", "info", "Déjà présent")]
+    [InlineData(false, "/etc/absent-de-ntlike", "failed", "")]
+    public void Software_SaysWhatItBecame(bool present, string file, string status, string detail)
+    {
+        var preset = new Preset { Name = "Poste", PostSetup = { Software = [new SoftwareItem { Name = "Outil", Kind = SoftwareKind.Command, Arguments = "exit 5", Detection = new SoftwareDetection { Kind = DetectionKind.File, Path = @"C:\Outil\outil.exe" } }] } };
+        var step = Assert.Single(Build(preset).Steps, s => s.Phase == PlanPhase.Software);
+        Assert.Empty(step.Report);
+        var script = step.Actions.OfType<WriteTextFileAction>().Single(a => a.Path.EndsWith("installer.ps1", StringComparison.Ordinal)).Content;
+
+        var folder = Directory.CreateTempSubdirectory("ntlike-logiciel-").FullName;
+        PwshResult run;
+        try
+        {
+            run = PwshRunner.Run(script.Replace(@"C:\Outil\outil.exe", file, StringComparison.Ordinal), new Dictionary<string, string> { ["SystemRoot"] = folder, ["ProgramData"] = folder, ["TEMP"] = folder });
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        var line = Assert.Single(run.Output.Split('\n').Select(l => ReportEntry.TryParse(l.TrimEnd())).OfType<ReportEntry>());
+        Assert.Equal((ReportSections.Software, "Outil", status), (line.Section, line.Name, line.Status.ToString().ToLowerInvariant()));
+        Assert.StartsWith(detail, line.Detail ?? string.Empty, StringComparison.Ordinal);
+        Assert.Equal(present, run.Succeeded);
+    }
+
+    [Fact]
     public void Scripts_ArePowerShell51()
     {
         ScriptChecks.AssertPowerShell51(new PowerShellScriptExporter().Export(Build(Full(), restorePoint: true)));
-        ScriptChecks.AssertPowerShell51(InstalledHost.Compose("Disk", new Dictionary<string, object?> { ["NtlDisk"] = @"D:\l'image.vhdx", ["NtlAttach"] = true }));
+        ScriptChecks.AssertPowerShell51(InstalledHost.Compose("Disk", InstalledHost.DiskVariables(@"D:\l'image.vhdx", @"C:\NTLike\lecture.vhdx", "F", attach: true)));
     }
 }

@@ -22,9 +22,9 @@ public sealed record DraftResult(Preset Preset, IReadOnlyList<string> Notes)
 /// </summary>
 public sealed class InstalledDraft(IDismService dism, IImageInventory inventory, IRegistryEditor registry, IFileSystem files)
 {
-    /// <summary>Édition de l'image d'origine à comparer : la même que celle du Windows installé.</summary>
+    /// <summary>Édition de l'image d'origine à comparer : <paramref name="index"/>, sinon la même que celle du Windows installé.</summary>
     /// <exception cref="InstalledHostException">Aucune image montable, ou édition absente.</exception>
-    public async Task<(string File, int Index)> FindOriginalAsync(InstalledWindows windows, string path, CancellationToken cancellationToken = default)
+    public async Task<(string File, int Index)> FindOriginalAsync(InstalledWindows windows, string path, int? index = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(windows);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -34,6 +34,11 @@ public sealed class InstalledDraft(IDismService dism, IImageInventory inventory,
         if (file is null)
         {
             throw new InstalledHostException("Donnez un install.wim, ou le dossier d'un support qui en a un.", "Un .esd ne se monte pas : exportez-le d'abord en .wim.");
+        }
+
+        if (index is { } asked)
+        {
+            return (file, asked);
         }
 
         var images = await dism.GetImageInfoAsync(file, cancellationToken).ConfigureAwait(false);

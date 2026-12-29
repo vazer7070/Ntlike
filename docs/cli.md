@@ -2754,7 +2754,7 @@ confirmation qui nomme l'ordinateur (`--yes` : sans confirmation), écrit un jou
 
 | Option | Description |
 |---|---|
-| `--target <CIBLE>` | Autre volume (`E:\`) ou disque virtuel (`.vhd`, `.vhdx`), monté le temps de la commande. Par défaut : cet ordinateur. |
+| `--target <CIBLE>` | Autre volume (`E:\`) ou disque virtuel (`.vhd`, `.vhdx`), attaché le temps de la commande et écrit seulement par une modification. Par défaut : cet ordinateur. |
 | `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
 | `--what-if` | Simule : aucune action n'est exécutée. |
 | `-y`, `--yes` | Sans confirmation. |
@@ -2783,8 +2783,9 @@ ntlike host info --target E:\ --json
 
 ### `ntlike host check`
 
-Compare un Windows installé à un preset et liste les différences par section. Code de sortie 0 s'il est conforme, 10 sinon : assez rapide pour une
-tâche planifiée. Rien n'est modifié. Un logiciel sans détection est noté comme non vérifiable. Options `--target` et `-w`, `--workspace`
+Compare un Windows installé à un preset et liste les différences par section. Code de sortie 0 s'il est conforme, 10 s'il diffère ou n'a pas pu être lu en
+entier : assez rapide pour une tâche planifiée. Rien n'est modifié. Un logiciel sans détection et les mises à jour du catalogue Microsoft sont notés comme
+non vérifiables. Options `--target` et `-w`, `--workspace`
 [plus haut](#windows-installé).
 
 | Option | Description |
@@ -2804,14 +2805,15 @@ ntlike host check poste.ntlike.json --target D:\VM\poste.vhdx --json
 | `format`, `kind`, `written`, `preset` | Version du format, `ntlike-installed`, date, nom du preset. |
 | `computer` | `name`, `edition`, `release`, `version`. |
 | `differences` | `section`, `kind` (`present` : aurait dû être retiré ; `missing` : aurait dû être ajouté ; `different`), `name`, `expected`, `actual`, `state` (la différence en clair). |
-| `isCompliant`, `verdict` | `true` si rien ne diffère ; « Conforme » ou « 5 différences ». |
+| `isCompliant`, `verdict` | `true` si rien ne diffère et que tout a été lu ; « Conforme », « 5 différences » ou « Lecture incomplète ». |
 | `notes`, `incomplete` | Ce qui n'a pas pu être vérifié ; `true` si une section n'a pas pu être lue. |
 
 ### `ntlike host apply`
 
 Applique un preset à un Windows installé : applications, capacités, fonctionnalités, paquets, fichiers, tâches, services, registre, ajouts, pilotes,
 mises à jour et logiciels. Ce qui n'a pas de sens sur un Windows en service (fichier de réponses, support, FOG, images de démarrage) est dit une
-seule fois. Un retrait définitif est annoncé avant la confirmation. Une correction arrêtée se relance : ce qui est fait n'est pas refait.
+seule fois. Un retrait définitif est annoncé avant la confirmation. Une étape qui échoue n'arrête pas les suivantes et reste au rapport. Une correction
+arrêtée se relance : ce qui est fait n'est pas refait.
 Options `--target`, `-w`, `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
 
 | Option | Description |
@@ -2845,13 +2847,14 @@ powershell -ExecutionPolicy Bypass -File poste.ps1 -Action Apply
 | Action du script | Effet |
 |---|---|
 | `Check` | Compare ; code 10 s'il y a des différences. |
-| `Apply` | Corrige ; code 3010 si Windows doit redémarrer. |
+| `Apply` | Corrige ; code 3010 si Windows doit redémarrer, 7 si une partie a échoué, 10 s'il manque encore ce que ce script n'installe pas (logiciels, mises à jour, applications ajoutées), qu'il nomme. |
 | `Again` | Refait seulement les retraits. |
 | `Register`, `Unregister` | Met en place, ou retire, la tâche qui refait les retraits après une mise à jour. |
 
 ### `ntlike host keep`
 
-Met en place la tâche planifiée qui refait les retraits d'un preset quand une mise à jour de Windows les a ramenés, l'affiche ou la retire. Un script de
+Met en place la tâche planifiée qui refait les retraits d'un preset quand une mise à jour de Windows les a ramenés, l'affiche ou la retire. Sans mise à
+jour, ce qu'une personne a réinstallé reste. Un script de
 l'ordinateur la fait, sans NTLike, et écrit son journal. `--target` est refusée : la tâche est celle de l'ordinateur démarré. Dans une image, l'option `components.removeAgain` du preset fait la même chose. Options `-w`,
 `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
 
@@ -2875,8 +2878,9 @@ ntlike host keep --remove --yes
 ### `ntlike host repair`
 
 Vérifie ou répare un Windows installé : toutes les étapes, ou celles qui sont nommées (`host repair store files`), toujours dans cet ordre : `store` (magasin de composants), `files` (fichiers système), `update` (Windows Update),
-`apps` (applications), `recovery` (environnement de récupération), `boot` (fichiers de démarrage), `wmi`. Chaque étape dit ce qu'elle a trouvé et ne répare
-que ce qui est endommagé. `update` remet à zéro l'historique affiché par Windows Update ; `boot` fait de ce Windows celui qui démarre par défaut. Avec
+`apps` (applications), `recovery` (environnement de récupération), `boot` (fichiers de démarrage), `wmi`. Chaque étape dit ce qu'elle a trouvé.
+`update` remet à zéro l'historique affiché par Windows Update ; `boot` fait de ce Windows celui qui démarre par défaut : sans étape nommée, ces deux-là ne
+sont faites que si leur vérification trouve un défaut ; nommées, elles le sont toujours. Avec
 `--target`, `apps`, `recovery` et `wmi` sont ignorées : elles demandent un Windows démarré. Options `--target`, `-w`, `--workspace`, `--what-if`,
 `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
 
@@ -2902,7 +2906,8 @@ ntlike host repair boot --target E:\ --yes
 ### `ntlike host upgrade`
 
 Met à niveau cet ordinateur sur place, ou répare Windows avec `--force`, en gardant applications et fichiers : le Setup d'un support, personnalisé ou non.
-La commande contrôle d'abord langue, architecture, édition, version, place, BitLocker et redémarrage en attente. Une mise à niveau n'a pas de fichier de
+La commande contrôle d'abord langue, architecture, édition, version, place, BitLocker et redémarrage en attente. Une autre édition est seulement annoncée :
+Setup décide, et ne garde les applications que dans la même famille. Une mise à niveau n'a pas de fichier de
 réponses. Avec `--preset`, le preset est appliqué au nouveau Windows avant l'ouverture de session. `--target` est refusée. Options `-w`, `--workspace`, `--what-if`, `-y`, `--yes`,
 `--verbose` et `--log` [plus haut](#windows-installé) ; les autres réglages sont ceux de
 [`deployment.upgrade`](presets.md#deployment--fog-wds-et-kit-réseau).
@@ -2913,7 +2918,8 @@ réponses. Avec `--preset`, le preset est appliqué au nouveau Windows avant l'o
 | `--check` | Contrôle seulement ; code de sortie 10 si c'est impossible. |
 | `--scan` | Comme `--check`, avec l'analyse de compatibilité de Setup. |
 | `--result` | Relit les journaux de la dernière mise à niveau ; code de sortie 10 si elle a échoué. |
-| `--script <FICHIER>` | Écrit le script de mise à niveau, pour un partage ou un autre outil. |
+| `--users` | Le preset écrit aussi les réglages personnels dans les comptes existants. |
+| `--script <FICHIER>` | Écrit le script de mise à niveau, pour un partage ou un autre outil. Celui du preset, `<nom>.preset.ps1`, est écrit à côté et doit y rester. |
 | `--force` | Refait la même version (réparation) ; remplace aussi le fichier de `--script`. |
 | `--downloads <CHOIX>` | Ce que Setup télécharge : `Enable`, `Disable`, `NoDrivers`, `NoLcu` ou `NoDriversNoLcu`. |
 | `--ignore-warnings` | Passe les avertissements de compatibilité de Setup. |

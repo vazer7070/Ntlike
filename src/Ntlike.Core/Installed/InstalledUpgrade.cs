@@ -133,7 +133,10 @@ public static class InstalledUpgrade
     internal static string? ReservedArgument(string? arguments) =>
         (arguments ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(a => Reserved.Contains(a.Split(':')[0].ToUpperInvariant()));
 
-    /// <summary>Parties du preset qu'une mise à niveau ne lit pas, même si le support les porte.</summary>
+    /// <summary>
+    /// Parties du preset que ne font ni la mise à niveau, ni le script qui la suit : celles d'une première installation, puis, si le preset est
+    /// appliqué, ce qui vient de fichiers.
+    /// </summary>
     public static IReadOnlyList<string> IgnoredParts(Preset preset)
     {
         ArgumentNullException.ThrowIfNull(preset);
@@ -148,7 +151,42 @@ public static class InstalledUpgrade
             parts.Add("jonction au domaine");
         }
 
+        if (preset.Deployment.Upgrade.ApplyPreset)
+        {
+            void Add(string name, bool filled)
+            {
+                if (filled)
+                {
+                    parts.Add(name);
+                }
+            }
+
+            Add("logiciels", preset.PostSetup.Software.Any(s => s is { Enabled: true }));
+            Add("scripts de post-installation", preset.PostSetup.Scripts.Any(s => s is { Enabled: true }));
+            Add("mises à jour", preset.Updates.Online.Enabled || preset.Updates.Packages.Any(p => p is { Enabled: true } && p.Targets.HasFlag(ImageTargets.Install)));
+            Add("pilotes", preset.Drivers.Sources.Any(s => s is { Enabled: true } && s.Targets.HasFlag(ImageTargets.Install)) || preset.Drivers.Packs.Any(p => p is { Enabled: true } && p.Targets.HasFlag(ImageTargets.Install)));
+            Add("applications ajoutées", preset.Features.AddAppx.Count > 0);
+        }
+
         return parts;
+    }
+
+    /// <summary>Script à écrire, et celui du preset à mettre à côté de lui si la mise à niveau doit l'appliquer.</summary>
+    /// <param name="preset">Preset.</param>
+    /// <param name="path">Fichier du script de mise à niveau.</param>
+    /// <param name="inputs">Fichiers lus pendant la planification ; null = aucun.</param>
+    public static IReadOnlyList<(string Path, string Content)> Export(Preset preset, string path, IPlanInputs? inputs = null)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var options = preset.Deployment.Upgrade;
+        if (!options.ApplyPreset)
+        {
+            return [(path, Script(options))];
+        }
+
+        var name = Path.GetFileNameWithoutExtension(path) + ".preset.ps1";
+        return [(path, Script(options, name)), (Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, name), InstalledScript.Generate(preset, inputs))];
     }
 
     /// <summary>Plan de la mise à niveau de cet ordinateur.</summary>
@@ -192,7 +230,8 @@ public static class InstalledUpgrade
         var ignored = IgnoredParts(preset);
         if (ignored.Count > 0)
         {
-            context.AddIssue(IssueSeverity.Info, InstalledIssueCodes.UpgradeIgnores, $"Sans effet pendant une mise à niveau : {string.Join(", ", ignored)}.");
+            var (message, detail) = ShortText.Fit($"Non fait par la mise à niveau : {string.Join(", ", ignored)}.");
+            context.AddIssue(IssueSeverity.Info, InstalledIssueCodes.UpgradeIgnores, message, detail: detail);
         }
 
         var plan = InstalledPlanBuilder.NewPlan(context, windows, "Mise à niveau");
@@ -228,7 +267,9 @@ public static class InstalledUpgrade
     /// Script autonome (Windows PowerShell 5.1) : <c>-Action Check</c> (défaut), <c>Scan</c>, <c>Upgrade</c> ou <c>Result</c>.
     /// Codes : 0, 3010 redémarrage, 7 échec, 10 mise à niveau impossible.
     /// </summary>
-    public static string Script(UpgradeOptions options)
+    /// <param name="options">Options du preset.</param>
+    /// <param name="apply">Script du preset, à côté de celui-ci, quand <c>-Apply</c> n'en donne pas ; null = aucun.</param>
+    public static string Script(UpgradeOptions options, string? apply = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         var s = new StringBuilder();
@@ -247,7 +288,13 @@ public static class InstalledUpgrade
         }
 
         Line("if ($Media) { $NtlMedia = $Media }");
-        Line("if ($Apply) { $NtlApply = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($PSScriptRoot, $Apply)) }");
+        if (apply is not null)
+        {
+            Line($"$NtlApply = {InstalledHost.Literal(apply)}");
+        }
+
+        Line("if ($Apply) { $NtlApply = $Apply }");
+        Line("if ($NtlApply) { $NtlApply = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($PSScriptRoot, $NtlApply)) }");
         Line("$NtlForce = [bool]$Force");
         s.Append(PowerShellLiteral.NormalizeNewLines(InstalledScript.Template("Upgrade").TrimStart('\uFEFF')));
         s.Append(PowerShellLiteral.NormalizeNewLines("""
@@ -303,6 +350,7 @@ public static class InstalledUpgrade
         ["NtlArguments"] = SetupArguments(options),
         ["NtlBypass"] = options.AllowUnsupportedHardware,
         ["NtlApply"] = string.Empty,
+        ["NtlUsers"] = options.ApplyToUsers,
         ["NtlForce"] = false,
     };
 }

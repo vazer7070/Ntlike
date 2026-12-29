@@ -1,8 +1,10 @@
+using Ntlike.App.Services;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.Services.PostSetup;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.App.Tests.ViewModels.PostSetup;
@@ -185,6 +187,24 @@ public class CommandsViewModelTests
         var request = Assert.Single(host.Processes.Requests);
         Assert.Equal("/d /s /c \"\"reg.exe\" query 6 26100 \"C:\\NTLike\\Mount\\Browse\"\"", request.Arguments);
         Assert.Equal("6", request.Environment!["NTLIKE_INDEX"]);
+    });
+
+    [Fact]
+    public void ACommandOfTheImageIsNeverTriedOnAnInstalledWindows() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost(CreatePreset(
+            new BuildCommandItem { Name = "A", Kind = BuildCommandKind.Cmd, Content = "rd /s /q \"%NTLIKE_MOUNT%\\ProgramData\\Essai\"" },
+            new BuildCommandItem { Name = "B", Kind = BuildCommandKind.Dism, Content = "/Get-Drivers" }));
+        var page = await host.OpenAsync<CommandsViewModel>();
+        host.Session.Mounted = new MountedImageState(@"C:\", 1, @"C:\", ReadOnly: true, null) { Installed = new InstalledWindows { Root = @"C:\", Online = true, Computer = "PC-12" } };
+
+        foreach (var item in page.List.Items)
+        {
+            page.List.Selected = item;
+            Assert.False(page.TestCommand.CanExecute(null));
+        }
+
+        Assert.Empty(host.Processes.Requests);
     });
 
     [Fact]
