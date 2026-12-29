@@ -104,6 +104,9 @@ public sealed record BuildContents
 
     /// <summary>Écrire le rapport à côté du premier fichier produit.</summary>
     public bool WritesReport { get; init; } = true;
+
+    /// <summary>Nom du rapport à côté du fichier produit ; null = celui du preset.</summary>
+    public string? ReportName { get; init; }
 }
 
 /// <summary>Place occupée sur le volume d'un chemin.</summary>

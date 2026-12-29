@@ -127,12 +127,14 @@ public sealed class ComposerTests : IAsyncLifetime
     {
         AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
         var before = File.ReadAllBytes(_world.Kept);
+        var report = File.ReadAllText(Path.ChangeExtension(_world.Kept, ".rapport.html"));
         _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
         _world.Tools.Fails = c => c.Contains(command, StringComparison.Ordinal) && !c.Contains("WinRE", StringComparison.Ordinal) ? 5 : null;
 
         var outcome = await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true });
         Assert.Equal(CompositionOutcomeState.Failed, outcome.State);
         Assert.Equal(before, File.ReadAllBytes(_world.Kept));
+        Assert.Equal(report, File.ReadAllText(Path.ChangeExtension(_world.Kept, ".rapport.html")));
         Assert.Equal((ComposeWorld.Second, outcome.Error), (outcome.Kept.Version, outcome.Kept.Error));
         Assert.True((await _world.CreateComposer().LookAsync(ComposeWorld.Sample())).Resumes);
 
@@ -162,6 +164,24 @@ public sealed class ComposerTests : IAsyncLifetime
         AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
         Assert.DoesNotContain(_world.Tools.Commands, c => c.Contains("/Add-Package", StringComparison.Ordinal) && c.Contains(@"Mount\Install", StringComparison.Ordinal));
         Assert.Equal(1, _world.Server.Requests.Count(r => r.Path == _world.MediaAddress && r.Method == "GET" && r.Header("Range") is null));
+    }
+
+    /// <summary>Une composition renommée après un arrêt se construit sans rien demander, à sa nouvelle place.</summary>
+    [Fact]
+    public async Task A_stopped_build_never_blocks_its_renamed_composition()
+    {
+        _world.Tools.Fails = c => c.Contains("création de l'ISO", StringComparison.Ordinal) ? 5 : null;
+        Assert.Equal(CompositionOutcomeState.Failed, (await _world.BuildAsync(ComposeWorld.Sample())).State);
+        _world.Tools.Fails = null;
+        var store = _world.CreateComposer().Store;
+        var renamed = ComposeWorld.Sample(c => c with { Name = "Poste comptabilité" });
+        store.Save(renamed.Name, store.Find(ComposeWorld.Sample().Name)!.State);
+        store.Delete(ComposeWorld.Sample().Name);
+
+        AssertBuilt(await _world.BuildAsync(renamed));
+        Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Poste comptabilité.iso")));
+        Assert.False(File.Exists(_world.Kept));
+        Assert.Null(store.Find(renamed.Name)!.State.Pending);
     }
 
     [Fact]
@@ -315,7 +335,43 @@ public sealed class ComposerTests : IAsyncLifetime
         AssertBuilt(outcome);
         Assert.Empty(_world.Tools.Commands);
         Assert.Equal(TrialCheckState.Right, outcome.Kept.Trial);
+
+        // Le rapport porte le nom de la composition, pas celui d'un preset que d'autres partagent.
+        Assert.Equal([Path.GetFileName(_world.Kept), composition.Name + ".rapport.html", composition.Name + ".rapport.json"], Directory.GetFileSystemEntries(Path.GetDirectoryName(_world.Kept)!).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+    }
+
+    [Fact]
+    public async Task A_password_to_type_is_asked_before_the_download()
+    {
+        var preset = TrialSamples.Preset();
+        preset.Unattend.LocalAccounts[0].Password = new SecretValue { Storage = SecretStorage.Prompt, Data = "Compte admin" };
+        var file = _world.At("saisie.json");
+        PresetSerializer.SaveFile(file, preset);
+        var received = new List<int>();
+        var asked = new AskedSecret(() => received.Add(_world.Server.Hits("http:/" + _world.MediaAddress)));
+
+        var composition = ComposeWorld.Sample(c => c with { Preset = file });
+        var composer = _world.CreateComposer();
+        composer.Store.Save(composition);
+        AssertBuilt(await composer.BuildAsync(composition, asked));
+        Assert.NotEmpty(received);
+        Assert.Equal(0, received[0]);
+        Assert.Equal(1, _world.Server.Hits("http:/" + _world.MediaAddress));
+    }
+
+    private sealed class AskedSecret(Action asked) : ISecretResolver
+    {
+        public string? Resolve(SecretValue? secret, string purpose)
+        {
+            if (secret is not { Storage: SecretStorage.Prompt })
+            {
+                return secret?.Data;
+            }
+
+            asked();
+            return "Motdepasse-31";
+        }
     }
 
     [Fact]

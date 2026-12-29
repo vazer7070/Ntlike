@@ -182,6 +182,12 @@ public sealed class Composer(ComposeServices services, string workspace)
 
         var stopped = await FindStoppedAsync(prepared, kept, options, cancellationToken).ConfigureAwait(false);
         progress.Weigh(look.DownloadBytes / AssumedRate, look.Duration.TotalSeconds);
+        if (composition.System == PresetSystem.Windows && look.DownloadBytes > 0 && AsksSecrets(prepared.Own))
+        {
+            // Les mots de passe à saisir sont demandés maintenant, pas après une heure de téléchargement ; le plan retrouve les réponses.
+            await PlanAsync(prepared, kept, recorder, OnlineUpdateMode.Search, null, tries, null, cancellationToken).ConfigureAwait(false);
+        }
+
         if (!prepared.Source.IsPresent)
         {
             prepared = prepared with { Source = await DownloadAsync(prepared, progress, cancellationToken).ConfigureAwait(false) };
@@ -200,6 +206,17 @@ public sealed class Composer(ComposeServices services, string workspace)
         }
 
         return await ExecuteAsync(prepared, planned, kept, stopped, masker, recorder, options, progress, cancellationToken).ConfigureAwait(false) with { Look = look };
+    }
+
+    private bool AsksSecrets(Preset? preset)
+    {
+        if (preset is null)
+        {
+            return false;
+        }
+
+        PresetSecrets.UseEnvironment(preset, services.Environment);
+        return PresetSecrets.Find(preset).Any(s => s.Secret.Storage == SecretStorage.Prompt);
     }
 
     private static string? FirstError(BuildPlan plan) => plan.Issues.FirstOrDefault(i => i.Severity == IssueSeverity.Error)?.Message;

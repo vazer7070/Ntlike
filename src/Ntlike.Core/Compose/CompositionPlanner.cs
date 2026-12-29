@@ -198,7 +198,8 @@ public static class CompositionPlanner
         }
 
         var finals = outputs.Select(o => (named.Find(n => n.Path == o.Staged).Label ?? (composition.Result == CompositionResult.Folder ? "Support d'installation" : "Image d'installation"), o.Final)).ToList();
-        plan.Contents = contents with { Outputs = [.. finals.OrderBy(f => f.Item1 is "ISO" or "Support d'installation" ? 0 : 1)] };
+        // Deux compositions peuvent partager un preset : chacune garde son rapport, à côté de son image.
+        plan.Contents = contents with { Outputs = [.. finals.OrderBy(f => f.Item1 is "ISO" or "Support d'installation" ? 0 : 1)], ReportName = composition.Name };
 
         steps.Add(new PlanStep
         {
