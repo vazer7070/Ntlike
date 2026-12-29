@@ -185,6 +185,9 @@ Essais du 22 au 29 décembre 2026.
 | Pilotes de `boot.wim` et de WinRE | Connus seulement une fois l'image montée ; avant, l'état est « À vérifier ». |
 | Listes de matériel de pnputil (XML) et de NTLite | Formats non documentés : un champ inconnu est ignoré. |
 | Listes de matériel de `Get-PnpDevice` et de msinfo32 | Identifiants incomplets : un périphérique sans pilote reste « À vérifier ». Le relevé de NTLike et `pnputil /enum-devices /deviceids` les donnent tous. |
+| Édition d'un Windows installé | NTLike ne la change pas : le faire dans Windows, avec la clé. |
+| Preset appliqué après une mise à niveau | Sans logiciels, scripts de post-installation, mises à jour, pilotes ni applications ajoutées : lancer ensuite `ntlike host apply`. |
+| Copie anonyme | Un numéro de série de disque Linux est reconnu à sa forme (au moins dix signes dont quatre chiffres, ou la fin d'un chemin `/dev/disk/by-id`) : un modèle qui y ressemble est remplacé aussi. |
 | Correction d'un Windows installé | Pas de retour arrière : garder un point de restauration ou une sauvegarde. Windows Server n'a pas de point de restauration. |
 | Mise à niveau avec une image personnalisée | Microsoft ne prend en charge que les mises à jour, langues et fonctionnalités à la demande ajoutées, pas les applications, réglages ou pilotes modifiés. |
 | Preset repris d'un Windows installé | Demande son image d'origine en `.wim`. Pilotes, logiciels, comptes et fichiers ne sont pas repris. |

@@ -60,13 +60,16 @@ l'ADK de la version de l'image.
 ### Windows installé
 
 **Ouvrir** lit cet ordinateur, un autre volume ou un disque virtuel ; **Composants**, **Mises à jour** et les autres pages montrent alors ce qu'il
-contient. La lecture ne modifie rien. Chaque modification nomme l'ordinateur et demande une confirmation.
+contient. La lecture ne modifie rien. Chaque modification nomme l'ordinateur et demande une confirmation. Un disque virtuel n'est écrit que pendant une
+modification confirmée ; NTLike nomme avant les points de contrôle qu'elle rendrait inutilisables.
 
 - **Preset** : **Comparer** donne « Conforme » ou les différences, à enregistrer en HTML ou en JSON ; **Appliquer…** les corrige. **Script…** fait de même
   sur un poste sans NTLike. **Reprendre ce Windows…** écrit un preset de départ d'après son image d'origine (`.wim` de la même version).
 - **Réparer** : magasin de composants, fichiers système, Windows Update, applications, récupération, démarrage, WMI. **Vérifier** ne modifie rien.
+  Tout coché, Windows Update et le démarrage ne sont refaits que s'ils sont abîmés ; cochés seuls, ils le sont toujours.
 - **Mettre à niveau** : réinstalle Windows ou le met à niveau avec un support, en gardant applications et fichiers. **Contrôler** et **Analyser** disent avant
-  si c'est possible ; **Dernier résultat** lit les journaux de Setup.
+  si c'est possible ; **Dernier résultat** lit les journaux de Setup. Une autre édition est annoncée, pas refusée : Setup décide. **Script…** écrit aussi
+  celui du preset, à garder à côté. **Comptes existants** y ajoute les réglages personnels de chaque compte.
 - **Mettre à jour** : Windows Update ou les mises à jour du preset, l'historique et ses échecs, et la tâche qui refait les retraits après une mise à jour.
 
 Pour faire une image de ce PC : [capture d'une machine de référence](fog.md#avec-une-machine-de-référence).
@@ -75,10 +78,12 @@ Pour faire une image de ce PC : [capture d'une machine de référence](fog.md#av
 
 Le menu **Preset** importe un fichier de réponses, un preset de NTLike ou de NTLite, `CustomSettings.ini` de MDT, un `.reg`, une liste winget ou Chocolatey,
 un dossier de mises à jour, l'image montée ou cet ordinateur. Un fichier déposé sur la fenêtre est reconnu à son contenu. Chaque réglage est montré avant
-d'être pris ; ceux d'un fichier de réponses sans équivalent vont dans son onglet **Autres**.
+d'être pris ; ceux d'un fichier de réponses sans équivalent vont dans son onglet **Autres**. Un preset vide prend le système, Windows ou Linux, de ce
+qu'il reçoit. Les fichiers d'un preset repris dans un autre dossier restent les siens : `{preset}` et les chemins relatifs deviennent le chemin de son dossier.
 
 - **Comparer…** montre les différences entre deux presets.
-- **Versions…** liste les 50 derniers enregistrements, un an au plus. Un travail interrompu est proposé au démarrage suivant.
+- **Versions…** liste les 50 derniers enregistrements, un an au plus. Les champs de mot de passe y sont chiffrés ; un secret écrit dans un script ou une
+  valeur de registre y reste tel quel. Un travail interrompu est proposé au démarrage suivant.
 - **Copie anonyme…** remplace mots de passe, clés, noms, adresses et chemins, et en montre la liste : la relire avant de partager le fichier.
 
 ## Alléger

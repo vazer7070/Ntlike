@@ -19,7 +19,7 @@ public static partial class PresetFolder
     private static readonly string[] Elsewhere =
     [
         "output", "linux.output.iso", "linux.output.disk", "linux.output.archive.path", "linux.output.content", "postSetup.report", "additions.networkDrives", "linux.shares",
-        "deployment.wds.stagingPath", "deployment.network.sharePath", "unattend.winPEDriverPaths",
+        "deployment.wds.stagingPath", "deployment.network.sharePath", "deployment.upgrade", "unattend.winPEDriverPaths",
     ];
 
     /// <summary>Copie dont les fichiers sont désignés sans dépendre du dossier du preset ; le même preset si rien n'est à changer.</summary>
