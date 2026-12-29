@@ -124,7 +124,10 @@ public sealed partial class InstalledUpgradeViewModel : ObservableObject
         set => Set(Options.Enabled, value, v => Options.Enabled = v);
     }
 
-    public string? CheckText => LastCheck is { } check ? $"{check.From} vers {check.Edition} {check.Version}{(check.IsBlocked ? " : impossible" : " : possible")}" : null;
+    public string? CheckText => LastCheck is { } check ? Describe(check) + (check.IsBlocked ? " : impossible" : " : possible") : null;
+
+    private static string Describe(UpgradeCheck check) =>
+        $"{check.From} vers {EditionChoices.ProductName(check.Edition, int.TryParse(check.Version.Split('.')[0], out var build) ? build : 0)} {check.Version}";
 
     public ObservableCollection<UpgradeFinding> Findings { get; } = [];
 
@@ -196,7 +199,7 @@ public sealed partial class InstalledUpgradeViewModel : ObservableObject
 
         var check = LastCheck!;
         var plan = InstalledUpgrade.Plan(_context.Windows!, _context.Session.Preset, _context.PresetRequest(), _context.Build.Tools, force: Force, check: check);
-        await _context.RunAsync(title, plan, whatIf, $"{check.From} vers {check.Edition} {check.Version}. Applications et fichiers sont gardés.").ConfigureAwait(true);
+        await _context.RunAsync(title, plan, whatIf, $"{Describe(check)}. Applications et fichiers sont gardés.").ConfigureAwait(true);
     }
 
     private bool Set<T>(T current, T value, Action<T> apply, [System.Runtime.CompilerServices.CallerMemberName] string property = "")

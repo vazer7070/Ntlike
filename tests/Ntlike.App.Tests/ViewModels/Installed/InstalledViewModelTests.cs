@@ -52,7 +52,7 @@ public sealed class InstalledViewModelTests : IDisposable
         Assert.True(mounted.ReadOnly);
         Assert.Equal("Windows installé", mounted.StatusText);
         Assert.Equal("PC-COMPTA-12", mounted.DisplayName);
-        Assert.Equal(@"Professional 25H2 (26200.6584) · fr-FR · x64 · C:\", Page.Description);
+        Assert.Equal(@"Windows 11 Professionnel 25H2 (26200.6584) · fr-FR · x64 · C:\", Page.Description);
 
         await Page.CloseCommand.ExecuteAsync(null);
         Assert.Null(_host.Session.Mounted);

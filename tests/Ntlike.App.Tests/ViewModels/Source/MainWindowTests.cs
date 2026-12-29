@@ -8,6 +8,7 @@ using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Validation;
 
@@ -259,6 +260,22 @@ public sealed class MainWindowTests : IDisposable
 
         await page.CloseSourceCommand.ExecuteAsync(null);
         Assert.Equal("Aucune source", _main.SourceText);
+    });
+
+    [Fact]
+    public void TheStatusBarNamesTheOpenInstalledWindows() => UiThread.Run(() =>
+    {
+        var windows = new InstalledWindows { Root = @"C:\", Online = true, Computer = "PC-12", EditionId = "Professional", Release = "25H2", Build = 26200, Revision = 6584 };
+        _changes.Clear();
+        _bench.Host.Session.Mounted = new MountedImageState(@"C:\", 1, @"C:\", ReadOnly: true, windows.ToImageInfo()) { Installed = windows };
+
+        Assert.Equal("PC-12 — Windows 11 Professionnel", _main.SourceText);
+        Assert.Equal("Windows 11 Professionnel 25H2 (26200.6584)\nC:\\", _main.SourceToolTip);
+        Assert.Contains(nameof(MainViewModel.SourceText), _changes);
+
+        _bench.Host.Session.Mounted = null;
+        Assert.Equal("Aucune source", _main.SourceText);
+        return Task.CompletedTask;
     });
 
     [Fact]

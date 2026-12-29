@@ -38,7 +38,7 @@ public sealed class FakeInstalledHost : IInstalledHost
 
     public Dictionary<RepairKind, RepairResult> Repairs { get; } = [];
 
-    public UpgradeCheck Upgrade { get; set; } = new() { Edition = "Windows 11 Professionnel", Version = "26200.7462", From = "26200.6584", Languages = ["fr-FR"], Architecture = "x64" };
+    public UpgradeCheck Upgrade { get; set; } = new() { Edition = "Professional", Version = "26200.7462", From = "26200.6584", Languages = ["fr-FR"], Architecture = "x64" };
 
     public UpgradeResult LastUpgrade { get; set; } = new() { Text = "Aucune mise à niveau" };
 

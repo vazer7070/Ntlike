@@ -55,6 +55,14 @@ public sealed partial class EditionChoices
     public static string? DescribeEdition(string edition) =>
         Editions(null).FirstOrDefault(c => c.Value.Equals(edition, StringComparison.OrdinalIgnoreCase))?.Label;
 
+    /// <summary>Nom complet d'une édition installée : « Windows 11 Professionnel » ; l'identifiant si elle est inconnue.</summary>
+    public static string ProductName(string edition, int build) => DescribeEdition(edition) switch
+    {
+        null => edition,
+        var label when label.StartsWith("Windows", StringComparison.Ordinal) => label,
+        var label => $"Windows {(build >= 22000 ? "11" : "10")} {label}",
+    };
+
     /// <summary>Nom du produit d'une clé générique, ou null.</summary>
     public static string? DescribeKey(string key) => ProductKeyCatalog.FindByKey(key)?.Name;
 

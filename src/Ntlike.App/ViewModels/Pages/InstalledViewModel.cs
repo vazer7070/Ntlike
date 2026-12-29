@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Source;
 using Ntlike.App.ViewModels.Installed;
 using Ntlike.Core.Installed;
@@ -84,10 +85,10 @@ public sealed partial class InstalledViewModel : PageViewModel
 
     public bool IsOpen => Windows is not null;
 
-    /// <summary>« Professional 25H2 (26200.6584) · fr-FR · x64 · C:\ ».</summary>
+    /// <summary>« Windows 11 Professionnel 25H2 (26200.6584) · fr-FR · x64 · C:\ ».</summary>
     public string Description => Windows is not { } w ? string.Empty : string.Join(" · ", new[]
     {
-        $"{w.EditionId} {w.Release} ({w.Version})",
+        $"{EditionChoices.ProductName(w.EditionId, w.Build)} {w.Release} ({w.Version})",
         w.Language,
         SourceDiagnostics.ArchitectureText(w.Architecture),
         w.Root,
