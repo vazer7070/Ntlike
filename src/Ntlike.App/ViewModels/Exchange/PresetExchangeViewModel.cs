@@ -141,7 +141,7 @@ public sealed partial class PresetExchangeViewModel : ObservableObject
         try
         {
             var window = new PresetHistoryViewModel(_history.List(path), _session.Preset, path, _dialogs);
-            if (_windows.Show(window) && window.Result is { } version)
+            if (_windows.Show(window) && window.Result is { } version && _presets.ConfirmDiscard())
             {
                 // Le fichier ne change qu'à l'enregistrement, qui gardera la version actuelle.
                 _presets.ReplaceContent(version);
@@ -186,7 +186,7 @@ public sealed partial class PresetExchangeViewModel : ObservableObject
                 import = await read().ConfigureAwait(true);
             }
         }
-        catch (Exception ex) when (ex is ImportException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ImportException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             _dialogs.ShowError("Importer", ex.Message);
             return;

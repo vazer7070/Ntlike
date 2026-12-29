@@ -4,6 +4,7 @@ using Ntlike.App.Services.Exchange;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Services.Unattend;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Registry;
 using Ntlike.App.ViewModels.Exchange;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Unattend;
@@ -204,6 +205,45 @@ public sealed class PresetExchangeViewModelTests : IDisposable
         Assert.Equal("Romance Standard Time", PresetSerializer.LoadFile(path).Preset.Unattend.TimeZone);
         Assert.True(_host.Get<PresetDocumentService>().Save());
         Assert.Equal(2, _host.Get<PresetHistory>().List(path).Count);
+    }
+
+    [Fact]
+    public void EarlierVersion_DoesNotDiscardUnsavedChangesWithoutAsking()
+    {
+        _host.Dialogs.FilesToSave.Enqueue(Combine("poste.ntlike.json"));
+        Assert.True(_host.Get<PresetDocumentService>().Save());
+        Preset.Unattend.TimeZone = "UTC";
+        _host.Session.MarkDirty();
+        Assert.True(_host.Get<PresetDocumentService>().Save());
+
+        Preset.Unattend.ComputerName = "PC-01";
+        _host.Session.MarkDirty();
+        _host.Dialogs.ConfirmAnswer = false;
+        _windows.Actions.Enqueue(w => ((PresetHistoryViewModel)w).RestoreCommand.Execute(null));
+        Exchange.ShowHistoryCommand.Execute(null);
+        Assert.Equal(("PC-01", "UTC"), (Preset.Unattend.ComputerName, Preset.Unattend.TimeZone));
+        Assert.Contains(_host.Dialogs.Messages, m => m.Kind == "confirm");
+
+        _host.Dialogs.ConfirmAnswer = true;
+        _windows.Actions.Enqueue(w => ((PresetHistoryViewModel)w).RestoreCommand.Execute(null));
+        Exchange.ShowHistoryCommand.Execute(null);
+        Assert.Null(Preset.Unattend.ComputerName);
+    }
+
+    /// <summary>Image montée dont une ruche est abîmée.</summary>
+    [Fact]
+    public async Task DamagedHive_IsExplained()
+    {
+        var inventory = new FakeImageInventory { FailNext = new InvalidDataException("Ruche illisible : SOFTWARE") };
+        using var host = new TestHost(services =>
+        {
+            services.AddSingleton<IExchangeWindows>(_windows);
+            services.AddSingleton<IImageInventory>(inventory);
+        });
+        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
+        await host.Main.Exchange.ImportImageCommand.ExecuteAsync(null);
+        Assert.Empty(_windows.Shown);
+        Assert.Contains(host.Dialogs.Messages, m => m.Kind == "error" && m.Message.Contains("SOFTWARE", StringComparison.Ordinal));
     }
 
     [Fact]
