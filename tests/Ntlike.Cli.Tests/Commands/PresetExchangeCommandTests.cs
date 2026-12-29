@@ -87,6 +87,28 @@ public sealed class PresetExchangeCommandTests : IDisposable
         Assert.Equal(("Romance Standard Time", "fr-FR", "en-US", "WORKGROUP"), (taken.Unattend.TimeZone, taken.Unattend.UILanguage, taken.Unattend.UserLocale, taken.Domain.Workgroup));
     }
 
+    /// <summary>Un preset neuf prend le système de ce qu'il reçoit ; un preset rempli garde le sien, et c'est dit.</summary>
+    [Fact]
+    public void ImportAndMerge_KeepTheSystemOfThePreset()
+    {
+        var linux = _directory.Save(new Preset { Name = "Serveur", System = PresetSystem.Linux, Linux = { Packages = { Install = ["nginx"] } } }, "linux.ntlike.json");
+        var windows = _directory.Save(new Preset { Name = "Poste", Components = { RemoveAppx = ["Un"] } }, "windows.ntlike.json");
+        var alone = _host.Run("preset", "import", linux, "-o", _directory.File("neuf"));
+        Assert.DoesNotContain("NTL-IMP-", alone.All, StringComparison.Ordinal);
+        Assert.Equal(PresetSystem.Linux, PresetSerializer.LoadFile(_directory.File("neuf.ntlike.json")).Preset.System);
+
+        foreach (var result in new[] { _host.Run("preset", "import", linux, "--into", windows, "-o", _directory.File("un")), _host.Run("preset", "merge", windows, linux, "-o", _directory.File("deux")) })
+        {
+            Assert.Equal(ExitCodes.Success, result.ExitCode);
+            Assert.Contains("NTL-IMP-008", result.Errors, StringComparison.Ordinal);
+        }
+
+        var both = PresetSerializer.LoadFile(_directory.File("un.ntlike.json")).Preset;
+        Assert.Equal((PresetSystem.Windows, "nginx"), (both.System, Assert.Single(both.Linux.Packages.Install)));
+        using var json = JsonDocument.Parse(_host.Run("preset", "merge", windows, linux, "--json").Output);
+        Assert.Equal("NTL-IMP-008", json.RootElement.GetProperty("issues")[0].GetProperty("code").GetString());
+    }
+
     [Fact]
     public void Import_RefusesWhatItCannotRead()
     {

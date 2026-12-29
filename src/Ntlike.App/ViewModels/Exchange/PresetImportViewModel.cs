@@ -151,7 +151,7 @@ public sealed partial class PresetImportViewModel : ExchangeWindowViewModel
 
     public string NotImportedTitle => $"Non repris ({NotImported.Count})";
 
-    public IReadOnlyList<ValidationIssue> Issues => _import.Issues;
+    public IReadOnlyList<ValidationIssue> Issues => [.. PresetMerger.Check(_current, _import.Preset), .. _import.Issues];
 
     public string IssuesTitle => $"Remarques ({Issues.Count})";
 

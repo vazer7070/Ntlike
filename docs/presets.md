@@ -1114,7 +1114,9 @@ l'utilisateur, et ce qui n'est pas repris est toujours listé.
 | Cet ordinateur, ou une image montée | Langues, clavier, fuseau, organisation, édition, imprimantes réseau, lecteurs réseau, logiciels du catalogue, services et réglages différents de ceux d'origine ; Wi-Fi de cet ordinateur, clés sur demande. |
 
 Une fusion **complète** ou **remplace** chaque partie du preset. Compléter réunit les listes et ne remplit que ce qui est encore à sa
-valeur d'origine ; deux valeurs différentes sont un conflit, montré, où celle du preset l'emporte sauf choix contraire.
+valeur d'origine ; deux valeurs différentes sont un conflit, montré, où celle du preset l'emporte sauf choix contraire. Un réglage
+écrit dans la source compte même s'il vaut celui d'un preset neuf. Un preset encore vide prend le système, Windows ou Linux, de ce
+qu'il reçoit.
 
 ## Modèles fournis
 
@@ -1551,6 +1553,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-IMP-005` | Avertissement | Un mot de passe reste en clair dans un réglage gardé en XML. |
 | `NTL-IMP-006` | Avertissement | Fichier déjà employé par Windows, qui en a effacé les mots de passe : ils sont à saisir. |
 | `NTL-IMP-007` | Information | Commande ajoutée par NTLike lui-même : il la remettra, elle n'est pas reprise. |
+| `NTL-IMP-008` | Avertissement | Réglages Linux repris dans un preset Windows, ou l'inverse : ils sont sans effet. |
 
 ### Fichier de réponses
 

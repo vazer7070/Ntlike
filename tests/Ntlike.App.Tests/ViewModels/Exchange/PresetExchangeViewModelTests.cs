@@ -140,6 +140,23 @@ public sealed class PresetExchangeViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task ImportedSystem_IsTakenByAnEmptyPreset()
+    {
+        var linux = Write("linux.ntlike.json", PresetSerializer.Save(new Preset { Name = "Serveur", System = PresetSystem.Linux, Linux = { Packages = { Install = ["nginx"] }, Services = { Enable = ["ssh"] } } }));
+        _windows.Actions.Enqueue(w =>
+        {
+            Assert.Empty(((PresetImportViewModel)w).Issues);
+            ((PresetImportViewModel)w).ImportCommand.Execute(null);
+        });
+        await Exchange.ImportAsync(linux);
+        Assert.Equal(PresetSystem.Linux, Preset.System);
+
+        Preset.System = PresetSystem.Windows;
+        _windows.Actions.Enqueue(w => Assert.Equal("NTL-IMP-008", Assert.Single(((PresetImportViewModel)w).Issues).Code));
+        await Exchange.ImportAsync(linux);
+    }
+
+    [Fact]
     public async Task ClosedWindow_ChangesNothing()
     {
         var before = PresetSerializer.Save(Preset);

@@ -76,7 +76,10 @@ public static class PresetMergeSelection
             conflicts.AddRange(merged.Conflicts);
         }
 
-        return new PresetMergeResult(ReferenceEquals(result, current) ? PresetTree.FromJson(PresetTree.ToJson(current)) : result, PresetComparison.Compare(current, result, includeHeader: false), conflicts);
+        result = ReferenceEquals(result, current) ? PresetTree.FromJson(PresetTree.ToJson(current)) : result;
+        var changes = PresetComparison.Compare(current, result, includeHeader: false);
+        result.System = PresetMerger.SystemOf(current, other, changes);
+        return new PresetMergeResult(result, changes, conflicts) { Issues = PresetMerger.Check(current, other) };
     }
 
     private static PresetMergeResult MergePart(Preset current, Preset other, string part, PresetMergeMode mode, List<PresetMergeItem> chosen, IReadOnlyCollection<string>? given)

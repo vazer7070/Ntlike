@@ -435,6 +435,7 @@ ntlike preset merge base.ntlike.json atelier.ntlike.json --parts registry,servic
 | `output` | Preset écrit ; null si rien n'est écrit. |
 | `changes` | Différences apportées au premier preset, comme dans [`preset diff`](#ntlike-preset-diff). |
 | `conflicts` | Conflits : `path`, `item`, `current`, `other`, `tookOther` (vrai si la valeur du second est gardée). |
+| `issues` | Remarques : `severity`, `code`, `message`, `detail`, `path`. |
 
 ### `ntlike preset diff`
 

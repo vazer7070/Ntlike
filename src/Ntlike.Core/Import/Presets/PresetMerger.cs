@@ -3,6 +3,7 @@ using System.Text.Json.Serialization.Metadata;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Import;
 
@@ -56,7 +57,11 @@ public sealed class PresetMergeOptions
 /// <param name="Preset">Preset obtenu.</param>
 /// <param name="Changes">Ce qui change dans le preset d'arrivée.</param>
 /// <param name="Conflicts">Réglages remplis des deux côtés.</param>
-public sealed record PresetMergeResult(Preset Preset, IReadOnlyList<PresetDifference> Changes, IReadOnlyList<PresetConflict> Conflicts);
+public sealed record PresetMergeResult(Preset Preset, IReadOnlyList<PresetDifference> Changes, IReadOnlyList<PresetConflict> Conflicts)
+{
+    /// <summary>Remarques sur la fusion entière (codes <c>NTL-IMP-*</c>).</summary>
+    public IReadOnlyList<ValidationIssue> Issues { get; init; } = [];
+}
 
 /// <summary>
 /// Reprend tout ou partie d'un preset dans un autre, d'après la description JSON : aucun réglage n'a besoin d'être connu ici.
@@ -89,8 +94,42 @@ public static class PresetMerger
             PresetTree.Put(result, path, merged);
         }
 
-        return new PresetMergeResult(PresetTree.FromJson(result), PresetComparison.Compare(before, result, includeHeader: false), run.Conflicts);
+        var preset = PresetTree.FromJson(result);
+        var changes = PresetComparison.Compare(before, result, includeHeader: false);
+        preset.System = SystemOf(current, other, changes);
+        return new PresetMergeResult(preset, changes, run.Conflicts) { Issues = Check(current, other, options.Parts) };
     }
+
+    /// <summary>Remarques à montrer avant de reprendre un preset : des réglages d'un autre système n'auraient aucun effet.</summary>
+    /// <param name="current">Preset d'arrivée.</param>
+    /// <param name="other">Preset repris.</param>
+    /// <param name="parts">Parties reprises ; null = toutes.</param>
+    public static IReadOnlyList<ValidationIssue> Check(Preset current, Preset other, IReadOnlyCollection<string>? parts = null)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(other);
+        if (current.System == other.System || IsEmpty(current))
+        {
+            return [];
+        }
+
+        var moved = PresetTree.FromJson(PresetTree.ToJson(other));
+        moved.System = current.System;
+        var unused = PresetSections.FilledButUnused(moved).Where(s => parts is null || parts.Any(p => PresetParts.IsWithin(p, s) || PresetParts.IsWithin(s, p))).ToList();
+        return unused.Count == 0 ? [] :
+        [
+            new ValidationIssue(IssueSeverity.Warning, ImportIssueCodes.OtherSystem, $"Réglages {other.System} sans effet dans un preset {current.System}.")
+            {
+                Path = "system",
+                Detail = $"Sections : {string.Join(", ", unused)}. Repris dans un preset vide, ils en feraient un preset {other.System}.",
+            },
+        ];
+    }
+
+    /// <summary>Un preset encore vide prend le système de ce qu'il reçoit.</summary>
+    internal static PresetSystem SystemOf(Preset current, Preset other, IReadOnlyList<PresetDifference> changes) => changes.Count > 0 && IsEmpty(current) ? other.System : current.System;
+
+    private static bool IsEmpty(Preset preset) => PresetParts.Filled(preset).Count == 0;
 
     private static JsonPropertyInfo PropertyOf(string path)
     {

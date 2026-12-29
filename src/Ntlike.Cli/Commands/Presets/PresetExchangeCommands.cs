@@ -38,7 +38,7 @@ internal abstract class PresetPartsSettings : CommandSettings
 }
 
 /// <summary>Résultat d'une fusion en JSON.</summary>
-internal sealed record PresetMergeJson(string? Output, IReadOnlyList<PresetDifferenceJson> Changes, IReadOnlyList<PresetConflictJson> Conflicts);
+internal sealed record PresetMergeJson(string? Output, IReadOnlyList<PresetDifferenceJson> Changes, IReadOnlyList<PresetConflictJson> Conflicts, IReadOnlyList<IssueJson> Issues);
 
 /// <summary>Réunit deux presets.</summary>
 internal sealed class PresetMergeCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, PresetWriter writer) : Command<PresetMergeCommand.Settings>
@@ -95,12 +95,13 @@ internal sealed class PresetMergeCommand(IAnsiConsole console, ErrorConsole erro
 
         if (settings.Json)
         {
-            console.WriteJson(new PresetMergeJson(output, PresetDifferenceJson.From(merged.Changes), PresetConflictJson.From(merged.Conflicts)));
+            console.WriteJson(new PresetMergeJson(output, PresetDifferenceJson.From(merged.Changes), PresetConflictJson.From(merged.Conflicts), IssueReport.ToJson(merged.Issues, SecretMasker.Default)));
             return ExitCodes.Success;
         }
 
         PresetExchangeReport.Write(console, merged.Changes);
         PresetExchangeReport.Write(errors.Console, merged.Conflicts);
+        IssueReport.Write(errors.Console, merged.Issues, SecretMasker.Default);
         console.WriteMarkupLine(output is null ? $"Rien n'est écrit sans -o." : (FormattableString)$"Preset enregistré : [bold]{output}[/]");
         return ExitCodes.Success;
     }
