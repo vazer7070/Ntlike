@@ -130,6 +130,22 @@ internal static class PresetLists
         return pairs;
     }
 
+    /// <summary>
+    /// Élément de droite, écrit comme son vis-à-vis de gauche quand seule la racine d'une clé de registre est écrite autrement
+    /// (<c>HKLM</c>, <c>HKEY_LOCAL_MACHINE</c>).
+    /// </summary>
+    public static JsonNode? Align(Type elementType, JsonNode? left, JsonNode? right)
+    {
+        if (elementType != typeof(RegistryOperation) || left is not JsonObject || right is not JsonObject operation || PresetTree.Same(left["key"], right["key"]))
+        {
+            return right;
+        }
+
+        var aligned = (JsonObject)operation.DeepClone();
+        aligned["key"] = left["key"]?.DeepClone();
+        return aligned;
+    }
+
     /// <summary>Linux distingue les majuscules ; les noms de Windows non.</summary>
     public static StringComparer ComparerOf(string path) => PresetParts.IsWithin(path, "linux") ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 }

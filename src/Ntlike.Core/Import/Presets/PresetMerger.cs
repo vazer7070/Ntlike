@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 
 namespace Ntlike.Core.Import;
@@ -186,27 +187,33 @@ public static class PresetMerger
                 return (JsonArray)other.DeepClone();
             }
 
-            var result = (JsonArray)current.DeepClone();
-            var added = new List<JsonNode?>();
-            foreach (var pair in PresetLists.Match(elementType, current, other, PresetLists.ComparerOf(path)).Where(p => p.Right >= 0))
+            var kept = current.Select(e => e?.DeepClone()).ToList();
+            var pairs = PresetLists.Match(elementType, current, other, PresetLists.ComparerOf(path)).Where(p => p.Right >= 0).ToList();
+            foreach (var pair in pairs.Where(p => p.Left >= 0))
             {
-                if (pair.Left < 0)
+                if (current[pair.Left] is JsonObject left && PresetLists.Align(elementType, left, other[pair.Right]) is JsonObject right && !PresetTree.Same(left, right))
                 {
-                    added.Add(other[pair.Right]?.DeepClone());
-                    continue;
+                    kept[pair.Left] = (options.AlwaysChoose ? null : Superset(elementType, left, right)) ?? Choose(property, left, right, PresetPath.Index(path, pair.Left), pair.Label, PresetPath.Index(path, pair.Right));
                 }
-
-                if (current[pair.Left] is not JsonObject left || other[pair.Right] is not JsonObject right || PresetTree.Same(left, right))
-                {
-                    continue;
-                }
-
-                result[pair.Left] = (options.AlwaysChoose ? null : Superset(elementType, left, right)) ?? Choose(property, left, right, PresetPath.Index(path, pair.Left), pair.Label, PresetPath.Index(path, pair.Right));
             }
 
+            // Une clé supprimée par l'autre preset l'est après ce qui était là : ce qu'il y écrit ensuite passe derrière la suppression.
+            var moved = elementType == typeof(RegistryOperation) ? pairs.Where(p => p.Left >= 0 && IsErased(p, pairs, other)).ToList() : [];
+            var added = pairs.Where(p => p.Left < 0).Concat(moved).OrderBy(p => p.Right).Select(p => p.Left < 0 ? other[p.Right]?.DeepClone() : kept[p.Left]).ToList();
+            var result = new JsonArray([.. kept.Where((_, i) => moved.All(m => m.Left != i))]);
             Renumber(result, added);
             added.ForEach(result.Add);
             return result;
+        }
+
+        /// <summary>Une suppression ajoutée par l'autre preset, avant cet élément chez lui, porte sur sa clé ou une clé qui la contient.</summary>
+        private static bool IsErased(PresetLists.Pair pair, List<PresetLists.Pair> pairs, JsonArray other)
+        {
+            var key = Key(other[pair.Right]);
+            return pairs.Any(p => p.Left < 0 && p.Right < pair.Right && (string?)other[p.Right]?["kind"] == "deleteKey"
+                && key.StartsWith(Key(other[p.Right]), StringComparison.OrdinalIgnoreCase));
+
+            static string Key(JsonNode? operation) => (string?)operation?["key"] is { } text ? (OfflineRegistryTranslator.NormalizeKey(text) ?? text) + '\\' : string.Empty;
         }
 
         private JsonNode? Choose(JsonPropertyInfo property, JsonNode? current, JsonNode? other, string path, string? item, string? otherPath = null)

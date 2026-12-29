@@ -173,6 +173,30 @@ public sealed class PresetMergerTests
         Assert.Equal(@"HKLM\SOFTWARE\Exemple, A", Assert.Single(kept.Conflicts).Item);
         Assert.Equal(["2", "1"], PresetMerger.Merge(current, other, new PresetMergeOptions { TakeOther = _ => true }).Preset.Registry.Operations.Select(o => o.Data));
         Assert.Equal(["registry.operations[0].data"], PresetComparison.Compare(current, other).Select(d => d.Path));
+        other.Registry.Operations[0].Data = "1";
+        Assert.Empty(PresetComparison.Compare(current, other));
+    }
+
+    /// <summary>Une clé vidée puis remplie par l'import garde aussi les valeurs que le preset avait déjà.</summary>
+    [Fact]
+    public void KeyResetByAnImport_KeepsItsValues()
+    {
+        const string key = @"HKLM\SOFTWARE\Exemple";
+        var current = new Preset { Registry = { Operations = [RegistryOperation.SetDword(key, "a", 1), RegistryOperation.SetDword(@"HKLM\SOFTWARE\Autre", "x", 1), RegistryOperation.SetDword(key + @"\Sous", "c", 1)] } };
+        var import = PresetImporter.Read(System.Text.Encoding.UTF8.GetBytes(
+            "Windows Registry Editor Version 5.00\r\n\r\n[-HKEY_LOCAL_MACHINE\\SOFTWARE\\Exemple]\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Exemple]\r\n\"a\"=dword:1\r\n\"b\"=dword:2\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Exemple\\Sous]\r\n\"c\"=dword:1\r\n"), "a.reg");
+        string[] expected = ["x", "-", "a", "b", "c"];
+        static IEnumerable<string> Names(Preset preset) => preset.Registry.Operations.Select(o => o.Kind == RegistryOperationKind.DeleteKey ? "-" : o.Name!);
+        Assert.Equal(expected, Names(PresetMerger.Merge(current, import.Preset).Preset));
+
+        // Dans la fenêtre, les valeurs déjà présentes ne sont pas proposées, mais elles suivent la clé.
+        var items = PresetMergeSelection.Items(current, import.Preset, "registry", PresetMergeMode.Complete);
+        Assert.Equal(2, items.Count);
+        Assert.Equal(expected, Names(PresetMergeSelection.Merge(current, import.Preset, _ => PresetMergeMode.Complete, items).Preset));
+
+        // Une seconde fois, plus rien ne change.
+        var again = PresetMerger.Merge(PresetMerger.Merge(current, import.Preset).Preset, import.Preset);
+        Assert.Empty(again.Changes);
     }
 
     [Fact]

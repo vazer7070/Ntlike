@@ -30,7 +30,8 @@ public static class PresetMergeSelection
         {
             var (value, isKnown) = Counterpart(left, leaf);
             // Même élément écrit avec une autre casse : rien à choisir.
-            if (isKnown && (PresetTree.Same(value, leaf.Value) || (leaf.IsElement && value is JsonValue)))
+            var wanted = leaf.IsElement && isKnown ? PresetLists.Align(PresetContract.TypeInfo(leaf.Property.PropertyType).ElementType!, value, leaf.Value) : leaf.Value;
+            if (isKnown && (PresetTree.Same(value, wanted) || (leaf.IsElement && value is JsonValue)))
             {
                 continue;
             }
@@ -74,14 +75,16 @@ public static class PresetMergeSelection
 
     private static PresetMergeResult MergePart(Preset current, Preset other, string part, PresetMergeMode mode, List<PresetMergeItem> chosen)
     {
-        if (mode == PresetMergeMode.Replace && Items(current, other, part, mode).All(chosen.Contains))
+        var offered = Items(current, other, part, mode);
+        if (mode == PresetMergeMode.Replace && offered.All(chosen.Contains))
         {
             return PresetMerger.Merge(current, other, new PresetMergeOptions { Parts = [part], Mode = _ => PresetMergeMode.Replace });
         }
 
         var (left, right) = (PresetTree.ToJson(current), PresetTree.ToJson(other));
         Remove(left, Leaves(left, part).Where(leaf => chosen.Any(c => c.IsRemoval && c.Path == leaf.Path)));
-        Remove(right, Leaves(right, part).Where(leaf => !chosen.Any(c => !c.IsRemoval && c.Path == leaf.Path)), out var moved);
+        // Ce que les deux presets ont déjà n'est pas proposé, mais peut suivre un élément pris.
+        Remove(right, Leaves(right, part).Where(leaf => offered.Any(o => !o.IsRemoval && o.Path == leaf.Path) && !chosen.Any(c => !c.IsRemoval && c.Path == leaf.Path)), out var moved);
         return PresetMerger.Merge(PresetTree.FromJson(left), PresetTree.FromJson(right), new PresetMergeOptions
         {
             Parts = [part],

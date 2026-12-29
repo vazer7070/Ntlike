@@ -112,7 +112,7 @@ public static class PresetComparison
             {
                 Add(differences, PresetDifferenceKind.Removed, PresetPath.Index(path, pair.Left), label, Show(property, before[pair.Left]), null);
             }
-            else if (info.Kind == JsonTypeInfoKind.Object && before[pair.Left] is JsonObject left && after[pair.Right] is JsonObject right)
+            else if (info.Kind == JsonTypeInfoKind.Object && before[pair.Left] is JsonObject left && PresetLists.Align(elementType, left, after[pair.Right]) is JsonObject right)
             {
                 foreach (var child in PresetTree.Properties(info))
                 {
@@ -127,7 +127,7 @@ public static class PresetComparison
         }
 
         var common = pairs.Where(p => p is { Left: >= 0, Right: >= 0 }).Select(p => p.Right).ToList();
-        if (!common.SequenceEqual(common.Order()) || (differences.Count == count && !PresetTree.Same(before, after)))
+        if (!common.SequenceEqual(common.Order()) || (differences.Count == count && pairs.Any(p => p.Left != p.Right || !PresetTree.Same(before[p.Left], PresetLists.Align(elementType, before[p.Left], after[p.Right])))))
         {
             Add(differences, PresetDifferenceKind.Reordered, path, parent, null, null);
         }
