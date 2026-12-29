@@ -29,6 +29,8 @@ internal sealed class LinuxSystemScenarios : IGuiScenarioSource
 
     private static void Open(TestHost host, Preset preset, bool withImage)
     {
+        FavoritesScenarios.Star(host, "linux-settings", "browsers.search-engine");
+        FavoritesScenarios.Star(host, "linux-services", "ssh.service", "cron.service");
         host.Session.LoadPreset(preset, @"C:\Presets\postes.ntlike.json");
         if (withImage)
         {

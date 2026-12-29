@@ -39,7 +39,7 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <DataGrid Grid.Row="1" Grid.Column="2" ItemsSource="{Binding SelectedPart.Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single" IsReadOnly="True" AutomationProperties.Name="Différences">
+      <DataGrid Grid.Row="1" Grid.Column="2" ItemsSource="{Binding SelectedPart.Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single" SelectionChanged="OnRowSelected" IsReadOnly="True" AutomationProperties.Name="Différences">
         <DataGrid.Columns>
           <DataGridTextColumn Header="Réglage" Binding="{Binding Name}" Width="1.2*" ElementStyle="{StaticResource SettingCell}" />
           <DataGridTextColumn Binding="{Binding Before}" Width="*" ElementStyle="{StaticResource ValueCell}">

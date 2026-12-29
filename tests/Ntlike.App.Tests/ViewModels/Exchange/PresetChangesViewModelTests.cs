@@ -56,6 +56,7 @@ public sealed class PresetChangesViewModelTests : IDisposable
             Assert.Equal(["Composants", "Fichier de réponses"], window.Differences.Parts.Select(p => p.Title).Order());
             window.Differences.RevertCommand!.Execute(Row(window, "components.removeAppx[0]"));
             Assert.Equal(["Contoso.B"], Preset.Components.RemoveAppx);
+            Assert.Equal("Contoso.B", window.Differences.SelectedRow?.After);
             window.Differences.RevertCommand!.Execute(Row(window, "unattend.timeZone"));
             Assert.Equal(new Preset().Unattend.TimeZone, Preset.Unattend.TimeZone);
             Assert.Equal("PC-01", Preset.Unattend.ComputerName);

@@ -78,7 +78,15 @@ public sealed partial class PresetChangesViewModel : ExchangeWindowViewModel
     {
         if (row is not null)
         {
+            var index = Differences.SelectedPart?.Rows.ToList().IndexOf(row) ?? -1;
+            var title = Differences.SelectedPart?.Title;
             Revert([row], $"Retour : {row.Name}");
+
+            // La liste reste où elle était.
+            if (index >= 0 && Differences.SelectedPart is { } part && part.Title == title)
+            {
+                Differences.SelectedRow = part.Rows[Math.Min(index, part.Rows.Count - 1)];
+            }
         }
     }
 

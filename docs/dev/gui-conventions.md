@@ -53,6 +53,24 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
   le champ garde ce qui est tapé tant que le preset garde la valeur qui en est tirée.
 - `Ntlike.Gui.Infrastructure.BindingProxy` : liaisons depuis les colonnes de `DataGrid` (hors arbre visuel).
 
+- `ListFilters.With(propres, Modified, Favorites, Different)` : les trois filtres de chaque longue liste, en dernier et avec les mêmes mots.
+  « Modifiés » : ce que le preset change. « Différents de l'image » : ce que la construction changera vraiment ; sans image, rien.
+- Étoiles : la page expose `Favorites => Session.Favorites["liste"]`, la ligne un identifiant stable d'une image à l'autre, et la grille porte
+  `infra:FavoriteColumn.Path="FavoriteId" infra:FavoriteColumn.List="{Binding Favorites}"` : la colonne s'ajoute seule.
+
+## Annuler, chercher, montrer un réglage
+- **Annuler** : `UndoService` compare le preset entier après chaque `Session.MarkDirty()`. Une page n'a rien à déclarer : écrire dans le preset,
+  puis appeler `MarkDirty()`. Une action nommée (import, assistant) passe un nom : `MarkDirty("Import : …")`. Dans un champ de texte, les
+  frappes de suite sur le même réglage font une seule modification.
+- Après « Annuler », `Session.PresetReplaced` est levé : une page qui recharge tout à cet événement est juste. Le preset est un autre objet : ne pas
+  garder de référence vers une de ses parties, lire `Session.Preset` à chaque fois.
+- `IUiDispatcher.PostLater` : après la frappe et les liaisons en cours ; c'est là que la modification est relevée.
+- **Chercher** (`Ctrl+F`) : les pages, les réglages (`PresetNames`), les catalogues et le contenu de l'image sont trouvés sans rien déclarer. Une
+  page à longue liste redéfinit `ShowItem(liste du preset, nom)` : onglet, filtres retirés, recherche remplie. Un champ est trouvé par son libellé
+  (`FieldLocator`) : le même texte que `PresetNames.txt`, ou « Section : champ » si la section porte ce titre.
+- **Modifications** (`Ctrl+M`) : `PresetComparison.Revert(avant, après, différences)` annule n'importe quelle différence ; une propriété ajoutée au preset
+  y est sans rien écrire.
+
 ## Services et navigation propres à un domaine
 - Les services d'un domaine (FOG, source, image montée...) s'enregistrent dans **leur propre fichier** :
   `[AppServiceModule] public static class FogServices { public static void Register(IServiceCollection services) { … } }`,

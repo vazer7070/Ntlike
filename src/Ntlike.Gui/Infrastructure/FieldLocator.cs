@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -12,17 +13,26 @@ namespace Ntlike.Gui.Infrastructure;
 /// </summary>
 public static class FieldLocator
 {
+    /// <summary>Plus long, c'est une phrase et non un libellé.</summary>
+    private const int MaxLabel = 80;
+
     /// <returns>Faux si aucun champ visible ne porte ce libellé.</returns>
     public static bool Show(FrameworkElement root, string label)
     {
         ArgumentNullException.ThrowIfNull(root);
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         root.UpdateLayout();
-        return Reveal(root, label) || Open(root, label, []);
+        if (Reveal(root, label, Same) || Open(root, label, Same, []))
+        {
+            return true;
+        }
+
+        // « Appliquer même session ouverte » : la page dit « Appliquer même si une session est ouverte ».
+        return Words(label).Count > 1 && (Reveal(root, label, IsLonger) || Open(root, label, IsLonger, []));
     }
 
     /// <summary>Le contenu d'un onglet ou d'une section fermée n'existe qu'une fois montré : ils sont ouverts un à un.</summary>
-    private static bool Open(FrameworkElement root, string label, HashSet<DependencyObject> tried)
+    private static bool Open(FrameworkElement root, string label, Func<string?, string, bool> same, HashSet<DependencyObject> tried)
     {
         foreach (var tabs in Descendants(root).OfType<TabControl>().Where(t => t.IsVisible && tried.Add(t)).ToList())
         {
@@ -36,7 +46,7 @@ public static class FieldLocator
 
                 tabs.SelectedIndex = i;
                 root.UpdateLayout();
-                if (Reveal(root, label) || Open(root, label, tried))
+                if (Reveal(root, label, same) || Open(root, label, same, tried))
                 {
                     return true;
                 }
@@ -50,7 +60,7 @@ public static class FieldLocator
         {
             section.IsExpanded = true;
             root.UpdateLayout();
-            if (Reveal(root, label) || Open(root, label, tried))
+            if (Reveal(root, label, same) || Open(root, label, same, tried))
             {
                 return true;
             }
@@ -61,22 +71,22 @@ public static class FieldLocator
         return false;
     }
 
-    private static bool Reveal(FrameworkElement root, string label)
+    private static bool Reveal(FrameworkElement root, string label, Func<string?, string, bool> same)
     {
-        var found = Descendants(root).OfType<FrameworkElement>().FirstOrDefault(e => e.IsVisible && IsLabel(e, label)) ?? FindInSection(root, label);
+        var found = Descendants(root).OfType<FrameworkElement>().FirstOrDefault(e => e.IsVisible && IsLabel(e, label, same)) ?? FindInSection(root, label, same);
         if (found is null)
         {
             return false;
         }
 
         found.BringIntoView();
-        if (found is ButtonBase { IsEnabled: true })
-        {
-            found.Focus();
-        }
-        else
+        if (found is not Control)
         {
             found.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        }
+        else if (!found.Focus())
+        {
+            found.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
         }
 
         // Le champ peut être sous son libellé.
@@ -85,7 +95,7 @@ public static class FieldLocator
     }
 
     /// <summary>« Disque : format » : le champ « Format » qui suit le titre « Disque ».</summary>
-    private static FrameworkElement? FindInSection(FrameworkElement root, string label)
+    private static FrameworkElement? FindInSection(FrameworkElement root, string label, Func<string?, string, bool> same)
     {
         if (label.Split(" : ", 2) is not [var section, var name])
         {
@@ -95,7 +105,7 @@ public static class FieldLocator
         var isInside = false;
         foreach (var element in Descendants(root).OfType<FrameworkElement>().Where(e => e.IsVisible))
         {
-            if (isInside && IsLabel(element, name))
+            if (isInside && IsLabel(element, name, same))
             {
                 return element;
             }
@@ -122,15 +132,30 @@ public static class FieldLocator
         return null;
     }
 
-    private static bool IsLabel(FrameworkElement element, string label) => element switch
+    private static bool IsLabel(FrameworkElement element, string label, Func<string?, string, bool> same) => element switch
     {
-        TextBlock text => Same(text.Text, label),
-        CheckBox { Content: string text } => Same(text, label),
-        RadioButton { Content: string text } => Same(text, label),
+        TextBlock text => same(text.Text, label),
+        CheckBox { Content: string text } => same(text, label),
+        RadioButton { Content: string text } => same(text, label),
+        Control and not Button => same(AutomationProperties.GetName(element), label),
         _ => false,
     };
 
     private static bool Same(string? text, string label) => text is not null && string.Equals(Plain(text), Plain(label), StringComparison.CurrentCultureIgnoreCase);
+
+    /// <summary>Le texte de la page a tous les mots du libellé, et quelques autres.</summary>
+    private static bool IsLonger(string? text, string label)
+    {
+        if (text is null || text.Length > MaxLabel)
+        {
+            return false;
+        }
+
+        var words = Words(text);
+        return Words(label).All(w => words.Contains(w, StringComparer.CurrentCultureIgnoreCase));
+    }
+
+    private static List<string> Words(string text) => text.Split([' ', ':', '\'', '’', ',', '(', ')', '.'], StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length > 2).ToList();
 
     /// <summary>Sans unité ni ponctuation finale : « Mémoire (Mo) », « Délai : ».</summary>
     private static string Plain(string text)

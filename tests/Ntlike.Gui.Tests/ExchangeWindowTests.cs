@@ -153,7 +153,7 @@ public class ExchangeWindowTests
             return result;
         });
 
-        Assert.Equal(7, headers.Count);
+        Assert.Equal(8, headers.Count);
 
         // Aucune image montée, preset jamais enregistré : ni image à lire, ni versions.
         Assert.Contains("Importer un fichier…", enabled);
