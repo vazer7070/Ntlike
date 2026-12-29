@@ -1780,9 +1780,11 @@ vérifier, en échec ou sans rapport. Le client FOG le fait à son prochain pass
 |---|---|
 | `--folder <DOSSIER>` | Refusé : la demande passe par FOG. |
 | `--only-preset` | Seulement les ordinateurs de ce preset. |
+| `--waiting` | Seulement les ordinateurs dont le dernier rapport attend encore une étape. |
 
 ```powershell
 ntlike fog report request PC-001 --preset poste.ntlike.json
+ntlike fog report request --waiting --preset poste.ntlike.json
 ```
 
 JSON : `host` et `error`. Code de sortie 8 si FOG refuse une demande.

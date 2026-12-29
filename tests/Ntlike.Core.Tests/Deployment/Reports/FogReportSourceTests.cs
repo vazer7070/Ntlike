@@ -59,6 +59,17 @@ public sealed class FogReportSourceTests : IDisposable
         Assert.Empty(_server.Writes);
     }
 
+    /// <summary>L'horloge d'un ordinateur avançait à son ancien rapport : celui que le serveur a reçu en dernier compte.</summary>
+    [Fact]
+    public async Task LastReport_IsTheLastReceived_WhateverTheClockOfTheComputer()
+    {
+        var host = Host("PC-09", deployed: "2026-12-28 12:00:00", image: "Postes");
+        Task(host, "2026-12-28 11:30:00", Report("PC-09", ComputerVerdict.Failed) with { Written = new DateTimeOffset(2026, 12, 28, 13, 30, 0, TimeSpan.Zero) });
+        Task(host, "2026-12-28 12:20:00", Report("PC-09") with { Written = new DateTimeOffset(2026, 12, 28, 12, 20, 0, TimeSpan.Zero) });
+        using var client = _server.Client();
+        Assert.Equal(ComputerVerdict.Right, Assert.Single(await FogReportSource.ReadAsync(client)).Verdict);
+    }
+
     /// <summary>Un ancien FOG, ou un jeton limité, n'a ni inventaire ni domaine : la liste s'en passe.</summary>
     [Fact]
     public async Task MissingClasses_DoNotHideSilentHosts()
@@ -74,9 +85,15 @@ public sealed class FogReportSourceTests : IDisposable
     public async Task Request_LaunchesTheSnapinOfTheImage()
     {
         var other = _server.Add("snapin", new JsonObject { ["name"] = "NTLike - Rapport - Serveurs" });
+        _server.Add("snapinassociation", new JsonObject { ["hostID"] = 11, ["snapinID"] = _snapin });
+        _server.Add("snapinassociation", new JsonObject { ["hostID"] = 12, ["snapinID"] = _snapin });
+        _server.Add("snapinassociation", new JsonObject { ["hostID"] = 14, ["snapinID"] = _snapin });
+        _server.Add("snapinassociation", new JsonObject { ["hostID"] = 15, ["snapinID"] = other });
         _server.Add("host", new JsonObject { ["name"] = "PC-01" }, 11);
         _server.Add("host", new JsonObject { ["name"] = "PC-02" }, 12);
         _server.Add("host", new JsonObject { ["name"] = "PC-04" }, 14);
+        _server.Add("host", new JsonObject { ["name"] = "PC-05" }, 15);
+        _server.Add("host", new JsonObject { ["name"] = "PC-06" }, 16);
         _server.Busy.Add(14);
         var bodies = new List<(string Route, string Body)>();
         _server.Intercept = r =>
@@ -98,11 +115,16 @@ public sealed class FogReportSourceTests : IDisposable
             ComputerReportEntry.Of(Report("PC-02", preset: "Inconnu")) with { HostId = 12 },
             ComputerReportEntry.Of(Report("PC-03")),
             ComputerReportEntry.Of(Report("PC-04")) with { HostId = 14 },
+            new ComputerReportEntry { Name = "PC-05", Verdict = ComputerVerdict.Missing, Image = "win11-postes", HostId = 15 },
+            new ComputerReportEntry { Name = "PC-06", Verdict = ComputerVerdict.Missing, Image = "win11-postes", HostId = 16 },
         ]);
 
-        // Sans hôte FOG, rien à demander ; une tâche en cours et un refus n'arrêtent pas les autres demandes.
-        Assert.Equal([("PC-01", true), ("PC-02", false), ("PC-04", false)], requests.Select(r => (r.Host, r.Error is null)));
-        Assert.Equal(["host/11/task", "host/12/task"], bodies.Select(b => b.Route));
+        // Sans hôte FOG, rien à demander ; une tâche en cours et un refus n'arrêtent pas les autres demandes. Muet, un ordinateur reçoit le
+        // snapin que FOG lui donne ; sans lui, aucun : ce serait celui d'un autre preset.
+        Assert.Equal([("PC-01", true), ("PC-02", false), ("PC-04", false), ("PC-05", true), ("PC-06", false)], requests.Select(r => (r.Host, r.Error is null)));
+        Assert.Equal("Aucun snapin de rapport associé à cet hôte.", requests[4].Error);
+        Assert.Equal(["host/11/task", "host/12/task", "host/15/task"], bodies.Select(b => b.Route));
+        Assert.Contains($"\"deploySnapins\":{other}", bodies[2].Body.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Contains($"\"deploySnapins\":{other}", bodies[0].Body.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Contains($"\"deploySnapins\":{_snapin}", bodies[1].Body.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
     }

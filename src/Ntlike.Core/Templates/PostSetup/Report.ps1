@@ -46,6 +46,15 @@ function Read-ReportFile {
     catch { return $null }
 }
 
+function Get-ReportLog {
+    # Lignes d'un journal ; sur un ordinateur cloné, sans celles que la machine de référence avait écrites avant la capture.
+    param([Parameter(Mandatory = $true)][string]$Name, [string]$Since)
+    foreach ($line in @(([string](Read-ReportFile -Path (Join-Path $ReportLogs ($Name + '.log')))) -split "`r?`n")) {
+        if ($Since -and ([string]::CompareOrdinal($line, 0, $Since, 0, 19) -le 0)) { continue }
+        $line
+    }
+}
+
 function Read-ReportJson {
     param([Parameter(Mandatory = $true)][string]$Path)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
@@ -63,13 +72,14 @@ function Get-ReportDate {
 function Get-ReportStatePath { return (Join-Path $ReportHome 'Report.state.json') }
 
 function Get-ReportState {
-    # First : premier rapport ; Reference : préparation d'une capture, dont l'image garde les journaux ; Stamp : ce que le dernier
-    # rapport a vu ; Sent et File : dernier rapport déposé dans le dossier partagé ; Final : plus rien à attendre ni à envoyer.
-    $state = @{ First = [long]0; Reference = [long]0; Stamp = ''; Sent = ''; File = ''; Expected = ''; Final = '' }
+    # First : premier rapport ; Reference : préparation d'une capture, dont l'image garde les journaux (Since : la même date, telle
+    # qu'ils l'écrivent ; Boot : démarrage de la machine de référence) ; Stamp : ce que le dernier rapport a vu ; Sent et File : dernier
+    # rapport déposé dans le dossier partagé ; Heals : une raison peut disparaître d'elle-même ; Final : plus rien à attendre ni à envoyer.
+    $state = @{ First = [long]0; Reference = [long]0; Boot = [long]0; Since = ''; Stamp = ''; Sent = ''; File = ''; Expected = ''; Heals = ''; Final = '' }
     $saved = Read-ReportJson -Path (Get-ReportStatePath)
     if ($saved) {
-        foreach ($name in @('First', 'Reference')) { if ($saved.$name) { $state[$name] = [long]$saved.$name } }
-        foreach ($name in @('Stamp', 'Sent', 'File', 'Expected', 'Final')) { if ($saved.$name) { $state[$name] = [string]$saved.$name } }
+        foreach ($name in @('First', 'Reference', 'Boot')) { if ($saved.$name) { $state[$name] = [long]$saved.$name } }
+        foreach ($name in @('Since', 'Stamp', 'Sent', 'File', 'Expected', 'Heals', 'Final')) { if ($saved.$name) { $state[$name] = [string]$saved.$name } }
     }
     return $state
 }
@@ -81,13 +91,17 @@ function Save-ReportState {
 }
 
 function Get-ReportStamp {
-    # Change dès qu'une phase avance, qu'une étape en attente finit ou que Windows redémarre.
+    # Change dès qu'une phase avance, qu'une étape en attente finit, que Windows redémarre ou que le nom ou le domaine change.
+    param([Parameter(Mandatory = $true)][hashtable]$State)
     $parts = @([string](Get-ReportBoot).Ticks)
+    foreach ($key in @('ActiveComputerName', 'ComputerName')) { $parts += [string](Get-ReportValue -Key ('HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\ComputerName\' + $key) -Name 'ComputerName') }
+    foreach ($system in @(Get-ReportCim -Class 'Win32_ComputerSystem' | Select-Object -First 1)) { $parts += '{0} {1}' -f $system.PartOfDomain, $system.Domain }
     foreach ($folder in @($ReportLogs, (Join-Path $ReportRoot 'State'), (Join-Path $ReportRoot 'State\Waiting'))) {
         foreach ($file in @(Get-ChildItem -LiteralPath $folder -File -Force -ErrorAction SilentlyContinue | Sort-Object -Property Name)) {
             if (($file.Name -like '*.result.json') -or ($folder -ne $ReportLogs)) { $parts += $file.Name + $file.LastWriteTimeUtc.Ticks }
         }
     }
+    foreach ($file in @(Get-ReportUserResults -Reference $State.Reference)) { $parts += [string]$file.LastWriteTimeUtc.Ticks }
     $parts += [string](Test-Path -LiteralPath $ReportFirstLogon)
     return [string]::Join('|', $parts)
 }
@@ -131,31 +145,69 @@ function Get-ReportPhases {
 }
 
 function Get-ReportSoftware {
-    # Dernier résultat de chaque logiciel : dans l'image, repris plus tard ou par un snapin.
+    # Dernier résultat de chaque logiciel : dans l'image, repris plus tard ou par un snapin. Plusieurs logiciels peuvent porter le même nom,
+    # un par modèle : dans une phase, le pire résultat compte ; « ignoré » n'en remplace aucun, une reprise réussie seulement un report.
     param([object[]]$Phases)
+    $ranks = @{ Failed = 3; Deferred = 2; Succeeded = 1; Skipped = 0 }
     $found = @{}
+    $deferred = @{}
     $names = New-Object System.Collections.ArrayList
     foreach ($phase in $Phases) {
+        $here = @{}
         foreach ($step in $phase.Steps) {
             if ([string]$step.name -notmatch '^Logiciel(?: \d+| reporté)? : (.+)$') { continue }
             $name = $Matches[1]
+            if (($step.status -eq 'Deferred') -and ($phase.Name -ne 'Deferred')) { $deferred[$name] = $true }
             if (-not $found.ContainsKey($name)) { $null = $names.Add($name) }
-            elseif (($step.status -eq 'Skipped') -and ($found[$name].state -eq 'Succeeded')) { continue }
+            elseif ($step.status -eq 'Skipped') { continue }
+            elseif ($here.ContainsKey($name) -and ($ranks[[string]$step.status] -le $ranks[[string]$found[$name].state])) { continue }
+            elseif (($phase.Name -eq 'Deferred') -and ($found[$name].state -eq 'Failed') -and $deferred.ContainsKey($name)) { continue }
+            $here[$name] = $true
             $found[$name] = [ordered]@{ name = $name; state = [string]$step.status; message = (Get-ReportText -Value $step.message); seconds = [int]$step.seconds }
         }
     }
     foreach ($name in $names) { $found[$name] }
 }
 
+function Get-ReportUserResults {
+    # Fichiers de résultat de la phase faite pour chaque utilisateur, dans son profil ; ceux de la machine de référence n'en sont pas.
+    param([long]$Reference)
+    if ($ReportOptions.UserSoftware.Count -eq 0) { return }
+    foreach ($account in @(Get-ReportCim -Class 'Win32_UserProfile' -Filter 'Special = FALSE')) {
+        if (-not $account.LocalPath) { continue }
+        $file = Get-Item -LiteralPath (Join-Path ([string]$account.LocalPath) 'AppData\Local\NTLike\UserFirstLogon.result.json') -Force -ErrorAction SilentlyContinue
+        if (($file -is [System.IO.FileInfo]) -and ($file.Length -lt 1MB) -and ($file.LastWriteTimeUtc.Ticks -gt $Reference)) { $file }
+    }
+}
+
+function Get-ReportUserSoftware {
+    # Logiciels installés pour chaque utilisateur. Ces résultats appartiennent aux utilisateurs : seuls l'état et les noms que le preset
+    # connaît en sont retenus.
+    param([object[]]$Results)
+    foreach ($name in $ReportOptions.UserSoftware) {
+        $states = @(foreach ($result in $Results) {
+                Get-ReportSoftware -Phases @(New-Object psobject -Property @{ Name = 'User'; Steps = @($result.steps | Where-Object { $_ }) }) | Where-Object { $_.name -eq $name } | ForEach-Object { $_.state }
+            })
+        $failures = @($states | Where-Object { $_ -eq 'Failed' }).Count
+        $state = 'Pending'
+        $message = ''
+        if ($failures -gt 0) { $state = 'Failed'; $message = 'échec pour {0} utilisateur{1}' -f $failures, $(if ($failures -gt 1) { 's' }) }
+        elseif ($states -contains 'Succeeded') { $state = 'Succeeded' }
+        elseif ($states -contains 'Skipped') { $state = 'Skipped' }
+        [ordered]@{ name = $name; state = $state; message = $message; seconds = 0 }
+    }
+}
+
 function Get-ReportWaiting {
     # Étapes gardées pour un prochain démarrage (jonction, nom) : leur raison est à la fin de leur journal. Le fichier lui-même,
     # qui peut contenir un mot de passe, n'est pas lu.
+    param([string]$Since)
     foreach ($step in @(@('DomainJoin', 'Jonction au domaine'), @('ComputerName', 'Nom de l''ordinateur'))) {
         if (-not (Test-Path -LiteralPath (Join-Path $ReportRoot ('State\Waiting\{0}.ps1' -f $step[0])) -PathType Leaf)) { continue }
         $reason = ''
         $pattern = 'en attente : (.+?)\.?$'
         foreach ($log in @($step[0], 'PostSetup')) {
-            foreach ($line in @(([string](Read-ReportFile -Path (Join-Path $ReportLogs ($log + '.log')))) -split "`r?`n")) { if ($line -match $pattern) { $reason = $Matches[1] } }
+            foreach ($line in @(Get-ReportLog -Name $log -Since $Since)) { if ($line -match $pattern) { $reason = $Matches[1] } }
             if ($reason) { break }
         }
         if ($reason) { '{0} en attente : {1}' -f $step[1], (Get-ReportText -Value $reason) } else { '{0} en attente' -f $step[1] }
@@ -227,12 +279,13 @@ function Get-ReportSecurity {
 
 function Get-ReportSecrets {
     # Dernier contrôle des secrets de la post-installation : emplacements où il en reste, jamais leur valeur.
+    param([string]$Since)
     $last = ''
     $places = @()
     foreach ($name in @('PostSetup', 'FirstLogon', 'Deferred', 'CloneSetup')) {
         $current = ''
         $found = @()
-        foreach ($line in @(([string](Read-ReportFile -Path (Join-Path $ReportLogs ($name + '.log')))) -split "`r?`n")) {
+        foreach ($line in @(Get-ReportLog -Name $name -Since $Since)) {
             if ($line -notmatch '^(\S+ \S+) \[\w+\] (?:Secret encore présent : (.+)|Contrôle des secrets : aucun.*)$') { continue }
             if ($Matches[1] -ne $current) { $found = @() }
             $current = $Matches[1]
@@ -246,11 +299,12 @@ function Get-ReportSecrets {
 function Get-ReportJournal {
     # Dernières lignes d'erreur et d'avertissement des journaux ; avant un échec, ce que le programme a écrit sur sa sortie d'erreur (la
     # post-installation n'écrit pas dans ses journaux la sortie d'un programme qui a reçu un secret).
+    param([string]$Since)
     $found = New-Object System.Collections.ArrayList
     foreach ($name in @('PostSetup', 'FirstLogon', 'Deferred', 'DomainJoin', 'ComputerName', 'CloneSetup')) {
         $said = @()
         $reading = $false
-        foreach ($line in @(([string](Read-ReportFile -Path (Join-Path $ReportLogs ($name + '.log')))) -split "`r?`n")) {
+        foreach ($line in @(Get-ReportLog -Name $name -Since $Since)) {
             if ($line -notmatch '^(\S+ \S+) \[(\w+)\] (.+)$') { continue }
             $date = $Matches[1]
             $level = $Matches[2]
@@ -274,16 +328,20 @@ function New-Report {
     .SYNOPSIS
         Rapport de l'ordinateur et son verdict : right (conforme), review (à vérifier) ou failed (échec).
     .DESCRIPTION
-        $script:ReportUnfinished dit que la phase système ou un redémarrage est encore à venir ; $script:ReportSettled, que plus rien
-        ne changera de lui-même.
+        $script:ReportRunning dit que la phase système n'est pas finie ; $script:ReportUnfinished, qu'elle ou un redémarrage est encore à
+        venir ; $script:ReportSettled, que plus rien ne changera de lui-même ; $script:ReportHeals, qu'une raison peut disparaître sans
+        trace (service, pilote, réseau) : le rapport est alors refait à chaque passage de sa tâche, pendant une semaine.
     #>
     param([Parameter(Mandatory = $true)][hashtable]$State, [Parameter(Mandatory = $true)][string]$Trigger)
 
     $failed = New-Object System.Collections.ArrayList
     $review = New-Object System.Collections.ArrayList
     $waiting = New-Object System.Collections.ArrayList
+    $script:ReportRunning = $false
     $script:ReportUnfinished = $false
     $script:ReportSettled = $true
+    $script:ReportHeals = $false
+    $days = ([DateTime]::UtcNow.Ticks - $State.First) / [TimeSpan]::TicksPerDay
 
     $windows = 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     $identity = 'HKEY_LOCAL_MACHINE\SOFTWARE\NTLike\Build'
@@ -302,14 +360,17 @@ function New-Report {
     if ($ours -and (-not $done)) {
         $running = Test-ReportMutex -Name 'NTLike-PostSetup'
         if ((-not $running) -and (((Get-Date) - (Get-ReportBoot)).TotalMinutes -gt 30) -and ((Get-ReportBoot) -ne [datetime]::MinValue)) {
-            $null = $failed.Add($(if (@($phases | Where-Object { $_.Name -eq 'PostSetup' }).Count -gt 0) { 'Post-installation interrompue' } else { 'Post-installation jamais exécutée' }))
+            $log = Get-Item -LiteralPath (Join-Path $ReportLogs 'PostSetup.log') -Force -ErrorAction SilentlyContinue
+            $started = ($log -and ($log.LastWriteTimeUtc.Ticks -gt $State.Reference)) -or (Test-Path -LiteralPath (Join-Path $stateFolder 'PostSetup.resume.json') -PathType Leaf)
+            $null = $failed.Add($(if ($started -or (@($phases | Where-Object { $_.Name -eq 'PostSetup' }).Count -gt 0)) { 'Post-installation interrompue' } else { 'Post-installation jamais exécutée' }))
         }
-        else { $null = $waiting.Add('Post-installation en cours'); $script:ReportUnfinished = $true }
+        else { $null = $waiting.Add('Post-installation en cours'); $script:ReportRunning = $true }
     }
 
     $restart = Get-Item -LiteralPath (Join-Path $stateFolder 'PostSetup.restart') -Force -ErrorAction SilentlyContinue
     $restarting = $restart -and ($restart.LastWriteTime -gt (Get-ReportBoot)) -and (((Get-Date).ToUniversalTime() - $restart.LastWriteTimeUtc).TotalMinutes -lt 10)
-    if ($restarting -or (Test-Path -LiteralPath (Join-Path $stateFolder 'PostSetup.restart-owed') -PathType Leaf)) { $script:ReportUnfinished = $true }
+    if ($restarting -or (Test-Path -LiteralPath (Join-Path $stateFolder 'PostSetup.restart-owed') -PathType Leaf)) { $script:ReportRunning = $true }
+    $script:ReportUnfinished = $script:ReportRunning
 
     # Étapes en échec ; celle d'un logiciel est dite avec lui.
     foreach ($phase in $phases) {
@@ -339,14 +400,23 @@ function New-Report {
         $software += [ordered]@{ name = $item; state = $(if ($firstLogonDone) { 'Missing' } else { 'Pending' }); message = ''; seconds = 0 }
         if ($firstLogonDone) { $null = $failed.Add(('{0} : non installé' -f $item)) }
     }
-    if ($ours -and $ReportOptions.FirstLogon -and (-not $firstLogonDone) -and ($State.Reference -eq 0)) { $script:ReportSettled = $false; $null = $script:ReportNotes.Add('Première session attendue') }
+    if ($ours -and (-not $firstLogonDone) -and (($ReportOptions.FirstLogon -and ($State.Reference -eq 0)) -or (@($software | Where-Object { $_.state -eq 'Pending' }).Count -gt 0))) { $null = $waiting.Add('Première session attendue') }
+    if ($ours -and ($ReportOptions.UserSoftware.Count -gt 0)) {
+        # Fait à la première session de chaque utilisateur : l'ordinateur n'attend personne, mais le premier résultat est dit.
+        $results = @(Get-ReportUserResults -Reference $State.Reference | ForEach-Object { Read-ReportJson -Path $_.FullName } | Where-Object { $_ })
+        if ($results.Count -eq 0) { $script:ReportSettled = $false }
+        foreach ($item in @(Get-ReportUserSoftware -Results $results)) {
+            $software += $item
+            if ($item.state -eq 'Failed') { $null = $failed.Add(('{0} : {1}' -f $item.name, $item.message)) }
+        }
+    }
 
     # Nom
     $current = [string](Get-ReportValue -Key 'HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName' -Name 'ComputerName')
     if (-not $current) { $current = [string]$env:COMPUTERNAME }
     $next = [string](Get-ReportValue -Key 'HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName' -Name 'ComputerName')
     $expected = [string](Get-ReportExpectedName -State $State)
-    $kept = @(Get-ReportWaiting)
+    $kept = @(Get-ReportWaiting -Since $State.Since)
     foreach ($line in $kept) { $null = $waiting.Add($line) }
     if ($next -and ($next -ne $current)) { $null = $waiting.Add(('Redémarrage attendu pour le nom {0}' -f $next)); $script:ReportUnfinished = $true }
     elseif ($expected -and ($expected -ne $current) -and ($kept.Count -eq 0) -and (-not $script:ReportUnfinished)) { $null = $review.Add(('Nom {0} au lieu de {1}' -f $current, $expected)) }
@@ -362,7 +432,7 @@ function New-Report {
         $place = [string](Get-ReportValue -Key 'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Group Policy\State\Machine' -Name 'Distinguished-Name')
         if ($place -match '^CN=[^,]+(?<!\\),(.+)$') { $domain.unit = $Matches[1] }
         if (-not $script:ReportUnfinished) { try { $domain.channel = [bool](Test-ComputerSecureChannel -ErrorAction Stop) } catch { Write-NtlikeLog -Message ('Canal sécurisé : {0}' -f $_.Exception.Message) -Level Warning } }
-        if ($domain.channel -eq $false) { $null = $review.Add(('Canal sécurisé avec {0} non établi' -f $domain.name)) }
+        if ($domain.channel -eq $false) { $script:ReportHeals = $true; $null = $review.Add(('Canal sécurisé avec {0} non établi' -f $domain.name)) }
     }
     if ($domain.expected -and (-not $script:ReportUnfinished) -and ($kept.Count -eq 0)) {
         if (-not $domain.joined) {
@@ -379,12 +449,15 @@ function New-Report {
     $fog = Get-ReportFogClient
     if ($ReportOptions.FogClient -and $done -and ($Trigger -ne 'Snapin')) {
         if (-not $fog) { $null = $failed.Add('Client FOG absent') }
-        elseif (-not $fog.running) { $null = $review.Add('Client FOG arrêté') }
+        elseif (-not $fog.running) { $script:ReportHeals = $true; $null = $review.Add('Client FOG arrêté') }
         elseif ($fog.approved -eq $false) { $null = $waiting.Add('Client FOG en attente d''acceptation') }
     }
+    # FOG donne le nom quand le preset n'en veut pas un : le rapport n'est définitif qu'après un jour.
+    if (($ReportOptions.FogClient -or $fog) -and (-not $expected) -and ($days -lt 1)) { $script:ReportSettled = $false }
 
     # Pilotes
     $devices = @(Get-ReportDevices)
+    if ($devices.Count -gt 0) { $script:ReportHeals = $true }
     $missing = @($devices | Where-Object { $_.code -eq 28 })
     if ($missing.Count -gt 0) { $null = $review.Add(('{0} pilote{2} manquant{2} : {1}' -f $missing.Count, (@($missing | Select-Object -First 3 | ForEach-Object { if ($_.name) { $_.name } else { $_.id } }) -join ', '), $(if ($missing.Count -gt 1) { 's' }))) }
     if ($devices.Count -gt $missing.Count) { $null = $review.Add(('{0} périphérique{2} en erreur : {1}' -f ($devices.Count - $missing.Count), (@($devices | Where-Object { $_.code -ne 28 } | Select-Object -First 3 | ForEach-Object { '{0} (code {1})' -f $(if ($_.name) { $_.name } else { $_.id }), $_.code }) -join ', '), $(if (($devices.Count - $missing.Count) -gt 1) { 's' }))) }
@@ -397,12 +470,13 @@ function New-Report {
         $disk.free = [long]$drive.FreeSpace
         if ($disk.free -lt 5GB) { $null = $review.Add(('Espace libre : {0} Go' -f [Math]::Round($disk.free / 1GB, 1).ToString([System.Globalization.CultureInfo]::GetCultureInfo('fr-FR')))) }
     }
-    foreach ($place in @(Get-ReportSecrets)) { $null = $review.Add(('Secret encore présent : {0}' -f $place)) }
+    foreach ($place in @(Get-ReportSecrets -Since $State.Since)) { $script:ReportHeals = $true; $null = $review.Add(('Secret encore présent : {0}' -f $place)) }
 
     $verdict = 'right'
     if ($failed.Count -gt 0) { $verdict = 'failed' }
     elseif (($review.Count -gt 0) -or ($waiting.Count -gt 0)) { $verdict = 'review' }
-    if ($waiting.Count -gt 0) { $script:ReportSettled = $false }
+    if ($days -ge 7) { $script:ReportHeals = $false }
+    if (($waiting.Count -gt 0) -or $script:ReportHeals) { $script:ReportSettled = $false }
 
     $addresses = @()
     $networks = @()
@@ -424,7 +498,7 @@ function New-Report {
     $seconds = Get-ReportValue -Key $windows -Name 'InstallDate'
     if ($seconds) { $installed = ([datetime]'1970-01-01').AddSeconds([long]$seconds).ToString('s') + 'Z' }
     $journal = @()
-    if ($verdict -ne 'right') { $journal = @(Get-ReportJournal) }
+    if ($verdict -ne 'right') { $journal = @(Get-ReportJournal -Since $State.Since) }
     return [ordered]@{
         format = 1
         kind = 'ntlike-computer'
@@ -629,19 +703,30 @@ function Invoke-Report {
         $script:ReportLog = $null
         $state = Get-ReportState
         $state.Reference = [DateTime]::UtcNow.Ticks
+        $state.Since = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss')
+        $state.Boot = (Get-ReportBoot).Ticks
         Save-ReportState -State $state
         Register-ReportTask
         return 0
     }
 
     $state = Get-ReportState
-    if ($state.First -le 0) { $state.First = [DateTime]::UtcNow.Ticks }
-    $stamp = Get-ReportStamp
+    if ($state.First -le 0) {
+        # La machine de référence, préparée, n'a pas encore été arrêtée : le premier rapport est celui de l'ordinateur cloné.
+        if (($Trigger -eq 'Task') -and $state.Boot -and ([Math]::Abs((Get-ReportBoot).Ticks - $state.Boot) -lt (2 * [TimeSpan]::TicksPerMinute))) { return 0 }
+        $state.First = [DateTime]::UtcNow.Ticks
+        if ($state.Reference) {
+            # Sa tâche date de la capture : le mois d'essais commence maintenant.
+            Save-ReportState -State $state
+            try { Register-ReportTask } catch { Write-NtlikeLog -Message ('Tâche du rapport : {0}' -f $_.Exception.Message) -Level Warning }
+        }
+    }
+    $stamp = Get-ReportStamp -State $state
     $age = ([DateTime]::UtcNow.Ticks - $state.First) / [TimeSpan]::TicksPerDay
     $file = Join-Path $ReportLogs 'Report.json'
     $written = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
     # Rien n'a bougé depuis le dernier rapport, déjà remis : il est refait toutes les six heures au plus tôt.
-    if (($Trigger -eq 'Task') -and $written -and ($stamp -eq $state.Stamp) -and (((Get-Date).ToUniversalTime() - $written.LastWriteTimeUtc).TotalHours -lt 6) -and ((-not $ReportOptions.Folder) -or ($state.Sent -eq $stamp))) {
+    if (($Trigger -eq 'Task') -and $written -and (-not $state.Heals) -and ($stamp -eq $state.Stamp) -and (((Get-Date).ToUniversalTime() - $written.LastWriteTimeUtc).TotalHours -lt 6) -and ((-not $ReportOptions.Folder) -or ($state.Sent -eq $stamp))) {
         if ($state.Final) { Unregister-ReportTask }
         return 0
     }
@@ -658,13 +743,14 @@ function Invoke-Report {
         $delivered = [bool](Send-ReportToFolder -Text $text -Report $report -State $state)
         if ($delivered) { $state.Sent = $stamp }
     }
+    $state.Heals = $(if ($script:ReportHeals) { '1' } else { '' })
     $state.Final = $(if ($delivered -and $script:ReportSettled -and (-not $script:ReportUnfinished) -and (-not $ReportOptions.EveryStartup)) { $stamp } else { '' })
     Save-ReportState -State $state
 
     if ($Trigger -eq 'Snapin') {
-        # 1618 : FOG garde la sortie et relance le snapin à son prochain passage.
+        # 1618 : FOG garde la sortie et relance le snapin à son prochain passage ; d'ici là, il retient les autres snapins de l'ordinateur.
         $code = 0
-        if ($script:ReportUnfinished -and ($age -lt 0.25)) { $code = 1618 }
+        if ($script:ReportRunning -and ($age -lt 0.25)) { $code = 1618 }
         $output = (Get-ReportLine -Report $report) + "`n" + (Get-ReportCode -Report $report)
         Send-ReportToLegacyClient -Text $output -Code $code
         [Console]::Out.WriteLine($output)

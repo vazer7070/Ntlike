@@ -22,7 +22,7 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
 - **Disque d'un poste** : la colonne applique la règle du preset, ou ce que l'hôte a déjà, à l'inventaire de FOG. Celui-ci ne garde qu'un disque par
   poste, sans sa taille : le modèle est montré, et l'infobulle dit ce qui se passe s'il y en a plusieurs. « À demander » seulement quand FOS posera la question.
 - **Rapports** (`FogReportsViewModel`) : lus dans FOG ou dans un dossier, à l'ouverture de l'onglet puis à la demande. Ceux qui demandent une action
-  viennent en premier. Le détail s'ouvre à la place de la liste ; « Rapport de l'image » n'est là que si la construction est dans cet espace de travail.
+  viennent en premier ; « En attente seulement » choisit ceux à qui en demander un nouveau. Le détail s'ouvre à la place de la liste ; « Rapport de l'image » n'est là que si la construction est dans cet espace de travail.
   Sans adresse de FOG, le dossier du preset est choisi d'office.
 - **Tâches** : relues seulement quand la section est affichée ; la ligne garde sa case et sa sélection.
 - **Tâche de groupe** : FOG répond 500 si un poste du groupe est sans image, et un multicast envoie à tous l'image au plus petit numéro. La section

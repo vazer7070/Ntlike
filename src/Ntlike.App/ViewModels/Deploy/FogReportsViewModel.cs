@@ -84,6 +84,10 @@ public sealed partial class FogReportsViewModel : FogSectionViewModel
     [ObservableProperty]
     private bool _onlyProblems;
 
+    /// <summary>Seulement les ordinateurs dont le dernier rapport attend encore une étape.</summary>
+    [ObservableProperty]
+    private bool _onlyWaiting;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TargetText))]
     [NotifyCanExecuteChangedFor(nameof(OpenCommand), nameof(AskCommand))]
@@ -319,6 +323,8 @@ public sealed partial class FogReportsViewModel : FogSectionViewModel
 
     partial void OnOnlyProblemsChanged(bool value) => Filter();
 
+    partial void OnOnlyWaitingChanged(bool value) => Filter();
+
     /// <summary>Le dossier du preset, s'il en a un ; il est lu quand les rapports ne vont pas dans FOG.</summary>
     private void UsePresetFolder()
     {
@@ -357,7 +363,7 @@ public sealed partial class FogReportsViewModel : FogSectionViewModel
         var text = Search.Trim();
         var selected = Selected;
         Rows.Clear();
-        foreach (var row in _all.Where(r => (!OnlyProblems || r.Entry.NeedsAttention) && (text.Length == 0 || r.Matches(text))))
+        foreach (var row in _all.Where(r => (!OnlyProblems || r.Entry.NeedsAttention) && (!OnlyWaiting || r.Entry.IsWaiting) && (text.Length == 0 || r.Matches(text))))
         {
             Rows.Add(row);
         }

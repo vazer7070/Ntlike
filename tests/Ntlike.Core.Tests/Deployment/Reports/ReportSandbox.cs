@@ -124,7 +124,7 @@ internal sealed class ReportSandbox : IDisposable
         }
     }
 
-    /// <summary>Résultat d'une phase, tel que la post-installation l'écrit.</summary>
+    /// <summary>Résultat d'une phase, tel que la post-installation l'écrit ; les logiciels reportés viennent après elle.</summary>
     public void Phase(string name, int exitCode, params (string Name, string Status, string Message, int Seconds)[] steps) =>
         File.WriteAllText(
             Path.Combine(Logs, name + ".result.json"),
@@ -132,8 +132,8 @@ internal sealed class ReportSandbox : IDisposable
             {
                 script = name,
                 preset = "Postes",
-                started = DateTimeOffset.Now.AddMinutes(-8).ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture),
-                ended = DateTimeOffset.Now.AddMinutes(-3).ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture),
+                started = DateTimeOffset.Now.AddMinutes(name == "Deferred" ? -2 : -8).ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture),
+                ended = DateTimeOffset.Now.AddMinutes(name == "Deferred" ? -1 : -3).ToString("yyyy-MM-ddTHH:mm:sszzz", System.Globalization.CultureInfo.InvariantCulture),
                 exitCode,
                 aborted = false,
                 restartPending = false,

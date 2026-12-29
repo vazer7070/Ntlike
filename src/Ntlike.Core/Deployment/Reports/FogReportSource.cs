@@ -129,7 +129,7 @@ public static class FogReportSource
                 }
             }
 
-            foreach (var association in await client.ListAllAsync<FogSnapinAssociation>(FogClasses.SnapinAssociation, new FogQuery { Length = PageSize }.Where("snapinID", ids), cancellationToken).ConfigureAwait(false))
+            foreach (var association in await AssociationsAsync(client, snapins, cancellationToken).ConfigureAwait(false))
             {
                 expected.Add(association.HostId ?? 0);
             }
@@ -145,7 +145,7 @@ public static class FogReportSource
             var last = ran
                 .Select(t => (Task: t, Report: ComputerReport.ParseOutput(t.Details)))
                 .Where(t => t.Report is not null)
-                .OrderBy(t => t.Report!.Written).ThenBy(t => t.Task.Id)
+                .OrderBy(t => t.Task.Completed ?? t.Task.CheckedIn ?? DateTimeOffset.MinValue).ThenBy(t => t.Task.Id)
                 .LastOrDefault();
             var isPreset = image is not null && string.Equals(host.ImageName?.Trim(), image, StringComparison.OrdinalIgnoreCase);
             if (onlyPreset && !isPreset && !(last.Report is { } known && string.Equals(known.Image.Preset, preset!.Name, StringComparison.OrdinalIgnoreCase)))
@@ -153,7 +153,7 @@ public static class FogReportSource
                 continue;
             }
 
-            // Les deux dates sont à l'heure du serveur ; celle de l'ordinateur peut être fausse.
+            // Ces dates sont à l'heure du serveur ; celle de l'ordinateur peut être fausse.
             if (last.Report is { } report && (host.Deployed is not { } deployed || (last.Task.Completed ?? last.Task.CheckedIn) is not { } received || received >= deployed))
             {
                 reported.Add((host, report));
@@ -183,15 +183,17 @@ public static class FogReportSource
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(entries);
         var snapins = await SnapinsAsync(client, cancellationToken).ConfigureAwait(false);
+        var associations = (snapins.Count < 2 ? [] : await AssociationsAsync(client, snapins, cancellationToken).ConfigureAwait(false)).OrderByDescending(a => a.Id).ToLookup(a => a.HostId, a => a.SnapinId);
         var results = new List<FogReportRequest>();
         foreach (var entry in entries.Where(e => e.HostId is not null))
         {
-            // Celui du preset de l'image, sinon n'importe lequel : tous lancent le script de l'image.
-            var name = FogReportSnapin.SnapinNameOf(new Preset { Name = entry.Report?.Image.Preset ?? entry.Image });
-            var snapin = snapins.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) ?? snapins.FirstOrDefault();
+            // Celui du preset qui a fait l'image, sinon celui que FOG donne à l'hôte. Le snapin d'un autre preset dirait autre chose, et celui
+            // d'une image Linux ne se lance jamais sous Windows.
+            var snapin = Named(entry.Report?.Image.Preset) ?? associations[entry.HostId].Select(id => snapins.FirstOrDefault(s => s.Id == id)).FirstOrDefault(s => s is not null)
+                ?? Named(entry.Image) ?? (snapins.Count == 1 ? snapins[0] : null);
             if (snapin is null)
             {
-                results.Add(new FogReportRequest(entry.Name, "Aucun snapin de rapport sur le serveur."));
+                results.Add(new FogReportRequest(entry.Name, snapins.Count == 0 ? "Aucun snapin de rapport sur le serveur." : "Aucun snapin de rapport associé à cet hôte."));
                 continue;
             }
 
@@ -207,6 +209,9 @@ public static class FogReportSource
         }
 
         return results;
+
+        FogSnapin? Named(string? preset) => string.IsNullOrWhiteSpace(preset) ? null
+            : snapins.FirstOrDefault(s => string.Equals(s.Name, FogReportSnapin.SnapinNameOf(new Preset { Name = preset }), StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Domaine demandé par FOG, hôte par hôte ; inutile quand l'image attendait déjà un domaine, que l'ordinateur a comparé lui-même.</summary>
@@ -224,6 +229,9 @@ public static class FogReportSource
 
     private static async Task<IReadOnlyList<FogSnapin>> SnapinsAsync(FogApiClient client, CancellationToken cancellationToken) =>
         [.. (await client.ListAllAsync<FogSnapin>(FogClasses.Snapin, new FogQuery { Length = PageSize }, cancellationToken).ConfigureAwait(false)).Where(FogReportSnapin.IsReport)];
+
+    private static Task<IReadOnlyList<FogSnapinAssociation>> AssociationsAsync(FogApiClient client, IEnumerable<FogSnapin> snapins, CancellationToken cancellationToken) =>
+        client.ListAllAsync<FogSnapinAssociation>(FogClasses.SnapinAssociation, new FogQuery { Length = PageSize }.Where("snapinID", string.Join(',', snapins.Select(s => Id(s.Id ?? 0)))), cancellationToken);
 
     private static async Task<IEnumerable<ComputerReportEntry>> MissingAsync(FogApiClient client, List<(FogReportHost Host, ComputerReport? Old)> missing, CancellationToken cancellationToken)
     {

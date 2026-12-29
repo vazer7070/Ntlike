@@ -343,7 +343,9 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         Assert.DoesNotContain(Run(), l => l.Contains("Report", StringComparison.Ordinal));
         var folder = Directory.CreateDirectory(Path.Combine(Windows, "Setup", "NTLike", "Report"));
         File.WriteAllText(Path.Combine(folder.FullName, "Report.ps1"), string.Empty);
-        Assert.DoesNotContain(Run(arguments: "-SkipSysprep"), l => l.Contains("-Trigger Prepare", StringComparison.Ordinal));
+
+        // Sysprep lancé à la main ensuite : l'image est capturée quand même.
+        Assert.Contains(Run(arguments: "-SkipSysprep"), l => l.EndsWith("Report.ps1\" -Trigger Prepare", StringComparison.Ordinal));
 
         var lines = Run().ToList();
         var prepared = lines.FindIndex(l => l.StartsWith("RUN|", StringComparison.Ordinal) && l.EndsWith("Report.ps1\" -Trigger Prepare", StringComparison.Ordinal));

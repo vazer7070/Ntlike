@@ -132,6 +132,11 @@ try {
     Write-Section 'Tâche'
     [void](Invoke-Report 'Register')
     Confirm-That 'Tâche du rapport : SYSTEM, démarrage, session, quart d''heure' { $found = Get-ScheduledTask -TaskPath '\NTLike\' -TaskName 'Report'; if ($found.Principal.UserId -in 'SYSTEM', $system -and @($found.Triggers).Count -eq 3) { $true } else { $found | Out-String } }
+    # Une semaine plus tard : d'ici là, un périphérique en défaut garde la tâche.
+    $stateFile = "$work\Report\Report.state.json"
+    $state = Read-Report $stateFile
+    $state.First = [DateTime]::UtcNow.AddDays(-8).Ticks
+    [IO.File]::WriteAllText($stateFile, (ConvertTo-Json -InputObject $state), $utf8Bom)
     [void](Invoke-Report 'Task')
     Confirm-That 'Tâche retirée quand plus rien ne change' { -not (Get-ScheduledTask -TaskPath '\NTLike\' -TaskName 'Report' -ErrorAction SilentlyContinue) }
     Confirm-That 'Aucun secret dans ce que le rapport a écrit' {

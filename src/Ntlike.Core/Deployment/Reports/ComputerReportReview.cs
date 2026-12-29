@@ -31,7 +31,7 @@ internal static class ComputerReportReview
     private static void CompareHost(ComputerReport report, FogReportHost host, List<string> differences)
     {
         // Le nom voulu par FOG, sauf si un redémarrage va le donner.
-        if (Has(host.Name) && !Same(host.Name, report.Name.Current) && !Same(host.Name, report.Name.Next))
+        if (Has(host.Name) && !SameName(host.Name!, report.Name.Current) && !SameName(host.Name!, report.Name.Next))
         {
             differences.Add($"Nom {report.Name.Current}, {host.Name!.Trim()} dans FOG");
         }
@@ -76,6 +76,12 @@ internal static class ComputerReportReview
             differences.Add($"Image {host.ImageName!.Trim()} dans FOG, {preset.Name} sur l'ordinateur");
         }
 
+        if (preset.System == PresetSystem.Linux)
+        {
+            // La suite lit les sections de Windows ; report.sh a déjà comparé le nom et le domaine de l'image Linux.
+            return;
+        }
+
         if (!Has(report.Name.Expected) && report.Name.Next.Length == 0 && ExpectedName(preset, report) is { } name && !Same(name, report.Name.Current))
         {
             differences.Add($"Nom {report.Name.Current} au lieu de {name}");
@@ -92,7 +98,7 @@ internal static class ComputerReportReview
         if (report.Cut < 5)
         {
             var known = report.Software.Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var missing = ComputerReportScript.Software(preset, PostSetupPhase.SetupComplete).Concat(ComputerReportScript.Software(preset, PostSetupPhase.FirstLogon)).Where(s => !known.Contains(s)).ToList();
+            var missing = ComputerReportScript.Software(preset, PostSetupPhase.SetupComplete).Concat(ComputerReportScript.Software(preset, PostSetupPhase.FirstLogon)).Concat(ComputerReportScript.Software(preset, PostSetupPhase.EveryUserFirstLogon)).Where(s => !known.Contains(s)).ToList();
             if (missing.Count > 0)
             {
                 differences.Add($"Absent de l'image : {string.Join(", ", missing.Take(5))}{(missing.Count > 5 ? "…" : string.Empty)}");
@@ -116,6 +122,9 @@ internal static class ComputerReportReview
     private static bool Has(string? text) => !string.IsNullOrWhiteSpace(text);
 
     private static bool Same(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>FOG n'accepte que le nom court ; un ordinateur Linux peut porter un nom complet.</summary>
+    private static bool SameName(string fog, string actual) => Same(fog, actual) || (!fog.Contains('.', StringComparison.Ordinal) && Same(fog, actual.Split('.')[0]));
 
     /// <summary>FOG et le preset acceptent le nom court d'un domaine.</summary>
     private static bool SameDomain(string expected, string actual) => Same(expected, actual) || actual.StartsWith(expected + ".", StringComparison.OrdinalIgnoreCase);

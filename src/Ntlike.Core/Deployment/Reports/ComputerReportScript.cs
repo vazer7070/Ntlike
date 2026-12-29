@@ -78,6 +78,7 @@ internal static class ComputerReportScript
         Option("IgnoredDevices", PowerShellLiteral.StringArray(Patterns(options)));
         Option("Software", PowerShellLiteral.StringArray(Software(preset, PostSetupPhase.SetupComplete)));
         Option("LogonSoftware", PowerShellLiteral.StringArray(Software(preset, PostSetupPhase.FirstLogon)));
+        Option("UserSoftware", PowerShellLiteral.StringArray(Software(preset, PostSetupPhase.EveryUserFirstLogon)));
         Option("FirstLogon", PowerShellLiteral.Bool(HasFirstLogon(preset)));
         Option("Name", PowerShellLiteral.Quote(FixedName(preset) ?? string.Empty));
         Option("NameRule", rule is null ? "$null" : "{ " + ComputerNamePatternScript.Invocation(rule) + " }");

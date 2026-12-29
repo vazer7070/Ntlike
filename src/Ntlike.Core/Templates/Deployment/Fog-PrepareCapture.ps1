@@ -633,12 +633,12 @@ else {
 }
 if (-not $SkipSysprep) { Add-NtlikeAnswerFileCleanup }
 Initialize-NtlikeFogClientForCapture
+Reset-NtlikeComputerReport
 if ($SkipSysprep) {
     Write-NtlikeStep 'Sysprep non lancé (-SkipSysprep).'
     return
 }
 Remove-NtlikeStaleAnswerFiles
-Reset-NtlikeComputerReport
 Set-NtlikeDriverSearch
 Register-NtlikeCloneTask
 Write-NtlikeStep 'Lancement de sysprep : la machine s''arrêtera ; démarrez-la ensuite sur le réseau (PXE) pour la capture.'

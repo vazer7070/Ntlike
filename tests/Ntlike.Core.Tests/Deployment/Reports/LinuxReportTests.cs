@@ -69,7 +69,7 @@ public sealed class LinuxReportTests : IDisposable
         var phase = Assert.Single(report.Phases);
         Assert.Equal(("PostSetup", 200, 1), (phase.Name, phase.Seconds, phase.Restarts));
         Assert.Equal(new DateTimeOffset(2026, 12, 28, 9, 0, 0, TimeSpan.FromHours(1)), phase.Started);
-        Assert.True(report.Disk.Size > 0);
+        Assert.Equal((500_000_000_000, 200_000_000_000), (report.Disk.Size, report.Disk.Free));
     }
 
     [NonWindowsFact]
@@ -102,6 +102,46 @@ public sealed class LinuxReportTests : IDisposable
         Assert.Equal((true, "corp.example"), (report.Domain.Joined, report.Domain.Name));
         Assert.Equal(("fog-agent", "https://fog.example/fog", false), (report.Fog!.Client, report.Fog.Server, report.Fog.Approved));
         Assert.DoesNotContain("SECRET-JETON", report.ToJson(), StringComparison.Ordinal);
+    }
+
+    /// <summary>L'installation a tenté l'étape : le premier démarrage ne la refait pas, et son échec reste dit.</summary>
+    [NonWindowsFact]
+    public void FailureDuringTheInstallation_IsReported()
+    {
+        static string Step(string number, string result, string message) =>
+            Results.Replace("\"020-software-vlc\"", $"\"{number}-software-vlc\"", StringComparison.Ordinal).Replace("\"result\": \"ok\", \"code\": 0, \"seconds\": 42, \"message\": \"\"", $"\"result\": \"{result}\", \"code\": 1, \"seconds\": 42, \"message\": \"{message}\"", StringComparison.Ordinal);
+        Write("var/log/ntlike/install/results.json", Step("050", "failed", "dépôt injoignable").Replace("firstboot", "install", StringComparison.Ordinal).Replace("\"success\": true", "\"success\": false", StringComparison.Ordinal));
+        Write("var/log/ntlike/install/ntlike.log", "    échec (code 100) : dépôt injoignable\n");
+        File.Delete(Path.Combine(_root.FullName, "var/log/ntlike/results.json"));
+        Check(Run().Report, ["Installation"]);
+
+        Write("var/log/ntlike/results.json", Step("020", "skipped", "déjà fait à l'installation"));
+        Check(Run().Report, ["Installation", "PostSetup"]);
+
+        // Refaite avec succès au premier démarrage.
+        Write("var/log/ntlike/results.json", Results);
+        Assert.Equal(ComputerVerdict.Right, Run().Report.Verdict);
+
+        static void Check(ComputerReport report, string[] phases)
+        {
+            Assert.Equal(["Installer « VLC » : dépôt injoignable"], report.Reasons);
+            Assert.Equal((ComputerVerdict.Failed, ReportedSoftwareState.Failed, 2), (report.Verdict, report.Software[0].State, report.Software.Count));
+            Assert.Equal(phases, report.Phases.Select(p => p.Name));
+            Assert.Equal((1, 200), (report.Phases[0].ExitCode, report.Phases[0].Seconds));
+            Assert.Equal("échec (code 100) : dépôt injoignable", Assert.Single(report.Journal).Trim());
+        }
+    }
+
+    [NonWindowsFact]
+    public void IgnoredDevices_DoNotCount()
+    {
+        Write("sys/bus/pci/devices/0000:00:1f.6/class", "0x020000\n");
+        Write("sys/bus/pci/devices/0000:00:1f.6/vendor", "0x8086\n");
+        Write("sys/bus/pci/devices/0000:00:1f.6/device", "0x15f3\n");
+        _preset.PostSetup.Report.IgnoredDevices = [@"PCI\VEN_10DE*", "Carte d'essai (rev 01) [x]*"];
+        Assert.Equal(ComputerVerdict.Review, Run().Report.Verdict);
+        _preset.PostSetup.Report.IgnoredDevices.Add(@"pci\ven_8086&dev_15f?");
+        Assert.Equal(ComputerVerdict.Right, Run().Report.Verdict);
     }
 
     /// <summary>Le premier démarrage n'est pas fini : FOG garde ce rapport et relance le snapin.</summary>
@@ -154,6 +194,9 @@ public sealed class LinuxReportTests : IDisposable
         var start = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8 };
         start.ArgumentList.Add(script);
         start.Environment["NTL_ROOT"] = _root.FullName;
+
+        // La place de l'ordinateur qui lance l'essai changerait le verdict.
+        start.Environment["BASH_FUNC_df%%"] = "() { echo '500000000000 200000000000'; }";
         using var process = Process.Start(start)!;
         var errors = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();

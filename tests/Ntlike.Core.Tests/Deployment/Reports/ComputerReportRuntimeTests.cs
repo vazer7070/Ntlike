@@ -6,6 +6,7 @@ using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Media.Usb;
 
 namespace Ntlike.Core.Tests.Deployment.Reports;
 
@@ -80,8 +81,8 @@ public class ComputerReportRuntimeTests
 
         Assert.Equal(ComputerVerdict.Failed, report.Verdict);
         Assert.Equal(["Script 01 : Réglages : Accès refusé", "Office : Code de sortie 1603", "Oublié : non installé"], report.Reasons);
-        Assert.Equal(["VLC en attente"], report.Waiting);
-        Assert.Equal(["Première session attendue"], report.Notes);
+        Assert.Equal(["VLC en attente", "Première session attendue"], report.Waiting);
+        Assert.Empty(report.Notes);
         Assert.Equal(["2026-12-28 10:05:00 PostSetup : Échec : Office"], report.Journal);
         Assert.Equal(ReportedSoftwareState.Pending, report.Software.Single(s => s.Name == "Teams").State);
         Assert.Equal(ReportedSoftwareState.Missing, report.Software.Single(s => s.Name == "Oublié").State);
@@ -96,6 +97,23 @@ public class ComputerReportRuntimeTests
 
         Assert.Equal(["Script 01 : Réglages : Accès refusé", "Oublié : non installé", "Teams : non installé"], report.Reasons);
         Assert.Empty(report.Waiting);
+    }
+
+    /// <summary>Un même nom pour deux logiciels, un par modèle : celui qui ne concerne pas l'ordinateur ne cache pas l'échec de l'autre.</summary>
+    [UnixPowerShellFact]
+    public void Software_WithTheSameName_KeepsTheWorstResult()
+    {
+        using var computer = new ReportSandbox(NewPreset(p => p.PostSetup.Software.AddRange([Software("Outils"), Software("Outils")]))).Done();
+        computer.Phase("PostSetup", 1, ("Logiciel 01 : Outils", "Failed", "Code de sortie 1603", 3), ("Logiciel 02 : Outils", "Skipped", "modèle", 0));
+        Assert.Equal(["Outils : Code de sortie 1603"], computer.Report().Reasons);
+
+        // Le second est reporté puis repris : l'échec du premier reste.
+        computer.Phase("PostSetup", 1, ("Logiciel 01 : Outils", "Failed", "Code de sortie 1603", 3), ("Logiciel 02 : Outils", "Deferred", "réseau", 0));
+        computer.Phase("Deferred", 0, ("Logiciel reporté : Outils", "Succeeded", "", 3));
+        Assert.Equal(["Outils : Code de sortie 1603"], computer.Report().Reasons);
+
+        computer.Phase("PostSetup", 0, ("Logiciel 01 : Outils", "Skipped", "modèle", 0), ("Logiciel 02 : Outils", "Deferred", "réseau", 0));
+        Assert.Equal(ComputerVerdict.Right, computer.Report().Verdict);
     }
 
     [UnixPowerShellFact]
@@ -179,6 +197,13 @@ public class ComputerReportRuntimeTests
 
         computer.Cim["Win32_OperatingSystem"] = [new { LastBootUpTime = DateTime.Now.AddHours(-2) }];
         Assert.Equal((ComputerVerdict.Failed, "Post-installation jamais exécutée"), Verdict(computer.Report()));
+
+        // Coupée pendant sa première étape : aucun résultat, mais elle avait commencé.
+        computer.State("PostSetup.resume.json", "{}");
+        Assert.Equal((ComputerVerdict.Failed, "Post-installation interrompue"), Verdict(computer.Report()));
+        computer.State("PostSetup.resume.json", null);
+        computer.Log("PostSetup", "2026-12-28 10:05:00 [INFO] >>> Logiciel 01 : Office");
+        Assert.Equal((ComputerVerdict.Failed, "Post-installation interrompue"), Verdict(computer.Report()));
 
         computer.Phase("PostSetup", 0);
         computer.State("PostSetup.resume.json", "{}");
@@ -371,6 +396,164 @@ public class ComputerReportRuntimeTests
         Assert.Equal("7-Zip", Assert.Single(report.Software).Name);
     }
 
+    /// <summary>Les journaux de la machine de référence restent dans l'image : ni ses erreurs ni ses secrets ne sont ceux du poste cloné.</summary>
+    [UnixPowerShellFact]
+    public void Clone_DoesNotTellTheJournalOfTheReference()
+    {
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Phase("PostSetup", 0);
+        computer.Log("PostSetup", @"2025-11-28 10:05:00 [ERREUR] Échec de « Réglages »", @"2025-11-28 10:06:00 [AVERTISSEMENT] Secret encore présent : C:\Windows\Panther\unattend.xml");
+        computer.Run("Prepare");
+        StartClone(computer);
+        Assert.Equal(ComputerVerdict.Right, computer.Report("Task").Verdict);
+
+        var later = DateTime.Now.AddMinutes(1).ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        computer.Log("CloneSetup", later + " [AVERTISSEMENT] Secret encore présent : ouverture automatique");
+        var report = computer.Report();
+        Assert.Equal(["Secret encore présent : ouverture automatique"], report.Reasons);
+        Assert.Equal([later + " CloneSetup : Secret encore présent : ouverture automatique"], report.Journal);
+    }
+
+    /// <summary>Préparée puis laissée en marche (sysprep lancé à la main), la machine de référence ne fait pas le rapport du clone à sa place.</summary>
+    [UnixPowerShellFact]
+    public void Clone_StartsItsOwnMonthOfTries()
+    {
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Phase("PostSetup", 0, ("Logiciel 01 : VLC", "Deferred", "", 0));
+        Assert.Equal(0, computer.Run("Prepare").ExitCode);
+        Assert.Equal(0, computer.Run("Task").ExitCode);
+        Assert.False(File.Exists(computer.ReportPath));
+        Assert.True(computer.TaskRegistered);
+
+        // La tâche de l'image date de la capture : elle est refaite sur le poste, une fois.
+        StartClone(computer);
+        File.Delete(Path.Combine(computer.Root, "task"));
+        Assert.Equal(["VLC en attente"], computer.Report("Task").Waiting);
+        Assert.True(computer.TaskRegistered);
+        File.Delete(Path.Combine(computer.Root, "task"));
+        computer.Phase("Deferred", 0, ("Logiciel reporté : VLC", "Deferred", "", 0));
+        computer.Report("Task");
+        Assert.False(computer.TaskRegistered);
+    }
+
+    [UnixPowerShellFact]
+    public void Snapin_DoesNotHoldTheOthers_WhileASessionOrTheDomainIsAwaited()
+    {
+        using var computer = new ReportSandbox(NewPreset(p => p.PostSetup.Software.Add(Software("Office", PostSetupPhase.FirstLogon)))).Done();
+        computer.Phase("PostSetup", 0);
+
+        var run = computer.Run("Snapin");
+        Assert.Equal(0, run.ExitCode);
+        Assert.StartsWith("PC-01 - a verifier - Premiere session attendue", run.StandardOutput, StringComparison.Ordinal);
+        Assert.True(ComputerReportEntry.Of(ComputerReport.ParseOutput(run.StandardOutput)!).IsWaiting);
+
+        computer.State(@"Waiting\DomainJoin.ps1", "x");
+        computer.Registry["ComputerName|ComputerName"] = "PC-02";
+        Assert.Equal(0, computer.Run("Snapin").ExitCode);
+    }
+
+    /// <summary>Service pas encore démarré, contrôleur muet, pilote que Windows Update apporte : le rapport est refait jusqu'à ce que ce soit réglé.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("service")]
+    [InlineData("canal")]
+    [InlineData("pilote")]
+    [InlineData("secret")]
+    public void Task_StaysWhileAReasonCanDisappearByItself(string reason)
+    {
+        using var share = new TempDirectory();
+        var preset = reason == "service" ? WithFogClient() : NewPreset();
+        using var computer = new ReportSandbox(preset, $"$ReportOptions.Folder = '{share.FullName}'").Done();
+        computer.Phase("PostSetup", 0);
+        computer.Run("Register");
+        computer.Cim["Win32_ComputerSystem"] = [new { Manufacturer = "LENOVO", Model = "T14", PartOfDomain = true, Domain = "corp.example" }];
+        Set(broken: true);
+        Assert.Equal(ComputerVerdict.Review, computer.Report("Task").Verdict);
+        Assert.True(computer.TaskRegistered);
+        Assert.Equal(ComputerVerdict.Review, computer.Report("Task").Verdict);
+        Assert.True(computer.TaskRegistered);
+
+        Set(broken: false);
+        Assert.Equal(ComputerVerdict.Right, computer.Report("Task").Verdict);
+        Assert.Equal(ComputerVerdict.Right, ComputerReport.Parse(File.ReadAllText(Path.Combine(share.FullName, "PC-01.json")))!.Verdict);
+
+        // Après une semaine, ce qui reste est définitif.
+        Set(broken: true);
+        computer.Run("Register");
+        Age(computer, days: 8);
+        Assert.Equal(ComputerVerdict.Review, computer.Report("PostSetup").Verdict);
+        computer.Report("Task");
+        Assert.False(computer.TaskRegistered);
+
+        void Set(bool broken)
+        {
+            switch (reason)
+            {
+                case "service": computer.Cim["Win32_Service"] = [new { Name = "FOGService", State = broken ? "Stopped" : "Running", PathName = (string?)null }]; break;
+                case "canal": computer.Channel = !broken; break;
+                case "pilote": computer.Cim["Win32_PnPEntity"] = broken ? [new { Name = "Carte graphique", HardwareID = new[] { @"PCI\VEN_10DE" }, PNPClass = (string?)null, ConfigManagerErrorCode = 28, PNPDeviceID = "x" }] : []; break;
+                default: computer.Log("Deferred", broken ? "2026-12-28 10:05:00 [AVERTISSEMENT] Secret encore présent : ouverture automatique" : "2026-12-28 10:06:00 [INFO] Contrôle des secrets : aucun"); break;
+            }
+        }
+    }
+
+    /// <summary>Le client FOG donne le nom après le premier rapport : le dossier partagé finit avec le bon.</summary>
+    [UnixPowerShellFact]
+    public void NameGivenByFog_IsReported()
+    {
+        using var share = new TempDirectory();
+        using var computer = new ReportSandbox(WithFogClient(), $"$ReportOptions.Folder = '{share.FullName}'").Done();
+        computer.Phase("PostSetup", 0);
+        computer.Cim["Win32_Service"] = [new { Name = "FOGService", State = "Running", PathName = (string?)null }];
+        computer.Registry["ActiveComputerName|ComputerName"] = computer.Registry["ComputerName|ComputerName"] = "DESKTOP-7HK2Q1A";
+        computer.Run("Register");
+        Assert.Equal(ComputerVerdict.Right, computer.Report().Verdict);
+        computer.Report("Task");
+        Assert.True(computer.TaskRegistered);
+
+        computer.Registry["ComputerName|ComputerName"] = "PC-07";
+        Assert.Equal(["Redémarrage attendu pour le nom PC-07"], computer.Report("Task").Waiting);
+        computer.Registry["ActiveComputerName|ComputerName"] = "PC-07";
+        Assert.Equal("PC-07", computer.Report("Task").Name.Current);
+        Assert.Equal("PC-07.json", Path.GetFileName(Assert.Single(Directory.GetFiles(share.FullName))));
+
+        Age(computer, days: 2);
+        File.SetLastWriteTimeUtc(computer.ReportPath, DateTime.UtcNow.AddHours(-7));
+        computer.Report("Task");
+        Assert.False(computer.TaskRegistered);
+    }
+
+    /// <summary>Un logiciel installé pour chaque utilisateur est nommé, et son échec chez l'un d'eux est dit, sans rien d'autre de leur profil.</summary>
+    [UnixPowerShellFact]
+    public void SoftwareOfEachUser_IsReported()
+    {
+        using var computer = new ReportSandbox(NewPreset(p => p.PostSetup.Software.Add(Software("Teams", PostSetupPhase.EveryUserFirstLogon)))).Done();
+        computer.Phase("PostSetup", 0);
+        computer.Run("Register");
+        computer.Cim["Win32_UserProfile"] = [new { LocalPath = Path.Combine(computer.Root, "alice") }, new { LocalPath = Path.Combine(computer.Root, "bob") }, new { LocalPath = Path.Combine(computer.Root, "absent") }];
+
+        var report = computer.Report("Task");
+        Assert.Equal((ComputerVerdict.Right, ReportedSoftwareState.Pending), (report.Verdict, Assert.Single(report.Software).State));
+        Assert.True(computer.TaskRegistered);
+
+        Session("alice", "Succeeded");
+        Session("bob", "Failed");
+        report = computer.Report("Task");
+        Assert.Equal(["Teams : échec pour 1 utilisateur"], report.Reasons);
+        Assert.Equal(("Teams", ReportedSoftwareState.Failed), (Assert.Single(report.Software).Name, report.Software[0].State));
+        Assert.DoesNotContain("bob", File.ReadAllText(computer.ReportPath), StringComparison.Ordinal);
+
+        Session("bob", "Succeeded");
+        report = computer.Report("Task");
+        Assert.Equal((ComputerVerdict.Right, ReportedSoftwareState.Succeeded), (report.Verdict, Assert.Single(report.Software).State));
+        Assert.False(computer.TaskRegistered);
+
+        void Session(string user, string status)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(computer.Root, user, "AppData", "Local", "NTLike")).FullName;
+            File.WriteAllText(Path.Combine(folder, "UserFirstLogon.result.json"), $$"""{"script":"UserFirstLogon","steps":[{"name":"Logiciel 01 : Teams","status":"{{status}}","message":"bob","seconds":3},{"name":"Logiciel 02 : Inconnu de bob","status":"Failed","message":"","seconds":1}]}""");
+        }
+    }
+
     [UnixPowerShellFact]
     public void OtherImage_IsSaid()
     {
@@ -389,6 +572,24 @@ public class ComputerReportRuntimeTests
         var preset = new Preset { Name = "Postes", PostSetup = { Report = { Enabled = true } } };
         configure?.Invoke(preset);
         return preset;
+    }
+
+    private static Preset WithFogClient() => NewPreset(p =>
+    {
+        p.Deployment.Fog.Enabled = true;
+        p.Deployment.Fog.ClientMsiPath = @"D:\fog.msi";
+    });
+
+    /// <summary>L'image est sur un autre ordinateur, qui démarre.</summary>
+    private static void StartClone(ReportSandbox computer) => computer.Cim["Win32_OperatingSystem"] = [new { LastBootUpTime = DateTime.Now.AddMinutes(-3) }];
+
+    /// <summary>Le premier rapport date de ce nombre de jours.</summary>
+    private static void Age(ReportSandbox computer, int days)
+    {
+        var path = Path.Combine(computer.Payload, "Report", "Report.state.json");
+        var state = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        state["First"] = DateTime.UtcNow.AddDays(-days).Ticks;
+        File.WriteAllText(path, state.ToJsonString());
     }
 
     private static SoftwareItem Software(string name, PostSetupPhase phase = PostSetupPhase.SetupComplete, bool enabled = true) =>

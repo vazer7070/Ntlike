@@ -96,5 +96,59 @@ public class ComputerReportPostSetupTests
         Assert.DoesNotContain(computer.FilesContaining(Secret), f => f.Contains("Report", StringComparison.Ordinal));
     }
 
+    /// <summary>Deferred.ps1 ne reprend que ce qui attend : le rapport garde le résultat des logiciels repris avant.</summary>
+    [UnixPowerShellFact]
+    public void DeferredSoftware_StaysInstalled_AfterALaterRun()
+    {
+        var preset = NewPreset(p =>
+        {
+            p.PostSetup.Report.Enabled = true;
+            foreach (var name in new[] { "Agent A", "Agent B" })
+            {
+                p.PostSetup.Software.Add(new SoftwareItem { Name = name, Kind = SoftwareKind.Winget, PackageId = "Contoso." + name[^1] });
+            }
+        });
+        using var windows = new ReportSandbox(preset);
+        using var computer = new PostSetupSandbox(
+            Context(preset),
+            """
+            function Register-NtlikeDeferredTask { }
+            function Unregister-NtlikeDeferredTask { }
+            function Wait-NtlikeNetwork { return $true }
+            function Install-NtlikeWingetPackage {
+                param($Item)
+                if (-not (Test-Path -LiteralPath (Join-Path $TestRoot ($Item.Name + '.ok')))) { Request-NtlikeDeferral -Item $Item -Reason 'réseau absent' }
+            }
+            """);
+        windows.Done();
+        windows.WriteWindows(computer.Root);
+        Assert.Equal(0, computer.Run().ExitCode);
+        Assert.Equal(["Agent A en attente", "Agent B en attente"], After().Waiting);
+
+        computer.Computer("Agent A.ok", "x");
+        Assert.Equal(0, computer.Run(PostSetupPaths.DeferredScriptName).ExitCode);
+        Assert.Equal(["Agent B en attente"], After().Waiting);
+
+        computer.Computer("Agent B.ok", "x");
+        Assert.Equal(0, computer.Run(PostSetupPaths.DeferredScriptName).ExitCode);
+        Assert.Equal(ComputerVerdict.Right, After().Verdict);
+
+        // Passage qui ne fait que du ménage.
+        Assert.Equal(0, computer.Run(PostSetupPaths.DeferredScriptName).ExitCode);
+        var report = After();
+        Assert.Equal(ComputerVerdict.Right, report.Verdict);
+        Assert.All(report.Software, s => Assert.Equal(ReportedSoftwareState.Succeeded, s.State));
+
+        ComputerReport After()
+        {
+            foreach (var file in Directory.GetFiles(computer.Logs, "*.result.json"))
+            {
+                File.Copy(file, Path.Combine(windows.Logs, Path.GetFileName(file)), overwrite: true);
+            }
+
+            return windows.Report("Task");
+        }
+    }
+
     private static ComputerReport Read(PostSetupSandbox computer) => ComputerReport.Parse(File.ReadAllText(Path.Combine(computer.Logs, "Report.json")))!;
 }
