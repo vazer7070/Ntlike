@@ -172,9 +172,12 @@ function Restore-NtlikeProgress {
     param([switch]$Resume)
 
     $path = Get-NtlikeProgressPath
-    # Move-Item efface l'avancement précédent, puis renomme le nouveau : une coupure entre les deux ne laisse que celui-ci.
-    if ((-not (Test-Path -LiteralPath $path -PathType Leaf)) -and (Test-Path -LiteralPath ($path + '.new') -PathType Leaf)) {
-        Move-Item -LiteralPath ($path + '.new') -Destination $path -Force
+    # Le nouvel avancement est entier sur le disque avant de remplacer le précédent ; une coupure juste après peut annuler ce
+    # remplacement, ou n'en faire que la moitié. S'il est encore là et lisible, c'est donc le plus récent.
+    $latest = $path + '.new'
+    if (Test-Path -LiteralPath $latest -PathType Leaf) {
+        $whole = try { $null -ne (ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($latest))).Build } catch { $false }
+        if ($whole -or (-not (Test-Path -LiteralPath $path -PathType Leaf))) { Move-Item -LiteralPath $latest -Destination $path -Force }
     }
 
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
