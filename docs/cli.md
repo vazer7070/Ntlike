@@ -2690,8 +2690,9 @@ ntlike host info --target E:\ --json
 
 ### `ntlike host check`
 
-Compare un Windows installé à un preset et liste les différences par section. Code de sortie 0 s'il est conforme, 10 sinon : assez rapide pour une
-tâche planifiée. Rien n'est modifié. Un logiciel sans détection est noté comme non vérifiable. Options `--target` et `-w`, `--workspace`
+Compare un Windows installé à un preset et liste les différences par section. Code de sortie 0 s'il est conforme, 10 s'il diffère ou n'a pas pu être lu en
+entier : assez rapide pour une tâche planifiée. Rien n'est modifié. Un logiciel sans détection et les mises à jour du catalogue Microsoft sont notés comme
+non vérifiables. Options `--target` et `-w`, `--workspace`
 [plus haut](#windows-installé).
 
 | Option | Description |
@@ -2711,14 +2712,15 @@ ntlike host check poste.ntlike.json --target D:\VM\poste.vhdx --json
 | `format`, `kind`, `written`, `preset` | Version du format, `ntlike-installed`, date, nom du preset. |
 | `computer` | `name`, `edition`, `release`, `version`. |
 | `differences` | `section`, `kind` (`present` : aurait dû être retiré ; `missing` : aurait dû être ajouté ; `different`), `name`, `expected`, `actual`, `state` (la différence en clair). |
-| `isCompliant`, `verdict` | `true` si rien ne diffère ; « Conforme » ou « 5 différences ». |
+| `isCompliant`, `verdict` | `true` si rien ne diffère et que tout a été lu ; « Conforme », « 5 différences » ou « Lecture incomplète ». |
 | `notes`, `incomplete` | Ce qui n'a pas pu être vérifié ; `true` si une section n'a pas pu être lue. |
 
 ### `ntlike host apply`
 
 Applique un preset à un Windows installé : applications, capacités, fonctionnalités, paquets, fichiers, tâches, services, registre, ajouts, pilotes,
 mises à jour et logiciels. Ce qui n'a pas de sens sur un Windows en service (fichier de réponses, support, FOG, images de démarrage) est dit une
-seule fois. Un retrait définitif est annoncé avant la confirmation. Une correction arrêtée se relance : ce qui est fait n'est pas refait.
+seule fois. Un retrait définitif est annoncé avant la confirmation. Une étape qui échoue n'arrête pas les suivantes et reste au rapport. Une correction
+arrêtée se relance : ce qui est fait n'est pas refait.
 Options `--target`, `-w`, `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
 
 | Option | Description |
@@ -2752,13 +2754,14 @@ powershell -ExecutionPolicy Bypass -File poste.ps1 -Action Apply
 | Action du script | Effet |
 |---|---|
 | `Check` | Compare ; code 10 s'il y a des différences. |
-| `Apply` | Corrige ; code 3010 si Windows doit redémarrer. |
+| `Apply` | Corrige ; code 3010 si Windows doit redémarrer, 7 si une partie a échoué, 10 s'il manque encore ce que ce script n'installe pas (logiciels, mises à jour, applications ajoutées), qu'il nomme. |
 | `Again` | Refait seulement les retraits. |
 | `Register`, `Unregister` | Met en place, ou retire, la tâche qui refait les retraits après une mise à jour. |
 
 ### `ntlike host keep`
 
-Met en place la tâche planifiée qui refait les retraits d'un preset quand une mise à jour de Windows les a ramenés, l'affiche ou la retire. Un script de
+Met en place la tâche planifiée qui refait les retraits d'un preset quand une mise à jour de Windows les a ramenés, l'affiche ou la retire. Sans mise à
+jour, ce qu'une personne a réinstallé reste. Un script de
 l'ordinateur la fait, sans NTLike, et écrit son journal. `--target` est refusée : la tâche est celle de l'ordinateur démarré. Dans une image, l'option `components.removeAgain` du preset fait la même chose. Options `-w`,
 `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
 
