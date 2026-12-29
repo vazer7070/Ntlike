@@ -293,7 +293,8 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
     internal static string Compose(string template, IReadOnlyDictionary<string, object?>? variables = null, string tail = "") =>
         ComposeText(InstalledScript.Template(template), variables, tail);
 
-    private static string ComposeText(string text, IReadOnlyDictionary<string, object?>? variables, string tail)
+    /// <summary>Le même, autour d'un texte quelconque.</summary>
+    internal static string ComposeText(string text, IReadOnlyDictionary<string, object?>? variables, string tail)
     {
         var s = new StringBuilder("$ErrorActionPreference = 'Stop'\r\n$ProgressPreference = 'SilentlyContinue'\r\ntry { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }\r\n");
         foreach (var (name, value) in variables ?? new Dictionary<string, object?>())

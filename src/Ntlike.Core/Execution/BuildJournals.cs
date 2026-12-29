@@ -145,30 +145,37 @@ public sealed class BuildJournals(IFileSystem files)
         }
     }
 
-    private static bool IsProcessAlive(BuildJournal journal)
+    private static bool IsProcessAlive(BuildJournal journal) => Lives(journal.Machine, journal.ProcessId, journal.ProcessStarted, journal.Updated);
+
+    /// <summary>Le programme qui a écrit cette trace existe-t-il encore ?</summary>
+    /// <param name="machine">Son ordinateur.</param>
+    /// <param name="processId">Son numéro de processus.</param>
+    /// <param name="started">Départ de ce processus.</param>
+    /// <param name="updated">Dernière trace.</param>
+    internal static bool Lives(string? machine, int processId, DateTimeOffset? started, DateTimeOffset updated)
     {
-        if (!string.Equals(journal.Machine, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(machine, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
         {
             // Espace de travail partagé : l'autre ordinateur travaille peut-être encore.
-            return DateTimeOffset.Now - journal.Updated < TimeSpan.FromHours(12);
+            return DateTimeOffset.Now - updated < TimeSpan.FromHours(12);
         }
 
-        if (journal.ProcessId <= 0)
+        if (processId <= 0)
         {
             return false;
         }
 
-        if (journal.ProcessId == Environment.ProcessId)
+        if (processId == Environment.ProcessId)
         {
-            return journal.ProcessStarted == ThisProcess.Started;
+            return started == ThisProcess.Started;
         }
 
         try
         {
-            using var process = Process.GetProcessById(journal.ProcessId);
+            using var process = Process.GetProcessById(processId);
 
             // Un numéro de processus est réemployé : la date de départ tranche.
-            return !process.HasExited && (journal.ProcessStarted is not { } started || (process.StartTime.ToUniversalTime() - started.UtcDateTime).Duration() < TimeSpan.FromSeconds(2));
+            return !process.HasExited && (started is not { } date || (process.StartTime.ToUniversalTime() - date.UtcDateTime).Duration() < TimeSpan.FromSeconds(2));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
         {

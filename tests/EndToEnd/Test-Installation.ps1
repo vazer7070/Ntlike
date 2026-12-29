@@ -564,7 +564,7 @@ try {
     $secrets = @{}
     foreach ($secret in 'NTLIKE_ESSAI_MOTDEPASSE', 'NTLIKE_ESSAI_MOTDEPASSE_DOMAINE') { if ([Environment]::GetEnvironmentVariable($secret)) { $secrets[$secret] = [Environment]::GetEnvironmentVariable($secret) } }
     Confirm-That 'Aucun mot de passe sur le poste : fichiers, registre, journaux, tâches, secret LSA' {
-        $places = @(Invoke-Guest { param([string] $Search, [hashtable] $Secrets) & ([scriptblock]::Create($Search)) -Secrets $Secrets } @([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Find-Secrets.ps1')), $secrets))
+        $places = @(Invoke-Guest { param([string] $Search, [hashtable] $Secrets) & ([scriptblock]::Create($Search)) -Secrets $Secrets } @([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\src\Ntlike.Core\Templates\Trials\Find-Secrets.ps1')), $secrets))
         if ($places) { ($places | ForEach-Object { "$($_.Lieu) ($($_.Forme), $($_.Secret))" }) -join ' ; ' } else { $true }
     }
 }
