@@ -63,7 +63,7 @@ public static class DriverIssueCodes
     /// <summary>Pilotes laissés de côté, inutiles au matériel importé (information).</summary>
     public const string NotNeeded = "NTL-DRV-033";
 
-    /// <summary>Liste de matériel introuvable ou non reconnue, alors qu'un filtre en dépend (erreur).</summary>
+    /// <summary>Liste de matériel introuvable ou non reconnue, alors qu'un filtre en dépend : tous les pilotes sont ajoutés (avertissement).</summary>
     public const string HardwareUnreadable = "NTL-DRV-034";
 
     /// <summary>Aucun pilote de la source ne sert au matériel importé (avertissement).</summary>

@@ -139,7 +139,9 @@ public class DriverCoverageTests
 
         Assert.Equal("Dell Latitude 5450", coverage.Model.Name);
         Assert.Equal([3, 2], coverage.Images.Select(i => i.Devices.Count));
-        Assert.Equal([true, false], coverage.Images.Select(i => i.IsComplete));
+        Assert.Equal([false, false], coverage.Images.Select(i => i.IsComplete));
+        Assert.Equal("Carte graphique", Assert.Single(coverage.Images[0].Generic).Device.Name);
+        Assert.Equal(["1 pilote générique", "1 sans pilote"], coverage.Images.Select(PresetCoverage.TextOf));
         Assert.Equal("Contrôleur RAID", Assert.Single(coverage.Images[1].Missing).Device.Name);
         Assert.Equal((false, 1), (coverage.IsComplete, coverage.MissingCount));
     }
@@ -153,6 +155,35 @@ public class DriverCoverageTests
 
         Assert.True(coverage.IsComplete);
         Assert.Contains(coverage.Images[0].Devices, d => d.State == DriverCoverageState.Missing);
+    }
+
+    /// <summary>Get-PnpDevice et msinfo32 : les identifiants de classe manquent, et c'est par eux que Windows sert ces périphériques.</summary>
+    [Fact]
+    public void DerivedIdentifiers_NeverProveThatADriverIsMissing()
+    {
+        var nvme = new HardwareDevice { Name = "Contrôleur NVM Express standard", InstanceId = @"PCI\VEN_144D&DEV_A80A&REV_00\4&1", HardwareIds = [@"PCI\VEN_144D&DEV_A80A&REV_00"], AreIdsDerived = true };
+        var database = Database((@"PCI\CC_010802", "stornvme.inf", 0xFF, true), (@"PCI\CC_0300", "display.inf", 0xFB, false));
+
+        Assert.Equal(DriverCoverageState.Unknown, Cover(nvme, database).State);
+        Assert.Equal(DriverCoverageState.Missing, Cover(nvme with { AreIdsDerived = false }, database).State);
+
+        // Le pilote que l'ordinateur emploie est dans l'image.
+        var used = Cover(nvme with { DriverInf = "stornvme.inf" }, database);
+        Assert.Equal((DriverCoverageState.Windows, "stornvme.inf"), (used.State, used.Best!.InfName));
+        Assert.Equal(DriverCoverageState.Generic, Cover(nvme with { DriverInf = "display.inf" }, database).State);
+        Assert.Equal(DriverCoverageState.Unknown, Cover(nvme with { DriverInf = "oem3.inf" }, database).State);
+    }
+
+    [Fact]
+    public void BootImage_CountsADeviceOfUnknownKind_WhenItsDriverIsForStorageOrNetwork()
+    {
+        var card = new HardwareDevice { Name = "USB LAN", InstanceId = @"USB\VID_0BDA&PID_8153\1", HardwareIds = [@"USB\VID_0BDA&PID_8153"], AreIdsDerived = true };
+        var mouse = new HardwareDevice { Name = "Souris", InstanceId = @"USB\VID_046D&PID_C077\1", HardwareIds = [@"USB\VID_046D&PID_C077"], AreIdsDerived = true };
+        var model = new HardwareList { Computers = [Computer(card, mouse)] }.Models().Single();
+
+        var coverage = DriverCoverage.Of(model, [new CoverageImage(ImageTargets.WinRE, [Driver(@"D:\a\rtu.inf", Inf([@"USB\VID_0BDA&PID_8153"])), Driver(@"D:\a\s.inf", Inf([@"USB\VID_046D&PID_C077"], "Mouse"))], null)]);
+
+        Assert.Equal(["USB LAN"], coverage.Images[0].Devices.Select(d => d.Device.Name));
     }
 
     [Fact]

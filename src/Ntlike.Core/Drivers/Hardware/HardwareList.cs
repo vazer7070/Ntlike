@@ -65,7 +65,7 @@ public sealed record HardwareDevice
 
     /// <summary>Contrôleur de stockage, nécessaire à Windows PE.</summary>
     [JsonIgnore]
-    public bool IsStorage => HasPciClass("01") || HasPciClass("0805") || (!HasAnyPciClass && Class is not null && StorageClasses.Contains(Class));
+    public bool IsStorage => HasPciClass("01") || HasPciClass("0805") || HasPciClass("0C04") || (Class is not null && StorageClasses.Contains(Class));
 
     /// <summary>Carte réseau filaire, nécessaire à Windows PE.</summary>
     [JsonIgnore]
@@ -74,6 +74,16 @@ public sealed record HardwareDevice
         || CompatibleIds.Any(i => i.StartsWith(@"USB\Class_02&SubClass_06", StringComparison.OrdinalIgnoreCase) || i.StartsWith(@"USB\Class_02&SubClass_0d", StringComparison.OrdinalIgnoreCase));
 
     private static readonly HashSet<string> StorageClasses = new(StringComparer.OrdinalIgnoreCase) { "SCSIAdapter", "HDC", "SDHost" };
+
+    /// <summary>
+    /// Ni sa classe ni ses identifiants ne disent ce qu'il est (msinfo32, carte réseau USB sans pilote) : seule la classe d'un pilote qui le reconnaît le
+    /// dira.
+    /// </summary>
+    internal bool IsKindUnknown => !HasAnyPciClass && !IsWireless
+        && (string.IsNullOrWhiteSpace(Class) || Class.Equals("Unknown", StringComparison.OrdinalIgnoreCase) || (Guid.TryParse(ClassGuid, out var guid) && guid == Guid.Empty));
+
+    /// <summary>Classe de pilote nécessaire à une image de démarrage : stockage ou réseau.</summary>
+    internal static bool IsBootClass(string? driverClass) => driverClass is not null && (StorageClasses.Contains(driverClass) || driverClass.Equals("Net", StringComparison.OrdinalIgnoreCase));
 
     private bool HasAnyPciClass => AllIds.Any(i => i.Contains("CC_", StringComparison.OrdinalIgnoreCase));
 
@@ -155,6 +165,10 @@ public sealed record HardwareComputer
 
     public IReadOnlyList<HardwareDisk> Disks { get; init; } = [];
 
+    /// <summary>Faux si cette architecture ne s'installe pas sur cet ordinateur (ARM64 face à x64 ou x86) ; vrai dans le doute.</summary>
+    public bool Accepts(ImageArchitecture image) => image == ImageArchitecture.Unknown || Architecture == ImageArchitecture.Unknown
+        || (image == ImageArchitecture.Arm64) == (Architecture == ImageArchitecture.Arm64);
+
     /// <summary>Identité pour chercher le pack du modèle ; null sans modèle.</summary>
     public ComputerIdentity? ToIdentity() => ComputerIdentity.From(Manufacturer, Model, Version, Sku, Board);
 
@@ -226,6 +240,9 @@ public sealed record HardwareList
 
         return new HardwareList { Computers = kept };
     }
+
+    /// <summary>Ordinateurs où une image de cette architecture peut s'installer.</summary>
+    public HardwareList For(ImageArchitecture image) => Computers.All(c => c.Accepts(image)) ? this : this with { Computers = [.. Computers.Where(c => c.Accepts(image))] };
 
     /// <summary>Une entrée par modèle, triée par nom.</summary>
     public IReadOnlyList<HardwareModel> Models() => Computers

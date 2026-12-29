@@ -1,8 +1,10 @@
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.System;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Drivers.Hardware;
+using Ntlike.Core.Drivers.Signing;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -285,6 +287,11 @@ public static class DriverPlanner
         var report = new List<ReportEntry>();
         var choice = DriverChoice.For(context);
         var files = choice.Read(path, source.Recurse, label, target).Where(f => kept.Exists(d => d.Path == f.Path)).ToList();
+        if (source.OnlyForHardware)
+        {
+            choice.TellUnreadable();
+        }
+
         if (source.OnlyForHardware && choice.NotNeeded(files, target) is { Count: > 0 } unused)
         {
             LeaveOut(unused, DriverIssueCodes.NotNeeded, "sans usage pour le matériel importé");
@@ -375,7 +382,7 @@ public static class DriverPlanner
             {
                 var files = choice.Read(path, source.Recurse, DriverChoice.LabelOf(source, path), target);
                 if (files.Any(f => WinPath.EqualsPath(f.Path, inf))
-                    && (!source.OnlyForHardware || choice.Hardware.IsEmpty || !DriverSelection.NotNeeded(files, choice.Hardware.List.Computers, target.AsTargetFlag).Any(s => WinPath.EqualsPath(s.Driver.Path, inf))))
+                    && (!source.OnlyForHardware || !choice.NotNeeded(files, target).Any(s => WinPath.EqualsPath(s.Driver.Path, inf))))
                 {
                     return true;
                 }
@@ -403,7 +410,16 @@ public static class DriverPlanner
                 context, IssueSeverity.Warning, DriverIssueCodes.HardwareIgnored, $"Liste de matériel {PlanningSupport.QuotePath(problem.Path)} ignorée.", "drivers.hardware", $"{problem.Path}\n{problem.Text}");
         }
 
-        return hardware.IsEmpty ? [] :
+        var computers = hardware.List.For(PlanningSupport.KnownArchitecture(context));
+        if (computers.Computers.Count == 0)
+        {
+            return [];
+        }
+
+        var signatures = new DriverSignatureReader(context.Inputs);
+        var folders = target.Kind != ImageTargetKind.Install ? [] : FogModelFolder.Of(context.Preset, path => PlanningSupport.ExpandPath(context, path, out _), context.Inputs)
+            .Select(f => f.Read(context.Inputs, DriverChoice.PlatformOf(context, target), signatures)).ToList();
+        return
         [
             new PlanStep
             {
@@ -411,7 +427,7 @@ public static class DriverPlanner
                 Title = "Vérification des pilotes du matériel importé",
                 Phase = PlanPhase.Drivers,
                 TargetLabel = target.Label,
-                Actions = [new VerifyDriversAction(hardware.List, target.MountDirectory, target.AsTargetFlag) { ImageName = ImageLabel(target) }],
+                Actions = [new VerifyDriversAction(computers, target.MountDirectory, target.AsTargetFlag) { ImageName = ImageLabel(target), ModelFolders = folders }],
             },
         ];
     }

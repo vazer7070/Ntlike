@@ -191,7 +191,7 @@ public sealed partial class DriverContentsViewModel : ObservableObject
     }
 
     /// <summary>Une liste illisible est signalée dans l'onglet « Matériel » ; elle ne filtre rien ici.</summary>
-    private HardwareList? ReadHardware(List<string> paths) => paths.Count == 0 ? null : HardwareLibrary.Read(_inputs, paths).List;
+    private HardwareList? ReadHardware(List<string> paths) => paths.Count > 0 && HardwareLibrary.Read(_inputs, paths) is { Problems.Count: 0 } library ? library.List : null;
 
     /// <summary>Sources, dans le preset actuel, limitées au matériel importé.</summary>
     private HashSet<string> SourcesForHardware()

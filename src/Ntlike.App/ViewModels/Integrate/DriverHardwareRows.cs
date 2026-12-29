@@ -9,7 +9,7 @@ namespace Ntlike.App.ViewModels.Integrate;
 /// <summary>Périphériques montrés pour un modèle.</summary>
 public enum DeviceFilter
 {
-    /// <summary>Sans pilote, ou à vérifier.</summary>
+    /// <summary>Sans pilote, à vérifier, ou servi par un pilote générique.</summary>
     Open,
 
     All,
@@ -26,7 +26,7 @@ public sealed record CoverageCell(string Text, IssueSeverity? Severity)
     public string? Glyph => Severity is { } severity ? IssueLine.GlyphFor(severity) : null;
 
     internal static CoverageCell Of(ImageCoverage coverage) => new(
-        PresetCoverage.TextOf(coverage), coverage.Missing.Count > 0 ? IssueSeverity.Warning : coverage.Unknown.Count > 0 ? IssueSeverity.Info : null);
+        PresetCoverage.TextOf(coverage), coverage.Missing.Count > 0 ? IssueSeverity.Warning : coverage.Unknown.Count + coverage.Generic.Count > 0 ? IssueSeverity.Info : null);
 }
 
 /// <summary>Modèle d'ordinateur importé et ce que chaque image contient pour lui.</summary>
@@ -82,7 +82,7 @@ public sealed class DriverDeviceRow
     {
         Coverage = images[0].Coverage;
         Images = string.Join(", ", images.Select(i => PresetCoverage.NameOf(i.Image)));
-        OpenImages = images.Where(i => i.Coverage.IsOpen).Aggregate(ImageTargets.None, (all, i) => all | i.Image);
+        OpenImages = images.Where(i => i.Coverage.NeedsAttention).Aggregate(ImageTargets.None, (all, i) => all | i.Image);
         var device = Coverage.Device;
         Class = DriverClassLabels.For(device.Class);
         var refused = Coverage.Best is null && Coverage.Refused.Count > 0 ? Coverage.Refused[0] : null;
@@ -97,7 +97,7 @@ public sealed class DriverDeviceRow
 
     internal DeviceCoverage Coverage { get; }
 
-    /// <summary>Images où il manque un pilote.</summary>
+    /// <summary>Images où il manque un pilote, ou qui n'en ont qu'un générique.</summary>
     internal ImageTargets OpenImages { get; }
 
     public string Name => Coverage.Device.DisplayName;
@@ -111,7 +111,7 @@ public sealed class DriverDeviceRow
     public IssueSeverity? Severity => Coverage.State switch
     {
         DriverCoverageState.Missing => IssueSeverity.Warning,
-        DriverCoverageState.Unknown => IssueSeverity.Info,
+        DriverCoverageState.Unknown or DriverCoverageState.Generic => IssueSeverity.Info,
         _ => null,
     };
 

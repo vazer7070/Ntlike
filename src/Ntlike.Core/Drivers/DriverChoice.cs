@@ -56,17 +56,27 @@ internal sealed class DriverChoice
         return files;
     }
 
-    /// <summary>Pilotes d'une source sans usage pour le matériel des listes ; null si le filtre ne peut pas s'appliquer.</summary>
-    public IReadOnlyList<SkippedDriver>? NotNeeded(IReadOnlyList<DriverFile> files, ImageTarget target)
+    /// <summary>
+    /// Pilotes d'une source sans usage pour le matériel des listes. Vide, donc tous ajoutés, si une liste manque : les pilotes de ses ordinateurs seraient
+    /// perdus sans un mot.
+    /// </summary>
+    public IReadOnlyList<SkippedDriver> NotNeeded(IReadOnlyList<DriverFile> files, ImageTarget target) => Hardware.Problems.Count > 0
+        ? []
+        : DriverSelection.NotNeeded(files, Hardware.List.Computers, target.AsTargetFlag, PlanningSupport.KnownArchitecture(_context));
+
+    /// <summary>Dit les listes illisibles, quand un filtre en dépend.</summary>
+    public void TellUnreadable()
     {
         foreach (var problem in Hardware.Problems)
         {
             PlanningSupport.AddIssueOnce(
-                _context, IssueSeverity.Error, DriverIssueCodes.HardwareUnreadable, $"Liste de matériel {PlanningSupport.QuotePath(problem.Path)} : {char.ToLowerInvariant(problem.Text[0])}{problem.Text[1..]}", "drivers.hardware", problem.Path);
+                _context,
+                IssueSeverity.Warning,
+                DriverIssueCodes.HardwareUnreadable,
+                $"Liste de matériel {PlanningSupport.QuotePath(problem.Path)} non lue : tous les pilotes sont ajoutés.",
+                "drivers.hardware",
+                $"{problem.Path}\n{problem.Text}");
         }
-
-        // Sans matériel, tout est ajouté : le contrôle du preset l'a dit.
-        return Hardware.IsEmpty ? null : DriverSelection.NotNeeded(files, Hardware.List.Computers, target.AsTargetFlag);
     }
 
     /// <summary>Exemplaires en trop entre toutes les sources de l'image courante, par chemin de .inf.</summary>

@@ -228,7 +228,7 @@ public sealed partial class DriverHardwareViewModel : ObservableObject
             yield return new IssueLine(IssueSeverity.Warning, note);
         }
 
-        if (coverage.Models.SelectMany(m => m.Images).Where(i => i.Unknown.Count > 0).Select(i => i.Image).Distinct().ToList() is { Count: > 0 } unknown)
+        if (coverage.Models.SelectMany(m => m.Images).Where(i => i.Unknown.Count > 0).Select(i => i.Image).Distinct().Where(i => !basis.Request.Databases.ContainsKey(i)).ToList() is { Count: > 0 } unknown)
         {
             yield return new IssueLine(IssueSeverity.Info, "À vérifier : montez " + string.Join(", ", unknown.Order().Select(i => i == ImageTargets.Install ? "l'image" : PresetCoverage.NameOf(i))) + " pour lire ses pilotes.");
         }
@@ -264,7 +264,7 @@ public sealed partial class DriverHardwareViewModel : ObservableObject
     {
         DeviceFilter.All => device.Device.IsPresent,
         DeviceFilter.Hidden => !device.Device.IsPresent,
-        _ => device.Device.IsPresent && device.IsOpen,
+        _ => device.Device.IsPresent && device.NeedsAttention,
     };
 
     // ----- Listes de matériel -----

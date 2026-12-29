@@ -1,3 +1,4 @@
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -28,22 +29,40 @@ public static class DriverSelection
 {
     /// <summary>
     /// Pilotes qui ne servent à aucun ordinateur des listes dans cette image. Restent : ceux qui reconnaissent un périphérique, leurs extensions, les
-    /// composants logiciels et les .inf qu'ils installent, ceux d'un bus que le relevé ne pouvait pas voir, et ceux dont le .inf ne dit rien.
+    /// composants logiciels et les .inf qu'ils installent, ceux d'un bus que le relevé ne pouvait pas voir, ceux dont le .inf ne dit rien, et ceux dont
+    /// le relevé ne permet pas de dire s'ils servent.
     /// </summary>
-    public static IReadOnlyList<SkippedDriver> NotNeeded(IReadOnlyList<DriverFile> drivers, IEnumerable<HardwareComputer> computers, ImageTargets image)
+    /// <param name="drivers">Pilotes.</param>
+    /// <param name="computers">Ordinateurs des listes ; sans aucun où l'image s'installe, rien n'est laissé de côté.</param>
+    /// <param name="image">Image.</param>
+    /// <param name="architecture">Architecture de l'image ; <see cref="ImageArchitecture.Unknown"/> : tous les ordinateurs comptent.</param>
+    public static IReadOnlyList<SkippedDriver> NotNeeded(
+        IReadOnlyList<DriverFile> drivers, IEnumerable<HardwareComputer> computers, ImageTargets image, ImageArchitecture architecture = ImageArchitecture.Unknown)
     {
         ArgumentNullException.ThrowIfNull(drivers);
         ArgumentNullException.ThrowIfNull(computers);
-        var all = computers.ToList();
-        var ids = new HashSet<string>(DriverCoverage.Relevant(all.SelectMany(c => c.Devices), image).SelectMany(d => d.AllIds), StringComparer.OrdinalIgnoreCase);
+        var all = computers.Where(c => c.Accepts(architecture)).ToList();
+        if (all.Count == 0)
+        {
+            return [];
+        }
 
-        // Un bus placé derrière un pilote (son, composants logiciels) manque à un relevé fait avant l'installation de ce pilote.
+        var devices = all.SelectMany(c => c.Devices).ToList();
+        var needed = new DeviceMatcher(DriverCoverage.Relevant(devices, image));
+        var unknown = new DeviceMatcher(image == ImageTargets.Install ? [] : devices.Where(d => d.NeedsDriver && d.IsKindUnknown));
+
+        // Un bus placé derrière un pilote (son, composants logiciels) manque à un relevé fait avant l'installation de ce pilote : toujours dans Windows PE,
+        // et dans Windows quand un périphérique attend encore le sien (code 1 ou 28).
+        bool Hides(HardwareComputer computer, string bus) => computer.Origin == HardwareOrigin.WinPE
+            || computer.Devices.Any(d => d is { IsPresent: true, Problem: 1 or 28 } && d.NeedsDriver)
+            || !computer.Devices.Any(d => d.AllIds.Any(i => DeviceIds.Bus(i).Equals(bus, StringComparison.OrdinalIgnoreCase)));
         var hiddenBuses = image != ImageTargets.Install ? [] : drivers.SelectMany(d => d.Ids).Where(DeviceIds.IsBehindDriver).Select(DeviceIds.Bus)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(b => all.Any(c => !c.Devices.Any(d => d.AllIds.Any(i => DeviceIds.Bus(i).Equals(b, StringComparison.OrdinalIgnoreCase)))))
+            .Where(b => all.Any(c => Hides(c, b)))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         bool IsUseful(DriverFile driver) => !driver.HasModels
-            || driver.Ids.Any(ids.Contains)
+            || needed.MayNeed(driver)
+            || (HardwareDevice.IsBootClass(driver.Info.Class) && unknown.MayNeed(driver))
             || (driver.Models.Count > 0 && driver.Ids.All(i => hiddenBuses.Contains(DeviceIds.Bus(i)) && !i.StartsWith(@"SWC\", StringComparison.OrdinalIgnoreCase)));
 
         var kept = drivers.Where(IsUseful).ToHashSet(ReferenceEqualityComparer.Instance);
@@ -132,4 +151,21 @@ public static class DriverSelection
             return folder;
         }
     }
+}
+
+/// <summary>Périphériques à servir, rangés par identifiant et, faute d'identifiants complets, par instance.</summary>
+internal sealed class DeviceMatcher
+{
+    private readonly HashSet<string> _ids;
+    private readonly List<(string Bus, string[] Fields)> _instances;
+
+    public DeviceMatcher(IEnumerable<HardwareDevice> devices)
+    {
+        var all = devices.ToList();
+        _ids = new HashSet<string>(all.SelectMany(d => d.AllIds), StringComparer.OrdinalIgnoreCase);
+        _instances = [.. all.Where(d => d is { AreIdsDerived: true, InstanceId: not null }).DistinctBy(d => d.HardwareIds.FirstOrDefault() ?? d.InstanceId).Select(d => (DeviceIds.Bus(d.InstanceId!), DeviceIds.FieldsOf(d.InstanceId!)))];
+    }
+
+    /// <summary>Le pilote reconnaît l'un des périphériques, ou rien ne dit le contraire.</summary>
+    public bool MayNeed(DriverFile driver) => driver.Ids.Any(i => _ids.Contains(i) || _instances.Exists(d => DeviceIds.MayServe(d.Fields, d.Bus, i)));
 }

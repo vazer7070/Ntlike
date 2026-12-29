@@ -41,7 +41,7 @@ public enum FogDriversState
     /// <summary>Des pilotes sont là, mais aucun matériel importé ne dit s'ils suffisent.</summary>
     NotChecked,
 
-    /// <summary>Un périphérique de ce modèle reste sans pilote, ou à vérifier.</summary>
+    /// <summary>Un périphérique de ce modèle reste sans pilote, à vérifier, ou servi par un pilote générique.</summary>
     Incomplete,
 
     /// <summary>Tous les périphériques ont un pilote.</summary>
@@ -59,6 +59,9 @@ public sealed record FogFleetModel(string Name, FogDriversState State)
     /// <summary>Couverture de Windows installé ; null sans matériel importé pour ce modèle.</summary>
     public ImageCoverage? Coverage { get; init; }
 
+    /// <summary>Les pilotes de l'image ont été lus.</summary>
+    public bool IsImageKnown { get; init; }
+
     /// <summary>État en une ligne.</summary>
     public string Text => State switch
     {
@@ -66,7 +69,12 @@ public sealed record FogFleetModel(string Name, FogDriversState State)
         FogDriversState.FolderMissing => Entries.Any(e => e.Pack is not null && string.IsNullOrWhiteSpace(e.Path)) ? "Pack à télécharger" : "Dossier introuvable",
         FogDriversState.FolderEmpty => "Aucun pilote dans le dossier",
         FogDriversState.NotChecked => "Matériel non importé",
-        FogDriversState.Incomplete => Coverage is { Missing.Count: > 0 } c ? $"{c.Missing.Count} périphérique{(c.Missing.Count > 1 ? "s" : string.Empty)} sans pilote" : "À vérifier avec une image",
+        FogDriversState.Incomplete => Coverage switch
+        {
+            { Missing.Count: > 0 and var missing } => $"{missing} périphérique{(missing > 1 ? "s" : string.Empty)} sans pilote",
+            { Unknown.Count: 0 } generic => PresetCoverage.TextOf(generic),
+            _ => IsImageKnown ? "À vérifier" : "À vérifier avec une image",
+        },
         _ => "Complet",
     };
 }
@@ -118,6 +126,7 @@ public static class FogFleet
 
     /// <summary>
     /// Un élément par modèle : ceux du serveur, puis les entrées du preset et le matériel importé qu'aucun hôte ne porte. Les modèles à compléter d'abord.
+    /// Les postes d'un modèle que les entrées ne désignent pas tous (types de machine de Lenovo) ont une ligne par dossier reçu.
     /// </summary>
     /// <param name="hosts">Postes du serveur ; vide sans serveur.</param>
     /// <param name="entries">Entrées du preset, packs déjà remplacés par leur dossier.</param>
@@ -154,9 +163,9 @@ public static class FogFleet
                 : matching.Any(e => folders[e] is null) ? FogDriversState.FolderMissing
                 : FogDriversState.NotChecked;
             ImageCoverage? coverage = null;
-            var own = matching.Where(e => folders[e] is not null)
-                .Select(e => new CoverageSource(folders[e]!, string.IsNullOrWhiteSpace(e.Path) ? e.Model : e.Path)).ToList();
-            if (state == FogDriversState.NotChecked && !own.Exists(s => DriverSet.Read(inputs, s.Path!, true, s.Label, request.Platform, null, cancellationToken).Count > 0))
+            var isKnown = request.Databases.ContainsKey(ImageTargets.Install);
+            var own = matching.Where(e => folders[e] is not null).Select(e => new FogModelFolder(e, folders[e]!) { ServesAll = true }).ToList();
+            if (state == FogDriversState.NotChecked && !own.Exists(f => DriverSet.Read(inputs, f.Path, true, FogModelFolder.SourceName, request.Platform, null, cancellationToken).Count > 0))
             {
                 state = FogDriversState.FolderEmpty;
             }
@@ -164,30 +173,47 @@ public static class FogFleet
             if (model is not null)
             {
                 usedHardware.Add(model);
-                var one = PresetCoverage.Of(
-                    request with { Hardware = new HardwareList { Computers = model.Computers }, Sources = [.. request.Sources, .. own], Images = [ImageTargets.Install] }, inputs, cancellationToken);
-                coverage = one.Models[0].Images[0];
+                var needs = request with { Hardware = new HardwareList { Computers = model.Computers }, ModelFolders = own, Images = [ImageTargets.Install] };
+                if (model.Computers.FirstOrDefault(c => !c.Accepts(request.ImageArchitecture)) is { } other)
+                {
+                    // Cette image n'ira pas sur ce modèle : seul son dossier compte, pour son architecture.
+                    isKnown = false;
+                    needs = needs with { ImageArchitecture = other.Architecture, Platform = request.Platform with { Architecture = other.Architecture }, Sources = [], Databases = new Dictionary<ImageTargets, DriverDatabase>() };
+                }
 
-                // Un modèle que l'image couvre déjà n'a pas besoin de dossier.
-                state = coverage.IsComplete && (state is FogDriversState.NoEntry or FogDriversState.NotChecked) ? FogDriversState.Complete
+                coverage = PresetCoverage.Of(needs, inputs, cancellationToken).Models[0].Images[0];
+
+                // Un modèle que l'image couvre déjà n'a pas besoin de dossier, même avec un pilote générique.
+                var isCovered = coverage.Devices.Count > 0 && coverage.Missing.Count + coverage.Unknown.Count == 0;
+                state = isCovered && (state is FogDriversState.NoEntry or FogDriversState.NotChecked) ? (coverage.IsComplete ? FogDriversState.Complete : FogDriversState.Incomplete)
                     : state == FogDriversState.NotChecked ? FogDriversState.Incomplete
                     : state;
             }
 
-            return new FogFleetModel(name, state) { Hosts = of, Entries = matching, Coverage = coverage };
+            return new FogFleetModel(name, state) { Hosts = of, Entries = matching, Coverage = coverage, IsImageKnown = isKnown };
         }
 
-        foreach (var group in hosts.Where(h => h.Names.Count > 0).GroupBy(h => string.Join('|', h.Names), StringComparer.OrdinalIgnoreCase))
+        // Entrées qui désignent un poste : FOS lui copie ces dossiers, et aucun autre.
+        string Matching(IReadOnlyList<string> names) => string.Join('|', active.Select((e, i) => Matches(e, names) ? i : -1).Where(i => i >= 0));
+        foreach (var model in hosts.Where(h => h.Names.Count > 0).GroupBy(ModelNameOf, StringComparer.OrdinalIgnoreCase))
         {
-            var first = group.First();
-            var identity = Downloads.Drivers.ComputerIdentity.From(first.Manufacturer, first.Model, first.Version, null, first.Board);
-            var model = hardware.FirstOrDefault(m => m.Computers.Any(c => c.Model is { } name && name.Trim().Equals(first.Model, StringComparison.OrdinalIgnoreCase)));
-            result.Add(Describe(identity?.Display ?? first.Names[0], first.Names, [.. group.OrderBy(h => h.Name, StringComparer.CurrentCultureIgnoreCase)], model));
+            var groups = model.GroupBy(h => Matching(h.Names)).ToList();
+            foreach (var group in groups)
+            {
+                var first = group.First();
+                var known = hardware.FirstOrDefault(m => m.Name.Equals(model.Key, StringComparison.OrdinalIgnoreCase))
+                    ?? hardware.FirstOrDefault(m => m.Computers.Any(c => c.Model is { } name && name.Trim().Equals(first.Model, StringComparison.OrdinalIgnoreCase)));
+                var types = groups.Count > 1 ? $" ({string.Join(", ", group.Select(h => h.Names[0]).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).Take(3))})" : string.Empty;
+                result.Add(Describe((IdentityOf(first)?.Display ?? first.Names[0]) + types, first.Names, [.. group.OrderBy(h => h.Name, StringComparer.CurrentCultureIgnoreCase)], known));
+            }
         }
 
-        foreach (var model in hardware.Where(m => !usedHardware.Contains(m)))
+        foreach (var model in hardware.Where(m => !usedHardware.Contains(m)).ToList())
         {
-            result.Add(Describe(model.Name, NamesOf(model), [], model));
+            foreach (var group in model.Computers.GroupBy(c => Matching(NamesOf(c))))
+            {
+                result.Add(Describe(model.Name, NamesOf(group.First()), [], new HardwareModel(model.Name, [.. group])));
+            }
         }
 
         foreach (var entry in active.Where(e => !usedEntries.Contains(e)))
@@ -198,10 +224,17 @@ public static class FogFleet
         return [.. result.OrderBy(r => r.State).ThenByDescending(r => r.Hosts.Count).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
-    private static IReadOnlyList<string> NamesOf(HardwareModel model) =>
-        [.. model.Computers.SelectMany(c => new[] { c.Model, c.Version, c.Sku, c.Board }).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!).Distinct(StringComparer.OrdinalIgnoreCase)];
+    private static Downloads.Drivers.ComputerIdentity? IdentityOf(FogFleetHost host) => Downloads.Drivers.ComputerIdentity.From(host.Manufacturer, host.Model, host.Version, null, host.Board);
 
-    private static string? FolderOf(FogModelDrivers entry, Func<string, string?> expand, IPlanInputs inputs) =>
+    /// <summary>Le même nom que pour le matériel importé : constructeur et nom commercial.</summary>
+    private static string ModelNameOf(FogFleetHost host) => new HardwareComputer { Name = host.Names[0], Manufacturer = host.Manufacturer, Model = host.Model, Version = host.Version, Board = host.Board }.ModelName;
+
+    /// <summary>Noms que FOS compare aux modèles.</summary>
+    internal static IReadOnlyList<string> NamesOf(HardwareComputer computer) =>
+        [.. new[] { computer.Model, computer.Version, computer.Sku, computer.Board }.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>Dossier d'une entrée ; null s'il n'existe pas ou si son pack n'est pas téléchargé.</summary>
+    internal static string? FolderOf(FogModelDrivers entry, Func<string, string?> expand, IPlanInputs inputs) =>
         string.IsNullOrWhiteSpace(entry.Path) || expand(entry.Path) is not { } path || !inputs.DirectoryExists(path) ? null : path;
 
     private static string? Text(Row? row, string name) =>

@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ntlike.App.Messages;
 using Ntlike.App.ViewModels.Integrate;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Drivers.Hardware;
@@ -76,7 +77,13 @@ public sealed class DriverCoverageService
             _images[(mounted.ImageFile, mounted.Index)] = drivers;
         }
 
-        var platform = DriverPlatform.Of(edition?.Architecture ?? ImageArchitecture.Unknown, edition?.Build is > 0 and var build ? build : null, edition?.IsServer == true);
+        var hardware = await Task.Run(() => HardwareLibrary.Read(_inputs, preset.Drivers.Hardware.Where(h => !string.IsNullOrWhiteSpace(h)).Select(h => paths.Resolve(h) ?? h), cancellationToken), cancellationToken);
+
+        // Sans édition ouverte, celle du premier ordinateur qui dit la sienne.
+        var architecture = edition?.Architecture ?? ImageArchitecture.Unknown;
+        var platform = DriverPlatform.Of(
+            architecture != ImageArchitecture.Unknown ? architecture : hardware.List.Computers.Select(c => c.Architecture).FirstOrDefault(a => a != ImageArchitecture.Unknown),
+            edition?.Build is > 0 and var build ? build : null, edition?.IsServer == true);
         var databases = new Dictionary<ImageTargets, DriverDatabase>();
         foreach (var ((file, index), image) in _images)
         {
@@ -87,13 +94,7 @@ public sealed class DriverCoverageService
             }
 
             databases[known] = PresetCoverage.AfterRemovals(image.Database, preset, known);
-            platform = known == ImageTargets.Install ? image.Platform : platform;
-        }
-
-        var hardware = await Task.Run(() => HardwareLibrary.Read(_inputs, preset.Drivers.Hardware.Where(h => !string.IsNullOrWhiteSpace(h)).Select(h => paths.Resolve(h) ?? h), cancellationToken), cancellationToken);
-        if (platform.Architecture == ImageArchitecture.Unknown)
-        {
-            platform = platform with { Architecture = hardware.List.Computers.Select(c => c.Architecture).FirstOrDefault(a => a != ImageArchitecture.Unknown) };
+            (platform, architecture) = known == ImageTargets.Install ? (image.Platform, image.Platform.Architecture) : (platform, architecture);
         }
 
         return new CoverageBasis(
@@ -105,6 +106,9 @@ public sealed class DriverCoverageService
                 Sources = PresetCoverage.SourcesOf(preset, paths.Resolve),
                 Databases = databases,
                 RefusesUnsigned = !preset.Drivers.ForceUnsigned,
+                ImageArchitecture = architecture,
+                HasUnreadableHardware = hardware.Problems.Count > 0,
+                ModelFolders = FogModelFolder.Of(preset, paths.Resolve, _inputs),
             },
             hardware,
             paths.Resolve,
