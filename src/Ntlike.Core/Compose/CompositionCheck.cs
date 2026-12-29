@@ -155,18 +155,14 @@ internal sealed class CompositionCheck(ComposeServices services)
 
             var read = await ReadUpdatesAsync(path, image.Index, workspace, issues, cancellationToken).ConfigureAwait(false);
             target = (read is null ? target : target.With(read)) with { Chosen = UpdateChoice.Parse(online.Build) };
-            var kinds = UpdateAdvisor.SearchableKinds
-                .Where(k => online.Kinds?.Contains(k) == true && UpdateAdvisor.Exists(k, target.Release) && UpdateAdvisor.Targets(k, preset.BootImage) != ImageTargets.None).ToList();
+            var kinds = KindsOf(preset, target);
             var key = $"{target.Name}|{target.Revision}|{read is null}";
             if (read is not null || !asked.TryGetValue(key, out var advices))
             {
-                asked[key] = advices = await advisor.AdviseAsync(target, kinds, online.IncludePreviews, refresh && asked.Count == 0 ? CatalogRead.Refresh : CatalogRead.Normal, null, cancellationToken).ConfigureAwait(false);
+                asked[key] = advices = await advisor.AdviseAsync(target, kinds, online.IncludePreviews, refresh ? CatalogRead.Refresh : CatalogRead.Normal, null, cancellationToken).ConfigureAwait(false);
             }
 
-            if (advices.FirstOrDefault(a => a.State == UpdateAdviceState.Failed) is { } failed)
-            {
-                throw new CompositionException(CompositionOutcomeState.Unreachable, ComposeIssueCodes.Unreachable, "Catalogue Microsoft Update non lu.", failed.Error?.Message);
-            }
+            Check(advices);
 
             // La révision lue dans l'image prouve la cumulative ; les autres types n'y laissent pas toujours de trace, l'état les garde.
             reasons.AddRange(advices.Where(a => a is { State: UpdateAdviceState.Missing, Update: { } update } && !known.Contains(update.Id))
@@ -174,6 +170,35 @@ internal sealed class CompositionCheck(ComposeServices services)
         }
 
         return reasons;
+    }
+
+    private static List<UpdateKind> KindsOf(Preset preset, UpdateTarget target) =>
+    [
+        .. UpdateAdvisor.SearchableKinds.Where(k => preset.Updates.Online.Kinds?.Contains(k) == true && UpdateAdvisor.Exists(k, target.Release)
+            && UpdateAdvisor.Targets(k, preset.BootImage) != ImageTargets.None),
+    ];
+
+    private static void Check(IReadOnlyList<UpdateAdvice> advices)
+    {
+        if (advices.FirstOrDefault(a => a.State == UpdateAdviceState.Failed) is { } failed)
+        {
+            throw new CompositionException(CompositionOutcomeState.Unreachable, ComposeIssueCodes.Unreachable, "Catalogue Microsoft Update non lu.", failed.Error?.Message);
+        }
+    }
+
+    /// <summary>Relit le catalogue Microsoft Update : les recherches suivantes répondent avec ce qui est publié maintenant.</summary>
+    /// <param name="preset">Preset adapté.</param>
+    /// <param name="images">Éditions de l'image de départ.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    /// <exception cref="CompositionException">Catalogue non lu : ce qui en a été gardé n'est plus sûr.</exception>
+    public async Task RefreshAsync(Preset preset, IReadOnlyList<WimImageInfo> images, CancellationToken cancellationToken)
+    {
+        var advisor = new UpdateAdvisor(services.Updates);
+        foreach (var target in images.Select(UpdateTarget.From).OfType<UpdateTarget>().DistinctBy(t => t.Name))
+        {
+            Check(await advisor.AdviseAsync(
+                target with { Chosen = UpdateChoice.Parse(preset.Updates.Online.Build) }, KindsOf(preset, target), preset.Updates.Online.IncludePreviews, CatalogRead.Refresh, null, cancellationToken).ConfigureAwait(false));
+        }
     }
 
     private async Task<SourceUpdates?> ReadUpdatesAsync(string path, int index, string workspace, List<ValidationIssue> issues, CancellationToken cancellationToken)

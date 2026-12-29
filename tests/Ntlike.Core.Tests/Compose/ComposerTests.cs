@@ -34,20 +34,269 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal((UpdateKind.Cumulative, "KB5100001"), Assert.Single(outcome.Kept.Updates) is var u ? (u.Kind, u.Name.Split(' ')[0]) : default);
 
         // Rien ne reste à côté de l'image, et un seul avancement est donné, sans retour en arrière.
-        Assert.Equal([_world.Kept], Directory.GetFileSystemEntries(Path.GetDirectoryName(_world.Kept)!));
+        Assert.Equal(["Windows 11 Pro 25H2 fr-FR.iso", "Windows 11 Pro 25H2 fr-FR.rapport.html", "Windows 11 Pro 25H2 fr-FR.rapport.json"], Directory.GetFileSystemEntries(Path.GetDirectoryName(_world.Kept)!).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.Equal(steps.Select(s => s.Percent).Order(), steps.Select(s => s.Percent));
         Assert.Equal(100, steps[^1].Percent);
         Assert.Contains(steps, s => s.Title.StartsWith("Téléchargement : Windows 11 25H2", StringComparison.Ordinal));
         Assert.Contains(steps, s => s.Title == "Préparation du support");
     }
 
+    [Fact]
+    public async Task Nothing_is_rebuilt_until_microsoft_publishes_something()
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        var (bytes, commands, hits) = (File.ReadAllBytes(_world.Kept), _world.Tools.Commands.Count, _world.Server.Hits("http:/" + _world.MediaAddress));
+
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true });
+        Assert.Equal((CompositionOutcomeState.NothingToDo, null), (outcome.State, outcome.Error));
+        Assert.Equal((commands, hits), (_world.Tools.Commands.Count, _world.Server.Hits("http:/" + _world.MediaAddress)));
+        Assert.Equal(bytes, File.ReadAllBytes(_world.Kept));
+
+        // Un support refait par Microsoft avec ce que l'image a déjà n'est pas une nouveauté ; ses mises à jour non plus.
+        _world.PublishMedia(ComposeWorld.Second);
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true })).State);
+
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+        outcome = await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true });
+        AssertBuilt(outcome);
+        Assert.Equal(["Mise à jour publiée : KB5100002 (mise à jour cumulative)."], outcome.Look!.Reasons);
+        Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true })).State);
+    }
+
+    [Theory]
+    [InlineData("changed")]
+    [InlineData("deleted")]
+    [InlineData("definition")]
+    [InlineData("older")]
+    public async Task The_kept_image_itself_is_compared_never_a_date(string change)
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        var composition = ComposeWorld.Sample();
+        switch (change)
+        {
+            case "changed":
+                // Quelqu'un a remis l'image d'avant, sans mise à jour, à la même place.
+                new TestIso("X").File("sources/install.wim", FakeWindowsTools.Install(ComposeWorld.First, "fr-FR", "Professional").ToArray()).Save(_world.Kept);
+                break;
+            case "older":
+                File.SetLastWriteTimeUtc(_world.Kept, new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+                break;
+            case "deleted":
+                File.Delete(_world.Kept);
+                break;
+            default:
+                composition = composition with { Editions = ["Professional", "Core"] };
+                break;
+        }
+
+        var look = await _world.CreateComposer().LookAsync(composition);
+        Assert.False(look.HasErrors, string.Join('\n', look.Issues));
+        Assert.Equal(change != "older", look.IsNeeded);
+        Assert.Contains(change switch { "changed" => "KB5100001", "deleted" => "Image absente", "definition" => "La composition ou son preset a changé.", _ => string.Empty }, string.Join('\n', look.Reasons), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("media")]
+    [InlineData("updates")]
+    public async Task An_unread_catalogue_is_never_taken_for_nothing_new(string part)
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        if (part == "media")
+        {
+            _world.Server.Files.Remove("/win11.xml");
+        }
+        else
+        {
+            _world.Site.IsDown = true;
+        }
+
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true });
+        Assert.Equal(CompositionOutcomeState.Unreachable, outcome.State);
+        Assert.NotNull(outcome.Error);
+        Assert.True(File.Exists(_world.Kept));
+        Assert.Equal(outcome.Error, outcome.Kept.Error);
+        Assert.Equal(ComposeWorld.Second, outcome.Kept.Version);
+    }
+
+    [Theory]
+    [InlineData("/Add-Package")]
+    [InlineData("install-export.wim")]
+    [InlineData("création de l'ISO")]
+    public async Task The_previous_image_stays_whichever_step_fails(string command)
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        var before = File.ReadAllBytes(_world.Kept);
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+        _world.Tools.Fails = c => c.Contains(command, StringComparison.Ordinal) && !c.Contains("WinRE", StringComparison.Ordinal) ? 5 : null;
+
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true });
+        Assert.Equal(CompositionOutcomeState.Failed, outcome.State);
+        Assert.Equal(before, File.ReadAllBytes(_world.Kept));
+        Assert.Equal((ComposeWorld.Second, outcome.Error), (outcome.Kept.Version, outcome.Kept.Error));
+        Assert.True((await _world.CreateComposer().LookAsync(ComposeWorld.Sample())).Resumes);
+
+        // Demandée de nouveau, la construction continue où elle s'est arrêtée.
+        _world.Tools.Fails = null;
+        _world.Tools.Commands.Clear();
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true }));
+        Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+        Assert.DoesNotContain(_world.Tools.Commands, c => c.Contains("copie du dossier de support", StringComparison.Ordinal));
+        Assert.Null(_world.CreateComposer().Store.Find(ComposeWorld.Sample().Name)!.State.Error);
+    }
+
+    [Fact]
+    public async Task A_cancelled_download_and_a_cancelled_build_continue()
+    {
+        using var stop = new CancellationTokenSource();
+        var build = _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { Progress = new Recorder([], p => { if (p.Title.StartsWith("Téléchargement", StringComparison.Ordinal)) { stop.Cancel(); } }) }, stop.Token);
+        Assert.Equal(CompositionOutcomeState.Cancelled, (await build).State);
+        Assert.False(File.Exists(_world.Kept));
+
+        using var second = new CancellationTokenSource();
+        _world.Tools.Before = c => { if (c.StartsWith("/Export-Image", StringComparison.Ordinal) && c.Contains("install-export", StringComparison.Ordinal)) { second.Cancel(); } };
+        Assert.Equal(CompositionOutcomeState.Cancelled, (await _world.BuildAsync(ComposeWorld.Sample(), null, second.Token)).State);
+
+        _world.Tools.Before = null;
+        _world.Tools.Commands.Clear();
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        Assert.DoesNotContain(_world.Tools.Commands, c => c.Contains("/Add-Package", StringComparison.Ordinal) && c.Contains(@"Mount\Install", StringComparison.Ordinal));
+        Assert.Equal(1, _world.Server.Requests.Count(r => r.Path == _world.MediaAddress && r.Method == "GET" && r.Header("Range") is null));
+    }
+
+    [Fact]
+    public async Task A_new_publication_replaces_a_stopped_build()
+    {
+        _world.Tools.Fails = c => c.Contains("création de l'ISO", StringComparison.Ordinal) ? 5 : null;
+        Assert.Equal(CompositionOutcomeState.Failed, (await _world.BuildAsync(ComposeWorld.Sample())).State);
+        _world.Tools.Fails = null;
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+        Assert.Empty(await _world.Tools.GetMountedImagesAsync());
+    }
+
+    [Fact]
+    public async Task An_update_missing_from_the_image_stops_before_the_replacement()
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        var before = File.ReadAllBytes(_world.Kept);
+        _world.Site.Updates.Add(new Downloads.Updates.SiteUpdate(Downloads.Updates.CatalogSite.Id(5), $"2026-12 Cumulative Update for Windows 11, version 25H2 for x64-based Systems (KB5100005) ({ComposeWorld.Third})", "12/8/2026")
+        {
+            Files = [("windows11.0-kb5100005-x64_x.msu", "Package_for_ServicingStack_8117~31bf3856ad364e35~amd64~~26200.8117.1.1"u8.ToArray())],
+        });
+
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true });
+        Assert.Equal(CompositionOutcomeState.Failed, outcome.State);
+        Assert.Contains("KB5100005", outcome.Error, StringComparison.Ordinal);
+        Assert.Contains("L'image précédente reste en place.", outcome.Error, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(_world.Kept));
+    }
+
+    [Theory]
+    [InlineData(CompositionResult.Folder)]
+    [InlineData(CompositionResult.Wim)]
+    public async Task Folder_and_wim_replace_the_previous_ones(CompositionResult result)
+    {
+        var composition = ComposeWorld.Sample(c => c with { Result = result });
+        AssertBuilt(await _world.BuildAsync(composition));
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+        var outcome = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true });
+        AssertBuilt(outcome);
+
+        var path = Path.ChangeExtension(_world.Kept, result == CompositionResult.Wim ? ".wim" : null).TrimEnd('.');
+        Assert.Equal(result == CompositionResult.Folder, Directory.Exists(path));
+        Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(path)).ServicePackBuild);
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+        Assert.DoesNotContain(Directory.GetFileSystemEntries(Path.GetDirectoryName(path)!), p => p.EndsWith(".nouveau", StringComparison.Ordinal) || p.EndsWith(".ancien", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task What_is_asked_is_told_before_anything_is_downloaded()
+    {
+        var composition = ComposeWorld.Sample();
+        var look = await _world.CreateComposer().LookAsync(composition);
+        Assert.Equal(["Image pas encore construite."], look.Reasons);
+        Assert.Equal([CompositionItemKind.Image, CompositionItemKind.Update], look.Items.Select(i => i.Kind));
+        Assert.Equal(look.Items.Sum(i => i.Size), look.DownloadBytes);
+        Assert.True(look is { IsMeasured: false, Duration.TotalMinutes: > 30, DiskBytes: > 10L << 30 });
+        Assert.Equal(0, _world.Server.Hits("http:/" + _world.MediaAddress));
+        Assert.Empty(_world.Tools.Commands);
+
+        CompositionLook? told = null;
+        var refused = await _world.BuildAsync(composition, new ComposeOptions { Confirm = (l, _) => { told = l; return Task.FromResult(false); } });
+        Assert.Equal((CompositionOutcomeState.Cancelled, look.DownloadBytes), (refused.State, told!.DownloadBytes));
+
+        var draft = await _world.BuildAsync(composition, new ComposeOptions { WhatIf = true });
+        Assert.True(draft.State == CompositionOutcomeState.Planned, string.Join('\n', draft.Issues));
+        Assert.Equal(["compose:check", "compose:place"], draft.Plan!.Steps.Select(s => s.Id).Where(i => i.StartsWith("compose:", StringComparison.Ordinal)));
+        Assert.Equal(0, _world.Server.Hits("http:/" + _world.MediaAddress));
+        Assert.Empty(_world.Tools.Commands);
+
+        // Une construction faite donne une durée mesurée à la suivante.
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.True((await _world.CreateComposer().LookAsync(composition)).IsMeasured);
+    }
+
+    [Theory]
+    [InlineData("edition", ComposeIssueCodes.NotPublished)]
+    [InlineData("published", ComposeIssueCodes.NotPublished)]
+    [InlineData("source", ComposeIssueCodes.InvalidSource)]
+    [InlineData("preset", ComposeIssueCodes.InvalidPreset)]
+    [InlineData("language", ComposeIssueCodes.InvalidLanguage)]
+    public async Task An_impossible_request_is_refused_with_its_reason(string part, string code)
+    {
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample(c => part switch
+        {
+            "edition" => c with { Editions = ["Enterprise"] },
+            "published" => c with { Languages = ["ca-ES"] },
+            "source" => c with { Source = _world.At("absente.iso") },
+            "preset" => c with { Preset = _world.At("absent.json") },
+            _ => c with { Languages = ["xx-QQ"] },
+        }));
+        Assert.Equal((CompositionOutcomeState.Refused, code), (outcome.State, Assert.Single(outcome.Issues).Code));
+        Assert.True(outcome.Error!.Length <= 120, outcome.Error);
+    }
+
+    [Fact]
+    public async Task A_language_microsoft_does_not_publish_is_added_to_the_english_media()
+    {
+        _world.PublishMedia(ComposeWorld.First, "en-us");
+        var composition = ComposeWorld.Sample(c => c with { Languages = ["ca-ES"] });
+        var look = await _world.CreateComposer(s => s with { RemoteSize = (_, _) => Task.FromResult<long?>(6_000_000_000) }).LookAsync(composition);
+        Assert.Contains(look.Issues, i => i.Code == ComposeIssueCodes.LanguageAdded);
+        Assert.Equal(6_000_000_000, Assert.Single(look.Items, i => i.Kind == CompositionItemKind.Language).Size);
+        Assert.True(look.DownloadBytes > 6_000_000_000);
+
+        // Une langue ajoutée à un support français compte de même.
+        _world.PublishMedia(ComposeWorld.First);
+        look = await _world.CreateComposer().LookAsync(ComposeWorld.Sample(c => c with { Languages = ["fr-FR", "de-DE"] }), refresh: true);
+        Assert.DoesNotContain(look.Issues, i => i.Code == ComposeIssueCodes.LanguageAdded);
+        Assert.Single(look.Items, i => i.Kind == CompositionItemKind.Language);
+    }
+
+    [Fact]
+    public async Task Two_requests_for_the_same_composition_do_not_run_together()
+    {
+        var composer = _world.CreateComposer();
+        composer.Store.Save(ComposeWorld.Sample());
+        using (composer.Store.TryLock(ComposeWorld.Sample().Name))
+        {
+            Assert.Equal(CompositionOutcomeState.Busy, (await _world.BuildAsync(ComposeWorld.Sample())).State);
+        }
+
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+    }
+
     private void AssertBuilt(CompositionOutcome outcome) =>
         Assert.True(outcome.State == CompositionOutcomeState.Built, $"{outcome.Error}\n{outcome.Detail}\n{string.Join('\n', _world.Tools.Commands.TakeLast(6))}");
 
-    private sealed class Recorder(List<CompositionProgress> steps) : IProgress<CompositionProgress>
+    private sealed class Recorder(List<CompositionProgress> steps, Action<CompositionProgress>? report = null) : IProgress<CompositionProgress>
     {
         public void Report(CompositionProgress value)
         {
+            report?.Invoke(value);
             lock (steps)
             {
                 steps.Add(value);

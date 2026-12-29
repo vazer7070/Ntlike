@@ -158,6 +158,14 @@ public sealed class Composer(ComposeServices services, string workspace)
         }
 
         var recorder = new RecordingSecretResolver(secrets);
+        if (options.WhatIf && composition.System == PresetSystem.Linux && !prepared.Source.IsPresent)
+        {
+            return new CompositionOutcome(CompositionOutcomeState.Planned)
+            {
+                Look = look, Issues = [.. look.Issues, new ValidationIssue(IssueSeverity.Info, ComposeIssueCodes.PlanAfterDownload, "Les étapes seront connues une fois l'image téléchargée.")],
+            };
+        }
+
         if (options.WhatIf)
         {
             var draft = await PlanAsync(prepared, kept, recorder, OnlineUpdateMode.Search, null, tries, null, cancellationToken).ConfigureAwait(false);
@@ -245,6 +253,11 @@ public sealed class Composer(ComposeServices services, string workspace)
         IReadOnlyList<string> wanted = [];
         if (composition.System == PresetSystem.Windows)
         {
+            if (refresh && preset.Updates.Online.Enabled)
+            {
+                await _check.RefreshAsync(preset, source.Images, cancellationToken).ConfigureAwait(false);
+            }
+
             wanted = await SearchAsync(preset, request, items, issues, cancellationToken).ConfigureAwait(false);
         }
 
@@ -253,7 +266,7 @@ public sealed class Composer(ComposeServices services, string workspace)
         var check = new CompositionCheckResult([], []);
         if (compares)
         {
-            check = await _check.RunAsync(composition, state, fingerprint, source, preset, _root, refresh, cancellationToken).ConfigureAwait(false);
+            check = await _check.RunAsync(composition, state, fingerprint, source, preset, _root, refresh && source.Base.Id != state.Base?.Id, cancellationToken).ConfigureAwait(false);
             issues.AddRange(check.Issues);
         }
 
@@ -445,7 +458,7 @@ public sealed class Composer(ComposeServices services, string workspace)
         var steps = progress is null ? null : new Forward<OnlineUpdateProgress>(p => progress.Find(p.Text, p.Percent));
         var online = await services.OnlineUpdates.ResolveAsync(preset, request, mode, steps, cancellationToken).ConfigureAwait(false);
         var packs = await services.DriverPacks.ResolveAsync(online.Preset, request, mode, steps, cancellationToken).ConfigureAwait(false);
-        var inputs = services.Inputs(request);
+        var inputs = source.IsPresent ? services.Inputs(request) : new OnlinePlanInputs(services.Inputs(request), source.Expected);
         var languages = await services.LanguageFiles.ResolveAsync(packs.Preset, request, inputs, mode, steps, cancellationToken).ConfigureAwait(false);
         var context = PresetValidationContexts.FromCatalogs(request);
         var plan = await Task.Run(() => new PlanBuilder(services.Tools, packs.WrapInputs(online.WrapInputs(inputs))).Build(packs.Preset, request, secrets, context), cancellationToken).ConfigureAwait(false);

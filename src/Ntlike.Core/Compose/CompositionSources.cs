@@ -38,6 +38,11 @@ internal sealed record CompositionSource
     public string? Version { get; init; }
 
     public IReadOnlyList<ValidationIssue> Issues { get; init; } = [];
+
+    /// <summary>Fichiers qui seront là après le téléchargement.</summary>
+    public IReadOnlyList<string> Expected => Windows?.Format == DownloadFormat.Esd
+        ? [WinPath.Combine(Path, "setup.exe"), WinPath.Combine(Path, "sources", "install.wim"), WinPath.Combine(Path, "sources", "boot.wim")]
+        : [Path];
 }
 
 /// <summary>Refus d'une demande, avec sa raison.</summary>

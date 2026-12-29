@@ -41,4 +41,7 @@ public static class ComposeIssueCodes
 
     /// <summary>Place libre insuffisante.</summary>
     public const string LowDiskSpace = "NTL-CMP-104";
+
+    /// <summary>Le plan d'une image Linux demande son fichier.</summary>
+    public const string PlanAfterDownload = "NTL-CMP-105";
 }

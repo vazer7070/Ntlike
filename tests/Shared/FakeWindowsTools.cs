@@ -78,7 +78,7 @@ internal sealed partial class FakeWindowsTools : IProcessRunner, IDismService, I
     {
         await Task.Yield();
         var script = ScriptFile().Match(request.Arguments) is { Success: true } match ? await File.ReadAllTextAsync(Local(match.Groups[1].Value), CancellationToken.None) : null;
-        var text = script is null ? request.Arguments : "script " + (Regex.Match(script, @"^\W*NTLike\s*:\s*(.+)$", RegexOptions.Multiline) is { Success: true } title ? title.Groups[1].Value.Trim() : script.Split('\n')[1].Trim());
+        var text = script is null ? request.Arguments : "script " + (Regex.Match(script, @"# NTLike\s*:\s*(.+)$", RegexOptions.Multiline) is { Success: true } title ? title.Groups[1].Value.Trim() : script.Split('\n')[1].Trim());
         Commands.Add(text);
         Before?.Invoke(text);
         cancellationToken.ThrowIfCancellationRequested();
