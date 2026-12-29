@@ -112,9 +112,25 @@ public static class PresetAnonymizer
             }
         }
 
-        foreach (var (i, variable) in copy.Additions.EnvironmentVariables.Index().Where(v => SecretMasker.IsSensitiveName(v.Item.Name)))
+        foreach (var (i, variable) in copy.Additions.EnvironmentVariables.Index().Where(v => SecretMasker.IsSensitiveValue(v.Item.Name, v.Item.Value)))
         {
             variable.Value = Hide($"additions.environmentVariables[{i}].value", variable.Value, SecretMasker.Mask) ?? string.Empty;
+        }
+
+        foreach (var (i, variable) in copy.Linux.Settings.Environment.Index().Where(v => SecretMasker.IsSensitiveValue(v.Item.Name, v.Item.Value)))
+        {
+            variable.Value = Hide($"linux.settings.environment[{i}].value", variable.Value, SecretMasker.Mask) ?? string.Empty;
+        }
+
+        foreach (var (i, value) in copy.Linux.Settings.Values.Index().Where(v => SecretMasker.IsSensitiveValue(v.Item.Key, v.Item.Value)))
+        {
+            value.Value = Hide($"linux.settings.values[{i}].value", value.Value, SecretMasker.Mask);
+        }
+
+        foreach (var (i, value) in copy.Linux.Desktop.Dconf.Index().Where(v => SecretMasker.IsSensitiveValue(v.Item.Key, v.Item.Value)))
+        {
+            // Un texte GVariant garde ses apostrophes : la clé reste valide.
+            value.Value = Hide($"linux.desktop.dconf[{i}].value", value.Value, $"'{SecretMasker.Mask}'") ?? string.Empty;
         }
 
         foreach (var (i, script) in copy.PostSetup.Scripts.Index().Where(s => s.Item.ContainsSecret))
