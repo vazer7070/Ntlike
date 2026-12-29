@@ -35,7 +35,7 @@ public sealed record PresetConflict(PresetPart Part, string Path, string? Item, 
     /// <summary><see cref="Other"/> comme la page l'écrit.</summary>
     public string? OtherText { get; init; } = Other;
 
-    public override string ToString() => $"{Name} : {CurrentText ?? "vide"} / {OtherText ?? "vide"}";
+    public override string ToString() => $"{Name} : {PresetNamesText.OrEmpty(CurrentText)} / {PresetNamesText.OrEmpty(OtherText)}";
 }
 
 /// <summary>Ce qui est repris d'un autre preset, et comment.</summary>

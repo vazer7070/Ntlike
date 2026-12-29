@@ -40,7 +40,7 @@ internal static class PresetExchangeReport
         console.WriteMarkupLine($"[bold yellow]Conflits ({conflicts.Count})[/]");
         foreach (var conflict in PresetNames.InPageOrder(conflicts, c => c.Path))
         {
-            console.WriteRawLine($"  {conflict} — gardé : {(conflict.TookOther ? conflict.OtherText : conflict.CurrentText) ?? "vide"}");
+            console.WriteRawLine($"  {conflict} — gardé : {((conflict.TookOther ? conflict.OtherText : conflict.CurrentText) is { Length: > 0 } kept ? kept : "vide")}");
         }
     }
 }

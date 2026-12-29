@@ -29,6 +29,7 @@ internal static class PresetNamesText
         ["linux.settings.apply"] = LinuxSetting,
         ["linux.packages.removeGroups"] = id => LinuxPackageCatalog.Default.RemovalGroup(id)?.Name,
         ["linux.packages.installGroups"] = id => LinuxPackageCatalog.Default.InstallGroup(id) is ({ } group, var full) ? group.Name + (full ? " (version complète)" : string.Empty) : null,
+        ["linux.settings.values[].separator"] = text => text == "\t" ? "clé, tabulation, valeur" : $"clé{text}valeur",
         ["postSetup.software[].catalogId"] = id => SoftwareCatalog.Find(id)?.Name,
         ["linux.software.items[].catalogId"] = id => LinuxSoftwareCatalog.Find(id)?.Name,
     };
@@ -110,6 +111,9 @@ internal static class PresetNamesText
         static string? Line(string[] lines, int index) => index < lines.Length ? ShortText.Cut($"ligne {(index + 1).ToString(CultureInfo.InvariantCulture)} : {lines[index].Trim()}", LongestValue) : null;
     }
 
+    /// <summary>Texte d'une valeur sur une ligne : « vide » si elle n'en a pas.</summary>
+    public static string OrEmpty(string? text) => string.IsNullOrEmpty(text) ? "vide" : text;
+
     /// <summary>Vrai si un autre réglage de l'objet déclare celui-ci secret.</summary>
     public static bool IsHiddenBy(JsonNode? owner, string property) => owner is JsonObject item && property switch
     {
@@ -147,6 +151,11 @@ internal static class PresetNamesText
             return PresetNames.All.Values.GetValueOrDefault($"{list}={(flag ? "true" : "false")}") ?? (flag ? "Oui" : "Non");
         }
 
+        if (!hidden && PresetNames.All.Values.TryGetValue($"{list}={single}", out var chosen))
+        {
+            return chosen;
+        }
+
         if (single.TryGetValue(out string? text))
         {
             return hidden || PresetComparison.IsHidden(property, text) ? PresetComparison.Hidden
@@ -168,7 +177,8 @@ internal static class PresetNamesText
         return PresetNames.All.Values.GetValueOrDefault($"{template}={choice}") ?? PresetNames.Of(choice) ?? value.ToString();
     }
 
-    private static string Secret(JsonObject secret) => (string?)secret["storage"] switch
+    /// <summary>D'où vient un secret, jamais le secret.</summary>
+    public static string Secret(JsonObject secret) => (string?)secret["storage"] switch
     {
         "environment" => $"Variable {secret["data"]}",
         "prompt" => "Demandé à la construction",

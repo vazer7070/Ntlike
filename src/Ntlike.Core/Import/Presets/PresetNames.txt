@@ -349,6 +349,9 @@ winPECommands[].order = Ordre
 winPECommands[].commandLine = Commande
 winPECommands[].description = Description
 winPECommands[].willReboot = Redémarrage
+winPECommands[].willReboot=Never = Jamais
+winPECommands[].willReboot=Always = Toujours
+winPECommands[].willReboot=OnRequest = À la demande de la commande
 winPECommands[].requiresUserInput = Attend une saisie de l'utilisateur
 specializeCommands = Commandes de l'installation | Commande # de l'installation
 specializeCommands[].enabled = Activé
@@ -357,6 +360,9 @@ specializeCommands[].commandLine = Commande
 specializeCommands[].description = Description
 specializeCommands[].requiresUserInput = Attend une saisie de l'utilisateur
 specializeCommands[].willReboot = Redémarrage
+specializeCommands[].willReboot=Never = Jamais
+specializeCommands[].willReboot=Always = Toujours
+specializeCommands[].willReboot=OnRequest = À la demande de la commande
 firstLogonCommands = Commandes de la première session | Commande # de la première session
 firstLogonCommands[].enabled = Activé
 firstLogonCommands[].order = Ordre
@@ -364,6 +370,9 @@ firstLogonCommands[].commandLine = Commande
 firstLogonCommands[].description = Description
 firstLogonCommands[].requiresUserInput = Attend une saisie de l'utilisateur
 firstLogonCommands[].willReboot = Redémarrage
+firstLogonCommands[].willReboot=Never = Jamais
+firstLogonCommands[].willReboot=Always = Toujours
+firstLogonCommands[].willReboot=OnRequest = À la demande de la commande
 fragments = Fragments XML | Fragment XML
 fragments[].enabled = Activé
 fragments[].name = Nom
@@ -555,8 +564,29 @@ enabled = Publier pour FOG pendant la construction
 imageName = Image : nom
 imagePath = Image : chemin sur le serveur
 osId = Image : système
+osId=10 = Windows 11
+osId=9 = Windows 10
+osId=11 = Windows Server
+osId=4 = Windows (autre)
+osId=50 = Linux
 imageTypeId = Image : type
+imageTypeId=1 = Un disque, redimensionnable
+imageTypeId=2 = Un disque, taille fixe
+imageTypeId=3 = Tous les disques, taille fixe
+imageTypeId=4 = Copie brute
 partitionTypeId = Image : partitions
+partitionTypeId=1 = Toutes
+partitionTypeId=2 = Table de partitions et MBR
+partitionTypeId=3 = Partition 1 seulement
+partitionTypeId=4 = Partition 2 seulement
+partitionTypeId=5 = Partition 3 seulement
+partitionTypeId=6 = Partition 4 seulement
+partitionTypeId=7 = Partition 5 seulement
+partitionTypeId=8 = Partition 6 seulement
+partitionTypeId=9 = Partition 7 seulement
+partitionTypeId=10 = Partition 8 seulement
+partitionTypeId=11 = Partition 9 seulement
+partitionTypeId=12 = Partition 10 seulement
 storageGroupId = Groupe de stockage
 imageCompression = Image : compression
 linuxHostName = Donner au système le nom du poste
@@ -981,6 +1011,14 @@ firewall.rules[].block=true = Bloquer
 firewall.rules[].block=false = Autoriser
 firewall.rules[].port = Port
 firewall.rules[].protocol = Protocole
+firewall.rules[].protocol=tcp = TCP
+firewall.rules[].protocol=udp = UDP
+firewall.rules[].protocol=sctp = SCTP
+firewall.rules[].protocol=icmp = ICMP (ping)
+firewall.rules[].protocol=igmp = IGMP
+firewall.rules[].protocol=gre = GRE
+firewall.rules[].protocol=esp = ESP
+firewall.rules[].protocol=ah = AH
 firewall.rules[].source = Source
 firewall.rules[].destination = Destination
 ssh.enabled = SSH : état
@@ -1217,14 +1255,34 @@ keepManual = Garder l'installation manuelle
 variant = Variante
 end = À la fin
 questions = Écrans gardés | Écran gardé
+questions=storage = Disque
+questions=identity = Compte
+questions=network = Réseau
+questions=locale = Langue
+questions=keyboard = Clavier
+questions=timezone = Fuseau horaire
+questions=proxy = Proxy
+questions=source = Variante
+questions=ssh = Serveur SSH
+questions=netcfg/get_hostname = Nom de l'ordinateur
+questions=* = Tous
 oem = Compte créé au premier démarrage
 updates = Mises à jour pendant l'installation
+updates=true = Installées
+updates=false = Aucune
 offline = Paquets du réseau
+offline=false = Pris sur un miroir
+offline=true = Aucun
 mirror = Miroir
 proxy = Proxy
 thirdParty = Pilotes propriétaires et codecs
 layout = Partitionnement
 disk = Disque
+disk=largest = Le plus grand disque
+disk=smallest = Le plus petit disque
+disk=ssd = Le plus grand SSD
+disk=hdd = Le plus grand disque à plateaux
+disk=first = Le premier disque
 partitions = Partitions | Partition
 partitions[].mount = Point de montage
 partitions[].megabytes = Taille (Mo)
@@ -1261,6 +1319,11 @@ profiles[].name = Titre dans le menu
 profiles[].hostName = Nom de l'ordinateur
 profiles[].variant = Variante
 profiles[].disk = Disque
+profiles[].disk=largest = Le plus grand disque
+profiles[].disk=smallest = Le plus petit disque
+profiles[].disk=ssd = Le plus grand SSD
+profiles[].disk=hdd = Le plus grand disque à plateaux
+profiles[].disk=first = Le premier disque
 profiles[].layout = Partitionnement
 profiles[].partitions = Partitions | Partition
 profiles[].partitions[].mount = Point de montage

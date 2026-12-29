@@ -23,6 +23,9 @@ public sealed record PageLabel(string Path, string Label, string? Unit, string P
 /// <summary>Texte d'une valeur dans une liste déroulante.</summary>
 public sealed record PageChoice(Enum Value, string Label, string Place, string Page);
 
+/// <summary>Texte d'une valeur qui n'est pas une énumération : <c>power.hibernate</c>, « true », « Activée ».</summary>
+public sealed record PageValue(string Path, string Value, string Label, string Place);
+
 /// <summary>Champ dont le réglage n'a pas pu être trouvé.</summary>
 public sealed record UnlinkedField(string Label, string Binding, string Reason, string Place, string Page);
 
@@ -64,6 +67,8 @@ public sealed class PageLabelReader
     public List<UnlinkedField> Unlinked { get; } = [];
 
     public List<PageChoice> Choices { get; } = [];
+
+    public List<PageValue> Values { get; } = [];
 
     /// <summary>Lit toutes les pages d'un système.</summary>
     public static async Task<PageLabelReader> ReadAsync(TestHost host, Preset preset)
@@ -314,6 +319,27 @@ public sealed class PageLabelReader
             var label = LabelOf(element, context) is { Length: > 0 } own ? own : around ?? string.Empty;
             var before = Get(owner, property);
             Change(label, UnitOf(element), path, Candidates(element, context, property, before).Select(v => (Action)(() => Set(owner, property, v))), () => property.SetValue(owner, before), PlaceOf(file, element));
+            ReadValues(element, context, PlaceOf(file, element));
+        }
+    }
+
+    /// <summary>Textes d'une liste déroulante dont le champ vient d'être relié : un oui ou non, un numéro, un mot du preset.</summary>
+    private void ReadValues(XElement element, object context, string place)
+    {
+        if (element.Attribute("Text") is not null || Labels.LastOrDefault() is not { } linked || linked.Place != place || element.Attribute("ItemsSource") is not { } source
+            || !XamlInspector.TryParseBindingPath(source.Value, out var path) || Resolve(context, path) is not IEnumerable items)
+        {
+            return;
+        }
+
+        foreach (var item in items.Cast<object?>().OfType<object>())
+        {
+            var type = item.GetType();
+            var value = type.GetProperty("Value") is { } known ? known.GetValue(item) : type.GetProperty("Id")?.GetValue(item);
+            if (value is bool or int or string && (type.GetProperty("Label") ?? type.GetProperty("Name"))?.GetValue(item) is string label)
+            {
+                Values.Add(new PageValue(linked.Path, value is bool flag ? (flag ? "true" : "false") : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)!, label, place));
+            }
         }
     }
 

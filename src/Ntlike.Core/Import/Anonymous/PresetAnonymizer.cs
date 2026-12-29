@@ -25,6 +25,8 @@ public sealed record AnonymizedSetting(PresetPart Part, string Path, string? Bef
 
     /// <summary><see cref="After"/> comme la page l'écrit.</summary>
     public string? AfterText { get; init; } = After;
+
+    public override string ToString() => $"{Name} : {PresetNamesText.OrEmpty(BeforeText)} → {PresetNamesText.OrEmpty(AfterText)}";
 }
 
 /// <summary>Copie d'un preset sans données privées.</summary>
@@ -84,9 +86,11 @@ public static class PresetAnonymizer
             }
 
             return replaced;
-        }, (path, _) => changes.Add(new AnonymizedSetting(PresetParts.Of(path), path, PresetComparison.Hidden, "demandé à la construction")
+        }, (path, secret) => changes.Add(new AnonymizedSetting(PresetParts.Of(path), path, PresetComparison.Hidden, "demandé à la construction")
         {
             Name = PresetNamesText.Name(original, path),
+            // Une question déjà posée à la construction perd son texte.
+            BeforeText = (string?)secret["storage"] == "prompt" ? (string?)secret["data"] : PresetNamesText.Secret(secret),
             AfterText = "Demandé à la construction",
         }));
 

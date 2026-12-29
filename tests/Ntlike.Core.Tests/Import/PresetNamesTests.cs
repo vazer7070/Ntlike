@@ -52,7 +52,7 @@ public sealed partial class PresetNamesTests
         {
             var split = key.Split('=');
             var type = ValueType(Settings[split[0]]);
-            Assert.True(type == typeof(bool) ? split[1] is "true" or "false" : Enum.GetNames(type).Contains(split[1]), key);
+            Assert.True(type == typeof(bool) ? split[1] is "true" or "false" : type == typeof(string) || (type == typeof(int) ? int.TryParse(split[1], out _) : Enum.GetNames(type).Contains(split[1])), key);
         });
         Assert.All(PresetNames.All.Values, v => Assert.True(v.Value.Length is > 0 and <= 60 && !v.Value.EndsWith('.') && v.Value.Trim() == v.Value, $"{v.Key} : {v.Value}"));
     }

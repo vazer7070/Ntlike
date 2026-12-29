@@ -44,7 +44,7 @@ public sealed record PresetDifference(PresetPart Part, PresetDifferenceKind Kind
         PresetDifferenceKind.Added => $"+ {Name}{Text(AfterText)}",
         PresetDifferenceKind.Removed => $"- {Name}{Text(BeforeText)}",
         PresetDifferenceKind.Reordered => $"{Name} : ordre changé",
-        _ => $"{Name} : {BeforeText ?? "vide"} → {AfterText ?? "vide"}",
+        _ => $"{Name} : {PresetNamesText.OrEmpty(BeforeText)} → {PresetNamesText.OrEmpty(AfterText)}",
     };
 
     private static string Text(string? value) => string.IsNullOrEmpty(value) ? string.Empty : " : " + value;

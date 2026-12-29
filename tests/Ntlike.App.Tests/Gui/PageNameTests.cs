@@ -1,7 +1,9 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Import;
@@ -19,7 +21,7 @@ public sealed partial class PageNameTests
     [Fact]
     public async Task Names_AreThoseOfThePages()
     {
-        var (labels, choices) = (new List<PageLabel>(), new List<PageChoice>());
+        var (labels, choices, others) = (new List<PageLabel>(), new List<PageChoice>(), new List<PageValue>());
         foreach (var system in Enum.GetValues<PresetSystem>())
         {
             using var host = new TestHost();
@@ -28,6 +30,7 @@ public sealed partial class PageNameTests
             var reader = await PageLabelReader.ReadAsync(host, preset);
             labels.AddRange(reader.Labels);
             choices.AddRange(reader.Choices);
+            others.AddRange(reader.Values);
         }
 
         var shown = labels.Where(l => IsLabel(l) && PresetNames.All.Entries.ContainsKey(l.Path)).ToLookup(l => l.Path, l => l.Label, StringComparer.Ordinal);
@@ -63,6 +66,51 @@ public sealed partial class PageNameTests
         var values = choices.Select(c => (Key: $"{c.Value.GetType().Name}.{c.Value}", c.Label)).Where(c => PresetNames.All.Values.ContainsKey(c.Key)).ToLookup(c => c.Key, c => c.Label, StringComparer.Ordinal);
         Assert.True(values.Count > 200, $"{values.Count} valeurs vues");
         Assert.All(values, v => Assert.Contains(PresetNames.All.Values[v.Key], v));
+
+        // Oui ou non, numéro ou mot dont la page montre un autre texte.
+        // La clé générique proposée dans une liste reste masquée, comme toute clé de produit ; « Dans LVM » a ses propres mots pour un oui, un non ou rien.
+        var wrong = others.Where(o => o.Value.Length > 0 && !o.Path.EndsWith("ProductKey", StringComparison.Ordinal) && !o.Path.EndsWith("lvm", StringComparison.Ordinal) && !o.Value.StartsWith("valeur ", StringComparison.Ordinal) && TextOf(o.Path, o.Value) != o.Label)
+            .Select(o => $"{o.Path}={o.Value} = {o.Label}").Distinct(StringComparer.Ordinal).ToList();
+        Assert.True(wrong.Count == 0, "Valeurs que la page écrit autrement :\n" + string.Join('\n', wrong));
+        Assert.True(others.Count > 50, $"{others.Count} valeurs hors énumérations");
+    }
+
+    /// <summary>Les listes de la page « FOG » ne donnent que leur texte : chaque numéro y est lu.</summary>
+    [Fact]
+    public void FogNumbers_AreThoseOfThePage()
+    {
+        using var host = new TestHost();
+        var fog = host.Session.Preset.Deployment.Fog;
+        var page = host.Get<FogViewModel>().Image;
+        foreach (var (name, set, read) in new (string, Action<int>, Func<string>)[]
+        {
+            ("osId", v => fog.OsId = v, () => page.System.Text),
+            ("imageTypeId", v => fog.ImageTypeId = v, () => page.Type.Text),
+            ("partitionTypeId", v => fog.PartitionTypeId = v, () => page.Partitions.Text),
+        })
+        {
+            for (var id = 1; id <= 60; id++)
+            {
+                set(id);
+                Assert.Equal(read(), TextOf("deployment.fog." + name, id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            }
+        }
+    }
+
+    /// <summary>Valeur telle que les fenêtres d'échange l'écrivent.</summary>
+    private static string? TextOf(string path, string value)
+    {
+        var type = PresetContract.PresetTypeInfo;
+        JsonPropertyInfo? property = null;
+        foreach (var name in path.Split('.', '[', ']').Where(n => n.Length > 0))
+        {
+            property = PresetContract.FindProperty(type, name)!;
+            var info = PresetContract.TypeInfo(property.PropertyType);
+            type = info.ElementType is { } element ? PresetContract.TypeInfo(element) : info;
+        }
+
+        JsonNode node = value is "true" or "false" ? value == "true" : (Nullable.GetUnderlyingType(property!.PropertyType) ?? property.PropertyType) == typeof(int) ? int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) : value;
+        return PresetNamesText.Value(path, property!, node);
     }
 
     /// <summary>Le texte lu n'est ni une valeur, ni une unité, ni un détail d'un champ secret.</summary>

@@ -305,7 +305,7 @@ internal sealed class PresetExportCommand(IAnsiConsole console, ErrorConsole err
             console.WriteMarkupLine($"[bold]{part.Key.Title}[/]");
             foreach (var change in part)
             {
-                console.WriteRawLine($"  {change.Name} : {change.BeforeText ?? "vide"} → {change.AfterText ?? "vide"}");
+                console.WriteRawLine($"  {change}");
             }
         }
 

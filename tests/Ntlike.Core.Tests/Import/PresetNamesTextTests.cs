@@ -34,6 +34,17 @@ public sealed class PresetNamesTextTests
     }
 
     [Fact]
+    public void Numbers_AndWords_ReadLikeTheChoicesOfThePages()
+    {
+        Assert.Equal("+ Image : système : Windows 11\n+ Image : type : Un disque, redimensionnable", Set(p => (p.Deployment.Fog.OsId, p.Deployment.Fog.ImageTypeId) = (10, 1)));
+        Assert.Equal("+ Paquets du réseau : Aucun", Set(p => p.Linux.Install.Offline = true));
+        Assert.Equal("+ Écran gardé : Réseau", Set(p => p.Linux.Install.Questions.Add("network")));
+        Assert.Equal("+ Disque : Le plus petit disque", Set(p => p.Linux.Install.Disk = "smallest"));
+        Assert.Equal("Fuseau horaire : Romance Standard Time → vide", Set(p => p.Unattend.TimeZone = string.Empty));
+        Assert.Equal("Taille d'un fichier : 3800 Mo → 2000 Mo", Set(p => p.Output.SplitSizeMb = 2000));
+    }
+
+    [Fact]
     public void Elements_ShowTheirKeyThenWhatDiffers()
     {
         Assert.Equal(@"+ Commande 1 de Windows PE : cmd /c mkdir C:\Atelier", Set(p => p.Unattend.WinPECommands.Add(new() { Order = 4, CommandLine = @"cmd /c mkdir C:\Atelier" })));
@@ -102,6 +113,19 @@ public sealed class PresetNamesTextTests
         var after = new Preset { Registry = { Operations = [new() { Key = @"HKLM\SOFTWARE\Exemple", Name = "A", Data = Secret, Sensitive = true }] } };
         var before = new Preset { Registry = { Operations = [new() { Key = @"HKLM\SOFTWARE\Exemple", Name = "A", Data = "1", Sensitive = true }] } };
         Assert.DoesNotContain(PresetComparison.Compare(new Preset(), after).Concat(PresetComparison.Compare(before, after)), d => $"{d.Before} {d.After}".Contains(Secret, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnonymousCopy_SaysWhereASecretCameFrom()
+    {
+        var copy = PresetAnonymizer.Anonymize(new Preset
+        {
+            Domain = { Password = SecretValue.FromEnvironment("MOT_DE_PASSE") },
+            Unattend = { AdministratorPassword = SecretValue.FromPlain(Secret), TimeZone = "UTC", LocalAccounts = [new() { Name = "Lea", Password = SecretValue.PromptAtBuild("Mot de passe de Léa") }] },
+        });
+        Assert.Equal(
+            ["Administrateur : mot de passe : ••• → Demandé à la construction", "Compte Lea : mot de passe : Mot de passe de Léa → Demandé à la construction", "Mot de passe : Variable MOT_DE_PASSE → Demandé à la construction"],
+            copy.Changes.Where(c => c.AfterText == "Demandé à la construction").Select(c => c.ToString()).Order(StringComparer.Ordinal));
     }
 
     [Fact]
