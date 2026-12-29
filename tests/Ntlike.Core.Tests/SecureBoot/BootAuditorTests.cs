@@ -92,6 +92,25 @@ public sealed class BootAuditorTests : IDisposable
     }
 
     [Fact]
+    public void Media_folder_keeps_the_images_of_its_iso_aside()
+    {
+        Write("efi/boot/bootx64.efi", Boot2023);
+        Write("efi/microsoft/boot/efisys.bin", TestFat.Image("bootx64.efi", Boot2011));
+
+        var audit = Auditor.ReadPath(_folder);
+
+        Assert.Equal(
+            """
+            efi/boot|bootx64.efi|Windows UEFI CA 2023|SVN 7.0|entrée|noo
+            efisys.bin · EFI/BOOT|BOOTX64.EFI|Windows Production PCA 2011|SVN 5.0||oon
+            """.ReplaceLineEndings("\n"), Table(audit));
+        Assert.Empty(audit.Blocked(audit.Families[2]));
+
+        // Désignée seule, l'image est ce que le micrologiciel ouvre.
+        Assert.Single(Auditor.ReadPath(Path.Combine(_folder, "efi", "microsoft", "boot", "efisys.bin")).Blocked(audit.Families[2]));
+    }
+
+    [Fact]
     public void Udf_names_and_contents_are_exact()
     {
         var content = new byte[70_000];

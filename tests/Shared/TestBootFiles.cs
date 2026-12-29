@@ -332,3 +332,56 @@ internal static class TestSignatureList
         return [.. data];
     }
 }
+
+/// <summary>Image FAT12 d'un seul fichier <c>EFI/BOOT/…</c>, comme efisys.bin.</summary>
+internal static class TestFat
+{
+    private const int Sector = 512;
+
+    private const int Fats = 9;
+
+    private const int Data = 1 + (2 * Fats) + 14;
+
+    public static byte[] Image(string name, byte[] content)
+    {
+        var image = new byte[2880 * Sector];
+        var boot = image.AsSpan();
+        new byte[] { 0xEB, 0x3C, 0x90 }.CopyTo(boot);
+        BinaryPrimitives.WriteUInt16LittleEndian(boot[11..], Sector);
+        boot[13] = 1;
+        BinaryPrimitives.WriteUInt16LittleEndian(boot[14..], 1);
+        boot[16] = 2;
+        BinaryPrimitives.WriteUInt16LittleEndian(boot[17..], 224);
+        BinaryPrimitives.WriteUInt16LittleEndian(boot[19..], 2880);
+        boot[21] = 0xF0;
+        BinaryPrimitives.WriteUInt16LittleEndian(boot[22..], Fats);
+        BinaryPrimitives.WriteUInt16LittleEndian(boot[510..], 0xAA55);
+
+        var last = 3 + ((content.Length + Sector - 1) / Sector);
+        for (var cluster = 0; cluster <= last; cluster++)
+        {
+            var next = cluster < 4 || cluster == last ? 0xFFF : cluster + 1;
+            for (var copy = 0; copy < 2; copy++)
+            {
+                var at = ((1 + (copy * Fats)) * Sector) + cluster + (cluster / 2);
+                var value = BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(at));
+                BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(at), (ushort)(value | (cluster % 2 == 0 ? next : next << 4)));
+            }
+        }
+
+        Entry((1 + (2 * Fats)) * Sector, "EFI", 0x10, 2, 0);
+        Entry(Data * Sector, "BOOT", 0x10, 3, 0);
+        Entry((Data + 1) * Sector, name, 0x20, 4, content.Length);
+        content.CopyTo(image, (Data + 2) * Sector);
+        return image;
+
+        void Entry(int at, string text, byte attributes, ushort cluster, int size)
+        {
+            var parts = text.ToUpperInvariant().Split('.');
+            Encoding.ASCII.GetBytes(parts[0].PadRight(8) + (parts.Length > 1 ? parts[1] : string.Empty).PadRight(3)).CopyTo(image, at);
+            image[at + 11] = attributes;
+            BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(at + 26), cluster);
+            BinaryPrimitives.WriteInt32LittleEndian(image.AsSpan(at + 28), size);
+        }
+    }
+}

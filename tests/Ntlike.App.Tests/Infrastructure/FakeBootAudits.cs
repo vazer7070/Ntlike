@@ -29,7 +29,7 @@ public sealed class FakeBootAudits : IBootAudits
     public static BootAudit WindowsIso(string source) => Audit(
         source,
         ("bootmgr.efi", "", [Old("bootmgr.efi")], false),
-        ("efisys.bin", "efisys.bin · efi/boot", [Old("bootx64.efi")], true),
+        ("El Torito", "El Torito · efi/boot", [Old("bootx64.efi")], true),
         ("bootx64.efi", "efi/boot", [Old("bootx64.efi")], true),
         ("boot", "boot.wim #1-2 · Windows/Boot/EFI", [Old("bootmgfw.efi"), Old("bootmgr.efi")], false),
         ("boot", "boot.wim #1-2 · Windows/Boot/EFI_EX", [New("bootmgfw_EX.efi"), New("bootmgr_EX.efi")], false),

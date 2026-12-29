@@ -4,7 +4,7 @@
 .DESCRIPTION
   1. « secureboot check » sur l'ISO : signataire et empreinte de chaque chargeur comparés avec Get-AuthenticodeSignature et Get-AppLockerFileInformation,
      boot.wim et install.wim comparés avec une image montée.
-  2. Une ISO par choix de certificat (pca2011, uefica2023, both), puis « secureboot loader » sur le dossier : chaque résultat est monté et relu sans NTLike.
+  2. « secureboot loader » sur le dossier, puis une ISO par choix de certificat (pca2011, uefica2023, both) : chaque résultat est relu sans NTLike.
   3. « secureboot host » comparé avec Confirm-SecureBootUEFI, Get-SecureBootUEFI et le registre. Rien n'est modifié.
   4. Avec -Machine : Windows est appliqué sur un disque virtuel et démarré dans une machine Hyper-V avec Secure Boot. Le contrôle y est refait, les
      certificats de 2023 sont installés, et chaque ISO est démarrée. Avec -Revoke : 2011 y est révoqué, et l'ISO de 2011 doit alors être refusée.
@@ -274,11 +274,11 @@ try {
     $audit = Read-Audit @($Image)
     @($audit.files) | ForEach-Object { '  {0} {1} : {2}, SVN {3}' -f $_.place, $_.file, (Get-AuditYear $_), $_.svn } | Write-Host
     @($audit.problems) | ForEach-Object { "  $_" } | Write-Host
-    Confirm-That 'Fichiers trouvés, efisys.bin compris' { @($audit.files).Count -ge 4 -and [bool](@($audit.files | Where-Object place -like '*efisys*').Count) } "$(@($audit.files).Count) fichiers"
+    Confirm-That 'Fichiers trouvés, image El Torito comprise' { @($audit.files).Count -ge 4 -and [bool](@($audit.files | Where-Object place -like 'El Torito*').Count) } "$(@($audit.files).Count) fichiers"
     Use-Iso $Image {
         param($drive)
         foreach ($file in 'efi\boot\bootx64.efi', 'bootmgr.efi') {
-            $found = @($audit.files | Where-Object { $_.file -eq ($file -replace '\\', '/') -and $_.place -notmatch 'efisys|#' })[0]
+            $found = @($audit.files | Where-Object { $_.file -eq ($file -replace '\\', '/') -and $_.place -notmatch 'El Torito|#' })[0]
             Confirm-File $file $found "$drive\$file"
         }
         & robocopy.exe "$drive\" $media /E /XF install.wim install.esd install*.swm /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -296,6 +296,15 @@ try {
         if (Test-Path -LiteralPath $wim) { Confirm-Wim "install.wim $Index" $wim $Index } else { Add-Check 'install.wim' 'IGNORE' 'install.esd : compression solide' }
     }
 
+    Write-Section 'Chargeur d''un support'
+    # Finit par 2011 : « iso create --certificate pca2011 » garde les fichiers du dossier.
+    foreach ($choice in '2011', '2023', 'both', '2011') {
+        $changed = Invoke-Program @('secureboot', 'loader', $media, '--use', $choice)
+        Confirm-Equal "loader $choice : code" 0 $changed.Code
+        Confirm-Equal "loader $choice : bootx64.efi" $(if ($choice -eq '2011') { '2011' } else { '2023' }) (Get-SignerYear (Join-Path $media 'efi\boot\bootx64.efi'))
+        Confirm-Equal "loader $choice : efi\boot2011" ($choice -eq 'both') (Test-Path -LiteralPath (Join-Path $media 'efi\boot2011\bootx64.efi'))
+    }
+
     Write-Section 'ISO de chaque certificat'
     foreach ($certificate in 'pca2011', 'uefica2023', 'both') {
         $iso = Join-Path $WorkDirectory "$certificate.iso"
@@ -311,18 +320,10 @@ try {
             if ($certificate -eq 'both') { Confirm-Equal 'ISO both : efi\boot2011' '2011' (Get-SignerYear "$drive\efi\boot2011\bootx64.efi") }
         }
         $check = Read-Audit @($iso)
-        $first = @($check.files | Where-Object place -like '*efisys*')[0]
+        $first = @($check.files | Where-Object place -like 'El Torito*')[0]
         Confirm-Equal "ISO $certificate : chargeur El Torito" $year (Get-AuditYear $first)
         $code = (Invoke-Program @('secureboot', 'check', $iso, '--require', 'revoked')).Code
-        Confirm-That "ISO $certificate : --require revoked" { $code -eq $(if ($certificate -eq 'pca2011') { 10 } else { 0 }) -or $certificate -eq 'both' } "code $code"
-    }
-
-    Write-Section 'Chargeur d''un support'
-    foreach ($choice in '2011', '2023', 'both', '2011') {
-        $changed = Invoke-Program @('secureboot', 'loader', $media, '--use', $choice)
-        Confirm-Equal "loader $choice : code" 0 $changed.Code
-        Confirm-Equal "loader $choice : bootx64.efi" $(if ($choice -eq '2011') { '2011' } else { '2023' }) (Get-SignerYear (Join-Path $media 'efi\boot\bootx64.efi'))
-        Confirm-Equal "loader $choice : efi\boot2011" ($choice -eq 'both') (Test-Path -LiteralPath (Join-Path $media 'efi\boot2011\bootx64.efi'))
+        Confirm-That "ISO $certificate : --require revoked" { $code -eq $(if ($certificate -eq 'pca2011') { 10 } else { 0 }) } "code $code"
     }
 
     Write-Section 'Cet ordinateur'

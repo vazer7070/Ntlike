@@ -181,13 +181,14 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
         /// <param name="container">Contenant ; null à la racine.</param>
         /// <param name="isAsked">Fichier désigné par l'utilisateur : ne rien y trouver se dit.</param>
         /// <param name="depth">Images traversées.</param>
-        public void File(ImageSource source, string path, Container? container, bool isAsked = false, int depth = 0)
+        /// <param name="isSpare">Image posée dans un dossier : elle attend de servir à une ISO, le micrologiciel ne l'ouvre pas.</param>
+        public void File(ImageSource source, string path, Container? container, bool isAsked = false, int depth = 0, bool isSpare = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
             using (source)
             {
                 var name = FileName(path);
-                var here = new Container(name, container);
+                var here = new Container(name, container) { IsSpare = isSpare };
                 try
                 {
                     var head = source.Read(0, (int)Math.Min(8, source.Length)).AsSpan();
@@ -293,7 +294,7 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
         private static bool IsEntry(Container? container, string directory, BootFile file, bool isAsked) =>
             isAsked
                 ? file.Sbat.Count == 0 || file.IsShim
-                : container?.IsInImage != true && !directory.StartsWith("Windows/", StringComparison.OrdinalIgnoreCase) && IsFirst(directory, file);
+                : container is not { IsInImage: true } and not { IsSpare: true } && !directory.StartsWith("Windows/", StringComparison.OrdinalIgnoreCase) && IsFirst(directory, file);
 
         private static string FileName(string path) => path[(path.LastIndexOf('/') + 1)..];
 
@@ -310,7 +311,7 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
 
             try
             {
-                File(new FileSource(file), Path.GetRelativePath(root, file).Replace('\\', '/'), null);
+                File(new FileSource(file), Path.GetRelativePath(root, file).Replace('\\', '/'), null, isSpare: true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -426,6 +427,8 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
     {
         /// <summary>Numéros des images d'un WIM ; complétés pendant la lecture.</summary>
         public List<int>? Indexes { get; init; }
+
+        public bool IsSpare { get; init; }
 
         public bool IsInImage => Indexes is not null || Parent?.IsInImage == true;
 
