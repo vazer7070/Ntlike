@@ -165,6 +165,22 @@ public sealed class BootAuditorTests : IDisposable
         Assert.Throws<FileNotFoundException>(() => Auditor.ReadPath(Path.Combine(_folder, "absent")));
     }
 
+    [Fact]
+    public void Network_folder_without_a_known_name_is_judged_all_the_same()
+    {
+        Write("snponly.efi", new TestBootFile().Sbat(("ipxe", 1)).ToArray());
+        Write("arm64/ipxe.efi", new TestBootFile { Machine = 0xAA64 }.ToArray());
+
+        var audit = Auditor.ReadPath(_folder);
+        Assert.All(audit.Families, f => Assert.Equal(["ipxe.efi", "snponly.efi"], audit.Blocked(f).Select(r => r.Names).Order()));
+        Assert.Single(Auditor.ReadPath(Path.Combine(_folder, "snponly.efi")).Blocked(audit.Families[1]));
+
+        // À côté d'un shim, ces fichiers non signés ne servent qu'aux PC sans Secure Boot.
+        Write("secureboot/shimx64.efi", new TestBootFile().Sbat(("shim", 4)).Vendor(TestBoot.Site.Certificate).SignedBy(TestBoot.Uefi2011, TestBoot.Uefi2023).ToArray());
+        audit = Auditor.ReadPath(_folder);
+        Assert.All(audit.Families, f => Assert.Empty(audit.Blocked(f)));
+    }
+
     private static string Sample(string name) => Path.Combine(AppContext.BaseDirectory, "TestData", "SecureBoot", name);
 
     private void Write(string path, byte[] content)

@@ -275,6 +275,13 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
 
         public BootAudit Result(string source)
         {
+            // Sans chargeur au nom connu (dossier d'iPXE ou de GRUB seul), chaque fichier qu'aucun shim n'ouvre est jugé comme le premier.
+            if (!_items.Exists(i => i.IsEntry))
+            {
+                var first = _items.FindAll(i => IsStarted(i.Container, i.Directory) && Shim(i) is null);
+                _items.ForEach(i => i.IsEntry = first.Contains(i));
+            }
+
             // Les éditions qui ont les mêmes fichiers font une seule ligne : « install.wim #1-6 ».
             var rows = _items
                 .Select(item =>
@@ -294,11 +301,12 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
             return new BootAudit { Source = source, Families = owner.Families, Rows = [.. rows.GroupBy(r => r.Place).SelectMany(p => p.OrderByDescending(r => r.IsEntry))], Problems = _problems };
         }
 
+        /// <summary>Un fichier désigné seul est toujours jugé comme le premier.</summary>
+        private static bool IsEntry(Container? container, string directory, BootFile file, bool isAsked) => isAsked || (IsStarted(container, directory) && IsFirst(directory, file));
+
         /// <summary>Dans une image de Windows, les fichiers de démarrage attendent d'être copiés : rien n'y démarre.</summary>
-        private static bool IsEntry(Container? container, string directory, BootFile file, bool isAsked) =>
-            isAsked
-                ? file.Sbat.Count == 0 || file.IsShim
-                : container is not { IsInImage: true } and not { IsSpare: true } && !directory.StartsWith("Windows/", StringComparison.OrdinalIgnoreCase) && IsFirst(directory, file);
+        private static bool IsStarted(Container? container, string directory) =>
+            container is not { IsInImage: true } and not { IsSpare: true } && !directory.StartsWith("Windows/", StringComparison.OrdinalIgnoreCase);
 
         private static string FileName(string path) => path[(path.LastIndexOf('/') + 1)..];
 
@@ -423,7 +431,16 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
             }
         }
 
-        private sealed record Item(Container? Container, string Directory, BootFile File, bool IsEntry);
+        private sealed class Item(Container? container, string directory, BootFile file, bool isEntry)
+        {
+            public Container? Container => container;
+
+            public string Directory => directory;
+
+            public BootFile File => file;
+
+            public bool IsEntry { get; set; } = isEntry;
+        }
     }
 
     /// <summary>Image qui contient les fichiers, elle-même dans une autre.</summary>
