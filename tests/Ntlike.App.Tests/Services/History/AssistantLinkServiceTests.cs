@@ -54,7 +54,7 @@ public sealed class AssistantLinkServiceTests
     public async Task TheWindow_AnswersThroughItsPipe_UntilItCloses()
     {
         using var host = new TestHost();
-        var name = "ntlike-test-" + Guid.NewGuid().ToString("N");
+        var name = "ntlike-test-" + Guid.NewGuid().ToString("N")[..12];
         host.Session.Preset.Name = "Ouvert";
         var serving = host.Get<AssistantLinkService>().Start(name);
 

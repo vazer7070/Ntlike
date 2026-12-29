@@ -52,7 +52,7 @@ internal sealed class McpSession : IAsyncDisposable
     public static async Task<McpSession> OpenAsync(CliTestHost host, bool allowChanges = false, bool showNames = false, bool canAsk = true, string? version = null, string? link = null)
     {
         var (requests, answers) = (new Pipe(), new Pipe());
-        var session = new McpSession(host, new AssistantRights(allowChanges, showNames), link ?? "ntlike-test-" + Guid.NewGuid().ToString("N"), requests, answers);
+        var session = new McpSession(host, new AssistantRights(allowChanges, showNames), link ?? "ntlike-test-" + Guid.NewGuid().ToString("N")[..12], requests, answers);
         var options = new McpClientOptions { ClientInfo = new Implementation { Name = "essai", Version = "1" }, ProtocolVersion = version };
         if (canAsk)
         {

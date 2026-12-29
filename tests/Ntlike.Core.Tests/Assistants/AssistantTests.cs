@@ -29,7 +29,7 @@ public class AssistantTests
     [Fact]
     public async Task Link_CarriesARequestAndItsAnswer_AndSaysWhenNoWindowIsOpen()
     {
-        var name = "ntlike-test-" + Guid.NewGuid().ToString("N");
+        var name = "ntlike-test-" + Guid.NewGuid().ToString("N")[..12];
         Assert.Empty(await PresetLink.SendToAllAsync(new(PresetLinkAction.Read), name));
 
         using var closed = new CancellationTokenSource();
@@ -49,7 +49,7 @@ public class AssistantTests
     [Fact]
     public async Task Link_FindsEveryWindow_EvenOneThatDoesNotAnswer()
     {
-        var name = "ntlike-test-" + Guid.NewGuid().ToString("N");
+        var name = "ntlike-test-" + Guid.NewGuid().ToString("N")[..12];
         using var closed = new CancellationTokenSource();
         Task[] serving =
         [

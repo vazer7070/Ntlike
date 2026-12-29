@@ -315,7 +315,7 @@ public sealed class AssistantServerTests : IDisposable
     [Fact]
     public async Task TheOpenPreset_IsReadChangedAndUndoneInTheWindow()
     {
-        var link = "ntlike-test-" + Guid.NewGuid().ToString("N");
+        var link = "ntlike-test-" + Guid.NewGuid().ToString("N")[..12];
         var file = _directory.Save(TestPresets.WithSecrets());
         var open = new Stack<Preset>([TestPresets.WithSecrets()]);
         open.Peek().Name = "Pas encore enregistré";
@@ -373,7 +373,7 @@ public sealed class AssistantServerTests : IDisposable
     [Fact]
     public async Task AWindowThatDoesNotAnswer_IsNotTakenForAClosedOne()
     {
-        var link = "ntlike-test-" + Guid.NewGuid().ToString("N");
+        var link = "ntlike-test-" + Guid.NewGuid().ToString("N")[..12];
         var file = _directory.Save(TestPresets.WithSecrets());
         using var closed = new CancellationTokenSource();
         var window = PresetLink.ServeAsync(_ => throw new IOException(), link, closed.Token);
@@ -402,7 +402,7 @@ public sealed class AssistantServerTests : IDisposable
     [Fact]
     public async Task TwoWindows_TheOneThatHasTheFileChanges()
     {
-        var link = "ntlike-test-" + Guid.NewGuid().ToString("N");
+        var link = "ntlike-test-" + Guid.NewGuid().ToString("N")[..12];
         string[] files = [_directory.File("a.ntlike.json"), _directory.File("b.ntlike.json")];
         string[] names = ["a", "b"];
         using var closed = new CancellationTokenSource();
