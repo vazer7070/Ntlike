@@ -88,7 +88,7 @@ if (-not $Quick) {
     $facts.answerFiles = @(foreach ($file in @('Panther\unattend.xml', 'Panther\unattend-original.xml', 'Panther\Unattend\unattend.xml', 'System32\Sysprep\unattend.xml')) { $path = Join-Path $env:SystemRoot $file; if (Test-Path -LiteralPath $path) { $path } })
     $facts.applications = @(Read-NtlPart 'Applications' { Get-AppxPackage -AllUsers | ForEach-Object { [string]$_.Name } | Sort-Object -Unique })
     $facts.repeated = @(Read-NtlPart 'Étapes' {
-            foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $env:SystemRoot 'Logs\NTLike') -Filter '*.result.json' -File -ErrorAction SilentlyContinue)) {
+            foreach ($file in @(Get-ChildItem -LiteralPath ([Environment]::ExpandEnvironmentVariables('@@LOGS@@')) -Filter '*.result.json' -File -ErrorAction SilentlyContinue)) {
                 @(([System.IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json).steps | Group-Object -Property name | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
             }
         })

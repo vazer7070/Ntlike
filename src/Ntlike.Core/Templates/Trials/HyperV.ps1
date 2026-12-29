@@ -68,8 +68,9 @@ function Get-NtlMark {
         if ($line.StartsWith($NtlMarkText, [System.StringComparison]::Ordinal)) { return $line.Substring($NtlMarkText.Length) }
     }
     # Essai coupé entre la création de la machine et sa marque : son dossier la porte déjà.
-    $file = Join-Path ([string]$Vm.Path) '..\essai.json'
-    if ([string]$Vm.Path -and (Test-Path -LiteralPath $file -PathType Leaf)) {
+    if (-not [string]$Vm.Path) { return $null }
+    $file = Join-Path (Split-Path -Parent ([string]$Vm.Path)) 'essai.json'
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
         $text = [System.IO.File]::ReadAllText($file)
         if ($text.Contains('"' + [string]$Vm.Name + '"')) { return $text }
     }
@@ -127,13 +128,8 @@ function New-NtlDataDisk {
         $volume = New-Partition -DiskNumber $number -UseMaximumSize -ErrorAction Stop | Format-Volume -FileSystem NTFS -NewFileSystemLabel 'Donnees' -Confirm:$false -ErrorAction Stop
         $bytes = New-Object byte[] (16MB)
         (New-Object System.Random 7).NextBytes($bytes)
-        [System.IO.File]::WriteAllBytes((Get-NtlVolumePath $volume) + 'temoin.bin', $bytes)
+        [System.IO.File]::WriteAllBytes([System.IO.Path]::Combine([string]$volume.Path, 'temoin.bin'), $bytes)
     }
-}
-
-function Get-NtlVolumePath {
-    param($Volume)
-    return ([string]$Volume.Path).TrimEnd('\') + '\'
 }
 
 function Get-NtlFingerprint {
@@ -146,7 +142,7 @@ function Get-NtlFingerprint {
                 $lines += 'partition à ' + [string]$partition.Offset + ', ' + [string]$partition.Size + ' octets'
                 $volume = $partition | Get-Volume -ErrorAction SilentlyContinue
                 if (-not $volume) { continue }
-                foreach ($file in [System.IO.Directory]::GetFiles((Get-NtlVolumePath $volume))) {
+                foreach ($file in [System.IO.Directory]::GetFiles([string]$volume.Path)) {
                     $stream = [System.IO.File]::OpenRead($file)
                     $sha = [System.Security.Cryptography.SHA256]::Create()
                     try { $lines += [System.IO.Path]::GetFileName($file) + ' ' + [System.BitConverter]::ToString($sha.ComputeHash($stream)) } finally { $sha.Dispose(); $stream.Dispose() }
@@ -192,10 +188,11 @@ function Add-NtlAnswerFile {
         foreach ($partition in @(Get-Partition -DiskNumber $number)) {
             $volume = $partition | Get-Volume -ErrorAction SilentlyContinue
             if (-not $volume) { continue }
-            $windows = (Get-NtlVolumePath $volume) + 'Windows'
-            if (-not [System.IO.Directory]::Exists($windows + '\System32')) { continue }
-            $null = [System.IO.Directory]::CreateDirectory($windows + '\Panther')
-            [System.IO.File]::Copy($NtlAnswerFile, ($windows + '\Panther\unattend.xml'), $true)
+            $windows = [System.IO.Path]::Combine([string]$volume.Path, 'Windows')
+            if (-not [System.IO.Directory]::Exists([System.IO.Path]::Combine($windows, 'System32'))) { continue }
+            $panther = [System.IO.Path]::Combine($windows, 'Panther')
+            $null = [System.IO.Directory]::CreateDirectory($panther)
+            [System.IO.File]::Copy($NtlAnswerFile, [System.IO.Path]::Combine($panther, 'unattend.xml'), $true)
             return $true
         }
     }
@@ -359,10 +356,11 @@ function Open-NtlSession {
 }
 
 $NtlGuestState = {
+    param($logs)
+    $logs = [Environment]::ExpandEnvironmentVariables($logs)
     $ProgressPreference = 'SilentlyContinue'
     function Get-Value([string]$Key, [string]$Name) { [Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\' + $Key, $Name, $null) }
     $root = Join-Path $env:SystemRoot 'Setup\NTLike'
-    $logs = Join-Path $env:SystemRoot 'Logs\NTLike'
     $started = Test-Path -LiteralPath (Join-Path $root 'State\PostSetup.resume.json')
     $done = (Test-Path -LiteralPath (Join-Path $root 'State\PostSetup.done')) -and (-not $started)
     $owed = Test-Path -LiteralPath (Join-Path $root 'State\PostSetup.restart-owed')
@@ -414,7 +412,7 @@ function Get-NtlState {
     $state.answer = $script:NtlAnswer
     $state.answerDetail = $script:NtlAnswerDetail
     if ($session) {
-        try { $state.guest = Invoke-Command -Session $session -ScriptBlock $NtlGuestState -ErrorAction Stop | Select-Object -Property * -ExcludeProperty PSComputerName, RunspaceId, PSShowComputerName }
+        try { $state.guest = Invoke-Command -Session $session -ScriptBlock $NtlGuestState -ArgumentList $NtlLogs -ErrorAction Stop | Select-Object -Property * -ExcludeProperty PSComputerName, RunspaceId, PSShowComputerName }
         catch { $state.answer = 'unreachable'; $state.answerDetail = Get-NtlText $_ }
         finally { Remove-PSSession -Session $session -ErrorAction SilentlyContinue }
     }
@@ -440,7 +438,7 @@ function Invoke-NtlJob {
         Invoke-Command -Session $session -ArgumentList $box -ErrorAction Stop -ScriptBlock {
             param($box)
             $null = [System.IO.Directory]::CreateDirectory($box.folder)
-            foreach ($name in @($box.files.Keys)) { [System.IO.File]::WriteAllBytes((Join-Path $box.folder $name), [byte[]]$box.files[$name]) }
+            foreach ($name in @($box.files.Keys)) { [System.IO.File]::WriteAllBytes([System.IO.Path]::Combine($box.folder, $name), [byte[]]$box.files[$name]) }
         }
         $box.files = @{}
         foreach ($copy in $NtlCopies) { Copy-Item -LiteralPath $copy -Destination $folder -ToSession $session -Force -ErrorAction Stop }
@@ -448,7 +446,7 @@ function Invoke-NtlJob {
             param($box)
             $start = New-Object System.Diagnostics.ProcessStartInfo
             $start.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-            $start.Arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + (Join-Path $box.folder $box.main) + '" ' + $box.arguments
+            $start.Arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + [System.IO.Path]::Combine($box.folder, $box.main) + '" ' + $box.arguments
             $start.WorkingDirectory = $box.folder
             $start.UseShellExecute = $false
             $start.CreateNoWindow = $true
@@ -511,7 +509,14 @@ switch ($NtlAction) {
     'Screen' { Write-NtlResult @{ image = (Get-NtlScreen) } }
     'Job' { Invoke-NtlJob }
     'Fingerprint' { Write-NtlResult @{ text = [string](Get-NtlFingerprint) } }
-    'Mark' { Set-NtlMark -Vm (Get-NtlMachine -Name $NtlName) -Mark $NtlMark; Write-NtlResult @{ done = $true } }
+    'Mark' {
+        # Machine gardée : le disque des réponses, qui porte des mots de passe, ne reste pas.
+        $vm = Get-NtlMachine -Name $NtlName
+        Get-VMDvdDrive -VM $vm | Where-Object { [string]$_.Path -eq $NtlAnswerDisc } | Remove-VMDvdDrive -ErrorAction Stop
+        if ($NtlAnswerDisc -and [System.IO.File]::Exists($NtlAnswerDisc)) { [System.IO.File]::Delete($NtlAnswerDisc) }
+        Set-NtlMark -Vm $vm -Mark $NtlMark
+        Write-NtlResult @{ done = $true }
+    }
     'Remove' { if ($NtlName) { Remove-NtlMachine -Name $NtlName }; Dismount-NtlDisks -Folder $NtlFolder; Write-NtlResult @{ done = $true } }
     'List' { Write-NtlResult @{ machines = @(Get-NtlMachines) } }
 }

@@ -129,7 +129,7 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
     public Task<TrialMachineState> ReadAsync(TrialMachine machine, IReadOnlyList<TrialAccount> accounts, WorkspaceLayout layout, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(machine);
-        return RunAsync<TrialMachineState>(layout, "State", new() { ["NtlName"] = machine.Name }, cancellationToken, TimeSpan.FromMinutes(5), environment: Accounts(accounts));
+        return RunAsync<TrialMachineState>(layout, "State", new() { ["NtlName"] = machine.Name, ["NtlLogs"] = machine.LogDirectory }, cancellationToken, TimeSpan.FromMinutes(5), environment: Accounts(accounts));
     }
 
     public async Task<byte[]?> CaptureAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
@@ -199,7 +199,7 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
         ArgumentNullException.ThrowIfNull(machine);
         var mark = (new TrialMark { Name = machine.Name, Folder = machine.Folder, Kept = true }).ToJson();
         files.WriteDurable(WinPath.Combine(machine.Folder, TrialMark.FileName), mark);
-        await RunAsync<DoneResult>(layout, "Mark", new() { ["NtlName"] = machine.Name, ["NtlMark"] = mark }, cancellationToken).ConfigureAwait(false);
+        await RunAsync<DoneResult>(layout, "Mark", new() { ["NtlName"] = machine.Name, ["NtlMark"] = mark, ["NtlAnswerDisc"] = machine.AnswerDisc }, cancellationToken).ConfigureAwait(false);
     }
 
     public Task RemoveAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
@@ -280,7 +280,7 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
     {
         // Une variable qu'aucune action n'a donnée vaut $null, même sous Set-StrictMode ou venue du profil.
         var all = new Dictionary<string, object?>(StringComparer.Ordinal) { ["NtlAction"] = action };
-        foreach (var name in new[] { "NtlName", "NtlFolder", "NtlMark", "NtlMedia", "NtlMediaPath", "NtlCopyDisk", "NtlSystemDisk", "NtlDiskGb", "NtlDataDisk", "NtlDataGb", "NtlDataFirst", "NtlAnswerFile", "NtlAnswerDisc", "NtlExtraIso", "NtlSwitch", "NtlMemoryMb", "NtlProcessors", "NtlSecureBoot", "NtlTpm", "NtlFromMedia", "NtlKeys", "NtlCut", "NtlJob", "NtlMain", "NtlArguments", "NtlCopies" })
+        foreach (var name in new[] { "NtlName", "NtlFolder", "NtlMark", "NtlMedia", "NtlMediaPath", "NtlCopyDisk", "NtlSystemDisk", "NtlDiskGb", "NtlDataDisk", "NtlDataGb", "NtlDataFirst", "NtlAnswerFile", "NtlAnswerDisc", "NtlExtraIso", "NtlSwitch", "NtlMemoryMb", "NtlProcessors", "NtlSecureBoot", "NtlTpm", "NtlFromMedia", "NtlKeys", "NtlCut", "NtlLogs", "NtlJob", "NtlMain", "NtlArguments", "NtlCopies" })
         {
             all[name] = variables.GetValueOrDefault(name);
         }
@@ -405,6 +405,22 @@ internal static class TrialFolders
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new TrialHostException($"Dossier d'essai non effacé : {ShortText.Path(folder)}", ex.Message, ex);
+        }
+    }
+
+    /// <summary>Efface le dossier d'une machine qui n'existe pas, ou plus : celui que l'essai vient de préparer.</summary>
+    public static void Forget(IFileSystem files, string folder)
+    {
+        try
+        {
+            if (files.DirectoryExists(folder))
+            {
+                files.Delete(folder, recurse: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Sans machine ni marque, un reste ne gêne pas l'essai suivant.
         }
     }
 

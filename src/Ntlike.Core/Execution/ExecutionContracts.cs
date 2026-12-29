@@ -127,6 +127,9 @@ public interface IFileSystem
     /// </summary>
     void WriteDurable(string path, string content) => WriteAllText(path, content, TextFileEncoding.Utf8);
 
+    /// <summary>Écrit un fichier binaire ; le dossier est créé.</summary>
+    void WriteAllBytes(string path, byte[] content) => throw new NotSupportedException();
+
     /// <summary>Taille et date d'un fichier ou d'un dossier ; null s'il est absent ou illisible.</summary>
     FileStamp? GetStamp(string path) => null;
 

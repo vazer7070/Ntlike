@@ -65,6 +65,14 @@ public sealed class PhysicalFileSystem : IFileSystem
         File.WriteAllBytes(path, bytes);
     }
 
+    public void WriteAllBytes(string path, byte[] content)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        EnsureParentDirectory(path);
+        ClearReadOnly(path);
+        File.WriteAllBytes(path, content);
+    }
+
     public string ReadAllText(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);

@@ -91,6 +91,9 @@ public sealed record TrialPlan
     /// <summary>Dossier des machines de cet essai.</summary>
     public string Folder => TrialPlanner.FolderOf(Request.Layout, Id);
 
+    /// <summary>Compte du fichier de réponses minimal : celui de la demande, sinon <see cref="Account"/>.</summary>
+    internal string AccountName => string.IsNullOrWhiteSpace(Request.User) ? Account : Request.User.Trim();
+
     /// <summary>La machine n'a aucun réseau.</summary>
     public bool Isolated => Hardware.Switch.Length == 0;
 
@@ -107,21 +110,17 @@ public sealed record TrialPlan
             }
         }
 
-        Add(Request.User, secrets.Resolve(Request.Password, "Mot de passe du compte de l'essai"));
+        var given = secrets.Resolve(Request.Password, "Mot de passe du compte de l'essai");
+        Add(Request.User, given);
         string? answer = null;
-        var password = string.Empty;
         if (Answer == TrialAnswer.Minimal)
         {
-            // Jamais écrit ailleurs que dans le fichier de réponses de cette machine.
-            password = "Ntl-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(9)) + "!a";
-            Add(Account, password);
+            // Au hasard s'il n'est pas donné ; jamais écrit ailleurs que dans le fichier de réponses de cette machine.
+            var password = string.IsNullOrEmpty(given) ? "Ntl-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(9)) + "!a" : given;
+            Add(AccountName, password);
+            answer = TrialPlanner.MinimalAnswer(this, password);
         }
-
-        if (Answer != TrialAnswer.Preset)
-        {
-            answer = Answer == TrialAnswer.Minimal ? TrialPlanner.MinimalAnswer(this, password) : null;
-        }
-        else
+        else if (Answer == TrialAnswer.Preset)
         {
             answer = TrialPlanner.PresetAnswer(this, secrets);
         }
@@ -257,6 +256,7 @@ public static class TrialPlanner
                 MediaIndex = request.Index,
                 AsksForKey = media == TrialMediaKind.Iso && windows && AsksForKey(request, inputs),
                 Hardware = hardware,
+                LogDirectory = TrialRunner.LogDirectory(preset),
                 DataDisk = scenario == TrialScenario.TwoDisks ? DataDisk(answer == TrialAnswer.Minimal ? new UnattendOptions() : preset.Unattend, hardware.DiskSizeGb) : null,
                 ExtraIso = scenario == TrialScenario.Maintenance && !string.IsNullOrWhiteSpace(options.CapabilitySource) ? options.CapabilitySource.Trim() : null,
             }));
@@ -405,6 +405,11 @@ public static class TrialPlanner
             warn(TrialIssues.Unanswered, "Aucun compte dans le fichier de réponses : le premier démarrage attendra quelqu'un.", "unattend.localAccounts", null);
         }
 
+        if (answer == TrialAnswer.Minimal && request.Preset.Trial.KeepMachine && request.Password is not { IsEmpty: false })
+        {
+            warn(TrialIssues.NoAccount, "Machine gardée : donnez un compte et son mot de passe, sinon personne ne pourra l'ouvrir.", "trial.keepMachine", null);
+        }
+
         var enters = answer == TrialAnswer.Minimal || !string.IsNullOrWhiteSpace(request.User)
             || (unattend.LocalAccounts ?? []).Any(a => a is { IsAdministrator: true, Password.IsEmpty: false }) || unattend.AdministratorPassword is { IsEmpty: false };
         if (!enters && (isEmbedded || answer == TrialAnswer.Preset))
@@ -478,7 +483,7 @@ public static class TrialPlanner
         if (answer != TrialAnswer.None)
         {
             var place = media == TrialMediaKind.Iso ? "sur un second lecteur" : "dans la copie du disque";
-            yield return answer == TrialAnswer.Preset ? $"Fichier de réponses du preset, {place}" : $"Fichier de réponses minimal, {place}, avec le compte {TrialPlan.Account}";
+            yield return answer == TrialAnswer.Preset ? $"Fichier de réponses du preset, {place}" : $"Fichier de réponses minimal, {place}, avec le compte {(string.IsNullOrWhiteSpace(request.User) ? TrialPlan.Account : request.User.Trim())}";
         }
 
         if (scenarios.Any(s => s.Scenario == TrialScenario.TwoDisks))
@@ -510,8 +515,8 @@ public static class TrialPlanner
             DiskLayout = DiskLayoutKind.UefiGptWithRecovery,
             BypassHardwareRequirements = !plan.Hardware.Tpm || plan.Hardware.SecureBoot == TrialSecureBoot.Off,
             DisableDynamicUpdate = plan.Isolated,
-            LocalAccounts = [new LocalAccount { Name = TrialPlan.Account, Password = secret }],
-            AutoLogon = new AutoLogonOptions { Enabled = true, Username = TrialPlan.Account, Password = secret, LogonCount = 1 },
+            LocalAccounts = [new LocalAccount { Name = plan.AccountName, Password = secret }],
+            AutoLogon = new AutoLogonOptions { Enabled = true, Username = plan.AccountName, Password = secret, LogonCount = 1 },
             HideWirelessSetup = true,
         };
         return Generate(plan, options, new DomainJoinOptions(), SecretResolver.Basic);

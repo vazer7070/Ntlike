@@ -109,6 +109,9 @@ public sealed record TrialMachine
     /// <summary>ISO reliée en plus, que le système lit pendant la maintenance.</summary>
     public string? ExtraIso { get; init; }
 
+    /// <summary>Dossier des journaux de NTLike dans la machine.</summary>
+    public string LogDirectory { get; init; } = PostSetup.PostSetupPaths.DefaultLogDirectory;
+
     public string SystemDisk => WinPath.Combine(Folder, "systeme.vhdx");
 
     public string DataDiskPath => WinPath.Combine(Folder, "donnees.vhdx");

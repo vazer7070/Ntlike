@@ -22,6 +22,8 @@ public sealed class LocalPathFileSystem(IFileSystem inner) : IFileSystem
 
     public void WriteAllText(string path, string content, TextFileEncoding encoding) => inner.WriteAllText(Local(path), content, encoding);
 
+    public void WriteAllBytes(string path, byte[] content) => inner.WriteAllBytes(Local(path), content);
+
     public string ReadAllText(string path) => inner.ReadAllText(Local(path));
 
     public void Copy(string source, string destination, bool recurse, bool overwrite) => inner.Copy(Local(source), Local(destination), recurse, overwrite);
