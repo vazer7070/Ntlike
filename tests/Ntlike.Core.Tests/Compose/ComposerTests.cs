@@ -289,6 +289,145 @@ public sealed class ComposerTests : IAsyncLifetime
         AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
     }
 
+    [Fact]
+    public async Task The_image_is_tried_before_it_replaces_the_previous_one()
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        var before = File.ReadAllBytes(_world.Kept);
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+        var composition = Tried(CompositionTrial.Required);
+
+        // L'installation s'arrête sur une erreur : l'image d'avant reste.
+        _world.Trials.States = [TrialSamples.Over with { Guest = TrialSamples.Over.Guest! with { PostSetupDone = false } }];
+        byte[]? during = null;
+        _world.Trials.OnCreate = m => during = File.ReadAllBytes(_world.Kept);
+        var outcome = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true });
+        Assert.Equal((CompositionOutcomeState.Failed, "compose:trial"), (outcome.State, outcome.Result?.FailedStepId));
+        Assert.Contains("L'essai n'est pas bon", outcome.Error, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(_world.Kept));
+        Assert.Equal(before, during);
+
+        // L'essai seul est refait, et une autre image que celle-ci y serait vue : la construction était finie.
+        _world.Trials.States = [TrialSamples.Over];
+        _world.Trials.OnCreate = _ => _world.Trials.BuildId = _world.CreateComposer().Store.Find(composition.Name)!.State.Pending!.BuildId;
+        _world.Tools.Commands.Clear();
+        outcome = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true });
+        AssertBuilt(outcome);
+        Assert.Empty(_world.Tools.Commands);
+        Assert.Equal(TrialCheckState.Right, outcome.Kept.Trial);
+        Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+    }
+
+    [Fact]
+    public async Task Without_a_virtual_machine_the_request_says_so_before_it_downloads()
+    {
+        _world.Trials.Status = new TrialHostStatus { State = TrialHostState.NotSupported };
+        var outcome = await _world.BuildAsync(Tried(CompositionTrial.Required));
+        Assert.Equal((CompositionOutcomeState.Refused, ComposeIssueCodes.CannotTry), (outcome.State, outcome.Issues[^1].Code));
+        Assert.Equal(_world.Trials.Status.Problem, outcome.Detail);
+        Assert.Equal(0, _world.Server.Hits("http:/" + _world.MediaAddress));
+
+        // La personne peut publier sans essai ; « si possible » le dit et continue.
+        outcome = await _world.BuildAsync(Tried(CompositionTrial.WhenPossible));
+        AssertBuilt(outcome);
+        Assert.Null(outcome.Kept.Trial);
+        Assert.Contains(outcome.Look!.Issues, i => i.Code == ComposeIssueCodes.PublishedUntried);
+        Assert.Contains(outcome.Result!.Steps.SelectMany(s => s.Report), e => e is { Name: "Essai avant publication", Status: ReportStatus.NotRun });
+        AssertBuilt(await _world.BuildAsync(Tried(CompositionTrial.Required), new ComposeOptions { WithoutTrial = true }));
+        Assert.Empty(_world.Trials.Calls);
+    }
+
+    [Fact]
+    public async Task Publication_comes_after_the_check_and_the_trial_and_before_the_replacement()
+    {
+        var preset = TrialSamples.Preset();
+        (preset.Deployment.Fog.Enabled, preset.Deployment.Fog.ServerUrl, preset.Deployment.Fog.Publish.Enabled) = (true, "http://fog.example.test/fog", true);
+        (preset.Deployment.Fog.AllowInsecureHttp, preset.Deployment.Fog.InstallClient) = (true, false);
+        preset.Deployment.Fog.ApiToken = SecretValue.FromPlain("jeton-9876");
+        preset.Deployment.Fog.UserToken = SecretValue.FromPlain("jeton-5432");
+        var file = _world.At("poste.json");
+        PresetSerializer.SaveFile(file, preset);
+
+        var outcome = await _world.BuildAsync(Tried(CompositionTrial.Required) with { Preset = file }, new ComposeOptions { WhatIf = true });
+        Assert.True(outcome.State == CompositionOutcomeState.Planned, string.Join('\n', outcome.Issues));
+        var steps = outcome.Plan!.Steps.Select(s => s.Id.Split(':') is [_, var name, ..] ? name : s.Id).ToList();
+        var order = new[] { "check", "trial", "fog-publish", "place" }.Select(n => steps.IndexOf(n)).ToList();
+        Assert.DoesNotContain(-1, order);
+        Assert.Equal(order.Order(), order);
+        Assert.DoesNotContain("jeton-9876", outcome.Masker.Apply(Core.Execution.PlanTextRenderer.Render(outcome.Plan)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Another_build_of_the_workspace_is_never_lost_silently()
+    {
+        var other = ComposeWorld.Sample(c => c with { Name = "Autre", Editions = ["Core"] });
+        _world.Tools.Fails = c => c.Contains("création de l'ISO", StringComparison.Ordinal) ? 5 : null;
+        var failed = await _world.BuildAsync(other);
+        Assert.Equal(CompositionOutcomeState.Failed, failed.State);
+        _world.Tools.Fails = null;
+
+        // Coupée par une panne, l'autre construction est à reprendre ou à abandonner par la personne.
+        var journals = new Core.Execution.BuildJournals(Core.Execution.LocalPathFileSystem.ForThisComputer());
+        var journal = Assert.Single(journals.List(_world.Workspace));
+        var (state, process) = (journal.State, journal.ProcessId);
+        (journal.State, journal.ProcessId, journal.ProcessStarted) = (Core.Execution.BuildState.Running, int.MaxValue, DateTimeOffset.UnixEpoch);
+        journals.Save(journal);
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample());
+        Assert.Equal((CompositionOutcomeState.Refused, "NTL-EXEC-009"), (outcome.State, outcome.Issues[^1].Code));
+        (journal.State, journal.ProcessId) = (state, process);
+        journals.Save(journal);
+
+        // Arrêtée proprement, elle est refaite ensuite depuis ce qui reste vrai de l'espace de travail.
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        AssertBuilt(await _world.BuildAsync(other));
+        Assert.Equal("Core", Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Autre.iso"))).EditionId);
+        Assert.Equal("Professional", Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).EditionId);
+    }
+
+    [Theory]
+    [InlineData("folder")]
+    [InlineData("iso")]
+    public async Task An_image_of_the_disk_is_updated_the_same_way(string kind)
+    {
+        var folder = FakeWindowsTools.Media(_world.At("support"), ComposeWorld.First, "Core", "Professional");
+        var source = folder;
+        if (kind == "iso")
+        {
+            source = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .Aggregate(new TestIso("CCCOMA") { IsJoliet = true }, (iso, f) => iso.File(Path.GetRelativePath(folder, f).Replace('\\', '/'), File.ReadAllBytes(f))).Save(_world.At("windows.iso"));
+        }
+
+        var composition = ComposeWorld.Sample(c => c with { Name = "Du disque", Source = source, Version = null, Editions = ["2"] });
+        AssertBuilt(await _world.BuildAsync(composition));
+        var edition = Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Du disque.iso")));
+        Assert.Equal(("Professional", 8037), (edition.EditionId, edition.ServicePackBuild!.Value));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+    }
+
+    [Fact]
+    public async Task As_published_and_a_chosen_build_are_kept()
+    {
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+        var composition = ComposeWorld.Sample(c => c with { Updates = CompositionUpdates.Build, Build = ComposeWorld.Second });
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Output(composition.Name + ".iso"))).ServicePackBuild);
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+
+        composition = ComposeWorld.Sample(c => c with { Updates = CompositionUpdates.AsPublished });
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.Equal(8000, Assert.Single(WindowsImageReader.ReadEditions(_world.Output(composition.Name + ".iso"))).ServicePackBuild);
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+        _world.PublishMedia(ComposeWorld.Second);
+        Assert.Equal(["Nouvelle image de départ"], (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).Look!.Reasons.Select(r => r.Split(" : ")[0]));
+    }
+
+    private Composition Tried(CompositionTrial trial)
+    {
+        var file = _world.At("essai.json");
+        PresetSerializer.SaveFile(file, TrialSamples.Preset());
+        return ComposeWorld.Sample(c => c with { Trial = trial, Preset = file });
+    }
+
     private void AssertBuilt(CompositionOutcome outcome) =>
         Assert.True(outcome.State == CompositionOutcomeState.Built, $"{outcome.Error}\n{outcome.Detail}\n{string.Join('\n', _world.Tools.Commands.TakeLast(6))}");
 

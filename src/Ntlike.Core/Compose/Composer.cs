@@ -44,7 +44,8 @@ public sealed class Composer(ComposeServices services, string workspace)
         ArgumentNullException.ThrowIfNull(composition);
         try
         {
-            return (await PrepareAsync(composition, refresh, compares: true, cancellationToken).ConfigureAwait(false)).Look;
+            var look = (await PrepareAsync(composition, refresh, compares: true, cancellationToken).ConfigureAwait(false)).Look;
+            return look.IsNeeded && await TrialIssueAsync(composition, withoutTrial: false, cancellationToken).ConfigureAwait(false) is { } issue ? look with { Issues = [.. look.Issues, issue] } : look;
         }
         catch (CompositionException ex)
         {
@@ -146,10 +147,14 @@ public sealed class Composer(ComposeServices services, string workspace)
         }
 
         var tries = composition.Trial != CompositionTrial.None && !options.WithoutTrial;
-        if (tries && !options.WhatIf && composition.Trial == CompositionTrial.Required && await TrialProblemAsync(cancellationToken).ConfigureAwait(false) is { } problem)
+        if (await TrialIssueAsync(composition, options.WithoutTrial, cancellationToken).ConfigureAwait(false) is { } untried)
         {
-            // Dit avant le téléchargement et des heures de construction.
-            return Refuse("Essai impossible sur cet ordinateur : rien ne serait publié.", problem);
+            look = look with { Issues = [.. look.Issues, untried] };
+            if (untried.Severity == IssueSeverity.Error && !options.WhatIf)
+            {
+                // Dit avant le téléchargement et des heures de construction.
+                return Refuse(untried.Message, untried.Detail);
+            }
         }
 
         if (options.Confirm is { } confirm && !await confirm(look, cancellationToken).ConfigureAwait(false))
@@ -198,6 +203,25 @@ public sealed class Composer(ComposeServices services, string workspace)
     }
 
     private static string? FirstError(BuildPlan plan) => plan.Issues.FirstOrDefault(i => i.Severity == IssueSeverity.Error)?.Message;
+
+    /// <summary>Ce qui empêche l'essai demandé ; null s'il se fera, ou si aucun n'est demandé.</summary>
+    private async Task<ValidationIssue?> TrialIssueAsync(Composition composition, bool withoutTrial, CancellationToken cancellationToken)
+    {
+        if (composition.Trial == CompositionTrial.None)
+        {
+            return null;
+        }
+
+        if (withoutTrial)
+        {
+            return new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.PublishedUntried, "L'image remplacera la précédente sans essai.") { Path = "trial" };
+        }
+
+        return await TrialProblemAsync(cancellationToken).ConfigureAwait(false) is not { } problem ? null
+            : composition.Trial == CompositionTrial.Required
+                ? new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.CannotTry, "Essai impossible sur cet ordinateur : rien ne serait publié.") { Path = "trial", Detail = problem }
+                : new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.PublishedUntried, "Essai impossible sur cet ordinateur : l'image sera publiée sans essai.") { Path = "trial", Detail = problem };
+    }
 
     private async Task<string?> TrialProblemAsync(CancellationToken cancellationToken)
     {

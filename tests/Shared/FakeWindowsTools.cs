@@ -179,9 +179,9 @@ internal sealed partial class FakeWindowsTools : IProcessRunner, IDismService, I
         {
             CopyFolder(Value("NtlSource"), Value("NtlMedia"));
         }
-        else if (values.ContainsKey("NtlSourceIso") && !values.ContainsKey("NtlIsoPath"))
+        else if (values.ContainsKey("NtlStagingIso"))
         {
-            using var disc = DiscImage.Open(Value("NtlSourceIso"));
+            using var disc = DiscImage.Open(Value("NtlIsoPath"));
             foreach (var file in disc.Files)
             {
                 using var content = disc.OpenRead(file.Path)!;
