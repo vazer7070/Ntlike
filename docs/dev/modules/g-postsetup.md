@@ -108,7 +108,9 @@ Le même PostSetup.ps1 peut donc partir d'ailleurs ; son paramètre `-Trigger` e
 - **Une seule exécution** : verrou `NTLike-PostSetup`, puis retrait des autres déclencheurs dès que la reprise (§ 3) est armée, puis
   témoin `State\PostSetup.done`. Une tâche ou une valeur qui survit ne trouve rien à faire et s'efface ; si PostSetup.ps1 n'existe
   plus, Launch.cmd retire tout. Chaque déclencheur écrit la sortie de PowerShell dans son propre journal : cmd.exe saute une commande dont
-  un autre cmd.exe tient le journal ouvert, sans changer `ERRORLEVEL`, et la tâche garde le sien pendant toute l'attente.
+  un autre cmd.exe tient le journal ouvert, sans changer `ERRORLEVEL`, et la tâche garde le sien pendant toute l'attente. Quand
+  `PostOobe` ou SetupComplete.cmd s'arrête à un redémarrage intermédiaire, la tâche voit la fin de l'installation avant qu'il ait lieu :
+  elle laisse la suite à la reprise, avec les secrets qui restent (`Triggers_BeforeTheRestartOfAnother_LeaveTheRestAndItsSecrets`).
 - **Avant l'OOBE**, un redémarrage arrêterait l'installation de Windows : il est noté dans `PostSetup.restart-owed` et la tâche le fait
   ensuite, sauf si Windows a redémarré entre-temps : la clé volatile `HKLM\SOFTWARE\NTLikeRestartOwed` a alors disparu (l'horloge est corrigée
   pendant l'OOBE et les durées de fonctionnement de deux démarrages ne se comparent pas). Les fichiers de réponses ne sont pas touchés avant la fin de l'installation.

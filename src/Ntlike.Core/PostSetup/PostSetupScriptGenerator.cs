@@ -170,10 +170,10 @@ internal static partial class PostSetupScriptGenerator
         sb.Append(Indent).Append(Indent).Append("Unregister-NtlikeLaunch -KeepTask:(Test-NtlikeRestartOwed)").Append(NewLine);
         sb.Append(Indent).Append(Indent).Append("if ($Resume) { Unregister-NtlikeResume }").Append(NewLine);
         AppendLeave(sb, "La phase système est déjà terminée : rien à faire.", detail: Origin);
-        AppendComment(sb, "Nommé une fois la phase acquise : le journal ne cite ainsi qu'un déclencheur");
-        sb.Append(Indent).Append("Write-NtlikeLog -Message ('Déclencheur : {0}.' -f $origin)").Append(NewLine);
         sb.Append(Indent).Append("$owner = $true").Append(NewLine);
         AppendResume(sb);
+        AppendComment(sb, "Nommé une fois la phase acquise : le journal ne cite ainsi qu'un déclencheur");
+        sb.Append(Indent).Append("Write-NtlikeLog -Message ('Déclencheur : {0}.' -f $origin)").Append(NewLine);
         AppendComment(sb, "La reprise armée prend le relais des déclencheurs ; avant l'OOBE, la tâche reste pour un redémarrage remis à plus tard");
         sb.Append(Indent).Append(ArmResume).Append(NewLine);
         sb.Append(Indent).Append("if ($script:NtlikeResumeArmed) { Unregister-NtlikeLaunch -KeepTask:($script:NtlikeLaunch -eq 'BeforeOobe') }").Append(NewLine);

@@ -5,6 +5,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Deployment.Disks;
 using Ntlike.Core.Tests.TestSupport;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
@@ -406,6 +407,47 @@ public class PostSetupLaunchTests
         Assert.Equal(["un.ps1"], Calls(sandbox));
         Assert.Single(Regex.Matches(sandbox.Log(), @"Déclencheur : (\w+)\."));
         Assert.Empty(sandbox.Launchers);
+    }
+
+    /// <summary>
+    /// PostOobe a commencé la phase et demandé un redémarrage : pendant les trente secondes qui le précèdent, SetupComplete.cmd suit, ou
+    /// la tâche voit la fin de l'OOBE. Le second déclencheur laisse la suite à la reprise, avec ses secrets.
+    /// </summary>
+    [Theory]
+    [InlineData("SetupComplete")]
+    [InlineData("Startup")]
+    public void Triggers_BeforeTheRestartOfAnother_LeaveTheRestAndItsSecrets(string second)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Simple(PostSetupLaunch.Automatic);
+        preset.PostSetup.Software[0].RestartAfter = RestartBehavior.Always;
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Deux", Content = "param([string]$Cle)\r\n" + Record.Replace("(Split-Path -Leaf $PSCommandPath)", "$Cle", StringComparison.Ordinal), SecretArguments = SecretValue.FromPlain("Cle-de-deux") });
+        using var sandbox = Create(preset, doubles: """
+            function Get-NtlikeUptime { if (Test-Path -LiteralPath (Join-Path $TestRoot 'redemarre')) { return 5000 }; return [Environment]::TickCount }
+            function Start-NtlikePause { param([int]$Seconds) }
+            """);
+        sandbox.RegisterLaunch();
+        sandbox.Run(trigger: "PostOobe");
+        Assert.Equal((1, true), (sandbox.Restarts, sandbox.ResumeRegistered()));
+
+        sandbox.Run(trigger: second);
+
+        Assert.Contains("Redémarrage en cours", sandbox.Log());
+        Assert.Equal(["un.ps1"], Calls(sandbox));
+        Assert.True(Directory.Exists(sandbox.Payload("Scripts", "Secrets")));
+        Assert.Equal(["PostOobe"], Regex.Matches(sandbox.Log(), @"Déclencheur : (\w+)\.").Select(m => m.Groups[1].Value));
+        Assert.Equal((1, true), (sandbox.Restarts, sandbox.ResumeRegistered()));
+
+        File.WriteAllText(Path.Combine(sandbox.Root, "redemarre"), "x");
+        var end = sandbox.Run(resume: true);
+
+        Assert.True(end.ExitCode == 0, end.StandardOutput + end.StandardError);
+        Assert.Equal(["un.ps1", "Cle-de-deux"], Calls(sandbox));
+        Assert.False(Directory.Exists(sandbox.Payload("Scripts", "Secrets")));
     }
 
     /// <summary>SetupComplete.cmd d'origine : avant tout le reste, une seule fois malgré un redémarrage, et son échec n'arrête rien.</summary>

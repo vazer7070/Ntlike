@@ -193,6 +193,8 @@ function Restore-NtlikeProgress {
         $saved = (Get-Item -LiteralPath $path -Force).LastWriteTime
         if (Test-NtlikeRestarting -Progress $json -Saved $saved) {
             Write-NtlikeLog -Message 'Redémarrage en cours : la suite l''attend.'
+            # Ce lancement attend aussi ce redémarrage : à sa fin, les secrets des étapes restantes doivent rester (PostSetup.ps1).
+            $script:NtlikeRestartPending = $true
             return $false
         }
 
