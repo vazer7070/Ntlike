@@ -98,6 +98,9 @@ Essais du 22 au 29 décembre 2026.
 | Ubuntu Server 20.04 (installeur Debian) installé sans personne, sur deux disques chiffrés avec LVM | réussi en UEFI dans une machine virtuelle : aucune question, connexion et étapes du premier démarrage |
 | Ubuntu Server 26.04.1, exemple « serveur minimal », installé sans personne en UEFI dans une machine virtuelle | réussi en 64 min : système démarré, puis comptes, réseau, LVM, pare-feu, partage et étapes du premier démarrage vérifiés ; un délai de systemd allongé pour cette machine lente |
 | Ubuntu Server 26.04.1 sur deux disques en miroir, en ZFS puis en LVM, installé sans personne en UEFI, puis démarré avec chaque disque seul | réussi dans une machine virtuelle ; un disque perdu n'a pas été remplacé |
+| Ubuntu Server 20.04 (installeur Debian) sur deux disques en RAID 1, installé sans personne en UEFI | réussi dans une machine virtuelle : démarré avec les deux disques, avec chaque disque seul, puis avec un disque remplacé. La dernière étape, corrigée depuis, a été relancée sur le système installé, pas rejouée par l'installeur |
+| RAID avec Anaconda, YaST, Agama et archinstall | réponses contrôlées ; démarrage avec chaque disque seul réussi dans une machine virtuelle Ubuntu organisée comme eux ; jamais joué par un vrai installeur |
+| RAID 5, 6 ou 10 avec un disque en moins, RAID démarré en BIOS | jamais essayés |
 | Xubuntu 20.04.6 (ancien installeur graphique d'Ubuntu), deux comptes, six logiciels retirés, installé sans personne en BIOS dans une machine virtuelle | réussi : aucune question, étapes de la fin d'installation et du premier démarrage sans échec, logiciels toujours absents, session ouverte avec le mot de passe du preset |
 | Session live de la même image, ouverte depuis l'ISO en UEFI | réussie : bureau, langue et heure du preset |
 | Ubuntu Desktop 24.04.5, exemple « poste bureautique », installé sans personne en UEFI dans une machine virtuelle | réussi : aucune question ; au premier démarrage, nom, compte, session GNOME en français, applications épinglées, marque-page réseau et pare-feu ; imprimante en attente, faute d'imprimante |
@@ -145,8 +148,9 @@ Essais du 22 au 29 décembre 2026.
 | Image d'un compte de plus de 1 Mo | Sous Linux, elle est ignorée, avec un avertissement, si le système n'a aucun outil pour la réduire. |
 | Réseau sous Linux | Ni pont ni agrégat de cartes. |
 | Premier démarrage sous Linux | Demande systemd. |
-| Disques en miroir | Démarrer avec un seul disque n'a été essayé que sur Ubuntu 26.04. Ubuntu 24.04 et plus anciens : un volume ZFS chiffré ou en RAID 5, 6 ou 10 ne démarre pas s'il manque un disque. openSUSE et SUSE : un seul disque porte la partition EFI. |
-| Installeur de Debian | Il pose la question s'il faut garder une partition. Pas de RAID chiffré ; la phrase de passe est demandée pour chaque disque. |
+| RAID, un disque absent | Fedora, Red Hat et SUSE attendent environ deux minutes avant de démarrer. Ubuntu 24.04 et plus anciens : un volume ZFS chiffré ou en RAID 5, 6 ou 10 ne démarre pas. |
+| RAID, partition EFI | Debian et SUSE en ont une par disque, recopiée à chaque démarrage et à chaque arrêt : une coupure de courant juste après une mise à jour du chargeur laisse l'ancien sur les autres disques jusqu'au démarrage suivant. Arch : relancer `grub-install --no-nvram` après une mise à jour de GRUB. |
+| Installeur de Debian | Il pose la question s'il faut garder une partition. Pas de RAID chiffré ; la phrase de passe est demandée pour chaque disque. Avec `console=ttyS0` et une autre langue que l'anglais, il demande la langue. |
 | Image live de Debian installée par l'installeur de Debian | Le compte saisi à l'installation n'est pas créé si le preset en ajoute déjà un. |
 | YaST et Agama | Les changements ne se font que pendant une installation préparée. Un volume LVM existant ne peut pas être repris. |
 | Arch | Pas de version figée ni de mises à jour de sécurité seules. La signature du système modifié est remplacée par une somme de contrôle. |

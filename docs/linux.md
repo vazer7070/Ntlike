@@ -151,7 +151,8 @@ Installation sans question : les réponses sont jointes au support. Avec **Sans 
 
 - **Général** : variante, mises à jour, écrans gardés avec leur réponse, redémarrage ou arrêt à la fin.
 - **Disque** : tout le disque, LVM, partitions choisies ou question posée. Disque désigné par sa taille, son modèle ou son numéro de série ;
-  chiffrement, TPM, RAID.
+  chiffrement, TPM, RAID. En RAID 1, 5, 6 ou 10, le poste démarre avec n'importe lequel de ses disques. Après le remplacement d'un disque : y recopier la
+  table des partitions (`sgdisk -R`), puis ajouter ses partitions au RAID (`mdadm --add`) ; la partition EFI se remplit au démarrage suivant.
 - **Compléments** : commandes, lignes ajoutées aux réponses, ou fichier de réponses complet.
 - **Autres installations** : d'autres entrées du menu, avec leurs différences (salle de cours, atelier…).
 - **Aperçu** : le fichier de réponses, à copier ou à enregistrer.
