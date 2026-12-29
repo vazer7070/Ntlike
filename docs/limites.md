@@ -27,11 +27,12 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
 | Rapport de chaque ordinateur | réussi avec un serveur FOG 1.8.1 et son agent sous Linux, et sur un vrai Windows Server 2025 avec un dossier partagé ; jamais avec l'ancien client FOG, sur un partage de domaine ni après un vrai déploiement |
 | Mises à jour déjà présentes, second passage, paquets imbriqués, WinRE, Defender, composants de Microsoft, `/ResetBase` au premier démarrage ou avant une capture | essayés avec un DISM, un sysprep et un catalogue simulés |
-| Windows installé : comparer, corriger, réparer, mettre à jour, mettre à niveau | essayé avec des programmes simulés et des ruches de test, jamais sur un vrai Windows |
+| Windows installé : comparer, corriger (langues et édition comprises), réparer, mettre à jour, mettre à niveau | essayé avec des programmes simulés et des ruches de test, jamais sur un vrai Windows |
 | Langues, capacités, `lang.ini`, .NET Framework 3.5 depuis Windows 11 26H1 | essayés avec un DISM et un serveur simulés ; signature de Microsoft contrôlée sur un vrai `.cab` |
 | Secure Boot : signataire d'un fichier, PC qui le démarrent | réussi avec les fichiers publics de shim, d'iPXE, de GRUB, d'Ubuntu et de FOG : 15 démarrages dans QEMU, tous conformes à ce que NTLike annonce ; jamais avec une ISO de Microsoft |
 | Secure Boot : certificats de 2023 installés, 2011 révoqué, SVN, chargeur changé sur une ISO ou une clé de Windows | essayés avec des commandes et des images simulées, jamais avec un vrai micrologiciel |
 | Assistant relié à la fenêtre de NTLike | réussi avec un client du protocole et les programmes de Windows sous Wine ; jamais sur un vrai Windows ni avec un assistant du commerce |
+| Essai d'une image dans une machine virtuelle | réussi avec QEMU et une image Ubuntu ; avec Hyper-V, donc pour Windows, simulé seulement |
 | Import d'un fichier de réponses | réussi avec 36 fichiers publics : NTLike récrit le même contenu |
 | Import d'un preset NTLite, d'un `CustomSettings.ini`, d'une liste winget, de cet ordinateur | essayé avec des extraits publiés, des exemples de documentation et des données de test |
 | Redémarrage demandé par un pilote de modèle FOG sur un clone | non essayé sur un vrai poste |
@@ -165,7 +166,7 @@ Essais du 22 au 29 décembre 2026.
 | Langues à télécharger | Microsoft ne publie pas d'adresse d'ISO pour Windows 11 21H2 et 26H1, Windows 10 1809 à 1909, Windows Server 2016 et 23H2 ; en ARM64, seulement pour les langues de Windows 10. Sinon, fournir l'ISO ou le dossier. |
 | Langues de Windows et de Windows Server | Elles ne sont pas interchangeables. |
 | Une édition par langue | Impossible avec une image déjà montée. |
-| Langues d'un Windows installé | Ni ajoutées ni retirées. |
+| Langues d'un Windows installé | Windows Server démarré : il faut l'ISO de langues de sa version. Windows 11 démarré : la langue de secours ne peut pas être réglée. Un compte existant change à sa prochaine session. |
 | Origine d'une capacité | Quatre capacités n'ont pas de nom de paquet connu (Azure Arc, Assistance rapide, console héritée, compatibilité des applications Server Core) : leur source affichée est la première qui contient des capacités ; DISM dit pendant la construction si celle-ci y manque. |
 | .NET Framework 3.5 d'un Windows installé, depuis la build 28000 | Installé par le programme indiqué dans `features.netFx3Installer`, seulement sur un Windows démarré. |
 | Support étendu (ESU) | Les mises à jour de Windows 10 postérieures au 14 octobre 2025 ne s'intègrent pas à une image : la dernière qui s'intègre est utilisée. Les éditions LTSC ont leurs propres dates. |
@@ -194,12 +195,13 @@ Essais du 22 au 29 décembre 2026.
 | Assistants | Une application réglée pour accepter seule les questions répond à votre place. Un assistant qui a aussi un terminal peut agir en dehors de NTLike. Le preset ouvert n'est accessible qu'au même utilisateur, au même niveau d'élévation ; construire sous Windows demande une application lancée en administrateur. |
 | Recherche | Donne le focus à quatre réglages sur cinq ; pour les autres, seule la page s'ouvre. |
 | Filtre **Différents de l'image** | Demande une image ouverte, et ne compte pas ce qu'elle ne montre pas. |
+| Essai dans une machine virtuelle | Hyper-V demande Windows Professionnel, Entreprise, Éducation ou Server. Lancé sous Linux, NTLike n'essaie que les images Linux, avec QEMU et sans puce TPM. Le gardien local que Hyper-V crée pour la première puce TPM reste sur l'ordinateur. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
 | Pilotes de `boot.wim` et de WinRE | Connus seulement une fois l'image montée ; avant, l'état est « À vérifier ». |
 | Listes de matériel de pnputil (XML) et de NTLite | Formats non documentés : un champ inconnu est ignoré. |
 | Listes de matériel de `Get-PnpDevice` et de msinfo32 | Identifiants incomplets : un périphérique sans pilote reste « À vérifier ». Le relevé de NTLike et `pnputil /enum-devices /deviceids` les donnent tous. |
-| Édition d'un Windows installé | NTLike ne la change pas : le faire dans Windows, avec la clé. |
+| Édition d'un Windows installé | Changement sans retour. Windows Server démarré : DISM veut la clé sur sa ligne de commande ; NTLike donne la commande et ne la lance pas. |
 | Preset appliqué après une mise à niveau | Sans logiciels, scripts de post-installation, mises à jour, pilotes ni applications ajoutées : lancer ensuite `ntlike host apply`. |
 | Copie anonyme | Un numéro de série de disque Linux est reconnu à sa forme (au moins dix signes dont quatre chiffres, ou la fin d'un chemin `/dev/disk/by-id`) : un modèle qui y ressemble est remplacé aussi. |
 | Correction d'un Windows installé | Pas de retour arrière : garder un point de restauration ou une sauvegarde. Windows Server n'a pas de point de restauration. |

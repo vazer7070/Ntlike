@@ -66,6 +66,9 @@ modification confirmée ; NTLike nomme avant les points de contrôle qu'elle ren
 
 - **Preset** : **Comparer** donne « Conforme » ou les différences, à enregistrer en HTML ou en JSON ; **Appliquer…** les corrige. **Script…** fait de même
   sur un poste sans NTLike. **Reprendre ce Windows…** écrit un preset de départ d'après son image d'origine (`.wim` de la même version).
+  Les langues et l'édition en font partie. Un Windows client prend ses langues dans les fichiers fournis, sinon dans Windows Update ; Windows Server demande
+  l'ISO de langues de sa version. **Changer d'édition est sans retour** : Windows redémarre seul dans les deux heures ; le redémarrer avant fait échouer
+  le changement.
 - **Réparer** : magasin de composants, fichiers système, Windows Update, applications, récupération, démarrage, WMI. **Vérifier** ne modifie rien.
   Tout coché, Windows Update et le démarrage ne sont refaits que s'ils sont abîmés ; cochés seuls, ils le sont toujours.
 - **Mettre à niveau** : réinstalle Windows ou le met à niveau avec un support, en gardant applications et fichiers. **Contrôler** et **Analyser** disent avant
@@ -437,6 +440,16 @@ Durées constatées sur un serveur d'essai, Windows 11 Entreprise x64 :
 | 105 étapes, avec import dans WDS (21 min) | 53 min |
 
 Les mises à jour cumulatives et le nombre d'éditions allongent beaucoup la construction.
+
+### Essai
+
+Installe l'image de la dernière construction dans une machine virtuelle, la contrôle d'après le preset, puis efface la machine. Avec un compte
+d'administrateur et son mot de passe dans le preset, Windows est contrôlé en marche ; sans lui, son disque est lu, machine éteinte.
+
+- **Scénarios** : installation, deux disques, coupure de courant, réinstallation, maintenance (mise à jour et capacité).
+- Sans commutateur choisi, la machine est isolée : domaine, logiciels à télécharger et activation ne sont pas contrôlés, et le rapport le dit.
+- `ntlike trial run poste.ntlike.json` fait de même, avec le code de sortie 10 si un contrôle échoue ; `ntlike trial compare` compare deux essais ;
+  `ntlike trial clean` efface ce qu'un essai coupé a laissé.
 
 ## Exemples
 

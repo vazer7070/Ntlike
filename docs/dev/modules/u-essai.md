@@ -1,4 +1,4 @@
-# Module V : essai dans une machine virtuelle
+# Module U : essai dans une machine virtuelle
 
 Installer l'image construite dans une machine virtuelle, seule, et dire ce qui est conforme au preset. Le code est dans `src/Ntlike.Core/Trials/`, les
 scripts dans `Templates/Trials/`, les commandes dans `src/Ntlike.Cli/Commands/Trials/`, la page dans `TrialViewModel` (`docs/dev/ui/trial.md`). Tests :
