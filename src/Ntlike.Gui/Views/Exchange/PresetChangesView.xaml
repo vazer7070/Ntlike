@@ -1,0 +1,16 @@
+<UserControl x:Class="Ntlike.Gui.Views.Exchange.PresetChangesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button Content="Annuler toute la page" Command="{Binding RevertPageCommand}" />
+        <Button Content="Voir sur la page" Margin="8,0,0,0" Command="{Binding ShowCommand}" />
+        <Button Content="Fermer" IsCancel="True" MinWidth="90" Margin="8,0,0,0" />
+      </StackPanel>
+      <ComboBox Width="180" HorizontalAlignment="Left" ItemsSource="{Binding Bases}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Base}"
+                AutomationProperties.Name="Modifications montrées" Visibility="{Binding HasFile, Converter={StaticResource BoolToVisibility}}" />
+    </DockPanel>
+    <ContentControl Content="{Binding Differences}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+  </DockPanel>
+</UserControl>

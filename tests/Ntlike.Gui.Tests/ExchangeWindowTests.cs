@@ -67,8 +67,8 @@ public class ExchangeWindowTests
 
     private static readonly Size Minimum = new(780, 480);
 
-    public static TheoryData<string> States => ["import", "import-remplacer", "import-non-repris", "import-remarques", "import-rien", "comparer", "comparer-rien", "versions", "versions-aucune", "copie", "copie-relire",
-        "windows-import", "windows-comparer", "windows-chercher", "windows-versions", "windows-copie", "windows-copie-relire", "linux-import", "linux-comparer", "linux-versions", "linux-copie", "linux-copie-relire", "import-introuvable"];
+    public static TheoryData<string> States => ["import", "import-remplacer", "import-non-repris", "import-remarques", "import-rien", "comparer", "comparer-rien", "modifications", "modifications-rien", "versions", "versions-aucune", "copie", "copie-relire",
+        "windows-import", "windows-comparer", "windows-modifications", "windows-chercher", "windows-versions", "windows-copie", "windows-copie-relire", "linux-import", "linux-comparer", "linux-modifications", "linux-versions", "linux-copie", "linux-copie-relire", "import-introuvable"];
 
     [Theory]
     [MemberData(nameof(States))]
@@ -215,6 +215,12 @@ public class ExchangeWindowTests
                 return new PresetComparisonViewModel(current, Read(AnswerFile, @"D:\Atelier\autounattend.xml").Preset, @"D:\Presets\salle-204.ntlike.json");
             case "comparer-rien":
                 return new PresetComparisonViewModel(current, Current(), @"D:\Presets\salle-204.ntlike.json");
+            case "modifications":
+                var changes = new PresetChangesViewModel(() => current, new Preset(), (_, _) => { });
+                changes.Differences.SelectedRow = changes.Differences.SelectedPart!.Rows[0];
+                return changes;
+            case "modifications-rien":
+                return new PresetChangesViewModel(() => new Preset(), null, (_, _) => { });
             case "versions" or "versions-aucune":
                 var history = new PresetHistory(folder.FullName);
                 var path = Path.Combine(folder.FullName, "salle-204.ntlike.json");
@@ -262,6 +268,10 @@ public class ExchangeWindowTests
                 comparison.Differences.SelectedPart = comparison.Differences.Parts.Single(p => p.Title.StartsWith(shown, StringComparison.Ordinal));
                 comparison.Differences.SearchText = state == "chercher" ? "mot de passe" : string.Empty;
                 return comparison;
+            case "modifications":
+                var changes = new PresetChangesViewModel(() => current, null, (_, _) => { });
+                changes.Differences.SelectedPart = changes.Differences.Parts.MaxBy(p => p.Rows.Count);
+                return changes;
             case "versions":
                 var history = new PresetHistory(folder.FullName);
                 var path = Path.Combine(folder.FullName, "complet.ntlike.json");

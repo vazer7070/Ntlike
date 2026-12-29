@@ -112,6 +112,33 @@ public sealed partial class PresetExchangeViewModel : ObservableObject
         }
     }
 
+    /// <summary>« Modifications » demande à montrer un réglage.</summary>
+    public event EventHandler<PresetDifference>? SettingRequested;
+
+    [RelayCommand]
+    private void ShowChanges()
+    {
+        var window = new PresetChangesViewModel(() => _session.Preset, ReadFile(), _presets.ReplaceContent);
+        if (_windows.Show(window) && window.Shown is { } setting)
+        {
+            SettingRequested?.Invoke(this, setting);
+        }
+    }
+
+    /// <summary>Preset tel qu'il est enregistré, ou null.</summary>
+    private Preset? ReadFile()
+    {
+        try
+        {
+            return _session.PresetPath is { } path && File.Exists(path) ? PresetSerializer.LoadFile(path).Preset : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PresetFormatException)
+        {
+            _log.Warning($"Preset enregistré illisible : {ex.Message}");
+            return null;
+        }
+    }
+
     [RelayCommand]
     private void Compare()
     {

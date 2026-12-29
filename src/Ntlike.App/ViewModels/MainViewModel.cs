@@ -14,6 +14,7 @@ using Ntlike.App.Services.Search;
 using Ntlike.App.Services.Source;
 using Ntlike.App.ViewModels.Exchange;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Import;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -125,6 +126,7 @@ public sealed partial class MainViewModel : ObservableObject
         Undo.Restored += (_, e) => ShowRestored(e.Edit.Paths);
         Search.SetPages(VisiblePages);
         Search.Chosen += (_, entry) => ShowFound(entry);
+        Exchange.SettingRequested += (_, setting) => ShowSetting(setting);
 
         messenger.Register<MainViewModel, OpenPresetRequest>(this, static (r, m) =>
         {
@@ -474,6 +476,20 @@ public sealed partial class MainViewModel : ObservableObject
         else if (entry.Label is { } label)
         {
             FieldRequested?.Invoke(this, label);
+        }
+    }
+
+    /// <summary>Montre l'élément dans la liste de sa page, sinon le champ du réglage.</summary>
+    private void ShowSetting(PresetDifference setting)
+    {
+        if (IssuePages.FromPath(setting.Path) is { } page)
+        {
+            GoTo(page.PageTypeName);
+            var list = setting.Path.IndexOf('[', StringComparison.Ordinal);
+            if (list < 0 || setting.Item?.Split(" > ")[0] is not { } item || SelectedPage?.ShowItem(setting.Path[..list], item) != true)
+            {
+                FieldRequested?.Invoke(this, PresetNames.Of(setting.Path));
+            }
         }
     }
 

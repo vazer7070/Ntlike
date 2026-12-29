@@ -56,6 +56,7 @@
     <KeyBinding Key="S" Modifiers="Control" Command="{Binding SavePresetCommand}" />
     <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding SavePresetAsCommand}" />
     <KeyBinding Key="I" Modifiers="Control" Command="{Binding Exchange.ImportFileCommand}" />
+    <KeyBinding Key="M" Modifiers="Control" Command="{Binding Exchange.ShowChangesCommand}" />
     <KeyBinding Key="F12" Command="{Binding ToggleLogCommand}" />
   </Window.InputBindings>
 
@@ -195,6 +196,7 @@
                   <MenuItem Header="Importer l'image montée" Command="{Binding Exchange.ImportImageCommand}" />
                   <MenuItem Header="Importer cet ordinateur" Command="{Binding Exchange.ImportComputerCommand}" />
                   <Separator />
+                  <MenuItem Header="Modifications…" InputGestureText="Ctrl+M" Command="{Binding Exchange.ShowChangesCommand}" />
                   <MenuItem Header="Comparer…" Command="{Binding Exchange.CompareCommand}" />
                   <MenuItem Header="Versions…" Command="{Binding Exchange.ShowHistoryCommand}" />
                   <MenuItem Header="Copie anonyme…" Command="{Binding Exchange.CopyAnonymouslyCommand}" />

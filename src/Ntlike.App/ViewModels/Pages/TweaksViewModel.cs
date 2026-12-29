@@ -290,6 +290,7 @@ public sealed partial class TweaksViewModel : PageViewModel
     public override bool ShowItem(string path, string text)
     {
         (Filter, SelectedCategory, SelectedRisk, SearchText) = (TweakFilter.All, AllCategories, RiskChoices[0], text);
+        SelectedRow = Rows.FirstOrDefault(r => r.Id == text) ?? SelectedRow;
         return true;
     }
 

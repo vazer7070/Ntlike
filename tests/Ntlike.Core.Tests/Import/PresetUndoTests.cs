@@ -243,7 +243,7 @@ public sealed class PresetUndoTests(ITestOutputHelper output)
 
     private static string TextOf(Preset preset) => PresetSnapshot.Of(preset).Text;
 
-    private static void Edit(Preset preset, Random random)
+    internal static void Edit(Preset preset, Random random)
     {
         switch (random.Next(6))
         {

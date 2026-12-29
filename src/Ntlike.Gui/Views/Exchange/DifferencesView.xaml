@@ -39,7 +39,7 @@
           </DataTemplate>
         </ListBox.ItemTemplate>
       </ListBox>
-      <DataGrid Grid.Row="1" Grid.Column="2" ItemsSource="{Binding SelectedPart.Rows}" IsReadOnly="True" AutomationProperties.Name="Différences">
+      <DataGrid Grid.Row="1" Grid.Column="2" ItemsSource="{Binding SelectedPart.Rows}" SelectedItem="{Binding SelectedRow}" SelectionMode="Single" IsReadOnly="True" AutomationProperties.Name="Différences">
         <DataGrid.Columns>
           <DataGridTextColumn Header="Réglage" Binding="{Binding Name}" Width="1.2*" ElementStyle="{StaticResource SettingCell}" />
           <DataGridTextColumn Binding="{Binding Before}" Width="*" ElementStyle="{StaticResource ValueCell}">
@@ -56,6 +56,14 @@
               </DataTemplate>
             </DataGridTextColumn.HeaderTemplate>
           </DataGridTextColumn>
+          <DataGridTemplateColumn Width="78" CanUserResize="False" CanUserSort="False" Visibility="{Binding Data.RevertCommand, Source={StaticResource Titles}, Converter={StaticResource NullToVisibility}}">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <Button Content="Annuler" Style="{StaticResource LinkButton}" HorizontalAlignment="Center" VerticalAlignment="Center" CommandParameter="{Binding}"
+                        Command="{Binding DataContext.RevertCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
         </DataGrid.Columns>
       </DataGrid>
       <TextBlock Grid.Row="1" Grid.Column="2" Text="Aucun réglage trouvé" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
