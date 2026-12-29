@@ -36,12 +36,11 @@ public sealed class LinuxBootRaidTests
         findmnt() { echo "${ESP:-/dev/sda1}"; }
         blkid() {
             case $* in
-                '-s UUID '*sda1) echo ABCD-1234 ;;
-                '-s UUID '*) cat "$PARTS${!#}.id" 2>/dev/null || return 2 ;;
-                '-p '*) if [ -e "$PARTS${!#}.id" ]; then echo vfat; else return 2; fi ;;
+                *' TYPE '*) if [ -e "$PARTS${!#}" ]; then echo vfat; fi ;;
+                *' UUID '*) echo "ID${!#}" | tr -d / ;;
             esac
         }
-        mkfs.fat() { echo "mkfs.fat $*" >&2; mkdir -p "$PARTS$5"; echo "${4:0:4}-${4:4}" >"$PARTS$5.id"; }
+        mkfs.fat() { echo "mkfs.fat $*" >&2; mkdir -p "$PARTS${!#}"; }
         mount() { local args=("$@"); rmdir "${args[-1]}"; ln -s "$PARTS${args[-2]}" "${args[-1]}"; }
         umount() { unlink "$1"; mkdir "$1"; }
         sfdisk() { echo "sfdisk $*"; }
@@ -158,7 +157,7 @@ public sealed class LinuxBootRaidTests
 
         using var trial = Trial();
         const string Copy = "ntl_raid_efi \"$NTL_TARGET/boot/efi\"";
-        Assert.Equal("mkfs.fat -F 32 -i ABCD1234 /dev/sdb1\n", Run(trial, Copy));
+        Assert.Equal("mkfs.fat -F 32 /dev/sdb1\n", Run(trial, Copy));
         Assert.Equal("shim", trial.Read("/parts/dev/sdb1/EFI/debian/shimx64.efi"));
 
         // Mise à jour du chargeur : le nouveau fichier suit, l'ancien part, ce qui est à un autre système reste.
@@ -176,6 +175,61 @@ public sealed class LinuxBootRaidTests
         Assert.Equal("shim 2", trial.Read("/parts/dev/sdb1/EFI/debian/shimx64.efi"));
     }
 
+    /// <summary>Le disque dont la partition EFI est montée manque : celle de l'autre prend sa place dans fstab, donc les mises à jour du chargeur aussi.</summary>
+    [Fact]
+    public void Remaining_disk_gives_the_mounted_partition()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        const string Before = "UUID=1 / ext4 defaults 0 1\nUUID=ABCD-1234  /boot/efi  vfat  umask=0077,nofail  0 1\n";
+        const string Tools = """
+            findmnt() { if [ -e "$PARTS/monté" ]; then cat "$PARTS/monté"; else return 1; fi; }
+            systemctl() { echo "systemctl $*"; case $1 in start) echo /dev/sdb1 >"$PARTS/monté" ;; esac; }
+            udevadm() { :; }
+            findfs() { case $1 in UUID=IDdevsdb1) echo "$PARTS/dev/sdb1" ;; *) return 1 ;; esac; }
+
+            """;
+        using var trial = new LinuxStepTrial().WithFile("/etc/fstab", Before).WithFile("/parts/dev/sdb1/EFI/debian/shimx64.efi", "shim");
+        Directory.CreateDirectory(trial.In("/parts/dev/sda1"));
+
+        // À l'arrêt, rien ne change.
+        Assert.Equal(string.Empty, Run(trial, "ntl_raid_efi /boot/efi", Tools));
+        Assert.Equal(Before, trial.Read("/etc/fstab"));
+        Assert.Equal("systemctl daemon-reload\nsystemctl start /boot/efi\n", Run(trial, "ntl_raid_move /boot/efi", Tools));
+        Assert.Equal(Before.Replace("ABCD-1234", "IDdevsdb1", StringComparison.Ordinal), trial.Read("/etc/fstab"));
+
+        // Disque présent, mais trop lent pour le montage de systemd.
+        Assert.Equal("systemctl start /boot/efi\n", Run(trial, "ntl_raid_move /boot/efi", Tools));
+
+        // Une partition que le preset ne monte pas, ou pas toute seule, reste telle quelle.
+        foreach (var fstab in new[] { "UUID=1 / ext4 defaults 0 1\n", "UUID=ABCD-1234 /boot/efi vfat noauto 0 1\n" })
+        {
+            trial.WithFile("/etc/fstab", fstab);
+            Assert.Equal(string.Empty, Run(trial, "ntl_raid_move /boot/efi", Tools));
+            Assert.Equal(fstab, trial.Read("/etc/fstab"));
+        }
+    }
+
+    /// <summary>Un disque qui lâche en marche ne donne plus la liste de ses fichiers : les autres disques gardent les leurs.</summary>
+    [Fact]
+    public void Failing_disk_removes_nothing()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = Trial().WithFile("/b/EFI/debian/shimx64.efi", "shim").WithFile("/b/EFI/debian/vieux.efi", "vieux");
+        const string Copy = "ntl_raid_same \"$NTL_TARGET/boot/efi\" \"$NTL_TARGET/b\" || echo refusée";
+        Assert.Equal("refusée\n", Run(trial, Copy, "find() { command find \"$@\"; case $PWD in */boot/efi) return 1 ;; esac; }\n"));
+        Assert.Equal("vieux", trial.Read("/b/EFI/debian/vieux.efi"));
+        Assert.Equal(string.Empty, Run(trial, Copy));
+        Assert.False(File.Exists(trial.In("/b/EFI/debian/vieux.efi")));
+    }
+
     [Fact]
     public void Installation_ends_with_a_loader_on_every_disk()
     {
@@ -187,18 +241,19 @@ public sealed class LinuxBootRaidTests
         using var trial = Trial().WithFile("/etc/fstab", "UUID=1 / ext4 defaults 0 1\nUUID=ABCD-1234  /boot/efi  vfat  umask=0077  0 1\n");
 
         // Une étape refaite ne change plus rien.
-        Assert.Equal("mkfs.fat -F 32 -i ABCD1234 /dev/sdb1\nentrées /dev/sda1 /dev/sdb1\n", Run(trial, "ntl_raid_boot nofail", Uefi));
+        Assert.Equal("mkfs.fat -F 32 /dev/sdb1\nentrées /dev/sda1 /dev/sdb1\n", Run(trial, "ntl_raid_boot nofail", Uefi));
         Assert.Equal("entrées /dev/sda1 /dev/sdb1\n", Run(trial, "ntl_raid_boot nofail", Uefi));
         Assert.Equal("UUID=1 / ext4 defaults 0 1\nUUID=ABCD-1234  /boot/efi  vfat  umask=0077,nofail  0 1\n", trial.Read("/etc/fstab"));
         Assert.Equal("shim", trial.Read("/parts/dev/sdb1/EFI/BOOT/BOOTX64.EFI"));
         Assert.Equal("grub", trial.Read("/parts/dev/sdb1/EFI/BOOT/grubx64.efi"));
+        Assert.Contains("ExecStart=/usr/local/lib/ntlike/efi-mirror start\n", trial.Read("/etc/systemd/system/ntlike-efi.service"), StringComparison.Ordinal);
         Assert.Contains("After=boot-efi.mount\n", trial.Read("/etc/systemd/system/ntlike-efi.service"), StringComparison.Ordinal);
         Assert.Equal(trial.Read("/etc/systemd/system/ntlike-efi.service"), trial.Read("/etc/systemd/system/boot-efi.mount.wants/ntlike-efi.service"));
 
         // Le programme du poste se suffit à lui-même.
         var program = trial.Read("/usr/local/lib/ntlike/efi-mirror").Replace("/boot/efi", trial.In("/boot/efi"), StringComparison.Ordinal);
         trial.WithFile("/boot/efi/EFI/debian/grubx64.efi", "grub 2").WithFile("/programme", $"PARTS='{trial.In("/parts")}'\n{Machine}\n{program}");
-        Assert.Equal((0, string.Empty), LinuxStepTrial.Bash($"bash '{trial.In("/programme")}'"));
+        Assert.Equal((0, string.Empty), LinuxStepTrial.Bash($"bash '{trial.In("/programme")}' start"));
         Assert.Equal("grub 2", trial.Read("/parts/dev/sdb1/EFI/debian/grubx64.efi"));
 
         // Sans l'argument, les options du preset restent.

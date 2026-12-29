@@ -17,52 +17,75 @@ ntl_raid_parts() {
 
 # ntl_raid_same DE VERS : VERS devient la copie de DE, sans réécrire ce qui n'a pas changé. Un dossier que DE n'a pas du tout est à un autre système.
 ntl_raid_same() {
-    local name top
+    local list name top
+    # Un disque en panne ne donne pas sa liste : rien n'est alors supprimé.
+    list=$(cd "$1" && find . -mindepth 1) || return 1
     (cd "$2" && find . -mindepth 1 -depth) | while IFS= read -r name; do
         case $name in ./EFI/*/*) top=${name#./EFI/} top=./EFI/${top%%/*} ;; ./EFI/*) continue ;; ./*/*) top=${name#./} top=./${top%%/*} ;; *) continue ;; esac
-        if [ -e "$1/$name" ] || [ ! -e "$1/$top" ]; then continue; fi
+        if grep -qixF -- "$name" <<<"$list" || ! grep -qixF -- "$top" <<<"$list"; then continue; fi
         if [ -d "$2/$name" ]; then rmdir -- "$2/$name"; else rm -f -- "$2/$name"; fi
     done
-    (cd "$1" && find . -mindepth 1) | while IFS= read -r name; do
+    [ -n "$list" ] || return 0
+    while IFS= read -r name; do
         if [ -d "$1/$name" ]; then mkdir -p -- "$2/$name"; continue; fi
         if [ "$(stat -c '%s %Y' -- "$1/$name")" = "$(stat -c '%s %Y' -- "$2/$name" 2>/dev/null)" ]; then continue; fi
         # Remplacé d'un coup : une coupure de courant laisse l'ancien fichier.
         cp --preserve=timestamps -- "$1/$name" "$2/$name.ntl" && mv -f -- "$2/$name.ntl" "$2/$name" || return 1
-    done
+    done <<<"$list"
 }
 
-# ntl_raid_fill SOURCE DOSSIER PARTITION : copie la partition EFI montée. Une partition vide reçoit aussi l'identifiant de SOURCE : fstab trouve
-# alors celle qui reste.
+# ntl_raid_fill DOSSIER PARTITION : copie la partition EFI montée. Une partition vide, comme celle d'un disque remplacé, est d'abord formatée.
 ntl_raid_fill() {
-    local work id type code=0
-    work=$(mktemp -d)
-    id=$(blkid -s UUID -o value "$1") || :
-    type=$(blkid -p -s TYPE -o value "$3") || code=$?
-    if [ "$type" = vfat ] && [ "$(blkid -s UUID -o value "$3")" != "$id" ] && mount -t vfat -o ro "$3" "$work"; then
-        if [ -z "$(ls -A "$work")" ]; then code=2; fi
-        umount "$work" || code=1
-    fi
-    # 2 : rien sur la partition, comme celle d'un disque remplacé.
-    if [ "$code" = 2 ] && mkfs.fat -F 32 -i "${id/-/}" "$3" >/dev/null; then type=vfat; fi
+    local work type code=0
+    type=$(blkid -p -s TYPE -o value "$2") || code=$?
+    # Sans contenu : 2, ou 0 et aucun type, car blkid a lu la table de partitions du disque. 8 : contenu ambigu.
+    if [ -z "$type" ] && [ "$code" != 8 ] && mkfs.fat -F 32 "$2" >/dev/null; then type=vfat; fi
     code=1
-    if [ "$type" = vfat ] && mount -t vfat "$3" "$work"; then
-        if ntl_raid_same "$2" "$work"; then code=0; fi
+    work=$(mktemp -d)
+    if [ "$type" = vfat ] && mount -t vfat "$2" "$work"; then
+        if ntl_raid_same "$1" "$work"; then code=0; fi
         umount "$work" || code=1
     fi
     rmdir "$work" || :
-    [ "$code" = 0 ] || ntl_warn "Partition EFI incomplète : $3"
+    [ "$code" = 0 ] || ntl_warn "Partition EFI incomplète : $2"
 }
 
-# ntl_raid_efi DOSSIER : la partition EFI montée là, copiée sur les autres disques du RAID. Celle d'un disque sorti du RAID ne remplace rien.
+# ntl_raid_move DOSSIER : monte la partition EFI. Quand son disque manque, fstab prend celle d'un autre disque.
+ntl_raid_move() {
+    local line part id work found
+    line=$(grep -E "^[^#[:space:]]+[[:space:]]+$1[[:space:]]" "$NTL_TARGET/etc/fstab") || return 0
+    case $line in *noauto*) return 0 ;; esac
+    # Un poste lent n'a peut-être pas encore présenté ses disques. systemctl attend la partition ; systemd défait un simple mount fait trop tôt.
+    udevadm settle -t 120 || :
+    part=$(findfs "${line%%[[:space:]]*}" 2>/dev/null) || part=''
+    if [ -n "$part" ] && [ -e "$part" ] && systemctl start "$1"; then return 0; fi
+    # shellcheck disable=SC2046
+    for part in $(ntl_raid_parts "$NTL_EFI_TYPE" $(ntl_raid_disks)); do
+        id=$(blkid -p -s UUID -o value "$part") || continue
+        found='' work=$(mktemp -d)
+        if mount -t vfat -o ro "$part" "$work"; then
+            if [ -d "$work/EFI" ]; then found=1; fi
+            umount "$work" || :
+        fi
+        rmdir "$work" || :
+        if [ -z "$found" ]; then continue; fi
+        sed -i -E "\\|^[^#[:space:]]+[[:space:]]+$1[[:space:]]|s|^[^[:space:]]+|UUID=$id|" "$NTL_TARGET/etc/fstab"
+        systemctl daemon-reload
+        if systemctl start "$1"; then return 0; fi
+    done
+}
+
+# ntl_raid_efi DOSSIER [start] : la partition EFI montée là, copiée sur les autres disques du RAID. Celle d'un disque sorti du RAID ne remplace rien.
 ntl_raid_efi() {
     local source disks part
+    if [ "${2:-}" = start ] && ! findmnt -t vfat "$1" >/dev/null; then ntl_raid_move "$1"; fi
     source=$(findmnt -nro SOURCE -t vfat "$1" | tail -n 1) || :
     [ -n "$source" ] || return 0
     disks=$(ntl_raid_disks)
     if ! grep -qxF -- "$(lsblk -dnrpo PKNAME "$source")" <<<"$disks"; then return 0; fi
     # shellcheck disable=SC2086
     for part in $(ntl_raid_parts "$NTL_EFI_TYPE" $disks); do
-        if [ "$part" != "$source" ]; then ntl_raid_fill "$source" "$1" "$part"; fi
+        if [ "$part" != "$source" ]; then ntl_raid_fill "$1" "$part"; fi
     done
 }
 NTL_EFI_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
@@ -73,11 +96,11 @@ ntl_raid_keep() {
     unit=${unit//\//-}.mount
     ntl_write /usr/local/lib/ntlike/efi-mirror 0755 "#!/bin/bash
 # Écrit par NTLike : la même partition EFI sur chaque disque du RAID.
-NTL_EFI_TYPE=$NTL_EFI_TYPE; ntl_warn() { echo \"\$*\" >&2; }
-$(declare -f ntl_raid_disks ntl_raid_parts ntl_raid_same ntl_raid_fill ntl_raid_efi)
-ntl_raid_efi $1
+NTL_EFI_TYPE=$NTL_EFI_TYPE NTL_TARGET=''; ntl_warn() { echo \"\$*\" >&2; }
+$(declare -f ntl_raid_disks ntl_raid_parts ntl_raid_same ntl_raid_fill ntl_raid_move ntl_raid_efi)
+ntl_raid_efi $1 \"\${1:-}\"
 "
-    # Lié au montage seul : sans la partition, rien ne l'attend.
+    # Après le montage, qu'il réussisse ou non.
     ntl_write /etc/systemd/system/ntlike-efi.service 0644 "[Unit]
 Description=Partition EFI de chaque disque du RAID
 After=$unit
@@ -85,7 +108,7 @@ After=$unit
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/local/lib/ntlike/efi-mirror
+ExecStart=/usr/local/lib/ntlike/efi-mirror start
 ExecStop=/usr/local/lib/ntlike/efi-mirror
 
 [Install]
@@ -154,7 +177,7 @@ ntl_raid_name() {
 }
 
 # ntl_raid_boot [nofail] : à la fin de l'installation. Sans RAID, ou sans partition EFI sur ses disques, il n'y a rien à faire.
-# nofail : le preset ne donne pas d'options à la partition EFI, le poste peut démarrer sans elle.
+# nofail : le preset ne donne pas d'options à la partition EFI, le poste démarre sans l'attendre.
 ntl_raid_boot() {
     local disks parts source type
     disks=$(ntl_raid_disks)
