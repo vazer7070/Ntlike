@@ -11,6 +11,7 @@ using Ntlike.App.ViewModels.Conversion;
 using Ntlike.Core.Conversion;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Utilities;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Conversion;
@@ -239,6 +240,24 @@ public sealed class ConversionViewModelTests : IDisposable
         await box.AddCommand.ExecuteAsync(new[] { Wim });
         Assert.Equal("Une image Linux se convertit seule.", box.SourceError);
         Assert.Single(box.Sources);
+    });
+
+    [Fact]
+    public void LinuxImageOfSeveralSystems_AnnouncesTheFileItReplaces() => UiThread.Run(async () =>
+    {
+        _linux = LinuxSamples.UbuntuServer();
+        Assert.True(_linux.Variants.Count > 1);
+        var file = $@"D:\Images\copie-{_linux.Variants[^1].Id}.qcow2";
+        _host.Files.AddFile(file, "x");
+        var box = await OpenAsync(new ConversionStart(@"D:\Images\ubuntu.iso"));
+
+        box.Destination = @"D:\Images\copie.qcow2";
+        await box.Checking;
+        Assert.Contains(WinPath.GetFileName(file), box.ReplacesText, StringComparison.Ordinal);
+
+        box.Editions[^1].IsChecked = false;
+        await box.Checking;
+        Assert.Null(box.ReplacesText);
     });
 
     private async Task<ConversionViewModel> OpenAsync(ConversionStart start)

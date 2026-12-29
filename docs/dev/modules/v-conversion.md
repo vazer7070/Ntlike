@@ -12,7 +12,7 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 | `ConversionRequest` | Sources, éditions du résultat dans l'ordre (`ConversionEdition(Source, Index)` et ses nouveaux textes), résultat, format, options |
 | `ConversionPlanner.BuildPlan` | Plan ordinaire : exécuté par `IPlanExecutor`, exporté par `PowerShellScriptExporter` |
 | `ConversionNames` | Extension et résultat, nom proposé, noms rendus uniques |
-| `LinuxConversion` | Une image Linux : un preset sans changement, construit par le moteur Linux |
+| `LinuxConversion` | Une image Linux : un preset sans changement, construit par le moteur Linux ; un disque est copié octet pour octet (`ntl_image_copy`), sans être ouvert |
 
 - Convertir, changer des éditions et réunir des sources sont la même demande. Une source et toutes ses éditions : conversion. Destination égale à la source :
   changement sur place. Plusieurs sources : réunion.
