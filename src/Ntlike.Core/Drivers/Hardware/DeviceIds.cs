@@ -29,6 +29,12 @@ public static partial class DeviceIds
         text is { Length: > 3 and < 400 } && DeviceId().IsMatch(text)
         && (HardwareBuses.Contains(Bus(text)) || SoftwareBuses.Contains(Bus(text)) || OtherBuses.Contains(Bus(text)) || VendorField().IsMatch(text));
 
+    /// <summary>
+    /// Le texte a la forme d'un identifiant, quel que soit son bus (<c>EBDRV\L2ND&amp;PCI_163D14E4</c>, <c>*MSFT0101</c>). À réserver aux champs dont le
+    /// nom ou la place dit déjà ce qu'ils contiennent.
+    /// </summary>
+    public static bool HasIdForm(string? text) => text is { Length: > 1 and < 400 } && !text.Any(char.IsWhiteSpace) && (text[0] == '*' || DeviceId().IsMatch(text));
+
     /// <summary>Bus d'un identifiant (<c>PCI</c>) ; vide pour <c>*PNP0C0A</c>.</summary>
     public static string Bus(string id)
     {
@@ -57,6 +63,7 @@ public static partial class DeviceIds
             "PCI" or "HDAUDIO" or "INTELAUDIO" => !Has("DEV_"),
             "USB" => !Has("PID_"),
             "HID" => !Has("PID_") && !Has("DEV_"),
+            "" when name.StartsWith("HID_DEVICE", StringComparison.OrdinalIgnoreCase) => true,
             "" or "ACPI" => name.StartsWith("PNP", StringComparison.OrdinalIgnoreCase) || name.StartsWith("CLS_", StringComparison.OrdinalIgnoreCase),
             _ => false,
         };
@@ -103,6 +110,38 @@ public static partial class DeviceIds
             default:
                 return ([Id(device)], []);
         }
+    }
+
+    /// <summary>Champs qu'une instance ne montre pas toujours : classe, révision, sous-système.</summary>
+    private static readonly HashSet<string> OptionalFields = new(StringComparer.OrdinalIgnoreCase) { "CC", "DT", "CLASS", "SUBCLASS", "PROT", "MS", "UP", "REV", "SUBSYS" };
+
+    /// <summary>
+    /// L'identifiant d'un .inf peut être celui d'un périphérique dont seule l'instance est connue : même bus, mêmes champs, et rien ne dit que ceux que
+    /// l'instance ne montre pas (<c>CC_0104</c>) diffèrent.
+    /// </summary>
+    /// <param name="instance">Champs de l'instance (<see cref="FieldsOf"/>).</param>
+    /// <param name="bus">Bus de l'instance.</param>
+    /// <param name="id">Identifiant du .inf.</param>
+    internal static bool MayServe(IReadOnlyList<string> instance, string bus, string id)
+    {
+        var other = Bus(id);
+        if (other.Length == 0)
+        {
+            return IsClassLevel(id) && bus.Equals(id.StartsWith("HID_", StringComparison.OrdinalIgnoreCase) ? "HID" : "ACPI", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static string Kind(string field) => field.IndexOfAny(['_', ':']) is > 0 and var end ? field[..end] : field;
+        return other.Equals(bus, StringComparison.OrdinalIgnoreCase) && (bus.Equals("ACPI", StringComparison.OrdinalIgnoreCase)
+            ? IsClassLevel(id)
+            : FieldsOf(id).All(f => instance.Contains(f, StringComparer.OrdinalIgnoreCase)
+                || (OptionalFields.Contains(Kind(f)) && !instance.Any(i => Kind(i).Equals(Kind(f), StringComparison.OrdinalIgnoreCase)))));
+    }
+
+    /// <summary>Champs d'un identifiant ou d'une instance (<c>VEN_8086</c>, <c>DEV_15FB</c>).</summary>
+    internal static string[] FieldsOf(string id)
+    {
+        var parts = id.Split('\\');
+        return (parts.Length > 1 ? parts[1] : parts[0]).Split('&', StringSplitOptions.RemoveEmptyEntries);
     }
 
     private static IReadOnlyList<string> Distinct(IEnumerable<string> ids) => ids.Distinct(StringComparer.OrdinalIgnoreCase).ToList();

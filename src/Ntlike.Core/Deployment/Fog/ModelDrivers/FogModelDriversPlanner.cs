@@ -1,4 +1,5 @@
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Components;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -194,6 +195,14 @@ public static class FogModelDriversPlanner
         {
             DeploymentSupport.IssueOnce(context, IssueSeverity.Warning, "NTL-FOG-031", $"{model.Model} : aucun pilote pour cette architecture dans {source}.", OptionsPath);
             return model;
+        }
+
+        if (architecture != ImageArchitecture.X86
+            && DriverChoice.For(context).Read(source, recurse: true, model.Model, DriverPlatform.Of(architecture, PlanningSupport.ResolveBuild(context)))
+                .Where(d => d.HasModels && d.Signature is { IsValid: false }).ToList() is { Count: > 0 } unsigned)
+        {
+            // pnputil les installe sur le poste : l'option « pilotes non signés » de DISM ne vaut pas pour lui.
+            DriverPlanner.TellUnsigned(context, model.Model, unsigned, ", que Windows refusera.", OptionsPath);
         }
 
         return model with { Excluded = ExcludedDirectories(source, scan.Drivers, usable) };

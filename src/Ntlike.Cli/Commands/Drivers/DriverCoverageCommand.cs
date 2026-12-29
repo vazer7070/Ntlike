@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using Ntlike.Cli.Planning;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Drivers.Hardware;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Spectre.Console;
@@ -21,13 +23,13 @@ internal sealed record CoverageDriverJson(string InfName, string Source, string?
 internal sealed record CoverageDeviceJson(string Name, string? Class, bool IsPresent, DriverCoverageState State, IReadOnlyList<string> Ids, CoverageDriverJson? Driver, IReadOnlyList<CoverageDriverJson> Others, IReadOnlyList<CoverageDriverJson> Extensions, IReadOnlyList<CoverageDriverJson> Refused);
 
 /// <summary>Image d'un modèle en JSON.</summary>
-internal sealed record CoverageImageJson(string Image, bool IsComplete, int Missing, int Unknown, IReadOnlyList<CoverageDeviceJson> Devices);
+internal sealed record CoverageImageJson(string Image, bool IsComplete, int Missing, int Unknown, int Generic, IReadOnlyList<CoverageDeviceJson> Devices);
 
 /// <summary>Modèle en JSON.</summary>
 internal sealed record CoverageModelJson(string Model, int Computers, IReadOnlyList<CoverageImageJson> Images)
 {
     public static CoverageModelJson Of(ModelCoverage model) => new(model.Model.Name, model.Model.Computers.Count, [.. model.Images.Select(i => new CoverageImageJson(
-        VerifyDriversAction.NameOf(i.Image), i.IsComplete, i.Missing.Count, i.Unknown.Count, [.. i.Devices.Select(d => new CoverageDeviceJson(
+        VerifyDriversAction.NameOf(i.Image), i.IsComplete, i.Missing.Count, i.Unknown.Count, i.Generic.Count, [.. i.Devices.Select(d => new CoverageDeviceJson(
             d.Device.DisplayName, d.Device.Class, d.Device.IsPresent, d.State, [.. d.Device.AllIds], d.Best is null ? null : CoverageDriverJson.Of(d.Best),
             [.. d.Others.Select(CoverageDriverJson.Of)], [.. d.Extensions.Select(CoverageDriverJson.Of)], [.. d.Refused.Select(CoverageDriverJson.Of)]))]))]);
 }
@@ -112,6 +114,8 @@ internal sealed class DriverCoverageCommand(IAnsiConsole console, ErrorConsole e
                     : new() { [target] = settings.Built ? mounted.Database : PresetCoverage.AfterRemovals(mounted.Database, input.Preset, target) },
                 Images = settings.Image is not null || settings.Built ? [target] : PresetCoverage.AllImages,
                 RefusesUnsigned = input.Preset.Drivers?.ForceUnsigned != true,
+                ImageArchitecture = settings.Architecture is not null || mounted is not null ? platform.Architecture : ImageArchitecture.Unknown,
+                ModelFolders = FogModelFolder.Of(input.Preset, input.Expand, input.Inputs),
             },
             input.Inputs,
             cancellationToken);
@@ -129,7 +133,7 @@ internal sealed class DriverCoverageCommand(IAnsiConsole console, ErrorConsole e
 
     private void Write(PresetCoverage coverage, Settings settings)
     {
-        var table = ConsoleOutput.CreateTable(["Modèle", "Postes", .. coverage.Models[0].Images.Select(i => PresetCoverage.NameOf(i.Image))]);
+        var table = ConsoleOutput.CreateTable(["Modèle", "Postes", .. coverage.Drivers.Keys.Select(PresetCoverage.NameOf)]);
         foreach (var model in coverage.Models)
         {
             table.AddTextRow([model.Model.Name, model.Model.Computers.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), .. model.Images.Select(PresetCoverage.TextOf)]);
@@ -138,7 +142,7 @@ internal sealed class DriverCoverageCommand(IAnsiConsole console, ErrorConsole e
         console.WriteFull(table);
         foreach (var model in coverage.Models)
         {
-            var devices = model.Images.SelectMany(i => i.Devices.Where(d => settings.Covered || (d.Device.IsPresent && d.IsOpen)).Select(d => (i.Image, Device: d)))
+            var devices = model.Images.SelectMany(i => i.Devices.Where(d => settings.Covered || (d.Device.IsPresent && d.NeedsAttention)).Select(d => (i.Image, Device: d)))
                 .GroupBy(d => (d.Device.Device.MainId, d.Device.State, d.Device.Best?.InfName)).ToList();
             if (devices.Count == 0)
             {

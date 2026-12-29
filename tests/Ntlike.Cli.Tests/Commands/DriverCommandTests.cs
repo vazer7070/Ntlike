@@ -157,6 +157,29 @@ public sealed class DriverCommandTests : IDisposable
         Assert.Contains("net.inf 1.2.3.4", result.Output);
     }
 
+    [Fact]
+    public void Coverage_CountsTheFolderThatFogCopies_AndLeavesArmComputersAside()
+    {
+        Drivers();
+        var list = Hardware(Computer(ids: [NetworkId]), Computer("Surface Pro 11", NetworkId) with { SerialNumber = "S1234", Architecture = ImageArchitecture.Arm64 });
+        var preset = Preset(p =>
+        {
+            p.Deployment.Fog.Enabled = true;
+            p.Deployment.Fog.ModelDrivers.Enabled = true;
+            p.Deployment.Fog.ModelDrivers.Models.Add(new FogModelDrivers { Model = "Latitude 5450", Path = "pilotes" });
+        });
+
+        var result = _host.Run("drivers", "coverage", preset, "--hardware", list, "--image", "install", "--architecture", "x64", "--json");
+
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        using var document = JsonDocument.Parse(result.Output);
+        Assert.Equal(1, document.RootElement.GetArrayLength());
+
+        // pnputil refuse ce pilote sans signature.
+        Assert.Equal("net.inf", document.RootElement[0].GetProperty("images")[0].GetProperty("devices")[0].GetProperty("refused")[0].GetProperty("infName").GetString());
+        Assert.Equal(ExitCodes.Success, _host.Run("drivers", "coverage", "--hardware", Hardware(Computer(ids: [NetworkId]) with { Architecture = ImageArchitecture.Arm64 }), "--architecture", "x64").ExitCode);
+    }
+
     [Theory]
     [InlineData("drivers", "coverage")]
     [InlineData("drivers", "coverage", "--hardware", "absent.json")]

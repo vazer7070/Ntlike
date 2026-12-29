@@ -6,6 +6,7 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Drivers;
 using Ntlike.Core.Tests.Drivers.Hardware;
 using static Ntlike.Core.Tests.Drivers.Hardware.HardwareSamples;
 
@@ -13,9 +14,16 @@ namespace Ntlike.Core.Tests.Deployment.Fog;
 
 public sealed class FogFleetTests
 {
-    private static readonly InMemoryPlanInputs Files = new InMemoryPlanInputs()
-        .AddText(@"D:\Pilotes\5450\net.inf", Inf([@"PCI\VEN_8086&DEV_15FB"]))
-        .AddText(@"D:\Pilotes\vide\lisez-moi.txt", "rien");
+    private static readonly InMemoryPlanInputs Files = Signed(Signed(new InMemoryPlanInputs()
+        .AddText(@"D:\Pilotes\vide\lisez-moi.txt", "rien"), "5450", "NTamd64"), "arm", "NTarm64")
+        .AddText(@"D:\Pilotes\brut\net.inf", Inf([@"PCI\VEN_8086&DEV_15FB"]));
+
+    private static InMemoryPlanInputs Signed(InMemoryPlanInputs inputs, string folder, string decoration)
+    {
+        using var certificate = TestCatalog.Certificate("Contoso");
+        var inf = Utf8(Inf([@"PCI\VEN_8086&DEV_15FB"], header: "CatalogFile = net.cat", decoration: decoration));
+        return inputs.AddBytes($@"D:\Pilotes\{folder}\net.inf", inf).AddBytes($@"D:\Pilotes\{folder}\net.cat", TestCatalog.Build(certificate, [inf]));
+    }
 
     private static CoverageRequest Request(params HardwareComputer[] computers) => new() { Hardware = HardwareList.Merge(computers), Platform = Windows11, RefusesUnsigned = false };
 
@@ -73,6 +81,57 @@ public sealed class FogFleetTests
         // Avec la base de l'image, l'absence est certaine.
         var known = Request(Computer(HardwareSamples.Network, Storage)) with { Databases = new Dictionary<ImageTargets, DriverDatabase> { [ImageTargets.Install] = new([], []) } };
         Assert.Equal("1 périphérique sans pilote", FogFleet.Compare([Host(1, "Latitude 5450")], entries, known, p => p, Files)[0].Text);
+    }
+
+    [Fact]
+    public void MachineTypesOfOneModel_AreOneLine_UnlessTheyDoNotReceiveTheSameFolder()
+    {
+        FogFleetHost[] hosts = [Host(1, "21ML0010FR", "ThinkPad T14 Gen 5", "LENOVO"), Host(2, "21ML0011FR", "ThinkPad T14 Gen 5", "LENOVO")];
+        var computer = Computer(HardwareSamples.Network) with { Manufacturer = "LENOVO", Model = "21ML0010FR", Version = "ThinkPad T14 Gen 5" };
+
+        var one = Assert.Single(Compare(hosts, [Entry("ThinkPad T14 Gen 5", @"D:\Pilotes\5450")], computer));
+        Assert.Equal(("ThinkPad T14 Gen 5", FogDriversState.Complete, 2), (one.Name, one.State, one.Hosts.Count));
+
+        // FOS ne copie rien au second : l'entrée ne nomme que le type de machine du premier.
+        var two = Compare(hosts, [Entry("21ML0010FR", @"D:\Pilotes\5450")], computer);
+        Assert.Equal(
+            [("ThinkPad T14 Gen 5 (21ML0011FR)", FogDriversState.NoEntry, "PC-2"), ("ThinkPad T14 Gen 5 (21ML0010FR)", FogDriversState.Complete, "PC-1")],
+            two.Select(f => (f.Name, f.State, Assert.Single(f.Hosts).Name)));
+    }
+
+    [Fact]
+    public void UnsignedDriversOfAFolder_NeverCount()
+    {
+        var model = Assert.Single(Compare([Host(1, "Latitude 5450")], [Entry("Latitude 5450", @"D:\Pilotes\brut")], Computer(HardwareSamples.Network)));
+
+        Assert.Equal(FogDriversState.Incomplete, model.State);
+        Assert.Equal(["net.inf"], model.Coverage!.Devices[0].Refused.Select(r => r.InfName));
+    }
+
+    [Fact]
+    public void GenericDriver_IsSaid_WithoutBeingAMissingFolder()
+    {
+        var database = new DriverDatabase([new ImageDriverInfo("display.inf")], [(@"PCI\CC_0300", new DriverDatabaseMatch("display.inf", 0xFB, false))]);
+        var request = Request(Computer(Display)) with { Databases = new Dictionary<ImageTargets, DriverDatabase> { [ImageTargets.Install] = database } };
+
+        var model = Assert.Single(FogFleet.Compare([Host(1, "Latitude 5450")], [], request, p => p, Files));
+
+        Assert.Equal((FogDriversState.Incomplete, "1 pilote générique"), (model.State, model.Text));
+    }
+
+    [Fact]
+    public void ModelOfAnotherArchitecture_OnlyCountsItsOwnFolder()
+    {
+        var surface = Computer(HardwareSamples.Network) with { Model = "Surface Pro 11", Architecture = ImageArchitecture.Arm64 };
+        var request = Request(surface) with
+        {
+            ImageArchitecture = ImageArchitecture.Amd64,
+            Databases = new Dictionary<ImageTargets, DriverDatabase> { [ImageTargets.Install] = new([], []) },
+        };
+        FogFleetModel Model(string path) => Assert.Single(FogFleet.Compare([Host(1, "Surface Pro 11")], [Entry("Surface Pro 11", path)], request, p => p, Files));
+
+        Assert.Equal(FogDriversState.Complete, Model(@"D:\Pilotes\arm").State);
+        Assert.Equal((FogDriversState.Incomplete, "À vérifier avec une image"), (Model(@"D:\Pilotes\5450").State, Model(@"D:\Pilotes\5450").Text));
     }
 
     [Fact]

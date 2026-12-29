@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Drivers.Hardware;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Inventory;
@@ -20,6 +21,9 @@ public sealed record VerifyDriversAction(HardwareList Hardware, string MountDire
     /// <summary>Nom court de l'image, pour les messages.</summary>
     public string ImageName { get; init; } = "l'image";
 
+    /// <summary>Dossiers que FOS copiera après l'image, selon le modèle.</summary>
+    public IReadOnlyList<FogModelFolder> ModelFolders { get; init; } = [];
+
     public override string Summary => "Pilotes de l'image comparés au matériel importé";
 
     public override IReadOnlyList<string> Details => [Components.PlanningSupport.FormatList(Hardware.Models().Select(m => m.Name), 10)];
@@ -37,7 +41,12 @@ public sealed record VerifyDriversAction(HardwareList Hardware, string MountDire
     /// <summary>L'image n'est que lue.</summary>
     public override bool CanRepeat => true;
 
-    public override IEnumerable<string?> Definition => [.. base.Definition, .. Hardware.Computers.SelectMany(c => c.Devices).SelectMany(d => d.AllIds)];
+    public override IEnumerable<string?> Definition =>
+    [
+        .. base.Definition,
+        .. Hardware.Computers.SelectMany(c => c.Devices).SelectMany(d => d.AllIds),
+        .. ModelFolders.SelectMany(f => f.Drivers.Select(d => d.Path + d.Info.DriverVersion).Prepend($"{f.Entry.Match} {f.Entry.Model}")),
+    ];
 
     /// <summary>Valeur de l'option <c>--image</c> (<c>install</c>, <c>winRE</c>, <c>bootWinPE</c>, <c>bootSetup</c>).</summary>
     public static string NameOf(ImageTargets image) => System.Text.Json.JsonNamingPolicy.CamelCase.ConvertName(image.ToString());
@@ -65,20 +74,24 @@ public sealed record VerifyDriversAction(HardwareList Hardware, string MountDire
 
         foreach (var model in Hardware.Models())
         {
-            var coverage = DriverCoverage.Of(model, [new CoverageImage(Image, [], database)]).Images[0];
+            var coverage = FogModelFolder.Cover(model, [new CoverageImage(Image, [], database)], ModelFolders).Images[0];
             if (coverage.Devices.Count == 0)
             {
                 context.Contribute(new ReportEntry(ReportSections.Drivers, ReportStatus.Info, model.Name) { Detail = "Aucun périphérique à vérifier" });
                 continue;
             }
 
-            if (coverage.IsComplete)
+            if (coverage.Missing.Count > 0)
             {
-                context.Report($"{model.Name} : tous les pilotes sont dans {ImageName}.");
+                context.Warn($"{model.Name} : {Count(coverage.Missing.Count)} sans pilote dans {ImageName}.");
+            }
+            else if (coverage.Unknown.Count > 0)
+            {
+                context.Report($"{model.Name} : {Count(coverage.Unknown.Count)} à vérifier dans {ImageName}.");
             }
             else
             {
-                context.Warn($"{model.Name} : {Count(coverage.Missing.Count)} sans pilote dans {ImageName}.");
+                context.Report($"{model.Name} : tous les pilotes sont dans {ImageName}{(coverage.Devices.Any(IsDeposited) ? ", ou copiés par FOG" : string.Empty)}.");
             }
 
             context.Contribute(new ReportEntry(ReportSections.Drivers, coverage.IsComplete ? ReportStatus.Done : ReportStatus.Info, model.Name) { Detail = Describe(coverage) });
@@ -103,13 +116,18 @@ public sealed record VerifyDriversAction(HardwareList Hardware, string MountDire
             }
         }
 
-        Add(Of(DriverCoverageState.Covered), "pilote ajouté", "pilotes ajoutés");
+        var deposited = present.Count(IsDeposited);
+        Add(Of(DriverCoverageState.Covered) - deposited, "pilote ajouté", "pilotes ajoutés");
+        Add(deposited, "copié par FOG", "copiés par FOG");
         Add(Of(DriverCoverageState.Windows), "de Windows", "de Windows");
         Add(Of(DriverCoverageState.Generic), "générique", "génériques");
         Add(Of(DriverCoverageState.Missing), "sans pilote", "sans pilote");
         Add(Of(DriverCoverageState.Unknown), "à vérifier", "à vérifier");
         return Count(present.Count) + " : " + string.Join(", ", parts);
     }
+
+    /// <summary>Le pilote n'est pas dans l'image : FOS le copie après elle.</summary>
+    private static bool IsDeposited(DeviceCoverage device) => device.Best is { Source: FogModelFolder.SourceName, Path: not null };
 
     private static string Count(int count) => $"{count} périphérique{(count > 1 ? "s" : string.Empty)}";
 }

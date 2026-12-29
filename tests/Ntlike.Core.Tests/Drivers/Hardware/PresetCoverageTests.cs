@@ -1,5 +1,7 @@
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Drivers.Hardware;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -31,7 +33,7 @@ public class PresetCoverageTests
     [Fact]
     public void EachImage_IsComparedWithTheDriversItReceives()
     {
-        var preset = new Preset();
+        var preset = new Preset { BootImage = { Enabled = true } };
         preset.Drivers.Sources.Add(new DriverSource { Path = @"D:\Pilotes\net", Targets = ImageTargets.Install, OnlyForHardware = true });
         preset.Drivers.Sources.Add(new DriverSource { Path = @"D:\Pilotes\raid", Targets = ImageTargets.Install | ImageTargets.BootSetup });
         preset.Drivers.Sources.Add(new DriverSource { Path = @"D:\Pilotes", Enabled = false, Targets = ImageTargets.All });
@@ -92,6 +94,89 @@ public class PresetCoverageTests
         var preset = new Preset();
         preset.Drivers.RemoveInboxDrivers.AddRange(["net1*", "!net1ix64.inf"]);
         Assert.Single(PresetCoverage.AfterRemovals(database, preset, ImageTargets.Install).Drivers);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, ImageTargets.Install)]
+    [InlineData(true, false, false, ImageTargets.Install | ImageTargets.BootSetup | ImageTargets.BootWinPE)]
+    [InlineData(false, true, false, ImageTargets.Install | ImageTargets.WinRE)]
+    [InlineData(false, false, true, ImageTargets.Install | ImageTargets.BootWinPE)]
+    public void Source_OnlyReachesTheImagesThatTheBuildProcesses(bool boot, bool recovery, bool kit, ImageTargets expected)
+    {
+        var preset = new Preset { BootImage = { Enabled = boot, ServiceWinRE = recovery }, Deployment = { Network = { Enabled = kit } } };
+        preset.Drivers.Sources.Add(new DriverSource { Path = @"D:\Pilotes\raid", Targets = ImageTargets.All });
+
+        Assert.Equal(expected, Assert.Single(PresetCoverage.SourcesOf(preset, p => p)).Targets);
+    }
+
+    [Fact]
+    public void ComputerWhereTheImageCannotBeInstalled_IsLeftAside()
+    {
+        var surface = Computer(Storage) with { Manufacturer = "Microsoft Corporation", Model = "Surface Pro 11", SerialNumber = "S1234", Architecture = ImageArchitecture.Arm64 };
+        var request = Request(new Preset(), Computer(Network) with { Architecture = ImageArchitecture.Amd64 }, surface) with { Images = [ImageTargets.Install] };
+
+        Assert.Equal(["Dell Latitude 5450"], PresetCoverage.Of(request with { ImageArchitecture = ImageArchitecture.Amd64 }, Files).Models.Select(m => m.Model.Name));
+        Assert.Equal(["Microsoft Corporation Surface Pro 11"], PresetCoverage.Of(request with { ImageArchitecture = ImageArchitecture.Arm64 }, Files).Models.Select(m => m.Model.Name));
+        Assert.Equal(2, PresetCoverage.Of(request, Files).Models.Count);
+
+        // Dans le doute, l'ordinateur reste.
+        Assert.Single(PresetCoverage.Of(Request(new Preset(), Computer(Network)) with { Images = [ImageTargets.Install], ImageArchitecture = ImageArchitecture.Arm64 }, Files).Models);
+    }
+
+    [Theory]
+    [InlineData(ImageArchitecture.Amd64, false, DriverCoverageState.Covered)]
+    [InlineData(ImageArchitecture.Amd64, true, DriverCoverageState.Unknown)]
+    [InlineData(ImageArchitecture.Arm64, false, DriverCoverageState.Unknown)]
+    [InlineData(ImageArchitecture.X86, true, DriverCoverageState.Covered)]
+    public void ForceUnsigned_OnlyWorksOnX64(ImageArchitecture architecture, bool refuses, DriverCoverageState expected)
+    {
+        var files = new InMemoryPlanInputs().AddText(@"D:\Pilotes\net.inf", Inf([NetworkId], decoration: architecture switch { ImageArchitecture.Arm64 => "NTarm64", ImageArchitecture.X86 => "NTx86", _ => "NTamd64" }));
+        var request = Request(new Preset(), Computer(Network)) with
+        {
+            Platform = DriverPlatform.Of(architecture, 26100),
+            Sources = [new CoverageSource(@"D:\Pilotes", "Source")],
+            Images = [ImageTargets.Install],
+            RefusesUnsigned = refuses,
+        };
+
+        Assert.Equal(expected, PresetCoverage.Of(request, files).Models[0].Images[0].Devices[0].State);
+    }
+
+    [Fact]
+    public void UnreadableList_NeverFilters()
+    {
+        var request = Request(new Preset(), Computer(Network)) with { Sources = [new CoverageSource(@"D:\Pilotes", "Source") { OnlyForHardware = true }], Images = [ImageTargets.Install] };
+
+        Assert.Equal(2, PresetCoverage.Of(request, Files).Skipped[ImageTargets.Install].Count);
+        Assert.Empty(PresetCoverage.Of(request with { HasUnreadableHardware = true }, Files).Skipped[ImageTargets.Install]);
+    }
+
+    [Fact]
+    public void FolderThatFogCopiesForTheModel_Counts_ForInstalledWindowsOnly()
+    {
+        using var certificate = TestCatalog.Certificate("Contoso");
+        var inf = Utf8(Inf([StorageId], "SCSIAdapter", header: "CatalogFile = raid.cat"));
+        var files = new InMemoryPlanInputs()
+            .AddBytes(@"D:\5450\raid.inf", inf).AddBytes(@"D:\5450\raid.cat", TestCatalog.Build(certificate, [inf]))
+            .AddText(@"D:\brut\raid.inf", Inf([StorageId], "SCSIAdapter"));
+        var preset = new Preset { Deployment = { Fog = { Enabled = true, ModelDrivers = { Enabled = true, Models = [new FogModelDrivers { Model = "Latitude 5450", Path = @"D:\5450" }] } } } };
+        ModelCoverage Model(params HardwareComputer[] computers) => Assert.Single(PresetCoverage.Of(
+            Request(preset, computers) with { Images = [ImageTargets.Install, ImageTargets.WinRE], ModelFolders = FogModelFolder.Of(preset, p => p, files) }, files).Models);
+
+        var coverage = Model(Computer(Storage));
+        Assert.Equal((DriverCoverageState.Covered, "FOG"), (coverage.Images[0].Devices[0].State, coverage.Images[0].Devices[0].Best!.Source));
+        Assert.Equal(DriverCoverageState.Unknown, coverage.Images[1].Devices[0].State);
+
+        // Un poste du même modèle que l'entrée ne désigne pas reste sans pilote.
+        var lenovo = Computer(Storage) with { Manufacturer = "LENOVO", Model = "Latitude 5450", Version = "ThinkPad" };
+        Assert.Equal(DriverCoverageState.Unknown, Model(lenovo, lenovo with { Model = "21ML0011FR", SerialNumber = "Z9", Name = "B" }).Images[0].Devices[0].State);
+
+        // pnputil n'a pas d'option pour un pilote sans signature, quoi que dise le preset.
+        preset.Deployment.Fog.ModelDrivers.Models[0].Path = @"D:\brut";
+        Assert.Equal(["raid.inf"], Model(Computer(Storage)).Images[0].Devices[0].Refused.Select(r => r.InfName));
+
+        preset.Deployment.Fog.ModelDrivers.Enabled = false;
+        Assert.Empty(FogModelFolder.Of(preset, p => p, files));
     }
 
     [Fact]

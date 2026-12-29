@@ -28,6 +28,9 @@ public sealed record DriverFile
 
     public DriverSignature? Signature { get; init; }
 
+    /// <summary>Mal signé, il est refusé quoi que dise le preset : pnputil l'installe sur le poste, sans l'option de DISM.</summary>
+    public bool RequiresSignature { get; init; }
+
     public string Path => Info.Path;
 
     public string FileName => Info.FileName;

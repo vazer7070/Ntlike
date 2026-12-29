@@ -21,8 +21,13 @@ function Install-NtlikeModelDrivers {
     }
 
     Write-NtlikeDriverLog ($output + ('Code ' + $code))
-    # Le redemarrage demande par un pilote est laisse a la post-installation.
-    if ($code -eq 3010) { [IO.File]::WriteAllText($folder + '.restart', '3010') }
+    # Le redemarrage demande par un pilote est laisse a la post-installation, ou a la tache des clones.
+    if ($code -eq 3010) {
+        [IO.File]::WriteAllText($folder + '.restart', '3010')
+        # Cle volatile : elle disparait au redemarrage, qui n'est alors plus a faire.
+        try { [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey('SOFTWARE\NTLikeDriversRestart', [Microsoft.Win32.RegistryKeyPermissionCheck]::Default, [Microsoft.Win32.RegistryOptions]::Volatile).Close() }
+        catch { Write-NtlikeDriverLog ('Redemarrage a faire a la main : ' + $_.Exception.Message) }
+    }
     & reg.exe add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion' /v DevicePath /t REG_EXPAND_SZ /d '%SystemRoot%\inf' /f | Out-Null
 }
 

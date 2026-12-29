@@ -1,6 +1,7 @@
 using System.Text;
 using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Drivers.Hardware;
+using Ntlike.Core.Planning;
 using static Ntlike.Core.Tests.Drivers.Hardware.HardwareSamples;
 
 namespace Ntlike.Core.Tests.Drivers.Hardware;
@@ -257,6 +258,162 @@ public class HardwareImporterTests
 
         Assert.Equal([second, other, anonymous], merged.Computers);
         Assert.Equal(3, Assert.Single(merged.Models()).Computers.Count);
+    }
+
+    /// <summary>Clavier, puce de sécurité et carte Broadcom 57810 : leurs identifiants n'ont pas tous la forme <c>BUS\VEN_…</c>.</summary>
+    private const string UnusualIds = """
+        ID d'instance :                HID\VID_046D&PID_C31C&MI_00\7&2B1F&0&0000
+        Description du périphérique :  Périphérique clavier PIH
+        Nom de la classe :             Keyboard
+        GUID de classe :               {4d36e96b-e325-11ce-bfc1-08002be10318}
+        Nom du fabricant :             (Claviers standard)
+        État :                         Démarré
+        Nom du pilote :                keyboard.inf
+        ID de matériel :               HID\VID_046D&PID_C31C&REV_6402&MI_00
+                                       HID\VID_046D&PID_C31C&MI_00
+                                       HID\VID_046D&UP:0001_U:0006
+                                       HID_DEVICE_SYSTEM_KEYBOARD
+                                       HID_DEVICE_UP:0001_U:0006
+                                       HID_DEVICE
+
+        ID d'instance :                ACPI\MSFT0101\1
+        Description du périphérique :  Trusted Platform Module 2.0
+        Nom de la classe :             SecurityDevices
+        GUID de classe :               {d94ee5d8-d189-4994-83d2-f68d7d41b0e6}
+        Nom du fabricant :             (Standard)
+        État :                         Démarré
+        Nom du pilote :                tpm.inf
+        Noms des pilotes d'extension : oem4.inf
+                                       oem5.inf
+        ID de matériel :               ACPI\VEN_MSFT&DEV_0101
+                                       ACPI\MSFT0101
+                                       *MSFT0101
+
+        ID d'instance :                EBDRV\L2ND&PCI_163D14E4&SUBSYS_10061028\5&1
+        Description du périphérique :  Broadcom BCM57810
+        Nom de la classe :             Net
+        GUID de classe :               {4d36e972-e325-11ce-bfc1-08002be10318}
+        Nom du fabricant :             Broadcom
+        État :                         Démarré
+        Nom du pilote :                oem7.inf
+        ID de matériel :               EBDRV\L2ND&PCI_163D14E4&SUBSYS_10061028
+                                       EBDRV\L2ND&PCI_163D14E4
+        ID compatibles :               EBDRV\L2ND
+
+        ID d'instance :                ROOT\NET\0000
+        Description du périphérique :  TAP-Windows Adapter V9
+        Nom de la classe :             Net
+        GUID de classe :               {4d36e972-e325-11ce-bfc1-08002be10318}
+        Nom du fabricant :             TAP-Windows Provider V9
+        État :                         Démarré
+        Nom du pilote :                oem9.inf
+        ID de matériel :               tap0901
+        Pilotes correspondants :
+            Nom du pilote :            oem9.inf
+            ID de périphérique correspondant : tap0901
+        """;
+
+    [Fact]
+    public void PnpUtilText_KeepsIdentifiersOfEveryShape()
+    {
+        var devices = Import(UnusualIds).Devices;
+
+        Assert.Equal(4, devices.Count);
+        Assert.Equal(
+            [@"HID\VID_046D&PID_C31C&REV_6402&MI_00", @"HID\VID_046D&PID_C31C&MI_00", @"HID\VID_046D&UP:0001_U:0006", "HID_DEVICE_SYSTEM_KEYBOARD", "HID_DEVICE_UP:0001_U:0006", "HID_DEVICE"],
+            devices[0].HardwareIds);
+        Assert.Empty(devices[0].CompatibleIds);
+        Assert.Equal([@"ACPI\VEN_MSFT&DEV_0101", @"ACPI\MSFT0101", "*MSFT0101"], devices[1].HardwareIds);
+        Assert.Equal([@"EBDRV\L2ND&PCI_163D14E4&SUBSYS_10061028", @"EBDRV\L2ND&PCI_163D14E4"], devices[2].HardwareIds);
+        Assert.Equal([@"EBDRV\L2ND"], devices[2].CompatibleIds);
+        Assert.True(devices[2].IsNetwork);
+        Assert.All(devices, d => Assert.False(d.AreIdsDerived && d.NeedsDriver));
+
+        // Un périphérique que Windows crée lui-même n'attend aucun pilote du constructeur.
+        Assert.False(devices[3].NeedsDriver);
+    }
+
+    [Fact]
+    public void NamedFields_KeepIdentifiersOfEveryShape()
+    {
+        const string Csv = "InstanceId,FriendlyName,HardwareID,CompatibleID\n"
+            + "HID\\VID_046D&PID_C31C&MI_00\\7,Clavier,HID\\VID_046D&PID_C31C&MI_00|HID_DEVICE_SYSTEM_KEYBOARD|HID_DEVICE_UP:0001_U:0006,\n"
+            + "PCI\\VEN_8086&DEV_15FB\\3,Carte,System.String[],System.String[]\n"
+            + "EBDRV\\L2ND&PCI_163D14E4\\5,Broadcom,EBDRV\\L2ND&PCI_163D14E4,\n";
+        const string Xml = """
+            <PnpUtil><Device InstanceId="EBDRV\L2ND&amp;PCI_163D14E4\5"><ClassName>Net</ClassName>
+              <HardwareIds><HardwareId>EBDRV\L2ND&amp;PCI_163D14E4</HardwareId><HardwareId>HID_DEVICE</HardwareId></HardwareIds></Device></PnpUtil>
+            """;
+
+        var devices = Import(Csv, "a.csv").Devices;
+        Assert.Equal([@"HID\VID_046D&PID_C31C&MI_00", "HID_DEVICE_SYSTEM_KEYBOARD", "HID_DEVICE_UP:0001_U:0006"], devices[0].HardwareIds);
+        Assert.True(devices[1].AreIdsDerived);
+        Assert.Equal([@"EBDRV\L2ND&PCI_163D14E4"], devices[2].HardwareIds);
+        Assert.Equal([@"EBDRV\L2ND&PCI_163D14E4", "HID_DEVICE"], Assert.Single(Import(Xml, "a.xml").Devices).HardwareIds);
+    }
+
+    [Theory]
+    [InlineData(850)]
+    [InlineData(1252)]
+    [InlineData(65001)]
+    public void PnpUtilText_RedirectedByTheCommandPrompt_KeepsItsAccents(int codePage)
+    {
+        var text = UnusualIds.Replace("Démarré", "Déconnecté", StringComparison.Ordinal);
+        var bytes = (System.Text.CodePagesEncodingProvider.Instance.GetEncoding(codePage) ?? new UTF8Encoding(false)).GetBytes(text);
+
+        var device = Assert.Single(HardwareImporter.Read(bytes, "pc.txt").Computers).Devices[0];
+
+        Assert.Equal(("Périphérique clavier PIH", "Déconnecté", false), (device.Name, device.Status, device.IsPresent));
+    }
+
+    [Theory]
+    [InlineData("N/A")]
+    [InlineData("00000000")]
+    [InlineData("123456789")]
+    [InlineData("0123456789")]
+    [InlineData("Chassis Serial Number")]
+    [InlineData("Not Applicable")]
+    [InlineData("................")]
+    public void Merge_WithoutARealSerialNumber_KeepsEachComputer(string serial)
+    {
+        var merged = HardwareList.Merge([Computer(Network) with { Name = "PC1", SerialNumber = serial }, Computer(Storage) with { Name = "PC2", SerialNumber = serial }]);
+
+        Assert.Equal(["PC1", "PC2"], merged.Computers.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void Merge_WithTheSameSerialNumber_ButAnotherModel_KeepsBoth() =>
+        Assert.Equal(2, HardwareList.Merge([Computer(Network), Computer(Storage) with { Model = "Latitude 7450", Name = "B" }]).Computers.Count);
+
+    [Fact]
+    public void Folder_KeepsTheComputersWhoseFilesHaveTheSameName()
+    {
+        var inputs = new InMemoryPlanInputs()
+            .AddText(@"D:\mat\PC1\pnputil.txt", UnusualIds)
+            .AddText(@"D:\mat\PC2\pnputil.txt", UnusualIds.Replace("046D", "0461", StringComparison.Ordinal))
+            .AddText(@"D:\mat\PC3\autre.txt", UnusualIds);
+
+        var library = HardwareLibrary.Read(inputs, [@"D:\mat", @"D:\mat\PC1\pnputil.txt"]);
+
+        Assert.Equal(["PC1", "PC2", "autre"], library.List.Computers.Select(c => c.Name));
+        Assert.Equal(3, library.List.Models().Count);
+    }
+
+    [Fact]
+    public void Folder_TellsTheListsThatItCannotRead()
+    {
+        var text = new HardwareList { Computers = [Computer(Network)] }.ToJson();
+        var inputs = new InMemoryPlanInputs()
+            .AddText(@"D:\mat\pc1.materiel.json", text)
+            .AddText(@"D:\mat\pc2.materiel.json", text[..(text.Length / 2)])
+            .AddText(@"D:\mat\pc3.nfo", "coupé")
+            .AddText(@"D:\mat\lisezmoi.txt", "bonjour");
+
+        var library = HardwareLibrary.Read(inputs, [@"D:\mat"]);
+
+        Assert.Single(library.List.Computers);
+        Assert.Equal([@"D:\mat\pc2.materiel.json", @"D:\mat\pc3.nfo"], library.Problems.Select(p => p.Path));
+        Assert.Contains(library.Notes, n => n.Path == @"D:\mat\lisezmoi.txt");
     }
 
     [Theory]

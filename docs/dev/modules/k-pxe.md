@@ -57,7 +57,8 @@ fichier que le micrologiciel : `FollowAutoexecAsync` lit le script qui arrête l
   clé OEM : la commande specialize (qui garde le dossier), la ligne ajoutée à `SetupComplete.cmd`, et la phase système
   (`PostSetupHook`, ordre -200) d'une image jamais démarrée ou la tâche `\NTLike\CloneSetup` d'une image capturée, créée même quand le kit
   n'a rien d'autre à faire. Un mutex nommé n'en laisse passer qu'un ; un arrêt au milieu laisse le dossier au chemin suivant. Un
-  redémarrage demandé (3010) est noté dans `NTLikeDrivers.restart` et laissé à la phase.
+  redémarrage demandé (3010) est noté dans `NTLikeDrivers.restart` et laissé à la phase. Sur un clone, la tâche le fait une seule fois,
+  l'installation finie et sans session ouverte ; sinon à son passage suivant. La clé volatile `HKLM\SOFTWARE\NTLikeDriversRestart` dit s'il reste à faire.
 - `install.sh` met les fichiers en place sur le serveur, `--remove` les retire. Avec `deployment.fog.ssh`, `PublishFogDriversAction`
   envoie les pilotes par SFTP (fichiers modifiés seulement) et lance ce script ; sinon le kit et les pilotes sont dans `{output}\FOG\Drivers`.
 - La clé du serveur est comparée à `hostKeyFingerprint` avant tout identifiant. Sans empreinte, l'envoi s'arrête en montrant celle

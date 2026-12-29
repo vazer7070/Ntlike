@@ -85,22 +85,6 @@ function Get-NtlikeDevice {
     }
 }
 
-# Périphériques branchés sans pilote (code 28) : nom et identifiants, du plus précis au plus général.
-function Get-NtlikeMissingDriver {
-    foreach ($entity in @(Get-NtlikeCim -Class 'Win32_PnPEntity')) {
-        if ([int]$entity.ConfigManagerErrorCode -ne 28) { continue }
-        $hardware = @(@($entity.HardwareID) | Where-Object { $_ })
-        $compatible = @(@($entity.CompatibleID) | Where-Object { $_ })
-        $all = @($hardware) + @($compatible) + @([string]$entity.PNPDeviceID)
-        [pscustomobject][ordered]@{
-            Name          = $(if ($entity.Name) { [string]$entity.Name } else { [string]$all[0] })
-            Id            = [string]$(if (@($hardware | Where-Object { $_ -notlike '*&REV_*' }).Count) { @($hardware | Where-Object { $_ -notlike '*&REV_*' })[0] } else { $all[0] })
-            HardwareIds   = [string[]]$hardware
-            CompatibleIds = [string[]]$compatible
-        }
-    }
-}
-
 function Get-NtlikeDisk {
     $buses = @{ 1 = 'SCSI'; 2 = 'ATAPI'; 3 = 'ATA'; 4 = '1394'; 5 = 'SSA'; 6 = 'Fibre'; 7 = 'USB'; 8 = 'RAID'; 9 = 'iSCSI'; 10 = 'SAS'; 11 = 'SATA'; 12 = 'SD'; 13 = 'eMMC'; 14 = 'virtuel'; 15 = 'VHD'; 16 = 'espace de stockage'; 17 = 'NVMe'; 18 = 'SCM'; 19 = 'UFS' }
     $disks = @{}

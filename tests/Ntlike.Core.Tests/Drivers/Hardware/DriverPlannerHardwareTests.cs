@@ -81,19 +81,32 @@ public class DriverPlannerHardwareTests
     [InlineData(@"D:\absent.json")]
     [InlineData(@"D:\dell")]
     [InlineData(@"D:\dell\net\net.sys")]
-    public void UnreadableList_IsAnError_OnlyWhenTheFilterNeedsIt(string path)
+    public void UnreadableList_AddsEveryDriver_AndWarns(string path)
     {
-        _preset.Drivers.Hardware = [path];
+        _preset.Drivers.Hardware = [@"D:\materiel", path];
         var context = Context();
-        _ = DriverPlanner.AddDrivers(context).ToList();
+        Assert.Equal([@"D:\dell+"], Added(DriverPlanner.AddDrivers(context)));
         _ = DriverPlanner.VerifyHardware(context).ToList();
         Assert.Equal([DriverIssueCodes.HardwareUnreadable], Codes(context));
+        var issue = context.Issues.Single(i => i.Code == DriverIssueCodes.HardwareUnreadable);
+        Assert.Equal((IssueSeverity.Warning, true), (issue.Severity, issue.Message.EndsWith("non lue : tous les pilotes sont ajoutés.", StringComparison.Ordinal)));
 
         _preset.Drivers.Sources[0].OnlyForHardware = false;
         context = Context();
         _ = DriverPlanner.AddDrivers(context).ToList();
         _ = DriverPlanner.VerifyHardware(context).ToList();
         Assert.Equal([DriverIssueCodes.HardwareIgnored], Codes(context));
+    }
+
+    [Fact]
+    public void ListCutInAFolder_IsTold_AndFiltersNothing()
+    {
+        var text = new HardwareList { Computers = [Computer(new HardwareDevice { Name = "Realtek", HardwareIds = [@"PCI\VEN_10EC&DEV_8168"] })] }.ToJson();
+        _inputs.AddText(@"D:\materiel\uc2.materiel.json", text[..(text.Length / 2)]);
+        var context = Context();
+
+        Assert.Equal([@"D:\dell+"], Added(DriverPlanner.AddDrivers(context)));
+        Assert.StartsWith(@"D:\materiel\uc2.materiel.json", Assert.Single(context.Issues, i => i.Code == DriverIssueCodes.HardwareUnreadable).Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -178,6 +191,42 @@ public class DriverPlannerHardwareTests
         Assert.Equal([(ReportStatus.Info, "Dell Latitude 5450"), (ReportStatus.NotFound, "Dell Latitude 5450 : Contrôleur RAID")], hosted.Entries.Select(e => (e.Status, e.Name)));
         Assert.Equal("2 périphériques : 1 pilote ajouté, 1 sans pilote", hosted.Entries[0].Detail);
         Assert.Equal(@"PCI\VEN_8086&DEV_A77F&SUBSYS_0A1F1028", hosted.Entries[1].Detail);
+    }
+
+    [Fact]
+    public async Task Verification_OfIncompleteLists_NeverWarns()
+    {
+        var device = new HardwareDevice { Name = "Contrôleur NVM Express standard", InstanceId = @"PCI\VEN_144D&DEV_A80A\4", HardwareIds = [@"PCI\VEN_144D&DEV_A80A"], AreIdsDerived = true };
+        _inputs.AddText(List, new HardwareList { Computers = [Computer(device)] }.ToJson());
+        var hosted = new HostedContext(new Inventory(new DriverDatabase([], [])));
+
+        await Assert.IsType<VerifyDriversAction>(Assert.Single(DriverPlanner.VerifyHardware(Context())).Actions[0]).RunAsync(hosted, CancellationToken.None);
+
+        Assert.Empty(hosted.Warnings);
+        Assert.Equal("1 périphérique : 1 à vérifier", Assert.Single(hosted.Entries).Detail);
+    }
+
+    [Fact]
+    public async Task Verification_CountsTheFoldersOfFog_AndLeavesOtherArchitecturesAside()
+    {
+        using var certificate = TestCatalog.Certificate("Contoso");
+        var inf = Utf8(Inf([@"PCI\VEN_8086&DEV_A77F"], "SCSIAdapter", header: "CatalogFile = raid.cat"));
+        _inputs.AddBytes(@"D:\5450\raid.inf", inf).AddBytes(@"D:\5450\raid.cat", TestCatalog.Build(certificate, [inf]));
+        _inputs.AddText(List, new HardwareList { Computers = [Computer(Storage), Computer(Display) with { Model = "Surface", Architecture = ImageArchitecture.Arm64, SerialNumber = "S1234" }] }.ToJson());
+        _preset.Deployment.Fog = new FogOptions { Enabled = true, ModelDrivers = { Enabled = true, Models = [new FogModelDrivers { Model = "Latitude 5450", Path = @"D:\5450" }] } };
+        var hosted = new HostedContext(new Inventory(new DriverDatabase([], [])));
+
+        var action = Assert.IsType<VerifyDriversAction>(Assert.Single(DriverPlanner.VerifyHardware(Context())).Actions[0]);
+        await action.RunAsync(hosted, CancellationToken.None);
+
+        Assert.Empty(hosted.Warnings);
+        Assert.Equal(("Dell Latitude 5450", "1 périphérique : 1 copié par FOG"), (Assert.Single(hosted.Entries).Name, hosted.Entries[0].Detail));
+        Assert.Contains(action.Definition, d => d == "Exact Latitude 5450");
+
+        // WinRE n'a que ses propres pilotes.
+        hosted = new HostedContext(new Inventory(new DriverDatabase([], [])));
+        await Assert.IsType<VerifyDriversAction>(Assert.Single(DriverPlanner.VerifyHardware(Context(ImageTargetKind.WinRE))).Actions[0]).RunAsync(hosted, CancellationToken.None);
+        Assert.Single(hosted.Warnings);
     }
 
     private sealed class Inventory(DriverDatabase? database) : IImageInventory

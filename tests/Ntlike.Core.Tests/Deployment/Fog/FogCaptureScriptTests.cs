@@ -283,6 +283,27 @@ public sealed partial class FogCaptureScriptTests : IDisposable
             @"if exist ""%SystemRoot%\Setup\NTLikeDrivers\install.cmd"" (call ""%SystemRoot%\Setup\NTLikeDrivers\install.cmd"" >nul 2>&1 && rd /s /q ""%SystemRoot%\Setup\NTLikeDrivers"" 2>nul)",
             clone[3]);
         Assert.StartsWith("if exist \"%~dpn0.ps1\"", clone[4]);
+
+        // Redémarrage demandé par un pilote : une fois l'installation finie, une seule fois, et jamais devant quelqu'un.
+        int At(string start) => Array.FindIndex(clone, l => l.StartsWith(start, StringComparison.Ordinal));
+        int[] order =
+        [
+            At("if %ERRORLEVEL% NEQ 0 goto ntl_wait"),
+            At("if not \"%NTL_CODE%\"==\"0\" exit /b 0"),
+            At(@"if not exist ""%SystemRoot%\Setup\NTLikeDrivers.restart"" goto ntl_clean"),
+            At(@"reg.exe query ""HKLM\SOFTWARE\NTLikeDriversRestart"" >nul 2>&1"),
+            At("if %ERRORLEVEL% NEQ 0 goto ntl_clean"),
+            At(@"for /f ""delims="" %%s in ('reg.exe query HKU ^| findstr.exe /c:""S-1-5-21-"" /c:""S-1-12-1-""') do reg.exe query ""%%s\Volatile Environment"" >nul 2>&1 && exit /b 0"),
+            At("set \"NTL_RESTART=1\""),
+            At(":ntl_clean"),
+            At("schtasks.exe /delete"),
+            At("del /f /q \"%~dpn0.ok\""),
+            At("if defined NTL_RESTART shutdown.exe /r"),
+            At("del /f /q \"%~f0\""),
+        ];
+        Assert.DoesNotContain(-1, order);
+        Assert.Equal(order.Order(), order);
+        Assert.Contains(@"\Setup\NTLikeDrivers.restart""", clone[order[9]], StringComparison.Ordinal);
     }
 
     [Fact]

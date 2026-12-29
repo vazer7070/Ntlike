@@ -271,7 +271,7 @@ public sealed partial class PlanExecutor
                 if (result is not null)
                 {
                     var isSuccess = !result.TimedOut && successCodes.Contains(result.ExitCode);
-                    if (!result.TimedOut && ReportDrivers(context, action, tracker, isSuccess))
+                    if (!result.TimedOut && ReportDrivers(context, tracker, isSuccess))
                     {
                         return true;
                     }
@@ -317,10 +317,10 @@ public sealed partial class PlanExecutor
         }
 
         /// <summary>
-        /// Une ligne de rapport par pilote. Un pilote refusé n'arrête pas la construction : DISM a traité tous les autres. Rend vrai si la commande
-        /// en échec est réglée ainsi ; l'étape échoue quand aucun de ses pilotes n'a été accepté.
+        /// Une ligne de rapport par pilote. Un pilote refusé n'arrête pas la construction, même quand aucun n'est accepté : DISM les a tous traités. Rend
+        /// vrai si la commande en échec est réglée ainsi ; une réponse interrompue reste un échec.
         /// </summary>
-        private bool ReportDrivers(StepContext context, RunProcessAction action, OutputTracker tracker, bool isSuccess)
+        private bool ReportDrivers(StepContext context, OutputTracker tracker, bool isSuccess)
         {
             var drivers = tracker.Drivers.ToList();
             if (drivers.Count == 0)
@@ -329,8 +329,7 @@ public sealed partial class PlanExecutor
             }
 
             var refused = drivers.Where(d => !d.IsAdded).ToList();
-            var isSettled = !isSuccess && refused.Count > 0 && drivers.Count == drivers[0].Count
-                && (refused.Count < drivers.Count || HasAddedDriver(context) || context.Step.Actions[^1] != action);
+            var isSettled = !isSuccess && refused.Count > 0 && drivers.Count == drivers[0].Count;
             foreach (var driver in drivers.Where(d => d.IsAdded))
             {
                 Contribute(context, new ReportEntry(ReportSections.Drivers, ReportStatus.Added, WinPath.GetFileName(driver.Path)) { Detail = driver.Path });
@@ -349,8 +348,6 @@ public sealed partial class PlanExecutor
 
             return isSettled;
         }
-
-        private static bool HasAddedDriver(StepContext context) => context.Report?.Exists(e => e is { Section: ReportSections.Drivers, Status: ReportStatus.Added }) == true;
 
         private static string FailureText(ProcessResult result, OutputTracker tracker)
         {

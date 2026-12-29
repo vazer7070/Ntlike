@@ -15,7 +15,7 @@ public enum DriverCoverageState
     /// <summary>Seul un pilote générique de Windows le reconnaît (affichage de base, son sans les fonctions du constructeur).</summary>
     Generic,
 
-    /// <summary>Aucun pilote ajouté ; ceux de Windows ne sont pas connus, faute d'image.</summary>
+    /// <summary>Aucun pilote ajouté ; ceux de Windows ne sont pas connus faute d'image, ou les identifiants du relevé sont incomplets.</summary>
     Unknown,
 
     /// <summary>Aucun pilote.</summary>
@@ -48,6 +48,9 @@ public sealed record DriverMatch
 
     public DriverSignature? Signature { get; init; }
 
+    /// <summary>Classe.</summary>
+    public string? Class { get; init; }
+
     /// <summary>Fourni avec Windows.</summary>
     public bool IsInbox { get; init; }
 }
@@ -65,6 +68,9 @@ public sealed record DeviceCoverage(HardwareDevice Device, DriverCoverageState S
 
     /// <summary>Il manque quelque chose, ou rien ne le prouve.</summary>
     public bool IsOpen => State is DriverCoverageState.Missing or DriverCoverageState.Unknown;
+
+    /// <summary>Il manque quelque chose, ou seul un pilote générique le sert.</summary>
+    public bool NeedsAttention => IsOpen || State == DriverCoverageState.Generic;
 }
 
 /// <summary>Couverture d'un modèle dans une image.</summary>
@@ -74,14 +80,17 @@ public sealed record ImageCoverage(ImageTargets Image, IReadOnlyList<DeviceCover
 {
     private IEnumerable<DeviceCoverage> Present => Devices.Where(d => d.Device.IsPresent);
 
-    /// <summary>Tous les périphériques branchés ont un pilote.</summary>
-    public bool IsComplete => Devices.Count > 0 && Present.All(d => !d.IsOpen);
+    /// <summary>Tous les périphériques branchés ont le pilote qu'il leur faut.</summary>
+    public bool IsComplete => Devices.Count > 0 && Present.All(d => !d.NeedsAttention);
 
     /// <summary>Périphériques branchés sans pilote.</summary>
     public IReadOnlyList<DeviceCoverage> Missing => [.. Present.Where(d => d.State == DriverCoverageState.Missing)];
 
     /// <summary>Périphériques branchés dont le pilote de Windows reste à vérifier.</summary>
     public IReadOnlyList<DeviceCoverage> Unknown => [.. Present.Where(d => d.State == DriverCoverageState.Unknown)];
+
+    /// <summary>Périphériques branchés que seul un pilote générique sert.</summary>
+    public IReadOnlyList<DeviceCoverage> Generic => [.. Present.Where(d => d.State == DriverCoverageState.Generic)];
 
     public bool IsBootImage => Image != ImageTargets.Install;
 }
@@ -134,7 +143,14 @@ public static class DriverCoverage
     private static IReadOnlyList<DeviceCoverage> Devices(IEnumerable<HardwareDevice> devices, CoverageImage image)
     {
         var index = new DriverIndex(image.Drivers);
-        return [.. Relevant(devices, image.Image).Select(d => Cover(d, index, image.Database, image.RefusesUnsigned)).OrderByDescending(c => c.State).ThenBy(c => c.Device.Name, StringComparer.CurrentCultureIgnoreCase)];
+        var all = devices.ToList();
+        var relevant = Relevant(all, image.Image).Select(d => Cover(d, index, image.Database, image.RefusesUnsigned));
+
+        // Un périphérique que le relevé ne sait pas nommer compte dans une image de démarrage si son pilote est de stockage ou de réseau.
+        var unknown = image.Image == ImageTargets.Install ? [] : all.Where(d => d is { IsKindUnknown: true, NeedsDriver: true, IsStorage: false, IsNetwork: false })
+            .Select(d => Cover(d, index, image.Database, image.RefusesUnsigned))
+            .Where(c => HardwareDevice.IsBootClass((c.Best ?? c.Refused.FirstOrDefault())?.Class));
+        return [.. relevant.Concat(unknown).OrderByDescending(c => c.State).ThenBy(c => c.Device.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
     /// <summary>Couverture d'un périphérique.</summary>
@@ -146,7 +162,7 @@ public static class DriverCoverage
         foreach (var (file, matches) in index.Find(device))
         {
             var match = matches.MinBy(m => m.Rank)!;
-            if (refusesUnsigned && file.Signature?.IsValid == false)
+            if ((refusesUnsigned || file.RequiresSignature) && file.Signature?.IsValid == false)
             {
                 refused.Add(match);
             }
@@ -166,10 +182,13 @@ public static class DriverCoverage
         }
 
         candidates.Sort(Compare);
-        var best = candidates.FirstOrDefault();
-        var state = best is null ? (database is null ? DriverCoverageState.Unknown : DriverCoverageState.Missing)
+        var inUse = candidates.Count == 0 && database is not null && device.AreIdsDerived ? InUse(device, database) : null;
+        var best = candidates.FirstOrDefault() ?? inUse;
+
+        // Sans ses identifiants de classe, rien ne prouve qu'un pilote de Windows ne sert pas ce périphérique.
+        var state = best is null ? (database is null || device.AreIdsDerived ? DriverCoverageState.Unknown : DriverCoverageState.Missing)
             : !best.IsInbox ? DriverCoverageState.Covered
-            : IsGeneric(best.Id) ? DriverCoverageState.Generic
+            : IsGeneric(best.Id) || (inUse is not null && GenericInfs.Contains(inUse.InfName)) ? DriverCoverageState.Generic
             : DriverCoverageState.Windows;
 
         // D'une même extension (ExtensionId), Windows n'installe que la plus récente.
@@ -199,6 +218,28 @@ public static class DriverCoverage
     };
 
     internal static uint Rank(int featureScore, uint identifierScore, bool isSigned) => (isSigned ? 0 : Unsigned) | ((uint)featureScore << 16) | identifierScore;
+
+    /// <summary>Les mêmes, pour un relevé qui ne donne que leur nom.</summary>
+    private static readonly HashSet<string> GenericInfs = new(StringComparer.OrdinalIgnoreCase) { "display.inf", "hdaudio.inf" };
+
+    /// <summary>
+    /// Pilote que l'ordinateur relevé emploie, quand il est fourni avec cette image : sans identifiants complets, il répond à leur place. Son rang est celui
+    /// d'une correspondance de classe.
+    /// </summary>
+    private static DriverMatch? InUse(HardwareDevice device, DriverDatabase database) => device.DriverInf is { } inf && database.DriverOf(inf) is { IsInbox: true } driver
+        ? new DriverMatch
+        {
+            InfName = driver.InfName,
+            Rank = Rank(InfModels.DefaultFeatureScore, IdentifierScore(false, 0, true, 0), isSigned: true),
+            Id = device.MainId ?? string.Empty,
+            Source = "Windows",
+            Provider = driver.Provider,
+            Version = driver.Version,
+            Date = driver.Date,
+            Class = driver.ClassName,
+            IsInbox = true,
+        }
+        : null;
 
     /// <summary>
     /// Pilotes de classe qui ne donnent qu'un service minimal : affichage de base, son sans les fonctions du constructeur, réseau sans modèle. Pour le
@@ -240,6 +281,7 @@ public static class DriverCoverage
                         Provider = driver?.Provider,
                         Version = driver?.Version,
                         Date = driver?.Date,
+                        Class = driver?.ClassName,
                         IsInbox = isInbox,
                     };
                 }
@@ -304,6 +346,7 @@ internal sealed class DriverIndex
                     Provider = file.Info.Provider,
                     Version = file.Info.DriverVersion,
                     Date = file.Date,
+                    Class = file.Info.Class,
                     Signature = file.Signature,
                 });
             }

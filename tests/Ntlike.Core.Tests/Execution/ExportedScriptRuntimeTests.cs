@@ -563,6 +563,37 @@ public sealed class ExportedScriptRuntimeTests
         exit 0
         """;
 
+    /// <summary>Comme la construction par NTLike : un pilote refusé est dit, et la suite se fait ; une réponse coupée reste un échec.</summary>
+    [Theory]
+    [InlineData(2, 0)]
+    [InlineData(3, 1)]
+    public void Refused_driver_does_not_stop_the_script(int announced, int exitCode)
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var dism = directory.Combine("dism.sh");
+        File.WriteAllText(dism, $$"""
+            #!/bin/sh
+            printf '%s\n' 'Installing 1 of {{announced}} - D:\p\a.inf: The driver package was successfully installed.'
+            printf '%s\n' 'Installing 2 of {{announced}} - D:\p\b.inf: Error - An error occurred. The driver package could not be installed.'
+            echo 'Error: 50'
+            exit 50
+            """.Replace("\r\n", "\n", StringComparison.Ordinal));
+        MakeExecutable(dism);
+        var order = directory.Combine("ordre.log");
+        var plan = TestPlans.Plan(TestPlans.Step("drivers", new RunProcessAction(dism, @"/Add-Driver /Driver:D:\p") { OutputKind = ProcessOutputKind.Dism }, Append(order, "suite")));
+
+        var run = Export(plan, directory, new ScriptExportOptions { RequireAdministrator = false, Tools = Tools(dism) });
+
+        Assert.True(run.ExitCode == exitCode, run.ToString());
+        Assert.Equal(exitCode == 0, run.Output.Contains(@"Pilote refusé par DISM : D:\p\b.inf (50)", StringComparison.Ordinal));
+        Assert.Equal(exitCode == 0, File.Exists(order));
+    }
+
     /// <summary>Retirer une version d'un paquet peut retirer l'autre : dism.exe ne la trouve plus.</summary>
     [Theory]
     [InlineData("Removed", true)]

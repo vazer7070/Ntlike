@@ -131,10 +131,12 @@ public sealed class PlanBuilder
             Add(DriverPlanner.AddDrivers(context));
             Add(SystemContentPlanner.Remove(context));
             Add(DriverPlanner.RemoveInboxDrivers(context));
-            Add(DriverPlanner.VerifyHardware(context));
             Add(ComponentPlanner.ProvisionApps(context));
             Add(SystemContentPlanner.CleanApps(context));
             Add(ServicedImages.Close(context, plan.Steps, mounted));
+
+            // Après l'image gardée : une autre liste de matériel ne la refait pas, et une image reprise est vérifiée aussi.
+            Add(DriverPlanner.VerifyHardware(context));
             Add(ComponentUpdates.Apply(context));
 
             // Winre.wim : traité une seule fois, puis recopié dans les éditions suivantes de même version.

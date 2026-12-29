@@ -5,6 +5,7 @@ using Ntlike.Cli.Planning;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Drivers.Hardware;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Spectre.Console;
@@ -54,6 +55,7 @@ internal sealed class FogModelsCommand(IAnsiConsole console, ErrorConsole errors
                 Databases = mounted is null ? new Dictionary<ImageTargets, DriverDatabase>()
                     : new() { [ImageTargets.Install] = PresetCoverage.AfterRemovals(mounted.Database, input.Preset, ImageTargets.Install) },
                 RefusesUnsigned = input.Preset.Drivers?.ForceUnsigned != true,
+                ImageArchitecture = mounted?.Platform.Architecture ?? ImageArchitecture.Unknown,
             },
             input.Expand,
             input.Inputs,

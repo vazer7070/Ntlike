@@ -61,11 +61,11 @@ public sealed record HardwareDevice
 
     /// <summary>Un pilote est à chercher pour ce périphérique : ni disque, ni écran, ni périphérique logiciel.</summary>
     [JsonIgnore]
-    public bool NeedsDriver => AllIds.Any() && !DeviceIds.IsSoftware(HardwareIds.FirstOrDefault() ?? CompatibleIds[0]);
+    public bool NeedsDriver => AllIds.Any() && !DeviceIds.IsSoftware(HardwareIds.FirstOrDefault() ?? CompatibleIds[0]) && InstanceId?.StartsWith(@"ROOT\", StringComparison.OrdinalIgnoreCase) != true;
 
     /// <summary>Contrôleur de stockage, nécessaire à Windows PE.</summary>
     [JsonIgnore]
-    public bool IsStorage => HasPciClass("01") || HasPciClass("0805") || (!HasAnyPciClass && Class is not null && StorageClasses.Contains(Class));
+    public bool IsStorage => HasPciClass("01") || HasPciClass("0805") || HasPciClass("0C04") || (Class is not null && StorageClasses.Contains(Class));
 
     /// <summary>Carte réseau filaire, nécessaire à Windows PE.</summary>
     [JsonIgnore]
@@ -74,6 +74,16 @@ public sealed record HardwareDevice
         || CompatibleIds.Any(i => i.StartsWith(@"USB\Class_02&SubClass_06", StringComparison.OrdinalIgnoreCase) || i.StartsWith(@"USB\Class_02&SubClass_0d", StringComparison.OrdinalIgnoreCase));
 
     private static readonly HashSet<string> StorageClasses = new(StringComparer.OrdinalIgnoreCase) { "SCSIAdapter", "HDC", "SDHost" };
+
+    /// <summary>
+    /// Ni sa classe ni ses identifiants ne disent ce qu'il est (msinfo32, carte réseau USB sans pilote) : seule la classe d'un pilote qui le reconnaît le
+    /// dira.
+    /// </summary>
+    internal bool IsKindUnknown => !HasAnyPciClass && !IsWireless
+        && (string.IsNullOrWhiteSpace(Class) || Class.Equals("Unknown", StringComparison.OrdinalIgnoreCase) || (Guid.TryParse(ClassGuid, out var guid) && guid == Guid.Empty));
+
+    /// <summary>Classe de pilote nécessaire à une image de démarrage : stockage ou réseau.</summary>
+    internal static bool IsBootClass(string? driverClass) => driverClass is not null && (StorageClasses.Contains(driverClass) || driverClass.Equals("Net", StringComparison.OrdinalIgnoreCase));
 
     private bool HasAnyPciClass => AllIds.Any(i => i.Contains("CC_", StringComparison.OrdinalIgnoreCase));
 
@@ -124,6 +134,10 @@ public sealed record HardwareComputer
     /// <summary>Nom de l'ordinateur.</summary>
     public string? Name { get; init; }
 
+    /// <summary>Le relevé ne donne pas le nom : <see cref="Name"/> est celui du fichier.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsNameFromFile { get; init; }
+
     public string? Manufacturer { get; init; }
 
     public string? Model { get; init; }
@@ -150,6 +164,10 @@ public sealed record HardwareComputer
     public IReadOnlyList<HardwareDevice> Devices { get; init; } = [];
 
     public IReadOnlyList<HardwareDisk> Disks { get; init; } = [];
+
+    /// <summary>Faux si cette architecture ne s'installe pas sur cet ordinateur (ARM64 face à x64 ou x86) ; vrai dans le doute.</summary>
+    public bool Accepts(ImageArchitecture image) => image == ImageArchitecture.Unknown || Architecture == ImageArchitecture.Unknown
+        || (image == ImageArchitecture.Arm64) == (Architecture == ImageArchitecture.Arm64);
 
     /// <summary>Identité pour chercher le pack du modèle ; null sans modèle.</summary>
     public ComputerIdentity? ToIdentity() => ComputerIdentity.From(Manufacturer, Model, Version, Sku, Board);
@@ -199,8 +217,8 @@ public sealed record HardwareList
     public string ToJson() => NtlikeJson.Serialize(this);
 
     /// <summary>
-    /// Réunit des listes. Un même ordinateur (numéro de série, sinon nom) relevé plusieurs fois ne garde que son relevé le plus récent ; un relevé de
-    /// Windows passe avant celui de Windows PE.
+    /// Réunit des listes. Un même ordinateur (modèle et numéro de série, sinon nom) relevé plusieurs fois ne garde que son relevé le plus récent ; un
+    /// relevé de Windows passe avant celui de Windows PE. Dans le doute, les deux restent : un double ne coûte rien, un ordinateur perdu coûte ses pilotes.
     /// </summary>
     public static HardwareList Merge(IEnumerable<HardwareComputer> computers)
     {
@@ -223,6 +241,9 @@ public sealed record HardwareList
         return new HardwareList { Computers = kept };
     }
 
+    /// <summary>Ordinateurs où une image de cette architecture peut s'installer.</summary>
+    public HardwareList For(ImageArchitecture image) => Computers.All(c => c.Accepts(image)) ? this : this with { Computers = [.. Computers.Where(c => c.Accepts(image))] };
+
     /// <summary>Une entrée par modèle, triée par nom.</summary>
     public IReadOnlyList<HardwareModel> Models() => Computers
         .GroupBy(c => c.ModelName, StringComparer.OrdinalIgnoreCase)
@@ -230,11 +251,21 @@ public sealed record HardwareList
         .OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
         .ToList();
 
-    /// <summary>Numéros de série que les constructeurs laissent en usine.</summary>
-    private static readonly string[] PlaceholderSerials = ["to be filled by o.e.m.", "default string", "system serial number", "none", "0", "not specified", "invalid"];
+    private static string? Key(HardwareComputer computer)
+    {
+        var model = computer.Manufacturer?.Trim() + "|" + computer.Model?.Trim() + "|";
+        return IsRealSerial(computer.SerialNumber) ? (model + computer.SerialNumber!.Trim()).ToUpperInvariant()
+            : !computer.IsNameFromFile && computer.Name?.Trim() is { Length: > 0 } name ? ("nom|" + model + name).ToUpperInvariant()
+            : null;
+    }
 
-    private static string? Key(HardwareComputer computer) =>
-        computer.SerialNumber?.Trim() is { Length: > 2 } serial && !PlaceholderSerials.Contains(serial.ToLowerInvariant())
-            ? (computer.Manufacturer?.Trim() + "|" + serial).ToUpperInvariant()
-            : computer.Name?.Trim() is { Length: > 0 } name ? "nom|" + name.ToUpperInvariant() : null;
+    /// <summary>
+    /// Faux pour ce que les constructeurs laissent en usine : un texte sans chiffre (« To be filled by O.E.M. »), un seul caractère répété, ou une suite
+    /// (« 123456789 »).
+    /// </summary>
+    private static bool IsRealSerial(string? serial)
+    {
+        var text = new string([.. (serial ?? string.Empty).Where(char.IsLetterOrDigit)]);
+        return text.Length > 2 && text.Any(char.IsDigit) && text.Distinct().Count() > 1 && !"012345678901234567890".Contains(text, StringComparison.Ordinal);
+    }
 }
