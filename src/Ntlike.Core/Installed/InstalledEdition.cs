@@ -77,7 +77,7 @@ internal static class InstalledEdition
     /// <summary>Étape d'un Windows démarré demandée au script ; faux quand rien n'est à faire, ou à la main. Les remarques vont dans le plan.</summary>
     public static bool Check(PlanContext context, InstalledWindows windows, ReferenceEdition edition)
     {
-        void Add(IssueSeverity severity, string code, string message, string path, string? detail = null) => context.AddIssue(severity, code, message, path, detail);
+        void Add(IssueSeverity severity, string code, string message, string path, string? detail = null) => Tell(context, severity, code, message, path, detail);
         CheckKey(context, windows, edition);
         if (!Changes(edition, windows))
         {
@@ -122,11 +122,11 @@ internal static class InstalledEdition
         var id = ShortText.Cut(edition.Id!, 40);
         if (ImagePlanner.IsEvaluationServer(windows.EditionId))
         {
-            context.AddIssue(IssueSeverity.Warning, InstalledIssueCodes.EditionByHand, $"{Name(windows)} : une évaluation ne passe en {id} qu'une fois démarrée.", "settings.edition", $"Dans une console administrateur :\n{ServerCommand(edition.Id!)}");
+            Tell(context, IssueSeverity.Warning, InstalledIssueCodes.EditionByHand, $"{Name(windows)} : une évaluation ne passe en {id} qu'une fois démarrée.", "settings.edition", $"Dans une console administrateur :\n{ServerCommand(edition.Id!)}");
             return false;
         }
 
-        context.AddIssue(IssueSeverity.Warning, InstalledIssueCodes.EditionChange, $"{Name(windows)} passe de {windows.EditionId} à {id}, sans retour.", "settings.edition", "Revenir à l'édition précédente demande une réinstallation.");
+        Tell(context, IssueSeverity.Warning, InstalledIssueCodes.EditionChange, $"{Name(windows)} passe de {windows.EditionId} à {id}, sans retour.", "settings.edition", "Revenir à l'édition précédente demande une réinstallation.");
         return true;
     }
 
@@ -136,9 +136,15 @@ internal static class InstalledEdition
         if (edition.Installs && ProductKeyCatalog.FindByKey(edition.Key) is { EditionIds.Count: > 0 } known
             && (edition.Id ?? windows.EditionId) is { Length: > 0 } wanted && !known.EditionIds.Contains(wanted, StringComparer.OrdinalIgnoreCase))
         {
-            context.AddIssue(IssueSeverity.Warning, InstalledIssueCodes.EditionOtherKey, $"La clé est celle de {known.EditionIds[0]}, pas de {ShortText.Cut(wanted, 40)}.", "settings.productKey",
+            Tell(context, IssueSeverity.Warning, InstalledIssueCodes.EditionOtherKey, $"La clé est celle de {known.EditionIds[0]}, pas de {ShortText.Cut(wanted, 40)}.", "settings.productKey",
                 edition.Id is null ? $"Pour changer d'édition, indiquez aussi {known.EditionIds[0]} (settings.edition)." : null);
         }
+    }
+
+    private static void Tell(PlanContext context, IssueSeverity severity, string code, string message, string path, string? detail)
+    {
+        (message, detail) = ShortText.Fit(message, detail);
+        context.AddIssue(severity, code, message, path, detail);
     }
 
     /// <summary>Commande de Microsoft, avec une clé à remplacer.</summary>

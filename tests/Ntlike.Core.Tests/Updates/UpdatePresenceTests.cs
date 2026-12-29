@@ -146,6 +146,27 @@ public sealed class UpdatePresenceTests : IDisposable
         Assert.Empty(context.Warnings);
     }
 
+    /// <summary>Windows installé : le script dit s'il a ajouté une langue prise dans un support.</summary>
+    [CabinetTheory]
+    [InlineData("26100.6584.1.20", "5065426", true, true)]
+    [InlineData("26100.6584.1.20", "5065426", false, false)]
+    [InlineData("26100.5074.1.1", "5064081", true, false)]
+    public async Task AfterAnAddedLanguage_OnlyTheSameCumulativeIsAddedAgain(string version, string kb, bool added, bool again)
+    {
+        var file = Save($"windows11.0-kb{kb}-x64.cab", RealFiles.Package("Package_for_RollupFix", version, "KB" + kb));
+        var marker = Path.Combine(_directory.FullName, "ajouts");
+        if (added)
+        {
+            File.WriteAllText(marker, string.Empty);
+        }
+
+        var context = new RealContext(new PackagesOnly(Cumulative, Stack), Cache());
+        var action = await (Guard(file) with { AddedMarker = marker }).PrepareAsync(Action(file), context, default);
+
+        Assert.Equal(again, action is not null);
+        Assert.Equal(added && !again, context.Warnings.Count > 0);
+    }
+
     [CabinetFact]
     public async Task AfterALanguage_TheSamePackageIsAddedAgain()
     {

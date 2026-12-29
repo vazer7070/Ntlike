@@ -87,7 +87,7 @@ public sealed partial class InstalledLanguageScriptTests
     public void ALanguageOfASource_IsAdded_MadeTheDefault_AndTheComputerIsThenCompliant(string name)
     {
         using var pc = French("es-ES");
-        var source = pc.CreateSource(name, @"LanguagesAndOptionalFeatures\" + LanguageFiles.Pack("de-DE"), @"LanguagesAndOptionalFeatures\" + LanguageFiles.Feature("Basic", "de-DE") + ".cab");
+        var source = pc.CreateSource(name, @"LanguagesAndOptionalFeatures\" + LanguageFiles.Pack("de-DE"), @"LanguagesAndOptionalFeatures\" + LanguageFiles.Feature("Basic", "de-DE"));
         var preset = German(source);
         preset.Languages.Remove = ["es-*"];
         var marker = pc.PathOf("ajouts");

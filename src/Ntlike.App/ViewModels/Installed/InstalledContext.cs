@@ -123,7 +123,7 @@ public sealed partial class InstalledContext : ObservableObject
         }
 
         var disk = _browse.InstalledDisk;
-        if (!whatIf && !Dialogs.Confirm(title, string.Join('\n', new[] { $"Modifier {computer} ?", consequence ?? Steps(plan), disk?.Warning }.Where(t => t is not null)), isDanger: true))
+        if (!whatIf && !Dialogs.Confirm(title, string.Join('\n', new[] { $"Modifier {computer} ?", consequence ?? Steps(plan), InstalledConfirmation.EditionChange(plan), disk?.Warning }.Where(t => t is not null)), isDanger: true))
         {
             return false;
         }

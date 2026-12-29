@@ -215,7 +215,8 @@ internal static class InstalledLanguages
         var windows = options.Windows;
         var request = RequestOf(context);
         var needs = context.LanguageNeeds;
-        void Add(IssueSeverity severity, string code, string message, string path, string? detail = null) => PlanningSupport.AddIssueOnce(context, severity, code, message, path, detail);
+        void Add(IssueSeverity severity, string code, string message, string path, string? detail = null) =>
+            PlanningSupport.AddIssuesOnce(context, [ShortText.Fit(new ValidationIssue(severity, code, message) { Path = path, Detail = detail })]);
         var waiting = request.Add.Where(t => !request.Installed.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList();
         if (waiting.Count + request.Features.Count > 0)
         {
