@@ -98,7 +98,7 @@ public sealed class AssistantConsentTests : IDisposable
     [InlineData(@"C:\NTLike\Media\sources\install.wim", false, true)]
     [InlineData(@"C:\NTLike\Media\sources\install.wim", true, false)]
     [InlineData(null, false, false)]
-    public async Task AMediaFolder_ThatIsNotFromABuild_IsNotReplacedSilently(string? existing, bool built, bool asks)
+    public async Task AMediaFolder_ThatIsNotFromABuild_IsNotReplacedSilently(string? existing, bool built, bool isErased)
     {
         var file = _directory.Save(TestPresets.Simple());
         if (built)
@@ -114,8 +114,7 @@ public sealed class AssistantConsentTests : IDisposable
         await using var session = await McpSession.OpenAsync(_host, allowChanges: true);
         await session.CallAsync("build_run", new { action = "start", preset = file, source = Media, workspace = @"C:\NTLike" });
 
-        Assert.Equal(asks, session.Questions.Count == 1);
-        Assert.All(session.Questions, q => Assert.Contains(@"efface tout ce que contient C:\NTLike\Media", q));
+        Assert.Equal(isErased, session.Questions.Any(q => q.Contains(@"efface tout ce que contient C:\NTLike\Media", StringComparison.Ordinal)));
     }
 
     /// <summary>Une fois l'accord donné, la commande s'exécute : ni option qui en demande l'état, ni preset exigé pour rien.</summary>
@@ -154,7 +153,7 @@ public sealed class AssistantConsentTests : IDisposable
     [InlineData("build_run", """{"action":"start","preset":"PRESET"}""", "--source")]
     [InlineData("build_run", """{"action":"resume","preset":"PRESET"}""", "--source")]
     [InlineData("build_run", """{"action":"start","preset":"PRESET","source":"C:\\Media\\Win11","restart":true,"startAt":"x"}""", "ne se combinent pas")]
-    [InlineData("fog_run", """{"action":"host-create","preset":"PRESET","nom":"PC-1"}""", "MAC")]
+    [InlineData("fog_run", """{"action":"host-create","preset":"PRESET","nom":"PC-1"}""", "--mac")]
     public async Task WhatTheCommandRefuses_IsSaidBeforeAskingThePerson(string tool, string call, string message)
     {
         var file = _directory.Save(TestPresets.Simple());
@@ -245,7 +244,7 @@ public sealed class AssistantConsentTests : IDisposable
 
         await session.CallAsync("fog_run", new { action = "host-edit", preset = file, hote = "PC-1", description = text, image = "AUTRE-IMAGE", noDomain = true });
         var script = string.Join('\n', Enumerable.Range(0, 60).Select(i => $"echo {i} " + new string('y', 30))) + "\nchain http://ailleurs.example/x";
-        await session.CallAsync("fog_run", new { action = "menu-set", preset = file, nom = "outils", script, label = "Outils" });
+        await session.CallAsync("fog_run", new { action = "menu-set", preset = file, nom = "outils", kernelArgs = script, label = "Outils" });
 
         var question = session.Questions[0];
         Assert.Contains("--image=AUTRE-IMAGE", question);

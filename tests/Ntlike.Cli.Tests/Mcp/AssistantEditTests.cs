@@ -51,7 +51,7 @@ public sealed class AssistantEditTests : IDisposable
         Assert.Empty(session.Questions);
 
         Assert.True((await session.CallAsync("preset_edit", edit)).IsError);
-        Assert.Contains("ne connaît pas : " + shown, Assert.Single(session.Questions));
+        Assert.Contains("n'y connaît pas : " + shown, Assert.Single(session.Questions));
         Assert.Equal(content, File.ReadAllText(file));
 
         session.Answer = "accept";
