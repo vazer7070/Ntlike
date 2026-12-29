@@ -246,7 +246,9 @@ internal static class DiskScriptRunner
             s.Append("  Public ").Append(property).Append('\n');
         }
 
-        s.Append("  Public Property Get Type\n    Type = Type_\n  End Property\nEnd Class\n");
+        // « Type » est réservé : le VBScript de Windows veut des crochets, celui de Wine les refuse.
+        var type = OperatingSystem.IsWindows() ? "[Type]" : "Type";
+        s.Append($"  Public Property Get {type}\n    {type} = Type_\n  End Property\nEnd Class\n");
         s.Append("Function Instances(space, className)\n  Dim o, list\n  Set list = CreateObject(\"Scripting.Dictionary\")\n  Instances = Null\n  Select Case className\n");
         void Class(string name, IEnumerable<Dictionary<string, object?>> items, bool present = true)
         {

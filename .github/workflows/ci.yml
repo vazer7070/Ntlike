@@ -16,6 +16,11 @@ on:
       - "README.md"
       - "THIRD-PARTY-NOTICES.md"
   workflow_dispatch:
+    inputs:
+      filtre:
+        description: "Lancer seulement ces tests, sur Windows et sans publier (ex. FullyQualifiedName~TargetDisk) ; vide : contrôle complet"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -31,6 +36,7 @@ env:
 jobs:
   linux:
     name: Tests (Linux)
+    if: ${{ !inputs.filtre }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,27 +67,38 @@ jobs:
       - name: Restore
         run: dotnet restore Ntlike.sln
       - name: Build
+        id: build
         run: dotnet build Ntlike.sln -c Release --no-restore -warnaserror
       - name: Test
+        shell: pwsh
         env:
+          FILTRE: ${{ inputs.filtre }}
           # Captures de chaque page, prises par Ntlike.Gui.Tests.
           NTLIKE_GUI_SNAPSHOTS: ${{ github.workspace }}/GuiSnapshots
           # Création réelle d'un petit ISO avec IMAPI2 (sans oscdimg).
           NTLIKE_RUN_IMAPI_TESTS: "1"
           # Petite image capturée puis montée par DISM.
           NTLIKE_RUN_DISM_TESTS: "1"
-        run: dotnet test Ntlike.sln -c Release --no-build --logger "trx;LogFilePrefix=tests" --results-directory TestResults
+        run: |
+          $only = if ($env:FILTRE) { @('--filter', $env:FILTRE) } else { @() }
+          dotnet test Ntlike.sln -c Release --no-build --logger 'trx;LogFilePrefix=tests' --results-directory TestResults @only
+          exit $LASTEXITCODE
       - name: Computer name and waiting step
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: ./tests/EndToEnd/Test-ComputerName.ps1 -ReportDirectory "$env:GITHUB_WORKSPACE/TestResults" -Configuration Release -NoBuild
       - name: Report of the computer
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
         run: ./tests/EndToEnd/Test-Report.ps1 -ReportDirectory "$env:GITHUB_WORKSPACE/TestResults" -Configuration Release -NoBuild
       - name: Publish GUI (NTLikeGui.exe)
+        if: ${{ !inputs.filtre }}
         run: dotnet publish src/Ntlike.Gui/Ntlike.Gui.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/win-x64
       - name: Publish CLI (ntlike.exe)
+        if: ${{ !inputs.filtre }}
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/win-x64
       - name: Check published executables
+        if: ${{ !inputs.filtre }}
         shell: pwsh
         run: |
           foreach ($name in 'NTLikeGui.exe', 'ntlike.exe') {
@@ -91,6 +108,7 @@ jobs:
           & publish/win-x64/ntlike.exe version
           if ($LASTEXITCODE -ne 0) { throw "ntlike.exe version a échoué (code $LASTEXITCODE)." }
       - name: Start and close the published GUI
+        if: ${{ !inputs.filtre }}
         shell: pwsh
         run: |
           $process = Start-Process -FilePath (Resolve-Path 'publish/win-x64/NTLikeGui.exe') -PassThru
@@ -109,6 +127,7 @@ jobs:
           if (-not $process.WaitForExit(30000)) { $process.Kill(); throw 'NTLikeGui.exe ne se ferme pas.' }
           if ($process.ExitCode -ne 0) { throw "NTLikeGui.exe s'est terminé avec le code $($process.ExitCode)." }
       - name: Upload binaries
+        if: ${{ !inputs.filtre }}
         uses: actions/upload-artifact@v4
         with:
           name: ntlike-win-x64
@@ -120,7 +139,7 @@ jobs:
           name: test-results-windows
           path: TestResults
       - name: Upload GUI snapshots
-        if: always()
+        if: ${{ always() && !inputs.filtre }}
         uses: actions/upload-artifact@v4
         with:
           name: gui-snapshots

@@ -362,7 +362,7 @@ function Set-NtlikeLogonValue {
     $key = $null
     try {
         # Sans applet de commande : une stratégie peut faire écrire ses paramètres dans un journal (4103), mot de passe compris.
-        $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey(($script:NtlikeWinlogonKey -replace '^\w+\\', ''), $true)
+        $key = Open-NtlikeRegistryKey -Key $script:NtlikeWinlogonKey -Writable
         if ($null -eq $Value) { $key.DeleteValue($Name, $false) }
         elseif ($Value -is [int]) { $key.SetValue($Name, [int]$Value, [Microsoft.Win32.RegistryValueKind]::DWord) }
         else { $key.SetValue($Name, [string]$Value, [Microsoft.Win32.RegistryValueKind]::String) }

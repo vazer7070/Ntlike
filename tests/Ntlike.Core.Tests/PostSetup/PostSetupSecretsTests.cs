@@ -152,7 +152,7 @@ public class PostSetupSecretsTests
     public void LogonPassword_IsWrittenWithoutACmdlet()
     {
         var script = Preview(NewPreset(p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Script", Content = "Write-Output 'ok'" }))).FileContent(PostSetupPaths.PostSetupScriptName);
-        foreach (var name in new[] { "Set-NtlikeLogonValue", "Get-NtlikeLogonValue", "Get-NtlikeRegistryValue" })
+        foreach (var name in new[] { "Set-NtlikeLogonValue", "Get-NtlikeLogonValue", "Get-NtlikeRegistryValue", "Open-NtlikeRegistryKey" })
         {
             var start = IndexOf(script, "function " + name + " {");
             var body = script[start..script.IndexOf("\r\n}\r\n", start, StringComparison.Ordinal)];

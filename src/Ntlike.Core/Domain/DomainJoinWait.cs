@@ -56,8 +56,8 @@ internal static class DomainJoinWait
                     'function Request-NtlikeReboot { param([string]$Reason) $script:ntlRestart = $true }')) {
                     $null = $text.AppendLine($line)
                 }
-                foreach ($function in @('Read-NtlikeHookSecrets', 'Test-NtlikeNetwork', 'Wait-NtlikeNetwork', 'Get-NtlikeRegistryValue', 'Get-NtlikeLogonValue', 'Set-NtlikeLogonValue',
-                    'Get-NtlikeAutoLogon', 'Restore-NtlikeAutoLogon', 'Get-NtlikeSystemAccountName', 'Register-NtlikeAdministratorRetry')) {
+                foreach ($function in @('Read-NtlikeHookSecrets', 'Test-NtlikeNetwork', 'Wait-NtlikeNetwork', 'Open-NtlikeRegistryKey', 'Get-NtlikeRegistryValue', 'Get-NtlikeLogonValue',
+                    'Set-NtlikeLogonValue', 'Get-NtlikeAutoLogon', 'Restore-NtlikeAutoLogon', 'Get-NtlikeSystemAccountName', 'Register-NtlikeAdministratorRetry')) {
                     $command = Get-Command -Name $function -CommandType Function -ErrorAction SilentlyContinue
                     if ($command) { $null = $text.AppendLine('function ' + $function + ' {').AppendLine($command.Definition).AppendLine('}') }
                 }

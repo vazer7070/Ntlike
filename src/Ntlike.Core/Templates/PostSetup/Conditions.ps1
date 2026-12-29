@@ -27,16 +27,12 @@ function Test-NtlikeWildcardAny {
     return $false
 }
 
-function Get-NtlikeRegistryValue {
-    <#
-    .SYNOPSIS
-        Lit une clé dans la vue 32 ou 64 bits. Renvoie $null si la clé est absente, sinon une table : Exists (valeur
-        présente ; $true sans nom de valeur) et Data (texte).
-    #>
+function Open-NtlikeRegistryKey {
+    # Clé ouverte dans la vue 32 ou 64 bits, ou $null si elle est absente. L'appelant la ferme.
     param(
         [Parameter(Mandatory = $true)][string]$Key,
-        [AllowEmptyString()][AllowNull()]$Name,
-        [int]$View = 64
+        [int]$View = 64,
+        [switch]$Writable
     )
 
     $parts = $Key.Trim().TrimEnd('\') -split '\\', 2
@@ -51,21 +47,36 @@ function Get-NtlikeRegistryValue {
     if ($View -eq 32) { $registryView = [Microsoft.Win32.RegistryView]::Registry32 }
     $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]$hive, $registryView)
     try {
-        $opened = $root.OpenSubKey($parts[1])
-        if ($null -eq $opened) { return $null }
-        try {
-            if ($null -eq $Name) { return @{ Exists = $true; Data = $null } }
-            $value = $opened.GetValue([string]$Name, $null)
-            if ($null -eq $value) { return @{ Exists = $false; Data = $null } }
-            if ($value -is [byte[]]) { $value = [BitConverter]::ToString($value).Replace('-', '') }
-            return @{ Exists = $true; Data = (@($value) -join ';') }
-        }
-        finally {
-            $opened.Close()
-        }
+        return $root.OpenSubKey($parts[1], [bool]$Writable)
     }
     finally {
         $root.Close()
+    }
+}
+
+function Get-NtlikeRegistryValue {
+    <#
+    .SYNOPSIS
+        Lit une clé dans la vue 32 ou 64 bits. Renvoie $null si la clé est absente, sinon une table : Exists (valeur
+        présente ; $true sans nom de valeur) et Data (texte).
+    #>
+    param(
+        [Parameter(Mandatory = $true)][string]$Key,
+        [AllowEmptyString()][AllowNull()]$Name,
+        [int]$View = 64
+    )
+
+    $opened = Open-NtlikeRegistryKey -Key $Key -View $View
+    if ($null -eq $opened) { return $null }
+    try {
+        if ($null -eq $Name) { return @{ Exists = $true; Data = $null } }
+        $value = $opened.GetValue([string]$Name, $null)
+        if ($null -eq $value) { return @{ Exists = $false; Data = $null } }
+        if ($value -is [byte[]]) { $value = [BitConverter]::ToString($value).Replace('-', '') }
+        return @{ Exists = $true; Data = (@($value) -join ';') }
+    }
+    finally {
+        $opened.Close()
     }
 }
 
