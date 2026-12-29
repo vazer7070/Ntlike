@@ -459,6 +459,7 @@ comme un logiciel. Les adresses sont celles de la documentation de Microsoft (`D
 
 `FirstStartUpdates` enregistre la tâche `\NTLike\ResetBase` (compte SYSTEM, dix minutes après l'ouverture de session, quinze après un
 démarrage). Elle attend la fin de l'OOBE et un redémarrage en attente, abandonne après cinq essais et se supprime une fois le nettoyage fait.
+Avant une capture, `prepare-capture.ps1` la termine ou la laisse aux clones ([kit de capture](f-deployment.md#33-kit-de-capture-outputfogcapturekit)).
 
 ## Pilotes
 

@@ -557,6 +557,34 @@ function Reset-NtlikeComputerReport {
     else { Write-NtlikeStep 'Rapport de cet ordinateur non retiré : les clones pourraient le montrer.' -Level Warning }
 }
 
+function Complete-NtlikeResetBase {
+    # Sysprep et une capture ne doivent pas interrompre le nettoyage du magasin de composants (updates.resetBaseAtFirstStart) :
+    # il est fini ici, ou laissé aux clones, avec tous ses essais.
+    $task = @{ TaskPath = '\NTLike\'; TaskName = 'ResetBase' }
+    if ($null -eq (Get-ScheduledTask @task -ErrorAction SilentlyContinue)) { return }
+    Write-NtlikeStep 'Nettoyage du magasin de composants : sysprep attend sa fin.'
+    $tries = 'HKLM:\SOFTWARE\NTLike\ResetBase'
+    try {
+        Remove-Item -LiteralPath $tries -Recurse -Force -ErrorAction SilentlyContinue
+        Enable-ScheduledTask @task -ErrorAction Stop | Out-Null
+        Start-ScheduledTask @task -ErrorAction Stop
+    }
+    catch { Write-NtlikeStep $_.Exception.Message -Level Warning }
+
+    # Fini, il supprime sa tâche.
+    do {
+        Start-Sleep -Seconds 5
+        $current = Get-ScheduledTask @task -ErrorAction SilentlyContinue
+        if ($null -eq $current) { return }
+    } while (@('Running', 'Queued') -contains [string]$current.State)
+
+    Write-NtlikeStep 'Nettoyage du magasin de composants non terminé (ResetBase.log) : chaque clone le fera.' -Level Warning
+    Remove-Item -LiteralPath $tries -Recurse -Force -ErrorAction SilentlyContinue
+    try { Disable-ScheduledTask @task -ErrorAction Stop | Out-Null }
+    catch { Write-NtlikeStep $_.Exception.Message -Level Warning }
+    Add-NtlikeSetupCompleteCommands -Label 'nettoyage du magasin de composants' -Lines @('schtasks.exe /change /tn "\NTLike\ResetBase" /enable >nul 2>&1')
+}
+
 function Assert-NtlikeBitLockerOff {
     $volume = $null
     try {
@@ -621,6 +649,7 @@ if ($SkipSysprep) {
     Write-NtlikeStep 'Sysprep non lancé (-SkipSysprep).'
     return
 }
+Complete-NtlikeResetBase
 Remove-NtlikeStaleAnswerFiles
 Reset-NtlikeComputerReport
 Register-NtlikeCloneTask

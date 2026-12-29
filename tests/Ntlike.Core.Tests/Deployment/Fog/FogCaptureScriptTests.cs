@@ -53,6 +53,25 @@ public sealed partial class FogCaptureScriptTests : IDisposable
             if ($xml -ge 0) { Copy-Item -LiteralPath $args[$xml + 1] -Destination (Join-Path $env:NTL_TEST_ROOT 'task.xml'); $args[$xml + 1] = '<xml>' }
             Write-Host ('TASK|' + ($args -join ' ')); $global:LASTEXITCODE = [int]$env:NTL_TEST_TASK_CODE
         }
+        $script:NtlSleeps = -1
+        function Get-ScheduledTask {
+            param([string]$TaskPath, [string]$TaskName, $ErrorAction)
+            if (-not $env:NTL_TEST_RESETBASE -or ($env:NTL_TEST_RESETBASE -eq 'done' -and $script:NtlSleeps -ge 3)) { return }
+            return [pscustomobject]@{ State = $(if ($script:NtlSleeps -ge 0 -and $script:NtlSleeps -lt 3) { 'Running' } else { 'Ready' }) }
+        }
+        function Enable-ScheduledTask { param([string]$TaskPath, [string]$TaskName, $ErrorAction) Write-Host "SCHEDULED|enable|$TaskPath$TaskName" }
+        function Disable-ScheduledTask { param([string]$TaskPath, [string]$TaskName, $ErrorAction) Write-Host "SCHEDULED|disable|$TaskPath$TaskName" }
+        function Start-ScheduledTask {
+            param([string]$TaskPath, [string]$TaskName, $ErrorAction)
+            if ($env:NTL_TEST_RESETBASE -eq 'refused') { throw 'Accès refusé.' }
+            $script:NtlSleeps = 0
+            Write-Host "SCHEDULED|start|$TaskPath$TaskName"
+        }
+        function Start-Sleep { param([int]$Seconds) if ($script:NtlSleeps -ge 0) { $script:NtlSleeps++ }; Write-Host 'SLEEP' }
+        function Remove-Item {
+            param([string]$LiteralPath, [switch]$Recurse, [switch]$Force, $ErrorAction)
+            if ($LiteralPath -like 'HKLM:*') { Write-Host "DELETE|$LiteralPath" } else { Microsoft.PowerShell.Management\Remove-Item @PSBoundParameters }
+        }
         function Start-Process {
             param([string]$FilePath, [string]$ArgumentList, [switch]$Wait, [switch]$PassThru, [switch]$NoNewWindow)
             Write-Host "RUN|$(Split-Path -Leaf $FilePath)|$ArgumentList"
@@ -134,6 +153,42 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         // L'identité de l'agent est supprimée, pas sa configuration.
         var agent = Path.Combine(_root.FullName, "ProgramData", "FOG", "agent");
         Assert.Equal(["agent.toml"], Directory.GetFiles(agent).Select(f => Path.GetFileName(f)).ToArray());
+    }
+
+    /// <summary>Le nettoyage remis au premier démarrage est fini avant sysprep ; sinon il est suspendu et chaque clone le reprend.</summary>
+    [Theory]
+    [InlineData("done", 3)]
+    [InlineData("late", 3)]
+    [InlineData("refused", 1)]
+    public void Component_store_cleanup_ends_before_sysprep_or_is_left_to_the_clones(string outcome, int waits)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        const string task = @"\NTLike\ResetBase", again = @"schtasks.exe /change /tn ""\NTLike\ResetBase"" /enable >nul 2>&1";
+        const string tries = @"DELETE|HKLM:\SOFTWARE\NTLike\ResetBase";
+        var lines = Run(resetBase: outcome);
+
+        Assert.DoesNotContain(lines, l => l.StartsWith("THROW|", StringComparison.Ordinal));
+        var sysprep = lines.ToList().FindIndex(l => l.StartsWith("RUN|sysprep.exe|", StringComparison.Ordinal));
+        Assert.Equal(waits, lines.Take(sysprep).Count(l => l == "SLEEP"));
+        Assert.Equal(outcome == "refused" ? 0 : 1, lines.Take(sysprep).Count(l => l == "SCHEDULED|start|" + task));
+        Assert.True(IndexOf(lines, tries) < IndexOf(lines, "SCHEDULED|enable|" + task));
+        var clone = File.ReadAllText(Path.ChangeExtension(CloneScript, ".cmd"));
+        if (outcome == "done")
+        {
+            Assert.DoesNotContain(lines, l => l.StartsWith("WARN|", StringComparison.Ordinal) || l.StartsWith("SCHEDULED|disable", StringComparison.Ordinal));
+            Assert.DoesNotContain(again, File.ReadAllText(SetupComplete) + clone);
+            return;
+        }
+
+        Assert.Contains(lines, l => l.StartsWith("WARN|Nettoyage du magasin de composants non terminé", StringComparison.Ordinal));
+        Assert.Equal(2, lines.Count(l => l == tries));
+        Assert.True(IndexOf(lines, "SCHEDULED|disable|" + task) < sysprep);
+        Assert.Contains(again, File.ReadAllText(SetupComplete));
+        Assert.Contains(again, clone);
     }
 
     [Fact]
@@ -803,7 +858,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
     }
 
     /// <summary>Exécute le script du kit (commandes simulées) ; renvoie les lignes de sortie, avertissements préfixés par « WARN| ».</summary>
-    private IReadOnlyList<string> Run(string services = "fog-agent", bool system = false, string arguments = "", string answerFile = "<unattend/>", Action<Preset>? configure = null, string macs = "00:15:5d:aa:bb:cc", string? answer = null, string token = "fog_essai")
+    private IReadOnlyList<string> Run(string services = "fog-agent", bool system = false, string arguments = "", string answerFile = "<unattend/>", Action<Preset>? configure = null, string macs = "00:15:5d:aa:bb:cc", string? answer = null, string token = "fog_essai", string resetBase = "")
     {
         var context = Deploy.Global(Deploy.Preset(p =>
         {
@@ -842,6 +897,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
                 ["NTL_TEST_SERVICES"] = services,
                 ["NTL_TEST_MACS"] = macs,
                 ["NTL_TEST_ANSWER"] = answer ?? string.Empty,
+                ["NTL_TEST_RESETBASE"] = resetBase,
                 ["NTL_TEST_SYSTEM"] = system ? "1" : "0",
                 ["NTLIKE_FOG_TOKEN"] = token,
                 ["NO_PROXY"] = "localhost,127.0.0.1",

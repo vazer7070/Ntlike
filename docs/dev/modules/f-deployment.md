@@ -202,8 +202,10 @@ Activé par `Deployment.Fog.Enabled` et `InstallClient`.
    fin de l'installation, mais cela ne suffit pas : il cherche `ImageState` dans `SYSTEM\Setup\State` et la considère comme
    terminée si la valeur est absente, alors que Windows l'écrit, semble-t-il, dans
    `SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State` (non vérifié) ;
-4. fichiers de réponses (ci-dessous) ;
-5. `sysprep /generalize /oobe /shutdown /unattend:<unattend-sysprep.xml>` (`-Reboot`, `-SkipSysprep`, `-AnswerFile`).
+4. tâche `\NTLike\ResetBase` encore enregistrée (`updates.resetBaseAtFirstStart`) : lancée, et sa fin attendue. Si elle reste
+   (redémarrage dû, échec), elle est désactivée, son compteur d'essais est effacé et `SetupComplete.cmd` la réactive sur le clone ;
+5. fichiers de réponses (ci-dessous) ;
+6. `sysprep /generalize /oobe /shutdown /unattend:<unattend-sysprep.xml>` (`-Reboot`, `-SkipSysprep`, `-AnswerFile`).
 
 **Compte** : le script se lance depuis la session d'un administrateur, dans une console élevée, jamais depuis un snapin
 FOG, une tâche planifiée SYSTEM ou SetupComplete. Microsoft ne prend pas en charge sysprep sous le compte système local
