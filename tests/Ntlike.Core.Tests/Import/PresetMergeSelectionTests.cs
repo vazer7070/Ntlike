@@ -96,16 +96,25 @@ public sealed class PresetMergeSelectionTests
     [InlineData(PresetMergeMode.Replace)]
     public void LongLists_AreMatchedOnce(PresetMergeMode mode)
     {
-        static Preset Registry(int first, string data) => new() { Registry = { Operations = [.. Enumerable.Range(first, 4000).Select(i => new RegistryOperation { Key = @"HKLM\SOFTWARE\Essai\" + i, Name = "Valeur", Type = RegistryValueType.String, Data = data })] } };
-        var (current, other) = (Registry(0, "a"), Registry(2000, "b"));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var items = PresetMergeSelection.Items(current, other, "registry", mode);
-        Assert.Equal((2000, 2000, mode == PresetMergeMode.Replace ? 2000 : 0), (items.Count(i => i.IsConflict), items.Count(i => i is { IsConflict: false, IsRemoval: false }), items.Count(i => i.IsRemoval)));
+        // Une liste huit fois plus courte dit ce que cette machine met maintenant : elle peut être très occupée.
+        Measure(20);
+        var (brief, whole) = (Measure(500), Measure(4000));
+        Assert.True(whole < (brief * 24) + TimeSpan.FromSeconds(5), $"{whole} pour deux listes de 4000 éléments, {brief} pour 500");
 
-        var merged = PresetMergeSelection.Merge(current, other, _ => mode, items.Skip(1)).Preset.Registry.Operations;
-        Assert.Equal("a", merged[mode == PresetMergeMode.Replace ? 0 : 2000].Data);
-        Assert.Equal(mode == PresetMergeMode.Replace ? 4000 : 6000, merged.Count);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(90), $"{watch.Elapsed} pour deux listes de 4000 éléments");
+        TimeSpan Measure(int count)
+        {
+            Preset Registry(int first, string data) => new() { Registry = { Operations = [.. Enumerable.Range(first, count).Select(i => new RegistryOperation { Key = @"HKLM\SOFTWARE\Essai\" + i, Name = "Valeur", Type = RegistryValueType.String, Data = data })] } };
+            var half = count / 2;
+            var (current, other) = (Registry(0, "a"), Registry(half, "b"));
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var items = PresetMergeSelection.Items(current, other, "registry", mode);
+            Assert.Equal((half, half, mode == PresetMergeMode.Replace ? half : 0), (items.Count(i => i.IsConflict), items.Count(i => i is { IsConflict: false, IsRemoval: false }), items.Count(i => i.IsRemoval)));
+
+            var merged = PresetMergeSelection.Merge(current, other, _ => mode, items.Skip(1)).Preset.Registry.Operations;
+            Assert.Equal("a", merged[mode == PresetMergeMode.Replace ? 0 : half].Data);
+            Assert.Equal(mode == PresetMergeMode.Replace ? count : count + half, merged.Count);
+            return watch.Elapsed;
+        }
     }
 
     /// <summary>Un élément écrit deux fois a deux vis-à-vis, comme dans la fusion entière.</summary>
