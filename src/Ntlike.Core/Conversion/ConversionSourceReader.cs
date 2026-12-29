@@ -34,7 +34,7 @@ public static class ConversionSourceReader
 
             if (!File.Exists(path))
             {
-                throw new ConversionSourceException("Source introuvable : " + path);
+                throw new ConversionSourceException("Source introuvable : " + path + AsideOf(path));
             }
 
             return WindowsImageFile.Identify(path) switch
@@ -157,7 +157,14 @@ public static class ConversionSourceReader
     }
 
     private static ConversionSourceException NotMedia(string path) =>
-        new($"{WinPath.GetFileName(path)} n'est pas un support de Windows : ni install.wim, ni install.esd, ni install.swm.");
+        new($"{WinPath.GetFileName(path)} n'est pas un support de Windows : ni install.wim, ni install.esd, ni install.swm.{AsideOf(path)}");
+
+    /// <summary>Une mise en place coupée a laissé l'original à côté (<c>Templates/Conversion/Aside.ps1</c>).</summary>
+    private static string AsideOf(string path)
+    {
+        var aside = Path.TrimEndingDirectorySeparator(path) + ".ntlike-ancien";
+        return File.Exists(Path.Combine(aside, "ntlike-liste.json")) ? $" L'original est dans {aside}." : string.Empty;
+    }
 
     private static ConversionSource ReadMedia(string path, ConversionSourceKind kind, List<(string Name, long Size)> files, Func<string, Stream?> open)
     {

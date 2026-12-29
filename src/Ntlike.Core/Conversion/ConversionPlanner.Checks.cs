@@ -283,7 +283,7 @@ public static partial class ConversionPlanner
         var (config, removesKey) = EditionFileChanges(job, media);
         if (config is not null)
         {
-            yield return new WriteTextFileAction(WinPath.Combine(root, "sources", "ei.cfg"), MediaScripts.ToCrLf(config)) { Description = "ei.cfg : aucune édition imposée", Encoding = TextFileEncoding.Ascii };
+            yield return WriteEditionConfig(WinPath.Combine(root, "sources"), config);
         }
 
         if (removesKey)
@@ -291,6 +291,9 @@ public static partial class ConversionPlanner
             yield return new DeletePathAction(WinPath.Combine(root, "sources", "PID.txt")) { Recurse = false, Description = "PID.txt : sa clé choisissait une édition" };
         }
     }
+
+    private static WriteTextFileAction WriteEditionConfig(string folder, string config) =>
+        new(WinPath.Combine(folder, "ei.cfg"), MediaScripts.ToCrLf(config)) { Description = "ei.cfg : aucune édition imposée", Encoding = TextFileEncoding.Ascii };
 
     private static string? ForcedEdition(string? config) => config is not null && ForcedEditionLine().Match(config) is { Success: true } match ? match.Groups["id"].Value.Trim() : null;
 

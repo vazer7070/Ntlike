@@ -50,6 +50,11 @@ internal sealed class ConversionScripts(IToolLocator tools, WorkspaceLayout layo
         }
 
         builder.Append('\n').Append(Template(library == Library.Dism ? "Dism/Common.ps1" : "Media/Common.ps1")).Append('\n').Append(Template("Conversion/Common.ps1"));
+        if (bodies.Any(b => b.Contains("-NtlikeOriginal", StringComparison.Ordinal) || b.Contains("-NtlikeResult", StringComparison.Ordinal)))
+        {
+            builder.Append('\n').Append(Template("Conversion/Aside.ps1"));
+        }
+
         foreach (var body in bodies)
         {
             builder.Append('\n').Append(body);

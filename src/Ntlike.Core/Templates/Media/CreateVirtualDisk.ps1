@@ -117,5 +117,10 @@ if ($NtlRecoveryMb -gt 0) {
 }
 
 Dismount-DiskImage -ImagePath $NtlWorkPath -ErrorAction Stop | Out-Null
-Move-Item -LiteralPath $NtlWorkPath -Destination $NtlDiskPath -Force
+if ([System.IO.File]::Exists($NtlDiskPath)) {
+    # D'un seul geste : Move-Item -Force efface l'ancien disque avant de déplacer le nouveau.
+    try { [System.IO.File]::Replace($NtlWorkPath, $NtlDiskPath, [System.Management.Automation.Language.NullString]::Value, $true) }
+    catch { Write-Host ('Remplacement direct impossible : {0}' -f $_.Exception.GetBaseException().Message) }
+}
+if ([System.IO.File]::Exists($NtlWorkPath)) { Move-Item -LiteralPath $NtlWorkPath -Destination $NtlDiskPath -Force }
 Write-Host ('Disque virtuel créé : {0} ({1:N2} Go).' -f $NtlDiskPath, ((Get-Item -LiteralPath $NtlDiskPath).Length / 1GB))
