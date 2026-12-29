@@ -189,7 +189,7 @@ public sealed class PresetView
             }
 
             var shown = kind is PrivacyKind.Path or PrivacyKind.Location ? HidePath(value) : $"{HiddenName} : {Label(kind)}]";
-            if (value.Length >= ShortestName)
+            if (value.Length >= ShortestName && !AnonymousNames.IsWellKnown(value))
             {
                 _names.TryAdd(value, shown);
             }

@@ -10,8 +10,11 @@ namespace Ntlike.Cli.Mcp;
 /// </summary>
 internal static class ResultPages
 {
-    /// <summary>Taille d'une réponse, en caractères : environ six mille mots-clés, ce qu'un assistant relit sans peine.</summary>
+    /// <summary>Taille d'une réponse, en caractères : assez pour un résumé, assez court pour qu'un assistant en lise plusieurs.</summary>
     public const int MaxLength = 24_000;
+
+    /// <summary>Plus court, un objet n'est plus que des renvois.</summary>
+    private const int MinPartLength = 200;
 
     /// <param name="data">Résultat complet.</param>
     /// <param name="part">Partie voulue (<c>steps[3].actions</c>) ; null = tout.</param>
@@ -74,9 +77,10 @@ internal static class ResultPages
         return node;
     }
 
-    private static JsonNode? Shorten(JsonNode? node, string path)
+    /// <summary>Les plus longues parties d'abord ; un objet garde ses parties courtes.</summary>
+    private static JsonNode? Shorten(JsonNode? node, string path, int limit = MaxLength)
     {
-        if (Length(node) <= MaxLength)
+        if (Length(node) <= limit)
         {
             return node?.DeepClone();
         }
@@ -85,27 +89,22 @@ internal static class ResultPages
         {
             case JsonObject item:
                 var result = (JsonObject)item.DeepClone();
-                foreach (var (name, _) in item.OrderByDescending(p => Length(p.Value)).ToList())
+                foreach (var (name, value) in item.OrderByDescending(p => Length(p.Value)).ToList())
                 {
-                    if (Length(result) <= MaxLength)
+                    var excess = Length(result) - limit;
+                    if (excess <= 0)
                     {
                         break;
                     }
 
-                    var part = path.Length == 0 ? name : path + "." + name;
-                    result[name] = item[name] switch
-                    {
-                        JsonArray array => new JsonObject { ["part"] = part, ["count"] = array.Count },
-                        JsonObject => new JsonObject { ["part"] = part },
-                        var value => Shorten(value, part),
-                    };
+                    result[name] = Shorten(value, path.Length == 0 ? name : path + "." + name, Math.Max(Length(value) - excess, MinPartLength));
                 }
 
-                return result;
+                return Length(result) <= limit || path.Length == 0 ? result : new JsonObject { ["part"] = path };
             case JsonArray list:
                 return new JsonObject { ["part"] = path, ["count"] = list.Count };
-            case JsonValue value when value.TryGetValue(out string? text):
-                return JsonValue.Create(string.Concat(text.AsSpan(0, MaxLength / 2), $"… ({text.Length} caractères)"));
+            case JsonValue value when value.TryGetValue(out string? text) && text.Length > limit:
+                return JsonValue.Create(string.Concat(text.AsSpan(0, Math.Max(limit / 2, MinPartLength)), $"… ({text.Length} caractères)"));
             default:
                 return node?.DeepClone();
         }

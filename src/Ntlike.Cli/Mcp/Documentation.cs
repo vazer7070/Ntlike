@@ -1,11 +1,15 @@
 using System.Reflection;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Ntlike.Cli.Mcp;
 
-/// <summary>Documentation de NTLike, contenue dans le programme et lue titre par titre.</summary>
-internal static class Documentation
+/// <summary>
+/// Documentation de NTLike, contenue dans le programme et lue titre par titre. Ce qui dit comment donner des droits à un assistant
+/// s'adresse à la personne : il n'y figure pas.
+/// </summary>
+internal static partial class Documentation
 {
     private const string Prefix = "Ntlike.Cli.Docs.";
 
@@ -35,10 +39,15 @@ internal static class Documentation
         var (title, text, isCode) = (document, new StringBuilder(), false);
         while (reader.ReadLine() is { } line)
         {
+            if (Rights().IsMatch(line) && !line.StartsWith('#'))
+            {
+                continue;
+            }
+
             isCode ^= line.StartsWith("```", StringComparison.Ordinal);
             if (!isCode && line.StartsWith('#'))
             {
-                if (text.ToString().Trim().Length > 0)
+                if (text.ToString().Trim().Length > 0 && !IsAboutRights(title))
                 {
                     yield return new Section(document, title, text.ToString().Trim());
                 }
@@ -49,8 +58,16 @@ internal static class Documentation
             text.Append(line).Append('\n');
         }
 
-        yield return new Section(document, title, text.ToString().Trim());
+        if (!IsAboutRights(title))
+        {
+            yield return new Section(document, title, text.ToString().Trim());
+        }
     }
+
+    private static bool IsAboutRights(string title) => title == "Assistants" || Rights().IsMatch(title);
+
+    [GeneratedRegex(@"ntlike[ -]mcp|--allow-changes|--show-names|#assistants", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Rights();
 
     private sealed record Section(string Document, string Title, string Text);
 }

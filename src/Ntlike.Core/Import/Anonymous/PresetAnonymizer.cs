@@ -212,7 +212,7 @@ internal sealed partial class AnonymousNames
         root nobody daemon www-data sudo wheel adm audio video plugdev lpadmin docker sambashare users staff everyone tous builtin workgroup groupe localsubnet localsubnet4 localsubnet6
         internet intranet dhcp dns wins defaultgateway ply2renterprise any localhost local localdomain windows microsoft program programs programdata public default setup scripts
         network server serveur client poste desktop laptop office entreprise enterprise company société groupe ecole école lycée collège mairie informatique support service services
-        software system32 drivers images image logiciels fichiers domaine domain fog fogproject ubuntu debian fedora linux
+        software system32 drivers images image logiciels fichiers domaine domain fog fogproject ntlike ubuntu debian fedora linux
         """.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Sites publics d'éditeurs, de constructeurs et de distributions : leurs adresses ne disent rien de l'utilisateur.</summary>
@@ -270,6 +270,9 @@ internal sealed partial class AnonymousNames
             _ => Remember(Name("valeur", string.Empty, text), text),
         };
     }
+
+    /// <summary>Mot courant : le masquer partout rendrait un texte illisible sans rien cacher.</summary>
+    internal static bool IsWellKnown(string name) => WellKnown.Contains(name);
 
     /// <summary>Texte libre sans les noms rencontrés ailleurs, ni adresses, ni mots de passe reconnaissables.</summary>
     public string Scrub(string text)

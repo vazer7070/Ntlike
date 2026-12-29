@@ -18,7 +18,7 @@ public static class BuildOutputs
         }
 
         var outputs = new List<(string, string)> { ("Image d'installation", ImagePlanner.DescribeFinalInstallImage(context).Path) };
-        if (context.Preset.Output.CreateIso && context.MediaRoot is not null && IsoOutputPath.Resolve(context).Path is { } iso)
+        if ((context.Preset.Output.CreateIso || !string.IsNullOrWhiteSpace(context.Request.IsoOutputPath)) && context.MediaRoot is not null && IsoOutputPath.Resolve(context).Path is { } iso)
         {
             outputs.Add(("ISO", iso));
         }

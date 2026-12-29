@@ -12,6 +12,7 @@ administrateur. Le reste, images Linux comprises, fonctionne sur tout système.
 - [Construction](#construction)
 - [Rapports](#rapports)
 - [Système Linux](#système-linux)
+- [Assistants](#assistants)
 - [Catalogues](#catalogues)
 - [Fichier de réponses](#fichier-de-réponses)
 - [Téléchargement](#téléchargement)
@@ -91,6 +92,9 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`linux clean`](#ntlike-linux-clean) | Vide le cache et efface les restes des constructions interrompues. | tous |
 | [`linux export`](#ntlike-linux-export) | Enregistre la distribution NTLike pour un ordinateur sans Internet. | Windows |
 | [`linux set`](#ntlike-linux-set) | Affiche ou change les réglages du système Linux. | tous |
+| [`mcp list`](#ntlike-mcp-list) | Liste les assistants inscrits et leurs droits. | tous |
+| [`mcp add`](#ntlike-mcp-add) | Inscrit un assistant, ou change ses droits. | tous |
+| [`mcp remove`](#ntlike-mcp-remove) | Oublie un assistant. | tous |
 | [`catalog list`](#ntlike-catalog-list) | Liste les entrées d'un catalogue. | tous |
 | [`catalog show`](#ntlike-catalog-show) | Affiche une entrée et ce qu'il faut écrire dans un preset pour l'utiliser. | tous |
 | [`updates list`](#ntlike-updates-list) | Mises à jour à ajouter à une source Windows. | Windows, administrateur |
@@ -922,6 +926,72 @@ ntlike linux set --linux-host auto --cache-limit 40
 | `host` | `auto`, `wsl`, `local` ou `ssh`. |
 | `ssh`, `keyFile`, `hostKey` | Machine (`compte@machine:port`), clé privée et empreinte acceptée. |
 | `workDirectory`, `cacheLimit`, `wslDirectory`, `mirror` | Dossier de travail, limite du cache, dossier du disque et dépôt. |
+
+## Assistants
+
+`ntlike mcp` sert un assistant par le protocole MCP (Model Context Protocol) : l'application le lance elle-même et lui parle
+par l'entrée et la sortie standard. [`mcp add`](#ntlike-mcp-add) affiche la configuration à y mettre.
+
+| Option | Description |
+|---|---|
+| `--application <NOM>` | Application inscrite : ses droits sont lus au lancement. Inconnue, elle ne fait que lire. |
+| `--allow-changes` | Permet de changer un preset, de construire et d'agir sur FOG. |
+| `--show-names` | Montre aussi les noms, les comptes, les adresses et les dossiers d'un preset. |
+
+| Outil | Contenu |
+|---|---|
+| `image`, `host` | Une image ; le Windows installé. |
+| `catalogue` | Réglages possibles et cette documentation. |
+| `preset` | Lecture, contrôle, comparaison, versions et schéma d'un preset. |
+| `plan`, `build`, `report` | Étapes, opération en cours, constructions et rapports. |
+| `fog`, `downloads` | Le serveur FOG du preset ; images, mises à jour et pilotes en ligne. |
+| `preset_edit`, `build_run`, `fog_run`, `host_run`, `download_get` | Avec `--allow-changes` seulement : ils n'existent pas sinon. |
+
+- **Secrets** : aucune valeur ne sort, ni dans une réponse, ni dans une erreur. L'assistant peut demander qu'un secret soit saisi à la
+  construction, ou nommer une variable d'environnement.
+- **Accord** : l'application vous pose la question pour chaque action sur FOG ou sur ce Windows, pour une construction qui remplace un fichier,
+  modifie l'original, publie ou lance une commande, et quand un secret changerait de destination. Si elle ne sait pas demander, l'action est
+  refusée et l'assistant donne la commande à lancer.
+- **Preset ouvert** : quand NTLike est ouvert, l'assistant lit et modifie le preset affiché ; « Annuler » défait sa modification.
+- **Construction** : elle se fait avec les droits de l'application. Si celle-ci se ferme, la construction va à son terme.
+
+### `ntlike mcp list`
+
+| Option | Description |
+|---|---|
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike mcp list
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `name` | Application. |
+| `allowChanges`, `showNames` | Droits. |
+
+### `ntlike mcp add`
+
+`ntlike mcp add <nom>` inscrit l'application et affiche sa configuration. Sans option, elle ne fait que lire ; refaire la commande remplace ses
+droits, au prochain lancement.
+
+| Option | Description |
+|---|---|
+| `--allow-changes` | Permet de changer un preset, de construire et d'agir sur FOG. |
+| `--show-names` | Montre aussi les noms, les comptes, les adresses et les dossiers d'un preset. |
+
+```powershell
+ntlike mcp add Bureau
+ntlike mcp add Bureau --allow-changes
+```
+
+### `ntlike mcp remove`
+
+`ntlike mcp remove <nom>` retire les droits de l'application : elle ne fait plus que lire.
+
+```powershell
+ntlike mcp remove Bureau
+```
 
 ## Catalogues
 

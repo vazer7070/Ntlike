@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -20,7 +21,11 @@ internal sealed class AssistantServer : IAsyncDisposable
     public AssistantServer(CommandServices services, PresetLinkName link, AssistantRights rights)
     {
         var host = new CommandHost(services);
-        _output = new SafeOutput(rights.ShowNames);
+        using (var provider = host.CreateProvider())
+        {
+            _output = new SafeOutput(rights.ShowNames, provider.GetRequiredService<IHostEnvironment>().GetEnvironmentVariable);
+        }
+
         _presets = new PresetSources(link, _output);
         _jobs = new BackgroundJobs(host);
         var consent = new PersonConsent(_output);

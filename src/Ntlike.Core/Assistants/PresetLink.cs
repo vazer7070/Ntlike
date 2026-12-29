@@ -80,21 +80,41 @@ public static class PresetLink
         {
             try
             {
+                // Le même canal sert toutes les connexions : entre deux, la fenêtre ne paraît jamais fermée.
                 await using var pipe = new NamedPipeServerStream(name ?? DefaultName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
-                using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                limit.CancelAfter(TimeSpan.FromSeconds(30));
-                await WriteAsync(pipe, await answer(await ReadAsync<PresetLinkRequest>(pipe, limit.Token).ConfigureAwait(false)).ConfigureAwait(false), limit.Token).ConfigureAwait(false);
+                while (true)
+                {
+                    await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
+                    await AnswerAsync(pipe, answer, cancellationToken).ConfigureAwait(false);
+                    pipe.Disconnect();
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or OperationCanceledException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                // Une autre fenêtre tient le canal, ou le programme en face a disparu.
+                // Une autre fenêtre tient le canal.
                 await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
+        }
+    }
+
+    private static async Task AnswerAsync(NamedPipeServerStream pipe, Func<PresetLinkRequest, Task<PresetLinkAnswer>> answer, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            await WriteAsync(pipe, await answer(await ReadAsync<PresetLinkRequest>(pipe, limit.Token).ConfigureAwait(false)).ConfigureAwait(false), limit.Token).ConfigureAwait(false);
+
+            // Se déconnecter perdrait ce qui n'est pas lu : le programme en face ferme quand il a tout.
+            await pipe.ReadAsync(new byte[1], limit.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or JsonException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // Le programme en face a disparu, se tait ou ne parle pas ce langage : au suivant.
         }
     }
 
@@ -103,11 +123,16 @@ public static class PresetLink
     public static async Task<PresetLinkAnswer?> SendAsync(PresetLinkRequest request, string? name = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (!IsOpen(name ?? DefaultName))
+        {
+            return null;
+        }
+
         try
         {
             await using var pipe = new NamedPipeClientStream(".", name ?? DefaultName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            await pipe.ConnectAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
+            await pipe.ConnectAsync(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
             limit.CancelAfter(TimeSpan.FromSeconds(30));
             await WriteAsync(pipe, request, limit.Token).ConfigureAwait(false);
             return await ReadAsync<PresetLinkAnswer>(pipe, limit.Token).ConfigureAwait(false);
@@ -115,6 +140,20 @@ public static class PresetLink
         catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException or JsonException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             return null;
+        }
+    }
+
+    /// <summary>Le canal existe ; s'y connecter pour le savoir attendrait jusqu'au délai.</summary>
+    private static bool IsOpen(string name)
+    {
+        try
+        {
+            // Lister les canaux n'en ouvre aucun, contrairement à File.Exists ; ailleurs, .NET en fait un fichier du dossier temporaire.
+            return OperatingSystem.IsWindows() ? Directory.EnumerateFiles(@"\\.\pipe\", name).Any() : File.Exists(Path.Combine(Path.GetTempPath(), "CoreFxPipe_" + name));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
         }
     }
 

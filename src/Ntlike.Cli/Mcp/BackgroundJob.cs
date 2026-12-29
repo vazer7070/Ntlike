@@ -45,8 +45,9 @@ internal sealed class BackgroundJob
 
     public JsonObject ToJson()
     {
+        // Le tableau final répète les étapes.
         var output = _run.IsCompletedSuccessfully ? _run.Result : null;
-        var lines = _text.ToString().Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0).ToList();
+        var lines = _text.ToString().Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0 && l[0] is not ('╭' or '├' or '╰' or '│')).ToList();
         return new JsonObject
         {
             ["id"] = Id,

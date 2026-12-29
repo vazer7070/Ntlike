@@ -10,45 +10,19 @@ namespace Ntlike.Core.Tests.Import;
 /// <summary>Un assistant lit et change un preset sans jamais en apprendre un secret.</summary>
 public class PresetViewTests
 {
-    private const string Variable = "NTLIKE_ESSAI_SECRET";
-
-    /// <summary>Un secret de chaque sorte : champs de secret, valeurs marquées, clés de produit, mots de passe dans un texte.</summary>
-    internal static (Preset Preset, IReadOnlyList<string> Secrets) WithEverySecret()
-    {
-        var preset = PresetFiller.Full();
-        var secrets = new List<string> { "valeur-de-la-variable" };
-        foreach (var (i, found) in PresetSecrets.Find(preset).Index())
-        {
-            var value = $"Mot2passe-{i:000}é&";
-            (found.Secret.Storage, found.Secret.Data) = i % 3 == 2 ? (SecretStorage.Protected, value) : (SecretStorage.Plain, value);
-            secrets.Add(value);
-        }
-
-        preset.Domain.Password = SecretValue.FromEnvironment(Variable);
-        preset.Registry.Operations.Add(new() { Key = @"HKLM\SOFTWARE\A", Name = "Licence", Type = RegistryValueType.String, Data = "Marque-1!", Sensitive = true });
-        preset.Registry.Operations.Add(new() { Key = @"HKLM\SOFTWARE\A", Name = "DefaultPassword", Type = RegistryValueType.String, Data = "Marque-2!" });
-        preset.Additions.EnvironmentVariables.Add(new() { Name = "API_TOKEN", Value = "Marque-3!" });
-        preset.PostSetup.Scripts.Add(new() { Name = "Inscription", Content = "inscrire Marque-4!", Arguments = "Marque-5!", ContainsSecret = true });
-        preset.PostSetup.Scripts.Add(new() { Name = "Compte", Content = "net user martin Marque-6! /add" });
-        preset.Unattend.Fragments.Add(new() { Name = "A", Xml = "<component name=\"A\"><AutoLogon><Password><Value>Marque-7!</Value></Password></AutoLogon></component>" });
-        preset.Unattend.ProductKey = "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY";
-        secrets.AddRange(["Marque-1!", "Marque-2!", "Marque-3!", "inscrire Marque-4!", "Marque-4!", "Marque-5!", "Marque-6!", "Marque-7!", preset.Unattend.ProductKey]);
-        return (preset, secrets);
-    }
-
-    private static PresetView View(Preset preset, bool showNames = false) => PresetView.Of(preset, showNames, name => name == Variable ? "valeur-de-la-variable" : null);
+    private static PresetView View(Preset preset, bool showNames = false) => PresetView.Of(preset, showNames, name => name == EverySecret.Variable ? "valeur-de-la-variable" : null);
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void NoSecret_IsShown(bool showNames)
     {
-        var (preset, secrets) = WithEverySecret();
+        var (preset, secrets) = EverySecret.Preset();
         var view = View(preset, showNames);
 
         var text = view.Read()!.ToJsonString(PresetSerializer.WriteOptions);
         Assert.All(secrets, s => Assert.DoesNotContain(s, text, StringComparison.Ordinal));
-        Assert.Contains(Variable, text, StringComparison.Ordinal);
+        Assert.Contains(EverySecret.Variable, text, StringComparison.Ordinal);
 
         // Un texte qui n'est pas le preset : message, plan, fichier de réponses.
         foreach (var secret in view.Secrets)

@@ -10,7 +10,9 @@ namespace Ntlike.Cli.Mcp;
 /// Seule sortie vers un assistant : résultat, erreur, question et document y passent. Un secret d'un preset vu pendant la session y est
 /// masqué partout, même dans la réponse d'un autre outil.
 /// </summary>
-internal sealed class SafeOutput(bool showNames)
+/// <param name="showNames">La personne montre aussi les noms.</param>
+/// <param name="environment">Variable d'environnement, pour masquer aussi la valeur que le preset y prend.</param>
+internal sealed class SafeOutput(bool showNames, Func<string, string?> environment)
 {
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile, Environment.SpecialFolderOption.DoNotVerify).TrimEnd('/', '\\');
 
@@ -27,14 +29,18 @@ internal sealed class SafeOutput(bool showNames)
     /// <summary>Preset dont parleront les réponses suivantes.</summary>
     public PresetView Add(Preset preset)
     {
-        var view = PresetView.Of(preset, showNames);
+        // Une version par contenu : un secret remplacé reste masqué.
+        var content = PresetSerializer.Save(preset);
         lock (_lock)
         {
-            // Une version par contenu : un secret remplacé reste masqué.
-            _views[PresetSerializer.Save(preset)] = (view, showNames ? view : PresetView.Of(preset, showNames: true));
-        }
+            if (!_views.TryGetValue(content, out var views))
+            {
+                var view = PresetView.Of(preset, showNames, environment);
+                _views[content] = views = (view, showNames ? view : PresetView.Of(preset, showNames: true, environment));
+            }
 
-        return view;
+            return views.Shown;
+        }
     }
 
     public string Clean(string? text)

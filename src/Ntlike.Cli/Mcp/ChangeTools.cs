@@ -198,14 +198,15 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         };
         var plan = (await ActivatorUtilities.CreateInstance<PlanPreparer>(provider)
             .PrepareAsync(settings, new PlanPreparationOptions(SecretMode.Placeholder, InspectSource: true, RequireInspection: false), provider.GetRequiredService<IAnsiConsole>(), null, cancellationToken).ConfigureAwait(false)).Plan;
+        var files = provider.GetRequiredService<IFileSystem>();
         var risks = new List<string>();
-        var existing = (plan.Contents?.Outputs ?? []).Select(o => HostPaths.ToLocal(o.Path)).Where(p => p is not null && (File.Exists(p) || (Directory.Exists(p) && Directory.EnumerateFileSystemEntries(p).Any()))).ToList();
+        var existing = (plan.Contents?.Outputs ?? []).Select(o => o.Path).Where(p => files.FileExists(p) || files.DirectoryExists(p)).ToList();
         if (existing.Count > 0)
         {
             risks.Add($"remplace {string.Join(", ", existing)}");
         }
 
-        if (settings.InPlace || settings.MountedDirectory is not null)
+        if (plan.Contents?.ModifiesSource == true)
         {
             risks.Add($"modifie l'original : {settings.MountedDirectory ?? settings.Source}");
         }
@@ -272,7 +273,7 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         if (patched.SecretsAtRisk.Count > 0)
         {
             var place = opened.File is null ? "le preset ouvert" : opened.File;
-            await consent.EnsureAsync(call.Request, $"Un assistant change, dans {place}, où vont des secrets :\n{string.Join('\n', patched.SecretsAtRisk)}", "ntlike preset show " + CommandLine.Join([opened.File ?? "…"]), PresetSerializer.Save(opened.Preset), cancellationToken).ConfigureAwait(false);
+            await consent.EnsureAsync(call.Request, $"Un assistant change, dans {place}, où vont des secrets :\n{string.Join('\n', patched.Changes.Where(c => patched.SecretsAtRisk.Contains(c.Path)))}", "ntlike preset show " + CommandLine.Join([opened.File ?? "…"]), PresetSerializer.Save(opened.Preset), cancellationToken).ConfigureAwait(false);
         }
 
         await WriteAsync(opened, patched.Preset, call.Text("reason") is { } reason ? output.CleanQuestion(reason).Replace('\n', ' ') : "Assistant", cancellationToken).ConfigureAwait(false);
