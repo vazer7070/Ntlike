@@ -260,7 +260,8 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
   25.10 et suivants) attend sans limite tout ce qui était monté à la génération, donc la partition EFI du disque perdu : `hostonly_cmdline="no"`, et `rd.auto=1` pour
   que les RAID s'assemblent encore. ZFS sur un RAID (`raid5`, `raid6`, `raid10`, chiffré) : `rd.md.uuid`, et `zfs-import-cache.service` après `dracut-initqueue.service`,
   car un RAID incomplet ne démarre qu'aux deux tiers de `rd.retry`. Un échec est noté dans `/var/log/ntlike/install/mirror.log` et montré à la connexion.
-- RAID redondant avec les autres installeurs : `LinuxBootScripts`, étape « boot-raid », `common/raid.sh`. Elle trouve seule les disques des RAID du poste.
+- RAID redondant avec les autres installeurs : `LinuxBootScripts`, étape « boot-raid », `common/raid.sh`. Elle trouve seule ses disques : ceux des RAID qui
+  portent « / », `/boot` ou la partition EFI. Un autre RAID du poste, système ou données, n'est jamais touché ; `ntlike-efi.service` suit la même règle.
   - Partition EFI par disque (Debian, SUSE) : celle qui est montée est copiée sur les autres. `ntlike-efi.service`, après le montage, refait la copie à chaque démarrage et à
     chaque arrêt : les paquets de GRUB et de shim n'écrivent que sur la partition montée. Un disque remplacé (`sgdisk -R`) est donc rempli au démarrage suivant.
     Quand son disque manque, le service donne à `fstab` la partition d'un autre disque et la monte. Un même identifiant FAT partout éviterait ce changement, mais udev

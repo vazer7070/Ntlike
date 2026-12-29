@@ -16,15 +16,17 @@ public sealed class LinuxBootRaidTests
     private static readonly XNamespace Y = "http://www.suse.com/1.0/yast2ns";
 
     /// <summary>
-    /// Deux disques en RAID 1, leurs partitions EFI et un disque de données. <c>/boot/efi</c> est sda1 ou, avec <c>$ESP</c>, un RAID ; une partition montée
-    /// est un lien vers son dossier de <c>$PARTS</c>.
+    /// Le système sur deux disques en RAID 1 (sda, sdb), un disque de données et un autre système sur son propre RAID (sdd, sde), vu le premier.
+    /// <c>/boot/efi</c> est sda1 ou, avec <c>$ESP</c>, un RAID ; une partition montée est un lien vers son dossier de <c>$PARTS</c>.
     /// </summary>
     private const string Machine = """
         set -o pipefail
         uname() { echo x86_64; }
         lsblk() {
             case $* in
-                '-nrpo NAME,TYPE') printf '%s\n' '/dev/sda disk' '/dev/sda1 part' '/dev/sda2 part' '/dev/md127 raid1' '/dev/sdb disk' '/dev/sdb1 part' '/dev/sdb2 part' '/dev/md127 raid1' '/dev/sdc disk' '/dev/sdc1 part' ;;
+                '-nrpo NAME,TYPE') printf '%s\n' '/dev/sdd disk' '/dev/sdd1 part' '/dev/sdd2 part' '/dev/md99 raid1' '/dev/sde disk' '/dev/sde1 part' '/dev/sde2 part' '/dev/md99 raid1' '/dev/sda disk' '/dev/sda1 part' '/dev/sda2 part' '/dev/md127 raid1' '/dev/sdb disk' '/dev/sdb1 part' '/dev/sdb2 part' '/dev/md127 raid1' '/dev/sdc disk' '/dev/sdc1 part' ;;
+                *'NAME,TYPE /dev/md99') printf '%s\n' "${!#} raid1" '/dev/sdd2 part' '/dev/sdd disk' '/dev/sde2 part' '/dev/sde disk' ;;
+                *'NAME,TYPE /dev/sd'*) printf '%s\n' "${!#} part" "$(echo "${!#}" | tr -d 0-9) disk" ;;
                 *'NAME,TYPE /dev/md'*) printf '%s\n' "${!#} raid1" '/dev/sda1 part' '/dev/sda disk' '/dev/sdb1 part' '/dev/sdb disk' ;;
                 *'NAME,PARTTYPE '*) shift 2; for disk in "$@"; do printf '%s\n' "$disk" "${disk}1 c12a7328-f81f-11d2-ba4b-00a0c93ec93b" "${disk}2 a19d880f-05fc-4d3b-a006-743f0f84911e"; done ;;
                 *'PKNAME '*) echo "${!#}" | tr -d 0-9 ;;
@@ -33,7 +35,7 @@ public sealed class LinuxBootRaidTests
                 *' TYPE '*) if [ -n "${ESP:-}" ]; then echo raid1; else echo part; fi ;;
             esac
         }
-        findmnt() { echo "${ESP:-/dev/sda1}"; }
+        findmnt() { case ${!#} in */boot/efi) echo "${ESP:-/dev/sda1}" ;; */boot | */efi) return 1 ;; *) echo "${SYSTEM:-/dev/md127}" ;; esac; }
         blkid() {
             case $* in
                 *' TYPE '*) if [ -e "$PARTS${!#}" ]; then echo vfat; fi ;;
@@ -171,8 +173,29 @@ public sealed class LinuxBootRaidTests
 
         // La partition d'un disque sorti du RAID est peut-être plus ancienne : elle ne remplace pas les autres.
         trial.WithFile("/boot/efi/EFI/debian/shimx64.efi", "vieux chargeur");
-        Run(trial, Copy, "findmnt() { echo /dev/sdc1; }\n");
+        Run(trial, Copy, "ESP=/dev/sdc1\n");
         Assert.Equal("shim 2", trial.Read("/parts/dev/sdb1/EFI/debian/shimx64.efi"));
+    }
+
+    /// <summary>Les RAID d'un autre système ou des données d'une personne ne reçoivent rien.</summary>
+    [Fact]
+    public void Only_the_disks_of_the_system_are_written()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = Trial().WithFile("/etc/fstab").WithFile("/parts/dev/sdd1/EFI/debian/shimx64.efi", "autre").WithFile("/parts/dev/sdd1/EFI/debian/fbx64.efi", "autre");
+        Assert.Equal("/dev/sda\n/dev/sdb\n", Run(trial, "ntl_raid_disks"));
+        Assert.Equal("mkfs.fat -F 32 /dev/sdb1\nentrées /dev/sda1 /dev/sdb1\n", Run(trial, "ntl_raid_boot nofail", Uefi));
+        Assert.Equal("autre", trial.Read("/parts/dev/sdd1/EFI/debian/shimx64.efi"));
+        Assert.Equal("autre", trial.Read("/parts/dev/sdd1/EFI/debian/fbx64.efi"));
+        Assert.False(Directory.Exists(trial.In("/parts/dev/sde1")));
+
+        // Le système n'est pas sur un RAID : celui des données ne compte pas.
+        Assert.Equal(string.Empty, Run(trial, "ntl_raid_boot nofail", "SYSTEM=/dev/sdc2\nHAS='dracut grub2-install'\nNTL_FAMILY=suse\n" + Uefi));
+        Assert.False(Directory.Exists(trial.In("/etc/dracut.conf.d")));
     }
 
     /// <summary>Le disque dont la partition EFI est montée manque : celle de l'autre prend sa place dans fstab, donc les mises à jour du chargeur aussi.</summary>
@@ -186,13 +209,14 @@ public sealed class LinuxBootRaidTests
 
         const string Before = "UUID=1 / ext4 defaults 0 1\nUUID=ABCD-1234  /boot/efi  vfat  umask=0077,nofail  0 1\n";
         const string Tools = """
-            findmnt() { if [ -e "$PARTS/monté" ]; then cat "$PARTS/monté"; else return 1; fi; }
+            findmnt() { case ${!#} in */boot/efi) if [ -e "$PARTS/monté" ]; then cat "$PARTS/monté"; else return 1; fi ;; */boot | */efi) return 1 ;; *) echo /dev/md127 ;; esac; }
             systemctl() { echo "systemctl $*"; case $1 in start) echo /dev/sdb1 >"$PARTS/monté" ;; esac; }
             udevadm() { :; }
             findfs() { case $1 in UUID=IDdevsdb1) echo "$PARTS/dev/sdb1" ;; *) return 1 ;; esac; }
 
             """;
-        using var trial = new LinuxStepTrial().WithFile("/etc/fstab", Before).WithFile("/parts/dev/sdb1/EFI/debian/shimx64.efi", "shim");
+        // La partition EFI d'un autre système, vue la première, ne prend jamais cette place.
+        using var trial = new LinuxStepTrial().WithFile("/etc/fstab", Before).WithFile("/parts/dev/sdb1/EFI/debian/shimx64.efi", "shim").WithFile("/parts/dev/sdd1/EFI/debian/shimx64.efi", "autre");
         Directory.CreateDirectory(trial.In("/parts/dev/sda1"));
 
         // À l'arrêt, rien ne change.

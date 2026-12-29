@@ -1,11 +1,20 @@
 # RAID : le poste démarre avec n'importe lequel de ses disques.
 
-# ntl_raid_disks : disques des RAID qui supportent une perte.
+# ntl_raid_under VOLUME… : tout ce qui porte ces volumes, jusqu'aux disques : LVM, chiffrement, RAID, partitions.
+ntl_raid_under() {
+    local volume
+    for volume in "$@"; do lsblk -nrpso NAME,TYPE "$volume" 2>/dev/null || :; done
+}
+
+# ntl_raid_disks : disques du système installé, s'il est sur des RAID qui supportent une perte. Les autres RAID du poste portent un autre système ou des
+# données : rien n'y est écrit.
 ntl_raid_disks() {
-    local array
-    for array in $(lsblk -nrpo NAME,TYPE | awk '$2 ~ /^raid(1|4|5|6|10)$/ && !seen[$1]++ { print $1 }'); do
-        lsblk -nrpso NAME,TYPE "$array"
-    done | awk '$2 == "disk" && !seen[$1]++ { print $1 }'
+    local folder volumes arrays
+    volumes=$(for folder in / /boot /boot/efi /efi; do findmnt -nvro SOURCE "$NTL_TARGET$folder" || :; done | sort -u)
+    # shellcheck disable=SC2086
+    arrays=$(ntl_raid_under $volumes | awk '$2 ~ /^raid(1|4|5|6|10)$/ && !seen[$1]++ { print $1 }')
+    # shellcheck disable=SC2086
+    ntl_raid_under $arrays | awk '$2 == "disk" && !seen[$1]++ { print $1 }'
 }
 
 # ntl_raid_parts TYPE DISQUE… : partitions de ce type GPT.
@@ -97,7 +106,7 @@ ntl_raid_keep() {
     ntl_write /usr/local/lib/ntlike/efi-mirror 0755 "#!/bin/bash
 # Écrit par NTLike : la même partition EFI sur chaque disque du RAID.
 NTL_EFI_TYPE=$NTL_EFI_TYPE NTL_TARGET=''; ntl_warn() { echo \"\$*\" >&2; }
-$(declare -f ntl_raid_disks ntl_raid_parts ntl_raid_same ntl_raid_fill ntl_raid_move ntl_raid_efi)
+$(declare -f ntl_raid_under ntl_raid_disks ntl_raid_parts ntl_raid_same ntl_raid_fill ntl_raid_move ntl_raid_efi)
 ntl_raid_efi $1 \"\${1:-}\"
 "
     # Après le montage, qu'il réussisse ou non.
@@ -176,7 +185,7 @@ ntl_raid_name() {
     echo "$1"
 }
 
-# ntl_raid_boot [nofail] : à la fin de l'installation. Sans RAID, ou sans partition EFI sur ses disques, il n'y a rien à faire.
+# ntl_raid_boot [nofail] : à la fin de l'installation. Sans RAID sous le système, ou sans partition EFI sur ses disques, il n'y a rien à faire.
 # nofail : le preset ne donne pas d'options à la partition EFI, le poste démarre sans l'attendre.
 ntl_raid_boot() {
     local disks parts source type
