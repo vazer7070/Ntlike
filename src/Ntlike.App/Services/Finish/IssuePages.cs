@@ -91,6 +91,7 @@ public static class IssuePages
     private static readonly Dictionary<string, IssuePage> ByDomain = new(StringComparer.OrdinalIgnoreCase)
     {
         ["PRESET"] = Home,
+        ["IMP"] = Home,
         ["MEDIA"] = Source,
         ["DISM"] = Source,
         ["COMP"] = Components,

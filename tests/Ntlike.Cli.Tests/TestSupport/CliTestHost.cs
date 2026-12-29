@@ -58,6 +58,10 @@ internal sealed class CliTestHost : IDisposable
         Services.AddSingleton(_ => new LinuxHostSettingsFile(LinuxSettings.File("settings.json")));
         Services.AddSingleton(_ => new LinuxPackageIndexStore(LinuxSettings.File("paquets")));
 
+        // Ni versions de presets dans le profil, ni registre de l'ordinateur.
+        Services.AddSingleton(new Core.Import.PresetHistory(LinuxSettings.File("historique"), [Protector]));
+        Services.AddSingleton<Core.Import.ComputerRegistryRead>((_, _) => Task.FromResult<Core.Inventory.OfflineRegistryKey?>(null));
+
         // Ni paquets extraits dans le profil de l'utilisateur, ni date du jour.
         Services.AddSingleton(_ => new Core.Updates.PackageCache(LinuxSettings.File("maj")));
         Services.AddSingleton<TimeProvider>(new FixedTime());

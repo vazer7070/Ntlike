@@ -62,7 +62,7 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
         _sections = [General, General.ComputerName, Disk, Accounts, Windows];
         Commands = new StagedListViewModel("Aucune commande", LoadCommands, StoreCommands, OnEdited);
         Fragments = new StagedListViewModel(
-            "Aucun fragment",
+            "Aucun autre réglage",
             () => Options.Fragments.OfType<UnattendFragment>().Select(f => new FragmentViewModel(f)),
             items =>
             {

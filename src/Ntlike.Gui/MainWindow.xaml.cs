@@ -71,6 +71,33 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Le menu s'ouvre d'un clic gauche, sous son bouton.</summary>
+    private void OnPresetMenu(object sender, RoutedEventArgs e)
+    {
+        var menu = PresetMenuButton.ContextMenu!;
+        menu.DataContext = DataContext;
+        menu.PlacementTarget = PresetMenuButton;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    /// <summary>Fichiers dont la page ouverte n'a pas voulu.</summary>
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        if (ViewModel is { } vm && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files)
+        {
+            e.Handled = true;
+            CommitFocusedField();
+            await vm.DropAsync(files);
+        }
+    }
+
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.OldValue is MainViewModel oldVm)

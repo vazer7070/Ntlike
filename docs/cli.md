@@ -69,6 +69,11 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`preset new`](#ntlike-preset-new) | Crée un preset, vide ou à partir d'un modèle. | tous |
 | [`preset templates`](#ntlike-preset-templates) | Liste les modèles de presets fournis. | tous |
 | [`preset show`](#ntlike-preset-show) | Résume ce que change un preset, sans afficher ses secrets. | tous |
+| [`preset import`](#ntlike-preset-import) | Reprend un fichier de réponses, un autre preset, des règles MDT, une liste de logiciels ou cet ordinateur. | tous ; `--this-computer` : Windows |
+| [`preset merge`](#ntlike-preset-merge) | Réunit deux presets et montre les conflits. | tous |
+| [`preset diff`](#ntlike-preset-diff) | Compare deux presets, partie par partie. | tous |
+| [`preset history`](#ntlike-preset-history) | Versions précédentes d'un preset : liste, différences, reprise. | tous |
+| [`preset export`](#ntlike-preset-export) | Copie un preset sans ses données privées. | tous |
 | [`preset upgrade`](#ntlike-preset-upgrade) | Convertit un preset à la version actuelle du format. | tous |
 | [`preset schema`](#ntlike-preset-schema) | Écrit le schéma JSON des presets. | tous |
 | [`validate`](#ntlike-validate) | Contrôle un preset et, avec `--source`, le plan qu'il produit. | tous |
@@ -368,6 +373,137 @@ ntlike preset show poste.ntlike.json --json
 | `sections` | Sections actives : `id`, `title` et `groups` (`title`, `items`). |
 | `secrets` | Secrets : `path`, `purpose`, `storage` (`plain`, `protected`, `environment`, `prompt`). |
 | `issues` | Problèmes de lecture, comme dans [`validate`](#ntlike-validate). |
+
+### `ntlike preset import`
+
+Reprend les réglages d'autres fichiers, reconnus à leur contenu : fichier de réponses de n'importe quel générateur, preset de
+NTLike ou de NTLite, `CustomSettings.ini` de MDT, fichier `.reg`, liste de `winget export`, `packages.config` de Chocolatey, dossier
+de mises à jour (`.msu`, `.cab`). Voir [ce qui est repris](presets.md#import).
+
+| Option | Description |
+|---|---|
+| `--force` | Remplace le fichier indiqué par -o s'il existe déjà. |
+| `--into <PRESET>` | Preset à compléter. Par défaut : un nouveau preset. |
+| `--json` | Sortie JSON. |
+| `--mounted <DOSSIER>` | Lit les réglages d'une image montée. |
+| `--not-imported <FICHIER>` | Écrit la liste de ce qui n'est pas repris. |
+| `-o`, `--output <FICHIER>` | Preset à écrire. Par défaut : celui de --into ; sans aucun des deux, l'import est seulement montré. |
+| `--parts <PARTIES>` | Parties du preset, séparées par des virgules (unattend, registry, deployment.fog…). Par défaut : toutes. |
+| `--plain-secrets` | Laisse les mots de passe en clair, pour lire le preset sur un autre ordinateur. |
+| `--prefer-import` | En cas de conflit, garde la valeur importée. |
+| `--replace` | Remplace les parties au lieu de les compléter. |
+| `--this-computer` | Lit les réglages de cet ordinateur. |
+| `--what-if` | Montre l'import sans rien écrire. |
+| `--wifi-keys` | Avec --this-computer : reprend aussi les clés Wi-Fi. |
+
+```powershell
+ntlike preset import autounattend.xml -o poste.ntlike.json
+ntlike preset import CustomSettings.ini --into poste.ntlike.json
+ntlike preset import --this-computer --parts unattend,additions -o poste.ntlike.json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `output` | Preset écrit ; null si rien n'est écrit. |
+| `sources` | Fichiers lus : `source`, `kind`, `parts` (parties remplies), `notImported` et `issues`. |
+| `sources[].kind` | `preset`, `answerFile`, `ntlitePreset`, `deploymentToolkit`, `registryFile`, `wingetExport`, `chocolateyPackages`, `updateFolder`, `thisComputer` ou `mountedImage`. |
+| `notImported` | Éléments non repris : `path`, `value`, `reason`. |
+| `changes` | Différences apportées, comme dans [`preset diff`](#ntlike-preset-diff). |
+| `conflicts` | Conflits, comme dans [`preset merge`](#ntlike-preset-merge). |
+
+### `ntlike preset merge`
+
+Complète le premier preset avec les réglages du second : les listes se réunissent, un réglage différent des deux côtés est un conflit,
+où le premier l'emporte.
+
+| Option | Description |
+|---|---|
+| `--force` | Remplace le fichier s'il existe déjà. |
+| `--json` | Sortie JSON. |
+| `-o`, `--output <FICHIER>` | Preset à écrire. Sans lui, la fusion est seulement montrée. |
+| `--parts <PARTIES>` | Parties du preset, séparées par des virgules (unattend, registry, deployment.fog…). Par défaut : toutes. |
+| `--prefer-second` | En cas de conflit, garde la valeur du second preset. |
+| `--replace` | Remplace les parties au lieu de les compléter. |
+
+```powershell
+ntlike preset merge base.ntlike.json atelier.ntlike.json -o poste.ntlike.json
+ntlike preset merge base.ntlike.json atelier.ntlike.json --parts registry,services --prefer-second -o poste.ntlike.json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `output` | Preset écrit ; null si rien n'est écrit. |
+| `changes` | Différences apportées au premier preset, comme dans [`preset diff`](#ntlike-preset-diff). |
+| `conflicts` | Conflits : `path`, `item`, `current`, `other`, `tookOther` (vrai si la valeur du second est gardée). |
+
+### `ntlike preset diff`
+
+Compare deux presets. Un secret différent est signalé sans être montré.
+
+| Option | Description |
+|---|---|
+| `--json` | Sortie JSON. |
+| `--parts <PARTIES>` | Parties du preset, séparées par des virgules (unattend, registry, deployment.fog…). Par défaut : toutes. |
+
+```powershell
+ntlike preset diff base.ntlike.json poste.ntlike.json
+ntlike preset diff base.ntlike.json poste.ntlike.json --parts unattend --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `part`, `path`, `item` | Partie, réglage et élément de liste. |
+| `kind` | `added`, `removed`, `changed` ou `reordered`. |
+| `before`, `after` | Valeurs des deux presets. |
+
+### `ntlike preset history`
+
+Liste les versions précédentes d'un preset. Chaque enregistrement garde l'ancienne : 50 par preset, un an au plus, dans
+`%LOCALAPPDATA%\NTLike\Historique`. Un mot de passe en clair y est chiffré, ou remplacé par une demande à la construction.
+
+| Option | Description |
+|---|---|
+| `--clear` | Oublie toutes les versions de ce preset. |
+| `--diff <NUMERO>` | Différences entre cette version et le preset actuel. |
+| `--force` | Remplace le fichier indiqué par -o s'il existe déjà. |
+| `--json` | Sortie JSON. |
+| `-o`, `--output <FICHIER>` | Avec --restore : fichier à écrire au lieu du preset. |
+| `--restore <NUMERO>` | Reprend cette version ; l'actuelle est gardée. |
+
+```powershell
+ntlike preset history poste.ntlike.json
+ntlike preset history poste.ntlike.json --diff 2
+ntlike preset history poste.ntlike.json --restore 2
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `number` | Numéro : 1 est la version la plus récente. |
+| `date` | Date de son enregistrement. |
+| `builds` | Constructions qui l'ont employée. |
+
+### `ntlike preset export`
+
+Copie un preset pour le partager : mots de passe, clés, noms, domaine, adresses, comptes, réseaux Wi-Fi et chemins sont remplacés, la
+même valeur toujours par le même texte. Les textes libres (scripts, descriptions) sont nettoyés et signalés : relisez-les.
+
+| Option | Description |
+|---|---|
+| `--anonymous` | Remplace mots de passe, clés, noms, adresses, comptes et chemins. |
+| `--force` | Remplace le fichier s'il existe déjà. |
+| `--json` | Sortie JSON. |
+| `-o`, `--output <FICHIER>` | Copie à écrire. Sans elle, les remplacements sont seulement montrés. |
+
+```powershell
+ntlike preset export poste.ntlike.json --anonymous
+ntlike preset export poste.ntlike.json --anonymous -o partage.ntlike.json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `output` | Copie écrite ; null si rien n'est écrit. |
+| `changes` | Remplacements : `path`, `before`, `after`. |
+| `toReview` | Textes libres à relire. |
 
 ### `ntlike preset upgrade`
 

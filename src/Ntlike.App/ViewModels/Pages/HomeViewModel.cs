@@ -146,7 +146,11 @@ public sealed partial class HomeViewModel : PageViewModel
             return;
         }
 
-        if (SourceClassifier.IsPreset(path))
+        if (SourceClassifier.IsImport(path))
+        {
+            _messenger.Send(new ImportFileRequest(path));
+        }
+        else if (SourceClassifier.IsPreset(path))
         {
             _messenger.Send(new OpenPresetRequest(path));
         }

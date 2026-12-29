@@ -4,6 +4,16 @@
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
              xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
              Focusable="False">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Shared/GridStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <Style x:Key="ValueCell" TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+      </Style>
+    </ResourceDictionary>
+  </UserControl.Resources>
   <!-- Fragment XML (DataContext : FragmentViewModel). -->
   <DockPanel>
     <Grid DockPanel.Dock="Top">
@@ -22,7 +32,26 @@
     <post:FieldIssueLine DockPanel.Dock="Top" DataContext="{Binding StageIssue}" />
     <post:FieldIssueLine DockPanel.Dock="Top" DataContext="{Binding ItemIssue}" />
     <post:FieldIssueLine DockPanel.Dock="Bottom" DataContext="{Binding Xml.Issue}" />
-    <TextBox Style="{StaticResource CodeTextBox}" MinHeight="160" Margin="0,12,0,0" DataContext="{Binding Xml}"
-             Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Placeholder}" AutomationProperties.Name="XML" />
+    <TabControl Margin="0,8,0,0">
+      <TabItem Header="Réglages">
+        <DataGrid Margin="0,8,0,0" ItemsSource="{Binding Settings}" MinHeight="140" AutomationProperties.Name="Réglages gardés">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Réglage" Binding="{Binding Name, Mode=OneWay}" Width="1.2*" IsReadOnly="True" ElementStyle="{StaticResource ValueCell}" />
+            <DataGridTextColumn Header="Valeur" Binding="{Binding Value}" Width="*" ElementStyle="{StaticResource ValueCell}" />
+            <DataGridTemplateColumn Width="46" CanUserResize="False">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <Button Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="Retirer" Command="{Binding RemoveCommand}" AutomationProperties.Name="Retirer" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+      </TabItem>
+      <TabItem Header="XML">
+        <TextBox Style="{StaticResource CodeTextBox}" MinHeight="140" Margin="0,8,0,0" DataContext="{Binding Xml}"
+                 Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding Placeholder}" AutomationProperties.Name="XML" />
+      </TabItem>
+    </TabControl>
   </DockPanel>
 </UserControl>

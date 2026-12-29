@@ -88,6 +88,9 @@ public static class CliServices
         services.AddSingleton<LinuxInventory>();
         services.AddSingleton(_ => new LinuxPackageIndexStore(LinuxPackageIndexStore.DefaultFolder));
         services.AddSingleton<LinuxPackageIndexReader>();
+        services.AddSingleton(sp => new Core.Import.PresetHistory(protectors: sp.GetServices<ISecretProtector>()));
+        services.AddSingleton<PresetWriter>();
+        services.AddSingleton<Core.Import.ComputerRegistryRead>(_ => LiveRegistryReader.ReadAsync);
         services.AddSingleton<PlanPreparer>();
         services.AddSingleton<PlanRunner>();
         services.AddSingleton<Commands.Report.ReportSource>();

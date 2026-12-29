@@ -1,0 +1,320 @@
+using System.ComponentModel;
+using System.Globalization;
+using Ntlike.Cli.Planning;
+using Ntlike.Cli.Reports;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Import;
+using Ntlike.Core.Presets;
+using Spectre.Console;
+using Spectre.Console.Cli;
+
+namespace Ntlike.Cli.Commands.Presets;
+
+/// <summary>Réglages communs aux commandes qui choisissent des parties.</summary>
+internal abstract class PresetPartsSettings : CommandSettings
+{
+    [CommandOption("--parts <PARTIES>")]
+    [Description("Parties du preset, séparées par des virgules (unattend, registry, deployment.fog…). Par défaut : toutes.")]
+    public string? Parts { get; set; }
+
+    [CommandOption("--json")]
+    [Description("Sortie JSON.")]
+    public bool Json { get; set; }
+
+    /// <summary>Parties demandées ; null = toutes.</summary>
+    /// <exception cref="CliException">Partie inconnue.</exception>
+    public IReadOnlyList<string>? ResolveParts()
+    {
+        if (string.IsNullOrWhiteSpace(Parts))
+        {
+            return null;
+        }
+
+        var parts = PresetParts.Resolve(Parts.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), out var unknown);
+        return unknown.Count == 0
+            ? parts
+            : throw new CliException(ExitCodes.InvalidArguments, $"Partie inconnue : {string.Join(", ", unknown)}.", $"Parties : {string.Join(", ", PresetParts.All.Select(p => p.Id))}.");
+    }
+}
+
+/// <summary>Résultat d'une fusion en JSON.</summary>
+internal sealed record PresetMergeJson(string? Output, IReadOnlyList<PresetDifferenceJson> Changes, IReadOnlyList<PresetConflictJson> Conflicts);
+
+/// <summary>Réunit deux presets.</summary>
+internal sealed class PresetMergeCommand(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, PresetWriter writer) : Command<PresetMergeCommand.Settings>
+{
+    internal sealed class Settings : PresetPartsSettings
+    {
+        [CommandArgument(0, "<premier>")]
+        [Description("Preset complété.")]
+        public string First { get; set; } = string.Empty;
+
+        [CommandArgument(1, "<second>")]
+        [Description("Preset dont les réglages sont repris.")]
+        public string Second { get; set; } = string.Empty;
+
+        [CommandOption("-o|--output <FICHIER>")]
+        [Description("Preset à écrire. Sans lui, la fusion est seulement montrée.")]
+        public string? Output { get; set; }
+
+        [CommandOption("--replace")]
+        [Description("Remplace les parties au lieu de les compléter.")]
+        public bool Replace { get; set; }
+
+        [CommandOption("--prefer-second")]
+        [Description("En cas de conflit, garde la valeur du second preset.")]
+        public bool PreferSecond { get; set; }
+
+        [CommandOption("--force")]
+        [Description("Remplace le fichier s'il existe déjà.")]
+        public bool Force { get; set; }
+    }
+
+    public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        var parts = settings.ResolveParts();
+        var output = string.IsNullOrWhiteSpace(settings.Output) ? null : PresetNewCommand.WithExtension(settings.Output.Trim());
+        if (output is not null)
+        {
+            OutputFiles.EnsureCanWrite(output, settings.Force);
+        }
+
+        var first = PresetFiles.Load(settings.First).Preset;
+        var second = PresetFiles.Load(settings.Second).Preset;
+        var merged = PresetMerger.Merge(first, second, new PresetMergeOptions
+        {
+            Parts = parts,
+            Mode = _ => settings.Replace ? PresetMergeMode.Replace : PresetMergeMode.Complete,
+            TakeOther = _ => settings.PreferSecond,
+        });
+        if (output is not null)
+        {
+            merged.Preset.ModifiedAt = host.Now;
+            output = writer.Save(output, merged.Preset);
+        }
+
+        if (settings.Json)
+        {
+            console.WriteJson(new PresetMergeJson(output, PresetDifferenceJson.From(merged.Changes), PresetConflictJson.From(merged.Conflicts)));
+            return ExitCodes.Success;
+        }
+
+        PresetExchangeReport.Write(console, merged.Changes);
+        PresetExchangeReport.Write(errors.Console, merged.Conflicts);
+        console.WriteMarkupLine(output is null ? $"Rien n'est écrit sans -o." : (FormattableString)$"Preset enregistré : [bold]{output}[/]");
+        return ExitCodes.Success;
+    }
+}
+
+/// <summary>Compare deux presets.</summary>
+internal sealed class PresetDiffCommand(IAnsiConsole console) : Command<PresetDiffCommand.Settings>
+{
+    internal sealed class Settings : PresetPartsSettings
+    {
+        [CommandArgument(0, "<premier>")]
+        [Description("Premier preset.")]
+        public string First { get; set; } = string.Empty;
+
+        [CommandArgument(1, "<second>")]
+        [Description("Second preset.")]
+        public string Second { get; set; } = string.Empty;
+    }
+
+    public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        var parts = settings.ResolveParts();
+        Write(console, PresetComparison.Compare(PresetFiles.Load(settings.First).Preset, PresetFiles.Load(settings.Second).Preset), parts, settings.Json);
+        return ExitCodes.Success;
+    }
+
+    internal static void Write(IAnsiConsole console, IReadOnlyList<PresetDifference> all, IReadOnlyList<string>? parts, bool json)
+    {
+        var differences = parts is null ? all : all.Where(d => parts.Contains(d.Part.Id, StringComparer.Ordinal)).ToList();
+        if (json)
+        {
+            console.WriteJson(PresetDifferenceJson.From(differences));
+        }
+        else if (differences.Count == 0)
+        {
+            console.WriteRawLine("Aucune différence.");
+        }
+        else
+        {
+            PresetExchangeReport.Write(console, differences);
+        }
+    }
+}
+
+/// <summary>Version gardée d'un preset, en JSON.</summary>
+internal sealed record PresetVersionJson(int Number, DateTimeOffset Date, IReadOnlyList<string> Builds);
+
+/// <summary>Versions précédentes d'un preset.</summary>
+internal sealed class PresetHistoryCommand(IAnsiConsole console, PresetHistory history, PresetWriter writer) : Command<PresetHistoryCommand.Settings>
+{
+    internal sealed class Settings : CommandSettings
+    {
+        [CommandArgument(0, "<preset>")]
+        [Description("Fichier preset (*.ntlike.json).")]
+        public string PresetPath { get; set; } = string.Empty;
+
+        [CommandOption("--diff <NUMERO>")]
+        [Description("Différences entre cette version et le preset actuel.")]
+        public int? Diff { get; set; }
+
+        [CommandOption("--restore <NUMERO>")]
+        [Description("Reprend cette version ; l'actuelle est gardée.")]
+        public int? Restore { get; set; }
+
+        [CommandOption("-o|--output <FICHIER>")]
+        [Description("Avec --restore : fichier à écrire au lieu du preset.")]
+        public string? Output { get; set; }
+
+        [CommandOption("--force")]
+        [Description("Remplace le fichier indiqué par -o s'il existe déjà.")]
+        public bool Force { get; set; }
+
+        [CommandOption("--clear")]
+        [Description("Oublie toutes les versions de ce preset.")]
+        public bool Clear { get; set; }
+
+        [CommandOption("--json")]
+        [Description("Sortie JSON.")]
+        public bool Json { get; set; }
+
+        public override ValidationResult Validate() =>
+            (Diff is null ? 0 : 1) + (Restore is null ? 0 : 1) + (Clear ? 1 : 0) > 1 ? ValidationResult.Error("--diff, --restore et --clear s'excluent.")
+            : Output is not null && Restore is null ? ValidationResult.Error("-o|--output n'a de sens qu'avec --restore.")
+            : ValidationResult.Success();
+    }
+
+    public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        var path = HostPaths.ToAbsolute(settings.PresetPath);
+        var versions = history.List(path);
+        if (settings.Clear)
+        {
+            history.Clear(path);
+            console.WriteRawLine($"Versions oubliées : {versions.Count}.");
+            return ExitCodes.Success;
+        }
+
+        if (settings.Diff is { } compared)
+        {
+            PresetDiffCommand.Write(console, PresetComparison.Compare(PresetHistory.Load(Find(versions, compared)), PresetFiles.Load(path).Preset), null, settings.Json);
+            return ExitCodes.Success;
+        }
+
+        if (settings.Restore is { } restored)
+        {
+            var version = Find(versions, restored);
+            var preset = PresetHistory.Load(version);
+            var output = path;
+            if (!string.IsNullOrWhiteSpace(settings.Output))
+            {
+                output = PresetNewCommand.WithExtension(settings.Output.Trim());
+                OutputFiles.EnsureCanWrite(output, settings.Force);
+            }
+
+            output = writer.Save(output, preset);
+            console.WriteMarkupLine($"Version du {Text(version.Date)} reprise : [bold]{output}[/]");
+            return ExitCodes.Success;
+        }
+
+        if (settings.Json)
+        {
+            console.WriteJson(versions.Select(v => new PresetVersionJson(v.Number, v.Date, v.Builds)).ToList());
+            return ExitCodes.Success;
+        }
+
+        if (versions.Count == 0)
+        {
+            console.WriteRawLine("Aucune version gardée.");
+            return ExitCodes.Success;
+        }
+
+        var table = ConsoleOutput.CreateTable("N°", "Date", "Constructions");
+        foreach (var version in versions)
+        {
+            table.AddTextRow(version.Number.ToString(CultureInfo.InvariantCulture), Text(version.Date), string.Join(", ", version.Builds));
+        }
+
+        console.WriteFull(table);
+        return ExitCodes.Success;
+    }
+
+    private static string Text(DateTimeOffset date) => date.ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+
+    private static PresetVersion Find(IReadOnlyList<PresetVersion> versions, int number) => versions.FirstOrDefault(v => v.Number == number)
+        ?? throw new CliException(ExitCodes.InvalidArguments, $"Version inconnue : {number}.", versions.Count == 0 ? "Aucune version n'est gardée pour ce preset." : $"Versions gardées : 1 à {versions.Count}.");
+}
+
+/// <summary>Donnée remplacée dans une copie anonyme, en JSON.</summary>
+internal sealed record AnonymizedSettingJson(string Path, string? Before, string? After);
+
+/// <summary>Copie sans données privées, en JSON.</summary>
+internal sealed record PresetExportJson(string? Output, IReadOnlyList<AnonymizedSettingJson> Changes, IReadOnlyList<string> ToReview);
+
+/// <summary>Copie un preset sans ses données privées.</summary>
+internal sealed class PresetExportCommand(IAnsiConsole console, ErrorConsole errors, PresetWriter writer) : Command<PresetExportCommand.Settings>
+{
+    internal sealed class Settings : CommandSettings
+    {
+        [CommandArgument(0, "<preset>")]
+        [Description("Fichier preset (*.ntlike.json).")]
+        public string PresetPath { get; set; } = string.Empty;
+
+        [CommandOption("--anonymous")]
+        [Description("Remplace mots de passe, clés, noms, adresses, comptes et chemins.")]
+        public bool Anonymous { get; set; }
+
+        [CommandOption("-o|--output <FICHIER>")]
+        [Description("Copie à écrire. Sans elle, les remplacements sont seulement montrés.")]
+        public string? Output { get; set; }
+
+        [CommandOption("--force")]
+        [Description("Remplace le fichier s'il existe déjà.")]
+        public bool Force { get; set; }
+
+        [CommandOption("--json")]
+        [Description("Sortie JSON.")]
+        public bool Json { get; set; }
+
+        public override ValidationResult Validate() => Anonymous
+            ? ValidationResult.Success()
+            : ValidationResult.Error("Ajoutez --anonymous : le preset lui-même se copie comme un fichier.");
+    }
+
+    public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        var output = string.IsNullOrWhiteSpace(settings.Output) ? null : PresetNewCommand.WithExtension(settings.Output.Trim());
+        if (output is not null)
+        {
+            OutputFiles.EnsureCanWrite(output, settings.Force);
+        }
+
+        var copy = PresetAnonymizer.Anonymize(PresetFiles.Load(settings.PresetPath).Preset);
+        output = output is null ? null : writer.Save(output, copy.Preset);
+        if (settings.Json)
+        {
+            console.WriteJson(new PresetExportJson(output, copy.Changes.Select(c => new AnonymizedSettingJson(c.Path, c.Before, c.After)).ToList(), copy.ToReview));
+            return ExitCodes.Success;
+        }
+
+        foreach (var part in copy.Changes.GroupBy(c => c.Part))
+        {
+            console.WriteMarkupLine($"[bold]{part.Key.Title}[/]");
+            foreach (var change in part)
+            {
+                console.WriteRawLine($"  {change.Path} : {change.Before ?? "vide"} -> {change.After ?? "vide"}");
+            }
+        }
+
+        if (copy.ToReview.Count > 0)
+        {
+            errors.Console.WriteWarning($"Textes libres à relire : {string.Join(", ", copy.ToReview)}.");
+        }
+
+        console.WriteMarkupLine(output is null ? $"Rien n'est écrit sans -o." : (FormattableString)$"Copie anonyme : [bold]{output}[/]");
+        return ExitCodes.Success;
+    }
+}

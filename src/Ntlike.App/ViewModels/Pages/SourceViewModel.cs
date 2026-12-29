@@ -389,6 +389,12 @@ public sealed partial class SourceViewModel : PageViewModel
             return;
         }
 
+        if (SourceClassifier.IsImport(path))
+        {
+            _messenger.Send(new ImportFileRequest(path));
+            return;
+        }
+
         if (SourceClassifier.IsPreset(path))
         {
             _messenger.Send(new OpenPresetRequest(path));

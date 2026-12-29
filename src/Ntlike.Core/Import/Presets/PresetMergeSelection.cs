@@ -1,0 +1,188 @@
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+
+namespace Ntlike.Core.Import;
+
+/// <summary>Un réglage de l'autre preset qui changerait le preset actuel : à prendre ou à laisser.</summary>
+/// <param name="Part">Partie du preset.</param>
+/// <param name="Path">Emplacement : dans l'autre preset, ou dans l'actuel si <paramref name="IsRemoval"/>.</param>
+/// <param name="Item">Élément de liste ; null pour un réglage simple.</param>
+/// <param name="Current">Valeur actuelle ; null si le réglage n'en a pas.</param>
+/// <param name="Other">Valeur de l'autre preset ; null si elle est retirée.</param>
+/// <param name="IsConflict">Les deux presets ont chacun choisi une valeur.</param>
+/// <param name="IsRemoval">En remplaçant : réglage que seul le preset actuel a.</param>
+public sealed record PresetMergeItem(PresetPart Part, string Path, string? Item, string? Current, string? Other, bool IsConflict, bool IsRemoval);
+
+/// <summary>Fusion choisie réglage par réglage.</summary>
+public static class PresetMergeSelection
+{
+    /// <summary>Ce que l'autre preset change dans une partie. Rien n'est appliqué.</summary>
+    public static IReadOnlyList<PresetMergeItem> Items(Preset current, Preset other, string part, PresetMergeMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(other);
+        var (left, right) = (PresetTree.ToJson(current), PresetTree.ToJson(other));
+        var items = new List<PresetMergeItem>();
+        var conflicts = mode == PresetMergeMode.Replace ? [] : PresetMerger.Merge(current, other, new PresetMergeOptions { Parts = [part] }).Conflicts.Select(c => c.OtherPath).ToHashSet(StringComparer.Ordinal);
+        foreach (var leaf in Leaves(right, part))
+        {
+            var (value, isKnown) = Counterpart(left, leaf);
+            // Même élément écrit avec une autre casse : rien à choisir.
+            if (isKnown && (PresetTree.Same(value, leaf.Value) || (leaf.IsElement && value is JsonValue)))
+            {
+                continue;
+            }
+
+            // Un réglage actuel resté à sa valeur d'origine n'est pas un choix.
+            var chosen = leaf.IsElement ? isKnown : !PresetTree.Same(value, leaf.Initial);
+            var isConflict = mode == PresetMergeMode.Complete ? conflicts.Contains(leaf.Path) : chosen;
+            items.Add(new PresetMergeItem(PresetParts.Of(leaf.Path), leaf.Path, leaf.Label, PresetComparison.Show(leaf.Property, value), PresetComparison.Show(leaf.Property, leaf.Value), isConflict, IsRemoval: false));
+        }
+
+        if (mode == PresetMergeMode.Replace)
+        {
+            items.AddRange(Leaves(left, part)
+                .Where(leaf => leaf.IsElement ? !Counterpart(right, leaf).IsKnown : PresetTree.Same(Counterpart(right, leaf).Value, leaf.Initial))
+                .Select(leaf => new PresetMergeItem(PresetParts.Of(leaf.Path), leaf.Path, leaf.Label, PresetComparison.Show(leaf.Property, leaf.Value), PresetComparison.Show(leaf.Property, leaf.Initial), IsConflict: false, IsRemoval: true)));
+        }
+
+        return items;
+    }
+
+    /// <summary>Applique les éléments choisis ; les parties sans élément choisi ne changent pas.</summary>
+    /// <param name="current">Preset actuel, inchangé.</param>
+    /// <param name="other">Autre preset.</param>
+    /// <param name="mode">Mode de chaque partie, celui donné à <see cref="Items"/>.</param>
+    /// <param name="chosen">Éléments pris.</param>
+    public static PresetMergeResult Merge(Preset current, Preset other, Func<string, PresetMergeMode> mode, IEnumerable<PresetMergeItem> chosen)
+    {
+        ArgumentNullException.ThrowIfNull(mode);
+        ArgumentNullException.ThrowIfNull(chosen);
+        var result = current;
+        var conflicts = new List<PresetConflict>();
+        foreach (var part in chosen.GroupBy(i => i.Part.Id))
+        {
+            var merged = MergePart(result, other, part.Key, mode(part.Key), part.ToList());
+            result = merged.Preset;
+            conflicts.AddRange(merged.Conflicts);
+        }
+
+        return new PresetMergeResult(ReferenceEquals(result, current) ? PresetTree.FromJson(PresetTree.ToJson(current)) : result, PresetComparison.Compare(current, result, includeHeader: false), conflicts);
+    }
+
+    private static PresetMergeResult MergePart(Preset current, Preset other, string part, PresetMergeMode mode, List<PresetMergeItem> chosen)
+    {
+        if (mode == PresetMergeMode.Replace && Items(current, other, part, mode).All(chosen.Contains))
+        {
+            return PresetMerger.Merge(current, other, new PresetMergeOptions { Parts = [part], Mode = _ => PresetMergeMode.Replace });
+        }
+
+        var (left, right) = (PresetTree.ToJson(current), PresetTree.ToJson(other));
+        Remove(left, Leaves(left, part).Where(leaf => chosen.Any(c => c.IsRemoval && c.Path == leaf.Path)));
+        Remove(right, Leaves(right, part).Where(leaf => !chosen.Any(c => !c.IsRemoval && c.Path == leaf.Path)), out var moved);
+        return PresetMerger.Merge(PresetTree.FromJson(left), PresetTree.FromJson(right), new PresetMergeOptions
+        {
+            Parts = [part],
+            AlwaysChoose = mode == PresetMergeMode.Replace,
+            TakeOtherAt = chosen.Where(c => !c.IsRemoval && (c.IsConflict || mode == PresetMergeMode.Replace)).Select(c => moved(c.Path)).ToHashSet(StringComparer.Ordinal),
+        });
+    }
+
+    /// <summary>Un réglage à prendre d'un bloc.</summary>
+    private sealed record Leaf(JsonPropertyInfo Property, string Path, string? Label, JsonNode? Value, JsonNode? Initial, string? List, int Index)
+    {
+        public bool IsElement => List is not null;
+    }
+
+    /// <summary>Réglages choisis d'une partie : élément d'une liste, objet facultatif ou valeur.</summary>
+    private static List<Leaf> Leaves(JsonObject root, string part)
+    {
+        var leaves = new List<Leaf>();
+        var type = typeof(Preset);
+        JsonPropertyInfo? property = null;
+        foreach (var name in part.Split('.'))
+        {
+            property = PresetContract.FindProperty(PresetContract.TypeInfo(type), name) ?? throw new ArgumentException($"Partie de preset inconnue : {part}.", nameof(part));
+            type = property.PropertyType;
+        }
+
+        Visit(property!, PresetContract.FindNode(root, part), PresetContract.FindNode(PresetParts.Defaults, part), part);
+        return leaves;
+
+        void Visit(JsonPropertyInfo current, JsonNode? value, JsonNode? initial, string path)
+        {
+            if (PresetTree.Same(value, initial))
+            {
+                return;
+            }
+
+            var info = PresetContract.TypeInfo(current.PropertyType);
+            if (info.Kind == JsonTypeInfoKind.Object && current.PropertyType != typeof(SecretValue) && value is JsonObject item && initial is JsonObject defaults)
+            {
+                foreach (var child in PresetTree.Properties(info))
+                {
+                    Visit(child, item[child.Name], defaults[child.Name], path + "." + child.Name);
+                }
+            }
+            else if (info.Kind == JsonTypeInfoKind.Enumerable && value is JsonArray list && initial is null or JsonArray { Count: 0 })
+            {
+                for (var i = 0; i < list.Count; i++)
+                {
+                    leaves.Add(new Leaf(current, PresetPath.Index(path, i), PresetElementKey.Of(info.ElementType!, list[i]).Label, list[i], null, path, i));
+                }
+            }
+            else
+            {
+                leaves.Add(new Leaf(current, path, null, value, initial, null, -1));
+            }
+        }
+    }
+
+    /// <summary>Même réglage dans l'autre arbre ; un élément de liste se retrouve par son nom.</summary>
+    private static (JsonNode? Value, bool IsKnown) Counterpart(JsonObject root, Leaf leaf)
+    {
+        if (!leaf.IsElement)
+        {
+            return (PresetContract.FindNode(root, leaf.Path), true);
+        }
+
+        var type = PresetContract.TypeInfo(leaf.Property.PropertyType).ElementType!;
+        var list = PresetContract.FindNode(root, leaf.List!) as JsonArray ?? [];
+        var pair = PresetLists.Match(type, list, [leaf.Value?.DeepClone()], PresetLists.ComparerOf(leaf.Path)).FirstOrDefault(p => p is { Left: >= 0, Right: 0 });
+        return pair is null ? (null, false) : (list[pair.Left], true);
+    }
+
+    private static void Remove(JsonObject root, IEnumerable<Leaf> leaves) => Remove(root, leaves, out _);
+
+    /// <summary>Retire des réglages ; <paramref name="moved"/> donne le nouveau chemin d'un élément dont la liste a raccourci.</summary>
+    private static void Remove(JsonObject root, IEnumerable<Leaf> leaves, out Func<string, string> moved)
+    {
+        var removed = leaves.ToList();
+        foreach (var leaf in removed.Where(l => !l.IsElement))
+        {
+            PresetTree.Put(root, leaf.Path, leaf.Initial);
+        }
+
+        var elements = removed.Where(l => l.IsElement).GroupBy(l => l.List!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Select(l => l.Index).Order().ToList(), StringComparer.Ordinal);
+        foreach (var (path, indexes) in elements)
+        {
+            if (PresetContract.FindNode(root, path) is JsonArray list)
+            {
+                for (var i = indexes.Count - 1; i >= 0; i--)
+                {
+                    list.RemoveAt(indexes[i]);
+                }
+            }
+        }
+
+        moved = path =>
+        {
+            var bracket = path.LastIndexOf('[');
+            return bracket > 0 && elements.TryGetValue(path[..bracket], out var indexes) && int.TryParse(path[(bracket + 1)..^1], out var index)
+                ? PresetPath.Index(path[..bracket], index - indexes.Count(i => i < index))
+                : path;
+        };
+    }
+}

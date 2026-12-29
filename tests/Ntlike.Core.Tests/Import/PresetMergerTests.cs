@@ -1,0 +1,180 @@
+using System.Collections.Concurrent;
+using Ntlike.Core.Import;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
+using Ntlike.Core.Security;
+
+namespace Ntlike.Core.Tests.Import;
+
+public sealed class PresetMergerTests
+{
+    private static string Text(Preset preset) => PresetSerializer.Save(preset);
+
+    [Fact]
+    public void EveryProperty_IsComparedAndMerged()
+    {
+        var empty = new Preset();
+        var problems = new ConcurrentBag<string>();
+        Assert.True(PresetFiller.Paths.Count > 1000, $"{PresetFiller.Paths.Count} réglages");
+        Parallel.ForEach(PresetFiller.Paths, path =>
+        {
+            var changed = PresetFiller.With(path);
+            var root = path.Replace("[]", "[0]", StringComparison.Ordinal);
+            var differences = PresetComparison.Compare(empty, changed);
+
+            // Un élément de liste ou un objet facultatif apparaît entier ; un réglage simple, sous son propre chemin.
+            if (path is not ("createdAt" or "modifiedAt") && (differences.Count == 0 || differences.Any(d => !root.StartsWith(d.Path.Split('[')[0], StringComparison.Ordinal))))
+            {
+                problems.Add($"{path} : {differences.Count} différence(s) {string.Join(" | ", differences)}");
+            }
+
+            if (PresetParts.IsHeader(path))
+            {
+                return;
+            }
+
+            foreach (var mode in Enum.GetValues<PresetMergeMode>())
+            {
+                var merged = PresetMerger.Merge(empty, changed, new PresetMergeOptions { Mode = _ => mode });
+                if (Text(merged.Preset) != Text(changed) || merged.Conflicts.Count > 0 || merged.Changes.Count == 0)
+                {
+                    problems.Add($"{path} : perdu ({mode})");
+                }
+            }
+
+            // Repris par sa partie seule, puis retiré en remplaçant par un preset vide.
+            var part = PresetParts.Of(path).Id;
+            if (Text(PresetMerger.Merge(empty, changed, new PresetMergeOptions { Parts = [part] }).Preset) != Text(changed))
+            {
+                problems.Add($"{path} : absent de la partie {part}");
+            }
+
+            if (Text(PresetMerger.Merge(changed, empty, new PresetMergeOptions { Parts = [part], Mode = _ => PresetMergeMode.Replace }).Preset) != Text(empty))
+            {
+                problems.Add($"{path} : reste après remplacement de {part}");
+            }
+        });
+
+        Assert.True(problems.IsEmpty, string.Join(Environment.NewLine, problems.Take(40)));
+    }
+
+    [Fact]
+    public void EveryDisagreement_IsAConflictAndCanBeSettledEitherWay()
+    {
+        var problems = new ConcurrentBag<string>();
+        Parallel.ForEach(PresetFiller.Paths.Where(p => !PresetParts.IsHeader(p)), path =>
+        {
+            var (left, right) = (PresetFiller.With(path, 0), PresetFiller.With(path, 1));
+            if (Text(left) == Text(right))
+            {
+                return; // oui ou non : pas de troisième valeur.
+            }
+
+            var kept = PresetMerger.Merge(left, right);
+            if (kept.Conflicts.Count == 0)
+            {
+                // Les listes s'additionnent.
+                if (!Text(kept.Preset).Contains("[", StringComparison.Ordinal) || PresetComparison.Compare(left, kept.Preset).Any(d => d.Kind != PresetDifferenceKind.Added))
+                {
+                    problems.Add($"{path} : écrasé sans conflit");
+                }
+
+                return;
+            }
+
+            if (Text(kept.Preset) != Text(left) || kept.Changes.Count > 0)
+            {
+                problems.Add($"{path} : changé sans accord");
+            }
+
+            var taken = PresetMerger.Merge(left, right, new PresetMergeOptions { TakeOther = _ => true });
+            if (Text(taken.Preset) != Text(right))
+            {
+                problems.Add($"{path} : choix non suivi");
+            }
+        });
+
+        Assert.True(problems.IsEmpty, string.Join(Environment.NewLine, problems.Take(40)));
+    }
+
+    [Fact]
+    public void FullPreset_MergedWithItself_StaysTheSame()
+    {
+        var full = PresetFiller.Full();
+        var merged = PresetMerger.Merge(full, full);
+        Assert.Equal(Text(full), Text(merged.Preset));
+        Assert.Empty(merged.Changes);
+        Assert.Empty(merged.Conflicts);
+        Assert.Equal(PresetParts.All.Count, PresetParts.Filled(full).Count);
+        Assert.Empty(PresetParts.Filled(new Preset()));
+    }
+
+    [Fact]
+    public void Lists_AreCompletedWithoutDuplicatesAndKeepTheirOrder()
+    {
+        var current = new Preset
+        {
+            Components = { RemoveAppx = ["Microsoft.BingNews", "Clipchamp.Clipchamp"] },
+            Services = { Changes = [new() { Name = "DiagTrack" }, new() { Name = "Spooler", StartMode = ServiceStartMode.Manual }] },
+            Unattend = { FirstLogonCommands = [new() { Order = 1, CommandLine = "a" }, new() { Order = 2, CommandLine = "b" }] },
+        };
+        var other = new Preset
+        {
+            Components = { RemoveAppx = ["microsoft.bingnews", "Microsoft.Todos"] },
+            Services = { Changes = [new() { Name = "spooler" }, new() { Name = "Fax" }] },
+            Unattend = { FirstLogonCommands = [new() { Order = 1, CommandLine = "c" }, new() { Order = 1, CommandLine = "a" }] },
+        };
+
+        var result = PresetMerger.Merge(current, other);
+        Assert.Equal(["Microsoft.BingNews", "Clipchamp.Clipchamp", "Microsoft.Todos"], result.Preset.Components.RemoveAppx);
+        Assert.Equal(["DiagTrack", "Spooler", "Fax"], result.Preset.Services.Changes.Select(c => c.Name));
+        Assert.Equal([("a", 1), ("b", 2), ("c", 3)], result.Preset.Unattend.FirstLogonCommands.Select(c => (c.CommandLine, c.Order)));
+        var conflict = Assert.Single(result.Conflicts);
+        Assert.Equal(("services.changes[1]", "Spooler"), (conflict.Path, conflict.Item));
+    }
+
+    [Fact]
+    public void PasswordOfAnotherAccount_IsNeverMixedIn()
+    {
+        var current = new Preset { Domain = { Mode = DomainJoinMode.PostSetup, Domain = "un.exemple", Username = "jonction" } };
+        var other = new Preset { Domain = { Mode = DomainJoinMode.PostSetup, Domain = "deux.exemple", Username = "autre", Password = SecretValue.FromPlain("Secret1!") } };
+        var result = PresetMerger.Merge(current, other);
+        Assert.Null(result.Preset.Domain.Password);
+        Assert.Equal(["domain.domain", "domain.username", "domain.password"], result.Conflicts.Select(c => c.Path));
+        Assert.DoesNotContain("Secret1!", string.Join('\n', result.Conflicts), StringComparison.Ordinal);
+
+        // Sans désaccord sur le compte, le mot de passe complète.
+        other.Domain.Domain = "un.exemple";
+        other.Domain.Username = "jonction";
+        Assert.Equal("Secret1!", PresetMerger.Merge(current, other).Preset.Domain.Password?.Data);
+    }
+
+    [Fact]
+    public void Differences_AreReadable()
+    {
+        var before = new Preset { Registry = { Operations = [new() { Key = @"HKLM\SOFTWARE\Exemple", Name = "A", Data = "1" }], Tweaks = ["a", "b"] } };
+        var after = new Preset
+        {
+            Registry = { Operations = [new() { Key = @"HKLM\SOFTWARE\Exemple", Name = "A", Data = "2" }], Tweaks = ["b", "a"] },
+            Unattend = { ProductKey = "VK7JG-NPHTM-C97JM-9MPGT-3V66T", AdministratorPassword = SecretValue.FromPlain("Secret1!"), HideEulaPage = false, Fragments = [new() { Name = "X", Xml = "<Password><Value>Secret1!</Value></Password>" }] },
+        };
+        var text = PresetComparison.Compare(before, after).Select(d => d.ToString()).ToList();
+        Assert.Contains("registry.tweaks : ordre changé", text);
+        Assert.Contains(@"registry.operations[0].data (HKLM\SOFTWARE\Exemple, A) : 1 → 2", text);
+        Assert.Contains("unattend.hideEulaPage : oui → non", text);
+        Assert.Contains("unattend.productKey : ajouté : •••", text);
+        Assert.DoesNotContain(text, t => t.Contains("Secret1!", StringComparison.Ordinal) || t.Contains("VK7JG", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Resolve_AcceptsPartsGroupsAndSingleSettings()
+    {
+        var found = PresetParts.Resolve(["Unattend,registry.tweaks", "deployment", "deployment.fog", "nimporte", "name"], out var unknown);
+        Assert.Equal(["unattend", "registry.tweaks", "deployment"], found);
+        Assert.Equal(["nimporte", "name"], unknown);
+    }
+
+    [Fact]
+    public void EveryPart_HasItsTitle() =>
+        Assert.All(PresetParts.All, p => Assert.NotEqual(p.Id, p.Title));
+}

@@ -1,0 +1,21 @@
+<Window x:Class="Ntlike.Gui.Views.Exchange.ExchangeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding Title}"
+        Width="1060"
+        Height="680"
+        MinWidth="780"
+        MinHeight="480"
+        ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        FontFamily="{StaticResource UiFont}"
+        FontSize="13"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{StaticResource WindowBackgroundBrush}">
+  <DockPanel Margin="20">
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Source}" ToolTip="{Binding Source}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Margin="0,0,0,12"
+               Visibility="{Binding Source, Converter={StaticResource NullToVisibility}}" />
+    <ContentControl Content="{Binding}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+  </DockPanel>
+</Window>

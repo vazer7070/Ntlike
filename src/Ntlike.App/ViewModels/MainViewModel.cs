@@ -5,8 +5,10 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Exchange;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Source;
+using Ntlike.App.ViewModels.Exchange;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -57,6 +59,10 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly IHostEnvironment _host;
     private readonly IClipboardService _clipboard;
     private readonly LinuxContents _linux;
+    private readonly AutosaveService _autosave;
+
+    /// <summary>Fichier à importer reçu au démarrage, attendu jusqu'à ce que la fenêtre soit prête.</summary>
+    private string? _startupImport;
 
     /// <summary>Vérification dont l'utilisateur a fermé l'avis : il ne revient que si le résultat change.</summary>
     private PresetHealth? _dismissedHealth;
@@ -72,7 +78,9 @@ public sealed partial class MainViewModel : ObservableObject
         IClipboardService clipboard,
         IMessenger messenger,
         IEnumerable<IBackgroundActivity> activities,
-        LinuxContents linux)
+        LinuxContents linux,
+        PresetExchangeViewModel exchange,
+        AutosaveService autosave)
     {
         Session = session;
         Log = log;
@@ -82,6 +90,8 @@ public sealed partial class MainViewModel : ObservableObject
         _host = host;
         _clipboard = clipboard;
         _linux = linux;
+        _autosave = autosave;
+        Exchange = exchange;
         Activities = activities.ToList();
 
         var ordered = pages.OrderBy(p => p.Group).ThenBy(p => p.Order).ThenBy(p => p.Title, StringComparer.CurrentCulture).ToList();
@@ -122,6 +132,7 @@ public sealed partial class MainViewModel : ObservableObject
         });
         messenger.Register<MainViewModel, NavigateToPageNamedRequest>(this, static (r, m) => r.GoTo(m.PageTypeName));
         messenger.Register<MainViewModel, OpenSourceRequest>(this, static (r, m) => r.OpenSourceFile(m.Path));
+        messenger.Register<MainViewModel, ImportFileRequest>(this, static (r, m) => _ = r.Exchange.ImportAsync(m.Path));
     }
 
     public ProjectSession Session { get; }
@@ -129,6 +140,9 @@ public sealed partial class MainViewModel : ObservableObject
     public ActivityLog Log { get; }
 
     public BusyService Busy { get; }
+
+    /// <summary>Import, comparaison, versions et copie anonyme du preset.</summary>
+    public PresetExchangeViewModel Exchange { get; }
 
     public ObservableCollection<PageViewModel> Pages { get; }
 
@@ -216,6 +230,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// </summary>
     public async Task InitializeAsync()
     {
+        _autosave.Start();
         if (SelectedPage is not null)
         {
             await SelectedPage.OnActivatedAsync().ConfigureAwait(true);
@@ -231,6 +246,12 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 Log.Warning($"Reprise impossible : {SourceErrors.DescribeForLog(ex)}");
             }
+        }
+
+        if (_startupImport is { } import)
+        {
+            _startupImport = null;
+            await Exchange.ImportAsync(import).ConfigureAwait(true);
         }
 
         if (HostRequirements.ExplainMissing(_host) is not null)
@@ -314,13 +335,42 @@ public sealed partial class MainViewModel : ObservableObject
             // Chemin mal formé : l'ouverture l'expliquera.
         }
 
-        if (SourceClassifier.IsPreset(path))
+        if (SourceClassifier.IsImport(path))
+        {
+            _startupImport = path;
+        }
+        else if (SourceClassifier.IsPreset(path))
         {
             OpenPresetFile(path);
         }
         else
         {
             OpenSourceFile(path);
+        }
+    }
+
+    /// <summary>Fichiers déposés sur la fenêtre : un preset s'ouvre, une image devient la source, le reste s'importe.</summary>
+    public async Task DropAsync(IReadOnlyList<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        foreach (var path in paths)
+        {
+            switch (Path.GetExtension(path).ToLowerInvariant())
+            {
+                case ".iso" or ".wim" or ".esd" or ".swm" or ".ffu" or ".vhd" or ".vhdx" or ".img" or ".qcow2":
+                    OpenSourceFile(path);
+                    break;
+                case ".json" when paths.Count == 1 && !SourceClassifier.IsImport(path):
+                    if (ConfirmDiscard())
+                    {
+                        OpenPresetFile(path);
+                    }
+
+                    break;
+                default:
+                    await Exchange.ImportAsync(path).ConfigureAwait(true);
+                    break;
+            }
         }
     }
 

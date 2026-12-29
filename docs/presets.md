@@ -433,7 +433,7 @@ montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournie
 | `customAnswerFile` | — | Fichier de réponses personnalisé utilisé tel quel, à la place du fichier généré. |
 | `uiLanguage`, `systemLocale`, `userLocale` | `fr-FR` | Langue et paramètres régionaux. |
 | `inputLocale` | `040c:0000040c` | Clavier (français AZERTY). |
-| `timeZone` | `Romance Standard Time` | Fuseau horaire (identifiant Windows). |
+| `timeZone` | `Romance Standard Time` | Fuseau horaire (identifiant Windows). Vide, comme les langues et le clavier : non écrit, Windows choisit ou demande. |
 | `productKey` | — | Clé de produit (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`), par exemple une clé d'installation générique. Une clé qui n'est pas publiée par Microsoft (MAK, clé commerciale) rend les fichiers de réponses sensibles et n'est jamais écrite dans celui du client WDS. |
 | `autoProductKey` | `true` | Sans `productKey` : insère pour une édition de Windows Server la clé client KMS (GVLK) publiée par Microsoft, qui demande un serveur KMS pour l'activation ; une édition cliente reçoit une clé vide, pour que l'installation ne la demande pas. |
 | `editionIndex`, `editionName` | — | Édition à installer (un seul des deux ; l'index est prioritaire), désignée dans l'image **source** ; `editionName` accepte aussi le nouveau nom donné par `output.renames`. NTLike écrit l'index de l'image produite, renumérotée si `output.removeOtherEditions` supprime des éditions. |
@@ -1098,6 +1098,24 @@ détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu
   `confirmBeforeWipe`. Vos autres images s'ajoutent dans `Scripts\menu-local.txt` sur le partage, une par ligne :
   `titre|fichier du partage|index|fichier de réponses`.
 
+## Import
+
+`ntlike preset import` et le menu « Preset » reconnaissent un fichier à son contenu. Rien n'est appliqué avant l'accord de
+l'utilisateur, et ce qui n'est pas repris est toujours listé.
+
+| Source | Repris |
+|---|---|
+| Fichier de réponses de Windows, quel que soit son générateur | Tout. Un réglage que le preset n'a pas reste en XML dans `unattend.fragments` ; le fichier écrit ensuite est comparé à l'original et chaque différence est dite. |
+| Preset de NTLite | Seulement ce que Windows nomme lui-même : mises à jour, applications, capacités, fonctionnalités, pilotes, fichiers `.reg`, réglages de fichier de réponses. Les noms propres à NTLite sont listés. |
+| `CustomSettings.ini` de MDT | Section `[Default]` : langues, clavier, fuseau, clé, nom d'ordinateur (`%SerialNumber%` devient `{SERIAL}`), organisation, mot de passe administrateur, domaine ou groupe de travail, administrateurs locaux, serveur WSUS. |
+| Fichier `.reg` | Opérations du registre, une par valeur. |
+| `winget export`, `packages.config` de Chocolatey | Logiciels, avec leur version et leurs options ; ceux du catalogue y sont reconnus. |
+| Dossier de mises à jour | Fichiers `.msu` et `.cab`, sous-dossiers compris. |
+| Cet ordinateur, ou une image montée | Langues, clavier, fuseau, organisation, édition, imprimantes réseau, lecteurs réseau, logiciels du catalogue, services et réglages différents de ceux d'origine ; Wi-Fi de cet ordinateur, clés sur demande. |
+
+Une fusion **complète** ou **remplace** chaque partie du preset. Compléter réunit les listes et ne remplit que ce qui est encore à sa
+valeur d'origine ; deux valeurs différentes sont un conflit, montré, où celle du preset l'emporte sauf choix contraire.
+
 ## Modèles fournis
 
 NTLike fournit dix presets d'exemple, cinq pour Windows et cinq pour [Linux](presets-linux.md), intégrés à l'application comme modèles et copiés dans le dossier `samples/` du
@@ -1519,6 +1537,20 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-CMD-104` | Avertissement | Moment jamais atteint avec ces réglages (WinRE ou boot.wim non traité). |
 | `NTL-CMD-105` | Erreur | Délai négatif. |
 | `NTL-CMD-106` | Avertissement | Aucun code de succès : `0` est utilisé. |
+
+### Import
+
+Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-IMP-001` | Avertissement | Le fichier de réponses écrit avec le preset différera de l'original à cet endroit. |
+| `NTL-IMP-002` | Information | Réglages sans équivalent, gardés en XML dans `unattend.fragments`. |
+| `NTL-IMP-003` | Avertissement | Partie du fichier que Windows ne lit pas : elle n'est pas reprise. |
+| `NTL-IMP-004` | Information | Les commentaires du fichier ne sont pas repris. |
+| `NTL-IMP-005` | Avertissement | Un mot de passe reste en clair dans un réglage gardé en XML. |
+| `NTL-IMP-006` | Avertissement | Fichier déjà employé par Windows, qui en a effacé les mots de passe : ils sont à saisir. |
+| `NTL-IMP-007` | Information | Commande ajoutée par NTLike lui-même : il la remettra, elle n'est pas reprise. |
 
 ### Fichier de réponses
 

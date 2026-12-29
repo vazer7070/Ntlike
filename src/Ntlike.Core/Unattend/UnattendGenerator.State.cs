@@ -191,6 +191,9 @@ public sealed partial class UnattendGenerator
 
         public void MarkSecret() => ContainsSecrets = true;
 
+        /// <summary>Éléments des fragments placés directement sous <c>unattend</c>.</summary>
+        public List<XElement> RootElements { get; } = [];
+
         /// <summary>Composant d'une passe (créé au besoin ; les composants vides ne sont pas écrits).</summary>
         public XElement Component(string pass, string name)
         {
@@ -228,6 +231,21 @@ public sealed partial class UnattendGenerator
             }
 
             return component;
+        }
+
+        /// <summary>Retire un composant d'une passe ; sans architecture, toutes ses architectures.</summary>
+        public void RemoveComponent(string pass, string name, string? architecture)
+        {
+            var other = architecture?.Trim().ToLowerInvariant();
+            foreach (var key in _components.Keys.Where(k => k.Pass == pass).ToList())
+            {
+                var parts = key.Name.Split('|');
+                if (parts[0].Equals(name, StringComparison.OrdinalIgnoreCase)
+                    && (string.IsNullOrEmpty(other) || (parts.Length > 1 ? parts[1] : Architecture).Equals(other, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _components.Remove(key);
+                }
+            }
         }
 
         /// <summary>Résout un secret : (valeur, échec). Une valeur vide est rendue comme null ; un échec est signalé (NTL-SECRET-001).</summary>
@@ -309,6 +327,10 @@ public sealed partial class UnattendGenerator
                     "unattend",
                     detail: "Caractères de contrôle et sauts de ligne.");
             }
+
+            // « servicing » précède les passes ; les autres blocs, que Windows ignore, les suivent.
+            root.AddFirst(RootElements.Where(e => e.Name == UnattendXml.Ns + "servicing"));
+            root.Add(RootElements.Where(e => e.Name != UnattendXml.Ns + "servicing"));
 
             if (SetupDisk is { } disk)
             {

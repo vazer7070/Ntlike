@@ -44,7 +44,7 @@ internal sealed class PresetTemplatesCommand(IAnsiConsole console, IHostEnvironm
 }
 
 /// <summary>Crée un preset, vide ou à partir d'un modèle.</summary>
-internal sealed class PresetNewCommand(IAnsiConsole console, IHostEnvironment host) : Command<PresetNewCommand.Settings>
+internal sealed class PresetNewCommand(IAnsiConsole console, IHostEnvironment host, PresetWriter writer) : Command<PresetNewCommand.Settings>
 {
     internal sealed class Settings : CommandSettings
     {
@@ -111,7 +111,7 @@ internal sealed class PresetNewCommand(IAnsiConsole console, IHostEnvironment ho
         }
 
         OutputFiles.EnsureCanWrite(output, settings.Force);
-        var path = OutputFiles.WriteBytes(output, PresetSerializer.SaveToUtf8Bytes(preset));
+        var path = writer.Save(output, preset);
         console.WriteMarkupLine($"Preset créé : [bold]{path}[/]");
         var secrets = PresetSecrets.Find(preset);
         if (secrets.Count > 0)
@@ -162,7 +162,7 @@ internal sealed class PresetNewCommand(IAnsiConsole console, IHostEnvironment ho
     /// <summary>Ajoute l'extension des presets à un nom qui n'en a pas (« poste » -> « poste.ntlike.json »).</summary>
     internal static string WithExtension(string path) => Path.HasExtension(path) ? path : path + PresetSerializer.FileExtension;
 
-    private static string NameFromFile(string path)
+    internal static string NameFromFile(string path)
     {
         var name = Path.GetFileName(path);
         return name.EndsWith(PresetSerializer.FileExtension, StringComparison.OrdinalIgnoreCase) && name.Length > PresetSerializer.FileExtension.Length

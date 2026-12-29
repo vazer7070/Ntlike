@@ -16,6 +16,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\..\docs\presets.md" LogicalName="Ntlike.App.presets.md" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Ntlike.App.Tests" />
   </ItemGroup>
 

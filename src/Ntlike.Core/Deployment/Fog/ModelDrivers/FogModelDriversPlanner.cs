@@ -26,6 +26,12 @@ public static class FogModelDriversPlanner
     /// <summary>Dossiers où Windows cherche un pilote : le sien, puis celui des pilotes déposés par FOS.</summary>
     internal const string DevicePath = @"%SystemRoot%\inf;%SystemRoot%\" + FogDriverKit.TargetFolder;
 
+    /// <summary>Commande du fichier de réponses (passe specialize) qui installe ces pilotes.</summary>
+    internal const string AnswerFileCommand = FormerAnswerFileCommand + " specialize";
+
+    /// <summary>La même, dans les fichiers de réponses écrits par une version plus ancienne.</summary>
+    internal const string FormerAnswerFileCommand = $@"cmd.exe /c if exist ""%WINDIR%\{FogDriverKit.TargetFolder}\install.cmd"" call ""%WINDIR%\{FogDriverKit.TargetFolder}\install.cmd""";
+
     /// <summary>Prépare l'image montée : Windows cherche aussi ses pilotes dans le dossier que remplit FOS.</summary>
     public static IEnumerable<PlanStep> ApplyToImage(PlanContext context)
     {
@@ -41,7 +47,7 @@ public static class FogModelDriversPlanner
             context.Contributions.SpecializeCommands.Add(new UnattendCommand
             {
                 Order = -100,
-                CommandLine = $@"cmd.exe /c if exist ""%WINDIR%\{FogDriverKit.TargetFolder}\install.cmd"" call ""%WINDIR%\{FogDriverKit.TargetFolder}\install.cmd"" specialize",
+                CommandLine = AnswerFileCommand,
                 Description = "Pilotes du modele",
             });
         }
