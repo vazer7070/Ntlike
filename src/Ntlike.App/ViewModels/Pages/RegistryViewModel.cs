@@ -107,7 +107,7 @@ public sealed partial class RegistryViewModel : PageViewModel
 
     public string FilesHeader => Files.Count == 0 ? "Fichiers .reg" : $"Fichiers .reg ({Files.Count})";
 
-    /// <summary>Vérification des fichiers en cours, ou terminée.</summary>
+    /// <summary>Vérification des fichiers en cours, ou terminée, avec celles qu'elle a remplacées.</summary>
     public Task FilesCheck { get; private set; } = Task.CompletedTask;
 
     /// <summary>Opérations personnalisées, dans l'ordre d'application.</summary>
@@ -347,7 +347,8 @@ public sealed partial class RegistryViewModel : PageViewModel
 
         _checkCancellation?.Cancel();
         _checkCancellation = new CancellationTokenSource();
-        FilesCheck = CheckFilesAsync(Files.Where(f => f.NeedsCheck).ToList(), _checkCancellation.Token);
+        var check = CheckFilesAsync(Files.Where(f => f.NeedsCheck).ToList(), _checkCancellation.Token);
+        FilesCheck = FilesCheck.IsCompleted ? check : Task.WhenAll(FilesCheck, check);
     }
 
     private async Task CheckFilesAsync(IReadOnlyList<RegFileRowViewModel> rows, CancellationToken cancellationToken)

@@ -40,6 +40,9 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IRegistryEditor, InMemoryRegistryEditor>();
         services.AddNtlikeApp();
 
+        // Aucun programme n'est lancé : sous Windows, une page modifierait l'ordinateur qui exécute les tests.
+        services.AddSingleton<Ntlike.Core.Execution.IProcessRunner>(Processes);
+
         // Les réglages ne doivent pas toucher %APPDATA% pendant les tests.
         services.AddSingleton<IAppSettingsStore, InMemoryAppSettingsStore>();
 
@@ -97,6 +100,9 @@ public sealed class TestHost : IDisposable
     public FakeDialogService Dialogs { get; } = new();
 
     public FakeClipboard Clipboard { get; } = new();
+
+    /// <summary>Programmes demandés ; aucun n'est lancé.</summary>
+    public FakeProcessRunner Processes { get; } = new();
 
     /// <summary>Catalogue des mises à jour et serveur de ses fichiers.</summary>
     public FakeUpdateCatalog UpdateCatalog { get; } = new();
