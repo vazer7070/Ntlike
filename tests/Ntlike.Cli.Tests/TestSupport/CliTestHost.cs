@@ -65,6 +65,7 @@ internal sealed class CliTestHost : IDisposable
         // Ni paquets extraits dans le profil de l'utilisateur, ni date du jour.
         Services.AddSingleton(_ => new Core.Updates.PackageCache(LinuxSettings.File("maj")));
         Services.AddSingleton<TimeProvider>(new FixedTime());
+        Services.AddSingleton(_ => new Core.Languages.Files.LanguageSourceMemory(LinuxSettings.File("sources-langues.json")));
 
         // Aucune connexion : ni catalogue des mises à jour, ni téléchargement.
         Services.AddSingleton<IUpdateCatalog>(Updates);

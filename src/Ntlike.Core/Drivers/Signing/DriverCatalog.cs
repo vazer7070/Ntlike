@@ -53,59 +53,67 @@ public sealed class DriverCatalog
         ArgumentNullException.ThrowIfNull(content);
         try
         {
-            var message = new AsnReader(content, AsnEncodingRules.BER).ReadSequence();
-            if (message.ReadObjectIdentifier() != SignedData)
-            {
-                return null;
-            }
-
-            var signed = message.ReadSequence(Context(0)).ReadSequence();
-            signed.ReadInteger();
-            signed.ReadSetOf();
-            var info = signed.ReadSequence();
-            if (info.ReadObjectIdentifier() != TrustList || !info.HasData)
-            {
-                return null;
-            }
-
-            var list = info.ReadSequence(Context(0)).ReadEncodedValue();
-            var certificates = new List<X509Certificate2>();
-            if (signed.HasData && signed.PeekTag().HasSameClassAndValue(Context(0)))
-            {
-                var set = signed.ReadSetOf(skipSortOrderValidation: true, Context(0));
-                while (set.HasData)
-                {
-                    var encoded = set.ReadEncodedValue();
-                    try
-                    {
-                        certificates.Add(X509CertificateLoader.LoadCertificate(encoded.Span));
-                    }
-                    catch (CryptographicException)
-                    {
-                        // Certificat d'une autre forme : il n'est pas celui du signataire.
-                    }
-                }
-            }
-
-            if (signed.HasData && signed.PeekTag().HasSameClassAndValue(Context(1)))
-            {
-                signed.ReadEncodedValue();
-            }
-
-            var hashes = Hashes(list);
-            var signers = signed.HasData ? signed.ReadSetOf(skipSortOrderValidation: true) : null;
-            if (signers is not { HasData: true })
-            {
-                return new DriverCatalog(hashes, null, certificates, "catalogue sans signature");
-            }
-
-            var (signer, problem) = Verify(signers.ReadSequence(), list, certificates);
-            return new DriverCatalog(hashes, signer, certificates, problem);
+            return ReadMessage(content, TrustList) is { } message ? new DriverCatalog(Hashes(message.Content), message.Signer, message.Certificates, message.Problem) : null;
         }
         catch (Exception ex) when (ex is AsnContentException or CryptographicException or ArgumentException or OverflowException)
         {
             return null;
         }
+    }
+
+    /// <summary>Contenu et signature d'un message PKCS#7.</summary>
+    /// <param name="content">Message.</param>
+    /// <param name="type">Type du contenu attendu.</param>
+    /// <returns>Null si le message contient autre chose.</returns>
+    internal static (ReadOnlyMemory<byte> Content, X509Certificate2? Signer, IReadOnlyList<X509Certificate2> Certificates, string? Problem)? ReadMessage(ReadOnlyMemory<byte> content, string type)
+    {
+        var message = new AsnReader(content, AsnEncodingRules.BER).ReadSequence();
+        if (message.ReadObjectIdentifier() != SignedData)
+        {
+            return null;
+        }
+
+        var signed = message.ReadSequence(Context(0)).ReadSequence();
+        signed.ReadInteger();
+        signed.ReadSetOf();
+        var info = signed.ReadSequence();
+        if (info.ReadObjectIdentifier() != type || !info.HasData)
+        {
+            return null;
+        }
+
+        var list = info.ReadSequence(Context(0)).ReadEncodedValue();
+        var certificates = new List<X509Certificate2>();
+        if (signed.HasData && signed.PeekTag().HasSameClassAndValue(Context(0)))
+        {
+            var set = signed.ReadSetOf(skipSortOrderValidation: true, Context(0));
+            while (set.HasData)
+            {
+                var encoded = set.ReadEncodedValue();
+                try
+                {
+                    certificates.Add(X509CertificateLoader.LoadCertificate(encoded.Span));
+                }
+                catch (CryptographicException)
+                {
+                    // Certificat d'une autre forme : il n'est pas celui du signataire.
+                }
+            }
+        }
+
+        if (signed.HasData && signed.PeekTag().HasSameClassAndValue(Context(1)))
+        {
+            signed.ReadEncodedValue();
+        }
+
+        var signers = signed.HasData ? signed.ReadSetOf(skipSortOrderValidation: true) : null;
+        if (signers is not { HasData: true })
+        {
+            return (list, null, certificates, "catalogue sans signature");
+        }
+
+        var (signer, problem) = Verify(signers.ReadSequence(), list, certificates);
+        return (list, signer, certificates, problem);
     }
 
     private static Asn1Tag Context(int number) => new(TagClass.ContextSpecific, number, isConstructed: true);

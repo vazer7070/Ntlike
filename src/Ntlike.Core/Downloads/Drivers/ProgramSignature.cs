@@ -12,7 +12,12 @@ internal static class ProgramSignature
 {
     /// <summary>Refuse un programme dont la signature n'est pas valide ou n'est pas celle du constructeur.</summary>
     /// <exception cref="DownloadException">Signature refusée ou non lue.</exception>
-    public static async Task CheckAsync(string program, DriverPackSource source, IProcessRunner runner, IToolLocator tools, CancellationToken cancellationToken)
+    public static Task CheckAsync(string program, DriverPackSource source, IProcessRunner runner, IToolLocator tools, CancellationToken cancellationToken) =>
+        CheckAsync(program, source.Name, source.Publishers, runner, tools, cancellationToken);
+
+    /// <summary>Refuse un programme dont la signature n'est pas valide ou n'est pas celle de l'éditeur attendu.</summary>
+    /// <exception cref="DownloadException">Signature refusée ou non lue.</exception>
+    public static async Task CheckAsync(string program, string name, IReadOnlyList<string> publishers, IProcessRunner runner, IToolLocator tools, CancellationToken cancellationToken)
     {
         var script = $"$s = Get-AuthenticodeSignature -LiteralPath {PowerShellCode.Literal(program)}; 'status:' + [string]$s.Status; "
             + "if ($s.SignerCertificate) { 'certificate:' + [Convert]::ToBase64String($s.SignerCertificate.RawData) }";
@@ -42,9 +47,9 @@ internal static class ProgramSignature
         }
 
         var signer = SignerOf(Value("certificate:"));
-        if (signer is null || !Wildcard.IsMatchAny(signer, source.Publishers))
+        if (signer is null || !Wildcard.IsMatchAny(signer, publishers))
         {
-            throw Refuse($"Programme signé par « {signer ?? "inconnu"} » et non par {source.Name} : il n'est pas lancé.");
+            throw Refuse($"Programme signé par « {signer ?? "inconnu"} » et non par {name} : il n'est pas lancé.");
         }
     }
 

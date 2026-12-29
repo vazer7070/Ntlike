@@ -100,6 +100,7 @@ Les propriétés absentes prennent leur valeur par défaut : ce preset se conten
 | `createdAt`, `modifiedAt` | Dates au format ISO 8601, par exemple `"2026-12-21T10:00:00+01:00"`. |
 | `components` | Suppression d'ensembles, d'applications, de capacités, de fonctionnalités, de paquets, de tâches et de fichiers. |
 | `features` | Activation de fonctionnalités, ajout de capacités et d'applications provisionnées. |
+| `languages` | Langues à ajouter ou à retirer, langue par défaut, WinRE et programme d'installation. |
 | `updates` | Intégration de mises à jour (.msu, .cab). |
 | `drivers` | Intégration et suppression de pilotes. |
 | `registry` | Réglages du catalogue, fichiers .reg et opérations de registre personnalisées. |
@@ -153,8 +154,28 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | `featureSource` | `{media}\sources\sxs` | Source des fichiers des fonctionnalités (indispensable pour `NetFx3`). |
 | `limitAccess` | `true` | N'utilise pas Windows Update pour obtenir les fichiers. |
 | `addCapabilities` | `[]` | Capacités à ajouter (`OpenSSH.Server~~~~0.0.1.0`, `Language.Basic~~~fr-FR~0.0.1.0`). |
-| `capabilitySource` | — | Dossier des capacités (support « Languages and Optional Features » extrait). |
+| `capabilitySource` | — | Dossier ou ISO des capacités (support « Languages and Optional Features »). |
+| `netFx3Installer` | — | Programme d'installation de .NET Framework 3.5, lancé au premier démarrage : à partir de la build 28000, `NetFx3` n'est plus une fonctionnalité. |
 | `addAppx` | `[]` | Applications Appx/MSIX à provisionner : `packagePath`, `dependencyPackagePaths`, `licensePath` (absent : sans licence), `regions`, `enabled`. |
+
+### `languages` : langues
+
+| Propriété | Défaut | Description |
+|---|---|---|
+| `add` | `[]` | Langues à ajouter (`de-DE`, `ca-ES`). Une langue de base est ajoutée avec un module d'interface qui en dépend. |
+| `features` | toutes | Composants ajoutés avec chaque langue, quand elle les a : `basic` (saisie et orthographe), `fonts`, `ocr`, `handwriting`, `textToSpeech`, `speech`. |
+| `remove` | `[]` | Langues à retirer, ou motif : `["*", "!fr-FR"]` ne garde que le français. Un motif ne retire ni une langue ajoutée, ni la langue par défaut. |
+| `default` | — | Langue par défaut : interface, formats, clavier et programmes non Unicode ; absente : celle de l'image. |
+| `retailDefaults` | `false` | La langue par défaut règle aussi le fuseau horaire et le clavier que Microsoft lui associe. |
+| `fallback` | — | Langue d'interface de repli. |
+| `sources` | `[]` | Dossiers et fichiers ISO où prendre les langues et les fonctionnalités, en plus de `features.capabilitySource`. |
+| `download` | `false` | Télécharge l'ISO de Microsoft qui manque, quand son adresse est publique. |
+| `recovery` | `false` | Ajoute les langues à WinRE (`bootImage.serviceWinRE`). |
+| `setup` | `false` | Ajoute les langues au programme d'installation (`bootImage.enabled`) : boot.wim, `sources` et `lang.ini`. |
+| `layout` | `multilingual` | `multilingual` : toutes les langues dans chaque édition ; `imagePerLanguage` : une édition par langue. |
+| `keepUnused` | `false` | Empêche Windows de retirer après l'installation les langues que personne n'utilise. |
+
+Les réglages de `settings` et du fichier de réponses sont appliqués après, et l'emportent.
 
 ### `updates` et `drivers` : mises à jour et pilotes
 
@@ -1382,6 +1403,22 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-125` | Avertissement | Retraits qui dépassent la limite `level` : ils ne sont pas faits. |
 | `NTL-COMP-126` | Avertissement | Fonction inconnue dans `protect` : elle est ignorée. |
 | `NTL-COMP-127` | Avertissement | Service désactivé par `services.changes` alors qu'une fonction protégée en a besoin. |
+
+### Langues
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-LANG-101` | Erreur | Langue écrite dans une forme invalide : `fr-FR` attendu, ou un motif dans `languages.remove`. |
+| `NTL-LANG-102` | Avertissement | Langue inconnue du catalogue : son module est cherché dans les sources sous ce nom. |
+| `NTL-LANG-103` | Information | Langue répétée dans une liste. |
+| `NTL-LANG-104` | Avertissement | Langue à la fois ajoutée et retirée : elle est ajoutée. |
+| `NTL-LANG-105` | Avertissement | `languages.default` et la langue de `settings` ou de `unattend` diffèrent : la seconde l'emporte. |
+| `NTL-LANG-106` | Avertissement | Langue retirée de l'image, alors que `settings` ou `unattend` l'emploie. |
+| `NTL-LANG-107` | Avertissement | `languages.recovery` ou `languages.setup` sans traitement de WinRE ou de boot.wim (`bootImage`). |
+| `NTL-LANG-108` | Erreur | Source de langues sans chemin. |
+| `NTL-LANG-109` | Avertissement | Langue par défaut sans interface (`fr-BE`) : seuls les formats et le clavier changent. |
+| `NTL-LANG-110` | Avertissement | Langue de repli égale à la langue par défaut. |
+| `NTL-LANG-111` | Avertissement | Une édition par langue, sans langue à ajouter. |
 
 ### Mises à jour
 

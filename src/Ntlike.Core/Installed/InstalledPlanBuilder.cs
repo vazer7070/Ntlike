@@ -51,7 +51,7 @@ public static class InstalledPlanBuilder
     /// <summary>pnputil : 259, aucun périphérique à mettre à jour ; le pilote est tout de même dans le magasin.</summary>
     private static readonly int[] PnpUtilSuccess = [0, 259, 3010];
 
-    private static readonly string[] SpecializedPrefixes = ["unattend", "domain", "bootImage", "media", "output", "deployment", "additions", "commands", "build"];
+    private static readonly string[] SpecializedPrefixes = ["unattend", "domain", "bootImage", "media", "output", "deployment", "additions", "commands", "build", "languages"];
 
     /// <summary>Contexte d'un Windows installé ; <paramref name="windows"/> null : un ordinateur dont on ne sait rien (tâche, snapin).</summary>
     internal static PlanContext CreateContext(Preset preset, BuildRequest request, InstalledWindows? windows, ISecretResolver secrets, IToolLocator? tools, IPlanInputs? inputs)
@@ -544,6 +544,7 @@ public static class InstalledPlanBuilder
         }
 
         Add("ajouts", p => p.Additions);
+        Add("langues", p => p.Languages);
         Add("commandes de construction", p => p.Commands);
         Add("fichier de réponses", p => p.Unattend);
         Add("domaine", p => p.Domain);

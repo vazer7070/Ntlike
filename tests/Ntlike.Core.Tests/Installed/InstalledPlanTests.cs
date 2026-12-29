@@ -90,6 +90,19 @@ public sealed class InstalledPlanTests
     }
 
     [Fact]
+    public void Plan_SaysThatLanguagesHaveNoEffect()
+    {
+        var preset = new Preset { Name = "Langues" };
+        preset.Languages.Add.Add("inconnue");
+        preset.Languages.Sources.Add(string.Empty);
+
+        var plan = Build(preset);
+
+        Assert.Equal("Sans effet sur un Windows installé : langues.", Assert.Single(plan.Issues, i => i.Code == InstalledIssueCodes.Ignored).Message);
+        Assert.DoesNotContain(plan.Issues, i => i.Path?.StartsWith("languages", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
     public void Plan_HoldsTheSecretOnlyInASensitiveFile()
     {
         var plan = Build(Full());

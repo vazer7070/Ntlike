@@ -22,6 +22,7 @@ public static class IssuePages
     public static readonly IssuePage Updates = new("UpdatesViewModel", "Mises à jour");
     public static readonly IssuePage Drivers = new("DriversViewModel", "Pilotes");
     public static readonly IssuePage Features = new("FeaturesViewModel", "Fonctionnalités");
+    public static readonly IssuePage Languages = new("LanguagesViewModel", "Langues");
     public static readonly IssuePage Additions = new("AdditionsViewModel", "Ajouts");
     public static readonly IssuePage Software = new("SoftwareViewModel", "Logiciels");
     public static readonly IssuePage Tweaks = new("TweaksViewModel", "Réglages");
@@ -56,6 +57,7 @@ public static class IssuePages
         ("features.addCapabilities", Additions),
         ("features.capabilitySource", Additions),
         ("features", Features),
+        ("languages", Languages),
         ("updates", Updates),
         ("drivers", Drivers),
         ("registry.tweaks", Tweaks),
@@ -99,6 +101,7 @@ public static class IssuePages
         ["CMD"] = Commands,
         ["VHD"] = Output,
         ["PXE"] = Pxe,
+        ["LANG"] = Languages,
         ["UPD"] = Updates,
         ["DRV"] = Drivers,
         ["REG"] = Registry,

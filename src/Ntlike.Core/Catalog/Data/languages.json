@@ -1,0 +1,1848 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/available-language-packs-for-windows",
+    "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/features-on-demand-language-fod"
+  ],
+  "media": [
+    {
+      "id": "windows-11-24h2",
+      "name": "Langues et fonctionnalités de Windows 11 24H2 et 25H2",
+      "system": "client",
+      "minBuild": 26100,
+      "maxBuild": 26200,
+      "architecture": "amd64",
+      "content": [
+        "languages",
+        "features",
+        "winpe"
+      ],
+      "address": "https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26100.1.240331-1435.ge_release_amd64fre_CLIENT_LOF_PACKAGES_OEM.iso",
+      "page": "https://learn.microsoft.com/en-us/azure/virtual-desktop/windows-11-language-packs"
+    },
+    {
+      "id": "windows-11-22h2",
+      "name": "Langues et fonctionnalités de Windows 11 22H2 et 23H2",
+      "system": "client",
+      "minBuild": 22621,
+      "maxBuild": 22631,
+      "architecture": "amd64",
+      "content": [
+        "languages",
+        "features",
+        "winpe"
+      ],
+      "address": "https://software-static.download.prss.microsoft.com/dbazure/988969d5-f34g-4e03-ac9d-1f9786c66749/22621.1.220506-1250.ni_release_amd64fre_CLIENT_LOF_PACKAGES_OEM.iso",
+      "page": "https://learn.microsoft.com/en-us/azure/virtual-desktop/windows-11-language-packs"
+    },
+    {
+      "id": "windows-10-2004-langues",
+      "name": "Langues de Windows 10 2004 à 22H2",
+      "system": "client",
+      "minBuild": 19041,
+      "maxBuild": 19045,
+      "content": [
+        "languages"
+      ],
+      "address": "https://software-download.microsoft.com/download/pr/19041.1.191206-1406.vb_release_CLIENTLANGPACKDVD_OEM_MULTI.iso",
+      "page": "https://learn.microsoft.com/en-us/azure/virtual-desktop/language-packs"
+    },
+    {
+      "id": "windows-10-2004-fonctionnalites",
+      "name": "Fonctionnalités à la demande de Windows 10 2004 à 22H2",
+      "system": "client",
+      "minBuild": 19041,
+      "maxBuild": 19045,
+      "architecture": "amd64",
+      "content": [
+        "features"
+      ],
+      "address": "https://software-download.microsoft.com/download/pr/19041.1.191206-1406.vb_release_amd64fre_FOD-PACKAGES_OEM_PT1_amd64fre_MULTI.iso",
+      "page": "https://learn.microsoft.com/en-us/azure/virtual-desktop/language-packs"
+    },
+    {
+      "id": "windows-10-2004-lxp",
+      "name": "Modules linguistiques d'interface de Windows 10 2004 à 22H2",
+      "system": "client",
+      "minBuild": 19041,
+      "maxBuild": 19045,
+      "content": [
+        "interfaces"
+      ],
+      "address": "https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66750/LanguageExperiencePack.2206C.iso",
+      "page": "https://learn.microsoft.com/en-us/azure/virtual-desktop/language-packs"
+    },
+    {
+      "id": "windows-server-2025",
+      "name": "Langues et fonctionnalités de Windows Server 2025",
+      "system": "server",
+      "minBuild": 26100,
+      "maxBuild": 26100,
+      "architecture": "amd64",
+      "content": [
+        "languages",
+        "features",
+        "winpe"
+      ],
+      "address": "https://go.microsoft.com/fwlink/?linkid=2273506",
+      "page": "https://learn.microsoft.com/en-us/windows-server/get-started/server-core-app-compatibility-feature-on-demand"
+    },
+    {
+      "id": "windows-server-2022",
+      "name": "Langues et fonctionnalités de Windows Server 2022",
+      "system": "server",
+      "minBuild": 20348,
+      "maxBuild": 20348,
+      "architecture": "amd64",
+      "content": [
+        "languages",
+        "features",
+        "winpe"
+      ],
+      "address": "https://go.microsoft.com/fwlink/?linkid=2195333",
+      "page": "https://learn.microsoft.com/en-us/windows-server/get-started/server-core-app-compatibility-feature-on-demand"
+    },
+    {
+      "id": "windows-server-2019-fonctionnalites",
+      "name": "Fonctionnalités à la demande de Windows Server 2019",
+      "system": "server",
+      "minBuild": 17763,
+      "maxBuild": 17763,
+      "architecture": "amd64",
+      "content": [
+        "features"
+      ],
+      "address": "https://go.microsoft.com/fwlink/?linkid=2195335",
+      "page": "https://learn.microsoft.com/en-us/windows-server/get-started/server-core-app-compatibility-feature-on-demand"
+    },
+    {
+      "id": "windows-server-2019-langues",
+      "name": "Langues de Windows Server 2019",
+      "system": "server",
+      "minBuild": 17763,
+      "maxBuild": 17763,
+      "architecture": "amd64",
+      "content": [
+        "languages"
+      ],
+      "address": "https://software-download.microsoft.com/download/pr/17763.1.180914-1434.rs5_release_SERVERLANGPACKDVD_OEM_MULTI.iso",
+      "page": "https://learn.microsoft.com/en-us/troubleshoot/windows-server/shell-experience/cannot-configure-language-pack-windows-server-desktop-experience"
+    },
+    {
+      "id": "dotnet-35-windows-11-26h1",
+      "name": ".NET Framework 3.5 pour Windows 11 26H1",
+      "system": "client",
+      "minBuild": 28000,
+      "maxBuild": 28000,
+      "content": [
+        "netFx3"
+      ],
+      "address": "https://go.microsoft.com/fwlink/?LinkID=2337635",
+      "page": "https://learn.microsoft.com/en-us/dotnet/framework/install/dotnet-35-windows-11"
+    }
+  ],
+  "languages": [
+    {
+      "tag": "af-ZA",
+      "name": "Afrikaans (Afrique du Sud)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "am-ET",
+      "name": "Amharique (Éthiopie)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Ethi",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "ar-EG",
+      "name": "Arabe (Égypte)",
+      "kind": "region",
+      "script": "Arab",
+      "features": [
+        "handwriting",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "ar-SA",
+      "name": "Arabe (Arabie saoudite)",
+      "kind": "pack",
+      "script": "Arab",
+      "features": [
+        "basic",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "as-IN",
+      "name": "Assamais (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Beng",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "az-Latn-AZ",
+      "name": "Azerbaïdjanais (Azerbaïdjan)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB",
+        "ru-RU"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "ba-RU",
+      "name": "Bachkir (Russie)",
+      "kind": "region",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "be-BY",
+      "name": "Biélorusse (Biélorussie)",
+      "kind": "interface",
+      "bases": [
+        "ru-RU",
+        "en-GB",
+        "en-US"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "bg-BG",
+      "name": "Bulgare (Bulgarie)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "bn-BD",
+      "name": "Bengali (Bangladesh)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "script": "Beng",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "bn-IN",
+      "name": "Bengali (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Beng",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "br-FR",
+      "name": "Breton (France)",
+      "kind": "region",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "bs-Latn-BA",
+      "name": "Bosnien latin (Bosnie-Herzégovine)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB",
+        "hr-HR",
+        "sr-Latn-RS"
+      ],
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr"
+      ]
+    },
+    {
+      "tag": "ca-ES",
+      "name": "Catalan (Espagne)",
+      "kind": "interface",
+      "bases": [
+        "es-ES",
+        "en-GB",
+        "en-US",
+        "fr-FR"
+      ],
+      "packageFrom": 22000,
+      "features": [
+        "basic",
+        "handwriting",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "ca-ES-valencia",
+      "name": "Valencien (Espagne)",
+      "kind": "interface",
+      "bases": [
+        "es-ES",
+        "en-GB",
+        "en-US"
+      ]
+    },
+    {
+      "tag": "chr-Cher-US",
+      "name": "Cherokee (États-Unis)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Cher"
+    },
+    {
+      "tag": "co-FR",
+      "name": "Corse (France)",
+      "kind": "region",
+      "features": [
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "cs-CZ",
+      "name": "Tchèque (Tchéquie)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "cy-GB",
+      "name": "Gallois (Royaume-Uni)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "da-DK",
+      "name": "Danois (Danemark)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "de-AT",
+      "name": "Allemand (Autriche)",
+      "kind": "region",
+      "features": [
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "de-CH",
+      "name": "Allemand (Suisse)",
+      "kind": "region",
+      "features": [
+        "basic",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "de-DE",
+      "name": "Allemand (Allemagne)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "el-GR",
+      "name": "Grec (Grèce)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "en-AU",
+      "name": "Anglais (Australie)",
+      "kind": "region",
+      "features": [
+        "basic",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "en-CA",
+      "name": "Anglais (Canada)",
+      "kind": "region",
+      "features": [
+        "basic",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "en-GB",
+      "name": "Anglais (Royaume-Uni)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "en-IE",
+      "name": "Anglais (Irlande)",
+      "kind": "region",
+      "features": [
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "en-IN",
+      "name": "Anglais (Inde)",
+      "kind": "region",
+      "features": [
+        "basic",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "en-US",
+      "name": "Anglais (États-Unis)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "es-ES",
+      "name": "Espagnol (Espagne)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "es-MX",
+      "name": "Espagnol (Mexique)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "es-US",
+      "name": "Espagnol (États-Unis)",
+      "kind": "region",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "et-EE",
+      "name": "Estonien (Estonie)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "eu-ES",
+      "name": "Basque (Espagne)",
+      "kind": "interface",
+      "bases": [
+        "es-ES",
+        "en-GB",
+        "en-US",
+        "fr-FR"
+      ],
+      "packageFrom": 22000,
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "fa-IR",
+      "name": "Persan (Iran)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Arab",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "fi-FI",
+      "name": "Finnois (Finlande)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "fil-PH",
+      "name": "Filipino (Philippines)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "fj-FJ",
+      "name": "Fidjien (Fidji)",
+      "kind": "region",
+      "features": [
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "fo-FO",
+      "name": "Féroïen (Îles Féroé)",
+      "kind": "region",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "fr-BE",
+      "name": "Français (Belgique)",
+      "kind": "region",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "fr-CA",
+      "name": "Français (Canada)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "fr-CH",
+      "name": "Français (Suisse)",
+      "kind": "region",
+      "features": [
+        "basic",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "fr-FR",
+      "name": "Français (France)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "ga-IE",
+      "name": "Irlandais (Irlande)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "gd-GB",
+      "name": "Gaélique écossais (Royaume-Uni)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "gl-ES",
+      "name": "Galicien (Espagne)",
+      "kind": "interface",
+      "bases": [
+        "es-ES",
+        "en-GB",
+        "en-US"
+      ],
+      "packageFrom": 22000,
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "gu-IN",
+      "name": "Gujarati (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Gujr",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "ha-Latn-NG",
+      "name": "Haoussa (Nigeria)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB",
+        "fr-FR"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "haw-US",
+      "name": "Hawaïen (États-Unis)",
+      "kind": "region",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "he-IL",
+      "name": "Hébreu (Israël)",
+      "kind": "pack",
+      "script": "Hebr",
+      "features": [
+        "basic",
+        "handwriting",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "hi-IN",
+      "name": "Hindi (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Deva",
+      "features": [
+        "basic",
+        "handwriting",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "hr-HR",
+      "name": "Croate (Croatie)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "hu-HU",
+      "name": "Hongrois (Hongrie)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "hy-AM",
+      "name": "Arménien (Arménie)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB",
+        "ru-RU"
+      ],
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "id-ID",
+      "name": "Indonésien (Indonésie)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "packageFrom": 22000,
+      "features": [
+        "basic",
+        "handwriting",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "ig-NG",
+      "name": "Igbo (Nigeria)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "is-IS",
+      "name": "Islandais (Islande)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "it-IT",
+      "name": "Italien (Italie)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "ja-JP",
+      "name": "Japonais (Japon)",
+      "kind": "pack",
+      "server": true,
+      "script": "Jpan",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "jv-Latn-ID",
+      "name": "Javanais (Indonésie)",
+      "kind": "region",
+      "features": [
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "ka-GE",
+      "name": "Géorgien (Géorgie)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB",
+        "ru-RU"
+      ],
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "ki-KE",
+      "name": "Kikuyu (Kenya)",
+      "kind": "region",
+      "features": [
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "kk-KZ",
+      "name": "Kazakh (Kazakhstan)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB",
+        "ru-RU"
+      ],
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "kl-GL",
+      "name": "Groenlandais (Groenland)",
+      "kind": "region",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "km-KH",
+      "name": "Khmer (Cambodge)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Khmr",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "kn-IN",
+      "name": "Kannada (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Knda",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "ko-KR",
+      "name": "Coréen (Corée du Sud)",
+      "kind": "pack",
+      "server": true,
+      "script": "Kore",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "kok-IN",
+      "name": "Konkani (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Deva",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "ku-Arab-IQ",
+      "name": "Kurde central (Irak)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "ar-SA",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "script": "Arab"
+    },
+    {
+      "tag": "ky-KG",
+      "name": "Kirghize (Kirghizistan)",
+      "kind": "interface",
+      "bases": [
+        "ru-RU",
+        "en-GB",
+        "en-US"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "lb-LU",
+      "name": "Luxembourgeois (Luxembourg)",
+      "kind": "interface",
+      "bases": [
+        "fr-FR",
+        "de-DE",
+        "en-GB",
+        "en-US"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "lo-LA",
+      "name": "Lao (Laos)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Laoo",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "lt-LT",
+      "name": "Lituanien (Lituanie)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "lv-LV",
+      "name": "Letton (Lettonie)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "mg-MG",
+      "name": "Malgache (Madagascar)",
+      "kind": "region",
+      "features": [
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "mi-NZ",
+      "name": "Maori (Nouvelle-Zélande)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "mk-MK",
+      "name": "Macédonien (Macédoine du Nord)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "ml-IN",
+      "name": "Malayalam (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Mlym",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "mn-MN",
+      "name": "Mongol cyrillique (Mongolie)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB",
+        "ru-RU"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "mr-IN",
+      "name": "Marathi (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Deva",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "ms-BN",
+      "name": "Malais (Brunei)",
+      "kind": "region",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "ms-MY",
+      "name": "Malais (Malaisie)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "features": [
+        "basic",
+        "handwriting",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "mt-MT",
+      "name": "Maltais (Malte)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "my-MM",
+      "name": "Birman (Myanmar)",
+      "kind": "region",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "nb-NO",
+      "name": "Norvégien bokmål (Norvège)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "ne-NP",
+      "name": "Népalais (Népal)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Deva",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "nl-BE",
+      "name": "Néerlandais (Belgique)",
+      "kind": "region",
+      "features": [
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "nl-NL",
+      "name": "Néerlandais (Pays-Bas)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "nn-NO",
+      "name": "Norvégien nynorsk (Norvège)",
+      "kind": "interface",
+      "bases": [
+        "nb-NO",
+        "en-GB",
+        "en-US"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "nso-ZA",
+      "name": "Sotho du Nord (Afrique du Sud)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "oc-FR",
+      "name": "Occitan (France)",
+      "kind": "region",
+      "features": [
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "or-IN",
+      "name": "Odia (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Orya",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "pa-Arab-PK",
+      "name": "Pendjabi arabe (Pakistan)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "script": "Arab",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "pa-IN",
+      "name": "Pendjabi (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Guru",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "pl-PL",
+      "name": "Polonais (Pologne)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "prs-AF",
+      "name": "Dari (Afghanistan)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "script": "Arab"
+    },
+    {
+      "tag": "ps-AF",
+      "name": "Pachto (Afghanistan)",
+      "kind": "region",
+      "script": "Arab",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "pt-BR",
+      "name": "Portugais (Brésil)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "pt-PT",
+      "name": "Portugais (Portugal)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "quc-Latn-GT",
+      "name": "Quiché (Guatemala)",
+      "kind": "interface",
+      "bases": [
+        "es-MX",
+        "es-ES",
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "quz-BO",
+      "name": "Quechua (Bolivie)",
+      "kind": "region",
+      "features": [
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "quz-Latn-BO",
+      "name": "Quechua latin (Bolivie)",
+      "kind": "region",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "quz-PE",
+      "name": "Quechua (Pérou)",
+      "kind": "interface",
+      "bases": [
+        "es-MX",
+        "es-ES",
+        "en-GB",
+        "en-US"
+      ]
+    },
+    {
+      "tag": "rm-CH",
+      "name": "Romanche (Suisse)",
+      "kind": "region",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "ro-RO",
+      "name": "Roumain (Roumanie)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "ru-RU",
+      "name": "Russe (Russie)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "rw-RW",
+      "name": "Kinyarwanda (Rwanda)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "sah-RU",
+      "name": "Iakoute (Russie)",
+      "kind": "region",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "sco-Latn",
+      "name": "Écossais",
+      "kind": "region",
+      "features": [
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "sd-Arab-PK",
+      "name": "Sindhi (Pakistan)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "script": "Arab",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "si-LK",
+      "name": "Cinghalais (Sri Lanka)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "script": "Sinh",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "sk-SK",
+      "name": "Slovaque (Slovaquie)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "sl-SI",
+      "name": "Slovène (Slovénie)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "sn-Latn",
+      "name": "Shona",
+      "kind": "region",
+      "features": [
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "so-SO",
+      "name": "Somali (Somalie)",
+      "kind": "region",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "sq-AL",
+      "name": "Albanais (Albanie)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "sr-Cyrl-BA",
+      "name": "Serbe cyrillique (Bosnie-Herzégovine)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB",
+        "sr-Latn-RS"
+      ]
+    },
+    {
+      "tag": "sr-Cyrl-RS",
+      "name": "Serbe cyrillique (Serbie)",
+      "kind": "interface",
+      "bases": [
+        "sr-Latn-RS",
+        "en-GB",
+        "en-US"
+      ],
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr"
+      ]
+    },
+    {
+      "tag": "sr-Latn-RS",
+      "name": "Serbe latin (Serbie)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr"
+      ]
+    },
+    {
+      "tag": "sv-SE",
+      "name": "Suédois (Suède)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "sw-KE",
+      "name": "Swahili (Kenya)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "ta-IN",
+      "name": "Tamoul (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Taml",
+      "features": [
+        "basic",
+        "handwriting",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "te-IN",
+      "name": "Télougou (Inde)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Telu",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "tg-Cyrl-TJ",
+      "name": "Tadjik (Tadjikistan)",
+      "kind": "interface",
+      "bases": [
+        "ru-RU",
+        "en-GB",
+        "en-US"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "th-TH",
+      "name": "Thaï (Thaïlande)",
+      "kind": "pack",
+      "script": "Thai",
+      "features": [
+        "basic",
+        "handwriting",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "ti-ET",
+      "name": "Tigrigna (Éthiopie)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "script": "Ethi"
+    },
+    {
+      "tag": "tk-TM",
+      "name": "Turkmène (Turkménistan)",
+      "kind": "interface",
+      "bases": [
+        "ru-RU",
+        "en-GB",
+        "en-US"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "tn-ZA",
+      "name": "Tswana (Afrique du Sud)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "tr-TR",
+      "name": "Turc (Turquie)",
+      "kind": "pack",
+      "server": true,
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "tt-RU",
+      "name": "Tatar (Russie)",
+      "kind": "interface",
+      "bases": [
+        "ru-RU",
+        "en-GB",
+        "en-US"
+      ],
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "ug-CN",
+      "name": "Ouïghour (Chine)",
+      "kind": "interface",
+      "bases": [
+        "zh-CN",
+        "en-GB",
+        "en-US"
+      ],
+      "script": "Arab",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "uk-UA",
+      "name": "Ukrainien (Ukraine)",
+      "kind": "pack",
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "ur-PK",
+      "name": "Ourdou (Pakistan)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "script": "Arab",
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "uz-Latn-UZ",
+      "name": "Ouzbek (Ouzbékistan)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB",
+        "ru-RU"
+      ],
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "vi-VN",
+      "name": "Vietnamien (Viêt Nam)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "packageFrom": 22000,
+      "features": [
+        "basic",
+        "handwriting",
+        "textToSpeech"
+      ]
+    },
+    {
+      "tag": "wo-SN",
+      "name": "Wolof (Sénégal)",
+      "kind": "interface",
+      "bases": [
+        "fr-FR",
+        "en-GB",
+        "en-US"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "xh-ZA",
+      "name": "Xhosa (Afrique du Sud)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    },
+    {
+      "tag": "yo-NG",
+      "name": "Yoruba (Nigeria)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic"
+      ]
+    },
+    {
+      "tag": "zh-CN",
+      "name": "Chinois simplifié (Chine)",
+      "kind": "pack",
+      "server": true,
+      "script": "Hans",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "zh-HK",
+      "name": "Chinois traditionnel (Hong Kong)",
+      "kind": "region",
+      "script": "Hant",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "zh-TW",
+      "name": "Chinois traditionnel (Taïwan)",
+      "kind": "pack",
+      "server": true,
+      "script": "Hant",
+      "features": [
+        "basic",
+        "handwriting",
+        "ocr",
+        "textToSpeech",
+        "speech"
+      ]
+    },
+    {
+      "tag": "zu-ZA",
+      "name": "Zoulou (Afrique du Sud)",
+      "kind": "interface",
+      "bases": [
+        "en-US",
+        "en-GB"
+      ],
+      "maxBuild": 19045,
+      "features": [
+        "basic",
+        "handwriting"
+      ]
+    }
+  ]
+}

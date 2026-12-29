@@ -170,6 +170,8 @@ internal sealed class FakeMachine : IHostEnvironment
 /// </summary>
 internal sealed class DriveRootPlanInputs(InMemoryPlanInputs files) : IPlanInputs
 {
+    public IReadOnlyList<Ntlike.Core.Languages.Sources.DiscFile>? ListImage(string path) => files.ListImage(path);
+
     public bool IsAvailable => files.IsAvailable;
 
     public bool FileExists(string path) => files.FileExists(path);

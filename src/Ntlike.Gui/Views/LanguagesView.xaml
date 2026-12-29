@@ -1,0 +1,127 @@
+<UserControl x:Class="Ntlike.Gui.Views.LanguagesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
+             xmlns:integrate="clr-namespace:Ntlike.Gui.Views.Integrate">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Integrate/IntegrateStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto">
+    <integrate:FillPanel ViewportHeight="{Binding ViewportHeight, ElementName=Scroll}">
+      <ContentControl Content="{Binding Image}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      <DockPanel Margin="0,0,0,6">
+        <Button DockPanel.Dock="Right" Content="&#xE72C;" Style="{StaticResource ToolbarButton}" FontFamily="{StaticResource IconFont}" Margin="8,0,0,0"
+                Command="{Binding Image.RefreshCommand}" ToolTip="Actualiser" AutomationProperties.Name="Actualiser" />
+        <ContentControl Content="{Binding List}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </DockPanel>
+      <ProgressBar DataContext="{Binding Image}" Style="{StaticResource LoadingLine}" />
+
+      <Grid integrate:FillPanel.Fill="True" MinHeight="200">
+        <DataGrid ItemsSource="{Binding List.Rows}" infra:ContentGrid.List="{Binding List}" RowStyle="{StaticResource ContentRowStyle}" IsReadOnly="True"
+                  AutomationProperties.Name="Langues">
+          <DataGrid.InputBindings>
+            <KeyBinding Key="Delete" Command="{Binding List.ToggleRemoveCommand}" />
+            <KeyBinding Key="Space" Command="{Binding List.ToggleAddCommand}" />
+          </DataGrid.InputBindings>
+          <DataGrid.Columns>
+            <DataGridTemplateColumn Header="Langue" Width="2*" MinWidth="170" SortMemberPath="Name" CellTemplate="{StaticResource ContentNameCell}" />
+            <DataGridTextColumn Header="Code" Width="92" Binding="{Binding Caption, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}" />
+            <DataGridTextColumn Header="État" Width="96" Binding="{Binding State, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTemplateColumn Header="Ajouter" Width="72" CanUserResize="False" SortMemberPath="IsAdded" CellTemplate="{StaticResource ContentAddCell}" />
+            <DataGridTemplateColumn Header="Retirer" Width="68" CanUserResize="False" SortMemberPath="IsRemoved" CellTemplate="{StaticResource ContentRemoveCell}" />
+            <DataGridTemplateColumn Header="Par défaut" Width="86" CanUserResize="False" SortMemberPath="IsDefault">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <RadioButton Margin="0" HorizontalAlignment="Center" VerticalAlignment="Center" IsChecked="{Binding IsDefault}"
+                               AutomationProperties.Name="{Binding Name}"
+                               Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Fichiers" Width="1.2*" MinWidth="96" Binding="{Binding Origin, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTemplateColumn Width="32" CanUserResize="False" SortMemberPath="Warning">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="14" VerticalAlignment="Center" Foreground="{StaticResource WarningBrush}"
+                             ToolTip="{Binding Warning}" Visibility="{Binding Warning, Converter={StaticResource NullToVisibility}}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Text="{Binding List.EmptyText}" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Visibility="{Binding List.Rows.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+      </Grid>
+
+      <StackPanel>
+        <TextBlock Text="{Binding List.SelectedWarning}" Style="{StaticResource WarningText}" Margin="0,6,0,0"
+                   Visibility="{Binding List.SelectedWarning, Converter={StaticResource NullToVisibility}}" />
+        <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource WarningText}" Margin="0,6,0,0"
+                   Visibility="{Binding StatusMessage, Converter={StaticResource NullToVisibility}}" />
+        <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" Margin="0,6,0,8" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+        <ContentControl Content="{Binding Issues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" Margin="0,0,0,8"
+                        Visibility="{Binding Issues.Count, Converter={StaticResource CountToVisibility}}" />
+        <ContentControl Content="{Binding Files}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+
+        <Expander Header="Options" IsExpanded="{Binding ShowsOptions}">
+          <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" MinWidth="110" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="Composants" Style="{StaticResource FieldLabel}" Margin="0,3,12,0" />
+            <ItemsControl Grid.Column="1" ItemsSource="{Binding Features}" Focusable="False">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <CheckBox Margin="0,2,20,4" Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Grid.Row="1" Text="Aussi dans" Style="{StaticResource FieldLabel}" Margin="0,9,12,0" />
+            <WrapPanel Grid.Row="1" Grid.Column="1" Margin="0,6,0,0">
+              <CheckBox Margin="0,2,20,4" Content="Programme d'installation" ToolTip="boot.wim, sources du support et lang.ini" IsChecked="{Binding Setup}" />
+              <CheckBox Margin="0,2,20,4" Content="Récupération (WinRE)" IsChecked="{Binding Recovery}" />
+            </WrapPanel>
+            <TextBlock Grid.Row="2" Text="Éditions" Style="{StaticResource FieldLabel}" Margin="0,14,12,0" />
+            <WrapPanel Grid.Row="2" Grid.Column="1" Margin="0,6,0,0">
+              <ComboBox Width="290" Margin="0,0,24,4" ItemsSource="{Binding Layouts}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Layout}"
+                        infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Éditions" />
+              <TextBlock Text="Repli" Style="{StaticResource LabelText}" Margin="0,0,8,4" VerticalAlignment="Center" ToolTip="Langue d'interface quand celle par défaut manque" />
+              <ComboBox Width="200" Margin="0,0,0,4" ItemsSource="{Binding Fallbacks}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Fallback}"
+                        infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Langue de repli" />
+            </WrapPanel>
+            <TextBlock Grid.Row="3" Text="Autre langue" Style="{StaticResource FieldLabel}" Margin="0,14,12,0" />
+            <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
+              <TextBox Width="120" Text="{Binding Other, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="fr-BE" AutomationProperties.Name="Code de langue">
+                <TextBox.InputBindings>
+                  <KeyBinding Key="Return" Command="{Binding AddOtherCommand}" />
+                </TextBox.InputBindings>
+              </TextBox>
+              <Button Content="Ajouter" Margin="8,0,0,0" Command="{Binding AddOtherCommand}" />
+            </StackPanel>
+            <WrapPanel Grid.Row="4" Grid.ColumnSpan="2" Margin="0,6,0,0">
+              <CheckBox Margin="0,2,20,4" Content="Fuseau et clavier de la langue par défaut" IsChecked="{Binding RetailDefaults}" />
+              <CheckBox Margin="0,2,0,4" Content="Garder les langues inutilisées" ToolTip="Windows les retire sinon après l'installation" IsChecked="{Binding KeepUnused}" />
+            </WrapPanel>
+          </Grid>
+        </Expander>
+      </StackPanel>
+    </integrate:FillPanel>
+  </ScrollViewer>
+</UserControl>

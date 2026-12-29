@@ -192,6 +192,19 @@ public static class DismArgs
     /// </summary>
     public static string SetSysUILang(DismImageRef image, string language) => $"{Target(image)} /Set-SysUILang:{language}";
 
+    /// <summary>Interface, formats, clavier et fuseau horaire que Microsoft associe à une langue.</summary>
+    public static string SetSkuIntlDefaults(DismImageRef image, string language) => $"{Target(image)} /Set-SKUIntlDefaults:{language}";
+
+    /// <summary>Langue d'interface utilisée quand la principale manque.</summary>
+    public static string SetUILangFallback(DismImageRef image, string language) => $"{Target(image)} /Set-UILangFallback:{language}";
+
+    public static string GetIntl(DismImageRef image) => $"{Target(image)} /Get-Intl";
+
+    /// <summary>Écrit <c>sources\lang.ini</c> d'un support d'après les langues de l'image.</summary>
+    /// <param name="image">Édition d'install.wim.</param>
+    /// <param name="media">Racine du support.</param>
+    public static string GenLangIni(DismImageRef image, string media) => $"{Target(image)} /Gen-LangINI {O("Distribution", media)}";
+
     public static string SetTimeZone(DismImageRef image, string timeZoneId) => $"{Target(image)} /Set-TimeZone:{CommandLine.QuoteAlways(timeZoneId)}";
 
     public static string ImportDefaultAppAssociations(DismImageRef image, string xmlPath) =>

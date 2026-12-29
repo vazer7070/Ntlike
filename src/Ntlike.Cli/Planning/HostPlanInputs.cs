@@ -1,3 +1,4 @@
+using Ntlike.Core.Languages.Sources;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
@@ -57,6 +58,8 @@ internal sealed class HostPlanInputs : IPlanInputs
     public byte[]? TryReadBytes(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.TryReadBytes(local) : null;
 
     public long? GetFileSize(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.GetFileSize(local) : null;
+
+    public IReadOnlyList<DiscFile>? ListImage(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.ListImage(local) : null;
 
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse)
     {

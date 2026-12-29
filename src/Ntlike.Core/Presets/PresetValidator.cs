@@ -151,6 +151,7 @@ public static partial class PresetValidator
 
             CheckComponents();
             CheckSystemContent();
+            CheckLanguages();
             CheckUpdatesAndDrivers();
             CheckRegistry();
             CheckServices();

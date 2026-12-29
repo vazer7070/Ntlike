@@ -38,6 +38,9 @@ public sealed class Preset
     /// <summary>Activation de fonctionnalités, ajout de capacités et d'applications provisionnées.</summary>
     public FeatureOptions Features { get; set; } = new();
 
+    /// <summary>Langues de Windows, de WinRE et du programme d'installation.</summary>
+    public LanguageOptions Languages { get; set; } = new();
+
     /// <summary>Intégration de mises à jour (.msu/.cab).</summary>
     public UpdateOptions Updates { get; set; } = new();
 

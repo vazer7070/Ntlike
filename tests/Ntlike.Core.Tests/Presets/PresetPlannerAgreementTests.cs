@@ -56,6 +56,7 @@ public class PresetPlannerAgreementTests
         "NTL-FOG-201", "NTL-FOG-208", "NTL-FOG-211", "NTL-FOG-212", "NTL-FOG-213", "NTL-FOG-220", "NTL-FOG-221", "NTL-FOG-223",
         "NTL-HOST-104",
         "NTL-ISO-101", "NTL-ISO-102", "NTL-ISO-103",
+        "NTL-LANG-101", "NTL-LANG-108",
         "NTL-MEDIA-103", "NTL-MEDIA-104",
         "NTL-NET-115",
         "NTL-POST-118",

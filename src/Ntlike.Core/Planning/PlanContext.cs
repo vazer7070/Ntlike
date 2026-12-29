@@ -254,6 +254,15 @@ public sealed class PlanContext
     /// <summary>Éditions reprises d'une construction précédente.</summary>
     internal List<(int Index, string File)> ServicedImages { get; } = [];
 
+    /// <summary>Langue de chaque édition quand le preset en demande une par langue (<see cref="Languages.Planning.LanguageEditions"/>).</summary>
+    internal IReadOnlyDictionary<int, string> EditionLanguages { get; init; } = new Dictionary<int, string>();
+
+    /// <summary>Fichiers de langue trouvés, à télécharger ou introuvables ; calculés une fois.</summary>
+    internal Languages.Planning.LanguageNeeds LanguageNeeds => field ??= Languages.Planning.LanguageNeeds.Of(this);
+
+    /// <summary>Index de la dernière édition commencée, WinRE compris.</summary>
+    internal int EditionIndex { get; private set; }
+
     /// <summary>Contributions de la dernière édition traitée (pour l'autounattend du support).</summary>
     public PlanContributions? LastEditionContributions { get; private set; }
 
@@ -280,6 +289,7 @@ public sealed class PlanContext
             var position = PlanBuilder.ResolveEditions(Request).ToList().FindIndex(e => e.Index == target.Index);
             EditionOrdinal = position >= 0 ? position + 1 : _lastEditionOrdinal + 1;
             _lastEditionOrdinal = EditionOrdinal;
+            EditionIndex = target.Index;
         }
     }
 

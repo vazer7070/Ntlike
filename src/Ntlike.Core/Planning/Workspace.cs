@@ -89,6 +89,15 @@ public sealed class BuildRequest
     /// </summary>
     public bool ServiceWinREPerEdition { get; set; }
 
+    /// <summary>Même demande, avec d'autres éditions.</summary>
+    internal BuildRequest With(List<int> indexes, List<WimImageInfo> images)
+    {
+        var copy = (BuildRequest)MemberwiseClone();
+        copy.Indexes = indexes;
+        copy.KnownImages = images;
+        return copy;
+    }
+
     /// <summary>Résout le type de source d'après l'extension lorsque <see cref="SourceKind"/> vaut Auto.</summary>
     public SourceKind ResolveSourceKind()
     {

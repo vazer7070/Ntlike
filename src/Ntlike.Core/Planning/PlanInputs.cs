@@ -1,4 +1,5 @@
 using System.Text;
+using Ntlike.Core.Languages.Sources;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Planning;
@@ -38,6 +39,9 @@ public interface IPlanInputs
 
     /// <summary>Taille et date d'un fichier ou du contenu d'un dossier, ou null s'il est absent.</summary>
     Execution.FileStamp? GetStamp(string path) => GetFileSize(path) is { } size ? new Execution.FileStamp(size, DateTimeOffset.UnixEpoch) : null;
+
+    /// <summary>Fichiers d'un ISO, lus sans le monter ; null s'il est absent ou illisible.</summary>
+    IReadOnlyList<DiscFile>? ListImage(string path) => null;
 }
 
 /// <summary>Aucune entrée lisible (valeur par défaut) : <see cref="IPlanInputs.IsAvailable"/> vaut faux.</summary>
@@ -65,6 +69,7 @@ public sealed class InMemoryPlanInputs : IPlanInputs
 {
     private readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _sizes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IReadOnlyList<DiscFile>> _images = new(StringComparer.OrdinalIgnoreCase);
 
     public bool IsAvailable => true;
 
@@ -72,6 +77,14 @@ public sealed class InMemoryPlanInputs : IPlanInputs
     public InMemoryPlanInputs AddFile(string path, long size)
     {
         _sizes[WinPath.Normalize(path)] = size;
+        return AddBytes(path, []);
+    }
+
+    /// <summary>Ajoute un ISO dont seuls les noms de fichiers comptent.</summary>
+    public InMemoryPlanInputs AddImage(string path, params string[] files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        _images[WinPath.Normalize(path)] = [.. files.Select(f => new DiscFile(f, 1024))];
         return AddBytes(path, []);
     }
 
@@ -105,6 +118,8 @@ public sealed class InMemoryPlanInputs : IPlanInputs
 
     public byte[]? TryReadBytes(string path) =>
         _files.TryGetValue(WinPath.Normalize(path), out var bytes) ? (byte[])bytes.Clone() : null;
+
+    public IReadOnlyList<DiscFile>? ListImage(string path) => _images.GetValueOrDefault(WinPath.Normalize(path));
 
     public long? GetFileSize(string path) =>
         _sizes.TryGetValue(WinPath.Normalize(path), out var size) ? size
@@ -145,6 +160,8 @@ public sealed class PhysicalPlanInputs : IPlanInputs
     }
 
     public Execution.FileStamp? GetStamp(string path) => new Execution.PhysicalFileSystem().GetStamp(path);
+
+    public IReadOnlyList<DiscFile>? ListImage(string path) => DiscImageCache.List(path);
 }
 
 /// <summary>Décodage des fichiers texte d'entrée (BOM UTF-8, UTF-16 LE/BE, UTF-32 LE ; sinon UTF-8).</summary>

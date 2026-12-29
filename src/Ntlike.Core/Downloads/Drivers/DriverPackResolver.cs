@@ -4,6 +4,7 @@ using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages.Sources;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -478,6 +479,8 @@ internal sealed class DriverPackPlanInputs(IPlanInputs inner, IEnumerable<Resolv
     public string? TryReadText(string path) => PackOf(path) is { } pack ? Inf(pack) : inner.TryReadText(path);
 
     public byte[]? TryReadBytes(string path) => PackOf(path) is { } pack ? Encoding.ASCII.GetBytes(Inf(pack)) : inner.TryReadBytes(path);
+
+    public IReadOnlyList<DiscFile>? ListImage(string path) => inner.ListImage(path);
 
     public long? GetFileSize(string path) => PackOf(path) is null ? inner.GetFileSize(path) : null;
 
