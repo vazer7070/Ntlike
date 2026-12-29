@@ -116,6 +116,7 @@ Les propriétés absentes prennent leur valeur par défaut : ce preset se conten
 | `media` | Contenu du support d'installation. |
 | `output` | Reconstruction, compression, éditions, découpage, création de l'ISO et du disque virtuel. |
 | `build` | Rapport, inventaires, identité et point de reprise de la construction. |
+| `trial` | Essai de l'image dans une machine virtuelle. |
 | `deployment` | Intégrations FOG (`fog`), WDS (`wds`), kit de déploiement réseau (`network`) et démarrage PXE (`pxe`). |
 | `system` | `windows` (par défaut, non écrit) ou `linux`. |
 | `linux` | Image Linux : voir [presets-linux.md](presets-linux.md). |
@@ -625,6 +626,23 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `inventory` | `true` | Windows : relève le contenu de chaque édition à son ouverture et avant sa fermeture, pour le rapport. |
 | `imageIdentity` | `true` | Écrit dans l'image l'identifiant de la construction, le nom du preset, la date et la version de NTLike : `HKLM\SOFTWARE\NTLike\Build`, ou `/etc/ntlike-build` sous Linux. |
 | `resumePoint` | `none` | Windows : point de reprise gardé après les mises à jour de chaque édition. `commit` les enregistre dans install.wim (quelques minutes) ; `copy` garde en plus une copie du fichier (sa taille en espace libre). |
+
+### `trial` : essai dans une machine virtuelle
+
+Lu par `ntlike trial` et par la page Essai. Rien de ceci ne change l'image.
+
+| Propriété | Défaut | Description |
+|---|---|---|
+| `scenarios` | `[]` | Scénarios, chacun dans sa machine ; vide = `normal`. `twoDisks` : un second disque, plein, doit rester intact. `powerCut` : courant coupé pendant le premier démarrage. `reinstall` : l'image est installée une seconde fois. `maintenance` : une mise à jour et une capacité sont ajoutées au système installé. Linux : `normal` seulement. |
+| `memoryMb`, `processors`, `diskSizeGb` | `4096`, `2`, `80` | Machine virtuelle. Un disque virtuel déjà fait garde sa taille. |
+| `secureBoot` | `auto` | `auto` (selon l'image), `windows`, `microsoftUefiCa` ou `off`. |
+| `tpm` | `true` | Puce TPM 2.0 virtuelle. |
+| `switch` | — | Commutateur Hyper-V. Absent = réseau isolé : domaine, logiciels à télécharger et activation ne sont pas contrôlés. |
+| `timeoutMinutes` | `180` | Durée maximale d'un scénario. |
+| `keepMachine` | `false` | Garde la machine à la fin. |
+| `ignoredChecks` | `[]` | Contrôles sans effet sur le résultat : nom ou partie, `*` et `?` acceptés. |
+| `update` | — | `maintenance` : fichier .msu ou .cab à installer. |
+| `capability`, `capabilitySource` | — | `maintenance` : capacité à ajouter, et l'ISO des fonctionnalités qui la contient (sans elle, Windows Update). |
 
 ### `deployment` : FOG, WDS et kit réseau
 

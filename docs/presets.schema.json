@@ -4748,6 +4748,88 @@
       "additionalProperties": false,
       "description": "Intégrations FOG, WDS, kit de déploiement réseau et démarrage PXE."
     },
+    "trial": {
+      "type": "object",
+      "properties": {
+        "scenarios": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "normal",
+              "twoDisks",
+              "powerCut",
+              "reinstall",
+              "maintenance"
+            ]
+          }
+        },
+        "memoryMb": {
+          "type": "integer",
+          "default": 4096
+        },
+        "processors": {
+          "type": "integer",
+          "default": 2
+        },
+        "diskSizeGb": {
+          "type": "integer",
+          "default": 80
+        },
+        "secureBoot": {
+          "enum": [
+            "auto",
+            "windows",
+            "microsoftUefiCa",
+            "off"
+          ],
+          "default": "auto"
+        },
+        "tpm": {
+          "type": "boolean",
+          "default": true
+        },
+        "switch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeoutMinutes": {
+          "type": "integer",
+          "default": 180
+        },
+        "keepMachine": {
+          "type": "boolean",
+          "default": false
+        },
+        "ignoredChecks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "update": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capability": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capabilitySource": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "description": "Essai de l'image construite dans une machine virtuelle."
+    },
     "linux": {
       "type": "object",
       "properties": {

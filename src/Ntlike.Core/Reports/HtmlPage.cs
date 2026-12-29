@@ -49,7 +49,7 @@ internal sealed class HtmlPage
     {
         if (Rows(headers, rows) is { } table)
         {
-            Line($"<h2>{Text(title)}</h2>\n{table}");
+            Line(title.Length > 0 ? $"<h2>{Text(title)}</h2>\n{table}" : table);
         }
     }
 

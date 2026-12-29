@@ -7,7 +7,7 @@ using Ntlike.Core.Tests.TestSupport;
 
 namespace Ntlike.Core.Tests.EndToEnd;
 
-/// <summary><c>tests/EndToEnd/Find-Secrets.ps1</c> sur un faux Windows qui contient des secrets sous toutes leurs formes.</summary>
+/// <summary><c>Templates/Trials/Find-Secrets.ps1</c> sur un faux Windows qui contient des secrets sous toutes leurs formes.</summary>
 public sealed class FindSecretsTests : IDisposable
 {
     private const string Secret = "Pa55 & l'été <7419>";
@@ -179,7 +179,7 @@ public sealed class FindSecretsTests : IDisposable
     }
 
     private static string ScriptPath([CallerFilePath] string path = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, "..", "..", "EndToEnd", "Find-Secrets.ps1"));
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, "..", "..", "..", "src", "Ntlike.Core", "Templates", "Trials", "Find-Secrets.ps1"));
 
     private sealed record Hit(string Place, string Form, int Count);
 

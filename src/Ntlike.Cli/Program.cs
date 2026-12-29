@@ -18,6 +18,7 @@ using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Report;
 using Ntlike.Cli.Commands.Secret;
 using Ntlike.Cli.Commands.SecureBoot;
+using Ntlike.Cli.Commands.Trials;
 using Ntlike.Cli.Commands.Usb;
 using Spectre.Console.Cli;
 
@@ -668,6 +669,36 @@ public static class Program
             report.AddCommand<ReportDeleteCommand>("delete")
                 .WithDescription("Efface le journal et le rapport d'une construction ; les images restent.")
                 .WithExample("report", "delete", "20261228-143012-3F2A91", "--yes");
+        });
+
+        config.AddBranch("trial", trial =>
+        {
+            trial.SetDescription("Essaie une image dans une machine virtuelle.");
+            trial.AddCommand<TrialRunCommand>("run")
+                .WithDescription("Installe l'image, seule, dans une machine virtuelle et la contrôle ; code 10 si un contrôle échoue.")
+                .WithExample("trial", "run", "poste.ntlike.json")
+                .WithExample("trial", "run", "poste.ntlike.json", @"D:\ISO\Poste.iso", "--scenario", "twoDisks", "--scenario", "powerCut");
+            trial.AddCommand<TrialListCommand>("list")
+                .WithDescription("Liste les essais d'un espace de travail.")
+                .WithExample("trial", "list");
+            trial.AddCommand<TrialShowCommand>("show")
+                .WithDescription("Affiche ou exporte le résultat d'un essai.")
+                .WithExample("trial", "show")
+                .WithExample("trial", "show", "20261229-221503-4F2A9C", "-o", "essai.html");
+            trial.AddCommand<TrialCompareCommand>("compare")
+                .WithDescription("Compare deux essais ; code 10 si le second est moins bon.")
+                .WithExample("trial", "compare", "20261228-201500-1B7D30", "20261229-221503-4F2A9C", "-o", "avant-apres.html");
+            trial.AddCommand<TrialDeleteCommand>("delete")
+                .WithDescription("Efface le rapport d'un essai.")
+                .WithExample("trial", "delete", "20261229-221503-4F2A9C");
+            trial.AddCommand<TrialCleanCommand>("clean")
+                .WithDescription("Efface les machines laissées par un essai coupé.")
+                .WithExample("trial", "clean", "--what-if")
+                .WithExample("trial", "clean", "--kept", "--yes");
+            trial.AddCommand<TrialHostCommand>("host")
+                .WithDescription("Dit si cet ordinateur peut faire des essais ; active Hyper-V sur demande.")
+                .WithExample("trial", "host")
+                .WithExample("trial", "host", "--enable");
         });
 
         config.AddBranch("iso", iso =>

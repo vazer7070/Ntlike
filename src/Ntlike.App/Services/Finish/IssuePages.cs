@@ -44,6 +44,7 @@ public static class IssuePages
     public static readonly IssuePage Output = new("OutputViewModel", "Sortie");
     public static readonly IssuePage SecureBoot = new("SecureBootViewModel", "Secure Boot");
     public static readonly IssuePage Apply = new("ApplyViewModel", "Appliquer");
+    public static readonly IssuePage Trial = new("TrialViewModel", "Essai");
 
     /// <summary>Propriétés du preset, de la plus précise à la plus générale : la première qui correspond l'emporte.</summary>
     private static readonly (string Path, IssuePage Page)[] ByPath =
@@ -84,6 +85,7 @@ public static class IssuePages
         ("bootImage", BootImage),
         ("output", Output),
         ("build", Apply),
+        ("trial", Trial),
         ("deployment.fog", Fog),
         ("deployment.wds", Wds),
         ("deployment.network", NetworkKit),
@@ -119,6 +121,7 @@ public static class IssuePages
         ["NET"] = NetworkKit,
         ["HOST"] = Installed,
         ["SB"] = SecureBoot,
+        ["VM"] = Trial,
     };
 
     /// <summary>Codes dont le domaine est partagé entre plusieurs pages et qui n'indiquent pas toujours de propriété.</summary>

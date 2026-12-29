@@ -11,6 +11,7 @@ administrateur. Le reste, images Linux comprises, fonctionne sur tout système.
 - [Presets](#presets)
 - [Construction](#construction)
 - [Rapports](#rapports)
+- [Essai](#essai)
 - [Système Linux](#système-linux)
 - [Assistants](#assistants)
 - [Catalogues](#catalogues)
@@ -85,6 +86,13 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`report show`](#ntlike-report-show) | Affiche un rapport : demandé, fait, échecs, fichiers produits. | tous |
 | [`report compare`](#ntlike-report-compare) | Compare deux constructions. | tous |
 | [`report delete`](#ntlike-report-delete) | Efface le journal et le rapport d'une construction ; les images restent. | tous |
+| [`trial run`](#ntlike-trial-run) | Installe l'image, seule, dans une machine virtuelle et la contrôle. | Windows, administrateur, Hyper-V ; Linux : QEMU, images Linux |
+| [`trial list`](#ntlike-trial-list) | Liste les essais d'un espace de travail. | tous |
+| [`trial show`](#ntlike-trial-show) | Affiche ou exporte le résultat d'un essai. | tous |
+| [`trial compare`](#ntlike-trial-compare) | Compare deux essais. | tous |
+| [`trial delete`](#ntlike-trial-delete) | Efface le rapport d'un essai. | tous |
+| [`trial clean`](#ntlike-trial-clean) | Efface les machines laissées par un essai coupé. | comme `trial run` |
+| [`trial host`](#ntlike-trial-host) | Dit si cet ordinateur peut faire des essais ; active Hyper-V sur demande. | tous ; `--enable` : administrateur |
 | [`linux status`](#ntlike-linux-status) | Affiche l'état du système Linux des constructions. | tous |
 | [`linux install`](#ntlike-linux-install) | Installe ce qui manque : WSL, la distribution NTLike, les programmes. | tous ; administrateur pour WSL |
 | [`linux repair`](#ntlike-linux-repair) | Refait la distribution NTLike, ou réinstalle les programmes. | tous |
@@ -279,8 +287,8 @@ peut rester montée. `ntlike build … --resume` continue la construction, `ntli
 | 7 | Terminé, avec des étapes ou des éléments en échec. |
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
-| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément, ou une partie de l'image est illisible ; `secureboot check --require` : un chargeur est refusé, ou il n'y en a aucun ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature. |
-| 11 | Windows doit redémarrer : après `host apply`, `keep`, `repair`, `upgrade` ou `updates`, c'est fait ; après l'installation de WSL, relancez la commande. |
+| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément, ou une partie de l'image est illisible ; `secureboot check --require` : un chargeur est refusé, ou il n'y en a aucun ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature ; `trial run` : un contrôle échoue ; `trial compare` : le second essai est moins bon. |
+| 11 | Windows doit redémarrer : `trial host` ; après `host apply`, `keep`, `repair`, `upgrade` ou `updates`, c'est fait ; après l'installation de WSL, relancez la commande. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
 Le script exporté par `export-script` a ses propres codes :
@@ -814,6 +822,156 @@ ntlike report compare 20261228-143012-3F2A91 20261229-091500-B81D07 -o differenc
 ```powershell
 ntlike report delete 20261228-143012-3F2A91 --yes
 ```
+
+## Essai
+
+L'image construite est installée, seule, dans une machine virtuelle, puis contrôlée d'après son preset : version, nom, comptes,
+langue, retraits, fonctions gardées, logiciels, services, pilotes, secrets laissés, journal d'événements, espace libre.
+
+- Sous Windows : Hyper-V (Pro, Entreprise, Éducation, Server), images Windows et Linux. Sous Linux : QEMU et OVMF, images Linux.
+- L'image n'est jamais modifiée. Ce que l'essai ajoute (fichier de réponses minimal, compte) est donné à côté, et dit.
+- La machine s'appelle `NTLike-Essai-…` et porte une marque ; elle est effacée à la fin. Celle d'un essai coupé l'est au suivant.
+  Aucune autre machine n'est touchée, et aucun commutateur n'est créé.
+- Sans commutateur, le réseau est isolé : domaine, logiciels à télécharger et activation ne sont pas contrôlés.
+- Un compte d'administrateur du preset sert à entrer dans la machine. Sans lui, et pour Linux, elle est éteinte et son disque est lu.
+- Les réglages viennent de la partie [`trial`](presets.md#trial--essai-dans-une-machine-virtuelle) du preset ; les options les remplacent.
+
+### `ntlike trial run`
+
+| Option | Description |
+|---|---|
+| `--build <IDENTIFIANT>` | Image de cette construction. Sans elle ni image : la dernière construction du preset. |
+| `--capability <NOM>` | Scénario `maintenance` : capacité à ajouter. |
+| `--capability-source <ISO>` | Scénario `maintenance` : ISO des fonctionnalités à la demande. |
+| `--disk <GO>` | Taille du disque, en Go. |
+| `-i`, `--index <INDEX>` | Édition installée depuis un WIM, ou depuis une ISO sans fichier de réponses. Par défaut : 1. |
+| `--ignore <CONTROLE>` | Contrôle sans effet sur le résultat, `*` et `?` acceptés ; répétable. |
+| `--keep` | Garde la machine à la fin. |
+| `--memory <MO>` | Mémoire de la machine, en Mo. |
+| `--network` | Démarre par le réseau du commutateur (WDS, FOG, kit réseau), sans image. |
+| `-o`, `--output <FICHIER>` | Copie du rapport : .html ou .json. |
+| `--password-env <VARIABLE>` | Variable d'environnement qui contient le mot de passe de `--user`. |
+| `--processors <NOMBRE>` | Processeurs de la machine. |
+| `--scenario <SCENARIO>` | normal, twoDisks, powerCut, reinstall ou maintenance ; répétable. Remplace ceux du preset. |
+| `--switch <NOM>` | Commutateur Hyper-V ; pour QEMU, `user` ou un pont. Sans lui, réseau isolé. |
+| `--timeout <MINUTES>` | Durée maximale d'un scénario. |
+| `--update-file <FICHIER>` | Scénario `maintenance` : mise à jour .msu ou .cab. |
+| `--user <COMPTE>` | Administrateur de la machine, quand le preset n'en a pas ; son mot de passe est demandé. |
+| `--what-if` | Montre ce qui serait essayé, sans rien créer. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --iso D:\ISO\Poste.iso --yes
+ntlike trial run poste.ntlike.json
+ntlike trial run poste.ntlike.json D:\ISO\Poste.iso --scenario twoDisks --scenario powerCut -o D:\ISO\Poste.essai.html
+ntlike trial run poste.ntlike.json --scenario maintenance --update-file D:\MAJ\windows11.0-kb5000001-x64.msu
+```
+
+Le code de sortie est 10 quand un contrôle échoue ; « à regarder » ne fait pas échouer l'essai. Chaque nuit, dans un script : `if ($LASTEXITCODE -eq 0)` entre
+la construction et l'essai. `--json` écrit le rapport entier.
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-VM-001` | Erreur | Image introuvable, ou qui ne se démarre pas dans une machine virtuelle. |
+| `NTL-VM-002` | Avertissement | L'installation attendra quelqu'un devant l'écran : disque, compte ou réponses manquants. |
+| `NTL-VM-003` | Avertissement | Aucun compte n'ouvre la machine : elle est contrôlée éteinte, ou, gardée, personne ne pourra l'ouvrir. |
+| `NTL-VM-004` | Avertissement | Le preset compte sur un réseau que la machine n'a pas. |
+| `NTL-VM-005` | Avertissement | Windows 11 refuse une machine sans Secure Boot ou sans puce TPM. |
+| `NTL-VM-006` | Erreur, Avertissement | Scénario impossible avec cette image ; erreur s'il n'en reste aucun. |
+| `NTL-VM-007` | Avertissement | Maintenance sans mise à jour ni capacité, ou dont la source manque. |
+| `NTL-VM-008` | Avertissement | Mémoire ou disque trop petit pour Windows. |
+| `NTL-VM-009` | Avertissement | La règle du disque ne choisira pas celui de la machine. |
+| `NTL-VM-010` | Erreur | QEMU n'essaie que les images Linux. |
+| `NTL-VM-011` | Erreur | Démarrage par le réseau sans commutateur. |
+
+### `ntlike trial list`
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike trial list
+```
+
+JSON, par essai : `id`, `date`, `preset`, `image`, `build`, `state` (`right`, `review`, `failed`, `skipped`), `verdict`, `seconds` et `folder`.
+
+### `ntlike trial show`
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <FICHIER>` | Fichier à écrire : .html, captures comprises, ou .json. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike trial show
+ntlike trial show 20261229-221503-4F2A9C -o essai.html
+```
+
+### `ntlike trial compare`
+
+Code 10 quand le second essai est moins bon que le premier.
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <FICHIER>` | Page HTML à écrire. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike trial compare 20261228-201500-1B7D30 20261229-221503-4F2A9C -o avant-apres.html
+```
+
+JSON : `before`, `after`, `verdict`, `isWorse` et `differences`.
+
+### `ntlike trial delete`
+
+Efface un rapport et ses captures ; une machine gardée reste.
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike trial delete 20261229-221503-4F2A9C
+```
+
+### `ntlike trial clean`
+
+| Option | Description |
+|---|---|
+| `--kept` | Efface aussi les machines gardées. |
+| `--what-if` | Montre les machines d'essai, sans rien effacer. |
+| `-y`, `--yes` | Sans confirmation. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike trial clean --what-if
+ntlike trial clean --kept --yes
+```
+
+JSON, par machine : `name`, `folder`, `kept`, `busy`, `bytes` et `erased`.
+
+### `ntlike trial host`
+
+| Option | Description |
+|---|---|
+| `--enable` | Active Hyper-V. L'ordinateur n'est pas redémarré : code 11 s'il doit l'être. |
+| `-y`, `--yes` | Sans confirmation. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike trial host
+ntlike trial host --enable
+```
+
+JSON : `engine`, `state`, `problem`, `detail`, `edition`, `processors`, `freeMemoryMb` et `switches`.
 
 ## Système Linux
 

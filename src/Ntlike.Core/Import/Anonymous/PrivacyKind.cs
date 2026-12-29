@@ -74,7 +74,7 @@ internal static class PrivacyMap
             postSetup.software.packageId postSetup.software.version postSetup.software.catalogId postSetup.software.sha256
             postSetup.software.conditions.editions postSetup.software.conditions.manufacturers postSetup.software.conditions.models
             postSetup.scripts.conditions.editions postSetup.scripts.conditions.manufacturers postSetup.scripts.conditions.models
-            postSetup.report.ignoredDevices media.editionConfig.editionId deployment.fog.oAuthScope deployment.fog.clientMsiSha256
+            trial.capability postSetup.report.ignoredDevices media.editionConfig.editionId deployment.fog.oAuthScope deployment.fog.clientMsiSha256
             deployment.fog.publish.targetDisk.models deployment.fog.registration.plugin.primaryDisk deployment.fog.menu.biosExitType
             deployment.fog.menu.efiExitType deployment.fog.menu.defaultEntry deployment.fog.capture.variant deployment.fog.capture.fileSystem
             deployment.fog.modelDrivers.models.model deployment.fog.modelDrivers.models.pack.manufacturer
@@ -107,7 +107,7 @@ internal static class PrivacyMap
             linux.media.removeEntries linux.media.remove linux.media.packages linux.output.variants linux.output.disk.fileSystem
             """),
         (PrivacyKind.Free, """
-            components.removePaths drivers.sources.label registry.operations settings.oem.model settings.files.destination additions.networkAdapters.match
+            trial.ignoredChecks components.removePaths drivers.sources.label registry.operations settings.oem.model settings.files.destination additions.networkAdapters.match
             additions.networkAdapters.newName additions.networkDrives.label additions.firewallRules.name additions.firewallRules.program
             additions.environmentVariables.value additions.services additions.tasks additions.shortcuts commands
             unattend.winPECommands unattend.specializeCommands unattend.firstLogonCommands unattend.fragments postSetup.software postSetup.scripts
@@ -129,7 +129,7 @@ internal static class PrivacyMap
             """),
         (PrivacyKind.Path, """
             features.featureSource features.capabilitySource features.netFx3Installer features.addAppx languages.sources updates.packages.path updates.online.folder updates.defender drivers.sources.path
-            drivers.hardware deployment.upgrade.media
+            drivers.hardware deployment.upgrade.media trial.update trial.capabilitySource
             registry.regFiles settings.defaultAppAssociations settings.startLayout settings.oem.logoPath settings.appearance settings.files.source settings.oemFolder
             additions.certificates.path additions.wifiProfiles.profileFile additions.networkDrives.path additions.tasks.xmlFile additions.fonts additions.printers.driverInf
             additions.policies additions.power commands.path unattend.winPEDriverPaths unattend.customAnswerFile domain.offlineBlobFile postSetup.scripts.path
@@ -179,7 +179,7 @@ internal static class PrivacyMap
             linux.identity.groups.name linux.identity.removeGroups linux.shares.group
             """),
         (PrivacyKind.Name, """
-            name deployment.fog.imageName deployment.fog.imagePath deployment.fog.ipxeMenuEntryName deployment.fog.registration.slug deployment.fog.registration.plugin.images
+            name trial.switch deployment.fog.imageName deployment.fog.imagePath deployment.fog.ipxeMenuEntryName deployment.fog.registration.slug deployment.fog.registration.plugin.images
             deployment.wds.installImageName deployment.wds.bootImageName linux.shares.name additions.printers.name linux.printers.name linux.output.archive.wsl.name
             """),
         (PrivacyKind.Ssid, "additions.wifiProfiles.ssid linux.network.wifi.ssid"),

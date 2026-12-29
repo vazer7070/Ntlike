@@ -17,6 +17,7 @@ using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Trials;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.Infrastructure;
@@ -61,6 +62,17 @@ public sealed class TestHost : IDisposable
         // Le Windows de cet ordinateur n'est ni lu ni modifié.
         services.AddSingleton<IInstalledHost>(Installed);
 
+        // Aucune machine virtuelle, et rien n'attend.
+        services.AddSingleton<ITrialHost>(Trials);
+        services.AddSingleton(sp => new TrialRunner(Trials, sp.GetRequiredService<ITrialDiskReader>(), sp.GetRequiredService<Ntlike.Core.Execution.IFileSystem>(), sp.GetRequiredService<TrialStore>())
+        {
+            Delay = async (_, token) =>
+            {
+                await Task.Yield();
+                token.ThrowIfCancellationRequested();
+            },
+        });
+
         // Aucun support, aucune clé, aucun serveur.
         services.AddSingleton<Ntlike.App.Services.SecureBoot.IBootAudits>(BootAudits);
 
@@ -97,6 +109,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>Windows installés de l'ordinateur.</summary>
     public FakeInstalledHost Installed { get; } = new();
+
+    /// <summary>Machines d'essai.</summary>
+    internal FakeTrialHost Trials { get; } = new();
 
     /// <summary>Contrôles Secure Boot préparés.</summary>
     public FakeBootAudits BootAudits { get; } = new();

@@ -58,6 +58,7 @@ internal static class ExceptionHandler
     internal static (int ExitCode, string Label, string Message, string? Advice) Describe(Exception exception) => exception switch
     {
         CliException cli => (cli.ExitCode, "Erreur", cli.Message, cli.Advice),
+        Core.Trials.TrialHostException trial => (ExitCodes.ExecutionFailed, "Erreur", trial.Message, trial.Detail),
         CommandRuntimeException runtime => (ExitCodes.InvalidArguments, "Erreur", ParserMessages.Translate(runtime.Message), ParserMessages.HelpHint),
         CommandAppException app => (ExitCodes.InvalidArguments, "Erreur", ParserMessages.Translate(app.Message), ParserMessages.HelpHint),
         OperationCanceledException { InnerException: TimeoutException } => (ExitCodes.RemoteServiceFailed, "Délai dépassé", "le serveur n'a pas répondu à temps.", null),

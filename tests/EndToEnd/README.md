@@ -24,10 +24,11 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-SecureBoot.ps1` | Signataire et empreinte des chargeurs d'une vraie image comparés avec ce que dit Windows, une ISO par choix de certificat, chargeur d'un support changé, `secureboot host` comparé au micrologiciel. Avec `-Machine` : la même chose dans une machine Hyper-V avec Secure Boot, qui reçoit les certificats de 2023 et démarre chaque ISO ; avec `-Revoke`, 2011 y est révoqué et son ISO doit être refusée. À part ; dix minutes, une heure avec `-Machine -Revoke`. |
 | `Test-Installation.ps1` | Installe l'ISO dans une machine virtuelle Hyper-V sans TPM, sans aucune intervention, puis interroge le poste par PowerShell Direct. Le disque virtuel produit démarre ensuite sans réseau : la première session doit s'ouvrir quand même. |
 | `Test-Disks.ps1` | Règle du disque cible : machine virtuelle à deux disques, support d'origine et fichier de réponses de NTLike. Le bon disque reçoit Windows, l'autre reste identique ; avec une règle ambiguë, rien n'est effacé, et le journal de WinPE le confirme. `-Quick` ne lit que les disques de l'ordinateur et boot.wim. |
+| `Test-Trial.ps1` | `ntlike trial` sur une ISO construite pour l'occasion : installation et coupure de courant conformes, preset qui ne correspond pas (code 10, deux échecs exactement), essai tué puis nettoyé, comparaison. Deux machines étrangères, dont une au nom trompeur, doivent rester identiques. Une heure et demie à deux heures ; une heure avec `-Quick`. |
 | `domain/Start-DomainController.ps1` | Démarre un contrôleur de domaine jetable (Samba AD, machine virtuelle Ubuntu) que le poste installé rejoint. |
 | `linux/Test-Wsl.ps1` | Installe WSL 2 et la distribution « NTLike » avec `ntlike.exe`, construit des images Linux, en coupe une, exporte, réinstalle sans Internet, puis retire tout. |
 | `linux/Test-Wds.ps1` | Fait de WDS un serveur iPXE avec le script de NTLike, relit programmes, TFTP et IIS, puis retire tout et compare avec le départ. |
-| `Find-Secrets.ps1` | Cherche des mots de passe d'essai dans tout un Windows (fichiers, registre, journaux, tâches, secret LSA), sous toutes leurs formes, et dit où ils sont, jamais leur valeur. |
+| `src/Ntlike.Core/Templates/Trials/Find-Secrets.ps1` | Cherche des mots de passe d'essai dans tout un Windows (fichiers, registre, journaux, tâches, secret LSA), sous toutes leurs formes, et dit où ils sont, jamais leur valeur. |
 | `Get-VmScreen.ps1` | Photographie l'écran de la machine virtuelle. |
 | `Show-Machine.ps1` | Décrit la machine d'essai (place, virtualisation, pilotes). |
 
@@ -44,7 +45,8 @@ et à Microsoft Defender : trois quarts d'heure. Le mode **pilotes** lance `Test
 variante **leger**.
 Le mode **retraits** lance `Test-Protection.ps1`, puis `Test-Resume.ps1`, qui compare ses reprises à l'image du premier : une heure ; vingt minutes
 pour la variante **leger**, qui n'en garde que les premières parties.
-Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**. Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1`,
+Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**. Le mode **essai** lance `Test-Trial.ps1`, avec `-Quick` pour la variante **leger**.
+Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1`,
 sans image pour la variante **leger**. Le mode **secureboot** lance `Test-SecureBoot.ps1`, sans machine virtuelle pour la variante **leger**.
 
 ## Sur une machine de test

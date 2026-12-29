@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
+using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.ViewModels.Shared;
@@ -7,6 +9,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
+using Ntlike.Core.Trials;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Pages;
@@ -14,7 +17,11 @@ namespace Ntlike.App.ViewModels.Pages;
 /// <content>Constructions de l'espace de travail : interrompue, terminées, et leurs rapports.</content>
 public sealed partial class ApplyViewModel
 {
+    private readonly TrialService? _trials;
     private IReadOnlyList<BuildJournal> _journals = [];
+
+    /// <summary>Dernier essai de chaque construction, par identifiant.</summary>
+    private IReadOnlyDictionary<string, StoredTrial> _tried = new Dictionary<string, StoredTrial>();
 
     /// <summary>Construction en échec ou annulée que « Reprendre » continue ; null s'il n'y en a pas.</summary>
     private BuildJournal? _stopped;
@@ -288,6 +295,17 @@ public sealed partial class ApplyViewModel
         }
     }
 
+    /// <summary>Ouvre la page « Essai » avec l'image de cette construction.</summary>
+    [RelayCommand]
+    private void TryImage(string? image)
+    {
+        if (_trials is not null && !string.IsNullOrEmpty(image))
+        {
+            _trials.Suggested = image;
+            _messenger.Send(new NavigateToPageNamedRequest(nameof(TrialViewModel)));
+        }
+    }
+
     [RelayCommand]
     private Task DeleteBuildAsync(BuildRow? row)
     {
@@ -322,6 +340,7 @@ public sealed partial class ApplyViewModel
                 return;
             }
 
+            _tried = _trials is null ? _tried : (await _trials.ListAsync()).Where(t => t.Report.Image.BuildId.Length > 0).DistinctBy(t => t.Report.Image.BuildId).ToDictionary(t => t.Report.Image.BuildId);
             (_journals, Interrupted, _stopped) = (journals, interrupted, ReferenceEquals(resumable, interrupted) ? null : resumable);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -337,7 +356,12 @@ public sealed partial class ApplyViewModel
         var logs = _journals.SelectMany(j => j.Logs).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Builds =
         [
-            .. _journals.Where(j => j.State != BuildState.Running).Select(j => new BuildRow(j.Updated, j.Preset, ReportText.State(j.State), StateOf(j.State), FinishText.Duration(TimeSpan.FromSeconds(j.Seconds)), j.Logs.LastOrDefault(), j.Report, j) { CanResume = ReferenceEquals(j, _stopped) })
+            .. _journals.Where(j => j.State != BuildState.Running).Select(j => new BuildRow(j.Updated, j.Preset, ReportText.State(j.State), StateOf(j.State), FinishText.Duration(TimeSpan.FromSeconds(j.Seconds)), j.Logs.LastOrDefault(), j.Report, j) 
+                {
+                    CanResume = ReferenceEquals(j, _stopped),
+                    Trial = _tried.GetValueOrDefault(j.Id),
+                    ImageToTry = _trials is null || _tried.ContainsKey(j.Id) ? null : TrialSource.Of(j)?.Path,
+                })
                 .Concat(History.Where(h => h.LogFile is null || !logs.Contains(h.LogFile)).Select(h => new BuildRow(h.StartedAt, h.Title, h.StateText, h.State, h.DurationText, h.LogFile, null, null)))
                 .OrderByDescending(r => r.Date),
         ];

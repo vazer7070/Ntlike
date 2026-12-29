@@ -145,6 +145,7 @@ public partial class DocumentationTests
         [typeof(ShelvedPackJson)] = "drivers packs list",
         [typeof(FogFleetModelJson)] = "fog models",
         [typeof(BuildJson)] = "report list",
+        [typeof(Ntlike.Cli.Commands.Trials.TrialJson)] = "trial list",
         [typeof(UpdateJson)] = "updates list",
         [typeof(HostInfoJson)] = "host info",
         [typeof(InstalledComparison)] = "host check",

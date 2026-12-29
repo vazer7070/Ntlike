@@ -55,6 +55,7 @@ public sealed class PresetSummaryTests
         .. In("deployment.pxe", "serverAddress subnet subnetMask rangeStart rangeEnd gateway dnsServers biosBootFile uefiX64BootFile uefiX86BootFile uefiArm64BootFile ipxeBootFile httpBootUrl"),
         .. In("deployment.pxe.wds", "bootFiles menuSeconds defaultEntry windowsEntry diskEntry webFolder"),
         .. In("deployment.pxe.linux", "source url nfsPath publish serverFolder folder entry menuSeconds kernelParameters removeKernelParameters bootFiles fogHostName machines"),
+        .. In("trial", "memoryMb processors diskSizeGb secureBoot tpm timeoutMinutes capabilitySource"),
     ];
 
     /// <summary>Mêmes précisions pour un preset Linux.</summary>
@@ -139,7 +140,7 @@ public sealed class PresetSummaryTests
             Set(preset, option, Active(option[^1], new Preset(), option));
         }
 
-        var expected = typeof(LinuxOptions).GetProperties().Select(p => "linux." + Camel(p.Name)).Concat(["commands", "build", "deployment.fog", "deployment.pxe"]);
+        var expected = typeof(LinuxOptions).GetProperties().Select(p => "linux." + Camel(p.Name)).Concat(["commands", "build", "deployment.fog", "deployment.pxe", "trial"]);
 
         Assert.Equal(expected.Order(StringComparer.Ordinal), Sections(preset));
     }

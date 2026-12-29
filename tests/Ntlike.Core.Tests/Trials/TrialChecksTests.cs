@@ -1,0 +1,259 @@
+using Ntlike.Core.Execution;
+using Ntlike.Core.Linux;
+using Ntlike.Core.Linux.Identity;
+using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Linux.Services;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Platform;
+using Ntlike.Core.Trials;
+
+namespace Ntlike.Core.Tests.Trials;
+
+/// <summary>Résultats tirés de ce que la machine dit, comparaison de deux essais et page du rapport.</summary>
+public sealed class TrialChecksTests
+{
+    private const string Report = """
+        {"format":1,"kind":"ntlike-computer","verdict":"failed",
+         "reasons":["Non joint au domaine exemple.lan","Nom PC-9 au lieu de PC-ESSAI","2 pilotes manquants : A, B","Espace libre : 3 Go","Secret encore présent : C:\\Windows\\Panther\\unattend.xml","Éditeur : code 1603","Copier les fonds : accès refusé","PostSetup arrêté par une erreur","1 différence avec le preset : Xbox"],
+         "waiting":["Jonction au domaine exemple.lan en attente du client FOG","Première session attendue"],
+         "name":{"current":"PC-9","expected":"PC-ESSAI"},"domain":{"joined":false,"expected":"exemple.lan"},
+         "devices":[{"name":"","id":"PCI\\VEN_1","code":28},{"name":"Carte son","id":"HDAUDIO","code":10}],
+         "software":[{"name":"Éditeur","state":"failed","message":"code 1603"},{"name":"7-Zip","state":"missing"},{"name":"VLC","state":"succeeded","seconds":65}],
+         "phases":[{"name":"PostSetup","seconds":600,"exitCode":3,"restarts":2}]}
+        """;
+
+    [Fact]
+    public void EveryProblem_IsSaidOnce_AndTheIsolatedNetworkIsNotAFault()
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Domain = new DomainJoinOptions { Mode = DomainJoinMode.Unattend, Domain = "exemple.lan" };
+        preset.PostSetup.Software.Add(new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Winget });
+        preset.Components.RemoveAppx.Add("Microsoft.Xbox*");
+        preset.Components.Protect = ["printing"];
+        preset.Unattend.ProductKey = "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX";
+        var facts = Facts() with
+        {
+            Name = "PC-9",
+            Free = 3L << 30,
+            BuildId = "autre",
+            Report = Report,
+            Comparison = """{"kind":"ntlike-installed","differences":[{"section":"components","kind":"present","name":"Microsoft.XboxApp"}],"notes":["Non lu, tâches : refusé"]}""",
+            Accounts = [new("ADMIN", true, false)],
+            Services = [new("Spooler", "Disabled", false, false, 0), new("Casse", "Auto", false, false, 1067), new("Attend", "Auto", false, true, 5), new("Marche", "Auto", true, false, 0)],
+            Secrets = [new("Mot de passe", @"C:\a.log", "texte"), new("Mot de passe", @"C:\b.log", "base64")],
+            SecretsSearched = 2,
+            AutoLogonPassword = true,
+            License = new(5, "Windows"),
+            Events = [new("Kernel-Power", 41, 1, "arrêt"), new("Disk", 7, 3, "bloc")],
+            Errors = ["Journal : refusé"],
+        };
+        var plan = Plan(preset, build: "20261229-100000-ABCDEF");
+        var checks = TrialChecks.Windows(plan, TrialScenario.PowerCut, facts);
+        Assert.Equal(
+        [
+            "Failed Image de cette construction : autre",
+            "Failed Post-installation : arrêtée par une erreur",
+            "Failed Nom : PC-9",
+            "Failed admin : utilisateur",
+            "Failed Microsoft.XboxApp : présent",
+            "Failed Éditeur : code 1603",
+            "Failed Mot de passe : présent : C:\\a.log",
+            "Failed Mot de passe d'ouverture de session : encore dans le registre",
+            "Failed Secret laissé : C:\\Windows\\Panther\\unattend.xml",
+            "Failed Copier les fonds : accès refusé : ",
+        ], Lines(checks, TrialCheckState.Failed));
+        Assert.Equal(
+        [
+            "Review Impression : désactivé : Spooler",
+            "Review Casse : arrêté, code 1067",
+            "Review PCI\\VEN_1 : sans pilote",
+            "Review Carte son : erreur 10",
+            "Review Espace libre : 3 Go sur 80 Go",
+            "Review Erreur Disk 7 : bloc (3 fois)",
+            "Review Non lu : Journal : refusé",
+            "Review Première session attendue : ",
+        ], Lines(checks, TrialCheckState.Review));
+        Assert.Equal(
+        [
+            "Skipped Domaine : réseau isolé",
+            "Skipped Non comparé : Non lu, tâches : refusé",
+            "Skipped 7-Zip : réseau isolé",
+            "Skipped Activation : réseau isolé",
+            "Skipped Jonction au domaine exemple.lan en attente du client FOG : réseau isolé",
+        ], Lines(checks, TrialCheckState.Skipped));
+    }
+
+    [Fact]
+    public void RightMachine_SaysWhatWasCompared()
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Components.RemoveAppx.AddRange(["Microsoft.Xbox*", "!Microsoft.XboxIdentityProvider"]);
+        preset.Components.Protect = ["printing"];
+        var facts = Facts() with
+        {
+            SystemLocale = "fr-FR",
+            TimeZone = "Romance Standard Time",
+            Languages = ["fr-FR"],
+            Services = [new("Spooler", "Auto", true, false, 0)],
+            SecretsSearched = 1,
+            License = new(1, "Windows"),
+        };
+        var checks = TrialChecks.Windows(Plan(preset), TrialScenario.Normal, facts);
+        Assert.All(checks, c => Assert.Equal(TrialCheckState.Right, c.State));
+        Assert.Contains(checks, c => c is { Section: "Composants", Actual: "1 demande" });
+        Assert.Contains(checks, c => c is { Name: "Impression", Actual: "1 service" });
+        Assert.Contains(checks, c => c is { Name: "admin", Section: "Comptes" });
+        Assert.Contains(checks, c => c.Name == "Fuseau horaire");
+
+        // Installée sans les réponses du preset : son nom et ses comptes n'y sont pas attendus.
+        var foreign = Plan(new Preset());
+        Assert.DoesNotContain(TrialChecks.Windows(foreign, TrialScenario.Normal, facts), c => c.Section is "Comptes" or "Région");
+    }
+
+    [Fact]
+    public void Facts_AcceptWhatWindowsPowerShellWrites()
+    {
+        var facts = TrialFacts.Parse("""{"name":"PC","accounts":[null],"events":null,"services":[{"name":"a","start":"Auto","running":true,"waits":false,"exitCode":0}],"license":null}""");
+        Assert.Empty(facts.Accounts);
+        Assert.Empty(facts.Events);
+        Assert.Single(facts.Services);
+        Assert.Throws<TrialHostException>(() => TrialFacts.Parse("abc"));
+    }
+
+    [Fact]
+    public void TwoImages_AreCompared()
+    {
+        var before = Trial(("Comptes", "admin", TrialCheckState.Right), ("Logiciels", "VLC", TrialCheckState.Failed), ("Pilotes", "Son", TrialCheckState.Right));
+        var after = Trial(("Comptes", "admin", TrialCheckState.Right), ("Logiciels", "VLC", TrialCheckState.Right), ("Pilotes", "Son", TrialCheckState.Review));
+        var comparison = TrialComparison.Compare(before, after);
+        Assert.Equal(("1 moins bien, 1 mieux", true), (comparison.Verdict, comparison.IsWorse));
+        Assert.Equal(["Son", "VLC"], comparison.Differences.Select(d => d.Name));
+        Assert.Contains("1 moins bien, 1 mieux", TrialReportHtml.Render(comparison), StringComparison.Ordinal);
+        Assert.Equal("Mêmes résultats", TrialComparison.Compare(before, before).Verdict);
+    }
+
+    [Fact]
+    public void Report_IsReadBack_AndItsPageStandsAlone()
+    {
+        var report = Trial(("Comptes", "<admin>", TrialCheckState.Failed), ("Logiciels", "VLC", TrialCheckState.Review));
+        Assert.Equal("1 échec, 1 point à regarder", report.Verdict);
+        Assert.Equal(report.Verdict, TrialReport.Parse(report.ToJson())!.Verdict);
+        Assert.Null(TrialReport.Parse("""{"kind":"ntlike-build","id":"x"}"""));
+        Assert.Null(TrialReport.Parse("x"));
+        var html = TrialReportHtml.Render(report);
+        Assert.Contains("&lt;admin&gt;", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<h2></h2>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("http", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Store_KeepsTheTrialWithItsBuild_AndFindsItByTheEndOfItsName()
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-essais-");
+        try
+        {
+            var files = LocalPathFileSystem.ForThisComputer();
+            var (store, layout) = (new TrialStore(files), new WorkspaceLayout(folder.FullName));
+            var alone = Trial(("a", "b", TrialCheckState.Right));
+            var built = alone with { Id = "20261229-110000-FEDCBA", Started = alone.Started.AddHours(1), Image = alone.Image with { BuildId = "20261229-090000-111111" } };
+            files.CreateDirectory(BuildJournals.FolderOf(layout.Root, built.Image.BuildId));
+            store.Save(alone, layout);
+            store.Save(built, layout);
+            store.SaveScreen(store.FolderOf(alone, layout), 1, 3, [0x89, 0x50, 0x4E, 0x47]);
+            Assert.True(files.FileExists(store.FolderOf(alone, layout) + "/captures/1-003.png"));
+            Assert.Equal([built.Id, alone.Id], store.List(layout).Select(t => t.Report.Id));
+            Assert.Equal(built.Id, Assert.Single(store.List(layout, built.Image.BuildId)).Report.Id);
+            Assert.Contains("Constructions", store.List(layout)[0].Folder, StringComparison.Ordinal);
+            Assert.Equal(built.Id, store.Find("fedcba", layout)!.Report.Id);
+            Assert.Null(store.Find("absent", layout));
+            Assert.Equal(alone.Id, store.Find(store.FolderOf(alone, layout), layout)!.Report.Id);
+            store.Delete(store.Find(alone.Id, layout)!);
+            Assert.False(files.DirectoryExists(store.FolderOf(alone, layout)));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [NonWindowsFact]
+    public void Linux_IsReadOnItsDisk()
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-linux-");
+        try
+        {
+            void Write(string path, string text)
+            {
+                var file = Path.Combine(folder.FullName, path);
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, text);
+            }
+
+            Write("etc/hostname", "poste-1\n");
+            Write("etc/locale.conf", "LANG=fr_FR.UTF-8\n");
+            Write("etc/timezone", "Europe/Berlin\n");
+            Write("etc/passwd", "root:x:0:0::/root:/bin/bash\nadmin:x:1000:1000::/home/admin:/bin/bash\n");
+            Write("etc/group", "sudo:x:27:admin\n");
+            Write("etc/ntlike-build", "BUILD_ID=\"B1\"\n");
+            Write("etc/systemd/system/a.service", "[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=multi-user.target\n");
+            Write("var/lib/dpkg/status", "Package: vim\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1\n\nPackage: snapd\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1\n");
+            Write("var/lib/ntlike/run.sh", "x");
+            Write("var/log/ntlike/results.json", """{"steps":[{"name":"010-a","title":"Créer les comptes","result":"ok","seconds":3},{"name":"020-b","title":"Copier","result":"failed","message":"plein","seconds":1}]}""");
+            Write("var/log/installer.log", "mot : Secret-9876 fin");
+            var preset = new Preset
+            {
+                System = PresetSystem.Linux,
+                Linux = new LinuxOptions
+                {
+                    Identity = new LinuxIdentityOptions { HostName = "poste-1", Language = "fr_FR.utf8", TimeZone = "Europe/Paris", Accounts = [new LinuxAccount { Name = "admin", Administrator = true }, new LinuxAccount { Name = "eleve" }], RemoveAccounts = ["root"] },
+                    Packages = new() { Install = ["vim", "curl=8.*", "@bureau"], Remove = ["snap*", "nano"] },
+                    Services = new LinuxServiceOptions { Enable = ["a"], Disable = ["absent"] },
+                },
+            };
+            using var root = new LinuxDirectoryRoot(folder.FullName);
+            var reading = TrialLinuxChecks.Read(Plan(preset, build: "B1"), root, "Ubuntu", new Dictionary<string, string> { ["Mot de passe"] = "Secret-9876", ["Empreinte"] = "$6$abcdef" });
+            Assert.True(reading.IsUnfinished);
+            Assert.Equal(
+            [
+                "Failed Premier démarrage : pas fini",
+                "Failed Copier : plein",
+                "Failed Fuseau horaire : Europe/Berlin",
+                "Failed eleve : absent",
+                "Failed root : présent",
+                "Failed curl : absent",
+                "Failed snapd : présent",
+                "Failed a : a.service désactivée",
+                "Failed Mot de passe : présent : /var/log/installer.log",
+            ], Lines(reading.Checks, TrialCheckState.Failed));
+            Assert.Equal(["Right Image de cette construction : B1", "Right Système installé : Ubuntu", "Right Nom : poste-1", "Right Langue : fr_FR.UTF-8", "Right admin : administrateur", "Right Conforme au preset : 1 ajouté, 1 retiré"], Lines(reading.Checks, TrialCheckState.Right));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    private static IEnumerable<string> Lines(IEnumerable<TrialCheck> checks, TrialCheckState state) => checks.Where(c => c.State == state).Select(c => $"{c.State} {c.Name} : {c.Actual}");
+
+    private static TrialFacts Facts() => new()
+    {
+        Name = "PC-ESSAI",
+        Size = 80L << 30,
+        Free = 40L << 30,
+        Accounts = [new("admin", true, true)],
+        Report = """{"format":1,"kind":"ntlike-computer","verdict":"right","name":{"current":"PC-ESSAI","expected":"PC-ESSAI"},"phases":[{"name":"PostSetup","seconds":60}]}""",
+        Comparison = """{"kind":"ntlike-installed"}""",
+    };
+
+    private static TrialPlan Plan(Preset preset, string build = "") =>
+        TrialPlanner.Create(new TrialRequest { Image = @"D:\poste.iso", Preset = preset, BuildId = build, Layout = new WorkspaceLayout(@"D:\NTLike") }, new InMemoryPlanInputs().AddFile(@"D:\poste.iso", 1));
+
+    private static TrialReport Trial(params (string Section, string Name, TrialCheckState State)[] checks) => new()
+    {
+        Id = "20261229-100000-ABCDEF",
+        Started = new DateTimeOffset(2026, 12, 29, 10, 0, 0, TimeSpan.Zero),
+        Image = new TrialImage { Path = @"D:\poste.iso" },
+        Results = [new TrialResult { Checks = [.. checks.Select(c => new TrialCheck(c.Section, c.Name, c.State))] }],
+    };
+}

@@ -6,8 +6,10 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
+using Ntlike.Core.Trials;
 using Ntlike.Core.Validation;
 using Ntlike.Gui.Tests.Infrastructure;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Gui.Tests.Scenarios;
 
@@ -82,7 +84,8 @@ internal sealed class FinishScenarios : IGuiScenarioSource
             AddBuild(host, BuildState.Succeeded, Start.AddDays(-1), "Poste standard");
             AddBuild(host, BuildState.Failed, Start.AddDays(-2), "Mise à jour du poste standard des salles de formation du bâtiment nord");
             AddBuild(host, BuildState.Abandoned, Start.AddDays(-2.5), "Poste standard");
-            AddBuild(host, BuildState.CompletedWithErrors, Start.AddDays(-9), "Serveur de fichiers");
+            var tried = AddBuild(host, BuildState.CompletedWithErrors, Start.AddDays(-9), "Serveur de fichiers");
+            host.Get<TrialStore>().Save(TrialSamples.Report("20261213-214000-EEEEEE", Start.AddDays(-9), tried), host.Get<BuildService>().Layout);
             host.Get<ApplyViewModel>().SelectedTab = ApplyViewModel.HistoryTab;
         }),
 
@@ -114,7 +117,8 @@ internal sealed class FinishScenarios : IGuiScenarioSource
     ];
 
     /// <summary>Écrit le journal d'une construction dans l'espace de travail, comme le moteur.</summary>
-    private static void AddBuild(TestHost host, BuildState state, DateTimeOffset date, string preset)
+    /// <returns>Identifiant de la construction.</returns>
+    private static string AddBuild(TestHost host, BuildState state, DateTimeOffset date, string preset)
     {
         var build = host.Get<BuildService>();
         var name = host.Session.Preset.Name;
@@ -135,7 +139,13 @@ internal sealed class FinishScenarios : IGuiScenarioSource
         (journal.State, journal.Updated, journal.Seconds) = (state, date.AddMinutes(48), 2880);
         journal.Logs.Add($@"C:\NTLike\Logs\ntlike-{date:yyyyMMdd-HHmmss}.log");
         journal.Report = state is BuildState.Running or BuildState.Abandoned ? null : journal.Folder + @"\rapport.html";
+        if (state is BuildState.Succeeded or BuildState.CompletedWithErrors)
+        {
+            journal.Outputs.Add(new JournalOutput("ISO", @"C:\NTLike\Output\Poste-standard-2026.iso", 5_600_000_000));
+        }
+
         new BuildJournals(host.Get<IFileSystem>()).Save(journal);
+        return journal.Id;
     }
 
     private enum RunStage

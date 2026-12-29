@@ -89,6 +89,9 @@ public sealed class Preset
     /// <summary>Intégrations FOG, WDS et kit de déploiement réseau.</summary>
     public DeploymentOptions Deployment { get; set; } = new();
 
+    /// <summary>Essai de l'image construite dans une machine virtuelle.</summary>
+    public TrialOptions Trial { get; set; } = new();
+
     /// <summary>Modifications d'une image Linux.</summary>
     public LinuxOptions Linux { get; set; } = new();
 }

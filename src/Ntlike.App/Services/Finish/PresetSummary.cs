@@ -3,6 +3,7 @@ using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Trials;
 
 namespace Ntlike.App.Services.Finish;
 
@@ -44,6 +45,13 @@ public static class PresetSummary
                 preset is { System: PresetSystem.Linux, PostSetup.Report: { Enabled: true, SendToFog: true }, Deployment.Fog.Enabled: true } ? "rapport de chaque ordinateur" : null);
         }
 
+        void AddTrial() => Add(
+            IssuePages.Trial,
+            [
+                .. preset.Trial.Scenarios.Distinct().Select((s, i) => i == 0 ? "essai : " + TrialText.Name(s).ToLowerInvariant() : TrialText.Name(s).ToLowerInvariant()),
+                Count(preset.Trial.IgnoredChecks.Count, "contrôle ignoré", "contrôles ignorés"),
+            ]);
+
         if (preset.System == PresetSystem.Linux)
         {
             foreach (var module in LinuxModules.All)
@@ -52,6 +60,7 @@ public static class PresetSummary
             }
 
             AddFog();
+            AddTrial();
             Add(IssuePages.Pxe, preset.Deployment.Pxe.Linux.Enabled ? "installation par le réseau" : null, Dhcp(preset.Deployment.Pxe), Wds(preset.Deployment.Pxe));
             return lines;
         }
@@ -199,6 +208,7 @@ public static class PresetSummary
             Count(Filled(media.RemovePaths), "élément retiré du support", "éléments retirés du support"),
             media.EditionConfig is not null || HasText(media.SetupProductKey) ? "édition et clé du programme d'installation" : null);
         Add(IssuePages.Output, DescribeOutput(preset.Output));
+        AddTrial();
         return lines;
     }
 

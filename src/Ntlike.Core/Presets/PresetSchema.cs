@@ -47,6 +47,7 @@ public static class PresetSchema
         ["output"] = "Reconstruction, compression, découpage, création d'ISO et de disque virtuel.",
         ["build"] = "Rapport, inventaires, identité et points de reprise de la construction.",
         ["deployment"] = "Intégrations FOG, WDS, kit de déploiement réseau et démarrage PXE.",
+        ["trial"] = "Essai de l'image construite dans une machine virtuelle.",
         ["additions"] = "Éléments ajoutés à Windows : certificats, cartes et lecteurs réseau, proxy, services, tâches, raccourcis, polices, stratégies, alimentation.",
         ["commands"] = "Commandes libres exécutées pendant la construction.",
         ["linux"] = "Modifications d'une image Linux.",

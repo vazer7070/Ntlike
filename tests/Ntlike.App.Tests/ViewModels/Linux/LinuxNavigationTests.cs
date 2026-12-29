@@ -31,7 +31,7 @@ public sealed class LinuxNavigationTests : IDisposable
             [
                 "Accueil", "Source", "Télécharger", "Espace de travail", "Paquets", "Fichiers", "Dépôts", "Noyau et pilotes", "Logiciels", "Système",
                 "Réglages", "Services", "Bureau", "Réseau et sécurité", "Installation", "Domaine", "Scripts", "Commandes", "FOG", "PXE", "Secure Boot",
-                "Support", "Sortie", "Appliquer",
+                "Support", "Sortie", "Appliquer", "Essai",
             ],
             _host.Main.VisiblePages.Select(p => p.Title));
         Assert.IsType<HomeViewModel>(_host.Main.SelectedPage);

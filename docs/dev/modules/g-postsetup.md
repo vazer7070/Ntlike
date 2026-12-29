@@ -405,7 +405,7 @@ Le contrôle final (`Write-NtlikeRemainingSecrets`, dans PostSetup.ps1 ou, aprè
 FirstLogon.ps1 avec élévation) écrit « Secret encore
 présent : » et l'emplacement, jamais la valeur. Personne n'ouvre de session : Deferred.ps1, au démarrage, masque les mots de passe des
 copies gardées (`*SENSITIVE*DATA*DELETED*`, comme Windows) et ne laisse que les commandes de première session.
-`tests/EndToEnd/Find-Secrets.ps1` cherche un secret dans tout un Windows, sous toutes ses formes.
+`src/Ntlike.Core/Templates/Trials/Find-Secrets.ps1` cherche un secret dans tout un Windows, sous toutes ses formes.
 
 ### Suppression
 

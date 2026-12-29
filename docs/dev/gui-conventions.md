@@ -172,6 +172,7 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
 | `MediaViewModel` | Support | Finish | 20 | `media` |
 | `OutputViewModel` | Sortie | Finish | 30 | `output` |
 | `ApplyViewModel` | Appliquer | Finish | 40 | — |
+| `TrialViewModel` | Essai | Finish | 50 | `trial` |
 
 ## Tests de l'interface
 - `TestHost` (conteneur configuré comme l'application) + doublures : `FakeDialogService`, `FakeClipboard`,

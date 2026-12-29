@@ -145,30 +145,56 @@ public sealed class BuildJournals(IFileSystem files)
         }
     }
 
-    private static bool IsProcessAlive(BuildJournal journal)
-    {
-        if (!string.Equals(journal.Machine, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
-        {
-            // Espace de travail partagé : l'autre ordinateur travaille peut-être encore.
-            return DateTimeOffset.Now - journal.Updated < TimeSpan.FromHours(12);
-        }
+    private static bool IsProcessAlive(BuildJournal journal) => Lives(journal.Machine, journal.ProcessId, journal.ProcessStarted, journal.Updated);
 
-        if (journal.ProcessId <= 0)
+    /// <summary>Sous Linux, un processus tué garde son numéro tant que celui qui l'a lancé n'a pas lu sa fin : il ne travaille plus.</summary>
+    private static bool IsDefunct(int processId)
+    {
+        if (!OperatingSystem.IsLinux())
         {
             return false;
         }
 
-        if (journal.ProcessId == Environment.ProcessId)
+        try
         {
-            return journal.ProcessStarted == ThisProcess.Started;
+            var text = File.ReadAllText($"/proc/{processId}/stat");
+            return text.LastIndexOf(')') is var end and > 0 && end + 2 < text.Length && text[end + 2] is 'Z' or 'X';
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Le programme qui a écrit cette trace existe-t-il encore ?</summary>
+    /// <param name="machine">Son ordinateur.</param>
+    /// <param name="processId">Son numéro de processus.</param>
+    /// <param name="started">Départ de ce processus.</param>
+    /// <param name="updated">Dernière trace.</param>
+    internal static bool Lives(string? machine, int processId, DateTimeOffset? started, DateTimeOffset updated)
+    {
+        if (!string.Equals(machine, Environment.MachineName, StringComparison.OrdinalIgnoreCase))
+        {
+            // Espace de travail partagé : l'autre ordinateur travaille peut-être encore.
+            return DateTimeOffset.Now - updated < TimeSpan.FromHours(12);
+        }
+
+        if (processId <= 0)
+        {
+            return false;
+        }
+
+        if (processId == Environment.ProcessId)
+        {
+            return started == ThisProcess.Started;
         }
 
         try
         {
-            using var process = Process.GetProcessById(journal.ProcessId);
+            using var process = Process.GetProcessById(processId);
 
             // Un numéro de processus est réemployé : la date de départ tranche.
-            return !process.HasExited && (journal.ProcessStarted is not { } started || (process.StartTime.ToUniversalTime() - started.UtcDateTime).Duration() < TimeSpan.FromSeconds(2));
+            return !process.HasExited && !IsDefunct(processId) && (started is not { } date || (process.StartTime.ToUniversalTime() - date.UtcDateTime).Duration() < TimeSpan.FromSeconds(2));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
         {
