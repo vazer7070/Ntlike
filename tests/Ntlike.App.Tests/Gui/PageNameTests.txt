@@ -1,5 +1,7 @@
 [nom différent du libellé]
 components.cleanApps = Retirer les anciennes versions des applications
+languages.download = Télécharger ce qui manque à la construction
+languages.retailDefaults = Fuseau et clavier de la langue par défaut
 updates.packages[].path = Mise à jour
 drivers.sources[].path = Source de pilotes
 drivers.skipArchitectureMismatch = Ignorer les pilotes d'une autre architecture
@@ -25,6 +27,7 @@ deployment.fog.delayClientUntilSetupComplete = Démarrer après l'installation d
 deployment.pxe.enabled = Écrire les configurations pendant la construction
 deployment.pxe.linux.enabled = Préparer l'installation réseau pendant la construction
 deployment.pxe.linux.fogHostName = Donner au système le nom du poste dans FOG
+linux.repositories.add[].url = Adresse, PPA, fichier ou dossier
 linux.repositories.mirrorBuildOnly = Pendant la construction seulement
 linux.identity.accounts[].changePassword = Change son mot de passe à la première ouverture
 linux.services.tasks[].persistent = Rattraper au démarrage une exécution manquée
@@ -58,6 +61,11 @@ features.enableFeatures
 features.featureSource
 features.addAppx[].dependencyPackagePaths
 features.addAppx[].enabled
+languages.add
+languages.remove
+languages.default
+languages.sources
+languages.features
 updates.packages[].enabled
 updates.packages[].targets
 updates.startComponentCleanup

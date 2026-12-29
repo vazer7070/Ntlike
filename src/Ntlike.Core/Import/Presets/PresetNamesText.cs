@@ -6,6 +6,7 @@ using Ntlike.Core.Catalog.Linux;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Files;
+using Ntlike.Core.Languages;
 using Ntlike.Core.Linux.Settings;
 using Ntlike.Core.Linux.Software;
 using Ntlike.Core.PostSetup;
@@ -26,6 +27,10 @@ internal static class PresetNamesText
         ["registry.tweaks"] = id => TweakCatalog.Default.Find(id)?.Name,
         ["components.removeBundles"] = id => BundleCatalog.Default.Find(id)?.Name,
         ["components.protect"] = id => ProtectionCatalog.Default.Find(id)?.Name,
+        ["languages.add"] = Language,
+        ["languages.remove"] = Language,
+        ["languages.default"] = Language,
+        ["languages.fallback"] = Language,
         ["linux.settings.apply"] = LinuxSetting,
         ["linux.packages.removeGroups"] = id => LinuxPackageCatalog.Default.RemovalGroup(id)?.Name,
         ["linux.packages.installGroups"] = id => LinuxPackageCatalog.Default.InstallGroup(id) is ({ } group, var full) ? group.Name + (full ? " (version complète)" : string.Empty) : null,
@@ -241,6 +246,8 @@ internal static class PresetNamesText
 
         return parts;
     }
+
+    private static string? Language(string tag) => LanguageCatalog.Find(tag)?.Name;
 
     private static string? LinuxSetting(string text)
     {

@@ -35,12 +35,27 @@ addCapabilities = Capacités ajoutées | Capacité ajoutée
 capabilitySource = Source des capacités
 enableFeatures = Fonctionnalités | Fonctionnalité
 featureSource = Source des fonctionnalités
+netFx3Installer = Programme .NET Framework 3.5
 addAppx = Applications | Application
 addAppx[].packagePath = Paquet
 addAppx[].dependencyPackagePaths = Dépendances | Dépendance
 addAppx[].licensePath = Licence
 addAppx[].regions = Régions
 addAppx[].enabled = À ajouter
+
+[languages]
+add = Langues ajoutées | Langue ajoutée
+remove = Langues retirées | Langue retirée | Retraits | Retrait
+default = Langue par défaut
+sources = Dossiers et ISO | Dossier ou ISO
+download = Télécharger ce qui manque
+features = Composants | Composant
+setup = Aussi dans : programme d'installation
+recovery = Aussi dans : récupération (WinRE)
+layout = Éditions
+fallback = Langue de repli
+retailDefaults = Fuseau et clavier de la langue
+keepUnused = Garder les langues inutilisées
 
 [updates]
 packages = Mises à jour | Mise à jour
@@ -1394,6 +1409,18 @@ content.path = Contenu : destination
 content.networkOnly = Seulement le démarrage par le réseau
 content.format = Contenu : format
 content.splitMegabytes = Contenu : découper au-delà de (Mo)
+
+[=LanguageFeature]
+Basic = Saisie et orthographe
+Fonts = Polices
+Ocr = Reconnaissance de caractères
+Handwriting = Écriture manuscrite
+TextToSpeech = Synthèse vocale
+Speech = Reconnaissance vocale
+
+[=LanguageLayout]
+Multilingual = Toutes les langues dans chaque édition
+ImagePerLanguage = Une édition par langue
 
 [=BuildCommandKind]
 PowerShell = PowerShell

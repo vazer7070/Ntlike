@@ -64,6 +64,11 @@ public sealed class PresetNamesTextTests
         var tweak = Ntlike.Core.Registry.TweakCatalog.Default.Entries[0];
         Assert.Equal($"+ Réglage : {tweak.Name}", Set(p => p.Registry.Tweaks.Add(tweak.Id)));
         Assert.Equal("+ Réglage : inconnu", Set(p => p.Registry.Tweaks.Add("inconnu")));
+        Assert.Equal("+ Langue ajoutée : Allemand (Allemagne)\n+ Langue retirée : *", Set(p =>
+        {
+            p.Languages.Add.Add("de-DE");
+            p.Languages.Remove.Add("*");
+        }));
         var bundle = Ntlike.Core.Components.Bundles.BundleCatalog.Default.Entries[0];
         Assert.Equal($"+ Ensemble : {bundle.Name}", Set(p => p.Components.RemoveBundles.Add(bundle.Id)));
         var setting = Ntlike.Core.Linux.Settings.LinuxSettingCatalog.Default.Settings.First(s => s.Input?.Choices.Count > 0);

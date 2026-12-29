@@ -36,7 +36,7 @@ public sealed partial class PageNameTests
         var shown = labels.Where(l => IsLabel(l) && PresetNames.All.Entries.ContainsKey(l.Path)).ToLookup(l => l.Path, l => l.Label, StringComparer.Ordinal);
         Assert.True(shown.Count > 1000, $"{shown.Count} réglages reliés à leur page");
         var found = new StringBuilder("[nom différent du libellé]\n");
-        var unnamed = new List<string>();
+        var (unnamed, boxes) = (new List<string>(), new List<string>());
         foreach (var entry in PresetNames.All.Entries.Values.OrderBy(e => e.Order))
         {
             var texts = shown[entry.Path].Distinct(StringComparer.Ordinal).ToList();
@@ -50,6 +50,13 @@ public sealed partial class PageNameTests
             if (texts.Count == 0 || entry.One is not null || IsFlags(entry.Path))
             {
                 unnamed.Add(entry.Path);
+
+                // Une suite de cases : chacune porte le texte d'une valeur.
+                if (EnumOf(entry.Path) is { } type)
+                {
+                    var known = PresetNames.All.Values.Where(v => v.Key.StartsWith(type.Name + ".", StringComparison.Ordinal) || v.Key.StartsWith(entry.Path + "=", StringComparison.Ordinal)).Select(v => v.Value).ToHashSet(StringComparer.Ordinal);
+                    boxes.AddRange(texts.Where(t => !known.Contains(t)).Select(t => $"{entry.Path} : {t}"));
+                }
             }
             else
             {
@@ -61,6 +68,8 @@ public sealed partial class PageNameTests
         var expected = File.ReadAllText(ListFile).ReplaceLineEndings("\n");
         var changed = found.ToString().Split('\n').Except(expected.Split('\n')).Select(l => "+ " + l).Concat(expected.Split('\n').Except(found.ToString().Split('\n')).Select(l => "- " + l)).ToList();
         Assert.True(changed.Count == 0, "Un libellé a changé : corriger PresetNames.txt, ou PageNameTests.txt si la différence est voulue.\n" + string.Join('\n', changed));
+
+        Assert.True(boxes.Count == 0, "Cases sans leur texte dans PresetNames.txt :\n" + string.Join('\n', boxes));
 
         // Une valeur garde le texte qu'au moins une page lui donne.
         var values = choices.Select(c => (Key: $"{c.Value.GetType().Name}.{c.Value}", c.Label)).Where(c => PresetNames.All.Values.ContainsKey(c.Key)).ToLookup(c => c.Key, c => c.Label, StringComparer.Ordinal);
@@ -113,10 +122,18 @@ public sealed partial class PageNameTests
         return PresetNamesText.Value(path, property!, node);
     }
 
-    /// <summary>Le texte lu n'est ni une valeur, ni une unité, ni un détail d'un champ secret.</summary>
-    private static bool IsLabel(PageLabel label) => label.Label.Length > 0 && label.Label != label.Unit && !Noise().IsMatch(label.Label);
+    /// <summary>Le texte lu n'est ni une valeur, ni une unité, ni un détail d'un champ secret, ni la langue d'une ligne.</summary>
+    private static bool IsLabel(PageLabel label) => label.Label.Length > 0 && label.Label != label.Unit && label.Path != "languages.default" && !Noise().IsMatch(label.Label);
 
-    private static bool IsFlags(string path) => PresetContract.ResolveType(path.Replace("[]", "[0]", StringComparison.Ordinal)) is { IsEnum: true } type && type.IsDefined(typeof(FlagsAttribute), false);
+    private static bool IsFlags(string path) => EnumOf(path) is { } type && type.IsDefined(typeof(FlagsAttribute), false);
+
+    /// <summary>Énumération d'un réglage, ou des éléments d'une liste.</summary>
+    private static Type? EnumOf(string path)
+    {
+        var type = PresetContract.ResolveType(path.Replace("[]", "[0]", StringComparison.Ordinal))!;
+        type = Nullable.GetUnderlyingType(type) ?? PresetContract.TypeInfo(type).ElementType ?? type;
+        return type.IsEnum ? type : null;
+    }
 
     /// <summary>Sans majuscules, ni unité, ni précision entre parenthèses.</summary>
     private static string Plain(string text) => Detail().Replace(text, string.Empty).ToLowerInvariant();
