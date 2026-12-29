@@ -67,9 +67,12 @@ internal sealed class ImageDependenciesCommand(IAnsiConsole console, ErrorConsol
 
         var preset = settings.Preset is { } file ? PresetFiles.Load(HostPaths.ToAbsolute(file)).Preset : null;
         var facts = await inventory.ReadDependenciesAsync(root, cancellationToken).ConfigureAwait(false);
-        if (facts.UnreadPackages > 0)
+        foreach (var (count, kind) in new[] { (facts.UnreadPackages, "de paquets"), (facts.UnreadApps, "d'applications") })
         {
-            errors.Console.WriteNote($"{facts.UnreadPackages} manifestes de paquets illisibles : leurs liens manquent.");
+            if (count > 0)
+            {
+                errors.Console.WriteNote($"{count} manifestes {kind} illisibles : leurs liens manquent.");
+            }
         }
 
         var graph = DependencyGraph.From(facts);

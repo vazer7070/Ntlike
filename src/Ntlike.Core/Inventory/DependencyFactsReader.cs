@@ -22,14 +22,25 @@ internal sealed partial class DependencyFactsReader(ImageFileTree files, ImageHi
     public ImageDependencyFacts Read(IReadOnlyList<ImageServiceInfo> services, IReadOnlyList<ImageTaskInfo> tasks, CancellationToken cancellationToken)
     {
         var apps = new List<ImageAppManifest>();
+        var unreadApps = 0;
         foreach (var (parent, isSystem) in new[] { (AppsFolder, false), (SystemAppsFolder, true), (SystemAppsFolder + @"\SxS", true) })
         {
             foreach (var folder in files.FindDirectory(parent) is { } directory ? files.Enumerate(directory).OfType<DirectoryInfo>() : [])
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (ReadApp($@"{parent}\{folder.Name}", isSystem) is { } app)
+                var path = $@"{parent}\{folder.Name}";
+                if (files.FindFile($@"{path}\{AppManifest}") is not { } manifest)
+                {
+                    continue;
+                }
+
+                if (ImageFileTree.TryRead(manifest) is { } content && ParseApp(path, isSystem, content) is { } app)
                 {
                     apps.Add(app);
+                }
+                else
+                {
+                    unreadApps++;
                 }
             }
         }
@@ -57,6 +68,7 @@ internal sealed partial class DependencyFactsReader(ImageFileTree files, ImageHi
             Apps = apps,
             Packages = packages,
             UnreadPackages = unread,
+            UnreadApps = unreadApps,
         };
     }
 
@@ -134,9 +146,6 @@ internal sealed partial class DependencyFactsReader(ImageFileTree files, ImageHi
             ],
         };
     }
-
-    private ImageAppManifest? ReadApp(string folder, bool isSystem) =>
-        files.TryRead($@"{folder}\{AppManifest}") is { } content ? ParseApp(folder, isSystem, content) : null;
 
     private static ImageTaskProgram ReadTask(ImageTaskInfo task, RegistryHiveKey? classes)
     {

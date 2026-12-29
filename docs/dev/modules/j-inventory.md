@@ -77,7 +77,7 @@ sur Windows 11 25H2 : listes identiques, aucune cellule abîmée.
 
 - `ImageCbsPackageInfo.IsPermanent` indique une sous-clé `Owners` ; dans l'image examinée, tous les paquets en ont une.
 - `MeasureAsync` compte un fichier à plusieurs noms (liens physiques de `WinSxS`) pour chaque nom.
-- Un manifeste `.mum` ou `AppxManifest.xml` illisible est ignoré ; `UnreadPackages` compte les premiers. Aucun schéma public ne décrit `.mum` : les
-  éléments sont cherchés par leur nom, sans tenir compte de l'espace de noms.
+- Un manifeste `.mum` ou `AppxManifest.xml` illisible est ignoré ; `UnreadPackages` et `UnreadApps` les comptent. Aucun schéma public ne décrit
+  `.mum` : les éléments sont cherchés par leur nom, sans tenir compte de l'espace de noms.
 - Les horaires des tâches connues du seul registre ne sont pas décodés.
 - Les noms `ms-resource:` des applications système ne sont pas lus dans `resources.pri` : une table donne les plus courants.
