@@ -414,15 +414,16 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
                 }
 
                 confirmed = 0;
-                if (state is { Heartbeat: true, Answer: TrialGuestAnswer.NoAccount or TrialGuestAnswer.Refused, Cpu: <= 5 } && state.Uptime >= Unanswered.TotalSeconds)
+                if (state is { Heartbeat: true, Cpu: <= 5 } && state.Uptime >= Unanswered.TotalSeconds)
                 {
+                    // Une machine qui ne répond pas peut encore le faire ; pas celle dont l'image n'a plus de quoi répondre.
                     quietSince = quietSince < 0 ? runner.Time.GetTimestamp() : quietSince;
-                    if (runner.Time.GetElapsedTime(quietSince) >= Quiet)
+                    if (runner.Time.GetElapsedTime(quietSince) >= (state.Answer is TrialGuestAnswer.NoAccount or TrialGuestAnswer.Refused || TrialPlanner.IsClosed(plan.Request.Preset) ? Quiet : Frozen))
                     {
                         await CaptureAsync(keep: true, cancellationToken).ConfigureAwait(false);
                         Moment(state.Answer == TrialGuestAnswer.Refused ? "Comptes refusés, la machine ne fait plus rien" : "La machine ne fait plus rien", _screenFile);
                         _isRefused = state.Answer == TrialGuestAnswer.Refused;
-                        _refusal = !_isRefused ? "aucun compte pour entrer dans la machine" : HasOwnAccounts ? "la machine a refusé les comptes du preset" : "la machine a refusé le compte donné";
+                        _refusal = state.Answer == TrialGuestAnswer.Unreachable ? "la machine n'ouvre pas de session à Hyper-V" : !_isRefused ? "aucun compte pour entrer dans la machine" : HasOwnAccounts ? "la machine a refusé les comptes du preset" : "la machine a refusé le compte donné";
                         return End.Idle;
                     }
                 }

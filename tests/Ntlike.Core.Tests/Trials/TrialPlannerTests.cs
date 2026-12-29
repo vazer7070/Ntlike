@@ -135,6 +135,18 @@ public sealed class TrialPlannerTests
     }
 
     [Fact]
+    public void ImageWithoutPowerShellDirect_IsSaid()
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Services.Changes.Add(new ServiceChange { Name = "vmicvmsession", StartMode = ServiceStartMode.Disabled });
+        Assert.Contains("vmicvmsession", Assert.Single(Plan(preset).Issues, i => i.Code == TrialIssues.NoAccount).Message, StringComparison.Ordinal);
+        preset.Services = new ServiceOptions { Remove = ["vmic*"] };
+        Assert.Contains(Plan(preset).Issues, i => i.Code == TrialIssues.NoAccount);
+        preset.Services.Remove = ["vmic*", "!vmicvmsession"];
+        Assert.DoesNotContain(Plan(preset).Issues, i => i.Code == TrialIssues.NoAccount);
+    }
+
+    [Fact]
     public void KeysAreSent_UnlessTheIsoStartsWithoutOne()
     {
         // L'ISO d'une construction attend une touche, sauf avec output.isoNoPrompt ; un fichier de réponses n'y change rien.

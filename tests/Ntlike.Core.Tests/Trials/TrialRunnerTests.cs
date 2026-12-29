@@ -160,6 +160,25 @@ public sealed class TrialRunnerTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true, 600, 900)]
+    [InlineData(false, 1800, 2400)]
+    public async Task MachineWithoutPowerShellDirect_IsCheckedOnItsDisk(bool isDisabled, int least, int most)
+    {
+        // Le service vmicvmsession est « sans risque » dans le catalogue : l'image désactivée est correcte, sa machine ne répond jamais.
+        var preset = Preset();
+        if (isDisabled)
+        {
+            preset.Services.Changes.Add(new ServiceChange { Name = "vmicvmsession", StartMode = ServiceStartMode.Disabled });
+        }
+
+        _host.States = [new TrialMachineState { Running = true, Heartbeat = true, Answer = TrialGuestAnswer.Unreachable, Cpu = 1, Uptime = 900 }];
+        var report = await RunAsync(preset);
+        Assert.Equal(("Conforme, 1 point à regarder", "sur le disque, machine éteinte"), (report.Verdict, report.Results[0].Reading));
+        Assert.InRange(report.Seconds, least, most);
+        Assert.Contains("n'ouvre pas de session", _disk.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(false, false, TrialCheckState.Failed)]
     [InlineData(null, false, TrialCheckState.Review)]
     [InlineData(true, false, TrialCheckState.Right)]

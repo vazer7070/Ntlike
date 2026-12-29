@@ -200,6 +200,9 @@ public static class TrialPlanner
     /// <summary>Disque en dessous duquel Windows ne s'installe plus.</summary>
     internal const int MinimumDiskGb = 32;
 
+    /// <summary>Service de PowerShell Direct, dans la machine.</summary>
+    private const string SessionService = "vmicvmsession";
+
     public static string FolderOf(WorkspaceLayout layout, string id)
     {
         ArgumentNullException.ThrowIfNull(layout);
@@ -434,10 +437,27 @@ public static class TrialPlanner
 
         var enters = answer == TrialAnswer.Minimal || !string.IsNullOrWhiteSpace(request.User)
             || (unattend.LocalAccounts ?? []).Any(a => a is { IsAdministrator: true, Password.IsEmpty: false }) || unattend.AdministratorPassword is { IsEmpty: false };
-        if (!enters && (isEmbedded || answer == TrialAnswer.Preset))
+        if (IsClosed(request.Preset))
+        {
+            warn(TrialIssues.NoAccount, $"Service {SessionService} désactivé ou retiré : la machine sera contrôlée éteinte, sur son disque.", "services.changes", null);
+        }
+        else if (!enters && (isEmbedded || answer == TrialAnswer.Preset))
         {
             warn(TrialIssues.NoAccount, "Aucun administrateur avec mot de passe : la machine sera contrôlée éteinte, sur son disque.", "unattend.localAccounts", null);
         }
+    }
+
+    /// <summary>L'image n'a plus le service par lequel Hyper-V ouvre une session dans la machine.</summary>
+    internal static bool IsClosed(Preset preset)
+    {
+        if (preset.System != PresetSystem.Windows)
+        {
+            return false;
+        }
+
+        var removed = (preset.Services.Remove ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToList();
+        return (preset.Services.Changes ?? []).LastOrDefault(c => SessionService.Equals(c?.Name?.Trim(), StringComparison.OrdinalIgnoreCase))?.StartMode == ServiceStartMode.Disabled
+            || (Wildcard.IsMatchAny(SessionService, removed.Where(p => !p.StartsWith('!'))) && !Wildcard.IsMatchAny(SessionService, removed.Where(p => p.StartsWith('!')).Select(p => p[1..])));
     }
 
     /// <summary>Raison pour laquelle la règle du disque n'accepterait pas celui de la machine, seul ; null si elle l'accepte.</summary>

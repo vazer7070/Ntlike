@@ -9,7 +9,7 @@ public static class TrialIssues
     /// <summary>L'installation attendra quelqu'un devant l'écran.</summary>
     public const string Unanswered = "NTL-VM-002";
 
-    /// <summary>Aucun compte ne permet d'entrer dans la machine : elle est contrôlée éteinte.</summary>
+    /// <summary>Rien ne permet d'entrer dans la machine, ni compte ni PowerShell Direct : elle est contrôlée éteinte.</summary>
     public const string NoAccount = "NTL-VM-003";
 
     /// <summary>Le preset compte sur un réseau que la machine n'a pas.</summary>
