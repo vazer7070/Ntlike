@@ -405,6 +405,11 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             scripts.Add((JsonNode)Script("ntlike-account.sh", account, true));
         }
 
+        if (LinuxBootScripts.For(answers) is { } boot)
+        {
+            scripts.Add((JsonNode)Script("ntlike-boot.sh", boot, true));
+        }
+
         if (answers.Install.Oem)
         {
             scripts.Add((JsonNode)Script("ntlike-oem.sh", OemScript, true));
@@ -481,6 +486,9 @@ public sealed class AgamaWriter : LinuxAnswerWriter
         return text.ToString();
     }
 
+    /// <summary>Taille d'une partition de démarrage, en Mio ; 8 pour celle de GRUB, comme YaST : son RAID, LVM et btrfs y tiennent.</summary>
+    internal static string BootSize(LinuxVolume volume) => (volume.Kind == LinuxVolumeKind.Efi ? volume.Megabytes ?? LinuxStorage.DefaultEfi : 8).ToString(CultureInfo.InvariantCulture);
+
     /// <summary>Disque du poste, dans le profil du support.</summary>
     internal static string Disk(int number) => string.Create(CultureInfo.InvariantCulture, $"@DISK{number}@");
 
@@ -501,10 +509,16 @@ public sealed class AgamaWriter : LinuxAnswerWriter
             }
         }
 
-        // Agama ajoute lui-même les partitions de démarrage du micrologiciel, sauf si le preset en donne la taille.
-        var volumes = storage.Volumes.Where(v => !v.IsLogical && v.Kind != LinuxVolumeKind.BiosBoot && (v.Kind != LinuxVolumeKind.Efi || v.Partition is not null || install.EfiMegabytes is not null)).ToList();
-        var array = new JsonArray();
+        // Agama ajoute lui-même les partitions de démarrage du micrologiciel, sauf si le preset en donne la taille ou si un RAID en veut sur chaque disque.
         var (hasBoot, boot) = (KickstartStorage.Place(install) is not null, new JsonArray());
+        var volumes = storage.Volumes.Where(v => !v.IsLogical && v.Kind != LinuxVolumeKind.BiosBoot && (v.Kind != LinuxVolumeKind.Efi || v.Partition is not null || install.EfiMegabytes is not null || (storage.IsRedundant && !hasBoot))).ToList();
+        var array = new JsonArray();
+        foreach (var (volume, disk) in (hasBoot ? [] : storage.EachBoot).SelectMany(v => disks.Select(d => (Volume: v, Disk: d))).Where(b => b.Volume.Kind == LinuxVolumeKind.BiosBoot || b.Disk != b.Volume.Disk))
+        {
+            // La fin de l'installation remplit celles des autres disques.
+            partitions[disk].Add((JsonNode)new JsonObject { ["id"] = volume.Kind == LinuxVolumeKind.Efi ? "esp" : "bios_boot", ["size"] = BootSize(volume) + " MiB" });
+        }
+
         foreach (var volume in volumes)
         {
             var isMoved = hasBoot && volume.Kind == LinuxVolumeKind.Efi && string.IsNullOrWhiteSpace(volume.Partition?.Device);

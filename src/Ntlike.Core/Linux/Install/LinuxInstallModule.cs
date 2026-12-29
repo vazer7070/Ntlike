@@ -155,7 +155,16 @@ public sealed partial class LinuxInstallModule : LinuxModule
         List<ValidationIssue> Of(LinuxInstallOptions options)
         {
             var issues = new List<ValidationIssue>();
-            writer.Check(new LinuxCheckContext(context.Preset, image, issues.Add), options);
+            var check = new LinuxCheckContext(context.Preset, image, issues.Add);
+            writer.Check(check, options);
+
+            // En UEFI, seuls Anaconda et Agama suivent ce choix ; ceux de Debian acceptent plusieurs disques.
+            if (LinuxStorage.Of(options, image.Installer, image.Distribution) is { IsAsked: false, IsRedundant: true } && KickstartStorage.Place(options) is { } place && !place.Any(char.IsWhiteSpace)
+                && (options.Firmware != LinuxFirmware.Uefi || image.Installer is LinuxInstaller.Anaconda or LinuxInstaller.Agama))
+            {
+                check.Warn("NTL-LINS-127", Root + ".bootloader", "Chargeur de démarrage sur un seul disque du RAID : le poste ne démarrera plus sans lui.");
+            }
+
             return issues;
         }
     }
@@ -342,7 +351,7 @@ public sealed partial class LinuxInstallModule : LinuxModule
             };
         }
 
-        if (install.RemovableBootloader)
+        if (install.RemovableBootloader && !LinuxBootScripts.IsInAnswers(context.Image.Installer))
         {
             yield return new LinuxStep
             {
@@ -351,6 +360,19 @@ public sealed partial class LinuxInstallModule : LinuxModule
                 Moment = LinuxMoment.Install,
                 Stage = LinuxStage.Finish,
                 Body = "ntl_boot_removable",
+            };
+        }
+
+        var installations = install.Profiles.Select(p => LinuxAnswers.Merge(install, p)).Prepend(install);
+        if (!LinuxBootScripts.IsInAnswers(context.Image.Installer) && installations.FirstOrDefault(i => LinuxBootScripts.HasRaid(context.Image.Installer, i)) is { } raid)
+        {
+            yield return new LinuxStep
+            {
+                Name = "boot-raid",
+                Title = "Démarrage sur chaque disque du RAID",
+                Moment = LinuxMoment.Install,
+                Stage = LinuxStage.Finish,
+                Body = LinuxBootScripts.Raid(LinuxStorage.Of(raid, context.Image.Installer, context.Image.Distribution)),
             };
         }
     }

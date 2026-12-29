@@ -272,7 +272,13 @@ public sealed class ArchinstallWriter : LinuxAnswerWriter
             text.Append(CultureInfo.InvariantCulture, $"ntl_arch_boot $root {LinuxShell.Quote(install.Bootloader?.Trim() ?? string.Empty)}\n");
         }
 
-        text.Append("(\nexport NTL_ROOT=$root\n").Append(LinuxShell.Template("install/media.sh")).Append(")\n").Append(Lines(install.CommandsAfter));
+        text.Append("(\nexport NTL_ROOT=$root\n").Append(LinuxShell.Template("install/media.sh")).Append(")\n");
+        if (LinuxBootScripts.For(answers) is { } boot)
+        {
+            text.Append("arch-chroot $root bash -s <<'NTLIKE_BOOT'\n").Append(boot).Append("NTLIKE_BOOT\n");
+        }
+
+        text.Append(Lines(install.CommandsAfter));
         text.Append("cp /var/log/ntlike-install.log $root/var/log/\nsync\n");
         text.Append(install.End switch
         {

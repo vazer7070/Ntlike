@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Net;
+using System.Text;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Images;
@@ -563,8 +565,21 @@ public sealed class PreseedWriter : LinuxAnswerWriter
     [
         .. answers is { IsAlone: true, Refused: { } refused } ? [Create(answers, refused)] : Array.Empty<string>(),
         .. PreseedStorage.MountOptions(answers.Storage),
+        .. LinuxBootScripts.For(answers) is { } boot ? [$"in-target bash -c 'eval \"$(printf %s {Packed(boot)} | base64 -d | gzip -d)\"'"] : Array.Empty<string>(),
         .. answers.Install.CommandsAfter.Where(c => !string.IsNullOrWhiteSpace(c)).Select(PreseedText.Command),
     ];
+
+    /// <summary>Script réduit à un mot, que la ligne unique d'une commande peut porter.</summary>
+    private static string Packed(string script)
+    {
+        using var packed = new MemoryStream();
+        using (var gzip = new GZipStream(packed, CompressionLevel.SmallestSize, leaveOpen: true))
+        {
+            gzip.Write(Encoding.UTF8.GetBytes(script));
+        }
+
+        return Convert.ToBase64String(packed.ToArray());
+    }
 
     /// <summary>Crée un compte dans le système installé, s'il n'y est pas.</summary>
     private static string Create(LinuxAnswers answers, LinuxAccount account)

@@ -318,6 +318,11 @@ public sealed partial class KickstartWriter : LinuxAnswerWriter
             text.Section("post --interpreter=/bin/bash", account);
         }
 
+        if (LinuxBootScripts.For(answers) is { } boot)
+        {
+            text.Section("post --interpreter=/bin/bash --log=/var/log/ntlike-boot.log", boot);
+        }
+
         if (answers.Install.Updates == true)
         {
             text.Section("post --log=/var/log/ntlike-updates.log", "dnf -y upgrade || true");
