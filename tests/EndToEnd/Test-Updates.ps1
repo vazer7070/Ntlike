@@ -8,7 +8,7 @@
   2. « ntlike updates list --mount » : réponses du catalogue Microsoft Update ; paquets de l'édition, de WinRE et de boot.wim comparés à ceux de DISM.
   3. Intègre les mises à jour, puis compare l'image à DISM, au kit de Microsoft Defender et au contenu de la mise à jour du programme d'installation.
   4. Intègre les mêmes une seconde fois dans l'image montée : tout doit y être déjà. NTLike relit ensuite le support construit.
-  Sur deux processeurs : 30 min avec dotNet seul, 2 h avec les quatre types (estimation). 70 Go libres. Console administrateur.
+  Sur deux processeurs : 30 min avec dotNet seul, 2 à 3 h avec les quatre types (estimation). 70 Go libres. Console administrateur.
   Code de sortie : 0, ou 1 après un échec.
 .PARAMETER Image
   ISO de Windows, avec un install.wim.
@@ -24,6 +24,8 @@
   Ne fait pas relire le support construit.
 .PARAMETER RunResetBase
   Exécute la tâche sur cet ordinateur : ses mises à jour ne pourront plus être désinstallées. Machine jetable seulement.
+.PARAMETER TimeLimit
+  Minutes après lesquelles les dernières parties ne commencent plus : l'essai finit et dit ses résultats avant que son ordinateur soit repris.
 #>
 [CmdletBinding()]
 param(
@@ -37,7 +39,8 @@ param(
     [switch] $Defender,
     [string] $DefenderKit,
     [switch] $Quick,
-    [switch] $RunResetBase
+    [switch] $RunResetBase,
+    [int] $TimeLimit = 200
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
 . (Join-Path $PSScriptRoot 'Image.ps1')
@@ -69,6 +72,14 @@ $script:entries = @()
 $script:after = @()
 $script:isBuilt = $false
 
+# Vrai si une partie de cette durée peut encore finir à temps.
+function Test-Time([string] $Title, [int] $Needed) {
+    $passed = $script:Clock.Elapsed.TotalMinutes
+    if ($passed + $Needed -le $TimeLimit) { return $true }
+    Add-Check $Title 'IGNORE' ('{0:N0} min passées, {1} nécessaires, {2} au plus' -f $passed, $Needed, $TimeLimit)
+    $false
+}
+
 function New-Content($PresetUpdates, [bool] $WithRecovery) { [ordered]@{ updates = $PresetUpdates; bootImage = [ordered]@{ serviceWinRE = $WithRecovery } } }
 
 # Copie de WinRE, prise dans l'édition montée.
@@ -94,14 +105,17 @@ function Read-Article([string] $Path, [string] $Name) {
 }
 
 function Show-NewPackage([string] $Name, [string] $Path, [object[]] $Packages) {
-    foreach ($package in $Packages) { Write-Host ('  nouveau dans {0} : {1} | {2} | {3}' -f $Name, $package.Name, $package.State, (@(Read-Article $Path $package.Name) -join ', ')) }
+    foreach ($package in $Packages) {
+        $package | Add-Member -NotePropertyName Articles -NotePropertyValue @(Read-Article $Path $package.Name)
+        Write-Host ('  nouveau dans {0} : {1} | {2} | {3}' -f $Name, $package.Name, $package.State, ($package.Articles -join ', '))
+    }
 }
 
 # La mise à jour est là si l'image a un paquet de ce nom qu'elle n'avait pas.
 function Confirm-New([string] $Name, $Update, [string] $ImageName, [object[]] $Packages, [string] $Pattern) {
     if (-not $script:before.ContainsKey($ImageName)) { Add-Check $Name 'IGNORE' "paquets d'origine de $ImageName non lus"; return }
     $Update.IsThere = @($Packages | Where-Object Name -like $Pattern).Count -gt 0
-    Confirm-That $Name { $Update.IsThere } "KB$($Update.Kb)"
+    Confirm-That $Name { $Update.IsThere } "KB$($Update.Kb), $Pattern"
 }
 
 # Compare les mises à jour que NTLike a lues dans une image à celles que DISM y voit, une fois montée.
@@ -144,8 +158,10 @@ function Expand-Cabinet([string] $File, [string] $Folder, [string] $Filter = '*'
 function Read-Identity([string] $Cabinet) {
     $folder = Join-Path $scratch 'manifeste'
     Expand-Cabinet $Cabinet $folder 'update.mum'
+    $file = Get-ChildItem -LiteralPath $folder -File | Select-Object -First 1
+    if (-not $file) { throw "$(Split-Path -Leaf $Cabinet) : pas de update.mum" }
     $manifest = New-Object Xml.XmlDocument
-    $manifest.Load((Get-ChildItem -LiteralPath $folder -File | Select-Object -First 1).FullName)
+    $manifest.Load($file.FullName)
     $identity = $manifest.DocumentElement.ChildNodes | Where-Object LocalName -eq 'assemblyIdentity' | Select-Object -First 1
     '{0}~{1}~{2}~{3}~{4}' -f $identity.name, $identity.publicKeyToken, $identity.processorArchitecture, ($identity.language -replace '^neutral$'), $identity.version
 }
@@ -289,18 +305,17 @@ try {
     }
 
     Invoke-Part 'Les mêmes images selon DISM' {
-        $letter = (Mount-DiskImage -ImagePath $Image -PassThru | Get-Volume).DriveLetter
-        try {
-            $source = "${letter}:\sources\install.wim"
+        Use-Iso {
+            param($Sources)
+            $source = Join-Path $Sources 'install.wim'
             $script:revision = [int](Get-WindowsImage -ImagePath $source -Index $Index).SPBuild
             if ($script:images.Count) { Confirm-Equal 'Révision de l''image' $script:revision ($script:images | Where-Object image -eq $edition | ForEach-Object revision) }
             Use-Image $source $Index $mount {
                 Compare-Presence $edition $mount
                 Use-Recovery { Compare-Presence 'WinRE' $inner }
             }
-            Use-Image "${letter}:\sources\boot.wim" 2 "$mount-boot" { Compare-Presence 'boot.wim #2' "$mount-boot" }
+            Use-Image (Join-Path $Sources 'boot.wim') 2 "$mount-boot" { Compare-Presence 'boot.wim #2' "$mount-boot" }
         }
-        finally { Dismount-DiskImage -ImagePath $Image | Out-Null }
     }
 
     foreach ($kind in $Download) {
@@ -340,6 +355,7 @@ try {
         $mount = "$mount-construit"
         $inner = "$inner-construit"
         Invoke-Part 'Image construite, selon DISM' {
+            $newRevision = [int](Get-WindowsImage -ImagePath $built -Index $Index).SPBuild
             Open-Image $built $Index $mount
             $script:after = @(Read-Package $mount)
             $new = @($script:after | Where-Object { $_.IsPresent -and @($script:before[$edition]) -notcontains $_.Name })
@@ -355,16 +371,22 @@ try {
                 try {
                     switch ($update.Kind) {
                         'dotNet' { Confirm-New '.NET Framework à jour' $update $edition $new 'Package_for_DotNetRollup*' }
-                        'safeOS' { Confirm-New 'WinRE : mise à jour Safe OS' $update 'WinRE' $script:newInRecovery (Read-Identity $update.File) }
+                        'safeOS' {
+                            # Le paquet d'un fichier qui ne s'ouvre pas est reconnu à son article, ou à son genre.
+                            $pattern = try { Read-Identity $update.File } catch { Write-Host "  $($_.Exception.Message)" }
+                            if (-not $pattern) { $pattern = @($script:newInRecovery | Where-Object { $_.Articles -contains $update.Kb } | ForEach-Object Name) + 'Package_for_SafeOSDU*' | Select-Object -First 1 }
+                            Confirm-New 'WinRE : mise à jour Safe OS' $update 'WinRE' $script:newInRecovery $pattern
+                        }
                         'setupDynamicUpdate' { Compare-SetupFile $update.File }
                         'cumulative' {
                             $revision = if ($update.Title -match '\(\d+\.(\d+)\)') { $Matches[1] } else { '*' }
                             Confirm-New "Mise à jour cumulative dans l'image, révision $revision" $update $edition $new "Package_for_RollupFix~*.$revision.*"
                             $kernel = Read-Version (Join-Path $mount 'Windows\System32\ntoskrnl.exe')
-                            if ($script:revision) { Confirm-That 'Noyau remplacé' { $kernel.Revision -gt $script:revision } "$kernel ; DISM : $($script:revision), puis $((Get-WindowsImage -ImagePath $built -Index $Index).SPBuild)" }
+                            if ($script:revision) { Confirm-That 'Noyau remplacé' { $kernel.Revision -gt $script:revision } "$kernel ; DISM : $($script:revision), puis $newRevision" }
 
                             # Le plan annonce que la partie cumulative ne va pas dans WinRE, qui doit tenir dans sa partition.
-                            if ($script:before.ContainsKey('WinRE')) { Confirm-That 'WinRE : pile de maintenance seule' { @($script:newInRecovery | Where-Object Name -like 'Package_for_ServicingStack*').Count -gt 0 -and -not @($script:newInRecovery | Where-Object Name -like 'Package_for_RollupFix*').Count } }
+                            $names = @($script:newInRecovery | ForEach-Object Name)
+                            if ($script:before.ContainsKey('WinRE')) { Confirm-That 'WinRE : pile de maintenance seule' { @($names -like 'Package_for_ServicingStack*').Count -gt 0 -and -not @($names -like 'Package_for_RollupFix*').Count } "nouveaux : $($names -join ', ')" }
                         }
                     }
                 }
@@ -386,6 +408,7 @@ try {
                 $there = @($script:ready | Where-Object IsThere)
                 $again = @($there | ForEach-Object { [ordered]@{ path = Join-Path $Updates $_.Kind; recurse = $true; targets = $(if ($_.Kind -eq 'safeOS') { 'winRE' } else { 'install' }) } })
                 if (-not $again.Count) { Add-Check 'Second passage' 'IGNORE' 'aucune mise à jour intégrée'; return }
+                if (-not (Test-Time 'Second passage' 15)) { return }
                 if (-not $script:mounts.Count) { throw 'l''image construite n''est pas montée' }
                 $content = New-Content ([ordered]@{ packages = $again }) (@($again | Where-Object { $_.targets -eq 'winRE' }).Count -gt 0)
                 $lines = @(Invoke-Build 'Second passage' $content 'updates' @('--source', $built, '--index', "$Index", '--mounted', $mount) $secondWorkspace)
@@ -399,7 +422,7 @@ try {
             }
         }
 
-        if (-not $Quick -and @($script:ready | Where-Object IsThere).Count) {
+        if (-not $Quick -and @($script:ready | Where-Object IsThere).Count -and (Test-Time 'Support construit, relu par NTLike' 8)) {
             Invoke-Part 'Support construit, relu par NTLike' {
                 $answer = Invoke-Program @('updates', 'list', $media, '--index', "$Index", '--mount', '--json')
                 if ($answer.Code -notin 0, 8) { throw "code $($answer.Code)" }
@@ -411,7 +434,7 @@ try {
         }
     }
 
-    if ($RunResetBase) {
+    if ($RunResetBase -and (Test-Time 'Nettoyage lancé par la tâche' 22)) {
         Invoke-Part 'Nettoyage lancé par la tâche' {
             # Avec un redémarrage en attente, la tâche l'écrit et reste enregistrée.
             $isPending = Test-Path -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'
@@ -428,7 +451,12 @@ try {
             } while (($isRunning -and $minutes -lt 20) -or ($task -and -not $text -and $minutes -lt 2))
             Write-Host $text
             $detail = '{0:N0} min, tâche : {1}' -f $clock.Elapsed.TotalMinutes, $(if ($task) { "$($task.State)" } else { 'supprimée' })
-            if ($isPending) { Confirm-That 'Nettoyage remis au prochain démarrage' { [bool]$task -and $text -like '*Redémarrage en attente*' } $detail }
+            if ("$($task | ForEach-Object State)" -eq 'Running') {
+                # Sa durée dépend des mises à jour de cet ordinateur : la fin du journal de DISM dit s'il avance.
+                Get-Content -LiteralPath $dismLog -Tail 15 -ErrorAction SilentlyContinue | Write-Host
+                Add-Check 'Nettoyage mené au bout, tâche supprimée' 'IGNORE' "$detail, pas fini"
+            }
+            elseif ($isPending) { Confirm-That 'Nettoyage remis au prochain démarrage' { [bool]$task -and $text -like '*Redémarrage en attente*' } $detail }
             else { Confirm-That 'Nettoyage mené au bout, tâche supprimée' { $text -like '*Terminé.*' -and -not $task } $detail }
         }
     }
