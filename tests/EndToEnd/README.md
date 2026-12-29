@@ -38,7 +38,7 @@ administrateurs locaux et l'effacement du mot de passe de jonction. L'image est 
 Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO. La variante
 **leger** modifie peu l'image et ne vérifie que l'installation : environ trois quarts d'heure.
 Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**. Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1`,
-sans image pour la variante **leger**.
+sans image pour la variante **leger**. Le mode **secureboot** lance `Test-SecureBoot.ps1`, sans machine virtuelle pour la variante **leger**.
 
 ## Sur une machine de test
 

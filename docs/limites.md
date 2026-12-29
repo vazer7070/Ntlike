@@ -29,6 +29,8 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Mises à jour déjà présentes, second passage, paquets imbriqués, WinRE, Defender, composants de Microsoft, `/ResetBase` au premier démarrage ou avant une capture | essayés avec un DISM, un sysprep et un catalogue simulés |
 | Windows installé : comparer, corriger, réparer, mettre à jour, mettre à niveau | essayé avec des programmes simulés et des ruches de test, jamais sur un vrai Windows |
 | Langues, capacités, `lang.ini`, .NET Framework 3.5 depuis Windows 11 26H1 | essayés avec un DISM et un serveur simulés ; signature de Microsoft contrôlée sur un vrai `.cab` |
+| Secure Boot : signataire d'un fichier, PC qui le démarrent | réussi avec les fichiers publics de shim, d'iPXE, de GRUB, d'Ubuntu et de FOG : 15 démarrages dans QEMU, tous conformes à ce que NTLike annonce ; jamais avec une ISO de Microsoft |
+| Secure Boot : certificats de 2023 installés, 2011 révoqué, SVN, chargeur changé sur une ISO ou une clé de Windows | essayés avec des commandes et des images simulées, jamais avec un vrai micrologiciel |
 | Import d'un fichier de réponses | réussi avec 36 fichiers publics : NTLike récrit le même contenu |
 | Import d'un preset NTLite, d'un `CustomSettings.ini`, d'une liste winget, de cet ordinateur | essayé avec des extraits publiés, des exemples de documentation et des données de test |
 | Redémarrage demandé par un pilote de modèle FOG sur un clone | non essayé sur un vrai poste |
@@ -181,6 +183,9 @@ Essais du 22 au 29 décembre 2026.
 | Kit réseau | Un seul disque par déploiement. BitLocker n'est pas activé. Un disque dynamique, un espace de stockage ou un membre de RAID fait poser la question. |
 | Règle du disque | Le choix automatique s'appuie sur VBScript et WMI dans WinPE. Sans eux, le disque est demandé. Dans l'installation de Windows, un SSD SATA n'est pas reconnu et le numéro de série d'un NVMe peut différer : le disque est alors demandé. Le client WDS ne l'applique pas : le disque se choisit sur le poste. |
 | Disque dans FOG | FOG ne reconnaît ni modèle, ni plage de taille, ni NVMe : il demande alors le disque si le poste en a plusieurs. Il n'inventorie qu'un disque par poste. Revenir à **Choisi par FOG** n'efface pas la règle déjà écrite sur les hôtes : la publication les compte. |
+| Secure Boot : chargeur | Une ISO ne démarre qu'avec un seul chargeur UEFI, et `bcdboot` n'en écrit qu'un sur le disque. |
+| Secure Boot : contrôle d'un support | Ni un `install.esd` à compression solide, ni un jeu de `.swm`. |
+| Secure Boot : certificats de 2023 | C'est Windows qui les installe. Un micrologiciel dont le constructeur n'a pas signé la nouvelle KEK garde ceux de 2011 : il lui faut sa mise à jour. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
 | Pilotes de `boot.wim` et de WinRE | Connus seulement une fois l'image montée ; avant, l'état est « À vérifier ». |

@@ -307,6 +307,7 @@ script tout de suite. [Variables disponibles](presets.md#commands--commandes-lib
 |---|---|
 | **FOG**, **PXE** | [fog.md](fog.md) ; iPXE démarré par WDS : [wds.md](wds.md#démarrer-ipxe-par-wds) |
 | **WDS**, **Kit réseau** | [wds.md](wds.md) |
+| **Secure Boot** | [ci-dessous](#secure-boot) |
 
 | Besoin | Page **FOG** |
 |---|---|
@@ -314,6 +315,30 @@ script tout de suite. [Variables disponibles](presets.md#commands--commandes-lib
 | Mettre au même niveau les postes déjà inscrits | **Postes**, [**Appliquer aux postes…**](fog.md#appliquer-aux-postes-déjà-inscrits) |
 | Voir les modèles sans dossier de pilotes, ou dont le dossier est incomplet | **Pilotes**, **Parc** |
 | Partager un dock entre plusieurs portables | [Docks et adaptateurs USB](fog.md#docks-et-adaptateurs-usb) |
+
+### Secure Boot
+
+Les certificats de Microsoft de 2011 ont expiré en 2026 ; ceux de 2023 les remplacent. L'onglet **Supports** dit qui a signé chaque fichier de démarrage
+d'une ISO, d'une clé, d'un dossier ou d'un serveur PXE, et quels PC l'acceptent :
+
+| Colonne | PC |
+|---|---|
+| **2011 seul** | sans les certificats de 2023 |
+| **2011 et 2023** | avec les deux |
+| **2011 révoqué** | qui refusent ce que 2011 a signé |
+
+**Après construction** montre ce que donnera le preset. Le chargeur se choisit dans **Sortie** (ISO), **Clé USB** et **Kit réseau**. Pour un parc mélangé,
+**2023, avec 2011 pour une clé** met les deux sur le support : l'ISO démarre avec 2023 ; sur une clé, le menu du micrologiciel peut ouvrir
+`efi\boot2011\bootx64.efi`.
+
+Passer un parc à 2023 :
+
+1. **Ordinateurs**, **Lire les rapports** : état des postes, et chargeur conseillé.
+2. **Installer les certificats de 2023**, au premier démarrage des postes à déployer ; pour les autres, un snapin FOG ou **Enregistrer le script…**.
+3. Refaire les supports et le serveur PXE avec le chargeur de 2023.
+4. Ensuite seulement, **Révoquer 2011**. La révocation et le SVN ne se défont pas ; garder la clé de récupération BitLocker.
+
+`ntlike secureboot check D:\ISO\Win11.iso --require revoked` rend le code 10 si un PC qui a révoqué 2011 refuse l'ISO.
 
 ## Finaliser
 
@@ -341,9 +366,8 @@ Fichiers ajoutés ou retirés à la racine du support ; édition imposée et cl�
 | VHDX | Hyper-V, ou démarrage natif. |
 | **Clé USB…** | Clé d'installation. |
 
-**Supprimer les éditions non traitées** réduit l'image. **Certificat** : si un ordinateur
-avec Secure Boot refuse l'ISO, choisir l'autre certificat. Un micrologiciel ancien ne connaît pas « Windows UEFI CA 2023 » ; un poste durci refuse
-« Windows Production PCA 2011 ».
+**Supprimer les éditions non traitées** réduit l'image. **Certificat** : si un ordinateur avec Secure Boot refuse l'ISO, choisir l'autre certificat. La page
+[Secure Boot](#secure-boot) dit quels PC l'acceptent.
 
 #### Clé USB
 

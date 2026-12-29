@@ -1,4 +1,4 @@
-# Module R : Secure Boot
+# Module S : Secure Boot
 
 Dire qui a signé chaque fichier de démarrage et sur quels PC il démarre, choisir le chargeur d'un support, préparer les ordinateurs aux certificats de 2023.
 Le code est dans `src/Ntlike.Core/SecureBoot/`, les scripts dans `Templates/SecureBoot/`, les commandes dans `src/Ntlike.Cli/Commands/SecureBoot/`, la page
