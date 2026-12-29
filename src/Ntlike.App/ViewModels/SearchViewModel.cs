@@ -29,7 +29,7 @@ public sealed partial class SearchViewModel : ObservableObject
         session.Contents.Invalidated += (_, _) => _imageIndex = null;
         session.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ProjectSession.SelectedEdition))
+            if (e.PropertyName is nameof(ProjectSession.SelectedEdition) or nameof(ProjectSession.LinuxImage))
             {
                 (_index, _imageIndex) = (null, null);
             }
@@ -112,15 +112,15 @@ public sealed partial class SearchViewModel : ObservableObject
             return;
         }
 
-        var (pages, edition) = (_pages, _session.SelectedEdition);
+        var (pages, edition, linux) = (_pages, _session.SelectedEdition, _session.LinuxImage);
         if (_session.Mounted is { } image)
         {
-            _imageIndex ??= Task.Run(async () => SearchIndex.Build(pages, _catalogs, await ReadImageAsync(image).ConfigureAwait(false), edition));
+            _imageIndex ??= Task.Run(async () => SearchIndex.Build(pages, _catalogs, await ReadImageAsync(image).ConfigureAwait(false), edition, linux));
         }
 
         if (_imageIndex is not { IsCompletedSuccessfully: true })
         {
-            _index ??= Task.Run(() => SearchIndex.Build(pages, _catalogs, [], edition));
+            _index ??= Task.Run(() => SearchIndex.Build(pages, _catalogs, [], edition, linux));
             FindIn(await _index.ConfigureAwait(true), text);
         }
 

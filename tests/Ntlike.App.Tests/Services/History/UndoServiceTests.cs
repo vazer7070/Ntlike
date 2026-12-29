@@ -258,6 +258,7 @@ public sealed class UndoServiceTests : IDisposable
     {
         var validator = _host.Get<PresetSectionValidator>();
         var preset = new Preset();
+        preset.Unattend.Enabled = true;
         preset.Unattend.ComputerName = "nom impossible *";
         List<ValidationIssue> issues = [];
         Session.PresetReplaced += (_, _) => issues.Add(validator.Validate("unattend")[0]);

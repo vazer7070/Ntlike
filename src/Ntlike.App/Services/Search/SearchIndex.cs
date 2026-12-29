@@ -11,6 +11,7 @@ using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Import;
 using Ntlike.Core.Languages;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Services;
 using Ntlike.Core.Linux.Settings;
 using Ntlike.Core.Linux.Software;
@@ -63,7 +64,8 @@ public sealed class SearchIndex
     /// <param name="bundles">Ensembles à retirer.</param>
     /// <param name="image">Éléments lus dans l'image (liste du preset, nom technique, nom affiché) ; ceux des catalogues n'y sont pas répétés.</param>
     /// <param name="edition">Édition choisie : les pages ne montrent que les langues et les capacités qu'elle accepte.</param>
-    public static SearchIndex Build(IReadOnlyCollection<(string TypeName, string Title)> pages, RemovalCatalogs bundles, IEnumerable<(string Path, string Id, string? Name)> image, WimImageInfo? edition = null)
+    /// <param name="linux">Image Linux ouverte : sa page ne montre que les logiciels qu'elle sait installer.</param>
+    public static SearchIndex Build(IReadOnlyCollection<(string TypeName, string Title)> pages, RemovalCatalogs bundles, IEnumerable<(string Path, string Id, string? Name)> image, WimImageInfo? edition = null, LinuxImageInfo? linux = null)
     {
         ArgumentNullException.ThrowIfNull(pages);
         ArgumentNullException.ThrowIfNull(bundles);
@@ -79,7 +81,7 @@ public sealed class SearchIndex
         Catalog("components.removeBundles", bundles.Bundles.Entries, _ => null);
         Catalog("components.protect", ProtectionCatalog.Default.Entries, _ => null);
         Catalog("components.removeAppx", ComponentCatalogs.Appx.Entries, e => e.PrimaryName);
-        Catalog("components.removeCapabilities", ComponentCatalogs.Capabilities.Entries, e => e.PrimaryName);
+        Catalog("components.removeCapabilities", ComponentCatalogs.Capabilities.Entries.Where(e => e.CanRemove), e => e.PrimaryName);
         Catalog("components.disableFeatures", ComponentCatalogs.Features.Entries, e => e.PrimaryName);
         Catalog("components.removePackages", ComponentCatalogs.Packages.Entries, e => e.PrimaryName);
         Catalog("registry.tweaks", TweakCatalog.Default.Entries, _ => null);
@@ -90,7 +92,7 @@ public sealed class SearchIndex
         Catalog("linux.packages.removeGroups", LinuxPackageCatalog.Default.RemovalGroups, _ => null);
         Catalog("linux.packages.installGroups", LinuxPackageCatalog.Default.InstallGroups, _ => null);
         Catalog("linux.repositories.add", LinuxPackageCatalog.Default.Repositories, _ => null);
-        Catalog("linux.software.items", LinuxSoftwareCatalog.Entries, _ => null);
+        Catalog("linux.software.items", LinuxSoftwareCatalog.Entries.Where(e => LinuxSoftwareCatalog.Methods(e, linux).Count > 0), _ => null);
         Items("components.removeTasks", KnownTasks.Paths.Select(t => (t, (string?)null)));
         Items("languages.add", LanguageCatalog.ForImage(edition?.Build, edition?.IsServer == true).Select(l => (l.Tag, (string?)l.Name)));
         var offered = CapabilityNames.Suggest(edition, "fr-FR").Select(s => s.Identity.Split('~')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
