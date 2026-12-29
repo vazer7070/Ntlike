@@ -39,8 +39,12 @@ acceptée suffit. Un fichier ouvert par shim est aussi accepté par le certifica
   ordinateurs, à `secureboot host` et à la préparation.
 - `Templates/SecureBoot/Prepare.ps1` pose `AvailableUpdates` et lance la tâche `Secure-Boot-Update` de Windows : `0x5944`, puis `0x80`, puis `0x200`
   (KB5025885, KB5085046). NTLike n'écrit jamais dans `db` ou `dbx`.
-- Avant une révocation ou le SVN, le script refuse si « Windows UEFI CA 2023 » n'est pas dans `db`, si le gestionnaire de démarrage n'est pas celui de 2023,
-  ou si un événement récent dit que le micrologiciel bloque ; BitLocker est suspendu pour deux redémarrages.
+- Les certificats sont en place quand « Windows UEFI CA 2023 » est dans `db` et que `UEFICA2023Status` vaut `Updated` (KB5025885). Un Windows qui n'écrit
+  pas cette valeur : KEK et gestionnaire de démarrage de 2023, rien en attente. Rien d'attendu et pas `Updated` : la demande est refaite.
+- Avant une révocation ou le SVN, le script refuse si ces certificats ne sont pas en place, si le gestionnaire de démarrage n'est pas celui de 2023,
+  ou si un événement récent dit que le micrologiciel bloque ; BitLocker est suspendu pour deux redémarrages. Pour les certificats, il ne l'est que si
+  l'événement 1032 est plus récent que la dernière variable écrite (KB5016061).
+- L'arrêt ne lit que `AvailableUpdates` et n'efface que les bits de NTLike (`0x5BC4`).
 - Après l'installation : trois passages pour les certificats, deux pour chaque étape suivante, un redémarrage entre eux (`PostSetupHook.RestartAfter`).
 - `SecureBootFleet.Of(rapports)` : modèles à 2011 seul, modèles révoqués, chargeur que tous démarrent.
 - `secureBoot.revoke2011` et `secureBoot.applySvn` ne se défont pas : jamais dans un exemple, un modèle ou une valeur par défaut.

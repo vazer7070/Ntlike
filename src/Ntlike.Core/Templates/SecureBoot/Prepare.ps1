@@ -22,9 +22,10 @@ function Test-NtlikeSbDone {
     param([Parameter(Mandatory = $true)]$State, [Parameter(Mandatory = $true)][string]$Action)
     switch ($Action) {
         'Deploy' {
-            # 0x4000 reste posé une fois tout fait.
             if (-not (Test-NtlikeSbTrust -List $State.trusted -Id '076F1FEA90AC2915')) { return $false }
-            return ($State.status -eq 'Updated') -or (($State.bootManager -like '*UEFI CA 2023*') -and (($State.pending -band 0x1944) -eq 0))
+            if ($State.status) { return $State.status -eq 'Updated' }
+            # Un Windows plus ancien n'écrit pas l'état : KEK et gestionnaire de 2023, et rien en attente. 0x4000 reste posé une fois tout fait.
+            return (Test-NtlikeSbTrust -List $State.keyExchange -Id '3CD3F0309EDAE228') -and ($State.bootManager -like '*UEFI CA 2023*') -and (($State.pending -band 0x1944) -eq 0)
         }
         'Revoke' { return Test-NtlikeSbTrust -List $State.revoked -Id 'E8E95F0733A55E8B' }
         'Svn' { return $State.svn.ContainsKey('bootmgr') -and (($State.pending -band 0x200) -eq 0) }
@@ -40,12 +41,24 @@ function Assert-NtlikeSbReady {
     $success = @($State.events | Where-Object { $_.id -eq 1808 })[0]
     $blocked = @($State.events | Where-Object { ((1795, 1802) -contains $_.id) -and ((-not $success) -or ([datetime]$_.date -gt [datetime]$success.date)) })[0]
     if ($blocked) { throw ('Micrologiciel à mettre à jour d''abord (événement {0}).' -f $blocked.id) }
+    if (-not (Test-NtlikeSbDone -State $State -Action 'Deploy')) { throw 'Les certificats de 2023 ne sont pas tous en place.' }
+}
+
+function Suspend-NtlikeSbBitLocker {
     if (Get-Command -Name 'Get-BitLockerVolume' -ErrorAction SilentlyContinue) {
         if ([string](Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop).ProtectionStatus -eq 'On') {
             $null = Suspend-BitLocker -MountPoint $env:SystemDrive -RebootCount 2 -ErrorAction Stop
             Write-Host 'BitLocker suspendu pour deux redémarrages.'
         }
     }
+}
+
+function Test-NtlikeSbBitLockerBlocks {
+    # Windows a refusé d'écrire une variable à cause de BitLocker (1032), et n'en a écrit aucune depuis.
+    param([Parameter(Mandatory = $true)]$State)
+    $refused = @($State.events | Where-Object { $_.id -eq 1032 })[0]
+    if (-not $refused) { return $false }
+    return @($State.events | Where-Object { ((1034, 1036, 1037, 1042, 1043, 1044, 1045, 1808) -contains $_.id) -and ([datetime]$_.date -gt [datetime]$refused.date) }).Count -eq 0
 }
 
 function Invoke-NtlikeSbUpdate {
@@ -68,18 +81,21 @@ function Invoke-NtlikeSbUpdate {
 function Invoke-NtlikeSbPrepare {
     # -Last : dernier passage, une étape encore incomplète est un échec.
     param([Parameter(Mandatory = $true)][ValidateSet('Deploy', 'Revoke', 'Svn', 'Stop')][string]$Action, [switch]$Last)
+    if ($Action -eq 'Stop') {
+        # Le Registre suffit : Secure Boot peut être désactivé, ou ses variables illisibles.
+        $pending = [int](Get-NtlikeSbValue -Key '' -Name 'AvailableUpdates')
+        $asked = $pending -band 0x1BC4
+        if ($asked) { Set-NtlikeSbPending -Value ($pending -band (-bnot 0x5BC4)) }
+        Write-Host $(if ($asked) { 'Étapes en attente annulées. Ce qui est déjà dans le micrologiciel y reste.' } else { 'Aucune étape en attente.' })
+        return 0
+    }
+
     $state = Get-NtlikeSecureBoot
     if ((-not $state) -or ($state.enabled -ne $true) -or $state.setupMode) {
         Write-Host 'Secure Boot n''est pas actif : rien à faire.'
         return 0
     }
     if (-not $state.read) { throw 'Variables de Secure Boot illisibles.' }
-    if ($Action -eq 'Stop') {
-        $asked = $state.pending -band 0x1BC4
-        if ($asked) { Set-NtlikeSbPending -Value 0 }
-        Write-Host $(if ($asked) { 'Étapes en attente annulées. Ce qui est déjà dans le micrologiciel y reste.' } else { 'Aucune étape en attente.' })
-        return 0
-    }
 
     $step = $NtlSbSteps[$Action]
     if (Test-NtlikeSbDone -State $state -Action $Action) {
@@ -88,10 +104,15 @@ function Invoke-NtlikeSbPrepare {
             return 0
         }
     }
-    if ($Action -ne 'Deploy') { Assert-NtlikeSbReady -State $state -Action $Action }
+    if ($Action -ne 'Deploy') {
+        Assert-NtlikeSbReady -State $state -Action $Action
+        Suspend-NtlikeSbBitLocker
+    }
+    elseif (Test-NtlikeSbBitLockerBlocks -State $state) { Suspend-NtlikeSbBitLocker }
     if (($state.pending -band $step.Bits) -ne $step.Bits) {
         # Un passage suivant n'ajoute rien à une demande que Windows a commencée.
-        if ((-not $Last) -and (($Action -ne 'Deploy') -or ($state.status -ne 'InProgress'))) { Set-NtlikeSbPending -Value ($state.pending -bor $step.Bits) }
+        $ask = $(if ($Action -eq 'Deploy') { (($state.pending -band 0x1944) -eq 0) -or ($state.status -eq 'NotStarted') } else { -not $Last })
+        if ($ask) { Set-NtlikeSbPending -Value ($state.pending -bor $step.Bits) }
     }
 
     $state = Invoke-NtlikeSbUpdate -Action $Action

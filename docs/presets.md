@@ -580,8 +580,9 @@ Ce sont les trois étapes de Microsoft ([KB5025885](https://support.microsoft.co
 `Secure-Boot-Update` de Windows. Au premier démarrage, chaque étape redémarre l'ordinateur si Windows le demande, puis se vérifie. Avec FOG, chacune
 est aussi un snapin à lancer sur les ordinateurs choisis, avec un snapin « arrêt » qui annule ce que Windows n'a pas encore fait.
 
-Avant une étape qui ne se défait pas, le script relit l'ordinateur et s'arrête si le certificat de 2023 ou son gestionnaire de démarrage manque, ou
-si Windows signale un problème connu du micrologiciel. Il suspend BitLocker pour deux redémarrages. Un ordinateur sans Secure Boot actif est laissé tel
+Avant une étape qui ne se défait pas, le script relit l'ordinateur et s'arrête si les certificats de 2023 et leur gestionnaire de démarrage ne sont pas
+tous en place, ou si Windows signale un problème connu du micrologiciel. Il suspend BitLocker pour deux redémarrages ; pour les certificats, seulement
+si Windows les a refusés à cause de lui (événement 1032). Un ordinateur sans Secure Boot actif est laissé tel
 quel. Une fois 2011 révoqué, un support ou un serveur PXE signé en 2011 ne démarre plus l'ordinateur : [`secureboot check`](cli.md#ntlike-secureboot-check)
 les montre.
 
