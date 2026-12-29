@@ -98,11 +98,15 @@ qu'il reçoit. Les fichiers d'un preset repris dans un autre dossier restent les
 - **Modifications…** (`Ctrl+M`), dans le menu **Preset**, montre ce que le preset change, page par page ; chaque ligne s'annule seule.
   **Non enregistrées** s'en tient aux changements depuis le dernier enregistrement.
 - L'étoile d'une ligne la garde dans le filtre **Favoris**, pour toutes les images et tous les presets.
+- NTLike prévient avant d'enregistrer un preset dont le fichier a changé depuis son ouverture.
 
 ### Assistants
 
 Une application qui parle le protocole MCP peut lire le preset ouvert et, si vous l'autorisez, le modifier et construire. `ntlike mcp add <nom>` donne la
 configuration à y mettre : [référence](cli.md#assistants).
+
+NTLike est lancé en administrateur : lancez l'application de la même façon, sinon elle ne voit pas le preset ouvert et vous demande avant d'écrire un
+fichier. Une construction qui attend un mot de passe à saisir ne démarre pas : l'assistant vous donne la commande à lancer.
 
 ## Alléger
 
