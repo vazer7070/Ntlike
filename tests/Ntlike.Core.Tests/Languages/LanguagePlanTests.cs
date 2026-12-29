@@ -216,6 +216,85 @@ public class LanguagePlanTests
         Assert.DoesNotContain(plan.Contents!.Indexes, i => i > 2);
     }
 
+    [Theory]
+    [InlineData(null, "Windows 11 Pro (fr-FR)", "Windows 11 Pro (de-DE)", "Windows 11 Pro (es-ES)")]
+    [InlineData("Poste", "Poste", "Poste (de-DE)", "Poste (es-ES)")]
+    public void Copies_AreNamedAfterTheirEdition(string? rename, params string[] expected)
+    {
+        var plan = Build(p =>
+        {
+            p.Languages.Add = ["de-DE", "es-ES"];
+            p.Languages.Layout = LanguageLayout.ImagePerLanguage;
+            p.Unattend.Enabled = true;
+            p.Unattend.EditionName = "Windows 11 Pro";
+            if (rename is not null)
+            {
+                p.Output.Renames = [new EditionRename { Index = 1, Name = rename }];
+            }
+        });
+
+        var names = plan.Steps.CommandLines().Concat(plan.Steps.ActionsOf<PowerShellAction>().Select(a => a.Script)).ToList();
+        Assert.All(expected, n => Assert.Contains(names, c => c.Contains(n, StringComparison.Ordinal)));
+        Assert.DoesNotContain(names, c => c.Contains("(fr-FR) (", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Issues, i => i.Code == Ntlike.Core.Unattend.UnattendIssueCodes.EditionUnknown);
+    }
+
+    /// <summary>Une mise à jour limitée à une édition va aussi dans ses copies.</summary>
+    [Fact]
+    public void AnUpdateOfAnEdition_GoesInItsCopies()
+    {
+        var plan = Build(
+            p =>
+            {
+                p.Languages.Add = ["de-DE"];
+                p.Languages.Layout = LanguageLayout.ImagePerLanguage;
+                p.Updates.Packages = [new() { Path = Cumulative, Kind = UpdateKind.Cumulative, Editions = ["1"] }];
+            },
+            null,
+            Image(1),
+            Image(2, edit: i => { i.Name = "Windows 11 Entreprise"; i.EditionId = "Enterprise"; }));
+
+        Assert.DoesNotContain(plan.Issues, i => i.Code == UpdateIssueCodes.UnknownEdition);
+        Assert.Contains("mise à jour 5072033", Order(plan, "install#1:"));
+        Assert.Contains("mise à jour 5072033", Order(plan, "install#3:"));
+        Assert.DoesNotContain("mise à jour 5072033", Order(plan, "install#2:"));
+        Assert.DoesNotContain("mise à jour 5072033", Order(plan, "install#4:"));
+    }
+
+    /// <summary>Une source absente, illisible ou d'une autre version de Windows ne donne rien : le reste s'obtient comme sans elle.</summary>
+    [Theory]
+    [InlineData(@"D:\Langues\absent.iso", LanguageIssueCodes.SourceUnusable)]
+    [InlineData(@"D:\Langues\Absent", LanguageIssueCodes.SourceUnusable)]
+    [InlineData(@"D:\Langues\22621.1.220506-1250.ni_release_amd64fre_CLIENT_LOF_PACKAGES_OEM.iso", LanguageIssueCodes.SourceVersion)]
+    public void AnUnusableSource_DoesNotHideWhatIsMissing(string source, string code)
+    {
+        var inputs = Inputs();
+        if (code == LanguageIssueCodes.SourceVersion)
+        {
+            inputs.AddImage(source, LanguageFiles.Media("de-DE"));
+        }
+
+        BuildPlan Plan(bool download) => Build(p =>
+        {
+            p.Languages.Sources = [source];
+            p.Languages.Add = ["de-DE"];
+            p.Languages.Download = download;
+        }, inputs);
+
+        var asked = Plan(false);
+        Assert.False(asked.HasErrors, string.Join('\n', asked.Issues.Select(i => i.Message)));
+        Assert.Contains(asked.Issues, i => i.Code == code && i.Severity == IssueSeverity.Warning);
+        Assert.Contains(asked.Issues, i => i.Code == LanguageIssueCodes.NoSource);
+
+        var allowed = Plan(true);
+        Assert.False(allowed.HasErrors, string.Join('\n', allowed.Issues.Select(i => i.Message)));
+        Assert.Contains(allowed.Issues, i => i.Code == LanguageIssueCodes.ToDownload);
+        var script = Script(allowed, "languages-add");
+        var downloaded = script.IndexOf(@"C:\NTLike\Updates\Langues\", StringComparison.Ordinal);
+        Assert.True(downloaded > 0);
+        Assert.True(code != LanguageIssueCodes.SourceVersion || downloaded < script.IndexOf(source, StringComparison.Ordinal), "Le support de la bonne version passe avant.");
+    }
+
     [Fact]
     public void KeptEditions_ComeBackAfterTheCopies()
     {

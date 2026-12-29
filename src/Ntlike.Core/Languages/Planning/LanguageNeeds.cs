@@ -15,7 +15,15 @@ namespace Ntlike.Core.Languages.Planning;
 /// <param name="Path">Dossier ou ISO.</param>
 /// <param name="Content">Contenu ; null s'il n'a pas pu être lu (source créée pendant la construction, autre ordinateur).</param>
 /// <param name="Option">Option du preset, ou null.</param>
-public sealed record PlannedLanguageSource(string Path, LanguageSource? Content, string? Option);
+public sealed record PlannedLanguageSource(string Path, LanguageSource? Content, string? Option)
+{
+    /// <summary>Absente ou illisible, vérifié : elle ne donnera rien.</summary>
+    internal bool IsUnusable { get; init; }
+
+    /// <summary>Peut servir cette image : DISM refuse les fichiers d'une autre version de Windows.</summary>
+    internal bool Suits(WimImageInfo? image) =>
+        !IsUnusable && (Content?.Build is not { } build || image?.Build is not { } own || DismCompatibility.ServicingBaseBuild(build) == DismCompatibility.ServicingBaseBuild(own));
+}
 
 /// <summary>ISO ou programme de Microsoft à télécharger.</summary>
 /// <param name="Media">Support et son adresse.</param>
@@ -100,7 +108,7 @@ public sealed class LanguageNeeds
         foreach (var image in images.DistinctBy(i => (i.Build, i.IsServer, i.Architecture, string.Join(',', i.Languages))))
         {
             missing.AddRange(Missing(preset, image, sources).Select(c => (c, image)));
-            foreach (var source in sources.Where(s => s.Content?.Build is { } build && image.Build is { } own && DismCompatibility.ServicingBaseBuild(build) != DismCompatibility.ServicingBaseBuild(own)))
+            foreach (var source in sources.Where(s => !s.IsUnusable && !s.Suits(image)))
             {
                 issues.Add(new ValidationIssue(IssueSeverity.Warning, LanguageIssueCodes.SourceVersion, $"{ShortText.Cut(WinPath.GetFileName(source.Path), 60)} : pour la build {source.Content!.Build}, l'image est en {image.Build}.")
                 {
@@ -130,18 +138,22 @@ public sealed class LanguageNeeds
             }
         }
 
+        bool IsOther(PlannedLanguageSource source) => images.Count > 0 && !source.IsUnusable && !images.Exists(source.Suits);
         var folder = Folder(context);
         var downloads = chosen.Select(m => LanguageFileStore.PathOf(folder, m) is var path ? new PlannedLanguageDownload(m, path, context.Inputs.FileExists(path)) : null!).ToList();
         var canDownload = options?.Download == true;
-        Report(context, downloads, toProvide, canDownload, sources.Count > 0, issues);
+        Report(context, downloads, toProvide, canDownload, sources.Exists(s => !s.IsUnusable), issues);
         return new LanguageNeeds
         {
             Sources =
             [
-                .. sources,
+                .. sources.Where(s => !IsOther(s)),
                 .. canDownload
                     ? downloads.Where(d => LanguageSource.IsImagePath(d.Path)).Select(d => new PlannedLanguageSource(d.Path, d.IsPresent ? LanguageSource.Read(context.Inputs, d.Path) : null, null))
                     : [],
+
+                // Le script prend le premier fichier trouvé : ceux d'une autre version ne passent pas avant les bons.
+                .. sources.Where(IsOther),
             ],
             Downloads = downloads,
             ToProvide = toProvide,
@@ -167,8 +179,9 @@ public sealed class LanguageNeeds
                 continue;
             }
 
-            var content = PlanningSupport.CanVerify(context, path) ? LanguageSource.Read(context.Inputs, path) : null;
-            if (content is null && PlanningSupport.CanVerify(context, path) && option != "features.capabilitySource")
+            var verified = PlanningSupport.CanVerify(context, path);
+            var content = verified ? LanguageSource.Read(context.Inputs, path) : null;
+            if (content is null && verified && option != "features.capabilitySource")
             {
                 issues.Add(new ValidationIssue(IssueSeverity.Warning, LanguageIssueCodes.SourceUnusable, $"Source de langues illisible : {ShortText.Path(path, 80)}") { Path = option });
             }
@@ -177,7 +190,7 @@ public sealed class LanguageNeeds
                 issues.Add(new ValidationIssue(IssueSeverity.Warning, LanguageIssueCodes.SourceUnusable, $"Aucune langue ni fonctionnalité dans {ShortText.Path(path, 80)}") { Path = option });
             }
 
-            result.Add(new PlannedLanguageSource(path, content, option));
+            result.Add(new PlannedLanguageSource(path, content, option) { IsUnusable = content is null && verified });
         }
 
         // L'image elle-même : un support refait par un constructeur contient parfois ses langues.
@@ -194,8 +207,8 @@ public sealed class LanguageNeeds
     private static IEnumerable<LanguageMediaContent> Missing(Preset preset, WimImageInfo image, List<PlannedLanguageSource> sources)
     {
         var request = LanguageRequest.Of(preset.Languages, image.Languages, image.Build, image.IsServer);
-        var known = sources.Select(s => s.Content).OfType<LanguageSource>().ToList();
-        var unread = sources.Exists(s => s.Content is null);
+        var known = sources.Where(s => s.Suits(image)).Select(s => s.Content).OfType<LanguageSource>().ToList();
+        var unread = sources.Exists(s => s.Content is null && !s.IsUnusable);
         if (unread)
         {
             // Une source que NTLike ne peut pas lire maintenant contient peut-être tout : rien n'est annoncé comme manquant.
@@ -312,7 +325,7 @@ public sealed class LanguageNeeds
 
     private LanguageOrigin Origin(Func<LanguageSource, bool> has, LanguageMediaContent content, WimImageInfo? image)
     {
-        if (Sources.FirstOrDefault(s => s.Content is { } known && has(known)) is { } source)
+        if (Sources.FirstOrDefault(s => s.Content is { } known && s.Suits(image) && has(known)) is { } source)
         {
             return new LanguageOrigin(LanguageOriginKind.Source, WinPath.GetFileName(source.Path));
         }
