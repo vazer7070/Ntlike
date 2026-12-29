@@ -21,7 +21,7 @@ namespace Ntlike.Core.Execution;
 /// Le rappel n'est jamais appelé en parallèle, ni après le retour de <see cref="RunAsync"/> (un descendant détaché qui garde
 /// les tubes ouverts est attendu au plus <see cref="OutputDrainTimeout"/>).</item>
 /// <item>Décodage : sous Windows, page de code OEM du système (celle des consoles, utilisée par dism.exe et reg.exe),
-/// obtenue par <c>GetOEMCP</c> et <see cref="CodePagesEncodingProvider"/> ; ailleurs, UTF-8.</item>
+/// obtenue par <c>GetOEMCP</c> et <see cref="CodePagesEncodingProvider"/>, sauf les caractères UTF-8 (<see cref="ConsoleDecoder"/>) ; ailleurs, UTF-8.</item>
 /// <item>Les dossiers de modules de PowerShell 7 sont retirés de <c>PSModulePath</c> (<see cref="ModulePath"/>).</item>
 /// <item>L'entrée standard est fermée immédiatement : un programme qui attend une saisie reçoit une fin de fichier.</item>
 /// <item>Délai dépassé ou annulation : toute l'arborescence de processus est terminée. Le délai donne un résultat
@@ -237,9 +237,9 @@ public sealed class ProcessRunner : IProcessRunner
 
     private static async Task PumpAsync(Stream stream, Encoding encoding, StringBuilder capture, LineSink sink, bool splitProgressBars)
     {
-        var decoder = encoding.GetDecoder();
+        var decoder = ConsoleDecoder.For(encoding);
         var bytes = new byte[4096];
-        var chars = new char[encoding.GetMaxCharCount(bytes.Length) + 2];
+        var chars = new char[ConsoleDecoder.MaxCharCount(encoding, bytes.Length)];
         var splitter = new OutputLineSplitter(sink.Emit, splitProgressBars);
         var first = true;
         try

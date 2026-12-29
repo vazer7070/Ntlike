@@ -380,10 +380,10 @@ public sealed class ProcessRunnerTests
         }
 
         var utf8 = await new ProcessRunner().RunAsync(Sh("printf '\\357\\273\\277é 日本 🙂\\n'"));
-        var latin1 = await new ProcessRunner(Encoding.Latin1).RunAsync(Sh("printf 'é\\n'"));
+        var latin1 = await new ProcessRunner(Encoding.Latin1).RunAsync(Sh("printf '\\351t\\351\\n'"));
 
         Assert.Equal("é 日本 🙂\n", utf8.StandardOutput);
-        Assert.Equal("Ã©\n", latin1.StandardOutput);
+        Assert.Equal("été\n", latin1.StandardOutput);
         Assert.Same(Encoding.Latin1, new ProcessRunner(Encoding.Latin1).OutputEncoding);
     }
 
