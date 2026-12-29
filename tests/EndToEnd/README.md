@@ -8,8 +8,9 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Invoke-FullTest.ps1` | Enchaîne toutes les étapes et affiche le bilan. |
 | `New-TestInputs.ps1` | Prépare le dossier du preset : pilotes, installateurs, logo, associations, dossier `$OEM$`, tous les réglages sans risque du catalogue. |
 | `Test-Image.ps1` | Monte l'ISO produite en lecture seule et vérifie applications, capacités, fonctionnalités, pilotes, fichiers, chaque valeur de registre, services, WinRE et boot.wim. |
-| `Test-Resume.ps1` | Coupe deux fois une construction (pendant les suppressions, puis pendant une commande DISM), la reprend et compare l'image avec celle d'une construction d'une traite ; mesure aussi l'inventaire. |
-| `Test-Protection.ps1` | Fonctions protégées, liens entre composants, retrait de ce que les ajouts ramènent, anciennes versions des applications. À part : `Invoke-FullTest.ps1` ne le lance pas. |
+| `Images.ps1` | Fonctions des deux scripts suivants : image copiée, montée et relue sans NTLike, journaux d'une construction. |
+| `Test-Resume.ps1` | Coupe trois fois une construction, pendant un retrait, une commande DISM et l'inventaire final : programmes arrêtés, abandon, reprises, puis image comparée avec celle d'une construction d'une traite (fichiers, services, applications, paquets). À part. |
+| `Test-Protection.ps1` | Liens entre composants comparés au registre et aux manifestes, fonctions protégées, second retrait après les ajouts, anciennes versions des applications. À part : `Invoke-FullTest.ps1` ne le lance pas. |
 | `Test-Updates.ps1` | Mises à jour lues dans une vraie image et comparées avec DISM, intégration, second passage qui ne doit rien ajouter, tâche de nettoyage du poste. À part, comme le précédent. |
 | `Test-Languages.ps1` | Ajoute une langue et des capacités à l'édition, à WinRE et au programme d'installation, avec l'ISO officielle ou la vôtre, puis relit paquets, capacités, réglages de langue et `lang.ini` avec DISM. À part. |
 | `Test-Drivers.ps1` | Relève le matériel de l'ordinateur, importe les listes de pnputil, Get-PnpDevice et msinfo32, compare le pilote que NTLike prévoit à celui que Windows a choisi, exporte les pilotes et contrôle leur signature. Avec `-Image`, refait la comparaison sur install.wim et boot.wim, puis après `Add-WindowsDriver`. À part. |
@@ -36,6 +37,8 @@ d'essai », le poste rejoint `essai.ntlike.test` ; l'essai vérifie son unité d
 administrateurs locaux et l'effacement du mot de passe de jonction. L'image est la version d'évaluation de
 Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO. La variante
 **leger** modifie peu l'image et ne vérifie que l'installation : environ trois quarts d'heure.
+Le mode **retraits** lance `Test-Protection.ps1`, puis `Test-Resume.ps1`, qui compare ses reprises à l'image du premier : une heure ; vingt minutes
+pour la variante **leger**, qui n'en garde que les premières parties.
 Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**. Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1`,
 sans image pour la variante **leger**.
 
@@ -57,7 +60,15 @@ Protections, sur l'image que l'essai vient d'alléger :
 ```
 
 Une ligne par contrôle ; sans `-Updates` ni `-Capabilities`, ce qui en dépend est marqué « ignoré ». Avec `-ExportedScript`, l'image est construite par le
-script exporté.
+script exporté. `-Quick` ne construit rien : sept minutes.
+
+Construction coupée, abandonnée, puis reprise :
+
+```powershell
+.\tests\EndToEnd\Test-Resume.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -WorkDirectory D:\reprise
+```
+
+Trois quarts d'heure ; une demi-heure avec `-Reference`, le dossier que `Test-Protection.ps1 -Reference` a rempli.
 
 Mises à jour, avec la dernière de .NET (70 Mo) prise dans le catalogue :
 

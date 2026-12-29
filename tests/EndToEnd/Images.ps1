@@ -314,7 +314,9 @@ function Read-ImageContent([string] $Path) {
 }
 
 # Ce que Windows et DISM écrivent à leur façon à chaque passage : journaux, ruches, sessions, caches, fichiers à supprimer plus tard.
-$script:Volatile = '^(Windows\\(Logs|Temp|CbsTemp|Panther|SoftwareDistribution|assembly\\te?mp|servicing\\Sessions|WinSxS\\(Temp|InstallTemp|Backup|ManifestCache)|System32\\(config|LogFiles|catroot2|SMI\\Store|DriverStore\\(infpub|infstor|infstrng|drvindex)\.dat))|ProgramData\\Microsoft\\Windows\\(AppRepository|WER)|Program Files\\WindowsApps\\(Deleted\w*|MovedPackages))(\\|$)|\.(log|etl|blf|regtrans-ms|LOG1|LOG2)$|NTUSER\.DAT'
+$script:Volatile = '^(Windows\\(Logs|Temp|CbsTemp|Panther|SoftwareDistribution|assembly\\te?mp|servicing\\Sessions|WinSxS\\(Temp|InstallTemp|Backup|ManifestCache)|' +
+    'System32\\(config|LogFiles|catroot2|SMI\\Store|DriverStore\\(infpub|infstor|infstrng|drvindex)\.dat))|' +
+    'ProgramData\\Microsoft\\Windows\\(AppRepository|WER)|Program Files\\WindowsApps\\(Deleted\w*|MovedPackages))(\\|$)|\.(log|etl|blf|regtrans-ms|LOG1|LOG2)$|NTUSER\.DAT'
 
 # Fichiers : « chemin|taille ». Un lien n'est pas suivi : dans une image, il mène à l'ordinateur qui la lit.
 function Get-FileList([string] $Path) {

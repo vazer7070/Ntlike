@@ -169,7 +169,7 @@ jobs:
     name: Fonctions protégées et construction reprise
     if: inputs.mode == 'retraits'
     runs-on: windows-latest
-    timeout-minutes: 150
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -178,6 +178,7 @@ jobs:
       - name: Publish CLI (ntlike.exe)
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
       - name: Image
+        id: image
         shell: pwsh
         env:
           LANGUE: ${{ inputs.langue }}
@@ -187,18 +188,23 @@ jobs:
           Save-Download $(if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }) D:\image.iso
       - name: Fonctions protégées
         shell: pwsh
-        timeout-minutes: 60
+        timeout-minutes: 45
+        env:
+          VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          ./tests/EndToEnd/Test-Protection.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-protection -ReportDirectory D:\ntlike\rapport
+          ./tests/EndToEnd/Test-Protection.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-protection -ReportDirectory D:\ntlike\rapport -Reference D:\ntlike-reference -Quick:($env:VARIANTE -eq 'leger')
           exit $LASTEXITCODE
+      # L'image que l'étape précédente a construite d'une traite sert de référence.
       - name: Construction coupée et reprise
-        if: always()
+        if: ${{ !cancelled() && steps.image.outcome == 'success' }}
         shell: pwsh
+        timeout-minutes: 50
+        env:
+          VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          Remove-Item D:\ntlike-protection -Recurse -Force -ErrorAction SilentlyContinue
-          ./tests/EndToEnd/Test-Resume.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-reprise -ReportDirectory D:\ntlike\rapport
+          ./tests/EndToEnd/Test-Resume.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-reprise -ReportDirectory D:\ntlike\rapport -Reference D:\ntlike-reference -Quick:($env:VARIANTE -eq 'leger')
           exit $LASTEXITCODE
       - name: Upload report
         if: always()
