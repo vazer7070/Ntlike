@@ -601,6 +601,20 @@ public sealed class PlanExecutorActionTests
     }
 
     [Fact]
+    public async Task Removed_drivers_are_reported_one_by_one_with_their_image()
+    {
+        _dism.Drivers.AddRange([new DriverInfo { PublishedName = "oem3.inf", OriginalFileName = "prnms009.inf" }, new DriverInfo { PublishedName = "oem7.inf", OriginalFileName = "e1d68x64.inf" }]);
+
+        var planned = new PlanStep { Id = "step", Title = "Étape", TargetLabel = "install.wim (6)", Actions = [new RemoveDriversAction(Mount, ["prnms*.inf", "oem7.inf", "absent.inf"])] };
+
+        var step = Assert.Single((await CreateExecutor(null).ExecuteAsync(Plan(planned), new ExecutionOptions(), _observer)).Steps);
+
+        Assert.Equal([ReportStatus.Removed, ReportStatus.Removed, ReportStatus.NotFound], step.Report.Select(e => e.Status).Order());
+        Assert.All(step.Report, e => Assert.Equal((ReportSections.Drivers, "install.wim (6)"), (e.Section, e.Image)));
+        Assert.Contains(step.Report, e => $"{e.Name} {e.Detail}".Contains("prnms009.inf", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task No_match_is_a_warning_and_runs_nothing()
     {
         _dism.Appx.Add(new AppxPackageInfo { DisplayName = "Microsoft.WindowsCalculator", PackageName = "Microsoft.WindowsCalculator_1_neutral_~_x" });

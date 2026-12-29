@@ -93,6 +93,7 @@ public static class PresetSummary
             IssuePages.Drivers,
             Count(drivers.Sources.Count(s => s is { Enabled: true }), "source de pilotes ajoutée", "sources de pilotes ajoutées"),
             Count(drivers.Packs.Count(p => p is { Enabled: true }), "pack de pilotes ajouté", "packs de pilotes ajoutés"),
+            Count(Filled(drivers.Hardware), "liste de matériel à couvrir", "listes de matériel à couvrir"),
             Count(Filled(drivers.RemoveDrivers) + Filled(drivers.RemoveInboxDrivers), "pilote retiré", "pilotes retirés"));
 
         var features = preset.Features;

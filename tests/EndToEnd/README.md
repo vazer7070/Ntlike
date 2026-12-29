@@ -10,6 +10,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-Image.ps1` | Monte l'ISO produite en lecture seule et vérifie applications, capacités, fonctionnalités, pilotes, fichiers, chaque valeur de registre, services, WinRE et boot.wim. |
 | `Test-Resume.ps1` | Coupe deux fois une construction (pendant les suppressions, puis pendant une commande DISM), la reprend et compare l'image avec celle d'une construction d'une traite ; mesure aussi l'inventaire. |
 | `Test-Protection.ps1` | Fonctions protégées, liens entre composants, retrait de ce que les ajouts ramènent, anciennes versions des applications. À part : `Invoke-FullTest.ps1` ne le lance pas. |
+| `Test-Drivers.ps1` | Relève le matériel de l'ordinateur, importe les listes de pnputil, Get-PnpDevice et msinfo32, compare le pilote que NTLike prévoit à celui que Windows a choisi, exporte les pilotes et contrôle leur signature. Avec `-Image`, refait la comparaison sur install.wim et boot.wim, puis après `Add-WindowsDriver`. À part. |
 | `Test-Wds.ps1` | Installe un serveur WDS autonome, puis vérifie les images importées par NTLike. |
 | `Test-Snapins.ps1` | Installe des snapins produits sur la machine d'essai, comme le client FOG : 32 bits, compte SYSTEM. |
 | `Test-ComputerName.ps1` | Nom de l'ordinateur sur de vraies cartes réseau, adresse déposée par FOG, étape en attente rejouée avec ses secrets puis supprimée. Ne renomme pas la machine. Lancé à chaque version par `ci.yml`. |
@@ -51,6 +52,12 @@ Protections, sur l'image que l'essai vient d'alléger :
 
 Une ligne par contrôle ; sans `-Updates` ni `-Capabilities`, ce qui en dépend est marqué « ignoré ». Avec `-ExportedScript`, l'image est construite par le
 script exporté.
+
+Pilotes, de préférence sur un ordinateur physique :
+
+```powershell
+.\tests\EndToEnd\Test-Drivers.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -WorkDirectory D:\pilotes
+```
 
 `-Install`, `-Domain` et `-Wds` configurent la machine (Hyper-V, DHCP, NAT, rôle WDS) : utilisez une machine jetable. Sans ces
 options, seul le dossier de travail est modifié.

@@ -30,7 +30,7 @@ le retour, rien ne gêne le démontage. L'instance peut être partagée.
 | `GetTasksAsync` | `Schedule\TaskCache` et `Windows\System32\Tasks`. |
 | `GetSystemAppsAsync` | `Windows\SystemApps`, dossiers voisins et `InboxApplications`. |
 | `GetPackagesAsync` | `Component Based Servicing\Packages` ; `IsInstalled` : état 112. |
-| `GetDriversAsync` | Base `DriverDatabase`, complétée par les INF de `DriverStore\FileRepository`. |
+| `GetDriversAsync` | Base `DriverDatabase` des ruches `DRIVERS` et `SYSTEM` (Windows 11 la partage : les pilotes de démarrage sont dans `SYSTEM`), complétée par les INF de `DriverStore\FileRepository`. |
 | `ListFolderAsync`, `MeasureAsync` | Fichiers de l'image, chemins relatifs à la racine. |
 | `ReadRegistryKeyAsync` | Clé « en ligne » : `HKLM`, `HKCR`, `HKU\.DEFAULT`, `HKCU` (utilisateur par défaut). |
 | `ReadDependenciesAsync` | `DependOnService` et `DependOnGroup`, programmes des services et des tâches (classes COM suivies), `AppxManifest.xml` de `WindowsApps` et `SystemApps`, `servicing\Packages\*.mum`. |
