@@ -538,6 +538,7 @@ function New-Report {
             if ($compared) {
                 $differences = @($compared.differences)
                 foreach ($note in @($compared.notes)) { $null = $script:ReportNotes.Add([string]$note) }
+                if ($compared.incomplete) { $null = $review.Add('Comparaison avec le preset incomplète') }
                 if ($differences.Count -gt 0) { $null = $review.Add(('{0} différence{1} avec le preset : {2}{3}' -f $differences.Count, $(if ($differences.Count -gt 1) { 's' }), (@($differences | Select-Object -First 3 | ForEach-Object { Get-ReportText -Value $_.name -Length 60 }) -join ', '), $(if ($differences.Count -gt 3) { [string][char]0x2026 }))) }
             }
         }
