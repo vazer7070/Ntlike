@@ -161,7 +161,7 @@ public sealed class PresetMergerTests
         var text = PresetComparison.Compare(before, after).Select(d => d.ToString()).ToList();
         Assert.Contains("Réglages : ordre changé", text);
         Assert.Contains(@"Opération HKLM\SOFTWARE\Exemple, A : donnée : 1 → 2", text);
-        Assert.Contains("Écran masqué : licence : Oui → Non", text);
+        Assert.Contains("Masqué : licence : Oui → Non", text);
         Assert.Contains("+ Clé de produit : •••", text);
         Assert.DoesNotContain(text, t => t.Contains("Secret1!", StringComparison.Ordinal) || t.Contains("VK7JG", StringComparison.Ordinal));
     }

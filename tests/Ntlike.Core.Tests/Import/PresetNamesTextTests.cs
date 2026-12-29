@@ -23,10 +23,10 @@ public sealed class PresetNamesTextTests
     [Fact]
     public void Values_AreThoseOfThePages()
     {
-        Assert.Equal("Nom de l'ordinateur : Aléatoire → Modèle", Set(p => p.Unattend.ComputerNameMode = ComputerNameMode.Pattern));
-        Assert.Equal("Écran masqué : licence : Oui → Non", Set(p => p.Unattend.HideEulaPage = false));
+        Assert.Equal("Choix du nom : Aléatoire → Modèle", Set(p => p.Unattend.ComputerNameMode = ComputerNameMode.Pattern));
+        Assert.Equal("Masqué : licence : Oui → Non", Set(p => p.Unattend.HideEulaPage = false));
         Assert.Equal("Découper en .swm : Non → Oui\nTaille d'un fichier : 3800 Mo → 2000 Mo", Set(p => (p.Output.SplitImage, p.Output.SplitSizeMb) = (true, 2000)));
-        Assert.Equal("+ Pare-feu : Arrêté", Set(p => p.Linux.Security.Firewall.Enabled = false));
+        Assert.Equal("+ État du pare-feu : Arrêté", Set(p => p.Linux.Security.Firewall.Enabled = false));
         Assert.Equal("+ Capture : édition : 3", Set(p => p.Deployment.Fog.Capture.EditionIndex = 3));
         Assert.Equal("Disque : Par numéro → Le plus petit", Set(p => p.Unattend.TargetDisk.Choice = TargetDiskChoice.Smallest));
         Assert.Equal("Disque : Choisi par FOG → Le plus petit", Set(p => p.Deployment.Fog.Publish.TargetDisk.Choice = TargetDiskChoice.Smallest));
