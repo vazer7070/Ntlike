@@ -69,7 +69,7 @@ public sealed class LinuxReportTests : IDisposable
         var phase = Assert.Single(report.Phases);
         Assert.Equal(("PostSetup", 200, 1), (phase.Name, phase.Seconds, phase.Restarts));
         Assert.Equal(new DateTimeOffset(2026, 12, 28, 9, 0, 0, TimeSpan.FromHours(1)), phase.Started);
-        Assert.True(report.Disk.Size > 0);
+        Assert.Equal((500_000_000_000, 200_000_000_000), (report.Disk.Size, report.Disk.Free));
     }
 
     [NonWindowsFact]
@@ -194,6 +194,9 @@ public sealed class LinuxReportTests : IDisposable
         var start = new ProcessStartInfo("/bin/bash") { RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8 };
         start.ArgumentList.Add(script);
         start.Environment["NTL_ROOT"] = _root.FullName;
+
+        // La place de l'ordinateur qui lance l'essai changerait le verdict.
+        start.Environment["BASH_FUNC_df%%"] = "() { echo '500000000000 200000000000'; }";
         using var process = Process.Start(start)!;
         var errors = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();
