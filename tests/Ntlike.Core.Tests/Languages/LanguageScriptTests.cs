@@ -1,0 +1,234 @@
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages.Planning;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.TestSupport;
+
+namespace Ntlike.Core.Tests.Languages;
+
+/// <summary>Scripts de langue, vraiment exécutés avec un DISM simulé qui garde l'état d'une image.</summary>
+public sealed class LanguageScriptTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("ntlike-langues-").FullName;
+
+    public LanguageScriptTests()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "etat"));
+        Directory.CreateDirectory(Path.Combine(_root, "image"));
+        Directory.CreateDirectory(Path.Combine(_root, "media", "sources"));
+    }
+
+    private string Source => Path.Combine(_root, "source");
+
+    private string[] Calls => File.Exists(State("appels")) ? [.. File.ReadAllLines(State("appels")).Select(l => l.Replace(_root, string.Empty, StringComparison.Ordinal))] : [];
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private string State(string name) => Path.Combine(_root, "etat", name);
+
+    private void AddSource(params string[] files)
+    {
+        foreach (var file in files)
+        {
+            var path = Path.Combine([Source, .. file.Split('\\')]);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "x");
+        }
+    }
+
+    /// <summary>DISM simulé : /Get-… lit l'état, /Add-… et /Remove-… l'écrivent ; ce qui contient « refus » échoue.</summary>
+    private string Dism()
+    {
+        var path = Path.Combine(_root, "dism.sh");
+        File.WriteAllText(path, $$"""
+            #!/bin/sh
+            S='{{Path.Combine(_root, "etat")}}'
+            list() { [ -f "$S/$1" ] && while read -r l; do echo "$2 : $l"; echo "State : Installed"; echo; done < "$S/$1"; }
+            case "$*" in
+              *Get-Packages*) list paquets 'Package Identity'; exit 0;;
+              *Get-Capabilities*) list capacites 'Capability Identity'; echo 'Capability Identity : App.Absente~~~~0.0.1.0'; echo 'State : Not Present'; exit 0;;
+              *Get-Intl*) echo 'Default system UI language : fr-FR'; exit 0;;
+              *Get-ProvisionedAppxPackages*) list applis 'PackageName'; exit 0;;
+            esac
+            shift
+            verb="$1"; shift
+            echo "$verb $1 $2" | sed 's# /LogPath.*##; s# /English.*##; s# *$##' >> "$S/appels"
+            name="${1#*:}"
+            case "$*" in *refus*) exit 87;; *manque*) exit 1;; esac
+            case "$verb" in
+              /Add-Capability) echo "$name" >> "$S/capacites";;
+              /Gen-LangINI) printf '[Available UI Languages]\r\nfr-FR = 3\r\n\r\n[Fallback Languages]\r\nfr-FR = en-us\r\n' > "${1#*:}/sources/lang.ini";;
+            esac
+            exit 0
+            """.ReplaceLineEndings("\n"));
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        return path;
+    }
+
+    private PwshResult Run(ImageTargetKind kind, Func<PlanContext, IEnumerable<PlanStep>> steps, Action<Preset> edit, int build = 26200)
+    {
+        var preset = new Preset { Name = "Test" };
+        preset.Languages.Sources = [@"D:\Langues"];
+        edit(preset);
+        var context = TestContexts.Create(preset, kind: kind, build: build, tools: new TestTools { DismPath = Dism() });
+        var script = ((PowerShellAction)Assert.Single(steps(context)).Actions[0]).Script
+            .Replace(@"D:\Langues", Source, StringComparison.Ordinal)
+            .Replace(context.Target!.MountDirectory, Path.Combine(_root, "image"), StringComparison.Ordinal)
+            .Replace(context.Layout.MediaDirectory, Path.Combine(_root, "media"), StringComparison.Ordinal);
+        return PwshRunner.Run(script);
+    }
+
+    [UnixPowerShellFact]
+    public void Install_AddsWhatTheSourcesHave_AndSaysTheRest()
+    {
+        AddSource([.. LanguageFiles.Media("de-DE").Where(f => !f.Contains("Speech", StringComparison.Ordinal))]);
+        File.WriteAllLines(State("paquets"), ["Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584"]);
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.Add, p =>
+        {
+            p.Languages.Add = ["fr-FR", "de-DE"];
+            p.Languages.Features = [LanguageFeature.Basic, LanguageFeature.Ocr, LanguageFeature.Speech];
+            p.Languages.Default = "de-DE";
+        });
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal(
+            [
+                "/Add-Package /PackagePath:/source/LanguagesAndOptionalFeatures/" + LanguageFiles.Pack("de-DE"),
+                "/Add-Capability /CapabilityName:Language.Basic~~~de-DE~0.0.1.0 /Source:/source/LanguagesAndOptionalFeatures",
+                "/Add-Capability /CapabilityName:Language.OCR~~~de-DE~0.0.1.0 /Source:/source/LanguagesAndOptionalFeatures",
+                "/Set-AllIntl:de-DE",
+            ],
+            Calls);
+        Assert.Contains("\"status\":\"added\",\"name\":\"Allemand (Allemagne) (de-DE)\"", result.Output, StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"notFound\",\"name\":\"Allemand (Allemagne) : reconnaissance vocale\"", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Déjà dans l'image", result.Output.Replace("\\u0027", "'", StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
+    public void Install_StopsWhenALanguageIsMissing_AfterTheOthers()
+    {
+        AddSource(LanguageFiles.Media("de-DE"));
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.Add, p =>
+        {
+            p.Languages.Add = ["es-ES", "de-DE"];
+            p.Languages.Features = [];
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("Espagnol (Espagne) (es-ES) : module linguistique introuvable", result.Output.ReplaceLineEndings(" "), StringComparison.Ordinal);
+        Assert.Single(Calls, c => c.Contains("de-de", StringComparison.Ordinal));
+    }
+
+    /// <summary>Un motif garde la langue d'interface de l'image ; les composants partent dans l'ordre inverse de leur ajout.</summary>
+    [UnixPowerShellFact]
+    public void Remove_ByPattern_KeepsTheLanguageOfTheImage()
+    {
+        File.WriteAllLines(State("paquets"),
+        [
+            "Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584",
+            "Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~de-DE~10.0.26100.6584",
+            "Microsoft-Windows-LanguageFeatures-Basic-de-de-Package~31bf3856ad364e35~amd64~~10.0.26100.1",
+        ]);
+        File.WriteAllLines(State("capacites"), ["Language.Basic~~~de-DE~0.0.1.0", "Language.Basic~~~fr-FR~0.0.1.0", "Language.Speech~~~de-DE~0.0.1.0", "Language.Fonts.Jpan~~~und-JPAN~0.0.1.0", "Language.TextToSpeech~~~de-DE~0.0.1.0"]);
+        File.WriteAllLines(State("applis"), ["Microsoft.LanguageExperiencePackca-ES_26100.1.1.0_neutral__8wekyb3d8bbwe", "Microsoft.Paint_1.0_neutral__8wekyb3d8bbwe"]);
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.BeforeUpdates, p => p.Languages.Remove = ["*"]);
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal(
+            [
+                "/Remove-Capability /CapabilityName:Language.Speech~~~de-DE~0.0.1.0",
+                "/Remove-Capability /CapabilityName:Language.TextToSpeech~~~de-DE~0.0.1.0",
+                "/Remove-Capability /CapabilityName:Language.Basic~~~de-DE~0.0.1.0",
+                "/Remove-Package /PackageName:Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~de-DE~10.0.26100.6584",
+                "/Remove-ProvisionedAppxPackage /PackageName:Microsoft.LanguageExperiencePackca-ES_26100.1.1.0_neutral__8wekyb3d8bbwe",
+            ],
+            Calls);
+    }
+
+    [UnixPowerShellFact]
+    public void Apps_AreProvisionedWithTheirLicense()
+    {
+        AddSource(@"LocalExperiencePack\ca-es\LanguageExperiencePack.ca-ES.Neutral.appx", @"LocalExperiencePack\ca-es\License.xml");
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.Apps, p => p.Languages.Add = ["ca-ES"], build: 19045);
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal(["/Add-ProvisionedAppxPackage /PackagePath:/source/LocalExperiencePack/ca-es/LanguageExperiencePack.ca-ES.Neutral.appx /LicensePath:/source/LocalExperiencePack/ca-es/License.xml"], Calls);
+    }
+
+    /// <summary>« Add languages to WinRE » : lp.cab, les composants présents dans l'image, les polices, puis la synthèse vocale.</summary>
+    [UnixPowerShellFact]
+    public void WinPE_FollowsTheComponentsOfTheImage()
+    {
+        const string folder = @"Windows Preinstallation Environment\x64\WinPE_OCs\";
+        AddSource(folder + @"ja-jp\lp.cab", folder + @"ja-jp\WinPE-WMI_ja-JP.cab", folder + @"ja-jp\WinPE-NetFX_ja-JP.cab", folder + "WinPE-FontSupport-ja-JP.cab", folder + "WinPE-Speech-TTS.cab", folder + "WinPE-Speech-TTS-ja-JP.cab",
+            @"Windows Preinstallation Environment\arm64\WinPE_OCs\ja-jp\lp.cab");
+        File.WriteAllLines(State("paquets"), ["WinPE-WMI-Package~31bf3856ad364e35~amd64~~10.0.26100.1", "WinPE-Rejuv-Package~31bf3856ad364e35~amd64~~10.0.26100.1"]);
+
+        var result = Run(ImageTargetKind.WinRE, LanguagePlanner.Add, p =>
+        {
+            p.Languages.Add = ["ja-JP"];
+            p.Languages.Default = "ja-JP";
+            p.Languages.Recovery = true;
+        });
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal(
+            [
+                "/Add-Package " + At("ja-jp/lp.cab"),
+                "/Add-Package " + At("ja-jp/WinPE-WMI_ja-JP.cab"),
+                "/Add-Package " + At("WinPE-FontSupport-ja-JP.cab"),
+                "/Add-Package " + At("WinPE-Speech-TTS.cab"),
+                "/Add-Package " + At("WinPE-Speech-TTS-ja-JP.cab"),
+                "/Set-AllIntl:ja-JP",
+            ],
+            Calls);
+
+        static string At(string file) => "/PackagePath:/source/Windows Preinstallation Environment/x64/WinPE_OCs/" + file;
+    }
+
+    [UnixPowerShellFact]
+    public void Setup_CopiesTheTextsOfTheImage_AndTheSameLangIni()
+    {
+        foreach (var (folder, file) in new[] { ("de-DE", "setup.exe.mui"), ("fr-FR", "setup.exe.mui") })
+        {
+            var path = Path.Combine(_root, "image", "sources", folder, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, folder);
+        }
+
+        AddSource(LanguageFiles.Media("de-DE"));
+        var result = Run(ImageTargetKind.BootSetup, LanguagePlanner.Setup, p =>
+        {
+            p.Languages.Add = ["de-DE"];
+            p.Languages.Default = "de-DE";
+            p.Languages.Setup = true;
+        });
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal("de-DE", File.ReadAllText(Path.Combine(_root, "media", "sources", "de-DE", "setup.exe.mui")));
+        Assert.Equal(["/Gen-LangINI /Distribution:/media", "/Set-SetupUILang:de-DE /Distribution:/media"], Calls);
+        var ini = File.ReadAllBytes(Path.Combine(_root, "media", "sources", "lang.ini"));
+        Assert.Equal(ini, File.ReadAllBytes(Path.Combine(_root, "image", "sources", "lang.ini")));
+    }
+
+    [UnixPowerShellFact]
+    public void ACapabilityThatDismRefuses_StopsTheStep()
+    {
+        AddSource(LanguageFiles.Media("de-DE"));
+        var result = Run(ImageTargetKind.Install, c => [LanguagePlanner.Capabilities(c, ["Rsat.refus~~~~0.0.1.0", "OpenSSH.Server~~~~0.0.1.0"], PlanPhase.Updates)], _ => { });
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(2, Calls.Length);
+        Assert.Contains("Rsat.refus", result.Output, StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"added\",\"name\":\"Serveur OpenSSH\"", result.Output, StringComparison.Ordinal);
+    }
+}

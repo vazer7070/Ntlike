@@ -31,7 +31,8 @@ internal static class LanguageEditions
         }
 
         var editions = PlanBuilder.ResolveEditions(request);
-        if (request.ExistingMountDirectory is not null || editions.Any(e => e.Info is not { Languages.Count: > 0 }))
+        if (request.ExistingMountDirectory is not null || editions.Any(e => e.Info is not { Languages.Count: > 0 })
+            || !request.KnownImages.Select(i => i.Index).Distinct().Order().SequenceEqual(Enumerable.Range(1, request.KnownImages.Count)))
         {
             issues.Add(new ValidationIssue(IssueSeverity.Warning, LanguageIssueCodes.LayoutUnknownEditions, "Une édition par langue : impossible ici, toutes les langues vont dans chaque édition.")
             {

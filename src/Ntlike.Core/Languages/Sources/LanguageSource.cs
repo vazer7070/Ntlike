@@ -64,6 +64,9 @@ public sealed partial class LanguageSource
     /// <summary>La source contient au moins une langue ou une fonctionnalité.</summary>
     public bool IsUseful => ClientPacks.Count + ServerPacks.Count + InterfacePacks.Count + InterfaceApps.Count + Features.Count + WinPE.Count + Setup.Count + OtherFeatures > 0;
 
+    /// <summary>Des fonctionnalités sont dans un sous-dossier : DISM ne les y cherche pas.</summary>
+    public bool HasNestedFeatures { get; private init; }
+
     /// <summary>Contient des fonctionnalités à la demande.</summary>
     public bool HasFeatures => Features.Count + OtherFeatures > 0;
 
@@ -131,6 +134,7 @@ public sealed partial class LanguageSource
         var setup = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         var others = 0;
         var size = 0L;
+        var nested = false;
         foreach (var file in files)
         {
             var name = WinPath.GetFileName(file.Path);
@@ -171,6 +175,7 @@ public sealed partial class LanguageSource
                 known = false;
             }
 
+            nested |= known && name.Length != file.Path.Length && OtherFeatureName().IsMatch(name);
             size += known ? file.Size : 0;
         }
 
@@ -184,6 +189,7 @@ public sealed partial class LanguageSource
             WinPE = winPE,
             Setup = [.. setup],
             OtherFeatures = others,
+            HasNestedFeatures = nested,
             Build = BuildName().Match(path) is { Success: true } build ? int.Parse(build.Groups[1].Value, CultureInfo.InvariantCulture) : null,
             Size = size,
         };

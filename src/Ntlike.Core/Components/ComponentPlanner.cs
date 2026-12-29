@@ -9,6 +9,7 @@ using Ntlike.Core.Languages.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Reports;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -338,6 +339,7 @@ public static class ComponentPlanner
                 TargetLabel = target.Label,
                 Actions = actions,
                 IsLongRunning = true,
+                Report = [.. names.Select(n => new ReportEntry(ReportSections.Features, ReportStatus.Added, FeatureOnDemandCatalog.Find(n)?.Label ?? n) { Detail = source ?? (options.LimitAccess ? "Image" : "Windows Update") })],
             },
         ];
     }

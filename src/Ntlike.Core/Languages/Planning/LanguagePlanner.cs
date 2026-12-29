@@ -117,10 +117,10 @@ internal static class LanguagePlanner
         };
     }
 
-    /// <summary>Les capacités demandent un script : leur source est un ISO, ou il y en a plusieurs.</summary>
+    /// <summary>Les capacités demandent un script : leur source est un ISO ou un support entier, ou il y en a plusieurs.</summary>
     public static bool NeedsScript(PlanContext context) =>
         context.LanguageNeeds.Sources is { Count: > 0 } sources
-        && (sources.Count > 1 || sources[0].Option != "features.capabilitySource" || LanguageSource.IsImagePath(sources[0].Path));
+        && (sources.Count > 1 || sources[0].Option != "features.capabilitySource" || LanguageSource.IsImagePath(sources[0].Path) || sources[0].Content?.HasNestedFeatures == true);
 
     /// <summary>Une fois l'image servie : <c>lang.ini</c>, langues inutilisées à garder, .NET Framework 3.5 et relecture.</summary>
     public static IEnumerable<PlanStep> Finish(PlanContext context)

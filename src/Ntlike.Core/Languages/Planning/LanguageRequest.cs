@@ -33,7 +33,7 @@ internal sealed record LanguageRequest
     public IReadOnlyList<(string Base, string For)> Bases { get; init; } = [];
 
     /// <summary>Interfaces livrées en paquet .cab, ou composants : leurs fichiers doivent être mis à jour ensuite.</summary>
-    public bool AddsPackages => Packages.Count > 0 || Features.Count > 0;
+    public bool AddsPackages => Features.Count > 0 || Packages.Any(t => !Installed.Contains(t, StringComparer.OrdinalIgnoreCase));
 
     public IReadOnlyList<string> Packages => [.. Add.Where(t => LanguageCatalog.Find(t) is not { } l || l.IsPackage(Build))];
 
@@ -94,7 +94,7 @@ internal sealed record LanguageRequest
         }
 
         add = [.. bases.Select(b => b.Base), .. add];
-        var patterns = (only is null ? options.Remove : ["*"]).Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToList();
+        var patterns = options.Remove.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToList();
         var main = only ?? Tag(options.Default);
         var fallback = Tag(options.Fallback);
         string[] needed =
@@ -104,7 +104,12 @@ internal sealed record LanguageRequest
             .. fallback is null ? [] : (string[])[fallback],
             .. add.SelectMany(t => LanguageCatalog.Find(t)?.Bases ?? []).Where(present.Contains).Take(1),
         ];
-        var wildcard = patterns.Exists(Wildcard.HasWildcards);
+        if (only is not null)
+        {
+            patterns.AddRange(present.Where(t => !needed.Contains(t, StringComparer.OrdinalIgnoreCase)));
+        }
+
+        var wildcard = only is not null || patterns.Exists(Wildcard.HasWildcards);
         var wanted = add.Select(t => (Tag: t, Language: LanguageCatalog.Find(t))).ToList();
         var capabilities = wanted.SelectMany(w => (w.Language ?? new LanguageInfo { Tag = w.Tag, Features = LanguageCapability.Order }).Capabilities(options.Features ?? [])).Distinct().ToList();
         return new LanguageRequest
