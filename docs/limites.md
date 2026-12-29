@@ -25,9 +25,10 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Choix du disque par une règle, dans le fichier de réponses (28 décembre 2026) | réussi, 7 min : Windows installé sur le plus petit de deux disques, l'autre intact ; avec **Seul disque interne** et deux disques, rien d'effacé, disque demandé. Ajoutés depuis et simulés seulement : partitions lues par `diskpart`, édition trouvée d'après la clé |
 | Disque occupé, partitions gardées, NVMe ou USB, démarrage en BIOS ou par une clé USB, Windows 10 et Windows Server avec une règle de disque | essayés avec des disques simulés seulement |
 | Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
-| Rapport de chaque ordinateur | réussi avec un serveur FOG 1.8.1 et son agent sous Linux ; jamais sur un vrai Windows, avec l'ancien client FOG ni sur un partage de domaine |
-| Mises à jour déjà présentes, second passage, Defender, composants de Microsoft, `/ResetBase` au premier démarrage | essayés avec un DISM et un catalogue simulés |
-| Nom de repli **Aucun**, compte préparé par WDS, nom avec `{RANDOM}` : attente, tâche planifiée, contrôle du compte ordinateur | essayés avec un Windows et un annuaire simulés |
+| Rapport de chaque ordinateur | réussi avec un serveur FOG 1.8.1 et son agent sous Linux, et sur un vrai Windows Server 2025 avec un dossier partagé ; jamais avec l'ancien client FOG, sur un partage de domaine ni après un vrai déploiement |
+| Mises à jour déjà présentes, second passage, paquets imbriqués, WinRE, Defender, composants de Microsoft, `/ResetBase` au premier démarrage ou avant une capture | essayés avec un DISM, un sysprep et un catalogue simulés |
+| Nom d'après les cartes réseau ou la fiche FOG, nom de repli **Aucun**, étape en attente rejouée par SYSTEM avec ses secrets | réussis sur un vrai Windows Server 2025, sans renommer le poste |
+| Compte préparé par WDS, nom avec `{RANDOM}`, contrôle du compte ordinateur | essayés avec un annuaire simulé |
 
 Une seule image réelle a été ouverte. Windows 10, Windows Server, les autres langues et ARM64 n'ont été essayés qu'avec des données de test :
 construire d'abord une image, et l'installer dans une machine virtuelle.
@@ -78,7 +79,7 @@ WDS simulé : jusqu'au noyau d'Ubuntu 20.04, et jusqu'à la demande du programme
 
 ### Images Linux
 
-Essais du 22 au 28 décembre 2026.
+Essais du 22 au 29 décembre 2026.
 
 | Point | État |
 |---|---|
@@ -88,6 +89,7 @@ Essais du 22 au 28 décembre 2026.
 | Construction par une machine SSH | essayée avec un serveur local seulement |
 | Ubuntu Server 20.04 (installeur Debian) installé sans personne, sur deux disques chiffrés avec LVM | réussi en UEFI dans une machine virtuelle : aucune question, connexion et étapes du premier démarrage |
 | Ubuntu Server 26.04.1, exemple « serveur minimal », installé sans personne en UEFI dans une machine virtuelle | réussi en 64 min : système démarré, puis comptes, réseau, LVM, pare-feu, partage et étapes du premier démarrage vérifiés ; un délai de systemd allongé pour cette machine lente |
+| Ubuntu Server 26.04.1 sur deux disques en miroir, en ZFS puis en LVM, installé sans personne en UEFI, puis démarré avec chaque disque seul | réussi dans une machine virtuelle ; un disque perdu n'a pas été remplacé |
 | Xubuntu 20.04.6 (ancien installeur graphique d'Ubuntu), deux comptes, six logiciels retirés, installé sans personne en BIOS dans une machine virtuelle | réussi : aucune question, étapes de la fin d'installation et du premier démarrage sans échec, logiciels toujours absents, session ouverte avec le mot de passe du preset |
 | Session live de la même image, ouverte depuis l'ISO en UEFI | réussie : bureau, langue et heure du preset |
 | Ubuntu Desktop 24.04.5, exemple « poste bureautique », installé sans personne en UEFI dans une machine virtuelle | réussi : aucune question ; au premier démarrage, nom, compte, session GNOME en français, applications épinglées, marque-page réseau et pare-feu ; imprimante en attente, faute d'imprimante |
@@ -135,6 +137,7 @@ Essais du 22 au 28 décembre 2026.
 | Image d'un compte de plus de 1 Mo | Sous Linux, elle est ignorée, avec un avertissement, si le système n'a aucun outil pour la réduire. |
 | Réseau sous Linux | Ni pont ni agrégat de cartes. |
 | Premier démarrage sous Linux | Demande systemd. |
+| Disques en miroir | Démarrer avec un seul disque n'a été essayé que sur Ubuntu 26.04. Ubuntu 24.04 et plus anciens : un volume ZFS chiffré ou en RAID 5, 6 ou 10 ne démarre pas s'il manque un disque. openSUSE et SUSE : un seul disque porte la partition EFI. |
 | Installeur de Debian | Il pose la question s'il faut garder une partition. Pas de RAID chiffré ; la phrase de passe est demandée pour chaque disque. |
 | Image live de Debian installée par l'installeur de Debian | Le compte saisi à l'installation n'est pas créé si le preset en ajoute déjà un. |
 | YaST et Agama | Les changements ne se font que pendant une installation préparée. Un volume LVM existant ne peut pas être repris. |
@@ -149,8 +152,8 @@ Essais du 22 au 28 décembre 2026.
 | Taille d'une capacité ou d'une fonctionnalité | Celle d'une capacité n'apparaît que si ses paquets la déclarent ; celle d'une fonctionnalité n'est pas connue. |
 | Support étendu (ESU) | Les mises à jour de Windows 10 postérieures au 14 octobre 2025 ne s'intègrent pas à une image : la dernière qui s'intègre est utilisée. Les éditions LTSC ont leurs propres dates. |
 | Mise à jour déjà présente | Certains paquets de Windows 11 24H2 et suivants ne s'ouvrent pas sans DISM : leur numéro KB ou leur révision décide. Un script exporté ne fait pas ce contrôle. |
-| `/ResetBase` au premier démarrage | Le nettoyage commence dix minutes après l'ouverture de session. Ne pas éteindre ni capturer le poste avant la fin (`ResetBase.log`). |
-| Rapport de chaque ordinateur | FOG garde 4 096 octets par snapin : le rapport qu'il reçoit est raccourci, le rapport complet reste sur l'ordinateur et dans le dossier partagé. L'ordinateur écrit dans ce dossier avec son propre compte ; sans domaine, le partage doit accepter les anonymes. Une image Linux n'envoie son rapport que par FOG. |
+| `/ResetBase` au premier démarrage | Le nettoyage commence dix minutes après l'ouverture de session. Ne pas éteindre le poste avant la fin (`ResetBase.log`). Avant une capture, `prepare-capture.ps1` le termine ou le laisse à chaque poste ; avec un autre outil de capture, attendre la fin. |
+| Rapport de chaque ordinateur | FOG garde 4 096 octets par snapin : le rapport qu'il reçoit est raccourci, le rapport complet reste sur l'ordinateur et dans le dossier partagé. L'ordinateur écrit dans ce dossier avec son propre compte ; sans domaine, le partage doit accepter les anonymes. Une image Linux n'envoie son rapport que par FOG. Le snapin passe une seule fois : le rapport que l'ordinateur refait ensuite arrive dans FOG par **Demander un rapport**. |
 | Avancement | Compté en étapes, pas en temps : l'export de l'image ou l'ISO peuvent sembler arrêtés. |
 | Chocolatey | Pas de téléchargement pendant la construction : le poste a besoin d'Internet. |
 | winget | Microsoft ne prend pas en charge `winget.exe` sous le compte SYSTEM. Certains paquets échouent ; choisir alors **Première ouverture de session**, ou le fichier MSI. |

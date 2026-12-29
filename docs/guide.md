@@ -250,7 +250,7 @@ Journaux du poste : `C:\Windows\Logs\NTLike`.
 
 **Options**, **Rapport de chaque ordinateur** : à la fin du premier démarrage, l'ordinateur note son image, son nom, son domaine, ses pilotes manquants, ses
 logiciels et ses erreurs, avec un verdict. Le rapport part par FOG, dans un dossier partagé, ou reste dans `C:\Windows\Logs\NTLike\Report.json`.
-[Lire les rapports](fog.md#rapports).
+Dans l'onglet **Rapports**, **En attente seulement** montre les ordinateurs à qui en demander un nouveau. [Lire les rapports](fog.md#rapports).
 
 ### Commandes
 
