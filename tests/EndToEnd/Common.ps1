@@ -65,7 +65,8 @@ function Invoke-Logged {
     $ErrorActionPreference = 'Continue'
     try {
         & $FilePath @Arguments 2>&1 | ForEach-Object {
-            $text = "$_"
+            # Des programmes de Windows écrivent en UTF-16 dans un tube (wdsutil) : un caractère nul suit chaque lettre.
+            $text = "$_".Replace([string][char]0, '')
             if ($LogFile) { [IO.File]::AppendAllText($LogFile, $text + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding $false)) }
             if (-not $Quiet) { Write-Host $text }
         }
