@@ -496,6 +496,11 @@ report.compare = Comparer Windows au preset
 report.folder = Rapport : dossier partagé
 report.ignoredDevices = Périphériques à ignorer | Périphérique à ignorer
 
+[secureBoot]
+deploy2023 = Installer les certificats de 2023
+revoke2011 = Révoquer 2011
+applySvn = Appliquer le SVN
+
 [bootImage]
 enabled = Traiter les images de démarrage
 processWinPE = Windows PE
@@ -747,7 +752,13 @@ autoReboot = Redémarrer à la fin
 kitImageSource = WinPE : source
 keyboardLayout = Clavier
 networkTimeoutSeconds = Attente du réseau (secondes)
-useBootEx = Fichiers de démarrage signés en 2023
+bootCertificate = Chargeur du kit
+bootCertificate=Auto = D'origine
+bootCertificate=Pca2011 = 2011
+bootCertificate=UefiCa2023 = 2023
+bootCertificate=Both = 2023, et 2011 dans efi\boot2011
+useBootEx = Chargeur des PC : 2023 si accepté
+forceBootEx = Chargeur des PC : toujours 2023
 winPEOptionalComponents = Composants de l'ADK | Composant de l'ADK
 
 [deployment.pxe]
@@ -1579,6 +1590,7 @@ All = Toutes
 Auto = Automatique
 Pca2011 = Windows Production PCA 2011
 UefiCa2023 = Windows UEFI CA 2023
+Both = 2023, avec 2011 pour une clé
 
 [=IsoBootMode]
 BiosAndUefi = BIOS et UEFI

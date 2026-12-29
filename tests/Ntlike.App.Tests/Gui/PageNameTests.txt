@@ -171,6 +171,8 @@ deployment.fog.modelDrivers.models[].pack.sha256
 deployment.fog.modelDrivers.models[].pack.latest
 deployment.fog.modelDrivers.models[].pack.onlyForHardware
 deployment.fog.modelDrivers.serverDirectory
+deployment.network.useBootEx
+deployment.network.forceBootEx
 deployment.network.winPEOptionalComponents
 deployment.pxe.dhcpServers
 deployment.pxe.linux.source
