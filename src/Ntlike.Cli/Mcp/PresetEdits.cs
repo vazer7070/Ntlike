@@ -35,6 +35,12 @@ internal sealed class PresetEdits : IDisposable
             return false;
         }
 
+        if (_files.GetValueOrDefault(file)?.After is { } after && after != Digest(read))
+        {
+            // Modifié ailleurs depuis : ce qui a été écrit avant n'est plus à annuler, l'historique prend la suite.
+            _files.Remove(file);
+        }
+
         var edited = Track(file, history);
         writer.Save(file, preset);
         edited.Before.Push(read);
