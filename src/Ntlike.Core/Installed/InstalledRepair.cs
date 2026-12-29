@@ -1,0 +1,219 @@
+using System.Globalization;
+using System.Text;
+using Ntlike.Core.Components;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Files;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup;
+using Ntlike.Core.Reports;
+using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
+using PowerShellLiteral = Ntlike.Core.PostSetup.PowerShellLiteral;
+
+namespace Ntlike.Core.Installed;
+
+/// <summary>Réparations d'un Windows installé, dans l'ordre où elles se font : chacune compte sur les précédentes.</summary>
+public enum RepairKind
+{
+    /// <summary>Magasin de composants (<c>WinSxS</c>).</summary>
+    Store,
+
+    /// <summary>Fichiers système (SFC), refaits depuis le magasin.</summary>
+    Files,
+
+    /// <summary>Windows Update : services, caches et catalogues.</summary>
+    Update,
+
+    /// <summary>Enregistrement des applications.</summary>
+    Apps,
+
+    /// <summary>Environnement de récupération (WinRE).</summary>
+    Recovery,
+
+    /// <summary>Fichiers de démarrage.</summary>
+    Boot,
+
+    /// <summary>Référentiel WMI.</summary>
+    Wmi,
+}
+
+/// <summary>Ce qu'une réparation a trouvé.</summary>
+public enum RepairState
+{
+    Healthy,
+
+    /// <summary>Abîmé, à réparer.</summary>
+    Damaged,
+
+    Repaired,
+
+    Failed,
+
+    /// <summary>Sans objet sur ce Windows.</summary>
+    Skipped,
+}
+
+/// <summary>Résultat d'une vérification ou d'une réparation.</summary>
+public sealed record RepairResult
+{
+    public RepairKind Kind { get; init; }
+
+    public RepairState State { get; init; }
+
+    /// <summary>Ce qui a été trouvé, en une phrase.</summary>
+    public string Text { get; init; } = string.Empty;
+
+    public IReadOnlyList<string> Details { get; init; } = [];
+
+    /// <summary>Windows demande un redémarrage.</summary>
+    public bool Restart { get; init; }
+}
+
+/// <summary>Options des réparations.</summary>
+public sealed record RepairOptions
+{
+    /// <summary>Image du même Windows (.wim, .esd, .iso ou dossier d'installation) où prendre les fichiers ; null = Windows Update.</summary>
+    public string? Source { get; init; }
+
+    /// <summary>Ne prend rien dans Windows Update.</summary>
+    public bool LimitAccess { get; init; }
+}
+
+/// <summary>Réparations d'un Windows installé : ce qu'elles sont, et leur plan.</summary>
+public static class InstalledRepair
+{
+    private const string ScriptName = "ntlike-reparation.ps1";
+
+    public static IReadOnlyList<RepairKind> All { get; } = Enum.GetValues<RepairKind>();
+
+    /// <summary>Titre d'une réparation.</summary>
+    public static string Title(RepairKind kind) => kind switch
+    {
+        RepairKind.Store => "Magasin de composants",
+        RepairKind.Files => "Fichiers système",
+        RepairKind.Update => "Windows Update",
+        RepairKind.Apps => "Applications",
+        RepairKind.Recovery => "Environnement de récupération",
+        RepairKind.Boot => "Fichiers de démarrage",
+        _ => "WMI",
+    };
+
+    /// <summary>Mot de la ligne de commande et du script.</summary>
+    public static string Id(RepairKind kind) => kind.ToString().ToLowerInvariant();
+
+    /// <summary>Ce que la réparation change en plus de réparer ; null s'il n'y a rien à en dire.</summary>
+    public static string? Consequence(RepairKind kind) => kind switch
+    {
+        RepairKind.Update => "L'historique affiché par Windows Update repart de zéro.",
+        RepairKind.Boot => "Ce Windows devient celui qui démarre par défaut.",
+        _ => null,
+    };
+
+    /// <summary>Un Windows éteint ne peut recevoir ni applications, ni WMI, ni WinRE.</summary>
+    public static bool AppliesTo(RepairKind kind, InstalledWindows windows)
+    {
+        ArgumentNullException.ThrowIfNull(windows);
+        return windows.Online || kind is RepairKind.Store or RepairKind.Files or RepairKind.Update or RepairKind.Boot;
+    }
+
+    /// <summary>Plan des réparations demandées, toujours dans leur ordre.</summary>
+    public static BuildPlan Plan(InstalledWindows windows, IEnumerable<RepairKind> kinds, RepairOptions options, BuildRequest request, IToolLocator tools)
+    {
+        ArgumentNullException.ThrowIfNull(windows);
+        ArgumentNullException.ThrowIfNull(kinds);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(tools);
+        var context = InstalledPlanBuilder.CreateContext(new Presets.Preset { Name = "Réparation" }, request, windows, Security.SecretResolver.Basic, tools, null);
+        var wanted = kinds.Distinct().Order().ToList();
+        var skipped = wanted.Where(k => !AppliesTo(k, windows)).ToList();
+        if (skipped.Count > 0)
+        {
+            context.AddIssue(IssueSeverity.Info, InstalledIssueCodes.OnlineOnly, $"Windows éteint, sans effet : {string.Join(", ", skipped.Select(Title))}.");
+        }
+
+        if (options.Source is { } source && IsMissing(context, source))
+        {
+            context.AddIssue(IssueSeverity.Error, InstalledIssueCodes.NoSource, $"Image d'origine introuvable : {ShortText.Path(source)}");
+        }
+
+        var plan = InstalledPlanBuilder.NewPlan(context, windows, "Réparation");
+        var script = WinPath.Combine(context.Layout.TempDirectory, "Installed", ScriptName);
+        var steps = wanted.Except(skipped).Select(kind => new PlanStep
+        {
+            Id = context.StepId("repair-" + Id(kind)),
+            Title = Title(kind),
+            Phase = PlanPhase.Settings,
+            IsLongRunning = kind is RepairKind.Store or RepairKind.Files,
+            OnFailure = FailurePolicy.Continue,
+            Actions =
+            [
+                new RunProcessAction(context.Tools.PowerShellPath, $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {CommandLine.QuoteAlways(script)} -Repair {Id(kind)} -Fix")
+                {
+                    Description = $"{Title(kind)} : vérifie et répare {InstalledPlanBuilder.Name(windows)}",
+                    SuccessExitCodes = [0, 3010],
+                },
+            ],
+        }).ToList();
+        InstalledPlanBuilder.Complete(context, plan, windows, steps, script, "Écrit le script de réparation", Script(windows, options, context.Layout.ScratchDirectory));
+        return plan;
+    }
+
+    /// <summary>
+    /// Script autonome des réparations : <c>-Repair store,files</c> et <c>-Fix</c>. Sans argument, il vérifie tout sans rien modifier.
+    /// </summary>
+    public static string Script(InstalledWindows windows, RepairOptions options, string scratch)
+    {
+        ArgumentNullException.ThrowIfNull(windows);
+        ArgumentNullException.ThrowIfNull(options);
+        var s = new StringBuilder();
+        void Line(string text = "") => s.Append(text).Append("\r\n");
+        Line("#Requires -Version 5.1");
+        Line("# " + PowerShellLiteral.SingleLine(Catalog.EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300));
+        Line("# Réparations de Windows. Sans argument : vérifie tout, sans rien modifier ; -Fix répare. Codes : 0, 3010 redémarrage, 7 échec, 10 à réparer.");
+        Line("param([string]$Repair = '" + string.Join(',', All.Select(Id)) + "', [switch]$Fix)");
+        Line("$ErrorActionPreference = 'Stop'");
+        Line("$ProgressPreference = 'SilentlyContinue'");
+        Line("try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }");
+        foreach (var (name, value) in Variables(windows, options, scratch))
+        {
+            Line($"${name} = {InstalledHost.Literal(value)}");
+        }
+
+        s.Append(PowerShellLiteral.NormalizeNewLines(InstalledScript.Template("Repair").TrimStart('\uFEFF')));
+        s.Append(PowerShellLiteral.NormalizeNewLines("""
+
+            $NtlFix = [bool]$Fix
+            $NtlCode = 0
+            foreach ($NtlRepair in @($Repair -split ',' | Where-Object { $_ })) {
+                $script:NtlDetails.Clear()
+                $script:NtlRestart = $false
+                $result = Invoke-NtlRepair
+                $status = switch ($result.state) { 'repaired' { 'changed' } 'failed' { 'failed' } 'damaged' { 'refused' } default { 'info' } }
+                [Console]::Out.WriteLine('##ntlike report ' + (ConvertTo-Json -Compress -InputObject ([ordered]@{ section = 'repair'; status = $status; name = $result.text; detail = (@($result.details | Select-Object -First 10) -join ' ; ') })))
+                [Console]::Out.WriteLine($result.text)
+                foreach ($line in $result.details) { [Console]::Out.WriteLine('  ' + $line) }
+                if ($result.state -eq 'failed') { $NtlCode = 7; [Console]::Error.WriteLine($result.text) }
+                elseif ($result.state -eq 'damaged' -and $NtlCode -eq 0) { $NtlCode = 10 }
+                elseif ($result.restart -and $NtlCode -eq 0) { $NtlCode = 3010 }
+            }
+            exit $NtlCode
+
+            """));
+        return s.ToString();
+    }
+
+    internal static Dictionary<string, object?> Variables(InstalledWindows windows, RepairOptions options, string scratch) => new()
+    {
+        ["NtlOnline"] = windows.Online,
+        ["NtlRoot"] = windows.Root,
+        ["NtlBuild"] = windows.Build,
+        ["NtlEdition"] = windows.EditionId,
+        ["NtlSource"] = options.Source,
+        ["NtlLimit"] = options.LimitAccess,
+        ["NtlScratch"] = scratch,
+    };
+
+    private static bool IsMissing(PlanContext context, string path) =>
+        PlanningSupport.CanVerify(context, path) && !context.Inputs.FileExists(path) && !context.Inputs.DirectoryExists(path);
+}

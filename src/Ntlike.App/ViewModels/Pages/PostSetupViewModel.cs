@@ -202,6 +202,12 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
         set => SetOption(Options.Report.EveryStartup, value, v => Options.Report.EveryStartup = v);
     }
 
+    public bool ReportCompares
+    {
+        get => Options.Report.Compare;
+        set => SetOption(Options.Report.Compare, value, v => Options.Report.Compare = v);
+    }
+
     /// <summary>Fin du calcul de l'aperçu en cours.</summary>
     internal Task Preview => _preview.Completion;
 
@@ -249,6 +255,7 @@ public sealed partial class PostSetupViewModel : PostSetupPageViewModel
         OnPropertyChanged(nameof(Reports));
         OnPropertyChanged(nameof(ReportToFog));
         OnPropertyChanged(nameof(ReportEveryStartup));
+        OnPropertyChanged(nameof(ReportCompares));
         StartPreview(TimeSpan.Zero);
     }
 

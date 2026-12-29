@@ -1,6 +1,7 @@
 using System.Text;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.PostSetup.Embedding;
@@ -28,6 +29,10 @@ internal sealed class FogReportSnapin : FogSnapinPackage
     private const int LinuxRetryCode = 75;
 
     private readonly Lazy<string> _script;
+
+    /// <summary>Comparaison avec le preset ; null si le rapport n'en fait pas.</summary>
+    private readonly Lazy<string>? _comparison;
+
     private readonly bool _isLinux;
 
     private FogReportSnapin(Preset preset)
@@ -35,6 +40,7 @@ internal sealed class FogReportSnapin : FogSnapinPackage
     {
         _isLinux = preset.System == PresetSystem.Linux;
         _script = new Lazy<string>(() => _isLinux ? LinuxReportScript.Generate(preset) : ComputerReportScript.Generate(preset));
+        _comparison = !_isLinux && preset.PostSetup.Report.Compare ? new Lazy<string>(() => InstalledScript.Generate(preset)) : null;
     }
 
     public override string Path => "postSetup.report";
@@ -99,11 +105,17 @@ internal sealed class FogReportSnapin : FogSnapinPackage
         }
 
         var bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
-        return
-        [
+        var files = new List<FogSnapinFile>
+        {
             new(FogWindowsSnapin.WrapperFileName, Encoding.ASCII.GetBytes(Wrapper())),
             new(ComputerReportScript.FileName, [.. bom.GetPreamble(), .. bom.GetBytes(_script.Value)]),
-        ];
+        };
+        if (_comparison is not null)
+        {
+            files.Add(new(InstalledScript.FileName, [.. bom.GetPreamble(), .. bom.GetBytes(_comparison.Value)]));
+        }
+
+        return files;
     }
 
     private string Wrapper() => string.Join(

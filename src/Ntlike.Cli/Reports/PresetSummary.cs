@@ -98,6 +98,7 @@ internal static partial class PresetSummary
         yield return List("Fichiers et dossiers supprimés", options.RemovePaths);
         yield return Statement(options.TrimComponentStore, "Magasin de composants réduit : plus aucune mise à jour ni fonctionnalité ajoutable");
         yield return Statement(options.CleanApps, "Anciennes versions d'applications supprimées");
+        yield return Statement(options.RemoveAgain, "Retraits refaits après une mise à jour de Windows");
         yield return List("Fonctions protégées", options.Protect.Select(p => ProtectionCatalog.Default.Find(p) is { } function ? $"{function.Id} — {function.Name}" : p));
         yield return Statement(options.Level != RemovalLevel.Unlimited, "Limite des retraits : " + EffectiveRemovals.LabelOf(options.Level));
     }
@@ -293,7 +294,7 @@ internal static partial class PresetSummary
         if (options.Report is { Enabled: true } report)
         {
             var targets = new[] { report.SendToFog && preset.Deployment.Fog.Enabled ? "FOG" : null, string.IsNullOrWhiteSpace(report.Folder) ? null : report.Folder.Trim() }.OfType<string>().ToList();
-            yield return Statement(true, $"Rapport de chaque ordinateur{(targets.Count == 0 ? string.Empty : " vers " + string.Join(" et ", targets))}{(report.EveryStartup ? ", refait à chaque démarrage" : string.Empty)}");
+            yield return Statement(true, $"Rapport de chaque ordinateur{(targets.Count == 0 ? string.Empty : " vers " + string.Join(" et ", targets))}{(report.EveryStartup ? ", refait à chaque démarrage" : string.Empty)}{(report.Compare ? ", comparé au preset" : string.Empty)}");
             yield return List("Périphériques sans effet sur le verdict", report.IgnoredDevices);
         }
     }

@@ -17,6 +17,9 @@ public sealed class DeploymentOptions
 
     /// <summary>Démarrage réseau : configuration du serveur DHCP.</summary>
     public PxeOptions Pxe { get; set; } = new();
+
+    /// <summary>Mise à niveau sur place d'ordinateurs déjà installés.</summary>
+    public UpgradeOptions Upgrade { get; set; } = new();
 }
 
 /// <summary>Intégration FOG Project (API REST, client FOG, kit de capture).</summary>

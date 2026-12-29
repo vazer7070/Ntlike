@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.System;
+using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
@@ -44,6 +45,13 @@ public static class InstalledScript
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    /// <summary>L'image porte le script : son rapport compare, ou la tâche refait les retraits.</summary>
+    internal static bool IsRequested(Preset preset) => RemovesAgain(preset) || (ComputerReportScript.IsRequested(preset) && preset.PostSetup.Report.Compare);
+
+    /// <summary>Le preset demande que ses retraits soient refaits, et il en a.</summary>
+    internal static bool RemovesAgain(Preset preset) =>
+        preset is { System: PresetSystem.Windows, Components.RemoveAgain: true } && InstalledReference.Of(InstalledPlanBuilder.CreateContext(preset, new BuildRequest(), null, Security.SecretResolver.Basic, null, null)).Remove.Count > 0;
+
     /// <summary>Script d'un preset, pour tout ordinateur dont la version est celle de <paramref name="windows"/> (null : inconnue).</summary>
     public static string Generate(Preset preset, IPlanInputs? inputs = null, InstalledWindows? windows = null)
     {
@@ -82,7 +90,7 @@ public static class InstalledScript
         Line("# ----- Configuration générée -----");
         Line("$NtlScript = $PSCommandPath");
         Line("$NtlHome = Join-Path " + PayloadConventions.RootPowerShellExpression + " " + PowerShellLiteral.Quote(Folder));
-        Line("$NtlLogs = [Environment]::ExpandEnvironmentVariables(" + PowerShellLiteral.Quote(PostSetupAnalyzer.NormalizeLogDirectory(preset.PostSetup?.LogDirectory) ?? PostSetupPaths.DefaultLogDirectory) + ")");
+        Line(LogsLine(preset, "NtlLogs"));
         Line("$NtlMutex = 'Global\\NTLike-Installed'");
         Line("$NtlRemovals = @('apps', 'capabilities', 'features', 'packages', 'paths', 'tasks', 'services', 'drivers')");
         Line("$NtlHost = @{ Mount = ($env:SystemDrive + '\\'); Online = $true; Software = 'SOFTWARE'; System = 'SYSTEM'; User = ''; Users = [bool]$Users }");
@@ -143,6 +151,10 @@ public static class InstalledScript
 
     /// <summary>Un script ou un fichier .reg sans détection ne laisse rien à reconnaître.</summary>
     internal static bool IsProgram(SoftwareItem item) => item.Detection is not null || item.Kind is not (SoftwareKind.PowerShell or SoftwareKind.Command or SoftwareKind.Registry);
+
+    /// <summary>Dossier des journaux du preset, dans une variable.</summary>
+    internal static string LogsLine(Preset preset, string variable) =>
+        $"${variable} = [Environment]::ExpandEnvironmentVariables({PowerShellLiteral.Quote(PostSetupAnalyzer.NormalizeLogDirectory(preset.PostSetup?.LogDirectory) ?? PostSetupPaths.DefaultLogDirectory)})";
 
     internal static string Template(string name) => EmbeddedTemplates.ReadText($"Installed/{name}.ps1");
 

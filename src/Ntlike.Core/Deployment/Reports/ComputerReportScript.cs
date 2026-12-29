@@ -75,6 +75,7 @@ internal static class ComputerReportScript
         Option("Preset", PowerShellLiteral.Quote(name));
         Option("Folder", PowerShellLiteral.Quote(NormalizeFolder(options.Folder) ?? string.Empty));
         Option("EveryStartup", PowerShellLiteral.Bool(options.EveryStartup));
+        Option("Compare", PowerShellLiteral.Bool(options.Compare));
         Option("IgnoredDevices", PowerShellLiteral.StringArray(Patterns(options)));
         Option("Software", PowerShellLiteral.StringArray(Software(preset, PostSetupPhase.SetupComplete)));
         Option("LogonSoftware", PowerShellLiteral.StringArray(Software(preset, PostSetupPhase.FirstLogon)));

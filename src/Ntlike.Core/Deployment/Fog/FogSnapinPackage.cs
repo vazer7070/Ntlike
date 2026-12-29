@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.PostSetup.Embedding;
@@ -96,6 +97,9 @@ internal abstract partial class FogSnapinPackage
     /// <summary>Le poste redémarre après l'installation, quel que soit le client FOG (l'ancien ignore les codes de retour).</summary>
     public abstract bool RestartsComputer { get; }
 
+    /// <summary>Associé aux groupes du preset : il passe à chaque déploiement. Sinon, il se lance sur les ordinateurs choisis.</summary>
+    public virtual bool RunsOnDeployment => true;
+
     /// <summary>L'installation se fait dans l'image à un moment que le snapin ne connaît pas.</summary>
     public virtual bool IgnoresPhase => false;
 
@@ -151,7 +155,7 @@ internal abstract partial class FogSnapinPackage
     public static IReadOnlyList<FogSnapinPackage> List(PlanContext context, Func<string, string>? locate = null, Action<string, IReadOnlyList<ValidationIssue>>? refused = null)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return [.. context.Preset.System == PresetSystem.Linux ? FogLinuxSnapin.List(context, locate) : FogWindowsSnapin.List(context, locate, refused), .. FogReportSnapin.For(context.Preset)];
+        return [.. context.Preset.System == PresetSystem.Linux ? FogLinuxSnapin.List(context, locate) : FogWindowsSnapin.List(context, locate, refused), .. FogReportSnapin.For(context.Preset), .. FogInstalledSnapin.For(context.Preset)];
     }
 
     /// <summary>Snapins à envoyer sur le serveur : ceux de <see cref="List"/>, ou le seul rapport si les logiciels ne sont pas demandés.</summary>
@@ -161,8 +165,8 @@ internal abstract partial class FogSnapinPackage
         return context.Preset.Deployment.Fog.Publish.UploadSnapins ? List(context, locate, refused) : FogReportSnapin.For(context.Preset);
     }
 
-    /// <summary>Le preset a au moins un snapin : un logiciel ou le rapport de l'ordinateur.</summary>
-    public static bool Any(Preset preset) => FogReportSnapin.IsRequested(preset) || (preset.System == PresetSystem.Linux ? FogLinuxSnapin.Candidates(preset).Any() : FogWindowsSnapin.Candidates(preset).Any());
+    /// <summary>Le preset a au moins un snapin : un logiciel, le rapport de l'ordinateur ou les retraits à refaire.</summary>
+    public static bool Any(Preset preset) => FogReportSnapin.IsRequested(preset) || FogInstalledSnapin.For(preset).Count > 0 || (preset.System == PresetSystem.Linux ? FogLinuxSnapin.Candidates(preset).Any() : FogWindowsSnapin.Candidates(preset).Any());
 
     /// <summary>
     /// Nom utilisable pour un dossier de Windows et sur une ligne de commande : le client historique de FOG extrait le paquet dans

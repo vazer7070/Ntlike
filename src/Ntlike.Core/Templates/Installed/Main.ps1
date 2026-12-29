@@ -50,7 +50,11 @@ function Install-NtlKeep {
 
 function Uninstall-NtlKeep {
     Unregister-NtlKeepTask
-    if (Test-Path -LiteralPath $NtlHome) { Remove-Item -LiteralPath $NtlHome -Recurse -Force }
+    # Le rapport de l'ordinateur compare avec ce même script : il le garde.
+    $kept = Test-Path -LiteralPath (Join-Path (Split-Path -Path $NtlHome -Parent) 'Report\Report.ps1') -PathType Leaf
+    foreach ($path in @((Join-Path $NtlHome 'state.json'), $(if (-not $kept) { $NtlHome }))) {
+        if ($path -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Recurse -Force }
+    }
     Write-NtlLine 'Tâche \NTLike\Keep retirée.'
 }
 

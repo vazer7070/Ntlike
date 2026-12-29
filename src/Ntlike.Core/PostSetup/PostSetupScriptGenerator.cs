@@ -3,6 +3,7 @@ using System.Text;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -79,6 +80,11 @@ internal static partial class PostSetupScriptGenerator
         if (model.Report is { } report)
         {
             files.Add(new PostSetupGeneratedFile(PayloadConventions.InImage(ComputerReportScript.RelativePath), report, TextFileEncoding.Utf8Bom, Sensitive: false, "Rapport de l'ordinateur (SYSTEM)"));
+        }
+
+        if (model.Installed is { } installed)
+        {
+            files.Add(new PostSetupGeneratedFile(PayloadConventions.InImage(InstalledScript.RelativePath), installed, TextFileEncoding.Utf8Bom, Sensitive: false, "Comparaison avec le preset et retraits à refaire"));
         }
 
         foreach (var script in model.Scripts.Where(s => s.Content is not null))
@@ -196,6 +202,12 @@ internal static partial class PostSetupScriptGenerator
         AppendScriptSteps(sb, scripts, "5. Scripts personnalisés");
         AppendHookStage(sb, model.SystemHooks, PostSetupHookStage.AfterSoftware, "6. Extraits « après les logiciels »", removeSecretFiles: true);
         AppendHookStage(sb, model.SystemHooks, PostSetupHookStage.Final, "7. Extraits « fin »", removeSecretFiles: true);
+
+        if (model.RemovesAgain)
+        {
+            AppendComment(sb, "Tâche qui refait les retraits après une mise à jour de Windows");
+            AppendStep(sb, "Retraits après une mise à jour", continueOnError: true, "$null = Invoke-NtlikeProcess -FilePath (Get-NtlikePowerShellPath) -ArgumentList ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{0}\" -Action Register' -f (Join-Path $NtlikeRoot " + PowerShellLiteral.Quote(InstalledScript.RelativePath) + ")) -SuccessExitCodes @(0) -RetryExitCodes @() -TimeoutMinutes 5");
+        }
 
         AppendComment(sb, "8. Nettoyage");
         if (model.CleanupAnswerFiles)

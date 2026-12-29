@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Deployment.Reports;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
@@ -67,6 +68,8 @@ internal static partial class PostSetupAnalyzer
             WingetUseClientModule = options.WingetUseClientModule,
             ChocolateyBootstrapUrl = (options.ChocolateyBootstrapUrl ?? string.Empty).Trim(),
             Report = ComputerReportScript.IsRequested(context.Preset) ? ComputerReportScript.Generate(context.Preset) : null,
+            Installed = InstalledScript.IsRequested(context.Preset) ? InstalledScript.Generate(context.Preset, context.Inputs) : null,
+            RemovesAgain = InstalledScript.RemovesAgain(context.Preset),
             HasCandidates = hasCandidates,
         };
 

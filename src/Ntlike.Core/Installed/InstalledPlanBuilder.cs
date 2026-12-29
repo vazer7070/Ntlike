@@ -28,6 +28,9 @@ public sealed record InstalledRequest
 
     /// <summary>Point de restauration avant la première modification.</summary>
     public bool RestorePoint { get; init; }
+
+    /// <summary>Seulement les mises à jour du preset (<c>updates</c>), fichiers et catalogue compris.</summary>
+    public bool UpdatesOnly { get; init; }
 }
 
 /// <summary>
@@ -76,16 +79,13 @@ public static class InstalledPlanBuilder
         ArgumentNullException.ThrowIfNull(request);
         var options = request.Installed ?? throw new ArgumentException("Aucun Windows installé dans la demande.", nameof(request));
         var windows = options.Windows;
-        var context = CreateContext(preset, request, windows, secrets, tools, inputs);
-        var plan = new BuildPlan
+        if (options.UpdatesOnly)
         {
-            Title = $"{(string.IsNullOrWhiteSpace(windows.Computer) ? windows.Root : windows.Computer)} — {preset.Name}",
-            PresetName = preset.Name,
-            PresetFile = request.PresetFile,
-            Layout = context.Layout,
-            CreatedAt = context.Timestamp,
-            Identity = context.Identity,
-        };
+            preset = new Preset { Name = "Mises à jour", Updates = preset.Updates, Build = preset.Build };
+        }
+
+        var context = CreateContext(preset, request, windows, secrets, tools, inputs);
+        var plan = NewPlan(context, windows, preset.Name);
 
         // Ce qui n'a pas d'effet ici ne peut pas arrêter la correction.
         plan.Issues.AddRange(PresetValidator.Validate(preset, validationContext).Where(i => !IsIgnored(i.Path)));
@@ -146,19 +146,47 @@ public static class InstalledPlanBuilder
 
         if (steps.Count == 0)
         {
-            context.AddIssue(IssueSeverity.Info, InstalledIssueCodes.NothingToDo, "Ce preset ne demande rien à un Windows installé.");
+            context.AddIssue(IssueSeverity.Info, InstalledIssueCodes.NothingToDo, options.UpdatesOnly ? "Ce preset n'ajoute aucune mise à jour." : "Ce preset ne demande rien à un Windows installé.");
         }
-        else
+
+        Complete(context, plan, windows, steps, ScriptPath(context), "Écrit le script de correction du preset", InstalledScript.Generate(context, reference));
+        plan.Contents = plan.Contents! with { WritesReport = preset.Build.Report };
+        return plan;
+    }
+
+    /// <summary>Plan sur un Windows installé ; <see cref="Complete"/> lui donne ses étapes.</summary>
+    internal static BuildPlan NewPlan(PlanContext context, InstalledWindows windows, string subject) => new()
+    {
+        Title = $"{Name(windows)} — {subject}",
+        PresetName = context.Preset.Name,
+        PresetFile = context.Request.PresetFile,
+        Layout = context.Layout,
+        CreatedAt = context.Timestamp,
+        Identity = context.Identity,
+    };
+
+    /// <summary>
+    /// Ajoute les étapes au plan, avec l'écriture du script qu'elles lancent (<paramref name="script"/>, null = aucun) et sa suppression.
+    /// </summary>
+    internal static void Complete(PlanContext context, BuildPlan plan, InstalledWindows windows, List<PlanStep> steps, string? script, string description, string? content)
+    {
+        if (steps.Count > 0)
         {
-            steps.Insert(0, Prepare(context, reference));
-            steps.Add(new PlanStep
+            var actions = new List<PlanAction> { new CreateDirectoryAction(context.Layout.ScratchDirectory), new CreateDirectoryAction(context.Layout.LogDirectory) };
+            if (script is not null)
             {
-                Id = context.StepId("cleanup"),
-                Title = "Nettoyage",
-                Phase = PlanPhase.Cleanup,
-                    Actions = [new DeletePathAction(ScriptPath(context)) { IgnoreMissing = true, Description = "Supprime le script de correction" }],
-                OnFailure = FailurePolicy.Continue,
-            });
+                actions.Add(new WriteTextFileAction(script, content!) { Description = description, Encoding = TextFileEncoding.Utf8Bom });
+                steps.Add(new PlanStep
+                {
+                    Id = context.StepId("cleanup"),
+                    Title = "Nettoyage",
+                    Phase = PlanPhase.Cleanup,
+                    Actions = [new DeletePathAction(script) { IgnoreMissing = true, Description = "Supprime le script" }],
+                    OnFailure = FailurePolicy.Continue,
+                });
+            }
+
+            steps.Insert(0, new PlanStep { Id = context.StepId("prepare"), Title = $"Préparation de {Name(windows)}", Phase = PlanPhase.Prepare, Actions = actions });
         }
 
         foreach (var step in steps)
@@ -173,14 +201,13 @@ public static class InstalledPlanBuilder
             Editions = [windows.Label],
             Indexes = [1],
             Installed = true,
-            WritesReport = preset.Build.Report,
+            WritesReport = true,
         };
         plan.PlanningIssues = context.Issues.ToList();
         var merged = ValidationIssues.Merge(plan.Issues, context.Issues);
         plan.Issues.Clear();
         plan.Issues.AddRange(merged);
         PlanBuilder.EnsureUniqueIds(plan);
-        return plan;
     }
 
     /// <summary>Retraits qui passent avant les mises à jour, comme dans une image.</summary>
@@ -220,27 +247,6 @@ public static class InstalledPlanBuilder
     private static string ScriptPath(PlanContext context) => WinPath.Combine(context.Layout.TempDirectory, "Installed", ScriptName);
 
     private static string SecretPath(PlanContext context) => WinPath.Combine(context.Layout.TempDirectory, "Installed", SecretName);
-
-    private static PlanStep Prepare(PlanContext context, InstalledReference reference)
-    {
-        var windows = context.Request.Installed!.Windows;
-        return new PlanStep
-        {
-            Id = context.StepId("prepare"),
-            Title = $"Préparation de {Name(windows)}",
-            Phase = PlanPhase.Prepare,
-            Actions =
-            [
-                new CreateDirectoryAction(context.Layout.ScratchDirectory),
-                new CreateDirectoryAction(context.Layout.LogDirectory),
-                new WriteTextFileAction(ScriptPath(context), InstalledScript.Generate(context, reference))
-                {
-                    Description = "Écrit le script de correction du preset",
-                    Encoding = TextFileEncoding.Utf8Bom,
-                },
-            ],
-        };
-    }
 
     /// <summary>Une section du script ; il refuse un ordinateur qui n'est pas celui de l'aperçu.</summary>
     private static PlanStep SectionStep(PlanContext context, InstalledRequest options, string title, string section, PlanPhase phase, IReadOnlyDictionary<string, string>? secrets = null)
@@ -302,7 +308,7 @@ public static class InstalledPlanBuilder
         });
     }
 
-    private static string Name(InstalledWindows windows) => windows.Computer.Length == 0 ? windows.Root : windows.Computer;
+    internal static string Name(InstalledWindows windows) => windows.Computer.Length == 0 ? windows.Root : windows.Computer;
 
     /// <summary>
     /// Étape d'une image pour un Windows installé. <c>/Image:"C:\"</c> devient <c>/Online</c> ; les contrôles qui lisent les ruches d'une

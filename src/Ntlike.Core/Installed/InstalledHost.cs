@@ -38,6 +38,18 @@ public interface IInstalledHost
     Task CloseAsync(string disk, WorkspaceLayout layout);
 
     Task<InstalledComparison> CompareAsync(Preset preset, InstalledRequest options, WorkspaceLayout layout, IPlanInputs? inputs = null, CancellationToken cancellationToken = default);
+
+    Task<RepairResult> InspectAsync(RepairKind kind, InstalledWindows windows, WorkspaceLayout layout, CancellationToken cancellationToken = default);
+
+    Task<UpgradeCheck> CheckUpgradeAsync(UpgradeOptions options, bool scan, WorkspaceLayout layout, CancellationToken cancellationToken = default);
+
+    Task<UpgradeResult> ReadUpgradeAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<AvailableUpdate>> SearchUpdatesAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<UpdateHistoryEntry>> ReadUpdateHistoryAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default);
+
+    Task<KeepState> ReadKeepAsync(Preset preset, WorkspaceLayout layout, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -155,18 +167,68 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
         }
     }
 
+    /// <summary>Vérifie une partie de Windows, sans rien réparer.</summary>
+    public Task<RepairResult> InspectAsync(RepairKind kind, InstalledWindows windows, WorkspaceLayout layout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(windows);
+        ArgumentNullException.ThrowIfNull(layout);
+        var variables = InstalledRepair.Variables(windows, new RepairOptions(), layout.ScratchDirectory);
+        variables["NtlRepair"] = InstalledRepair.Id(kind);
+        variables["NtlFix"] = false;
+        return RunAsync<RepairResult>(layout, "Repair", variables, "\r\nWrite-NtlResult (Invoke-NtlRepair)", timeout: TimeSpan.FromHours(4), cancellationToken: cancellationToken);
+    }
+
+    /// <summary>Contrôle un support pour cet ordinateur ; avec <paramref name="scan"/>, Setup fait ensuite sa propre analyse.</summary>
+    /// <exception cref="InstalledHostException">Support illisible.</exception>
+    public Task<UpgradeCheck> CheckUpgradeAsync(UpgradeOptions options, bool scan, WorkspaceLayout layout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(layout);
+        const string scanning = "\r\nif (@($script:NtlFindings | Where-Object { $_.severity -eq 'error' }).Count -eq 0) { Invoke-NtlScan }";
+        return RunAsync<UpgradeCheck>(layout, "Upgrade", InstalledUpgrade.Variables(options), $"\r\nTest-NtlUpgrade{(scan ? scanning : string.Empty)}\r\nWrite-NtlResult (Get-NtlUpgradeCheck)", timeout: TimeSpan.FromHours(2), cancellationToken: cancellationToken);
+    }
+
+    /// <summary>Ce qu'est devenue la dernière mise à niveau lancée par NTLike sur cet ordinateur.</summary>
+    public Task<UpgradeResult> ReadUpgradeAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        return RunAsync<UpgradeResult>(layout, "Upgrade", InstalledUpgrade.Variables(new UpgradeOptions()), "\r\nWrite-NtlResult (Get-NtlUpgradeResult)", cancellationToken: cancellationToken);
+    }
+
+    /// <summary>Mises à jour que l'agent Windows Update propose à cet ordinateur.</summary>
+    public async Task<IReadOnlyList<AvailableUpdate>> SearchUpdatesAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        return (await RunAsync<UpdateList<AvailableUpdate>>(layout, "Updates", null, "\r\nWrite-NtlResult @{ items = @(Get-NtlAvailable) }", cancellationToken: cancellationToken).ConfigureAwait(false)).Items;
+    }
+
+    /// <summary>Historique de l'agent Windows Update, le plus récent d'abord.</summary>
+    public async Task<IReadOnlyList<UpdateHistoryEntry>> ReadUpdateHistoryAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        return (await RunAsync<UpdateList<UpdateHistoryEntry>>(layout, "Updates", null, "\r\nWrite-NtlResult @{ items = @(Get-NtlHistory) }", cancellationToken: cancellationToken).ConfigureAwait(false)).Items;
+    }
+
+    /// <summary>État de la tâche qui refait les retraits sur cet ordinateur.</summary>
+    public Task<KeepState> ReadKeepAsync(Preset preset, WorkspaceLayout layout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(layout);
+        return RunAsync<KeepState>(layout, "Keep", null, "\r\n" + InstalledScript.LogsLine(preset, "NtlKeepLogs") + "\r\nWrite-NtlResult (Get-NtlKeep)", cancellationToken: cancellationToken);
+    }
+
     /// <summary>
     /// Lance un script de <c>Templates/Installed</c> avec ses variables et relit l'objet qu'il rend par <c>Write-NtlResult</c>.
     /// </summary>
-    internal async Task<T> RunAsync<T>(WorkspaceLayout layout, string template, IReadOnlyDictionary<string, object?>? variables = null, Action<string>? outputLine = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    internal async Task<T> RunAsync<T>(WorkspaceLayout layout, string template, IReadOnlyDictionary<string, object?>? variables = null, string tail = "", Action<string>? outputLine = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
         where T : class
     {
-        var result = await RunFileAsync(layout, template.ToLowerInvariant(), Compose(template, variables), string.Empty, Filter(outputLine), cancellationToken, timeout).ConfigureAwait(false);
+        var result = await RunFileAsync(layout, template.ToLowerInvariant(), Compose(template, variables, tail), string.Empty, Filter(outputLine), cancellationToken, timeout).ConfigureAwait(false);
         return ParseResult<T>(result.StandardOutput) ?? throw new InstalledHostException(FirstLine(result) ?? $"PowerShell n'a rien répondu (code {result.ExitCode}).", Tail(result));
     }
 
     /// <summary>Script complet : variables, fonctions communes, modèle, et une erreur sur une seule ligne.</summary>
-    internal static string Compose(string template, IReadOnlyDictionary<string, object?>? variables = null)
+    internal static string Compose(string template, IReadOnlyDictionary<string, object?>? variables = null, string tail = "")
     {
         var s = new StringBuilder("$ErrorActionPreference = 'Stop'\r\n$ProgressPreference = 'SilentlyContinue'\r\ntry { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }\r\n");
         foreach (var (name, value) in variables ?? new Dictionary<string, object?>())
@@ -181,7 +243,7 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
             }
             try {
 
-            """).Append(InstalledScript.Template(template).TrimStart('\uFEFF')).Append("""
+            """).Append(InstalledScript.Template(template).TrimStart('\uFEFF')).Append(tail).Append("""
 
             }
             catch {
@@ -219,7 +281,7 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
             }
         };
 
-    private static string Literal(object? value) => value switch
+    internal static string Literal(object? value) => value switch
     {
         null => "$null",
         bool flag => flag ? "$true" : "$false",
@@ -274,4 +336,6 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
     }
 
     private sealed record DiskResult(string? Root, bool Attached);
+
+    private sealed record UpdateList<T>(IReadOnlyList<T> Items);
 }

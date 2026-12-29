@@ -122,6 +122,7 @@ public static class ComputerReportText
         {
             sections = sections
                 .Append(new("Périphériques en erreur", [.. report.Devices.Select(d => new ComputerReportLine(d.Name, $"{d.Id}, {(d.IsDriverMissing ? "pilote manquant" : $"code {d.Code.ToString(CultureInfo.InvariantCulture)}")}", IsProblem: true))]))
+                .Append(new("Différences avec le preset", [.. report.Differences.Select(d => new ComputerReportLine(d.Name, d.State, IsProblem: true))]))
                 .Append(new("Logiciels", [.. report.Software.Select(s => new ComputerReportLine(s.Name, Join(Software(s.State), s.Message, Duration(s.Seconds)), s.State is ReportedSoftwareState.Failed or ReportedSoftwareState.Missing or ReportedSoftwareState.Deferred))]))
                 .Append(new("Étapes", [.. report.Phases.Select(p => new ComputerReportLine(Phase(p.Name), Join(Duration(p.Seconds), Restarts(p.Restarts), p.Reference ? "machine de référence" : null, p.ExitCode is 0 or 3010 ? null : $"code {p.ExitCode.ToString(CultureInfo.InvariantCulture)}")))]));
         }

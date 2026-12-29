@@ -257,6 +257,13 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     [ObservableProperty]
     private string? _trimNote;
 
+    /// <summary>Une tâche de l'ordinateur refait les retraits après une mise à jour de Windows.</summary>
+    public bool RemoveAgain
+    {
+        get => Options.RemoveAgain;
+        set => SetOption(Options.RemoveAgain, value, v => Options.RemoveAgain = v, nameof(RemoveAgain));
+    }
+
     /// <summary>Retire les anciennes versions des applications et réunit leurs fichiers identiques.</summary>
     public bool CleanApps
     {
@@ -458,6 +465,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         OnPropertyChanged(nameof(UnhidePackages));
         OnPropertyChanged(nameof(TrimComponentStore));
         OnPropertyChanged(nameof(CleanApps));
+        OnPropertyChanged(nameof(RemoveAgain));
         OnPropertyChanged(nameof(Level));
         RefreshChoices();
         Protections.Arrange();

@@ -532,12 +532,12 @@ public sealed partial class FogPublisher : IDisposable
                     }
                 }
 
-                _snapins.Add((package.Name, draft.Id));
+                JoinGroups(draft.Id);
                 return;
             }
 
             draft.Id = id;
-            _snapins.Add((package.Name, id));
+            JoinGroups(id);
             var wanted = package.ToUpload();
             var runWith = draft.Compare("programme", existing.RunWith, wanted.RunWith);
             var runWithArgs = draft.Compare("arguments", existing.RunWithArgs, wanted.RunWithArgs);
@@ -608,6 +608,14 @@ public sealed partial class FogPublisher : IDisposable
                         Size = size,
                     },
                     cancellationToken).ConfigureAwait(false);
+            }
+
+            void JoinGroups(int? snapinId)
+            {
+                if (package.RunsOnDeployment)
+                {
+                    _snapins.Add((package.Name, snapinId));
+                }
             }
         }
 

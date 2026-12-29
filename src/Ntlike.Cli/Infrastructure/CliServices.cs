@@ -48,6 +48,7 @@ public static class CliServices
         services.AddSingleton<ILiveHives, ThisComputerHives>();
         services.AddSingleton<IImageInventory, OfflineImageInventory>();
         services.AddSingleton<InstalledHost>();
+        services.AddSingleton<InstalledDraft>();
         services.AddSingleton<HostPlans>();
         services.AddSingleton<IStandardInput, StandardInput>();
         services.AddSingleton(_ => new ErrorConsole(ConsoleFactory.CreateError()));

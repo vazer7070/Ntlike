@@ -269,6 +269,47 @@ function Get-ReportJournal {
     return @($found | Sort-Object -Property Date, Index | Select-Object -Last 15 | ForEach-Object { $_.Text })
 }
 
+function Get-ReportDifferences {
+    <#
+    .SYNOPSIS
+        Différences entre Windows et le preset, lues par Installed.ps1 dans son propre processus ; $null si la comparaison n'a pas eu lieu.
+    #>
+    param([int]$Minutes = 7)
+    $script = @((Join-Path $ReportRoot 'Installed\Installed.ps1'), (Join-Path $PSScriptRoot 'Installed.ps1')) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (-not $script) { $null = $script:ReportNotes.Add('Comparaison avec le preset absente'); return $null }
+    $output = Join-Path $ReportHome 'Compared.json'
+    $process = New-Object System.Diagnostics.Process
+    try {
+        Remove-Item -LiteralPath $output -Force -ErrorAction SilentlyContinue
+        $process.StartInfo.FileName = (Get-Process -Id $PID).Path
+        $process.StartInfo.Arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Action Check -Output "{1}"' -f $script, $output
+        $process.StartInfo.UseShellExecute = $false
+        $process.StartInfo.CreateNoWindow = $true
+        # Rien de ce script ne va dans la sortie que FOG garde.
+        $process.StartInfo.RedirectStandardOutput = $true
+        $process.StartInfo.RedirectStandardError = $true
+        $null = $process.Start()
+        $errors = $process.StandardError.ReadToEndAsync()
+        $null = $process.StandardOutput.ReadToEndAsync()
+        if (-not $process.WaitForExit($Minutes * 60000)) {
+            $process.Kill()
+            throw ('plus de {0} minutes' -f $Minutes)
+        }
+        $read = Read-ReportJson -Path $output
+        if (-not $read) { throw (Get-ReportText -Value $errors.Result -Length 160) }
+        return $read
+    }
+    catch {
+        Write-NtlikeLog -Message ('Comparaison avec le preset : {0}' -f $_.Exception.Message) -Level Warning
+        $null = $script:ReportNotes.Add('Comparaison avec le preset impossible')
+        return $null
+    }
+    finally {
+        $process.Dispose()
+        Remove-Item -LiteralPath $output -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function New-Report {
     <#
     .SYNOPSIS
@@ -399,6 +440,21 @@ function New-Report {
     }
     foreach ($place in @(Get-ReportSecrets)) { $null = $review.Add(('Secret encore présent : {0}' -f $place)) }
 
+    # Windows comparé au preset, une fois que plus rien n'attend ; à la fin de la post-installation, la tâche le fera.
+    $differences = @()
+    $script:ReportCompareLater = $false
+    if ($ReportOptions.Compare) {
+        if ($script:ReportUnfinished -or ($waiting.Count -gt 0) -or ($Trigger -eq 'PostSetup')) { $script:ReportCompareLater = $true; $script:ReportSettled = $false }
+        else {
+            $compared = Get-ReportDifferences
+            if ($compared) {
+                $differences = @($compared.differences)
+                foreach ($note in @($compared.notes)) { $null = $script:ReportNotes.Add([string]$note) }
+                if ($differences.Count -gt 0) { $null = $review.Add(('{0} différence{1} avec le preset : {2}{3}' -f $differences.Count, $(if ($differences.Count -gt 1) { 's' }), (@($differences | Select-Object -First 3 | ForEach-Object { Get-ReportText -Value $_.name -Length 60 }) -join ', '), $(if ($differences.Count -gt 3) { [string][char]0x2026 }))) }
+            }
+        }
+    }
+
     $verdict = 'right'
     if ($failed.Count -gt 0) { $verdict = 'failed' }
     elseif (($review.Count -gt 0) -or ($waiting.Count -gt 0)) { $verdict = 'review' }
@@ -456,6 +512,7 @@ function New-Report {
         domain = $domain
         fog = $fog
         devices = @($devices)
+        differences = @($differences)
         software = @($software)
         phases = @(foreach ($phase in $phases) {
                 if ($phase.Name -like 'Snapin-*') { continue }
@@ -476,10 +533,10 @@ function Get-ReportCode {
         { },
         { $short.journal = @($short.journal | Select-Object -Last 5 | ForEach-Object { Get-ReportText -Value $_ -Length 160 }) },
         { $short.journal = @() },
-        { foreach ($item in $short.software) { if ($item.state -eq 'Succeeded') { $item.message = '' } else { $item.message = Get-ReportText -Value $item.message -Length 80 } } },
+        { $short.differences = @($short.differences | Select-Object -First 20 | ForEach-Object { $_.expected = Get-ReportText -Value $_.expected -Length 40; $_.actual = Get-ReportText -Value $_.actual -Length 40; $_ }); foreach ($item in $short.software) { if ($item.state -eq 'Succeeded') { $item.message = '' } else { $item.message = Get-ReportText -Value $item.message -Length 80 } } },
         { $short.reasons = @($short.reasons | Select-Object -First 8 | ForEach-Object { Get-ReportText -Value $_ -Length 120 }); $short.devices = @($short.devices | Select-Object -First 10) },
-        { $short.software = @($short.software | Where-Object { $_.state -ne 'Succeeded' } | Select-Object -First 10); $short.phases = @() },
-        { $short.software = @(); $short.devices = @(); $short.reasons = @($short.reasons | Select-Object -First 3); $short.waiting = @($short.waiting | Select-Object -First 3) }
+        { $short.software = @($short.software | Where-Object { $_.state -ne 'Succeeded' } | Select-Object -First 10); $short.phases = @(); $short.differences = @($short.differences | Select-Object -First 8) },
+        { $short.software = @(); $short.devices = @(); $short.differences = @(); $short.reasons = @($short.reasons | Select-Object -First 3); $short.waiting = @($short.waiting | Select-Object -First 3) }
     )
     $step = 0
     foreach ($cut in $cuts) {
@@ -650,7 +707,7 @@ function Invoke-Report {
     $text = ConvertTo-Json -InputObject $report -Depth 6
     [System.IO.File]::WriteAllText($file + '.new', $text, $script:ReportUtf8)
     Move-Item -LiteralPath ($file + '.new') -Destination $file -Force
-    $state.Stamp = $stamp
+    $state.Stamp = $(if ($script:ReportCompareLater) { '' } else { $stamp })
     Write-NtlikeLog -Message ('Rapport écrit ({0}) : {1}' -f $Trigger, (Get-ReportLine -Report $report))
 
     $delivered = $true

@@ -171,6 +171,7 @@ public static partial class PresetValidator
             CheckPxe();
             CheckWds();
             CheckNetworkKit();
+            CheckUpgrade();
         }
 
         /// <summary>Sections de l'autre système qui portent des réglages.</summary>

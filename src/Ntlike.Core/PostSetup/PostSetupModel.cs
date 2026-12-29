@@ -198,6 +198,12 @@ internal sealed class PostSetupModel
     /// <summary>Script du rapport de l'ordinateur ; null = aucun rapport.</summary>
     public string? Report { get; init; }
 
+    /// <summary>Script qui compare Windows au preset et refait ses retraits ; null si rien ne l'utilise.</summary>
+    public string? Installed { get; init; }
+
+    /// <summary>La phase système enregistre la tâche qui refait les retraits après une mise à jour de Windows.</summary>
+    public bool RemovesAgain { get; init; }
+
     /// <summary>
     /// Le fichier de réponses lance aussi FirstLogon.ps1 (commande FirstLogonCommands). La valeur RunOnce de la machine le lance
     /// toujours : Windows peut perdre les commandes du fichier de réponses.
@@ -228,7 +234,7 @@ internal sealed class PostSetupModel
     public bool NeedsUserFirstLogon => HasPhase(PostSetupPhase.EveryUserFirstLogon) || UserHooks.Count > 0;
 
     public bool NeedsPostSetup =>
-        HasPhase(PostSetupPhase.SetupComplete) || SystemHooks.Count > 0 || RebootWhenDone || CleanupAnswerFiles || Report is not null;
+        HasPhase(PostSetupPhase.SetupComplete) || SystemHooks.Count > 0 || RebootWhenDone || CleanupAnswerFiles || Report is not null || RemovesAgain;
 
     public bool NeedsDeferred => NeedsPostSetup && (CleanupAnswerFiles || WatchesLogonPassword || Software.Any(s => s.Deferrable));
 
