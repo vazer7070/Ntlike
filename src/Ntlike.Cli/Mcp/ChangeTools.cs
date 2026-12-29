@@ -167,7 +167,7 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         EnsureNothingToType(FogOrHostSecrets(action, arguments), arguments);
         if (risky.Risk is not null && await risky.Risk(action, arguments, cancellationToken).ConfigureAwait(false) is { } question)
         {
-            await consent.EnsureAsync(call.Request, question, Shown(arguments), Digest(arguments), cancellationToken).ConfigureAwait(false);
+            await consent.EnsureAsync(call.Request, question, ForPerson(arguments), Digest(arguments), cancellationToken).ConfigureAwait(false);
         }
 
         // La construction demande toujours « oui » ; ici, le droit donné et l'accord en tiennent lieu.
@@ -183,7 +183,7 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
     }
 
     /// <summary>Commande pour une personne.</summary>
-    private static string Shown(IEnumerable<string> arguments) => CommandLine.Join(["ntlike", .. arguments.Where(a => a != "--json")]);
+    private static List<string> ForPerson(IEnumerable<string> arguments) => [.. arguments.Where(a => a != "--json")];
 
     /// <summary>Un mot de passe ne se demande pas par l'assistant : la personne lance elle-même ce qui en attend un.</summary>
     /// <exception cref="ConsentException">Il y a quelque chose à saisir.</exception>
@@ -191,7 +191,7 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
     {
         if (purposes.Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } typed)
         {
-            throw new ConsentException($"À saisir : {string.Join(", ", typed)}. À lancer par la personne : {Shown(arguments)}");
+            throw new ConsentException($"À saisir : {string.Join(", ", typed)}. À lancer par la personne : {CommandLine.Join(["ntlike", .. ForPerson(arguments)])}");
         }
     }
 
@@ -409,7 +409,7 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         if (reasons.Count > 0)
         {
             var place = opened.File is null ? "le preset ouvert" : output.Show(opened.File);
-            await consent.EnsureAsync(call.Request, $"Un assistant modifie {place} :\n{string.Join('\n', reasons)}", "ntlike preset show " + CommandLine.Join([opened.File ?? "…"]), opened.Bytes is { } bytes ? Convert.ToHexString(SHA256.HashData(bytes)) : PresetSerializer.Save(opened.Preset), cancellationToken).ConfigureAwait(false);
+            await consent.EnsureAsync(call.Request, $"Un assistant modifie {place} :\n{string.Join('\n', reasons)}", ["preset", "show", opened.File ?? "…"], opened.Bytes is { } bytes ? Convert.ToHexString(SHA256.HashData(bytes)) : PresetSerializer.Save(opened.Preset), cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -232,6 +232,33 @@ public sealed class AssistantConsentTests : IDisposable
         }
     }
 
+    /// <summary>Un long texte n'emporte pas les options écrites après lui, et ses lignes ne se font pas passer pour d'autres options.</summary>
+    [Fact]
+    public async Task ALongValue_HidesNoOtherOption()
+    {
+        var preset = TestPresets.Simple();
+        preset.Deployment.Fog.ServerUrl = "https://fog.example/fog";
+        preset.Deployment.Fog.ApiToken = SecretValue.FromPlain(TestPresets.FogToken);
+        var file = _directory.Save(preset);
+        await using var session = await McpSession.OpenAsync(_host, allowChanges: true);
+        var text = "Poste du guichet\nPas de changement d'image " + new string('x', 1_100) + " fin de la description";
+
+        await session.CallAsync("fog_run", new { action = "host-edit", preset = file, hote = "PC-1", description = text, image = "AUTRE-IMAGE", noDomain = true });
+        var script = string.Join('\n', Enumerable.Range(0, 60).Select(i => $"echo {i} " + new string('y', 30))) + "\nchain http://ailleurs.example/x";
+        await session.CallAsync("fog_run", new { action = "menu-set", preset = file, nom = "outils", script, label = "Outils" });
+
+        var question = session.Questions[0];
+        Assert.Contains("--image=AUTRE-IMAGE", question);
+        Assert.Contains("--no-domain", question);
+        Assert.Contains("--description=Poste du guichet ⏎ Pas de changement d'image", question);
+        Assert.Contains("caractères non montrés", question);
+        Assert.Contains("fin de la description", question);
+        Assert.Equal(2, question.Split('\n').Length);
+        Assert.Contains("chain http://ailleurs.example/x", session.Questions[1]);
+        Assert.Contains("lignes non montrées", session.Questions[1]);
+        Assert.Contains("--label=Outils", session.Questions[1]);
+    }
+
     [Fact]
     public async Task AnIsoWrittenToAShare_AsksFirst_ButNotANewLocalFile()
     {

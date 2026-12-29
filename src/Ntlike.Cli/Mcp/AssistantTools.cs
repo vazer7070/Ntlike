@@ -222,7 +222,7 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
             return;
         }
 
-        await consent.EnsureAsync(call.Request, $"Un assistant demande à lire le serveur FOG {fog.ServerUrl}, qui recevra ces variables d'environnement : {string.Join(", ", variables)}.", CommandLine.Join(["ntlike", .. arguments]), server, cancellationToken).ConfigureAwait(false);
+        await consent.EnsureAsync(call.Request, $"Un assistant demande à lire le serveur FOG {output.Show(fog.ServerUrl ?? string.Empty)}, qui recevra ces variables d'environnement : {string.Join(", ", variables.Select(v => output.Show(v ?? string.Empty)))}.", arguments, server, cancellationToken).ConfigureAwait(false);
         _servers.Add(server);
     }
 
