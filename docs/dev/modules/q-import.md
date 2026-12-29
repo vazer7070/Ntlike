@@ -43,7 +43,7 @@ dans `src/Ntlike.Cli/Commands/Presets/`, les fenêtres dans `src/Ntlike.App/View
 - Un réglage ajouté : une ligne dans `PresetNames.txt`, à sa place dans la page, avec le texte de la page. « Bloc : nom » quand la partie a deux fois le même.
 - `PresetDifference`, `PresetConflict`, `PresetMergeItem` et `AnonymizedSetting` portent les deux formes : `Path`, `Before`, `After` pour le JSON ; `Name`,
   `BeforeText`, `AfterText` pour les yeux. `PresetNamesText` les écrit : clé d'un élément, puis ce qui diffère ; titres des catalogues ; première ligne différente
-  d'un texte. Un réglage que `sensitive` ou `containsSecret` déclare secret est masqué dans les deux formes.
+  d'un texte. Un réglage que `sensitive` ou `containsSecret` déclare secret, ou que son nom annonce (`PresetComparison.SecretsOf`), est masqué dans les deux formes.
 - `PresetChangeText.Of(differences)` résume une modification en 60 caractères au plus : « Fuseau horaire », « 12 retraits », « Ensemble : Edge ».
 
 ## Autres sources (`Sources/`)
