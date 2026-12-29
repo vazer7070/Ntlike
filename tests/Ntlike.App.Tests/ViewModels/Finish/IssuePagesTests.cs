@@ -54,6 +54,7 @@ public class IssuePagesTests
     [Theory]
     [InlineData("NTL-WDS-112", "output.compression", "OutputViewModel")]
     [InlineData("NTL-DISM-001", null, "SourceViewModel")]
+    [InlineData("NTL-IMP-001", null, "HomeViewModel")]
     [InlineData("NTL-DISM-007", null, "WorkspaceViewModel")]
     [InlineData("NTL-DISM-031", null, "OutputViewModel")]
     [InlineData("NTL-ISO-003", null, "OutputViewModel")]

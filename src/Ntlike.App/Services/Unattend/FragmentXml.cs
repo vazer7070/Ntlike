@@ -22,14 +22,15 @@ public static class FragmentXml
 
     /// <summary>Contenu du fragment sous un élément qui déclare les espaces de noms.</summary>
     /// <exception cref="XmlException">XML mal formé ; les numéros de ligne sont ceux du fragment.</exception>
-    public static XElement Load(string xml)
+    /// <param name="keepFormatting">Garde les commentaires et les blancs, pour réécrire le fragment.</param>
+    public static XElement Load(string xml, bool keepFormatting = false)
     {
         ArgumentNullException.ThrowIfNull(xml);
         var text = $"<fragment xmlns=\"{Namespace}\" xmlns:wcm=\"{WcmNamespace}\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">{WithoutDeclaration(xml)}</fragment>";
         using var reader = XmlReader.Create(
             new StringReader(text),
-            new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true, IgnoreProcessingInstructions = true });
-        return XElement.Load(reader);
+            new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = !keepFormatting, IgnoreProcessingInstructions = true });
+        return XElement.Load(reader, keepFormatting ? LoadOptions.PreserveWhitespace : LoadOptions.None);
     }
 
     /// <summary>Première erreur du fragment, en une phrase, ou null. Un fragment vide est une erreur.</summary>

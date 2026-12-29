@@ -113,7 +113,7 @@ public static class Program
 
         config.AddBranch("preset", preset =>
         {
-            preset.SetDescription("Crée, résume et met à niveau les presets (*.ntlike.json).");
+            preset.SetDescription("Crée, importe, compare et réunit les presets (*.ntlike.json).");
             preset.AddCommand<PresetNewCommand>("new")
                 .WithDescription("Crée un preset, vide ou à partir d'un modèle.")
                 .WithExample("preset", "new", "-o", "poste.ntlike.json", "--name", "\"Poste de travail\"")
@@ -127,6 +127,24 @@ public static class Program
                 .WithDescription("Résume ce que change un preset, sans afficher ses secrets.")
                 .WithExample("preset", "show", "poste.ntlike.json")
                 .WithExample("preset", "show", "poste.ntlike.json", "--json");
+            preset.AddCommand<PresetImportCommand>("import")
+                .WithDescription("Reprend un fichier de réponses, un autre preset, des règles MDT, une liste de logiciels ou cet ordinateur.")
+                .WithExample("preset", "import", "autounattend.xml", "-o", "poste.ntlike.json")
+                .WithExample("preset", "import", "CustomSettings.ini", "--into", "poste.ntlike.json")
+                .WithExample("preset", "import", "--this-computer", "--parts", "unattend,additions", "-o", "poste.ntlike.json");
+            preset.AddCommand<PresetMergeCommand>("merge")
+                .WithDescription("Réunit deux presets et montre les conflits.")
+                .WithExample("preset", "merge", "base.ntlike.json", "atelier.ntlike.json", "-o", "poste.ntlike.json");
+            preset.AddCommand<PresetDiffCommand>("diff")
+                .WithDescription("Compare deux presets, partie par partie.")
+                .WithExample("preset", "diff", "base.ntlike.json", "poste.ntlike.json", "--parts", "unattend");
+            preset.AddCommand<PresetHistoryCommand>("history")
+                .WithDescription("Versions précédentes d'un preset : liste, différences, reprise.")
+                .WithExample("preset", "history", "poste.ntlike.json")
+                .WithExample("preset", "history", "poste.ntlike.json", "--restore", "2");
+            preset.AddCommand<PresetExportCommand>("export")
+                .WithDescription("Copie un preset sans ses données privées.")
+                .WithExample("preset", "export", "poste.ntlike.json", "--anonymous", "-o", "partage.ntlike.json");
             preset.AddCommand<PresetUpgradeCommand>("upgrade")
                 .WithDescription("Convertit un preset à la version actuelle du format.")
                 .WithExample("preset", "upgrade", "ancien.ntlike.json")

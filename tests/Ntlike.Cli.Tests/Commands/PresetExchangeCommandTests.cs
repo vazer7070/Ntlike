@@ -1,0 +1,157 @@
+using System.Text.Json;
+using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Import;
+using Ntlike.Core.Inventory;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
+using Ntlike.Core.Security;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Ntlike.Cli.Tests.Commands;
+
+public sealed class PresetExchangeCommandTests : IDisposable
+{
+    private const string Rules = "[Settings]\nPriority=Default\n[Default]\nOrgName=Woodgrove Bank\nTimeZoneName=Romance Standard Time\nAdminPassword=Mot-tres-prive\nSkipSummary=YES\n";
+
+    private readonly CliTestHost _host = new();
+    private readonly TemporaryDirectory _directory = new();
+
+    public void Dispose()
+    {
+        _host.Dispose();
+        _directory.Dispose();
+    }
+
+    [Fact]
+    public void Import_WithoutOutput_OnlyShows()
+    {
+        var result = _host.Run("preset", "import", _directory.Write("regles.txt", Rules));
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("Règles MDT", result.Output, StringComparison.Ordinal);
+        Assert.Contains("unattend.registeredOrganization", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Rien n'est écrit", result.Output, StringComparison.Ordinal);
+        Assert.Contains("[Default] SkipSummary", result.Errors, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mot-tres-prive", result.All, StringComparison.Ordinal);
+        Assert.Single(Directory.GetFileSystemEntries(_directory.Path));
+    }
+
+    [Fact]
+    public void Import_WritesANewPreset_WithProtectedPasswords()
+    {
+        var rules = _directory.Write("regles.txt", Rules);
+        var list = _directory.File("reste.txt");
+        var result = _host.Run("preset", "import", rules, "-o", _directory.File("poste"), "--not-imported", list);
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        var preset = PresetSerializer.LoadFile(_directory.File("poste.ntlike.json")).Preset;
+        Assert.Equal(("poste", "Woodgrove Bank"), (preset.Name, preset.Unattend.RegisteredOrganization));
+        Assert.Equal(SecretStorage.Protected, preset.Unattend.AdministratorPassword!.Storage);
+        Assert.Contains("SkipSummary", File.ReadAllText(list), StringComparison.Ordinal);
+
+        Assert.Equal(ExitCodes.InvalidArguments, _host.Run("preset", "import", rules, "-o", _directory.File("poste")).ExitCode);
+        _host.Run("preset", "import", rules, "-o", _directory.File("poste"), "--force", "--plain-secrets");
+        Assert.Equal("Mot-tres-prive", PresetSerializer.LoadFile(_directory.File("poste.ntlike.json")).Preset.Unattend.AdministratorPassword!.Data);
+    }
+
+    [Fact]
+    public void Import_Into_CompletesThePreset_AndShowsConflicts()
+    {
+        var target = _directory.Save(new Preset { Name = "Atelier", Unattend = { RegisteredOrganization = "École" } });
+        var result = _host.Run("preset", "import", _directory.Write("r.ini", Rules), "--into", target, "--json");
+        Assert.Equal(string.Empty, result.Errors);
+        using var json = JsonDocument.Parse(result.Output);
+        Assert.Equal("deploymentToolkit", json.RootElement.GetProperty("sources")[0].GetProperty("kind").GetString());
+        Assert.Equal("unattend.registeredOrganization", json.RootElement.GetProperty("conflicts")[0].GetProperty("path").GetString());
+        var kept = PresetSerializer.LoadFile(target).Preset;
+        Assert.Equal(("Atelier", "École", "Romance Standard Time"), (kept.Name, kept.Unattend.RegisteredOrganization, kept.Unattend.TimeZone));
+
+        _host.Run("preset", "import", _directory.File("r.ini"), "--into", target, "--prefer-import");
+        Assert.Equal("Woodgrove Bank", PresetSerializer.LoadFile(target).Preset.Unattend.RegisteredOrganization);
+
+        _host.Run("preset", "import", _directory.File("r.ini"), "--into", target, "--parts", "registry", "--replace");
+        Assert.Equal("Woodgrove Bank", PresetSerializer.LoadFile(target).Preset.Unattend.RegisteredOrganization);
+    }
+
+    [Fact]
+    public void Import_RefusesWhatItCannotRead()
+    {
+        Assert.Equal(ExitCodes.InvalidArguments, _host.Run("preset", "import").ExitCode);
+        Assert.Equal(ExitCodes.InvalidArguments, _host.Run("preset", "import", _directory.File("absent.xml")).ExitCode);
+        Assert.Equal(ExitCodes.ValidationFailed, _host.Run("preset", "import", _directory.Write("a.txt", "bonjour")).ExitCode);
+        Assert.Equal(ExitCodes.WindowsRequired, _host.Run("preset", "import", "--this-computer").ExitCode);
+        var parts = _host.Run("preset", "import", _directory.Write("r.ini", Rules), "--parts", "inconnue");
+        Assert.Equal(ExitCodes.InvalidArguments, parts.ExitCode);
+        Assert.Contains("deployment.fog", parts.Errors, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Import_ReadsThisComputer()
+    {
+        using var host = CliTestHost.Windows();
+        host.Services.AddSingleton<ComputerRegistryRead>((key, _) => Task.FromResult(key.EndsWith("TimeZoneInformation", StringComparison.Ordinal)
+            ? new OfflineRegistryKey(key, [], [new OfflineRegistryValue("TimeZoneKeyName", RegistryValueType.String, "Tokyo Standard Time")])
+            : null));
+        host.Runner.Handler = request => request.FileName.Contains("netsh", StringComparison.OrdinalIgnoreCase) ? FakeProcessRunner.Ok() : null;
+        var result = host.Run("preset", "import", "--this-computer", "-o", _directory.File("pc"));
+        Assert.True(result.ExitCode == ExitCodes.Success, result.Errors);
+        Assert.Equal("Tokyo Standard Time", PresetSerializer.LoadFile(_directory.File("pc.ntlike.json")).Preset.Unattend.TimeZone);
+    }
+
+    [Fact]
+    public void MergeAndDiff_ShowTheSameChanges()
+    {
+        var first = _directory.Save(new Preset { Name = "A", Components = { RemoveAppx = ["Un"] }, Unattend = { TimeZone = "UTC" } }, "a.ntlike.json");
+        var second = _directory.Save(new Preset { Name = "B", Components = { RemoveAppx = ["Deux"] }, Unattend = { TimeZone = "Tokyo Standard Time" } }, "b.ntlike.json");
+        var output = _directory.File("c.ntlike.json");
+
+        var merged = _host.Run("preset", "merge", first, second, "-o", output);
+        Assert.Equal(ExitCodes.Success, merged.ExitCode);
+        Assert.Contains("Conflits (1)", merged.Errors, StringComparison.Ordinal);
+        Assert.Contains("gardé : UTC", merged.Errors, StringComparison.Ordinal);
+        var preset = PresetSerializer.LoadFile(output).Preset;
+        Assert.Equal(["Un", "Deux"], preset.Components.RemoveAppx);
+        Assert.Equal(("A", "UTC"), (preset.Name, preset.Unattend.TimeZone));
+
+        _host.Run("preset", "merge", first, second, "-o", output, "--force", "--prefer-second");
+        Assert.Equal("Tokyo Standard Time", PresetSerializer.LoadFile(output).Preset.Unattend.TimeZone);
+
+        using var json = JsonDocument.Parse(_host.Run("preset", "diff", first, second, "--parts", "components", "--json").Output);
+        Assert.All(json.RootElement.EnumerateArray(), d => Assert.Equal("components", d.GetProperty("part").GetString()));
+        Assert.Contains("Aucune différence.", _host.Run("preset", "diff", first, first).Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void History_KeepsWhatEveryCommandReplaces()
+    {
+        var path = _directory.File("poste.ntlike.json");
+        _host.Run("preset", "new", "-o", path, "--name", "Un");
+        Assert.Contains("Aucune version", _host.Run("preset", "history", path).Output, StringComparison.Ordinal);
+        _host.Run("preset", "new", "-o", path, "--name", "Deux", "--force");
+        _host.Run("preset", "new", "-o", path, "--name", "Trois", "--force");
+
+        using var json = JsonDocument.Parse(_host.Run("preset", "history", path, "--json").Output);
+        Assert.Equal([1, 2], json.RootElement.EnumerateArray().Select(v => v.GetProperty("number").GetInt32()));
+        Assert.Contains("Un", _host.Run("preset", "history", path, "--diff", "2").Output, StringComparison.Ordinal);
+
+        Assert.Equal(ExitCodes.InvalidArguments, _host.Run("preset", "history", path, "--restore", "9").ExitCode);
+        Assert.Equal(ExitCodes.Success, _host.Run("preset", "history", path, "--restore", "2").ExitCode);
+        Assert.Equal("Un", PresetSerializer.LoadFile(path).Preset.Name);
+        Assert.Equal("Trois", PresetHistory.Load(new PresetHistory(_host.LinuxSettings.File("historique")).List(path)[0]).Name);
+
+        Assert.Contains("oubliées : 3", _host.Run("preset", "history", path, "--clear").Output, StringComparison.Ordinal);
+        Assert.Contains("Aucune version", _host.Run("preset", "history", path).Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Export_RemovesPrivateData()
+    {
+        var path = _directory.Save(new Preset { Name = "Poste Woodgrove", Unattend = { RegisteredOrganization = "Woodgrove Bank", AdministratorPassword = SecretValue.FromPlain("Mot-tres-prive") } });
+        Assert.Equal(ExitCodes.InvalidArguments, _host.Run("preset", "export", path).ExitCode);
+        var result = _host.Run("preset", "export", path, "--anonymous", "-o", _directory.File("copie"));
+        Assert.Equal(ExitCodes.Success, result.ExitCode);
+        Assert.Contains("unattend.registeredOrganization", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mot-tres-prive", result.All, StringComparison.Ordinal);
+        var copy = File.ReadAllText(_directory.File("copie.ntlike.json"));
+        Assert.DoesNotContain("Woodgrove", copy, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Mot-tres-prive", copy, StringComparison.Ordinal);
+    }
+}

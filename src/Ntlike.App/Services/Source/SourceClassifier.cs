@@ -1,4 +1,5 @@
 using Ntlike.Core.Execution;
+using Ntlike.Core.Import;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
@@ -21,6 +22,13 @@ public static class SourceClassifier
 
     /// <summary>Vrai pour un fichier de preset.</summary>
     public static bool IsPreset(string path) => path.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Fichier de réglages d'un autre outil, à importer : ni une image, ni un preset de NTLike.</summary>
+    public static bool IsImport(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return Path.GetExtension(path).ToLowerInvariant() is ".xml" or ".ini" or ".reg" or ".config" || (IsPreset(path) && PresetImporter.RecognizeFile(path) is not (null or PresetImportKind.Preset));
+    }
 
     /// <summary>
     /// Élément à ouvrir parmi des fichiers et dossiers déposés ensemble : un preset, sinon le chemin le plus court (un jeu de

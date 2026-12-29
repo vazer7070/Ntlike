@@ -70,6 +70,19 @@ public static class PresetImporter
         }
     }
 
+    /// <summary>Nature d'un fichier ; null s'il ne se lit pas ou si aucun import ne le lit.</summary>
+    public static PresetImportKind? RecognizeFile(string path)
+    {
+        try
+        {
+            return new FileInfo(path) is { Exists: true, Length: <= MaximumSize } ? Recognize(ImportText.Decode(File.ReadAllBytes(path))) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ImportException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Nature d'un texte ; null si aucun import ne le lit.</summary>
     public static PresetImportKind? Recognize(string text)
     {

@@ -86,6 +86,10 @@ public sealed class PresetImport
     public PresetMergeMode DefaultMode(string part) =>
         Kind == PresetImportKind.AnswerFile && PresetParts.Of(part).Id is "unattend" or "domain" ? PresetMergeMode.Replace : PresetMergeMode.Complete;
 
+    /// <summary>Même import, avec d'autres éléments non repris.</summary>
+    public PresetImport With(IReadOnlyList<NotImportedItem> notImported) =>
+        new(Kind, Source, Preset) { NotImported = [.. NotImported, .. notImported], Issues = Issues, AnswerFile = AnswerFile };
+
     /// <summary>Nom affiché d'une nature.</summary>
     public static string Label(PresetImportKind kind) => kind switch
     {

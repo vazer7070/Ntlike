@@ -23,7 +23,8 @@ internal sealed class BuildCommand(
     PlanPreparer preparer,
     PlanRunner runner,
     IFileSystem files,
-    LinuxHostTrust linux) : AsyncCommand<BuildCommand.Settings>
+    LinuxHostTrust linux,
+    PresetWriter presets) : AsyncCommand<BuildCommand.Settings>
 {
     internal sealed class Settings : BuildSettings
     {
@@ -152,6 +153,11 @@ internal sealed class BuildCommand(
         if (!settings.WhatIf && (prepared.Plan.System == PresetSystem.Linux || prepared.Plan.Steps.Any(s => s.Actions.Any(a => a is SaveFogWindowsImageAction))))
         {
             await linux.EnsureAsync(errors.ForPrompts(console), cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!settings.WhatIf)
+        {
+            presets.Record(settings.PresetPath, prepared.Plan.Identity);
         }
 
         var logFile = runner.ResolveLogFile(settings.LogFile, prepared.Plan, settings.WhatIf);

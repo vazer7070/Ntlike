@@ -4,6 +4,9 @@ namespace Ntlike.App.Messages;
 /// <remarks>Envoyer via l'<c>IMessenger</c> injecté : <c>_messenger.Send(new OpenPresetRequest(path))</c>.</remarks>
 public sealed record OpenPresetRequest(string Path);
 
+/// <summary>Demande d'import d'un fichier ou d'un dossier de réglages, reconnu à son contenu. Gérée par MainViewModel.</summary>
+public sealed record ImportFileRequest(string Path);
+
 /// <summary>Demande de navigation vers une page (type concret de PageViewModel). Gérée par MainViewModel.</summary>
 public sealed record NavigateToPageRequest(Type PageType);
 

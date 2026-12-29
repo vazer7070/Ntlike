@@ -7,6 +7,9 @@
         MinWidth="1000"
         MinHeight="620"
         WindowStartupLocation="CenterScreen"
+        AllowDrop="True"
+        DragOver="OnDragOver"
+        Drop="OnDrop"
         FontFamily="{StaticResource UiFont}"
         FontSize="13"
         Background="{StaticResource WindowBackgroundBrush}"
@@ -51,6 +54,7 @@
     <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenPresetCommand}" />
     <KeyBinding Key="S" Modifiers="Control" Command="{Binding SavePresetCommand}" />
     <KeyBinding Key="S" Modifiers="Control+Shift" Command="{Binding SavePresetAsCommand}" />
+    <KeyBinding Key="I" Modifiers="Control" Command="{Binding Exchange.ImportFileCommand}" />
     <KeyBinding Key="F12" Command="{Binding ToggleLogCommand}" />
   </Window.InputBindings>
 
@@ -180,6 +184,24 @@
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE792;" Style="{StaticResource IconText}" FontSize="14" />
                 <TextBlock Text="Enregistrer sous…" Margin="6,0,0,0" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="PresetMenuButton" Style="{StaticResource ToolbarButton}" Click="OnPresetMenu">
+              <Button.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Importer un fichier…" InputGestureText="Ctrl+I" Command="{Binding Exchange.ImportFileCommand}" />
+                  <MenuItem Header="Importer un dossier de mises à jour…" Command="{Binding Exchange.ImportUpdateFolderCommand}" />
+                  <MenuItem Header="Importer l'image montée" Command="{Binding Exchange.ImportImageCommand}" />
+                  <MenuItem Header="Importer cet ordinateur" Command="{Binding Exchange.ImportComputerCommand}" />
+                  <Separator />
+                  <MenuItem Header="Comparer…" Command="{Binding Exchange.CompareCommand}" />
+                  <MenuItem Header="Versions…" Command="{Binding Exchange.ShowHistoryCommand}" />
+                  <MenuItem Header="Copie anonyme…" Command="{Binding Exchange.CopyAnonymouslyCommand}" />
+                </ContextMenu>
+              </Button.ContextMenu>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Preset" />
+                <TextBlock Text="&#xE70D;" Style="{StaticResource IconText}" FontSize="10" Margin="6,1,0,0" />
               </StackPanel>
             </Button>
           </StackPanel>

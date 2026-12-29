@@ -62,6 +62,10 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<ILinuxHost>(Repositories);
         services.AddSingleton(_ => new LinuxPackageIndexStore(_packages.FullName));
 
+        // Ni versions de presets, ni copie de travail dans le profil.
+        services.AddSingleton(_ => new Ntlike.Core.Import.PresetHistory(Path.Combine(_packages.FullName, "historique")));
+        services.AddSingleton(_ => new Ntlike.Core.Import.PresetAutosave(Path.Combine(_packages.FullName, "travail")));
+
         // Messagerie isolée par hôte de test (WeakReferenceMessenger.Default est global).
         services.AddSingleton<IMessenger>(Messenger);
         configure?.Invoke(services);

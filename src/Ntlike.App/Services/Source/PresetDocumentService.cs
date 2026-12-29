@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Import;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -59,6 +60,7 @@ public sealed class PresetDocumentService
     private readonly IDialogService _dialogs;
     private readonly IAppSettingsStore _settingsStore;
     private readonly ActivityLog _log;
+    private readonly PresetHistory? _history;
 
     /// <summary>Propriétés inconnues du fichier ouvert : elles disparaîtraient si ce fichier était remplacé.</summary>
     private IReadOnlyList<string> _unknownProperties = [];
@@ -71,7 +73,8 @@ public sealed class PresetDocumentService
         IPresetDialogs presetDialogs,
         IDialogService dialogs,
         IAppSettingsStore settingsStore,
-        ActivityLog log)
+        ActivityLog log,
+        PresetHistory? history = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _files = files ?? throw new ArgumentNullException(nameof(files));
@@ -79,6 +82,7 @@ public sealed class PresetDocumentService
         _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         _log = log ?? throw new ArgumentNullException(nameof(log));
+        _history = history;
     }
 
     /// <summary>Résultat de la dernière vérification (après une ouverture ou un enregistrement), ou null.</summary>
@@ -281,6 +285,7 @@ public sealed class PresetDocumentService
         {
             preset.ModifiedAt = DateTimeOffset.Now;
             preset.CreatedAt ??= preset.ModifiedAt;
+            KeepPrevious(path);
             _files.Save(path, preset);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException or ArgumentException)
@@ -306,6 +311,30 @@ public sealed class PresetDocumentService
     }
 
     /// <summary>Conversion de format et problèmes de lecture : journal, et une boîte de dialogue pour les problèmes.</summary>
+    /// <summary>L'historique est un filet : son échec n'empêche pas l'enregistrement.</summary>
+    private void KeepPrevious(string path)
+    {
+        try
+        {
+            _history?.Keep(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PresetFormatException)
+        {
+            _log.Warning($"Version précédente non gardée : {ex.Message}");
+        }
+    }
+
+    /// <summary>Change les réglages du preset ouvert (import, version précédente) ; son fichier ne change qu'à l'enregistrement.</summary>
+    public void ReplaceContent(Preset preset) => Recover(preset, _session.PresetPath);
+
+    /// <summary>Reprend un preset non enregistré et le fichier auquel il était lié.</summary>
+    public void Recover(Preset preset, string? path)
+    {
+        Replace(preset, path, unknownProperties: WinPath.EqualsPath(path, _unknownPropertiesFile) ? _unknownProperties : []);
+        _session.MarkDirty();
+        CheckHealth();
+    }
+
     private void ReportLoad(LoadedPreset loaded)
     {
         var warnings = loaded.Issues.Where(i => i.Severity >= IssueSeverity.Warning).ToList();

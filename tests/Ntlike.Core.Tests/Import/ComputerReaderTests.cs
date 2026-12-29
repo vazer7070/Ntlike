@@ -67,7 +67,7 @@ public sealed class ComputerReaderTests
     [Fact]
     public async Task Computer_IsReadWithoutWriting()
     {
-        var import = await ComputerReader.ReadAsync(Computer().Read, PresetImportKind.ThisComputer, "PC-1", [new WifiProfileAddition { Ssid = "Atelier" }]);
+        var import = await ComputerReader.ReadAsync(Computer().Read, PresetImportKind.ThisComputer, "PC-1", [new WifiProfileAddition { Ssid = "Atelier", Security = WifiSecurity.Open }]);
         var preset = import.Preset;
         Assert.Null(preset.Unattend.RegisteredOwner);
         Assert.Equal(("Woodgrove Bank", "Romance Standard Time", "fr-BE", "fr-FR", "fr-FR"), (preset.Unattend.RegisteredOrganization, preset.Unattend.TimeZone, preset.Unattend.UserLocale, preset.Unattend.SystemLocale, preset.Unattend.UILanguage));

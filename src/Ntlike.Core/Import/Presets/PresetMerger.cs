@@ -23,6 +23,9 @@ public enum PresetMergeMode
 /// <param name="TookOther">Vrai si la valeur de l'autre preset a été retenue.</param>
 public sealed record PresetConflict(PresetPart Part, string Path, string? Item, string? Current, string? Other, bool TookOther)
 {
+    /// <summary>Emplacement dans l'autre preset : le numéro d'un élément de liste peut différer.</summary>
+    public string OtherPath { get; init; } = Path;
+
     public override string ToString() => $"{Path}{(Item is null ? string.Empty : $" ({Item})")} : {Current ?? "vide"} / {Other ?? "vide"}";
 }
 
@@ -37,6 +40,12 @@ public sealed class PresetMergeOptions
 
     /// <summary>En cas de conflit, retient la valeur de l'autre preset ; sans précision, l'existant est gardé.</summary>
     public Func<string, bool> TakeOther { get; init; } = _ => false;
+
+    /// <summary>Conflits réglés pour l'autre preset, nommés par leur chemin chez lui.</summary>
+    internal IReadOnlySet<string>? TakeOtherAt { get; init; }
+
+    /// <summary>Un élément présent des deux côtés est toujours un choix, même quand l'un dit tout ce que dit l'autre.</summary>
+    internal bool AlwaysChoose { get; init; }
 }
 
 /// <summary>Résultat d'une fusion ; les presets d'origine ne sont pas modifiés.</summary>
@@ -121,7 +130,7 @@ public static class PresetMerger
             }
 
             if (current is JsonObject whole && other is JsonObject wholeOther && info.Kind == JsonTypeInfoKind.Object && property.PropertyType != typeof(SecretValue)
-                && Superset(property.PropertyType, whole, wholeOther) is { } superset)
+                && !options.AlwaysChoose && Superset(property.PropertyType, whole, wholeOther) is { } superset)
             {
                 return superset;
             }
@@ -192,7 +201,7 @@ public static class PresetMerger
                     continue;
                 }
 
-                result[pair.Left] = Superset(elementType, left, right) ?? Choose(property, left, right, PresetPath.Index(path, pair.Left), pair.Label);
+                result[pair.Left] = (options.AlwaysChoose ? null : Superset(elementType, left, right)) ?? Choose(property, left, right, PresetPath.Index(path, pair.Left), pair.Label, PresetPath.Index(path, pair.Right));
             }
 
             Renumber(result, added);
@@ -200,10 +209,10 @@ public static class PresetMerger
             return result;
         }
 
-        private JsonNode? Choose(JsonPropertyInfo property, JsonNode? current, JsonNode? other, string path, string? item)
+        private JsonNode? Choose(JsonPropertyInfo property, JsonNode? current, JsonNode? other, string path, string? item, string? otherPath = null)
         {
-            var takeOther = options.TakeOther(path);
-            Conflicts.Add(new PresetConflict(PresetParts.Of(path), path, item, PresetComparison.Show(property, current), PresetComparison.Show(property, other), takeOther));
+            var takeOther = options.TakeOther(path) || options.TakeOtherAt?.Contains(otherPath ?? path) == true;
+            Conflicts.Add(new PresetConflict(PresetParts.Of(path), path, item, PresetComparison.Show(property, current), PresetComparison.Show(property, other), takeOther) { OtherPath = otherPath ?? path });
             return (takeOther ? other : current)?.DeepClone();
         }
 

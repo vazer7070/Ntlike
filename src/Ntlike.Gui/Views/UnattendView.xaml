@@ -80,7 +80,7 @@
           </Grid>
         </DockPanel>
       </TabItem>
-      <TabItem Header="XML">
+      <TabItem Header="Autres">
         <TabItem.HeaderTemplate>
           <DataTemplate>
             <StackPanel Orientation="Horizontal">

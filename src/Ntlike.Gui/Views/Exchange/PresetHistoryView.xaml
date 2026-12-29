@@ -1,0 +1,33 @@
+<UserControl x:Class="Ntlike.Gui.Views.Exchange.PresetHistoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+      <Button Content="Reprendre cette version" Style="{StaticResource PrimaryButton}" MinWidth="120" Command="{Binding RestoreCommand}" />
+      <Button Content="Fermer" IsCancel="True" MinWidth="90" Margin="8,0,0,0" />
+    </StackPanel>
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="210" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <ListBox ItemsSource="{Binding Versions}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Versions"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel>
+              <TextBlock Text="{Binding Date}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding Builds}" ToolTip="{Binding Builds, StringFormat=Construite : {0}}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                         Visibility="{Binding Builds, Converter={StaticResource NullToVisibility}}" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <ContentControl Grid.Column="2" Content="{Binding Differences}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                      Visibility="{Binding Versions.Count, Converter={StaticResource CountToVisibility}}" />
+      <TextBlock Grid.ColumnSpan="3" Text="Aucune version" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                 Visibility="{Binding Versions.Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
+    </Grid>
+  </DockPanel>
+</UserControl>
