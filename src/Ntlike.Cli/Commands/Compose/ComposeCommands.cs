@@ -229,6 +229,7 @@ internal sealed class Composers(
             Blocker = system => Blocker(system)?.Message,
             PrepareLinux = cancellationToken => linux.EnsureAsync(prompts, cancellationToken),
             Environment = host.GetEnvironmentVariable,
+            ReadPreset = PresetFiles.Bytes,
             LockFile = runner.LockFile,
             BuildsOnWindows = host.IsWindows,
         },

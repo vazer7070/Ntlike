@@ -323,7 +323,8 @@ public sealed class Composer(ComposeServices services, string workspace)
 
         try
         {
-            var content = File.ReadAllText(composition.Preset);
+            using var reader = new StreamReader(new MemoryStream(services.ReadPreset(composition.Preset)));
+            var content = reader.ReadToEnd();
             var loaded = PresetSerializer.Load(content);
             if (loaded.Issues.FirstOrDefault(i => i.Severity == IssueSeverity.Error) is { } error)
             {

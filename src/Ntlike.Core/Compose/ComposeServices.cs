@@ -94,6 +94,9 @@ public sealed record ComposeServices
 
     public Func<string, string?> Environment { get; init; } = System.Environment.GetEnvironmentVariable;
 
+    /// <summary>Octets d'un fichier preset.</summary>
+    public Func<string, byte[]> ReadPreset { get; init; } = File.ReadAllBytes;
+
     /// <summary>Dossier des images téléchargées d'un espace de travail.</summary>
     public Func<string, string> ImagesFolder { get; init; } = workspace => Path.Combine(LocalPathFileSystem.PathForThisComputer(workspace), "Images");
 
