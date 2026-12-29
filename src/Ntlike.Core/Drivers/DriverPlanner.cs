@@ -27,9 +27,16 @@ namespace Ntlike.Core.Drivers;
 /// </summary>
 public static class DriverPlanner
 {
+    /// <summary>Début du titre d'une étape d'ajout ; la source suit.</summary>
+    internal const string TitlePrefix = "Pilotes : ";
+
     private const int ListedSkippedDrivers = 10;
 
-    public static IEnumerable<PlanStep> AddDrivers(PlanContext context)
+    public static IEnumerable<PlanStep> AddDrivers(PlanContext context) => AddDrivers(context, null);
+
+    /// <param name="context">Plan en cours.</param>
+    /// <param name="install">Installe un .inf, ou les pilotes d'un dossier (avec ses sous-dossiers si vrai), sans DISM ; null : DISM les ajoute à l'image.</param>
+    internal static IEnumerable<PlanStep> AddDrivers(PlanContext context, Func<string, bool, PlanAction>? install)
     {
         ArgumentNullException.ThrowIfNull(context);
         var target = context.Target;
@@ -66,7 +73,7 @@ public static class DriverPlanner
                 forceUnsigned = false;
             }
 
-            if (SourceStep(context, target, options, source, $"drivers.sources[{i}]", forceUnsigned) is { } step)
+            if (SourceStep(context, target, options, source, $"drivers.sources[{i}]", forceUnsigned, install) is { } step)
             {
                 steps.Add(step);
             }
@@ -168,8 +175,11 @@ public static class DriverPlanner
             scope);
     }
 
-    private static PlanStep? SourceStep(PlanContext context, ImageTarget target, DriverOptions options, DriverSource source, string optionPath, bool forceUnsigned)
+    private static PlanStep? SourceStep(
+        PlanContext context, ImageTarget target, DriverOptions options, DriverSource source, string optionPath, bool forceUnsigned, Func<string, bool, PlanAction>? install)
     {
+        PlanAction Add(DismImageRef image, string path, bool recurse, string description) =>
+            install?.Invoke(path, recurse) ?? AddDriver(context, image, path, recurse, forceUnsigned, description);
         if (string.IsNullOrWhiteSpace(source.Path))
         {
             PlanningSupport.AddIssueOnce(context, IssueSeverity.Error, DriverIssueCodes.PathEmpty, "Dossier de pilotes sans chemin.", optionPath + ".path");
@@ -201,10 +211,10 @@ public static class DriverPlanner
                 DriverIssueCodes.NotInspected,
                 $"Les pilotes de {PlanningSupport.QuotePath(path)} ne sont pas vérifiés.",
                 optionPath + ".path",
-                "Le dossier est passé tel quel à DISM, sans aucun tri.");
+                install is null ? "Le dossier est passé tel quel à DISM, sans aucun tri." : "Le dossier est passé tel quel à pnputil, sans aucun tri.");
             actions.Add(isInf
-                ? AddDriver(context, image, path, recurse: false, forceUnsigned, $"Ajoute le pilote {WinPath.GetFileName(path)}")
-                : AddDriver(context, image, path, source.Recurse, forceUnsigned, FolderDescription(path, source.Recurse)));
+                ? Add(image, path, recurse: false, $"Ajoute le pilote {WinPath.GetFileName(path)}")
+                : Add(image, path, source.Recurse, FolderDescription(path, source.Recurse)));
             return Step(context, target, label, actions);
         }
 
@@ -249,7 +259,7 @@ public static class DriverPlanner
                 context,
                 IssueSeverity.Warning,
                 DriverIssueCodes.InfUnreadable,
-                $"Pilote {PlanningSupport.QuotePath(unreadable.Path)} mal formé : il est laissé à DISM.",
+                $"Pilote {PlanningSupport.QuotePath(unreadable.Path)} mal formé : il est laissé à {(install is null ? "DISM" : "pnputil")}.",
                 optionPath,
                 $"{unreadable.Path} : {string.Join(", ", unreadable.Problems)}.");
         }
@@ -324,28 +334,26 @@ public static class DriverPlanner
         if (target.Architecture != ImageArchitecture.X86
             && files.Where(f => kept.Exists(d => d.Path == f.Path) && f.HasModels && f.Signature is { IsValid: false }).ToList() is { Count: > 0 } unsigned)
         {
-            TellUnsigned(context, label, unsigned, forceUnsigned ? "." : ", que DISM refusera.", optionPath);
+            TellUnsigned(context, label, unsigned, forceUnsigned ? "." : install is null ? ", que DISM refusera." : ", que Windows refusera.", optionPath);
         }
 
         if (!scan.IsDirectory)
         {
-            actions.Add(AddDriver(context, image, path, recurse: false, forceUnsigned, $"Ajoute le pilote {WinPath.GetFileName(path)}"));
+            actions.Add(Add(image, path, recurse: false, $"Ajoute le pilote {WinPath.GetFileName(path)}"));
         }
         else if (skipped.Count == 0)
         {
-            actions.Add(AddDriver(context, image, path, source.Recurse, forceUnsigned, FolderDescription(path, source.Recurse)));
+            actions.Add(Add(image, path, source.Recurse, FolderDescription(path, source.Recurse)));
         }
         else
         {
             var skippedPaths = new HashSet<string>(skipped.Select(d => d.Path), StringComparer.OrdinalIgnoreCase);
             foreach (var (driverPath, recurse, single) in Cover(path, scan.Drivers.Select(d => d.Path).ToList(), skippedPaths, source.Recurse))
             {
-                actions.Add(AddDriver(
-                    context,
+                actions.Add(Add(
                     image,
                     driverPath,
                     recurse,
-                    forceUnsigned,
                     single ? $"Ajoute le pilote {WinPath.GetFileName(driverPath)}" : FolderDescription(driverPath, recurse)));
             }
         }
@@ -508,7 +516,7 @@ public static class DriverPlanner
     {
         Report = report ?? [],
         Id = context.StepId("drivers-add"),
-        Title = $"Pilotes : {label}",
+        Title = TitlePrefix + label,
         Phase = PlanPhase.Drivers,
         TargetLabel = target.Label,
         Actions = actions,
@@ -517,6 +525,7 @@ public static class DriverPlanner
 
     private static string ImageLabel(ImageTarget target) => target.Kind switch
     {
+        ImageTargetKind.Install when target is { ImageFile: var root, MountDirectory: var mount } && root == mount => target.Name is { Length: > 0 } name ? name : root,
         ImageTargetKind.Install => "install.wim",
         _ => PlanningSupport.TargetLabel(target),
     };

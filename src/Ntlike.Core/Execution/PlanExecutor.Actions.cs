@@ -386,6 +386,7 @@ public sealed partial class PlanExecutor
                 TimeoutSeconds = action.TimeoutSeconds,
                 AllowFailure = action.AllowFailure,
                 OutputKind = action.OutputKind,
+                SuccessExitCodes = [0, 3010],
             };
             var succeeded = false;
             try

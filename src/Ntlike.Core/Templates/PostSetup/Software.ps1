@@ -439,6 +439,7 @@ function Install-NtlikeWingetPackage {
         }
 
         if ($result -eq 'Present') {
+            Set-NtlikeStepStatus -Status 'Skipped' -Message 'déjà présent'
             Write-NtlikeLog -Message ('Paquet déjà présent : {0} ({1})' -f $Item.PackageId, $text)
             return
         }
@@ -449,6 +450,7 @@ function Install-NtlikeWingetPackage {
         }
 
         if ($result -eq 'Downgrade') {
+            Set-NtlikeStepStatus -Status 'Skipped' -Message 'version plus récente déjà présente'
             Write-NtlikeLog -Message ('Une version plus récente de {0} est déjà installée ({1}).' -f $Item.PackageId, $text) -Level Warning
             return
         }

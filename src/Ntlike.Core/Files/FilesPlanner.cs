@@ -400,6 +400,18 @@ public static class FilesPlanner
         ]));
     }
 
+    /// <summary>Copie du logo que nomme le registre, seule : le reste des fichiers d'une image ne va pas sur un Windows installé.</summary>
+    internal static IReadOnlyList<PlanStep> OemLogo(PlanContext context)
+    {
+        var steps = new List<PlanStep>();
+        if (context.Preset.Settings is { } settings)
+        {
+            AddOemLogo(context, context.RequireTarget(), settings, steps);
+        }
+
+        return steps;
+    }
+
     private static void AddOemLogo(PlanContext context, ImageTarget target, SystemSettingsOptions settings, List<PlanStep> steps)
     {
         if (string.IsNullOrWhiteSpace(settings.Oem?.LogoPath))
