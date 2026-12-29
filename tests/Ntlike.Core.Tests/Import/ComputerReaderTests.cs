@@ -80,6 +80,7 @@ public sealed class ComputerReaderTests
         Assert.Equal("Atelier", Assert.Single(preset.Additions.WifiProfiles).Ssid);
         Assert.Equal(["Imprimante Bureau", "Logiciel Logiciel maison"], import.NotImported.Select(i => i.Path));
         Assert.Contains(import.Parts, p => p.Id == "unattend");
+        Assert.True(preset.Unattend.Enabled);
         Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Severity == IssueSeverity.Error);
     }
 

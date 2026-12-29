@@ -89,6 +89,7 @@ public static class ComputerReader
                 ? RegistryValueEncoder.SplitMultiString(preferred)[0]
                 : CultureOf(await TextAsync(Control + @"\Nls\Language", "InstallLanguage").ConfigureAwait(false)) ?? unattend.UILanguage;
             unattend.InputLocale = await KeyboardsAsync().ConfigureAwait(false) ?? unattend.InputLocale;
+            unattend.Enabled = !PresetTree.Same(PresetContract.FindNode(PresetTree.ToJson(Preset), "unattend"), PresetContract.FindNode(PresetParts.Defaults, "unattend"));
         }
 
         public async Task PrintersAsync()

@@ -80,6 +80,17 @@ public sealed class PresetImporterTests
         Assert.Equal(PresetMergeMode.Complete, import.DefaultMode("domain"));
     }
 
+    /// <summary>Les réglages du fichier de réponses ne servent que s'il est produit ; un serveur de mises à jour n'en demande pas.</summary>
+    [Fact]
+    public void DeploymentToolkitRules_TurnTheAnswerFileOn()
+    {
+        var import = Read(Rules);
+        Assert.True(import.Preset.Unattend.Enabled);
+        Assert.DoesNotContain(PresetValidator.Validate(import.Preset), i => i.Code == "NTL-DOM-109");
+        Assert.True(Read("[Settings]\nPriority=Default\n[Default]\nJoinDomain=woodgrove.example\n").Preset.Unattend.Enabled);
+        Assert.False(Read("[Settings]\nPriority=Default\n[Default]\nWSUSServer=http://wsus.woodgrove.example\n").Preset.Unattend.Enabled);
+    }
+
     [Fact]
     public void ComputedRules_AreListedAndNotGuessed()
     {

@@ -10,27 +10,32 @@ namespace Ntlike.Core.Import;
 /// </summary>
 internal static partial class DeploymentToolkitReader
 {
+    /// <summary>Propriété reprise, et les réglages qu'elle donne.</summary>
+    private sealed record Property(Action<Preset, string, PresetImportOptions> Read, params string[] Paths);
+
+    private static readonly Property Computer = new(ComputerName, "unattend.computerNameMode", "unattend.computerName");
+
     /// <summary>Propriétés reprises. Les autres sont listées avec <see cref="Reason"/>.</summary>
-    private static readonly Dictionary<string, Action<Preset, string, PresetImportOptions>> Known = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, Property> Known = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["ProductKey"] = (p, v, _) => p.Unattend.ProductKey = v,
+        ["ProductKey"] = new((p, v, _) => p.Unattend.ProductKey = v, "unattend.productKey"),
         ["OSDComputerName"] = Computer,
         ["ComputerName"] = Computer,
-        ["FullName"] = (p, v, _) => p.Unattend.RegisteredOwner = v,
-        ["OrgName"] = (p, v, _) => p.Unattend.RegisteredOrganization = v,
-        ["UILanguage"] = (p, v, _) => p.Unattend.UILanguage = v,
-        ["UserLocale"] = (p, v, _) => p.Unattend.UserLocale = v,
-        ["SystemLocale"] = (p, v, _) => p.Unattend.SystemLocale = v,
-        ["KeyboardLocale"] = (p, v, _) => p.Unattend.InputLocale = v,
-        ["InputLocale"] = (p, v, _) => p.Unattend.InputLocale = v,
-        ["TimeZoneName"] = (p, v, _) => p.Unattend.TimeZone = v,
-        ["AdminPassword"] = (p, v, o) => p.Unattend.AdministratorPassword = o.Secret(v),
-        ["JoinDomain"] = (p, v, _) => (p.Domain.Mode, p.Domain.Domain) = (DomainJoinMode.Unattend, v),
-        ["MachineObjectOU"] = (p, v, _) => p.Domain.OrganizationalUnit = v,
-        ["DomainAdmin"] = (p, v, _) => p.Domain.Username = v,
-        ["DomainAdminDomain"] = (p, v, _) => p.Domain.CredentialDomain = v,
-        ["DomainAdminPassword"] = (p, v, o) => p.Domain.Password = o.Secret(v),
-        ["WSUSServer"] = UpdateServer,
+        ["FullName"] = new((p, v, _) => p.Unattend.RegisteredOwner = v, "unattend.registeredOwner"),
+        ["OrgName"] = new((p, v, _) => p.Unattend.RegisteredOrganization = v, "unattend.registeredOrganization"),
+        ["UILanguage"] = new((p, v, _) => p.Unattend.UILanguage = v, "unattend.uiLanguage"),
+        ["UserLocale"] = new((p, v, _) => p.Unattend.UserLocale = v, "unattend.userLocale"),
+        ["SystemLocale"] = new((p, v, _) => p.Unattend.SystemLocale = v, "unattend.systemLocale"),
+        ["KeyboardLocale"] = new((p, v, _) => p.Unattend.InputLocale = v, "unattend.inputLocale"),
+        ["InputLocale"] = new((p, v, _) => p.Unattend.InputLocale = v, "unattend.inputLocale"),
+        ["TimeZoneName"] = new((p, v, _) => p.Unattend.TimeZone = v, "unattend.timeZone"),
+        ["AdminPassword"] = new((p, v, o) => p.Unattend.AdministratorPassword = o.Secret(v), "unattend.administratorPassword"),
+        ["JoinDomain"] = new((p, v, _) => (p.Domain.Mode, p.Domain.Domain) = (DomainJoinMode.Unattend, v), "domain.mode", "domain.domain"),
+        ["MachineObjectOU"] = new((p, v, _) => p.Domain.OrganizationalUnit = v, "domain.organizationalUnit"),
+        ["DomainAdmin"] = new((p, v, _) => p.Domain.Username = v, "domain.username"),
+        ["DomainAdminDomain"] = new((p, v, _) => p.Domain.CredentialDomain = v, "domain.credentialDomain"),
+        ["DomainAdminPassword"] = new((p, v, o) => p.Domain.Password = o.Secret(v), "domain.password"),
+        ["WSUSServer"] = new(UpdateServer),
     };
 
     private static readonly string[] Structure = ["Priority", "Properties"];
@@ -44,6 +49,7 @@ internal static partial class DeploymentToolkitReader
     {
         var preset = new Preset();
         var missing = new List<NotImportedItem>();
+        var chosen = new List<string>();
         string? workgroup = null;
         foreach (var (section, name, value) in Lines(text))
         {
@@ -61,11 +67,11 @@ internal static partial class DeploymentToolkitReader
             {
                 Missing("Propre à certains postes : cette section ne s'applique pas à tous.");
             }
-            else if (!Known.TryGetValue(name, out var apply) && !IsAdministrator(name) && !IsWorkgroup(name))
+            else if (!Known.TryGetValue(name, out var known) && !IsAdministrator(name) && !IsWorkgroup(name))
             {
                 Missing(Reason(name));
             }
-            else if (IsComputed(value) && !(apply == Computer && ComputerPattern(value) is not null))
+            else if (IsComputed(value) && !(known == Computer && ComputerPattern(value) is not null))
             {
                 Missing("Valeur calculée par MDT au déploiement.");
             }
@@ -79,12 +85,16 @@ internal static partial class DeploymentToolkitReader
             }
             else
             {
-                apply!(preset, value, options);
+                known!.Read(preset, value, options);
+                chosen.AddRange(known.Paths);
             }
 
             void Missing(string reason) =>
                 missing.Add(new NotImportedItem($"[{section}] {name}", value, reason));
         }
+
+        // Le fichier de réponses porte ces réglages et cette jonction : sans lui, ils n'auraient aucun effet.
+        preset.Unattend.Enabled = preset.Domain.Mode == DomainJoinMode.Unattend || chosen.Any(p => PresetParts.IsWithin(p, "unattend"));
 
         // MDT préfère le domaine quand les deux sont donnés.
         if (workgroup is not null && preset.Domain.Mode == DomainJoinMode.None)
@@ -95,7 +105,7 @@ internal static partial class DeploymentToolkitReader
         return new PresetImport(PresetImportKind.DeploymentToolkit, source, preset) { NotImported = missing };
     }
 
-    private static void Computer(Preset preset, string value, PresetImportOptions options) =>
+    private static void ComputerName(Preset preset, string value, PresetImportOptions options) =>
         (preset.Unattend.ComputerNameMode, preset.Unattend.ComputerName) = ComputerPattern(value) is { } pattern ? (ComputerNameMode.Pattern, pattern) : (ComputerNameMode.Fixed, value);
 
     /// <summary><c>PC-%SerialNumber%</c> ; une fonction (<c>#Left(…)#</c>) n'a pas d'équivalent exact : NTLike garde la fin du numéro.</summary>
