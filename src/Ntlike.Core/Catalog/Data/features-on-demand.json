@@ -1,0 +1,677 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    "https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/features-on-demand-non-language-fod"
+  ],
+  "features": [
+    {
+      "name": "OpenSSH.Client",
+      "identity": "OpenSSH.Client~~~~0.0.1.0",
+      "label": "Client OpenSSH",
+      "category": "Administration",
+      "sizeKB": 5407,
+      "minBuild": 17763,
+      "preinstalled": true
+    },
+    {
+      "name": "OpenSSH.Server",
+      "identity": "OpenSSH.Server~~~~0.0.1.0",
+      "label": "Serveur OpenSSH",
+      "category": "Administration",
+      "sizeKB": 5745,
+      "minBuild": 17763
+    },
+    {
+      "name": "NetFX3",
+      "identity": "NetFX3~~~~",
+      "label": ".NET Framework 3.5",
+      "category": "Développement",
+      "sizeKB": 308224,
+      "maxBuild": 27999
+    },
+    {
+      "name": "Microsoft.Windows.PowerShell.ISE",
+      "identity": "Microsoft.Windows.PowerShell.ISE~~~~0.0.1.0",
+      "label": "Windows PowerShell ISE",
+      "category": "Administration",
+      "sizeKB": 3666,
+      "satellites": true,
+      "minBuild": 19041,
+      "preinstalled": true
+    },
+    {
+      "name": "WMIC",
+      "identity": "WMIC~~~~",
+      "label": "WMIC",
+      "category": "Administration",
+      "sizeKB": 611,
+      "satellites": true,
+      "minBuild": 22621,
+      "preinstalled": true
+    },
+    {
+      "name": "VBSCRIPT",
+      "identity": "VBSCRIPT~~~~",
+      "label": "VBScript",
+      "category": "Administration",
+      "minBuild": 26100,
+      "preinstalled": true
+    },
+    {
+      "name": "Print.Management.Console",
+      "identity": "Print.Management.Console~~~~0.0.1.0",
+      "label": "Gestion de l'impression",
+      "category": "Impression et numérisation",
+      "sizeKB": 2560,
+      "satellites": true,
+      "minBuild": 19041,
+      "preinstalled": true
+    },
+    {
+      "name": "Print.Fax.Scan",
+      "identity": "Print.Fax.Scan~~~~0.0.1.0",
+      "label": "Télécopie et numérisation Windows",
+      "category": "Impression et numérisation",
+      "sizeKB": 19210,
+      "satellites": true,
+      "minBuild": 19041
+    },
+    {
+      "name": "Print.EnterpriseCloudPrint",
+      "identity": "Print.EnterpriseCloudPrint~~~~0.0.1.0",
+      "label": "Impression cloud d'entreprise",
+      "category": "Impression et numérisation",
+      "sizeKB": 3359,
+      "minBuild": 17763,
+      "system": "server"
+    },
+    {
+      "name": "Print.MopriaCloudService",
+      "identity": "Print.MopriaCloudService~~~~0.0.1.0",
+      "label": "Service cloud Mopria",
+      "category": "Impression et numérisation",
+      "sizeKB": 11397,
+      "minBuild": 17763,
+      "system": "server"
+    },
+    {
+      "name": "XPS.Viewer",
+      "identity": "XPS.Viewer~~~~0.0.1.0",
+      "label": "Visionneuse XPS",
+      "category": "Impression et numérisation",
+      "sizeKB": 17316,
+      "minBuild": 17763
+    },
+    {
+      "name": "SNMP.Client",
+      "identity": "SNMP.Client~~~~0.0.1.0",
+      "label": "Protocole SNMP",
+      "category": "Réseau",
+      "sizeKB": 1137,
+      "satellites": true,
+      "minBuild": 17763
+    },
+    {
+      "name": "WMI-SNMP-Provider.Client",
+      "identity": "WMI-SNMP-Provider.Client~~~~0.0.1.0",
+      "label": "Fournisseur WMI SNMP",
+      "category": "Réseau",
+      "sizeKB": 1618,
+      "satellites": true,
+      "minBuild": 17763,
+      "requires": [
+        "SNMP.Client"
+      ]
+    },
+    {
+      "name": "RIP.Listener",
+      "identity": "RIP.Listener~~~~0.0.1.0",
+      "label": "Écouteur RIP",
+      "category": "Réseau",
+      "sizeKB": 45,
+      "satellites": true,
+      "minBuild": 17763
+    },
+    {
+      "name": "RasCMAK.Client",
+      "identity": "RasCMAK.Client~~~~0.0.1.0",
+      "label": "Kit d'administration du gestionnaire des connexions",
+      "category": "Réseau",
+      "sizeKB": 703,
+      "satellites": true,
+      "minBuild": 17763
+    },
+    {
+      "name": "Network.Irda",
+      "identity": "Network.Irda~~~~0.0.1.0",
+      "label": "Infrarouge IrDA",
+      "category": "Réseau",
+      "sizeKB": 1270,
+      "satellites": true,
+      "minBuild": 18362
+    },
+    {
+      "name": "App.WirelessDisplay.Connect",
+      "identity": "App.WirelessDisplay.Connect~~~~0.0.1.0",
+      "label": "Affichage sans fil",
+      "category": "Réseau",
+      "sizeKB": 1137,
+      "satellites": true,
+      "minBuild": 19041
+    },
+    {
+      "name": "Microsoft.Windows.StorageManagement",
+      "identity": "Microsoft.Windows.StorageManagement~~~~0.0.1.0",
+      "label": "Gestion du stockage Windows",
+      "category": "Administration",
+      "sizeKB": 15749,
+      "satellites": true,
+      "minBuild": 17763,
+      "requires": [
+        "Microsoft.OneCore.StorageManagement"
+      ]
+    },
+    {
+      "name": "Microsoft.OneCore.StorageManagement",
+      "identity": "Microsoft.OneCore.StorageManagement~~~~0.0.1.0",
+      "label": "Gestion du stockage (base)",
+      "category": "Administration",
+      "sizeKB": 10035,
+      "satellites": true,
+      "minBuild": 17763
+    },
+    {
+      "name": "Tpm.TpmDiagnostics",
+      "identity": "Tpm.TpmDiagnostics~~~~0.0.1.0",
+      "label": "Diagnostics du TPM",
+      "category": "Sécurité",
+      "sizeKB": 1024,
+      "satellites": true,
+      "minBuild": 20348
+    },
+    {
+      "name": "Microsoft.Windows.Sense.Client",
+      "identity": "Microsoft.Windows.Sense.Client~~~~",
+      "label": "Microsoft Defender pour point de terminaison",
+      "category": "Sécurité",
+      "sizeKB": 48333,
+      "satellites": true,
+      "minBuild": 26100,
+      "preinstalled": true
+    },
+    {
+      "name": "AzureArcSetup",
+      "identity": "AzureArcSetup~~~~",
+      "label": "Installation Azure Arc",
+      "category": "Administration",
+      "minBuild": 20348
+    },
+    {
+      "name": "Windows.Desktop.EMS-SAC.Tools",
+      "identity": "Windows.Desktop.EMS-SAC.Tools~~~~0.0.1.0",
+      "label": "Console série EMS et SAC",
+      "category": "Administration",
+      "sizeKB": 375,
+      "satellites": true,
+      "minBuild": 19041
+    },
+    {
+      "name": "Accessibility.Braille",
+      "identity": "Accessibility.Braille~~~~0.0.1.0",
+      "label": "Prise en charge du braille",
+      "category": "Accessoires",
+      "sizeKB": 13793,
+      "minBuild": 17763
+    },
+    {
+      "name": "Analog.Holographic.Desktop",
+      "identity": "Analog.Holographic.Desktop~~~~0.0.1.0",
+      "label": "Windows Mixed Reality",
+      "category": "Accessoires",
+      "sizeKB": 2023752,
+      "minBuild": 17763,
+      "maxBuild": 22631
+    },
+    {
+      "name": "App.StepsRecorder",
+      "identity": "App.StepsRecorder~~~~0.0.1.0",
+      "label": "Enregistreur d'actions utilisateur",
+      "category": "Accessoires",
+      "sizeKB": 1280,
+      "satellites": true,
+      "minBuild": 19041,
+      "preinstalled": true
+    },
+    {
+      "name": "App.Support.QuickAssist",
+      "identity": "App.Support.QuickAssist~~~~0.0.1.0",
+      "label": "Assistance rapide (héritée)",
+      "category": "Accessoires",
+      "sizeKB": 1546,
+      "minBuild": 17763,
+      "maxBuild": 19045,
+      "preinstalled": true,
+      "onMedia": false
+    },
+    {
+      "name": "Browser.InternetExplorer",
+      "identity": "Browser.InternetExplorer~~~~0.0.11.0",
+      "label": "Internet Explorer 11",
+      "category": "Accessoires",
+      "sizeKB": 1700,
+      "minBuild": 17763,
+      "preinstalled": true
+    },
+    {
+      "name": "MathRecognizer",
+      "identity": "MathRecognizer~~~~0.0.1.0",
+      "label": "Panneau de saisie mathématique",
+      "category": "Accessoires",
+      "sizeKB": 32768,
+      "minBuild": 17763,
+      "preinstalled": true
+    },
+    {
+      "name": "Media.WindowsMediaPlayer",
+      "identity": "Media.WindowsMediaPlayer~~~~0.0.12.0",
+      "label": "Lecteur Windows Media (hérité)",
+      "category": "Accessoires",
+      "minBuild": 17763,
+      "preinstalled": true
+    },
+    {
+      "name": "Microsoft.Wallpapers.Extended",
+      "identity": "Microsoft.Wallpapers.Extended~~~~0.0.1.0",
+      "label": "Fonds d'écran supplémentaires",
+      "category": "Accessoires",
+      "sizeKB": 0,
+      "minBuild": 22621,
+      "preinstalled": true
+    },
+    {
+      "name": "Microsoft.Windows.Console.Legacy",
+      "identity": "Microsoft.Windows.Console.Legacy~~~~",
+      "label": "Console héritée",
+      "category": "Accessoires",
+      "minBuild": 26100
+    },
+    {
+      "name": "Microsoft.Windows.MSPaint",
+      "identity": "Microsoft.Windows.MSPaint~~~~0.0.1.0",
+      "label": "Paint classique (Windows 10)",
+      "category": "Accessoires",
+      "sizeKB": 6973,
+      "satellites": true,
+      "minBuild": 19041,
+      "maxBuild": 19045,
+      "preinstalled": true
+    },
+    {
+      "name": "Microsoft.Windows.Notepad",
+      "identity": "Microsoft.Windows.Notepad~~~~0.0.1.0",
+      "label": "Bloc-notes classique (Windows 10)",
+      "category": "Accessoires",
+      "sizeKB": 722,
+      "satellites": true,
+      "minBuild": 19041,
+      "maxBuild": 19045,
+      "preinstalled": true
+    },
+    {
+      "name": "Microsoft.Windows.Notepad.System",
+      "identity": "Microsoft.Windows.Notepad.System~~~~0.0.1.0",
+      "label": "Bloc-notes classique (Windows 11)",
+      "category": "Accessoires",
+      "sizeKB": 717,
+      "satellites": true,
+      "minBuild": 22000,
+      "preinstalled": true
+    },
+    {
+      "name": "Microsoft.Windows.SnippingTool",
+      "identity": "Microsoft.Windows.SnippingTool~~~~0.0.1.0",
+      "label": "Outil Capture d'écran hérité",
+      "category": "Accessoires",
+      "sizeKB": 6953,
+      "satellites": true,
+      "minBuild": 22000
+    },
+    {
+      "name": "Microsoft.Windows.WordPad",
+      "identity": "Microsoft.Windows.WordPad~~~~0.0.1.0",
+      "label": "WordPad",
+      "category": "Accessoires",
+      "sizeKB": 6728,
+      "satellites": true,
+      "minBuild": 19041,
+      "maxBuild": 22631,
+      "preinstalled": true
+    },
+    {
+      "name": "OneCoreUAP.OneSync",
+      "identity": "OneCoreUAP.OneSync~~~~0.0.1.0",
+      "label": "Synchronisation du courrier, du calendrier et des contacts",
+      "category": "Accessoires",
+      "sizeKB": 13138,
+      "minBuild": 17763,
+      "preinstalled": true
+    },
+    {
+      "name": "DirectX.Configuration.Database",
+      "identity": "DirectX.Configuration.Database~~~~0.0.1.0",
+      "label": "Base de configuration DirectX",
+      "category": "Système",
+      "sizeKB": 2847,
+      "minBuild": 19041,
+      "preinstalled": true
+    },
+    {
+      "name": "Hello.Face.20134",
+      "identity": "Hello.Face.20134~~~~0.0.1.0",
+      "label": "Reconnaissance faciale Windows Hello",
+      "category": "Système",
+      "minBuild": 22000,
+      "preinstalled": true
+    },
+    {
+      "name": "Windows.Client.ShellComponents",
+      "identity": "Windows.Client.ShellComponents~~~~0.0.1.0",
+      "label": "Composants du shell client",
+      "category": "Système",
+      "sizeKB": 45210,
+      "minBuild": 19041,
+      "maxBuild": 19045,
+      "preinstalled": true
+    },
+    {
+      "name": "Windows.Kernel.LA57",
+      "identity": "Windows.Kernel.LA57~~~~0.0.1.0",
+      "label": "Noyau à adressage étendu (LA57)",
+      "category": "Système",
+      "minBuild": 26100,
+      "preinstalled": true
+    },
+    {
+      "name": "Tools.DeveloperMode.Core",
+      "identity": "Tools.DeveloperMode.Core~~~~0.0.1.0",
+      "label": "Mode développeur",
+      "category": "Développement",
+      "sizeKB": 13517,
+      "minBuild": 17763
+    },
+    {
+      "name": "Tools.Graphics.DirectX",
+      "identity": "Tools.Graphics.DirectX~~~~0.0.1.0",
+      "label": "Outils graphiques DirectX",
+      "category": "Développement",
+      "sizeKB": 70666,
+      "minBuild": 17763
+    },
+    {
+      "name": "Microsoft.WebDriver",
+      "identity": "Microsoft.WebDriver~~~~0.0.1.0",
+      "label": "Microsoft WebDriver",
+      "category": "Développement",
+      "sizeKB": 909,
+      "minBuild": 17763
+    },
+    {
+      "name": "Msix.PackagingTool.Driver",
+      "identity": "Msix.PackagingTool.Driver~~~~0.0.1.0",
+      "label": "Pilote de l'outil de création de packages MSIX",
+      "category": "Développement",
+      "sizeKB": 38,
+      "minBuild": 17763
+    },
+    {
+      "name": "ServerCore.AppCompatibility",
+      "identity": "ServerCore.AppCompatibility~~~~0.0.1.0",
+      "label": "Compatibilité des applications Server Core",
+      "category": "Administration",
+      "minBuild": 17763,
+      "system": "serverCore"
+    },
+    {
+      "name": "Rsat.ActiveDirectory.DS-LDS.Tools",
+      "identity": "Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0",
+      "label": "Active Directory (AD DS et AD LDS)",
+      "category": "Outils RSAT",
+      "sizeKB": 17418,
+      "satellites": true,
+      "minBuild": 17763,
+      "requires": [
+        "Rsat.ServerManager.Tools"
+      ],
+      "system": "client"
+    },
+    {
+      "name": "Rsat.AzureStack.HCI.Management.Tools",
+      "identity": "Rsat.AzureStack.HCI.Management.Tools~~~~0.0.1.0",
+      "label": "Azure Stack HCI",
+      "category": "Outils RSAT",
+      "sizeKB": 1024,
+      "satellites": true,
+      "minBuild": 19041,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.BitLocker.Recovery.Tools",
+      "identity": "Rsat.BitLocker.Recovery.Tools~~~~0.0.1.0",
+      "label": "Récupération BitLocker",
+      "category": "Outils RSAT",
+      "sizeKB": 52,
+      "satellites": true,
+      "minBuild": 17763,
+      "requires": [
+        "Rsat.ActiveDirectory.DS-LDS.Tools"
+      ],
+      "system": "client"
+    },
+    {
+      "name": "Rsat.CertificateServices.Tools",
+      "identity": "Rsat.CertificateServices.Tools~~~~0.0.1.0",
+      "label": "Services de certificats (AD CS)",
+      "category": "Outils RSAT",
+      "sizeKB": 5478,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.DHCP.Tools",
+      "identity": "Rsat.DHCP.Tools~~~~0.0.1.0",
+      "label": "Serveur DHCP",
+      "category": "Outils RSAT",
+      "sizeKB": 7260,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.Dns.Tools",
+      "identity": "Rsat.Dns.Tools~~~~0.0.1.0",
+      "label": "Serveur DNS",
+      "category": "Outils RSAT",
+      "sizeKB": 6298,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.FailoverCluster.Management.Tools",
+      "identity": "Rsat.FailoverCluster.Management.Tools~~~~0.0.1.0",
+      "label": "Clusters de basculement",
+      "category": "Outils RSAT",
+      "sizeKB": 35174,
+      "satellites": true,
+      "minBuild": 17763,
+      "requires": [
+        "Rsat.FileServices.Tools"
+      ],
+      "system": "client"
+    },
+    {
+      "name": "Rsat.FileServices.Tools",
+      "identity": "Rsat.FileServices.Tools~~~~0.0.1.0",
+      "label": "Services de fichiers",
+      "category": "Outils RSAT",
+      "sizeKB": 17551,
+      "satellites": true,
+      "minBuild": 17763,
+      "requires": [
+        "Rsat.ServerManager.Tools"
+      ],
+      "system": "client"
+    },
+    {
+      "name": "Rsat.GroupPolicy.Management.Tools",
+      "identity": "Rsat.GroupPolicy.Management.Tools~~~~0.0.1.0",
+      "label": "Stratégies de groupe",
+      "category": "Outils RSAT",
+      "sizeKB": 18985,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.IPAM.Client.Tools",
+      "identity": "Rsat.IPAM.Client.Tools~~~~0.0.1.0",
+      "label": "Gestion des adresses IP (IPAM)",
+      "category": "Outils RSAT",
+      "sizeKB": 873,
+      "satellites": true,
+      "minBuild": 17763,
+      "requires": [
+        "Rsat.ServerManager.Tools"
+      ],
+      "system": "client"
+    },
+    {
+      "name": "Rsat.LLDP.Tools",
+      "identity": "Rsat.LLDP.Tools~~~~0.0.1.0",
+      "label": "Data Center Bridging (LLDP)",
+      "category": "Outils RSAT",
+      "sizeKB": 19,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.NetworkController.Tools",
+      "identity": "Rsat.NetworkController.Tools~~~~0.0.1.0",
+      "label": "Contrôleur de réseau",
+      "category": "Outils RSAT",
+      "sizeKB": 767,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.NetworkLoadBalancing.Tools",
+      "identity": "Rsat.NetworkLoadBalancing.Tools~~~~0.0.1.0",
+      "label": "Équilibrage de la charge réseau",
+      "category": "Outils RSAT",
+      "sizeKB": 859,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.RemoteAccess.Management.Tools",
+      "identity": "Rsat.RemoteAccess.Management.Tools~~~~0.0.1.0",
+      "label": "Accès à distance",
+      "category": "Outils RSAT",
+      "sizeKB": 28365,
+      "satellites": true,
+      "minBuild": 17763,
+      "requires": [
+        "Rsat.ServerManager.Tools",
+        "Rsat.GroupPolicy.Management.Tools"
+      ],
+      "system": "client"
+    },
+    {
+      "name": "Rsat.RemoteDesktop.Services.Tools",
+      "identity": "Rsat.RemoteDesktop.Services.Tools~~~~0.0.1.0",
+      "label": "Services Bureau à distance",
+      "category": "Outils RSAT",
+      "sizeKB": 3686,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.ServerManager.Tools",
+      "identity": "Rsat.ServerManager.Tools~~~~0.0.1.0",
+      "label": "Gestionnaire de serveur",
+      "category": "Outils RSAT",
+      "sizeKB": 33249,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.Shielded.VM.Tools",
+      "identity": "Rsat.Shielded.VM.Tools~~~~0.0.1.0",
+      "label": "Machines virtuelles protégées",
+      "category": "Outils RSAT",
+      "sizeKB": 20572,
+      "satellites": true,
+      "minBuild": 17763,
+      "maxBuild": 26100,
+      "requires": [
+        "Rsat.ServerManager.Tools"
+      ],
+      "system": "client"
+    },
+    {
+      "name": "Rsat.StorageMigrationService.Management.Tools",
+      "identity": "Rsat.StorageMigrationService.Management.Tools~~~~0.0.1.0",
+      "label": "Migration du stockage",
+      "category": "Outils RSAT",
+      "sizeKB": 304,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.StorageReplica.Tools",
+      "identity": "Rsat.StorageReplica.Tools~~~~0.0.1.0",
+      "label": "Réplica de stockage",
+      "category": "Outils RSAT",
+      "sizeKB": 1618,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.SystemInsights.Management.Tools",
+      "identity": "Rsat.SystemInsights.Management.Tools~~~~0.0.1.0",
+      "label": "System Insights",
+      "category": "Outils RSAT",
+      "sizeKB": 123,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.VolumeActivation.Tools",
+      "identity": "Rsat.VolumeActivation.Tools~~~~0.0.1.0",
+      "label": "Activation en volume",
+      "category": "Outils RSAT",
+      "sizeKB": 556,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    },
+    {
+      "name": "Rsat.WSUS.Tools",
+      "identity": "Rsat.WSUS.Tools~~~~0.0.1.0",
+      "label": "Windows Server Update Services",
+      "category": "Outils RSAT",
+      "sizeKB": 8468,
+      "satellites": true,
+      "minBuild": 17763,
+      "system": "client"
+    }
+  ]
+}

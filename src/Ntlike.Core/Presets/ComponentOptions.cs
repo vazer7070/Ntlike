@@ -101,8 +101,14 @@ public sealed class FeatureOptions
     /// <summary>Capacités à ajouter, ex. <c>OpenSSH.Server~~~~0.0.1.0</c>, <c>Language.Basic~~~fr-FR~0.0.1.0</c>.</summary>
     public List<string> AddCapabilities { get; set; } = new();
 
-    /// <summary>Dossier source des capacités (ISO « Languages and Optional Features » extrait).</summary>
+    /// <summary>Dossier ou ISO source des capacités (« Languages and Optional Features »).</summary>
     public string? CapabilitySource { get; set; }
+
+    /// <summary>
+    /// Programme d'installation de .NET Framework 3.5, lancé au premier démarrage à partir de Windows 11 26H1, qui ne l'a plus parmi ses
+    /// fonctionnalités ; null = celui que NTLike télécharge.
+    /// </summary>
+    public string? NetFx3Installer { get; set; }
 
     /// <summary>Applications Appx/MSIX à provisionner hors ligne.</summary>
     public List<AppxProvisioning> AddAppx { get; set; } = new();
