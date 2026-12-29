@@ -252,6 +252,12 @@ function Confirm-Tftp([string] $Label, [string] $Path, [string] $Original) {
 
 # --- Déroulement ---
 
+# Un service qui démarre encore refuse de s'arrêter : son redémarrage attend qu'il ait fini, deux minutes au plus.
+function Restart-Wds {
+    foreach ($attempt in 1..24) { if ("$((Get-Service -Name WDSServer).Status)" -notlike '*Pending') { break }; Start-Sleep -Seconds 5 }
+    Restart-Service -Name WDSServer -Force
+}
+
 # Lance le script comme un administrateur : Windows PowerShell 5.1, avec ses propres modules.
 function Invoke-ServerScript([string[]] $Arguments) {
     $modules = $env:PSModulePath
@@ -285,7 +291,7 @@ try {
             if ($busy) { $null = Invoke-Logged $wdsUtil @('/Set-Server', '/UseDhcpPorts:No') }
         }
         # WDS écrit alors ses derniers fichiers : le relevé du départ les compte.
-        Restart-Service -Name WDSServer -Force
+        Restart-Wds
         $script:remoteInstall = [string](Get-ItemProperty -LiteralPath "$providers\WDSTFTP").RootFolder
         if (-not $script:remoteInstall) { throw 'WDS n''est pas initialisé : WDSTFTP\RootFolder est absent' }
         if (-not $Address) {
@@ -345,7 +351,7 @@ try {
         Confirm-Equal 'Second passage' 0 (Invoke-ServerScript @())
         Confirm-That 'Le second passage ne change rien' { Compare-State $first @(Get-ServerState) }
         # Arrêté en chemin, le script n'a pas redémarré WDS : ce qu'il a réglé avant s'essaie quand même.
-        if ($code -ne 0) { Restart-Service -Name WDSServer -Force }
+        if ($code -ne 0) { Restart-Wds }
         Confirm-Equal 'Service WDS en marche' 'Running' (Get-Service WDSServer).Status
         Show-Registry
         $script:programsNow = Read-BootPrograms
