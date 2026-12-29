@@ -36,6 +36,9 @@ internal sealed class SecretSession
     /// <summary>Valeurs résolues jusqu'ici (à transmettre à l'exécuteur et à l'export).</summary>
     public IReadOnlyList<string> Values => _resolver.Values;
 
+    /// <summary>Ce qu'une personne devra saisir, d'après les demandes faites jusqu'ici.</summary>
+    public IReadOnlyList<string> Prompted => _failures.Prompted;
+
     /// <summary>Masqueur des valeurs résolues jusqu'ici.</summary>
     public SecretMasker CreateMasker() => new(Values);
 
@@ -65,13 +68,20 @@ internal sealed class SecretSession
             : new PlaceholderSecretResolver());
     }
 
-    /// <summary>Mémorise les échecs de résolution (messages sans valeur secrète) avant de les laisser remonter.</summary>
+    /// <summary>Mémorise les saisies demandées et les échecs de résolution (messages sans valeur secrète) avant de les laisser remonter.</summary>
     private sealed class FailureRecorder(ISecretResolver inner) : ISecretResolver
     {
         public List<string> Messages { get; } = [];
 
+        public List<string> Prompted { get; } = [];
+
         public string? Resolve(SecretValue? secret, string purpose)
         {
+            if (secret is { Storage: SecretStorage.Prompt, IsEmpty: false } && !Prompted.Contains(purpose, StringComparer.Ordinal))
+            {
+                Prompted.Add(purpose);
+            }
+
             try
             {
                 return inner.Resolve(secret, purpose);

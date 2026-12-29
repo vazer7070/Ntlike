@@ -154,7 +154,7 @@ public sealed class AssistantConsentTests : IDisposable
     [InlineData("build_run", """{"action":"start","preset":"PRESET"}""", "--source")]
     [InlineData("build_run", """{"action":"resume","preset":"PRESET"}""", "--source")]
     [InlineData("build_run", """{"action":"start","preset":"PRESET","source":"C:\\Media\\Win11","restart":true,"startAt":"x"}""", "ne se combinent pas")]
-    [InlineData("fog_run", """{"action":"host-create","preset":"PRESET","hote":"PC-1"}""", "MAC")]
+    [InlineData("fog_run", """{"action":"host-create","preset":"PRESET","nom":"PC-1"}""", "MAC")]
     public async Task WhatTheCommandRefuses_IsSaidBeforeAskingThePerson(string tool, string call, string message)
     {
         var file = _directory.Save(TestPresets.Simple());
@@ -165,6 +165,71 @@ public sealed class AssistantConsentTests : IDisposable
         Assert.True(answer.IsError, answer.Text);
         Assert.Contains(message, answer.Error);
         Assert.Empty(session.Questions);
+    }
+
+    /// <summary>Un mot de passe à saisir ne peut l'être que par la personne : rien ne démarre, et elle sait quoi lancer.</summary>
+    [Theory]
+    [InlineData("start", "domain", "ntlike build ")]
+    [InlineData("resume", "domain", "ntlike build ")]
+    [InlineData("hosts-delete", "token", "ntlike fog hosts delete ")]
+    [InlineData("publish", "token", "ntlike fog publish ")]
+    [InlineData("drivers", "ssh", "ntlike fog drivers ")]
+    [InlineData("apply", "software", "ntlike host apply ")]
+    public async Task ASecretToType_IsLeftToThePerson(string action, string secret, string command)
+    {
+        var preset = TestPresets.Simple();
+        preset.Deployment.Fog.ServerUrl = "https://fog.example/fog";
+        preset.Deployment.Fog.ApiToken = SecretValue.FromPlain(TestPresets.FogToken);
+        switch (secret)
+        {
+            case "domain":
+                preset.Unattend.Enabled = true;
+                preset.Domain.Mode = DomainJoinMode.Unattend;
+                preset.Domain.Domain = "exemple.local";
+                preset.Domain.Username = "jonction";
+                preset.Domain.Password = SecretValue.PromptAtBuild();
+                break;
+            case "token":
+                preset.Deployment.Fog.ApiToken = SecretValue.PromptAtBuild();
+                break;
+            case "ssh":
+                preset.Deployment.Fog.Ssh.Password = SecretValue.PromptAtBuild();
+                break;
+            default:
+                preset.PostSetup.Software.Add(new SoftwareItem { Name = "Outil", Source = @"C:\outil.exe", SecretArguments = SecretValue.PromptAtBuild() });
+                break;
+        }
+
+        var file = _directory.Save(preset);
+        await using var session = await McpSession.OpenAsync(_host, allowChanges: true);
+        session.Answer = "accept";
+        var (tool, call) = action switch
+        {
+            "start" or "resume" => ("build_run", new JsonObject { ["action"] = action, ["preset"] = file, ["source"] = Media }),
+            "hosts-delete" => ("fog_run", new JsonObject { ["action"] = "host-delete", ["preset"] = file, ["hote"] = new JsonArray("PC-1") }),
+            "apply" => ("host_run", new JsonObject { ["action"] = action, ["preset"] = file }),
+            _ => ("fog_run", new JsonObject { ["action"] = action, ["preset"] = file }),
+        };
+
+        var answer = await session.CallAsync(tool, call);
+
+        Assert.True(answer.IsError, answer.Text);
+        Assert.Contains("À saisir : ", answer.Error);
+        Assert.Contains("À lancer par la personne : " + command, answer.Error);
+        Assert.Empty(session.Questions);
+        Assert.Contains("Aucune opération", (await session.CallAsync("build", new { action = "state" })).Error);
+
+        // Simuler ne demande aucun mot de passe, et la variable d'environnement du secret remplace la saisie.
+        if (action == "start")
+        {
+            call["action"] = "simulate";
+            Assert.False((await session.CallAsync(tool, call.DeepClone())).IsError);
+            await session.CallAsync("build", new { action = "state", wait = 30 });
+            call["action"] = "start";
+            _host.Host.Variables[PresetSecrets.EnvironmentVariable("domain.password")] = "Secret-Tape-1";
+            var started = await session.CallAsync(tool, call.DeepClone());
+            Assert.False(started.IsError, started.Text);
+        }
     }
 
     [Fact]

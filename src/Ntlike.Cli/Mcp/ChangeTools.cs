@@ -10,10 +10,12 @@ using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Assistants;
+using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Import;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 using Spectre.Console;
 
@@ -159,9 +161,10 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
 
         // La commande refuse d'abord ce qu'elle ne sait pas faire : la personne n'est pas interrogée pour rien.
         await host.CheckAsync(arguments, cancellationToken).ConfigureAwait(false);
+        EnsureNothingToType(FogOrHostSecrets(action, arguments), arguments);
         if (risky.Risk is not null && await risky.Risk(action, arguments, cancellationToken).ConfigureAwait(false) is { } question)
         {
-            await consent.EnsureAsync(call.Request, question, CommandLine.Join(["ntlike", .. arguments.Where(a => a != "--json")]), Digest(arguments), cancellationToken).ConfigureAwait(false);
+            await consent.EnsureAsync(call.Request, question, Shown(arguments), Digest(arguments), cancellationToken).ConfigureAwait(false);
         }
 
         // La construction demande toujours « oui » ; ici, le droit donné et l'accord en tiennent lieu.
@@ -174,6 +177,79 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         var job = jobs.Start(string.Join(' ', action.Path) + (action.Name == "simulate" ? " (simulation)" : string.Empty), action.Origin, arguments);
         await job.WaitAsync(FirstWait, cancellationToken).ConfigureAwait(false);
         return new ToolResult(job.Origin, job.ToJson());
+    }
+
+    /// <summary>Commande pour une personne.</summary>
+    private static string Shown(IEnumerable<string> arguments) => CommandLine.Join(["ntlike", .. arguments.Where(a => a != "--json")]);
+
+    /// <summary>Un mot de passe ne se demande pas par l'assistant : la personne lance elle-même ce qui en attend un.</summary>
+    /// <exception cref="ConsentException">Il y a quelque chose à saisir.</exception>
+    private static void EnsureNothingToType(IEnumerable<string> purposes, IEnumerable<string> arguments)
+    {
+        if (purposes.Distinct(StringComparer.Ordinal).ToList() is { Count: > 0 } typed)
+        {
+            throw new ConsentException($"À saisir : {string.Join(", ", typed)}. À lancer par la personne : {Shown(arguments)}");
+        }
+    }
+
+    /// <summary>Secrets à saisir d'une commande FOG ou d'un Windows installé ; une construction donne les siens avec son plan.</summary>
+    private List<string> FogOrHostSecrets(CommandAction action, List<string> arguments)
+    {
+        if (!(action.Path is ["fog", ..] or ["host", "apply"]) || arguments.Find(a => a.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) is not { } file)
+        {
+            return [];
+        }
+
+        using var provider = host.CreateProvider();
+        var preset = PresetFiles.Load(file.StartsWith("--", StringComparison.Ordinal) ? file[(file.IndexOf('=') + 1)..] : file).Preset;
+        PresetSecrets.UseEnvironment(preset, provider.GetRequiredService<IHostEnvironment>().GetEnvironmentVariable);
+        var fog = preset.Deployment.Fog;
+        var used = new List<SecretValue?>();
+        switch (action.Name)
+        {
+            case "apply":
+                used.AddRange(preset.PostSetup.Software.Select(s => s.SecretArguments));
+                break;
+            case "drivers":
+                used.Add(fog.Ssh.Password);
+                break;
+            case "capture-image":
+                used.AddRange([.. Credentials(fog), arguments.Contains("--no-send") ? null : fog.Capture.Ssh.Enabled ? fog.Capture.Ssh.Password : fog.Ssh.Password]);
+                break;
+            case "publish":
+                used.AddRange(
+                [
+                    .. Credentials(fog),
+                    FogWebSession.HasAccount(fog.Publish) ? fog.Publish.Password : null,
+                    fog.Publish.ActiveDirectoryDefaults || (fog.Publish.GroupActiveDirectory && fog.Publish.Groups.Count > 0) ? preset.Domain.Password : null,
+                    fog is { Registration.Enabled: true, Ssh.Enabled: true } ? fog.Ssh.Password : null,
+                ]);
+                break;
+            default:
+                used.AddRange(Credentials(fog));
+                break;
+        }
+
+        return [.. PresetSecrets.Find(preset).Where(s => s.Secret is { Storage: SecretStorage.Prompt, IsEmpty: false } && used.Exists(u => ReferenceEquals(u, s.Secret))).Select(s => s.Purpose)];
+
+        static SecretValue?[] Credentials(FogOptions fog)
+        {
+            try
+            {
+                return FogCredentials.FromPreset(fog) switch
+                {
+                    FogBearerTokenCredentials bearer => [bearer.Token],
+                    FogOAuthClientCredentials client => [client.ClientSecret],
+                    FogLegacyTokenCredentials legacy => [legacy.ApiToken, legacy.UserToken],
+                    _ => [],
+                };
+            }
+            catch (InvalidOperationException)
+            {
+                // La commande le dira.
+                return [];
+            }
+        }
     }
 
     private static Task<string?> AlwaysAsync(CommandAction action, List<string> arguments, CancellationToken cancellationToken) =>
@@ -206,8 +282,12 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
             Editions = [.. Values("index")],
             NoOnlineUpdates = arguments.Contains("--no-online-updates"),
         };
-        var plan = (await ActivatorUtilities.CreateInstance<PlanPreparer>(provider)
-            .PrepareAsync(settings, new PlanPreparationOptions(SecretMode.Placeholder, InspectSource: true, RequireInspection: false), provider.GetRequiredService<IAnsiConsole>(), null, cancellationToken).ConfigureAwait(false)).Plan;
+        var prepared = await ActivatorUtilities.CreateInstance<PlanPreparer>(provider)
+            .PrepareAsync(settings, new PlanPreparationOptions(SecretMode.Placeholder, InspectSource: true, RequireInspection: false), provider.GetRequiredService<IAnsiConsole>(), null, cancellationToken).ConfigureAwait(false);
+        var plan = prepared.Plan;
+        EnsureNothingToType(
+            [.. prepared.Secrets.Prompted, .. plan.AllActions.OfType<HostedAction>().SelectMany(a => a.CommandSecrets).Where(s => s.Secret is { Storage: SecretStorage.Prompt, IsEmpty: false }).Select(s => s.Purpose)],
+            arguments);
         var files = provider.GetRequiredService<IFileSystem>();
         var risks = new List<string>();
         var existing = (plan.Contents?.Outputs ?? []).Select(o => o.Path).Where(p => files.FileExists(p) || files.DirectoryExists(p)).ToList();
