@@ -25,7 +25,7 @@ namespace Ntlike.Cli.Mcp;
 /// Outils qui changent quelque chose, présents seulement si la personne a donné ce droit. Ce qui efface, publie ou touche cet ordinateur
 /// attend en plus son accord, à chaque fois.
 /// </summary>
-internal sealed class ChangeTools(AssistantTools reading, CommandHost host, PresetSources presets, SafeOutput output, BackgroundJobs jobs, PersonConsent consent)
+internal sealed class ChangeTools(AssistantTools reading, CommandHost host, PresetSources presets, SafeOutput output, BackgroundJobs jobs, PersonConsent consent, PresetEdits edits)
 {
     /// <summary>Attente du premier résultat : les applications abandonnent un appel après une minute.</summary>
     private static readonly TimeSpan FirstWait = TimeSpan.FromSeconds(20);
@@ -159,6 +159,9 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
 
         var arguments = await reading.ArgumentsAsync(action, call.Arguments, cancellationToken).ConfigureAwait(false);
 
+        // Ce que la personne accepte est ce qui est fait : le plan, la question et la commande lisent les mêmes octets.
+        PresetFiles.Pin(arguments);
+
         // La commande refuse d'abord ce qu'elle ne sait pas faire : la personne n'est pas interrogée pour rien.
         await host.CheckAsync(arguments, cancellationToken).ConfigureAwait(false);
         EnsureNothingToType(FogOrHostSecrets(action, arguments), arguments);
@@ -256,12 +259,12 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         Task.FromResult<string?>($"Un assistant demande : {action.Description}.");
 
     /// <summary>Contenu des fichiers nommés dans la commande : l'accord vaut pour eux, pas pour ce qu'ils deviendraient.</summary>
-    private static string Digest(IEnumerable<string> arguments)
+    private static string Digest(IReadOnlyCollection<string> arguments)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var file in arguments.Where(a => a.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || a.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)).Select(a => a.StartsWith("--", StringComparison.Ordinal) ? a[(a.IndexOf('=') + 1)..] : a).Where(File.Exists))
+        foreach (var bytes in PresetFiles.Contents(arguments, ".json", ".csv").OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => f.Value))
         {
-            hash.AppendData(File.ReadAllBytes(file));
+            hash.AppendData(bytes);
         }
 
         return Convert.ToHexString(hash.GetHashAndReset());
@@ -353,40 +356,80 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
             throw new CliException(ExitCodes.InvalidArguments, "Il manque « operations ».");
         }
 
-        var opened = await presets.OpenAsync(call.Text("preset"), cancellationToken).ConfigureAwait(false);
-        var patched = PresetPatch.Apply(opened.Preset, operations, opened.View);
-        output.Add(patched.Preset);
-        var before = Problems(opened.Preset);
-        var result = new JsonObject
+        while (true)
         {
-            ["changes"] = new JsonArray([.. patched.Changes.Select(c => new JsonObject { ["path"] = c.Path, ["text"] = c.ToString() })]),
-            ["newProblems"] = new JsonArray([.. Problems(patched.Preset).Where(p => !before.Contains(p)).Select(p => new JsonObject { ["severity"] = p.Severity, ["code"] = p.Code, ["message"] = p.Message, ["path"] = p.Path })]),
-            ["written"] = false,
-        };
-        if (call.Flag("whatIf") || patched.Changes.Count == 0)
-        {
-            return new ToolResult("preset", result);
-        }
+            var opened = await presets.OpenAsync(call.Text("preset"), cancellationToken).ConfigureAwait(false);
+            var patched = PresetPatch.Apply(opened.Preset, operations, opened.View);
+            output.Add(patched.Preset);
+            var before = Problems(opened.Preset);
+            var result = new JsonObject
+            {
+                ["changes"] = Changes(patched.Changes),
+                ["newProblems"] = new JsonArray([.. Problems(patched.Preset).Where(p => !before.Contains(p)).Select(p => new JsonObject { ["severity"] = p.Severity, ["code"] = p.Code, ["message"] = p.Message, ["path"] = p.Path })]),
+                ["written"] = false,
+            };
+            if (opened.Unknown.Count > 0)
+            {
+                result["lost"] = new JsonArray([.. opened.Unknown.Select(p => (JsonNode)p)]);
+            }
 
-        if (patched.SecretsAtRisk.Count > 0)
-        {
-            var place = opened.File is null ? "le preset ouvert" : opened.File;
-            await consent.EnsureAsync(call.Request, $"Un assistant change, dans {place}, où vont des secrets :\n{string.Join('\n', patched.Changes.Where(c => patched.SecretsAtRisk.Contains(c.Path)))}", "ntlike preset show " + CommandLine.Join([opened.File ?? "…"]), PresetSerializer.Save(opened.Preset), cancellationToken).ConfigureAwait(false);
-        }
+            if (call.Flag("whatIf") || patched.Changes.Count == 0)
+            {
+                return new ToolResult("preset", result);
+            }
 
-        await WriteAsync(opened, patched.Preset, call.Text("reason") is { } reason ? output.CleanQuestion(reason).Replace('\n', ' ') : "Assistant", cancellationToken).ConfigureAwait(false);
-        result["written"] = true;
-        result["where"] = opened.Window is null ? opened.File : "NTLike";
-        return new ToolResult("preset", result);
+            await EnsureKnownAsync(call, opened, patched.SecretsAtRisk.Count == 0 ? null
+                : $"change où vont des secrets :\n{string.Join('\n', patched.Changes.Where(c => patched.SecretsAtRisk.Contains(c.Path)))}", cancellationToken).ConfigureAwait(false);
+
+            // Le fichier a changé entre sa lecture et l'écriture, par un autre appel par exemple : la modification est refaite sur le nouveau.
+            if (await WriteAsync(opened, patched.Preset, call.Text("reason") is { } reason ? output.CleanQuestion(reason).Replace('\n', ' ') : "Assistant", cancellationToken).ConfigureAwait(false))
+            {
+                result["written"] = true;
+                result["where"] = opened.Window is null ? opened.File : "NTLike";
+                return new ToolResult("preset", result);
+            }
+        }
     }
 
-    private async Task WriteAsync(OpenedPreset opened, Preset preset, string name, CancellationToken cancellationToken)
+    /// <summary>Demande avant d'écrire un fichier qui n'est pas entièrement un preset : ce que NTLike n'y connaît pas disparaîtrait.</summary>
+    /// <param name="call">Appel.</param>
+    /// <param name="opened">Preset lu.</param>
+    /// <param name="other">Autre raison de demander.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    private async Task EnsureKnownAsync(ToolCall call, OpenedPreset opened, string? other, CancellationToken cancellationToken)
+    {
+        const int shown = 10;
+        List<string> reasons = other is null ? [] : [other];
+        if (opened.Unknown.Count > 0)
+        {
+            var more = opened.Unknown.Count - shown;
+            reasons.Add($"efface ce que NTLike n'y connaît pas : {string.Join(", ", opened.Unknown.Take(shown).Select(output.Show))}{(more > 0 ? $" et {more} autres" : string.Empty)}");
+        }
+
+        if (reasons.Count > 0)
+        {
+            var place = opened.File is null ? "le preset ouvert" : output.Show(opened.File);
+            await consent.EnsureAsync(call.Request, $"Un assistant modifie {place} :\n{string.Join('\n', reasons)}", "ntlike preset show " + CommandLine.Join([opened.File ?? "…"]), opened.Bytes is { } bytes ? Convert.ToHexString(SHA256.HashData(bytes)) : PresetSerializer.Save(opened.Preset), cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static JsonArray Changes(IEnumerable<PresetDifference> changes) => new([.. changes.Select(c => new JsonObject { ["path"] = c.Path, ["text"] = c.ToString() })]);
+
+    /// <returns>Faux si le fichier a changé depuis sa lecture : rien n'est écrit.</returns>
+    private async Task<bool> WriteAsync(OpenedPreset opened, Preset preset, string name, CancellationToken cancellationToken)
     {
         if (opened.Window is null)
         {
-            using var provider = host.CreateProvider();
-            provider.GetRequiredService<PresetWriter>().Save(opened.File!, preset);
-            return;
+            await edits.EnterAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                using var provider = host.CreateProvider();
+                return edits.TryWrite(opened.File!, opened.Bytes!, preset, provider.GetRequiredService<PresetWriter>(), provider.GetRequiredService<PresetHistory>());
+            }
+            finally
+            {
+                edits.Leave();
+            }
         }
 
         var answer = await presets.SendAsync(new PresetLinkRequest(PresetLinkAction.Replace) { Content = PresetSerializer.Save(preset), Version = opened.Window.Version, Name = name.Length > 60 ? name[..60] : name }, cancellationToken).ConfigureAwait(false);
@@ -394,29 +437,47 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         {
             throw new CliException(ExitCodes.InvalidArguments, answer?.Error ?? "NTLike n'a pas répondu ; rien n'a changé.");
         }
+
+        return true;
     }
 
     private async Task<ToolResult> UndoAsync(ToolCall call, CancellationToken cancellationToken)
     {
-        var opened = await presets.OpenAsync(call.Text("preset"), cancellationToken).ConfigureAwait(false);
-        if (opened.Window is not null)
+        while (true)
         {
-            var answer = await presets.SendAsync(new PresetLinkRequest(PresetLinkAction.Undo), cancellationToken).ConfigureAwait(false);
-            return answer is { Error: null } ? new ToolResult("preset", new JsonObject { ["undone"] = true, ["where"] = "NTLike" }) : throw new CliException(ExitCodes.InvalidArguments, answer?.Error ?? "NTLike n'a pas répondu ; rien n'a changé.");
-        }
+            var opened = await presets.OpenAsync(call.Text("preset"), cancellationToken).ConfigureAwait(false);
+            if (opened.Window is not null)
+            {
+                var answer = await presets.SendAsync(new PresetLinkRequest(PresetLinkAction.Undo), cancellationToken).ConfigureAwait(false);
+                return answer is { Error: null } ? new ToolResult("preset", new JsonObject { ["undone"] = true, ["where"] = "NTLike" }) : throw new CliException(ExitCodes.InvalidArguments, answer?.Error ?? "NTLike n'a pas répondu ; rien n'a changé.");
+            }
 
-        using var provider = host.CreateProvider();
-        var previous = provider.GetRequiredService<PresetHistory>().List(opened.File!).FirstOrDefault() ?? throw new CliException(ExitCodes.InvalidArguments, "Aucune version précédente de ce preset.");
-        var restored = PresetHistory.Load(previous);
-        output.Add(restored);
-        var changes = PresetComparison.Compare(opened.Preset, restored);
-        provider.GetRequiredService<PresetWriter>().Save(opened.File!, restored);
-        return new ToolResult("preset", new JsonObject
-        {
-            ["undone"] = true,
-            ["where"] = opened.File,
-            ["changes"] = new JsonArray([.. changes.Select(c => new JsonObject { ["path"] = c.Path, ["text"] = c.ToString() })]),
-        });
+            // Un fichier qui n'est pas entièrement un preset n'est pas le résultat d'une modification de la session.
+            await EnsureKnownAsync(call, opened, null, cancellationToken).ConfigureAwait(false);
+            await edits.EnterAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                using var provider = host.CreateProvider();
+                var previous = edits.Previous(opened.File!, opened.Bytes!, opened.Preset, provider.GetRequiredService<PresetHistory>());
+                output.Add(previous.Preset);
+                if (!edits.TryRestore(opened.File!, opened.Bytes!, previous, provider.GetRequiredService<PresetWriter>()))
+                {
+                    continue;
+                }
+
+                var result = new JsonObject { ["undone"] = true, ["where"] = opened.File, ["changes"] = Changes(PresetComparison.Compare(opened.Preset, previous.Preset)) };
+                if (previous.Secrets.Count > 0)
+                {
+                    result["secretsNotRestored"] = new JsonArray([.. previous.Secrets.Select(s => new JsonObject { ["path"] = s.Path, ["storage"] = s.Secret.Storage.ToString().ToLowerInvariant() })]);
+                }
+
+                return new ToolResult("preset", result);
+            }
+            finally
+            {
+                edits.Leave();
+            }
+        }
     }
 
     private static List<(string Severity, string? Code, string Message, string? Path)> Problems(Preset preset) =>

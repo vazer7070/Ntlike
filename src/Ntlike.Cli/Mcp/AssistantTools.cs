@@ -197,6 +197,7 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
     {
         action.Check(call.Arguments);
         var arguments = await ArgumentsAsync(action, call.Arguments, cancellationToken).ConfigureAwait(false);
+        PresetFiles.Pin(arguments);
         if (action.UsesSecrets)
         {
             await EnsureServerAsync(call, arguments, cancellationToken).ConfigureAwait(false);

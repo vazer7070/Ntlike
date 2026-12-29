@@ -18,6 +18,12 @@ internal sealed record OpenedPreset(Preset Preset, PresetView View, string? File
 {
     /// <summary>Le fichier n'a pas les dernières modifications.</summary>
     public bool IsUnsaved => Window is { IsModified: true } || File is null;
+
+    /// <summary>Contenu lu du fichier ; null pour le preset ouvert dans NTLike.</summary>
+    public byte[]? Bytes { get; init; }
+
+    /// <summary>Réglages du fichier que NTLike ne connaît pas : ils disparaissent dès qu'il l'enregistre.</summary>
+    public IReadOnlyList<string> Unknown { get; init; } = [];
 }
 
 /// <summary>Trouve un preset : celui ouvert dans la fenêtre de NTLike, ou un fichier.</summary>
@@ -43,8 +49,15 @@ internal sealed class PresetSources(PresetLinkName link, SafeOutput output) : ID
             throw new CliException(ExitCodes.InvalidArguments, "Aucun preset n'est ouvert dans NTLike : donnez « preset ».");
         }
 
-        var preset = PresetFiles.Load(path).Preset;
-        return new OpenedPreset(preset, output.Add(preset), path, null);
+        // Une lecture contrôle le fichier (absent, trop gros), l'autre donne les octets : ce sont eux qui comptent.
+        PresetFiles.Load(path);
+        var bytes = PresetFiles.Bytes(path);
+        var loaded = PresetSerializer.Load(bytes, path);
+        return new OpenedPreset(loaded.Preset, output.Add(loaded.Preset), path, null)
+        {
+            Bytes = bytes,
+            Unknown = [.. loaded.Issues.Where(i => i.Code == PresetIssueCodes.UnknownProperty).Select(i => i.Path ?? i.Message)],
+        };
     }
 
     /// <summary>Demande faite à la fenêtre de NTLike.</summary>

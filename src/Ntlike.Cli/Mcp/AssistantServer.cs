@@ -17,6 +17,7 @@ internal sealed class AssistantServer : IAsyncDisposable
     private readonly PresetSources _presets;
     private readonly SafeOutput _output;
     private readonly BackgroundJobs _jobs;
+    private readonly PresetEdits _edits = new();
 
     public AssistantServer(CommandServices services, PresetLinkName link, AssistantRights rights)
     {
@@ -30,7 +31,7 @@ internal sealed class AssistantServer : IAsyncDisposable
         _jobs = new BackgroundJobs(host);
         var consent = new PersonConsent(_output);
         var reading = new AssistantTools(host, _presets, _output, _jobs, consent);
-        Tools = [.. reading.Create(), .. rights.AllowChanges ? new ChangeTools(reading, host, _presets, _output, _jobs, consent).Create() : []];
+        Tools = [.. reading.Create(), .. rights.AllowChanges ? new ChangeTools(reading, host, _presets, _output, _jobs, consent, _edits).Create() : []];
     }
 
     public IReadOnlyList<NtlikeTool> Tools { get; }
@@ -57,6 +58,7 @@ internal sealed class AssistantServer : IAsyncDisposable
     public ValueTask DisposeAsync()
     {
         _presets.Dispose();
+        _edits.Dispose();
         return ValueTask.CompletedTask;
     }
 

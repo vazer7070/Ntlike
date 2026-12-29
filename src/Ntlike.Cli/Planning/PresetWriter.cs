@@ -13,7 +13,19 @@ internal sealed class PresetWriter(PresetHistory history, ErrorConsole errors)
     {
         var full = HostPaths.ToAbsolute(path);
         Try(() => history.Keep(full));
-        return OutputFiles.WriteBytes(full, PresetSerializer.SaveToUtf8Bytes(preset), sensitive: PresetSecrets.HasPlainSecrets(preset));
+        return OutputFiles.ReplaceBytes(full, PresetSerializer.SaveToUtf8Bytes(preset), sensitive: PresetSecrets.HasPlainSecrets(preset));
+    }
+
+    /// <summary>Remet un fichier exact à la place du preset actuel.</summary>
+    /// <param name="path">Fichier.</param>
+    /// <param name="bytes">Contenu.</param>
+    /// <param name="preset">Preset de ce contenu.</param>
+    /// <exception cref="CliException">Écriture impossible.</exception>
+    public void Restore(string path, byte[] bytes, Preset preset)
+    {
+        var full = HostPaths.ToAbsolute(path);
+        Try(() => history.Keep(full));
+        OutputFiles.ReplaceBytes(full, bytes, sensitive: PresetSecrets.HasPlainSecrets(preset));
     }
 
     /// <summary>Note la construction qui emploie ce preset, tel qu'il est dans son fichier.</summary>
@@ -21,7 +33,7 @@ internal sealed class PresetWriter(PresetHistory history, ErrorConsole errors)
     {
         if (build is not null)
         {
-            Try(() => history.Record(HostPaths.ToAbsolute(path), PresetSerializer.LoadFile(HostPaths.ToAbsolute(path)).Preset, build));
+            Try(() => history.Record(HostPaths.ToAbsolute(path), PresetFiles.Load(path).Preset, build));
         }
     }
 
@@ -32,7 +44,7 @@ internal sealed class PresetWriter(PresetHistory history, ErrorConsole errors)
         {
             action();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PresetFormatException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PresetFormatException or CliException)
         {
             errors.Console.WriteWarning($"Historique non tenu : {ex.Message}");
         }

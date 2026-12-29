@@ -206,7 +206,7 @@ public sealed class AssistantConsentTests : IDisposable
         var (tool, call) = action switch
         {
             "start" or "resume" => ("build_run", new JsonObject { ["action"] = action, ["preset"] = file, ["source"] = Media }),
-            "hosts-delete" => ("fog_run", new JsonObject { ["action"] = "host-delete", ["preset"] = file, ["hote"] = new JsonArray("PC-1") }),
+            "hosts-delete" => ("fog_run", new JsonObject { ["action"] = "host-delete", ["preset"] = file, ["hote"] = "PC-1" }),
             "apply" => ("host_run", new JsonObject { ["action"] = action, ["preset"] = file }),
             _ => ("fog_run", new JsonObject { ["action"] = action, ["preset"] = file }),
         };
