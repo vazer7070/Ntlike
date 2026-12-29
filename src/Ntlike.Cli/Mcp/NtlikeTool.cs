@@ -90,7 +90,7 @@ internal sealed class NtlikeTool : McpServerTool
             var result = await _run(call, cancellationToken).ConfigureAwait(false);
 
             // Le tri des pages d'abord : le masquage ne lit que ce qui part.
-            var page = ResultPages.Of(result.Data, call.Text("part"), call.Text("cursor"));
+            var page = ResultPages.Of(result.Data, call.Text("part"), call.Text("cursor"), _output.Clean);
             page.Insert(0, "origin", result.Origin);
             if (result.ExitCode != 0)
             {
