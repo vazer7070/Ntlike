@@ -10,7 +10,11 @@ namespace Ntlike.Core.Updates;
 /// <summary>Fichier à ajouter par DISM.</summary>
 /// <param name="File">Mise à jour.</param>
 /// <param name="Arguments">Arguments de DISM.</param>
-internal sealed record PackageCall(UpdateFileInfo File, string Arguments);
+internal sealed record PackageCall(UpdateFileInfo File, string Arguments)
+{
+    /// <summary>Pile de maintenance extraite d'une mise à jour qui contient autre chose : son ajout ne fait pas celui de la mise à jour.</summary>
+    public bool IsPrerequisite { get; init; }
+}
 
 /// <summary>
 /// Avant <c>/Add-Package</c> : un paquet que l'image a déjà, ou qu'un plus récent y remplace, n'est pas ajouté de nouveau ; un paquet extrait
@@ -59,10 +63,7 @@ internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<P
                 continue;
             }
 
-            kept.AddRange(expanded[i] is { } packages && !call.File.IsFolder
-                ? packages.Where(p => image is null || CbsIdentity.TryParse(p.Identity) is not { } identity || image.Find(UpdateKind.Other, null, [identity]) is null)
-                    .Select(p => call with { Arguments = call.Arguments.Replace(CommandLine.QuoteAlways(call.File.Path), CommandLine.QuoteAlways(p.Path), StringComparison.Ordinal) })
-                : [call]);
+            kept.AddRange(Replace(call, expanded[i], image));
         }
 
         if (kept.Count == 0)
@@ -81,12 +82,43 @@ internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<P
             RunProcessAction process when kept.Count == 1 => process with { Arguments = kept[0].Arguments },
 
             // Un .msu extrait en plusieurs paquets (pile de maintenance, puis cumulative) : le même script, qui tolère ce qui ne s'applique pas.
-            RunProcessAction process => new PowerShellAction(UpdatePlanner.ApplicableScript(process.FileName, kept))
+            RunProcessAction process => new PowerShellAction(UpdatePlanner.ApplicableScript(process.FileName, kept, mustApply: true))
             {
                 Description = action.Description, OutputKind = ProcessOutputKind.Dism, AllowFailure = process.AllowFailure,
             },
             _ => action,
         };
+    }
+
+    /// <summary>
+    /// Appels des paquets extraits d'un fichier ; le fichier lui-même s'il ne s'extrait pas. Quand seule la pile de maintenance est voulue (WinRE),
+    /// le reste du fichier n'est pas ajouté.
+    /// </summary>
+    private static IReadOnlyList<PackageCall> Replace(PackageCall call, IReadOnlyList<ExpandedPackage>? expanded, ImageUpdates? image)
+    {
+        var path = CommandLine.QuoteAlways(call.File.Path);
+        if (expanded is null || !call.Arguments.Contains(path, StringComparison.Ordinal))
+        {
+            return [call];
+        }
+
+        var packages = expanded.Select(p => (p.Path, Identity: CbsIdentity.TryParse(p.Identity))).ToList();
+        if (call.File.Kind == UpdateKind.ServicingStack)
+        {
+            packages.RemoveAll(p => p.Identity?.Kind != UpdateKind.ServicingStack);
+            if (packages.Count == 0)
+            {
+                return [call];
+            }
+        }
+
+        packages.RemoveAll(p => image is not null && p.Identity is { } identity && image.Find(UpdateKind.Other, null, [identity]) is not null);
+        var hasMain = packages.Exists(p => p.Identity?.Kind != UpdateKind.ServicingStack);
+        return [.. packages.Select(p => call with
+        {
+            Arguments = call.Arguments.Replace(path, CommandLine.QuoteAlways(p.Path), StringComparison.Ordinal),
+            IsPrerequisite = hasMain && p.Identity?.Kind == UpdateKind.ServicingStack,
+        })];
     }
 
     public override void Succeeded(PlanAction action, IHostedActionContext context)

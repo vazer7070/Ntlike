@@ -322,8 +322,14 @@ public static partial class UpdatePlanner
         };
     }
 
-    /// <summary>Script de <see cref="AddApplicablePackages"/> ; il donne au rapport une ligne par mise à jour.</summary>
-    internal static string ApplicableScript(string dismPath, IReadOnlyList<PackageCall> calls)
+    /// <summary>
+    /// Script de <see cref="AddApplicablePackages"/> ; il donne au rapport une ligne par mise à jour. Celle dont seule la pile de maintenance
+    /// (<see cref="PackageCall.IsPrerequisite"/>) s'applique n'est pas ajoutée.
+    /// </summary>
+    /// <param name="dismPath">Emplacement de dism.exe.</param>
+    /// <param name="calls">Appels, dans l'ordre.</param>
+    /// <param name="mustApply">Rend le refus de DISM quand une mise à jour ne s'applique pas, au lieu de le noter.</param>
+    internal static string ApplicableScript(string dismPath, IReadOnlyList<PackageCall> calls, bool mustApply = false)
     {
         var groups = calls.GroupBy(c => UpdatePackageGuard.Name(c.File), StringComparer.Ordinal).ToList();
 
@@ -339,7 +345,8 @@ public static partial class UpdatePlanner
             "$groups = @(",
             .. groups.Select((g, i) => "    @{ Added = " + Line(ReportStatus.Added, g.Key)
                 + "; Refused = " + Line(isGrouped ? ReportStatus.Info : ReportStatus.Refused, g.Key, "Non applicable à cette image (0x800F081E)")
-                + "; Calls = @(" + string.Join(", ", g.Select(c => PlanningSupport.PowerShellLiteral(c.Arguments))) + ") }" + (i < groups.Count - 1 ? "," : string.Empty)),
+                + "; Calls = @(" + string.Join(", ", g.Select(c => PlanningSupport.PowerShellLiteral(c.Arguments)))
+                + "); Prerequisites = @(" + string.Join(", ", g.Where(c => c.IsPrerequisite).Select(c => PlanningSupport.PowerShellLiteral(c.Arguments))) + ") }" + (i < groups.Count - 1 ? "," : string.Empty)),
             ")",
             "$total = 0",
             "foreach ($group in $groups) {",
@@ -358,12 +365,13 @@ public static partial class UpdatePlanner
             "            Write-Host 'Paquet non applicable à cette image (0x800F081E) : ignoré.'",
             "        }",
             $"        elseif (@({string.Join(", ", DismCommand.SuccessCodes)}) -contains $code) {{",
-            "            $added++",
+            "            if ($group.Prerequisites -notcontains $arguments) { $added++ }",
             "        }",
             "        else {",
             "            exit $code",
             "        }",
             "    }",
+            .. mustApply ? ["    if ($added -eq 0) { exit $notApplicable }"] : (string[])[],
             "    if ($added -gt 0) { Write-Host $group.Added } else { Write-Host $group.Refused }",
             "    $total += $added",
             "}",

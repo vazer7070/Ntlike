@@ -83,8 +83,7 @@ public sealed class PackageCache
             return null;
         }
 
-        var info = new FileInfo(path);
-        var hash = await _hashes.GetOrAdd((info.FullName, info.Length, info.LastWriteTimeUtc), static key => HashAsync(key.Path)).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var hash = await FingerprintAsync(path, cancellationToken).ConfigureAwait(false);
         var gate = _gates.GetOrAdd(hash, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -93,7 +92,7 @@ public sealed class PackageCache
             var isNew = false;
             if (Read(folder) is not { } entry || !entry.Packages.All(p => File.Exists(Path.Combine(folder, p.Folder, Manifest)) && !HasCabinets(Path.Combine(folder, p.Folder))))
             {
-                if (!HasRoomFor(info.Length))
+                if (!HasRoomFor(new FileInfo(path).Length))
                 {
                     return null;
                 }
@@ -114,6 +113,26 @@ public sealed class PackageCache
         {
             gate.Release();
         }
+    }
+
+    /// <summary>Identités des paquets d'un fichier déjà extrait ; vide s'il ne l'a pas été.</summary>
+    /// <exception cref="IOException">Lecture impossible.</exception>
+    /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
+    internal async Task<IReadOnlyList<CbsIdentity>> IdentitiesAsync(string path, CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(path) || !IsCabinet(path))
+        {
+            return [];
+        }
+
+        var hash = await FingerprintAsync(path, cancellationToken).ConfigureAwait(false);
+        return Read(Path.Combine(_folder, hash[..24])) is { } entry ? [.. entry.Packages.Select(p => CbsIdentity.TryParse(p.Identity)).OfType<CbsIdentity>()] : [];
+    }
+
+    private Task<string> FingerprintAsync(string path, CancellationToken cancellationToken)
+    {
+        var info = new FileInfo(path);
+        return _hashes.GetOrAdd((info.FullName, info.Length, info.LastWriteTimeUtc), static key => HashAsync(key.Path)).WaitAsync(cancellationToken);
     }
 
     /// <summary>Efface ce qui n'a pas servi depuis longtemps, puis le plus ancien tant que la limite de taille est dépassée.</summary>
