@@ -34,14 +34,14 @@ internal sealed class AnswerFileModel
 
     /// <summary>Lit le texte d'un fichier de réponses.</summary>
     /// <exception cref="XmlException">XML mal formé.</exception>
-    /// <exception cref="ImportException">Le document n'est pas un fichier de réponses.</exception>
+    /// <exception cref="ImportException">Le document n'est pas un fichier de réponses, ou il est trop emboîté.</exception>
     public static AnswerFileModel Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        using var reader = XmlReader.Create(
-            new StringReader(text.TrimStart('\uFEFF')),
-            new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreProcessingInstructions = true, IgnoreWhitespace = true });
-        return Read(XDocument.Load(reader));
+        var settings = ImportXml.Settings;
+        settings.IgnoreProcessingInstructions = true;
+        settings.IgnoreWhitespace = true;
+        return Read(ImportXml.Load(text, settings));
     }
 
     public static AnswerFileModel Read(XDocument document)

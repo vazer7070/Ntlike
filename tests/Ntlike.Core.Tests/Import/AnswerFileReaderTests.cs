@@ -234,6 +234,20 @@ public sealed class AnswerFileReaderTests
         Assert.False(AnswerFileReader.IsAnswerFile(text));
     }
 
+    /// <summary>Un fichier aux éléments emboîtés sans fin est refusé, comme tout contenu illisible : il ne ferme pas le programme.</summary>
+    [Fact]
+    public void EndlessNesting_IsRefused()
+    {
+        static string Nested(int levels) => string.Concat(Enumerable.Repeat("<a>", levels)) + string.Concat(Enumerable.Repeat("</a>", levels));
+        static string AnswerFile(int levels) => $"""<unattend xmlns="urn:schemas-microsoft-com:unattend"><settings pass="specialize"><component name="Microsoft-Windows-Fictif">{Nested(levels)}</component></settings></unattend>""";
+        Assert.Contains("256", Assert.Throws<ImportException>(() => AnswerFileReader.Read(AnswerFile(20_000))).Message, StringComparison.Ordinal);
+        Assert.Throws<ImportException>(() => PresetImporter.Read(Encoding.UTF8.GetBytes(AnswerFile(20_000)), "a.xml"));
+        Assert.Throws<ImportException>(() => PresetImporter.Read(Encoding.UTF8.GetBytes($"""<Preset xmlns="urn:schemas-nliteos-com:pn.v1">{Nested(20_000)}</Preset>"""), "a.xml"));
+        Assert.Null(UnattendFragments.Parse(new UnattendFragment { Name = "X", Xml = $"<component name=\"Microsoft-Windows-Fictif\">{Nested(20_000)}</component>" }, out var error, out _));
+        Assert.Contains("256", error, StringComparison.Ordinal);
+        Assert.Empty(AnswerFileReader.Read(AnswerFile(100)).Differences);
+    }
+
     [Theory]
     [InlineData("utf-8", true)]
     [InlineData("utf-16", true)]

@@ -4,6 +4,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Import;
 
@@ -210,9 +211,18 @@ internal static class ImportXml
 {
     public static XmlReaderSettings Settings => new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
 
-    public static XDocument Load(string text)
+    /// <exception cref="XmlException">XML mal formé.</exception>
+    /// <exception cref="ImportException">Éléments trop emboîtés.</exception>
+    public static XDocument Load(string text, XmlReaderSettings? settings = null)
     {
-        using var reader = XmlReader.Create(new StringReader(text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n')), Settings);
+        settings ??= Settings;
+        text = text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+        if (!XmlDepth.IsAccepted(text, settings))
+        {
+            throw new ImportException($"XML trop emboîté : plus de {XmlDepth.Maximum} niveaux.");
+        }
+
+        using var reader = XmlReader.Create(new StringReader(text), settings);
         return XDocument.Load(reader);
     }
 }
