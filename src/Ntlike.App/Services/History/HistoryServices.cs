@@ -13,5 +13,6 @@ public static class HistoryServices
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton<UndoService>();
         services.TryAddSingleton<SearchViewModel>();
+        services.TryAddSingleton<AssistantLinkService>();
     }
 }

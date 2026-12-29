@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App;
 using Ntlike.App.Services;
+using Ntlike.App.Services.History;
 using Ntlike.App.Services.Exchange;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Source;
@@ -75,6 +76,7 @@ public partial class App : Application
         var window = new MainWindow(Services.GetRequiredService<AppLifetime>()) { DataContext = viewModel };
         MainWindow = window;
         window.Show();
+        Services.GetRequiredService<AssistantLinkService>().Start();
         return viewModel;
     }
 

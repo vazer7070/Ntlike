@@ -19,7 +19,8 @@ public sealed class AssistantAccess
 /// <param name="path">Fichier ; null : <c>%APPDATA%\NTLike\settings.json</c>.</param>
 public sealed class AssistantAccessFile(string? path = null)
 {
-    private const string Property = "assistants";
+    /// <summary>Propriété du fichier de réglages ; l'interface, qui le réécrit en entier, la recopie telle quelle.</summary>
+    public const string Property = "assistants";
 
     public string Path { get; } = path ?? UserSettingsFile.DefaultPath;
 

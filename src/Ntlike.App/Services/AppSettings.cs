@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Ntlike.Core.Assistants;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Serialization;
 
@@ -118,7 +120,15 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
             Directory.CreateDirectory(directory);
         }
 
-        File.WriteAllText(_path, JsonSerializer.Serialize(settings, NtlikeJson.Options));
+        var content = JsonSerializer.SerializeToNode(settings, NtlikeJson.Options)!;
+
+        // Les droits des assistants viennent du fichier, pas de la mémoire : un droit retiré pendant que la fenêtre est ouverte le reste.
+        if (UserSettingsFile.Read<JsonArray>(_path, AssistantAccessFile.Property) is { } assistants)
+        {
+            content[AssistantAccessFile.Property] = assistants.DeepClone();
+        }
+
+        File.WriteAllText(_path, content.ToJsonString(NtlikeJson.Options));
     }
 }
 
