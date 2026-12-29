@@ -38,6 +38,24 @@ public sealed record ComposeServices
     /// <summary>Taille d'un fichier en ligne ; null si elle n'est pas dite.</summary>
     public Func<Uri, CancellationToken, Task<long?>> RemoteSize { get; init; } = (_, _) => Task.FromResult<long?>(null);
 
+    /// <summary>Taille qu'annonce un serveur : seul l'en-tête du fichier est demandé.</summary>
+    public static Func<Uri, CancellationToken, Task<long?>> SizesFrom(HttpClient client) => async (address, cancellationToken) =>
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Head, address);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            return response.IsSuccessStatusCode && response.Content.Headers.ContentLength is > 0 and var size ? size : null;
+        }
+        catch (Exception ex) when (DownloadHttp.IsNetworkError(ex) || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // Le téléchargement dira lui-même ce qui ne va pas.
+            return null;
+        }
+    };
+
     public required LinuxPackageIndexStore Packages { get; init; }
 
     /// <summary>Lit les dépôts d'une image Linux.</summary>

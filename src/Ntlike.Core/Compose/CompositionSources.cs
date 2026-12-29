@@ -106,7 +106,7 @@ internal sealed class CompositionSources(ComposeServices services)
         try
         {
             var system = services.LinuxCatalogs.FindSystem(composition.Distribution!) is { IsListed: true } listed ? listed
-                : throw NotPublished($"Distribution inconnue : {ShortText.Cut(composition.Distribution!)}", "Identifiants : ntlike download linux", "distribution");
+                : throw NotPublished($"Distribution inconnue : {ShortText.Cut(composition.Distribution!)}", "Identifiants : ntlike download list --families", "distribution");
             if (refresh)
             {
                 await RefreshAsync(system.Id, composition.Version, cancellationToken).ConfigureAwait(false);

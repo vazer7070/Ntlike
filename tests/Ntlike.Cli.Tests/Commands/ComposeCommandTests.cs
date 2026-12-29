@@ -1,0 +1,163 @@
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Compose;
+using Ntlike.Core.Dism;
+using Ntlike.Core.Downloads.Updates;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Inventory;
+using Ntlike.Core.Trials;
+using Ntlike.Tests.Shared;
+
+namespace Ntlike.Cli.Tests.Commands;
+
+/// <summary><c>ntlike compose</c> : DISM et le catalogue de Microsoft sont simulés, les images sont de vrais fichiers.</summary>
+public sealed class ComposeCommandTests : IDisposable
+{
+    private const string First = "26200.8037", Second = "26200.8117";
+
+    private readonly CliTestHost _host = CliTestHost.Windows();
+    private readonly FakeWindowsTools _tools = new();
+    private readonly TemporaryDirectory _folder = new();
+    private readonly FakeTrialHost _trials = new();
+
+    public ComposeCommandTests()
+    {
+        _host.Width = 250;
+        _host.Services.AddSingleton<IFileSystem>(LocalPathFileSystem.ForThisComputer());
+        _host.Services.AddSingleton<IProcessRunner>(_tools);
+        _host.Services.AddSingleton<IImageInventory>(_tools);
+        _host.Services.AddSingleton<IDismServiceFactory>(new Factory(_tools));
+        _host.Services.AddSingleton<ITrialHost>(_trials);
+        FakeWindowsTools.Media(_folder.File("support"), "26200.8000", "Core", "Professional");
+        Publish(1, First, 5100001);
+    }
+
+    private string Workspace => _folder.File("travail");
+
+    private string Image => Path.Combine(Workspace, "Output", "Bureautique.iso");
+
+    public void Dispose()
+    {
+        _host.Dispose();
+        _folder.Dispose();
+    }
+
+    [Fact]
+    public void One_request_makes_an_up_to_date_image_and_keeps_it_so()
+    {
+        var made = Run("compose", "Bureautique", "--source", _folder.File("support"), "--edition", "Professional", "--yes");
+        Assert.True(made.ExitCode == ExitCodes.Success, made.All);
+        Assert.Contains("Construite", made.Output);
+        Assert.Contains("Du nouveau", Run("compose", "Bureautique", "--updates", "none", "--what-if", "--if-newer").Output);
+        Assert.Contains($"{Image} (26200.8037", made.Output);
+        Assert.Contains("KB5100001", made.Output);
+        Assert.True(File.Exists(Image));
+
+        // Rien de publié : la tâche planifiée finit bien, sans rien demander ni construire.
+        _tools.Commands.Clear();
+        var idle = Run("compose", "Bureautique", "--if-newer");
+        Assert.True(idle.ExitCode == ExitCodes.Success, idle.All);
+        Assert.Contains("À jour", idle.Output);
+        Assert.Empty(_tools.Commands);
+        Assert.Contains("À jour", Run("compose", "check", "Bureautique").Output);
+
+        Publish(2, Second, 5100002);
+        var check = Json("compose", "check", "Bureautique", "--json");
+        Assert.Equal(("planned", true), (check.GetProperty("state").GetString(), check.GetProperty("needed").GetBoolean()));
+        Assert.Contains("KB5100002", check.GetProperty("reasons")[0].GetString());
+        Assert.Empty(_tools.Commands);
+
+        var again = Json("compose", "build", "--all", "--if-newer", "--json");
+        Assert.Equal(("built", Second), (again[0].GetProperty("state").GetString(), again[0].GetProperty("version").GetString()));
+
+        // Le catalogue ne répond pas : jamais « à jour ».
+        _host.Updates.Failure = new UpdateCatalogException(CatalogErrorKind.Network, "Catalogue injoignable.", "https://catalogue.test/");
+        Assert.Equal(ExitCodes.RemoteServiceFailed, Run("compose", "Bureautique", "--if-newer").ExitCode);
+        Assert.Equal(ExitCodes.RemoteServiceFailed, Run("compose", "check", "Bureautique").ExitCode);
+    }
+
+    [Fact]
+    public void Definitions_are_kept_listed_changed_and_forgotten()
+    {
+        Assert.Contains("Aucune composition", Run("compose", "list").Output);
+        var set = Run("compose", "set", "--system", "windows11", "--release", "26H2", "--edition", "Professional", "--language", "fr-FR", "--language", "de-DE", "--trial", "whenPossible");
+        Assert.True(set.ExitCode == ExitCodes.Success, set.All);
+        Assert.Contains("Windows 11 Pro 26H2 fr-FR de-DE", Run("compose", "list").Output);
+
+        var changed = Json("compose", "set", "Windows 11 Pro 26H2 fr-FR de-DE", "--updates", "26100.4349", "--release", "none", "--format", "wim", "-o", @"{output}\pro.wim", "--json").GetProperty("definition");
+        Assert.Equal(("build", "26100.4349", "wim", "whenPossible"),
+            (changed.GetProperty("updates").GetString(), changed.GetProperty("build").GetString(), changed.GetProperty("result").GetString(), changed.GetProperty("trial").GetString()));
+        Assert.Equal(["Professional"], changed.GetProperty("editions").EnumerateArray().Select(e => e.GetString()));
+        Assert.False(changed.TryGetProperty("version", out _));
+
+        var linux = Json("compose", "set", "Serveur", "--system", "ubuntu", "--edition", "live-server", "--json").GetProperty("definition");
+        Assert.Equal(("linux", "ubuntu", "live-server"), (linux.GetProperty("system").GetString(), linux.GetProperty("distribution").GetString(), linux.GetProperty("variant").GetString()));
+
+        Assert.Contains("jusqu'à 26100.4349", Run("compose", "show", "Windows 11 Pro 26H2 fr-FR de-DE").Output);
+        Assert.Equal(ExitCodes.Success, Run("compose", "delete", "Serveur", "--yes").ExitCode);
+        Assert.DoesNotContain("Serveur", Run("compose", "list").Output);
+    }
+
+    [Theory]
+    [InlineData("Composition introuvable", "compose", "Inconnue", "--if-newer")]
+    [InlineData("Indiquez une composition", "compose", "build", "--yes")]
+    [InlineData("--all vaut", "compose", "build", "Nom", "--all")]
+    [InlineData("Aucune composition", "compose", "build", "--all", "--yes")]
+    [InlineData("Valeur inconnue pour --format", "compose", "set", "x", "--format", "zip")]
+    [InlineData("Architecture inconnue", "compose", "set", "x", "--architecture", "vax")]
+    [InlineData("Build à atteindre illisible", "compose", "set", "x", "--updates", "hier")]
+    [InlineData("Confirmation impossible", "compose", "set-moi", "--system", "windows11")]
+    public void Refused_requests_say_why(string message, params string[] arguments)
+    {
+        var result = Run(arguments);
+        Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
+        Assert.Contains(message, result.Errors);
+    }
+
+    [Fact]
+    public void Building_needs_an_elevated_windows_but_looking_does_not()
+    {
+        _host.Host.IsElevated = false;
+        string[] build = ["compose", "Bureautique", "--source", _folder.File("support"), "--yes"];
+        Assert.Equal(ExitCodes.NotElevated, Run(build).ExitCode);
+        Assert.Equal(ExitCodes.Success, Run("compose", "Bureautique", "--what-if").ExitCode);
+        _host.Host.IsWindows = false;
+        Assert.Equal(ExitCodes.WindowsRequired, Run(build).ExitCode);
+        Assert.False(File.Exists(Image));
+    }
+
+    [Fact]
+    public void A_required_trial_that_cannot_run_publishes_nothing()
+    {
+        _trials.Status = new TrialHostStatus { State = TrialHostState.NotSupported };
+        var refused = Run("compose", "Bureautique", "--source", _folder.File("support"), "--trial", "required", "--yes");
+        Assert.Equal(ExitCodes.ValidationFailed, refused.ExitCode);
+        Assert.Contains("Essai impossible", refused.Errors);
+        Assert.Empty(_tools.Commands);
+        Assert.Equal(ExitCodes.Success, Run("compose", "Bureautique", "--without-trial", "--yes").ExitCode);
+        Assert.True(File.Exists(Image));
+    }
+
+    private void Publish(int number, string build, int kb)
+    {
+        var name = $"windows11.0-kb{kb}-x64_{number:d40}.msu";
+        _host.Updates.Contents[name] = FakeWindowsTools.CumulativeFile(build);
+        _host.Updates.Add(number, $"2026-01 Cumulative Update for Windows 11, version 25H2 for x64-based Systems (KB{kb}) ({build})", $"2026-01-{number + 8:00}", name);
+    }
+
+    private CliResult Run(params string[] arguments) => _host.Run([.. arguments, "--workspace", Workspace]);
+
+    private JsonElement Json(params string[] arguments)
+    {
+        var result = Run(arguments);
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        return JsonDocument.Parse(result.Output).RootElement;
+    }
+
+    private sealed class Factory(IDismService dism) : IDismServiceFactory
+    {
+        public IDismService Create(DismServiceOptions options) => dism;
+    }
+}

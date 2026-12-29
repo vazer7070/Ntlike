@@ -147,7 +147,7 @@ internal sealed class CliTestHost : IDisposable
 
         var app = new CommandAppTester(new TypeRegistrar(Services), new CommandAppTesterSettings { TrimConsoleOutput = false }, console);
         app.Configure(config => Program.Configure(config, new ErrorConsole(_errors)));
-        var result = await app.RunAsync(args, cancellationToken).ConfigureAwait(false);
+        var result = await app.RunAsync(Program.Expand(args), cancellationToken).ConfigureAwait(false);
         return new CliResult(result.ExitCode, result.Output, _errors.Output[errorsStart..]);
     }
 

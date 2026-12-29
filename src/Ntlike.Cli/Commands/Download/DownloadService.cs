@@ -42,9 +42,9 @@ internal sealed partial class DownloadService(DownloadConnection connection, IPr
     /// <summary>Dossier des catalogues lus.</summary>
     public string CacheFolder { get; init; } = DownloadCatalogService.DefaultCacheFolder;
 
-    private ImageDownloader Downloader => new(new FileDownloader(connection.Client), new MediaPreparer(dism));
+    public ImageDownloader Downloader => new(new FileDownloader(connection.Client), new MediaPreparer(dism));
 
-    private DownloadCatalogService Catalogs => _catalogs ??= new DownloadCatalogService(connection.Client, runner, CacheFolder, Sources, tools, direct: connection.Direct);
+    public DownloadCatalogService Catalogs => _catalogs ??= new DownloadCatalogService(connection.Client, runner, CacheFolder, Sources, tools, direct: connection.Direct);
 
     /// <summary>Lit <c>windows11</c>, <c>w10</c>, <c>server</c>… ; null si le nom est inconnu.</summary>
     public static WindowsFamily? ParseFamily(string? text) => text?.Trim().ToLowerInvariant() switch

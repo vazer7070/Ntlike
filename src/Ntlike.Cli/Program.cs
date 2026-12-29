@@ -5,6 +5,7 @@ using Ntlike.Cli.Commands;
 using Ntlike.Cli.Commands.AnswerFiles;
 using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Commands.Catalog;
+using Ntlike.Cli.Commands.Compose;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Commands.Drivers;
@@ -44,7 +45,16 @@ public static class Program
             errors.Console.WriteRawLine();
             errors.Console.WriteWarning(message);
         });
-        return await app.RunAsync(args, cancellation.Token).ConfigureAwait(false);
+        return await app.RunAsync(Expand(args), cancellation.Token).ConfigureAwait(false);
+    }
+
+    /// <summary><c>ntlike compose NOM</c> est <c>ntlike compose build NOM</c> ; une composition nommée comme une commande (« list ») demande la forme longue.</summary>
+    internal static string[] Expand(string[] arguments)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        return arguments is ["compose", var first, ..] && first is not ("build" or "set" or "list" or "show" or "check" or "delete" or "-h" or "--help" or "-?")
+            ? ["compose", "build", .. arguments[1..]]
+            : arguments;
     }
 
     /// <summary>Contrôle préalable des arguments (<see cref="ArgumentGuard"/>) ; à appeler avant toute exécution.</summary>
@@ -515,6 +525,33 @@ public static class Program
             kit.AddCommand<NetworkKitCommand>("generate")
                 .WithDescription("Génère le partage et les scripts du kit d'un preset Windows.")
                 .WithExample("network-kit", "generate", "poste.ntlike.json", "-o", "kit");
+        });
+
+        config.AddBranch("compose", compose =>
+        {
+            compose.SetDescription("Fait une image à jour en une demande, et la tient à jour. « ntlike compose NOM » : « ntlike compose build NOM ».");
+            compose.AddCommand<ComposeBuildCommand>("build")
+                .WithDescription("Construit ou met à jour une composition : téléchargement, mises à jour, essai et publication.")
+                .WithExample("compose", "build", "--system", "windows11", "--edition", "Professional", "--language", "fr-FR")
+                .WithExample("compose", "build", "\"Windows 11 Pro fr-FR\"", "--if-newer")
+                .WithExample("compose", "build", "Bureautique", "--preset", "poste.ntlike.json", "--trial", "required")
+                .WithExample("compose", "build", "--all", "--if-newer");
+            compose.AddCommand<ComposeSetCommand>("set")
+                .WithDescription("Garde une composition ou change ses choix, sans construire.")
+                .WithExample("compose", "set", "Serveur", "--system", "ubuntu", "--release", "24.04", "--edition", "live-server")
+                .WithExample("compose", "set", "Bureautique", "--updates", "26100.4349");
+            compose.AddCommand<ComposeListCommand>("list")
+                .WithDescription("Liste les compositions.")
+                .WithExample("compose", "list");
+            compose.AddCommand<ComposeShowCommand>("show")
+                .WithDescription("Affiche une composition et son image.")
+                .WithExample("compose", "show", "Bureautique");
+            compose.AddCommand<ComposeCheckCommand>("check")
+                .WithDescription("Dit ce qui a été publié depuis l'image gardée, sans rien télécharger.")
+                .WithExample("compose", "check", "Bureautique");
+            compose.AddCommand<ComposeDeleteCommand>("delete")
+                .WithDescription("Oublie une composition ; son image reste.")
+                .WithExample("compose", "delete", "Bureautique");
         });
 
         config.AddBranch("download", download =>
