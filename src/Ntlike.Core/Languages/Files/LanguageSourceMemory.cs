@@ -21,7 +21,11 @@ public sealed class LanguageSourceMemory(string file)
     public void Remember(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        Save([path, .. Load().Where(p => !p.Equals(path, StringComparison.OrdinalIgnoreCase))]);
+        var known = Load();
+        if (known.Count == 0 || known[0] != path)
+        {
+            Save([path, .. known.Where(p => !p.Equals(path, StringComparison.OrdinalIgnoreCase))]);
+        }
     }
 
     /// <summary>Oublie une source ; le fichier de l'utilisateur reste.</summary>

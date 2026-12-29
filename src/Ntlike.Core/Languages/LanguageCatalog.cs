@@ -90,6 +90,24 @@ public readonly record struct LanguageCapability(LanguageFeature Feature, string
 
     public static LanguageCapability Fonts(string script) => new(LanguageFeature.Fonts, script);
 
+    /// <summary>Composant de langue désigné par une identité DISM, ou null.</summary>
+    public static LanguageCapability? Parse(string? identity)
+    {
+        const string prefix = "Language.";
+        const string fonts = "Fonts.";
+        var parts = (identity ?? string.Empty).Trim().Split('~');
+        if (parts.Length < 4 || !parts[0].StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var name = parts[0][prefix.Length..];
+        return name.StartsWith(fonts, StringComparison.OrdinalIgnoreCase) ? Fonts(name[fonts.Length..])
+            : parts[3].Length > 0 && Order.Where(f => f.ToString().Equals(name, StringComparison.OrdinalIgnoreCase)).Select(f => (LanguageFeature?)f).FirstOrDefault() is { } feature
+                ? new LanguageCapability(feature, LanguageCatalog.Normalize(parts[3]))
+                : null;
+    }
+
     /// <summary>Identité pour DISM, ex. <c>Language.Basic~~~fr-FR~0.0.1.0</c>.</summary>
     public string Identity => Feature == LanguageFeature.Fonts
         ? $"Language.Fonts.{Tag}~~~und-{Tag.ToUpperInvariant()}~{Version}"
@@ -201,7 +219,7 @@ public static class LanguageCatalog
     public static IReadOnlyList<LanguageInfo> ForImage(int? build, bool isServer) =>
     [
         .. All
-            .Where(l => l.Kind != LanguageKind.Region && (isServer ? l.Kind == LanguageKind.Pack : l.MaxBuild is null || build is null || build <= l.MaxBuild))
+            .Where(l => l.Kind != LanguageKind.Region && (isServer ? l.Server : l.MaxBuild is null || build is null || build <= l.MaxBuild))
             .OrderBy(l => l.Name, StringComparer.Create(Culture, ignoreCase: true)),
     ];
 

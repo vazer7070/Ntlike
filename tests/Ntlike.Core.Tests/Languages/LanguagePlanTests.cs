@@ -206,6 +206,36 @@ public class LanguagePlanTests
         Assert.Contains("'fr-FR'", german, StringComparison.Ordinal);
         Assert.DoesNotContain("es-ES", german, StringComparison.Ordinal);
         Assert.Contains(plan.Issues, i => i.Code == LanguageIssueCodes.LayoutEditions && i.Message.Contains("6 éditions", StringComparison.Ordinal));
+
+        // Une construction arrêtée se rouvre avec les éditions de la source, pas avec leurs copies.
+        Assert.DoesNotContain(plan.Contents!.Indexes, i => i > 2);
+    }
+
+    [Fact]
+    public void KeptEditions_ComeBackAfterTheCopies()
+    {
+        static void Configure(Preset preset)
+        {
+            preset.Languages.Add = ["de-DE"];
+            preset.Languages.Layout = LanguageLayout.ImagePerLanguage;
+            preset.Updates.KeepServicedImage = true;
+        }
+
+        var inputs = Inputs("de-DE").AddFile(TestContexts.IsoRequest().SourcePath, 5L << 30);
+        var first = Build(Configure, inputs, Image());
+        var kept = first.Steps.Where(s => s.Id.Contains("serviced-image.keep", StringComparison.Ordinal)).Select(s => s.Actions.OfType<PowerShellAction>()
+            .Select(a => System.Text.RegularExpressions.Regex.Match(a.Script, "poste-[0-9]+-[0-9a-f]{32}")).First(m => m.Success).Value).ToList();
+        Assert.Equal(2, kept.Count);
+        foreach (var file in kept)
+        {
+            inputs.AddFile($@"C:\NTLike\Images\Gardees\{file}.wim", 4L << 30);
+        }
+
+        var second = Build(Configure, inputs, Image());
+
+        var ids = second.Steps.Select(s => s.Id).ToList();
+        Assert.True(ids.FindIndex(i => i.Contains("install.languages", StringComparison.Ordinal)) is >= 0 and var copies && copies < ids.FindIndex(i => i.Contains("install.serviced", StringComparison.Ordinal)));
+        Assert.DoesNotContain(ids, i => i.Contains("languages-add", StringComparison.Ordinal));
     }
 
     [Fact]

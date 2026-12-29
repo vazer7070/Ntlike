@@ -28,7 +28,12 @@ public sealed class LanguageFileStore(FileDownloader downloader, IProcessRunner 
     /// <summary>Télécharge et contrôle un support ; sans effet s'il est déjà là.</summary>
     /// <returns>Chemin du fichier.</returns>
     /// <exception cref="DownloadException">Fichier non reçu, ou qui n'est pas de Microsoft : il n'est pas gardé.</exception>
-    public async Task<string> GetAsync(LanguageMedia media, string path, IProgress<OnlineUpdateProgress>? progress = null, CancellationToken cancellationToken = default)
+    public Task<string> GetAsync(LanguageMedia media, string path, IProgress<OnlineUpdateProgress>? progress = null, CancellationToken cancellationToken = default) =>
+        ReceiveAsync(media, path, progress is null ? null : new Relay(media?.Name ?? string.Empty, progress), cancellationToken);
+
+    /// <summary>Même travail ; l'avancement est celui de la file des téléchargements.</summary>
+    /// <exception cref="DownloadException">Fichier non reçu, ou qui n'est pas de Microsoft : il n'est pas gardé.</exception>
+    public async Task<string> ReceiveAsync(LanguageMedia media, string path, IProgress<DownloadProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(media);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -38,10 +43,10 @@ public sealed class LanguageFileStore(FileDownloader downloader, IProcessRunner 
         }
 
         // Le nom définitif n'est donné qu'à un fichier contrôlé : un arrêt pendant le contrôle ne laisse rien d'utilisable.
-        var received = path + ".recu";
+        var received = Received(path);
         if (!File.Exists(received))
         {
-            await downloader.DownloadAsync(new DownloadRequest { Address = media.Address, Destination = received }, progress is null ? null : new Relay(media.Name, progress), cancellationToken).ConfigureAwait(false);
+            await downloader.DownloadAsync(new DownloadRequest { Address = media.Address, Destination = received }, progress, cancellationToken).ConfigureAwait(false);
         }
 
         try
@@ -49,7 +54,7 @@ public sealed class LanguageFileStore(FileDownloader downloader, IProcessRunner 
             if (LanguageSource.IsImagePath(path))
             {
                 var check = new LanguageFileCheck(runner, _tools) { ChecksAuthority = ChecksAuthority };
-                await Task.Run(() => check.RunAsync(received, progress is null ? null : new CheckRelay(media.Name, progress), cancellationToken), cancellationToken).ConfigureAwait(false);
+                await Task.Run(() => check.RunAsync(received, progress is null ? null : new CheckRelay(new FileInfo(received).Length, progress), cancellationToken), cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -71,6 +76,17 @@ public sealed class LanguageFileStore(FileDownloader downloader, IProcessRunner 
         return path;
     }
 
+    /// <summary>Supprime ce qu'un téléchargement abandonné a laissé.</summary>
+    /// <param name="path">Fichier demandé à <see cref="ReceiveAsync"/>.</param>
+    public static void Discard(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        FileDownloader.Discard(Received(path));
+        File.Delete(Received(path));
+    }
+
+    private static string Received(string path) => path + ".recu";
+
     private sealed class Relay(string name, IProgress<OnlineUpdateProgress> progress) : IProgress<DownloadProgress>
     {
         public void Report(DownloadProgress value) => progress.Report(new OnlineUpdateProgress(
@@ -79,8 +95,8 @@ public sealed class LanguageFileStore(FileDownloader downloader, IProcessRunner 
             value.Percent));
     }
 
-    private sealed class CheckRelay(string name, IProgress<OnlineUpdateProgress> progress) : IProgress<double>
+    private sealed class CheckRelay(long size, IProgress<DownloadProgress> progress) : IProgress<double>
     {
-        public void Report(double value) => progress.Report(new OnlineUpdateProgress($"Contrôle des signatures de {name}", value));
+        public void Report(double value) => progress.Report(new DownloadProgress(DownloadStage.Verify, size, size) { StagePercent = value });
     }
 }

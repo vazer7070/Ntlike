@@ -11,6 +11,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-Resume.ps1` | Coupe deux fois une construction (pendant les suppressions, puis pendant une commande DISM), la reprend et compare l'image avec celle d'une construction d'une traite ; mesure aussi l'inventaire. |
 | `Test-Protection.ps1` | Fonctions protégées, liens entre composants, retrait de ce que les ajouts ramènent, anciennes versions des applications. À part : `Invoke-FullTest.ps1` ne le lance pas. |
 | `Test-Updates.ps1` | Mises à jour lues dans une vraie image et comparées avec DISM, intégration, second passage qui ne doit rien ajouter, tâche de nettoyage du poste. À part, comme le précédent. |
+| `Test-Languages.ps1` | Ajoute une langue et des capacités à l'édition, à WinRE et au programme d'installation, avec l'ISO officielle ou la vôtre, puis relit paquets, capacités, réglages de langue et `lang.ini` avec DISM. À part. |
 | `Test-Drivers.ps1` | Relève le matériel de l'ordinateur, importe les listes de pnputil, Get-PnpDevice et msinfo32, compare le pilote que NTLike prévoit à celui que Windows a choisi, exporte les pilotes et contrôle leur signature. Avec `-Image`, refait la comparaison sur install.wim et boot.wim, puis après `Add-WindowsDriver`. À part. |
 | `Test-Wds.ps1` | Installe un serveur WDS autonome, puis vérifie les images importées par NTLike. |
 | `Test-Snapins.ps1` | Installe des snapins produits sur la machine d'essai, comme le client FOG : 32 bits, compte SYSTEM. |
@@ -62,6 +63,12 @@ Mises à jour, avec la dernière de .NET (70 Mo) prise dans le catalogue :
 ```
 
 `-Download cumulative` ajoute plusieurs gigaoctets et une heure. `-RunResetBase` nettoie vraiment l'ordinateur d'essai : machine jetable.
+
+Langues et fonctionnalités à la demande (`-Source` : dossier ou ISO déjà sur le disque ; `-Server` pour Windows Server) :
+
+```powershell
+.\tests\EndToEnd\Test-Languages.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -Download -Language de-DE
+```
 
 Pilotes, de préférence sur un ordinateur physique :
 

@@ -59,6 +59,7 @@ public sealed class PlanBuilder
         preset = removals.Preset;
 
         var languageIssues = new List<ValidationIssue>();
+        var chosen = request.Indexes;
         (preset, request, var editionLanguages) = LanguageEditions.Expand(preset, request, languageIssues);
         var layout = new WorkspaceLayout(request.WorkspaceRoot);
         var context = new PlanContext(preset, request, layout, secrets ?? SecretResolver.Basic, _tools, _inputs) { EditionLanguages = editionLanguages };
@@ -227,7 +228,7 @@ public sealed class PlanBuilder
         plan.Contents = new BuildContents
         {
             SourcePath = request.SourcePath,
-            Indexes = [.. request.Indexes],
+            Indexes = [.. chosen],
             Editions = [.. ResolveEditions(request).Select(e => e.Info?.Name is { Length: > 0 } name ? name : $"Édition {e.Index}")],
             ModifiesSource = request.ExistingMountDirectory is not null
                 || (WinPath.IsUnder(ImagePlanner.WorkingInstallImage(context), WinPath.Normalize(request.SourcePath)) && context.SourceKind is not SourceKind.Iso),

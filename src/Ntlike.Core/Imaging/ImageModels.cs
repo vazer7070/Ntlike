@@ -12,6 +12,14 @@ public enum ImageArchitecture
 /// <summary>Informations sur une édition (index) d'un fichier WIM/ESD/SWM (<c>dism /Get-ImageInfo</c>).</summary>
 public sealed class WimImageInfo
 {
+    /// <summary>Même image, pour en changer quelques valeurs.</summary>
+    internal WimImageInfo Copy()
+    {
+        var copy = (WimImageInfo)MemberwiseClone();
+        copy.Languages = [.. Languages];
+        return copy;
+    }
+
     public int Index { get; set; }
 
     public string Name { get; set; } = string.Empty;
@@ -80,7 +88,7 @@ public sealed class WimImageInfo
     public string DisplayName => $"{Index} — {Name}";
 
     /// <summary>Index de l'édition dont celle-ci est la copie, une par langue ; null pour une édition de la source.</summary>
-    internal int? CopyOf { get; init; }
+    internal int? CopyOf { get; set; }
 
     public override string ToString() => DisplayName;
 }

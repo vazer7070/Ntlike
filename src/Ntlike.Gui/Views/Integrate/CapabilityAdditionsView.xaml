@@ -39,10 +39,12 @@
                                 Visibility="{Binding Data.Image.HasImage, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}" />
             <DataGridTemplateColumn Header="Ajouter" Width="72" CanUserResize="False" SortMemberPath="IsAdded" CellTemplate="{StaticResource ContentAddCell}" />
             <DataGridTextColumn Header="Identité" Width="2*" MinWidth="100" Binding="{Binding Caption, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}"
-                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=750}" />
+                                Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
             <DataGridTextColumn Header="Catégorie" Width="1.1*" MinWidth="90" Binding="{Binding Group, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data.List.IsGrouped, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
-            <DataGridTemplateColumn Header="Choix" Width="1.1*" MinWidth="100" SortMemberPath="ChoiceText" CellTemplate="{StaticResource ContentChoiceCell}" />
+            <DataGridTextColumn Header="Taille" Width="72" Binding="{Binding SizeText, Mode=OneWay}" SortMemberPath="TotalSize" ElementStyle="{StaticResource ListRightCell}" />
+            <DataGridTextColumn Header="Fichiers" Width="1.1*" MinWidth="96" Binding="{Binding Origin, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTemplateColumn Header="Choix" Width="*" MinWidth="96" SortMemberPath="ChoiceText" CellTemplate="{StaticResource ContentChoiceCell}" />
           </DataGrid.Columns>
         </DataGrid>
         <TextBlock Text="{Binding List.EmptyText}" Style="{StaticResource CaptionText}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -54,12 +56,16 @@
                    Visibility="{Binding List.SelectedWarning, Converter={StaticResource NullToVisibility}}" />
         <DockPanel Margin="0,8,0,8">
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+            <Button Content="Tous les outils RSAT" Margin="0,0,8,0" Command="{Binding AddRemoteAdministrationCommand}"
+                    Visibility="{Binding CanAddRemoteAdministration, Converter={StaticResource BoolToVisibility}}" />
             <Button Content="Ne pas ajouter" Command="{Binding List.ResetCommand}" />
             <Button Content="Ajouter" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding List.AddCommand}" />
           </StackPanel>
           <TextBlock Text="{Binding Summary}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
         </DockPanel>
       </StackPanel>
+
+      <ContentControl Content="{Binding Files}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
       <Expander Header="Source et identités" IsExpanded="{Binding ShowsOptions}">
         <Grid Margin="0,8,0,0">
@@ -72,7 +78,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
-          <TextBlock Text="Dossier source" Style="{StaticResource FieldLabel}" />
+          <TextBlock Text="Source" Style="{StaticResource FieldLabel}" />
           <StackPanel Grid.Column="1">
             <ContentControl Content="{Binding Source}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
             <ContentControl Content="{Binding SourceIssues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />

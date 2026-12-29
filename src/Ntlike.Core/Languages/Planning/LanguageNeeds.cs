@@ -23,6 +23,33 @@ public sealed record PlannedLanguageSource(string Path, LanguageSource? Content,
 /// <param name="IsPresent">Déjà téléchargé.</param>
 public sealed record PlannedLanguageDownload(LanguageMedia Media, string Path, bool IsPresent);
 
+/// <summary>Provenance d'une langue ou d'une fonctionnalité.</summary>
+public enum LanguageOriginKind
+{
+    /// <summary>Un dossier ou un ISO du preset, ou le support de l'image.</summary>
+    Source,
+
+    /// <summary>ISO dont Microsoft publie l'adresse.</summary>
+    Download,
+
+    /// <summary>Windows Update seulement : absente des supports de Microsoft.</summary>
+    WindowsUpdate,
+
+    /// <summary>Aucune adresse publique : l'utilisateur fournit le support.</summary>
+    ToProvide,
+}
+
+/// <param name="Kind">Provenance.</param>
+/// <param name="Text">Nom de la source, ou de la provenance.</param>
+public sealed record LanguageOrigin(LanguageOriginKind Kind, string Text)
+{
+    internal static LanguageOrigin Microsoft { get; } = new(LanguageOriginKind.Download, "À télécharger");
+
+    internal static LanguageOrigin WindowsUpdate { get; } = new(LanguageOriginKind.WindowsUpdate, "Windows Update");
+
+    internal static LanguageOrigin ToProvide { get; } = new(LanguageOriginKind.ToProvide, "À fournir");
+}
+
 /// <summary>Fichiers dont les langues et les fonctionnalités d'un preset ont besoin : trouvés, à télécharger, ou à fournir.</summary>
 public sealed class LanguageNeeds
 {
@@ -42,7 +69,8 @@ public sealed class LanguageNeeds
     /// <summary>Le preset permet le téléchargement.</summary>
     public bool CanDownload { get; private init; }
 
-    internal IReadOnlyList<ValidationIssue> Issues { get; private init; } = [];
+    /// <summary>Remarques sur les sources et les fichiers qui manquent.</summary>
+    public IReadOnlyList<ValidationIssue> Issues { get; private init; } = [];
 
     /// <summary>Toutes les sources ont été lues et rien n'est à télécharger : une absence y est certaine.</summary>
     internal bool IsCertain => Sources.All(s => s.Content is not null) && !(CanDownload && Downloads.Count > 0);
@@ -241,6 +269,55 @@ public sealed class LanguageNeeds
                 Detail = "Ajoutez l'ISO de Microsoft, ou laissez NTLike le télécharger (« Télécharger ce qui manque ») :\n" + string.Join('\n', downloads.Select(d => $"{d.Media.Name} : {d.Media.Address}")),
             });
         }
+    }
+
+    /// <summary>D'où viendra l'interface d'une langue.</summary>
+    /// <param name="tag">Langue.</param>
+    /// <param name="image">Image à compléter ; null = inconnue.</param>
+    public LanguageOrigin OriginOf(string tag, WimImageInfo? image)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+        var language = LanguageCatalog.Find(tag) ?? new LanguageInfo { Tag = tag };
+        var isServer = image?.IsServer == true;
+        var architecture = image?.Architecture ?? ImageArchitecture.Unknown;
+        if (language.Kind == LanguageKind.Region)
+        {
+            return OriginOfFeature(new LanguageCapability(LanguageFeature.Basic, tag).Identity, image);
+        }
+
+        var isApp = language.IsApp(image?.Build);
+        return Origin(
+            s => isApp ? s.FindApp(tag) is not null : s.FindPack(language, isServer, architecture) is not null,
+            isApp ? LanguageMediaContent.Interfaces : LanguageMediaContent.Languages,
+            image);
+    }
+
+    /// <summary>D'où viendra une fonctionnalité à la demande.</summary>
+    /// <param name="identity">Identité complète, ex. <c>Rsat.Dns.Tools~~~~0.0.1.0</c>.</param>
+    /// <param name="image">Image à compléter ; null = inconnue.</param>
+    public LanguageOrigin OriginOfFeature(string identity, WimImageInfo? image)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        if (FeatureOnDemandCatalog.Find(identity) is { OnMedia: false })
+        {
+            return LanguageOrigin.WindowsUpdate;
+        }
+
+        var architecture = image?.Architecture ?? ImageArchitecture.Unknown;
+        return Origin(
+            LanguageCapability.Parse(identity) is { } capability ? s => s.Find(capability, architecture) is not null : s => s.OtherFeatures > 0,
+            LanguageMediaContent.Features,
+            image);
+    }
+
+    private LanguageOrigin Origin(Func<LanguageSource, bool> has, LanguageMediaContent content, WimImageInfo? image)
+    {
+        if (Sources.FirstOrDefault(s => s.Content is { } known && has(known)) is { } source)
+        {
+            return new LanguageOrigin(LanguageOriginKind.Source, WinPath.GetFileName(source.Path));
+        }
+
+        return image?.Build is { } build && LanguageCatalog.MediaFor(build, image.IsServer, image.Architecture).Any(m => m.Content.Contains(content)) ? LanguageOrigin.Microsoft : LanguageOrigin.ToProvide;
     }
 
     /// <summary>Nom d'un contenu.</summary>

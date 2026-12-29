@@ -11,6 +11,7 @@ using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
+using Ntlike.Core.Languages.Files;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Hosts.Wsl;
 using Ntlike.Core.Linux.Images;
@@ -59,6 +60,9 @@ public static class CliServices
             sp.GetRequiredService<HttpClient>(), sp.GetRequiredService<IProcessRunner>(), DriverPackCatalogClient.DefaultCacheFolder, sp.GetRequiredService<IToolLocator>()));
         services.AddSingleton(sp => new DriverPackStore(sp.GetRequiredService<FileDownloader>(), sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>()));
         services.AddSingleton<IDriverPackResolver, DriverPackResolver>();
+        services.AddSingleton(sp => new LanguageFileStore(sp.GetRequiredService<FileDownloader>(), sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>()));
+        services.AddSingleton<ILanguageFileResolver, LanguageFileResolver>();
+        services.AddSingleton(_ => new LanguageSourceMemory(LanguageSourceMemory.DefaultFile));
         services.AddSingleton<Core.Drivers.Hardware.IHardwareCollector, Core.Drivers.Hardware.HardwareCollector>();
         services.AddSingleton<IComputerIdentityReader, ComputerIdentityReader>();
         services.AddSingleton(_ => new LinuxHostSettingsFile());

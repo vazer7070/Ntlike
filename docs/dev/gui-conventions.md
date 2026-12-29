@@ -131,6 +131,7 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
 | `UpdatesViewModel` | Mises à jour | Integrate | 10 | `updates` |
 | `DriversViewModel` | Pilotes | Integrate | 20 | `drivers` |
 | `FeaturesViewModel` | Fonctionnalités | Integrate | 30 | `features.enableFeatures`, `components.disableFeatures` |
+| `LanguagesViewModel` | Langues | Integrate | 35 | `languages` |
 | `AdditionsViewModel` | Ajouts | Integrate | 40 | `features.addCapabilities`, `features.addAppx` |
 | `SoftwareViewModel` | Logiciels | Integrate | 50 | `postSetup.software` |
 | `TweaksViewModel` | Réglages | Configure | 10 | `registry.tweaks` |

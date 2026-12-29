@@ -10,6 +10,7 @@ using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Commands.Drivers;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
+using Ntlike.Cli.Commands.Languages;
 using Ntlike.Cli.Commands.Linux;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
@@ -154,6 +155,31 @@ public static class Program
             updates.AddCommand<UpdateCacheCommand>("cache")
                 .WithDescription("Montre ou supprime les mises à jour gardées entre deux constructions.")
                 .WithExample("updates", "cache", "--clear", "--older-than", "60");
+        });
+
+        config.AddBranch("languages", languages =>
+        {
+            languages.SetDescription("Langues et fonctionnalités à la demande : contenu d'une image, sources et supports de Microsoft.");
+            languages.AddCommand<LanguageListCommand>("list")
+                .WithDescription("Liste les langues d'une version de Windows.")
+                .WithExample("languages", "list", "--build", "26100")
+                .WithExample("languages", "list", "--server", "--json");
+            languages.AddCommand<LanguageFeaturesCommand>("features")
+                .WithDescription("Liste les fonctionnalités à la demande, leur taille et ce dont elles dépendent.")
+                .WithExample("languages", "features", "--build", "26100");
+            languages.AddCommand<LanguageImageCommand>("image")
+                .WithDescription("Liste les langues d'un Windows monté.")
+                .WithExample("languages", "image", @"D:\Mount");
+            languages.AddCommand<LanguageSourcesCommand>("sources")
+                .WithDescription("Dit ce que contiennent des dossiers et des ISO de langues, et les retient.")
+                .WithExample("languages", "sources", @"D:\ISO\LanguagesAndOptionalFeatures.iso")
+                .WithExample("languages", "sources", "--json");
+            languages.AddCommand<LanguageMediaCommand>("media")
+                .WithDescription("Liste les supports de langues que Microsoft publie.")
+                .WithExample("languages", "media", "--build", "26100");
+            languages.AddCommand<LanguageGetCommand>("get")
+                .WithDescription("Télécharge un support de Microsoft et contrôle ses signatures.")
+                .WithExample("languages", "get", "windows-11-24h2", "--output", @"D:\ISO");
         });
 
         config.AddBranch("drivers", drivers =>

@@ -94,7 +94,7 @@ internal static class LanguageEditions
             Path = "languages.layout",
             Detail = string.Join('\n', languages.OrderBy(l => l.Key).Select(l => $"{l.Key.ToString(CultureInfo.InvariantCulture)} : {images.Find(i => i.Index == l.Key)!.Name}")),
         });
-        return (copy, With(request, indexes, images), languages);
+        return (copy, request.With(indexes, images), languages);
     }
 
     /// <summary>Étape qui duplique les éditions dans install.wim, avant leur traitement ; vide si rien n'est à dupliquer.</summary>
@@ -135,47 +135,13 @@ internal static class LanguageEditions
 
     private static string NameOf(WimImageInfo info, string language) => $"{(string.IsNullOrWhiteSpace(info.Name) ? "Windows" : info.Name)} ({language})";
 
-    private static WimImageInfo With(WimImageInfo info, int index, string name, string language) => new()
+    private static WimImageInfo With(WimImageInfo info, int index, string name, string language)
     {
-        Index = index,
-        CopyOf = index == info.Index ? null : info.Index,
-        Name = name,
-        Description = info.Description,
-        SizeBytes = info.SizeBytes,
-        Architecture = info.Architecture,
-        Version = info.Version,
-        Build = info.Build,
-        ServicePackBuild = info.ServicePackBuild,
-        ServicePackLevel = info.ServicePackLevel,
-        EditionId = info.EditionId,
-        InstallationType = info.InstallationType,
-        ProductType = info.ProductType,
-        ProductSuite = info.ProductSuite,
-        SystemRoot = info.SystemRoot,
-        Hal = info.Hal,
-        Languages = [.. info.Languages],
-        DefaultLanguage = language,
-        Created = info.Created,
-        Modified = info.Modified,
-        HasDetails = info.HasDetails,
-    };
-
-    private static BuildRequest With(BuildRequest request, List<int> indexes, List<WimImageInfo> images) => new()
-    {
-        SourcePath = request.SourcePath,
-        SourceKind = request.SourceKind,
-        Indexes = indexes,
-        WorkspaceRoot = request.WorkspaceRoot,
-        CopySourceToWorkspace = request.CopySourceToWorkspace,
-        KnownImages = images,
-        LinuxImage = request.LinuxImage,
-        LinuxPackages = request.LinuxPackages,
-        IsoOutputPath = request.IsoOutputPath,
-        PresetDirectory = request.PresetDirectory,
-        PresetFile = request.PresetFile,
-        BuildsOnWindows = request.BuildsOnWindows,
-        Timestamp = request.Timestamp,
-        BuildId = request.BuildId,
-        ServiceWinREPerEdition = request.ServiceWinREPerEdition,
-    };
+        var copy = info.Copy();
+        copy.Index = index;
+        copy.CopyOf = index == info.Index ? null : info.Index;
+        copy.Name = name;
+        copy.DefaultLanguage = language;
+        return copy;
+    }
 }

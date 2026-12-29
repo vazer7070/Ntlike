@@ -7,6 +7,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.ViewModels.Integrate;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages.Files;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -19,17 +20,19 @@ public sealed partial class AdditionsViewModel : PageViewModel
     private readonly IDialogService _dialogs;
     private readonly IPlanInputs _inputs;
     private readonly ActivityLog _log;
+    private readonly LanguageSourceMemory _memory;
     private readonly LatestTask _analysis = new();
     private bool _isActive;
 
-    public AdditionsViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, IPlanInputs inputs, BusyService busy, ActivityLog log)
+    public AdditionsViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, IPlanInputs inputs, BusyService busy, ActivityLog log, LanguageFilesViewModel files, LanguageSourceMemory memory)
         : base(session)
     {
         _dialogs = dialogs;
         _inputs = inputs;
         _log = log;
+        _memory = memory;
         NewApp = new PathEntryViewModel(AddPath) { Placeholder = @"{preset}\Applications\Contoso.App.msixbundle" };
-        Capabilities = new CapabilityAdditionsViewModel(session, dialogs, messenger, busy, log, Edited);
+        Capabilities = new CapabilityAdditionsViewModel(session, dialogs, messenger, busy, log, files, Edited);
         Load();
         session.PresetReplaced += (_, _) =>
         {
@@ -347,7 +350,7 @@ public sealed partial class AdditionsViewModel : PageViewModel
             }
 
             var request = AdditionsAnalyzer.CreateRequest(Session);
-            var analysis = await Task.Run(() => AdditionsAnalyzer.Analyze(request, _inputs, cancellationToken), cancellationToken);
+            var analysis = await Task.Run(() => AdditionsAnalyzer.Analyze(request, _inputs, _memory, cancellationToken), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             StatusMessage = null;
             Capabilities.ApplyAnalysis(analysis);

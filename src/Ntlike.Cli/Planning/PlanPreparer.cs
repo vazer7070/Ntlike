@@ -3,6 +3,7 @@ using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages.Files;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -99,7 +100,7 @@ internal sealed record PlanPreparationOptions(SecretMode Secrets, bool InspectSo
     /// <summary>Mises à jour en ligne (<c>updates.online</c>) : sans réseau, cherchées, ou téléchargées ; null = ignorées.</summary>
     public OnlineUpdateMode? OnlineUpdates { get; init; } = OnlineUpdateMode.Offline;
 
-    /// <summary>Packs de pilotes des constructeurs (<c>drivers.packs</c>, modèles de FOG) : sans réseau, cherchés, ou téléchargés.</summary>
+    /// <summary>Packs de pilotes (<c>drivers.packs</c>, modèles de FOG) et langues (<c>languages.download</c>) : sans réseau, cherchés, ou téléchargés.</summary>
     public OnlineUpdateMode DriverPacks { get; init; } = OnlineUpdateMode.Offline;
 
     /// <summary>Construction que le plan continue ; null = une nouvelle.</summary>
@@ -117,6 +118,7 @@ internal sealed class PlanPreparer(
     IEnumerable<ISecretProtector> protectors,
     IOnlineUpdateResolver onlineUpdates,
     IDriverPackResolver driverPacks,
+    ILanguageFileResolver languageFiles,
     LinuxPackageIndexStore packages)
 {
     /// <param name="settings">Options de la commande.</param>
@@ -160,8 +162,10 @@ internal sealed class PlanPreparer(
         var context = PresetValidationContexts.FromCatalogs(request);
         var online = await ResolveOnlineUpdatesAsync(loaded.Preset, request, options.OnlineUpdates, progress, cancellationToken).ConfigureAwait(false);
         var packs = await driverPacks.ResolveAsync(online.Preset, request, options.DriverPacks, Steps(progress), cancellationToken).ConfigureAwait(false);
+        var languages = await languageFiles.ResolveAsync(
+            packs.Preset, request, CreateInputs(request, PresetFiles.DirectoryOf(settings.PresetPath)), options.DriverPacks, Steps(progress), cancellationToken).ConfigureAwait(false);
         var plan = Build(packs.Preset, i => packs.WrapInputs(online.WrapInputs(i)), request, settings, options.Tools ?? tools, secrets.Resolver, context, notes);
-        plan.Issues.InsertRange(0, [.. loaded.Issues, .. online.Issues, .. packs.Issues]);
+        plan.Issues.InsertRange(0, [.. loaded.Issues, .. online.Issues, .. packs.Issues, .. languages]);
         secrets.ReportFailures(plan.Issues);
         cancellationToken.ThrowIfCancellationRequested();
         BuildPlan? script = null;

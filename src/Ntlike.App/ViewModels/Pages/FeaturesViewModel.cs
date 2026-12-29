@@ -25,6 +25,9 @@ public sealed partial class FeaturesViewModel : PageViewModel
     /// <summary>Paquet de .NET Framework 3.5 dans <c>sources\sxs</c>.</summary>
     private const string NetFx3Package = "*netfx3*.cab";
 
+    /// <summary>Première build sans la fonctionnalité .NET Framework 3.5.</summary>
+    private const int NetFx3InstallerBuild = 28000;
+
     private readonly IDialogService _dialogs;
     private readonly IPlanInputs _inputs;
     private readonly ActivityLog _log;
@@ -82,6 +85,16 @@ public sealed partial class FeaturesViewModel : PageViewModel
             {
                 OnPropertyChanged(nameof(UsesDefaultSource));
             }
+        };
+        NetFx3Installer = new PathFieldViewModel(
+            () => session.Preset.Features.NetFx3Installer,
+            value => session.Preset.Features.NetFx3Installer = value,
+            session.MarkDirty,
+            dialogs,
+            () => IntegrationPaths.FromSession(session))
+        {
+            Label = "Programme .NET Framework 3.5",
+            FileFilter = "Programmes (*.exe)|*.exe|Tous les fichiers (*.*)|*.*",
         };
         EnableNames = new StringListEditorViewModel(() => session.Preset.Features.EnableFeatures, ListsEdited, ValidateName)
         {
@@ -156,6 +169,12 @@ public sealed partial class FeaturesViewModel : PageViewModel
 
     /// <summary>Dossier des fichiers des fonctionnalités.</summary>
     public PathFieldViewModel Source { get; }
+
+    /// <summary>Programme de Microsoft qui installe .NET Framework 3.5 au premier démarrage : Windows ne l'a plus depuis la build 28000.</summary>
+    public PathFieldViewModel NetFx3Installer { get; }
+
+    /// <summary>L'image demande ce programme, ou le preset le nomme.</summary>
+    public bool ShowsNetFx3Installer => Build is >= NetFx3InstallerBuild || !string.IsNullOrWhiteSpace(Options.NetFx3Installer);
 
     /// <summary>Le dossier source est celui du support (<c>sources\sxs</c>).</summary>
     public bool UsesDefaultSource => WinPath.EqualsPath(IntegrationPaths.Clean(Source.Text), FeatureOptionsDefaults.FeatureSource);
@@ -239,6 +258,7 @@ public sealed partial class FeaturesViewModel : PageViewModel
     private void Load()
     {
         Source.Reload();
+        NetFx3Installer.Reload();
         EnableNames.Reload();
         DisablePatterns.Reload();
         OnPropertyChanged(nameof(LimitAccess));
@@ -260,6 +280,7 @@ public sealed partial class FeaturesViewModel : PageViewModel
     /// <summary>Recrée la liste : image montée ou catalogue, puis noms du preset qui n'y sont pas.</summary>
     private void BuildRows()
     {
+        OnPropertyChanged(nameof(ShowsNetFx3Installer));
         var rows = _imageFeatures is { } features
             ? features.Select(f => CreateRow([f.Name], CatalogMatcher.FindEntry(f), f.State, StateLabel(f.State) ?? f.RawState ?? "Inconnu")).ToList()
             : FeatureCatalog.Default.ForBuild(Build).Select(e => CreateRow(e.NamePatterns, e, UsualState(e), StateLabel(UsualState(e)) ?? "Selon l'édition")).ToList();
