@@ -797,7 +797,7 @@ passphrase = Phrase de passe du disque ouvert
 [linux.repositories]
 add = Ajouts | Dépôt
 add[].name = Nom
-add[].url = Adresse, PPA, fichier ou dossier
+add[].url = Adresse
 add[].suite = Suite
 add[].components = Sections | Section
 add[].key = Clé publique
