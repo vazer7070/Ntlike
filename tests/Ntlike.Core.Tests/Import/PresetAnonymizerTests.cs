@@ -3,6 +3,7 @@ using System.Net;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Tests.Import;
@@ -144,6 +145,29 @@ public sealed class PresetAnonymizerTests
 
         static HashSet<string> Codes(Preset preset) =>
             PresetValidator.Validate(preset).Where(i => i.Severity == IssueSeverity.Error).Select(i => $"{i.Code} {i.Path}").ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>Un fragment est lu comme NTLike le lit : plusieurs composants, préfixes de Windows non déclarés, clés en minuscules.</summary>
+    [Theory]
+    [InlineData("""<component name="A" wcm:action="add"><UserData><ProductKey><Key>abcde-fghij-klmno-pqrst-uvwxy</Key></ProductKey></UserData><AutoLogon><Password><Value>Mot2passe!</Value></Password></AutoLogon></component><component name="B"><UserAccounts><DomainAccounts/></UserAccounts></component>""")]
+    [InlineData("""<component name="A"><AdministratorPassword>Mot2passe!</AdministratorPassword></component><component name="B"><AccountData>Mot2passe!</AccountData></component>""")]
+    [InlineData("""<component name="A"><AccountData>Mot2passe!</AccountData></component>""")]
+    [InlineData("""<component name="A"><LocalAccount wcm:action="add"><Password><Value>Mot2passe!</Value><PlainText>true</PlainText></Password></LocalAccount></component>""")]
+    [InlineData("""<component name="A"><WLANProfile><keyMaterial>Mot2passe!</keyMaterial></WLANProfile></component>""")]
+    [InlineData("""<component name="A"><LocalAccount autre:action="add"><Password><Value>Mot2passe!</Value><PlainText>true</PlainText></Password></LocalAccount><AccountData>Mot2passe!</AccountData>""")]
+    [InlineData("""<component name="A"><Password>Mot2passe!""")]
+    [InlineData("""<component name="A"><!-- <Password>Mot2passe!</Password> --><Path>a &lt; b</Path></component>""")]
+    public void Fragments_LoseTheirPasswords(string xml)
+    {
+        var preset = new Preset { Unattend = { Fragments = [new() { Name = "A", Xml = xml }] } };
+        var isValid = UnattendFragments.Parse(preset.Unattend.Fragments[0], out _, out _) is not null;
+        var result = PresetAnonymizer.Anonymize(preset).Preset;
+        var fragment = result.Unattend.Fragments[0];
+        Assert.DoesNotContain("Mot2passe", fragment.Xml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("abcde-", fragment.Xml, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(isValid, UnattendFragments.Parse(fragment, out _, out _) is not null);
+        Assert.StartsWith("<component name=\"A\"", fragment.Xml, StringComparison.Ordinal);
+        Assert.Equal(PresetSerializer.Save(result), PresetSerializer.Save(PresetAnonymizer.Anonymize(result).Preset));
     }
 
     private static Preset PrivatePreset() => new()

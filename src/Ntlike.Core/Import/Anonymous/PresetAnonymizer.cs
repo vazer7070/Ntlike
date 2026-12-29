@@ -3,8 +3,6 @@ using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
-using System.Xml;
-using System.Xml.Linq;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -212,7 +210,7 @@ internal sealed partial class AnonymousNames
             return text;
         }
 
-        text = WithoutXmlSecrets(text);
+        text = text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n').StartsWith('<') ? RewriteXml(text) : text;
         text = SecretMasker.Default.Apply(text);
         text = ProductKey().Replace(text, "00000-00000-00000-00000-00000");
         text = EmailPattern().Replace(text, m => Email(m.Value));
@@ -559,39 +557,7 @@ internal sealed partial class AnonymousNames
         return result;
     }
 
-    /// <summary>Vide les mots de passe d'un fragment XML.</summary>
-    private static string WithoutXmlSecrets(string text)
-    {
-        if (!text.TrimStart().StartsWith('<') || !text.Contains("assword", StringComparison.Ordinal))
-        {
-            return text;
-        }
-
-        XElement root;
-        try
-        {
-            root = XElement.Parse(text, LoadOptions.PreserveWhitespace);
-        }
-        catch (XmlException)
-        {
-            return text;
-        }
-
-        var changed = false;
-        foreach (var element in root.DescendantsAndSelf().Where(e => e.Name.LocalName.EndsWith("Password", StringComparison.Ordinal) || e.Name.LocalName == "AccountData").ToList())
-        {
-            var target = element.HasElements ? element.Elements().FirstOrDefault(e => e.Name.LocalName == "Value") : element;
-            if (target is { HasElements: false } && target.Value.Length > 0)
-            {
-                target.Value = string.Empty;
-                changed = true;
-            }
-        }
-
-        return changed ? root.ToString(SaveOptions.DisableFormatting) : text;
-    }
-
-    [GeneratedRegex(@"\b[A-Z0-9]{5}(?:-[A-Z0-9]{5}){4}\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b[A-Z0-9]{5}(?:-[A-Z0-9]{5}){4}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ProductKey();
 
     [GeneratedRegex(@"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", RegexOptions.CultureInvariant)]
