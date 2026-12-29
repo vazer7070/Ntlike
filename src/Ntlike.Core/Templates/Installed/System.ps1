@@ -13,8 +13,24 @@ function Protect-NtlPrivateFolder {
     if ($LASTEXITCODE -ne 0) { throw ('Dossier non protégé : ' + $Path) }
 }
 
+function Clear-NtlSystemTasks {
+    # Tâches et dossiers d'un NTLike arrêté en cours de route.
+    param([string]$Root)
+    try {
+        $tasks = @(Get-ScheduledTask -TaskPath '\' -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match '^NTLike-[0-9a-f]{32}$' })
+        $running = @($tasks | Where-Object { $_.State -in @('Running', 'Queued') })
+        foreach ($task in @($tasks | Where-Object { $_.State -notin @('Running', 'Queued') })) { Unregister-ScheduledTask -TaskName $task.TaskName -TaskPath '\' -Confirm:$false }
+        if ($running.Count -gt 0 -or -not (Test-Path -LiteralPath $Root)) { return }
+        $folders = @(Get-ChildItem -LiteralPath $Root -Directory -Force | Where-Object { $_.Name -match '^System-[0-9a-f]{32}$' })
+        foreach ($folder in $folders) { Remove-Item -LiteralPath $folder.FullName -Recurse -Force }
+        if ($folders.Count -gt 0 -and @(Get-ChildItem -LiteralPath $Root -Force).Count -eq 0) { Remove-Item -LiteralPath $Root -Force }
+    }
+    catch { Write-NtlWarning ('Reste d''un travail précédent : ' + (Get-NtlMessage $_)) }
+}
+
 function New-NtlPrivateFolder {
     $root = Split-Path -Path $NtlHome -Parent
+    Clear-NtlSystemTasks -Root $root
     $created = -not (Test-Path -LiteralPath $root)
     $folder = Join-Path $root ('System-' + [Guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $folder -Force

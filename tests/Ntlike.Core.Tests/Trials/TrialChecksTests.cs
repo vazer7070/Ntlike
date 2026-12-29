@@ -1,4 +1,7 @@
+using Ntlike.Core.Components;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Images;
@@ -6,7 +9,10 @@ using Ntlike.Core.Linux.Services;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Platform;
+using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Trials;
+using Ntlike.Core.Utilities;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Trials;
 
@@ -111,6 +117,32 @@ public sealed class TrialChecksTests
         Assert.DoesNotContain(TrialChecks.Windows(foreign, TrialScenario.Normal, facts), c => c.Section is "Comptes" or "Région");
     }
 
+    /// <summary>Le fichier de réponses l'emporte sur la langue par défaut de l'image, et sa clé sur la sienne : l'essai attend ce que l'ordinateur doit avoir.</summary>
+    [Theory]
+    [InlineData("fr-FR", 0)]
+    [InlineData("de-DE", 1)]
+    public async Task LanguagesAndEdition_AreThoseOfTheInstalledImage(string answered, int defaults)
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Languages.Add = ["de-DE"];
+        preset.Languages.Features = [LanguageFeature.Basic];
+        preset.Languages.Remove = ["es-*"];
+        preset.Languages.Default = "de-DE";
+        preset.Settings.Edition = "Education";
+        (preset.Unattend.UILanguage, preset.Unattend.UserLocale, preset.Unattend.SystemLocale) = (answered, answered, answered);
+
+        var checks = TrialChecks.Windows(Plan(preset), TrialScenario.Normal, Facts());
+        Assert.Contains(checks, c => c is { Section: "Fonctionnalités", Name: "Conforme au preset", Actual: "3 demandes" });
+        Assert.Contains(checks, c => c is { Section: "Réglages", Name: "Conforme au preset" } && c.Actual == (defaults == 0 ? "1 demande" : "2 demandes"));
+
+        // En marche comme éteinte, la machine est comparée à l'image, pas au preset.
+        var script = TrialRunner.CheckJob(preset, new Dictionary<string, string>(), null, quick: false).Files["Installed.ps1"];
+        Assert.Equal(defaults == 1, script.Contains("\"systemLocale\": \"de-DE\"", StringComparison.Ordinal) || script.Contains("\"systemLocale\":\"de-DE\"", StringComparison.Ordinal));
+        var disk = new TrialDiskReaderTests.Disk();
+        await new TrialDiskReader(disk, new TrialDiskReaderTests.Keys(), null!).ReadAsync(Plan(preset), @"D:\systeme.vhdx", "éteinte");
+        Assert.Equal(defaults == 1 ? "de-DE" : null, disk.Compared!.Languages.Default);
+    }
+
     [Fact]
     public void Facts_AcceptWhatWindowsPowerShellWrites()
     {
@@ -119,6 +151,109 @@ public sealed class TrialChecksTests
         Assert.Empty(facts.Events);
         Assert.Single(facts.Services);
         Assert.Throws<TrialHostException>(() => TrialFacts.Parse("abc"));
+    }
+
+    [Fact]
+    public void ProtectedFunction_IsComparedWithTheSourceImage()
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Components.Protect = ["printing", "store", "winget"];
+        var facts = Facts() with { Services = [new("Spooler", "Auto", true, false, 0)], ServiceNames = ["Spooler", "InstallService"], Applications = ["Microsoft.StorePurchaseApp"] };
+        ProtectedItem Item(RemovalList list, string name, bool active = true) => new(list, name, name, active);
+        var source = new ProtectedImageContent
+        {
+            Functions = new Dictionary<string, IReadOnlyList<ProtectedItem>>
+            {
+                ["printing"] = [Item(RemovalList.Services, "Spooler"), Item(RemovalList.Services, "PrintNotify"), Item(RemovalList.Services, "ancien", active: false)],
+                ["store"] = [Item(RemovalList.Appx, "Microsoft.WindowsStore"), Item(RemovalList.Appx, "Microsoft.StorePurchaseApp"), Item(RemovalList.Services, "InstallService")],
+                ["winget"] = [],
+            },
+        };
+        IEnumerable<string> Kept(ProtectedImageContent? image) => TrialChecks.Windows(Plan(preset), TrialScenario.Normal, facts, null, image).Where(c => c.Section == "Fonctions gardées").Select(c => $"{c.State} {c.Actual}");
+
+        Assert.Equal(["Failed absent : PrintNotify", "Failed absent : Microsoft.WindowsStore", "Skipped absente de l'image d'origine"], Kept(source));
+
+        // Sans la liste d'origine, ce qui n'est pas trouvé est dit, jamais tu.
+        Assert.Equal(["Right 1 service", "Review non trouvé : Microsoft.WindowsStore, ses services", "Review non trouvé : Microsoft.DesktopAppInstaller, Microsoft.Winget.Platform.Source, ses services"], Kept(null));
+
+        // La construction a gardé la liste ; de deux éditions, seul ce qu'elles ont en commun compte.
+        var files = new InMemoryFileSystem();
+        var plan = Plan(preset, build: "B1");
+        Assert.Null(TrialChecks.SourceOf(plan, files));
+        var folder = BuildJournals.FolderOf(@"D:\NTLike", "B1");
+        files.CreateDirectory(folder);
+        ProtectionReport.WriteJson(files, WinPath.Combine(folder, "protections-1.json"), source);
+        ProtectionReport.WriteJson(files, WinPath.Combine(folder, "protections-2.json"), new ProtectedImageContent { Functions = new Dictionary<string, IReadOnlyList<ProtectedItem>> { ["printing"] = [Item(RemovalList.Services, "Spooler")] } });
+        var read = TrialChecks.SourceOf(plan, files)!;
+        Assert.Equal(["printing"], read.Functions.Keys);
+        Assert.Equal("Spooler", Assert.Single(read.Functions["printing"]).Name);
+    }
+
+    [Fact]
+    public void InstalledEdition_IsComparedWithTheOneOfThePreset()
+    {
+        var preset = TrialRunnerTests.Preset();
+        var plan = Plan(preset) with { Edition = new WimImageInfo { Index = 6, Name = "Windows 11 Pro", EditionId = "Professional" } };
+        TrialCheck Of(string installed) => Assert.Single(TrialChecks.Windows(plan, TrialScenario.Normal, Facts() with { Edition = installed }), c => c.Name == "Édition");
+        Assert.Equal(TrialCheckState.Right, Of("professional").State);
+        Assert.Equal((TrialCheckState.Failed, "Professional (Windows 11 Pro)", "Core"), (Of("Core").State, Of("Core").Expected, Of("Core").Actual));
+        Assert.Contains(TrialChecks.Offline(plan, new TrialFacts { Edition = "Core" }, null, "éteinte"), c => c is { Name: "Édition", State: TrialCheckState.Failed });
+
+        // Une clé de produit peut changer l'édition.
+        preset.Unattend.ProductKey = "AAAAA-AAAAA-AAAAA-AAAAA-AAAAA";
+        Assert.Equal(TrialCheckState.Review, Of("Enterprise").State);
+    }
+
+    [Fact]
+    public void AnswersOfTheTrial_AreNotSecretsOfTheImage()
+    {
+        var facts = Facts() with
+        {
+            AutoLogonPassword = true,
+            AnswerFiles = [@"C:\Windows\Panther\unattend.xml"],
+            Report = """{"format":1,"kind":"ntlike-computer","verdict":"right","reasons":["Secret encore présent : C:\\Windows\\Panther\\unattend.xml","Secret encore présent : C:\\Temp\\notes.txt"],"name":{"current":"PC-ESSAI"}}""",
+        };
+        IEnumerable<string> Secrets(TrialPlan plan) => TrialChecks.Windows(plan, TrialScenario.Normal, facts).Where(c => c.Section == "Secrets").Select(c => c.Actual);
+        var minimal = Plan(new Preset());
+        Assert.Equal(TrialAnswer.Minimal, minimal.Answer);
+        Assert.Equal([@"C:\Temp\notes.txt"], Secrets(minimal));
+        Assert.Equal(4, Secrets(Plan(TrialRunnerTests.Preset())).Count());
+    }
+
+    [Theory]
+    [InlineData("B2", "B2", TrialCheckState.Right)]
+    [InlineData("B2", "B1", TrialCheckState.Review)]
+    [InlineData("B2", "", TrialCheckState.Review)]
+    [InlineData(null, "B1", TrialCheckState.Review)]
+    [InlineData(null, "", TrialCheckState.Skipped)]
+    public void NetworkTrial_SaysWhichImageItReceived(string? last, string received, TrialCheckState state)
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Trial.Switch = "Labo";
+        var plan = TrialPlanner.Create(new TrialRequest { Preset = preset, Build = last is null ? null : new BuildJournal { Workspace = @"D:\NTLike", Id = last }, Layout = new WorkspaceLayout(@"D:\NTLike") }, new InMemoryPlanInputs());
+        Assert.Empty(plan.Image.BuildId);
+        var check = Assert.Single(TrialChecks.Windows(plan, TrialScenario.Normal, Facts() with { BuildId = received }), c => c.Section == "Image");
+        Assert.Equal((state, last ?? string.Empty, received.Length == 0 ? "image sans marque" : received), (check.State, state == TrialCheckState.Skipped ? string.Empty : check.Expected, check.Actual));
+    }
+
+    [Fact]
+    public void TrialThatStopped_OrDidNotCheck_IsNeverEquivalent()
+    {
+        var before = Trial(("Comptes", "admin", TrialCheckState.Right), ("Logiciels", "VLC", TrialCheckState.Right));
+        var stopped = Trial(("Comptes", "admin", TrialCheckState.Right), ("Logiciels", "VLC", TrialCheckState.Right)) with { Stopped = "Essai arrêté avant la fin" };
+        Assert.Equal(("Moins bien : Essai arrêté avant la fin", true), Compare(before, stopped));
+        Assert.Equal(("Mieux : Conforme", false), Compare(stopped, before));
+
+        // Non contrôlé ou absent : moins bien que conforme, et l'inverse.
+        Assert.Equal(("1 moins bien", true), Compare(before, Trial(("Comptes", "admin", TrialCheckState.Right), ("Logiciels", "VLC", TrialCheckState.Skipped))));
+        Assert.Equal(("1 moins bien", true), Compare(before, Trial(("Comptes", "admin", TrialCheckState.Right))));
+        Assert.Equal(("1 mieux", false), Compare(Trial(("Comptes", "admin", TrialCheckState.Right)), before));
+
+        // Un scénario que le second essai n'avait pas à faire ne compte pas.
+        var more = before with { Results = [.. before.Results, new TrialResult { Scenario = TrialScenario.TwoDisks, Checks = [new TrialCheck("Disques", "Second disque intact", TrialCheckState.Right)] }] };
+        Assert.Equal(("Résultats équivalents", false), Compare(more, before));
+
+        static (string Verdict, bool IsWorse) Compare(TrialReport a, TrialReport b) => TrialComparison.Compare(a, b) is var c ? (c.Verdict, c.IsWorse) : default;
     }
 
     [Fact]
@@ -234,6 +369,23 @@ public sealed class TrialChecksTests
         }
     }
 
+    [Fact]
+    public void LinuxStart_IsProvedByWhatItWrites()
+    {
+        static FakeLinuxRoot Image() => new FakeLinuxRoot().File("/etc/hostname", "poste").File("/var/log/wtmp").File("/var/log/journal/abc/system.journal", "ancien").File("/var/lib/systemd/random-seed", "graine");
+        var before = TrialLinuxStart.Traces(Image());
+
+        // Le disque est resté celui de l'image : GRUB ou le micrologiciel n'a rien lancé.
+        Assert.False(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(Image()), before));
+        Assert.False(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(Image().File("/etc/hostname", "autre")), before));
+        Assert.True(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(Image().File("/var/log/journal/abc/system.journal", "ancien et nouveau")), before));
+        Assert.True(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(Image().File("/var/lib/systemd/timers/stamp-apt-daily.timer")), before));
+
+        // Après une installation, il n'y a pas d'avant ; la graine peut venir de l'installeur.
+        Assert.False(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(new FakeLinuxRoot().File("/var/lib/systemd/random-seed", "graine").File("/var/log/wtmp")), null));
+        Assert.True(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(new FakeLinuxRoot().File("/var/log/syslog", "Linux version")), null));
+    }
+
     private static IEnumerable<string> Lines(IEnumerable<TrialCheck> checks, TrialCheckState state) => checks.Where(c => c.State == state).Select(c => $"{c.State} {c.Name} : {c.Actual}");
 
     private static TrialFacts Facts() => new()
@@ -247,7 +399,7 @@ public sealed class TrialChecksTests
     };
 
     private static TrialPlan Plan(Preset preset, string build = "") =>
-        TrialPlanner.Create(new TrialRequest { Image = @"D:\poste.iso", Preset = preset, BuildId = build, Layout = new WorkspaceLayout(@"D:\NTLike") }, new InMemoryPlanInputs().AddFile(@"D:\poste.iso", 1));
+        TrialPlanner.Create(new TrialRequest { Image = @"D:\poste.iso", Preset = preset, Build = build.Length == 0 ? null : new BuildJournal { Workspace = @"D:\NTLike", Id = build }, Layout = new WorkspaceLayout(@"D:\NTLike") }, new InMemoryPlanInputs().AddFile(@"D:\poste.iso", 1));
 
     private static TrialReport Trial(params (string Section, string Name, TrialCheckState State)[] checks) => new()
     {

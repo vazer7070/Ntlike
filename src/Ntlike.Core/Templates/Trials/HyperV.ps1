@@ -258,12 +258,28 @@ function New-NtlMachine {
 
 # ----- Marche et arrêt -------------------------------------------------------
 
+function Test-NtlPrompt {
+    # Le message est la seule chose à l'écran : une ligne en haut, le reste noir.
+    param($Vm)
+    try { $data = Get-NtlPixels -Vm $Vm -Width 1024 -Height 768 } catch { return $false }
+    if (-not $data) { return $false }
+    $band = [Math]::Min($data.Length, 1024 * 2 * 192)
+    $text = [System.Text.Encoding]::GetEncoding(28591)
+    $black = [char]0
+    return (($text.GetString($data, 0, $band).Trim($black).Length -gt 0) -and ($text.GetString($data, $band, $data.Length - $band).Trim($black).Length -eq 0))
+}
+
 function Send-NtlKeys {
-    # « Appuyez sur une touche » : la touche Espace est envoyée tant que le message peut paraître.
+    # « Appuyez sur une touche » : la touche Espace est envoyée tant que le message peut paraître, et plus dès qu'il a disparu ;
+    # une touche de trop arriverait dans l'installation de Windows, où elle ouvre un lien.
     param($Vm)
     $computer = Get-CimInstance -Namespace 'root\virtualization\v2' -ClassName 'Msvm_ComputerSystem' -Filter ("Name='{0}'" -f ([string]$Vm.Id).ToUpperInvariant())
     $keyboard = Get-CimAssociatedInstance -InputObject $computer -ResultClassName 'Msvm_Keyboard'
+    $seen = $false
     for ($i = 0; $i -lt 15; $i++) {
+        $asked = Test-NtlPrompt -Vm $Vm
+        if ($seen -and (-not $asked)) { break }
+        $seen = $asked
         $null = Invoke-CimMethod -InputObject $keyboard -MethodName 'TypeKey' -Arguments @{ keyCode = [uint32]32 } -ErrorAction SilentlyContinue
         Start-Sleep -Milliseconds 700
     }
@@ -281,8 +297,8 @@ function Start-NtlMachine {
     while ($true) {
         try { Start-VM -VM $vm -ErrorAction Stop; break }
         catch {
-            # Mémoire de l'ordinateur insuffisante (0x8007000E) : un peu moins pour la machine.
-            if (($_.Exception.Message -notmatch '0x8007000E|0x800705AA') -or ($memory - 256 -lt 1536)) { throw }
+            # Mémoire de l'ordinateur insuffisante (0x8007000E) : un peu moins pour la machine, tant que l'installation l'accepte.
+            if (($_.Exception.Message -notmatch '0x8007000E|0x800705AA') -or ($memory - 256 -lt $NtlLeastMb)) { throw }
             $memory -= 256
             Set-VM -VM $vm -MemoryStartupBytes ($memory * 1MB) -ErrorAction Stop
         }
@@ -473,14 +489,20 @@ function Invoke-NtlJob {
 
 # ----- Écran -----------------------------------------------------------------
 
+function Get-NtlPixels {
+    # Écran de la machine, deux octets par point.
+    param($Vm, [int]$Width, [int]$Height)
+    $system = Get-WmiObject -Namespace 'root\virtualization\v2' -Class 'Msvm_ComputerSystem' -Filter ("Name='{0}'" -f ([string]$Vm.Id).ToUpperInvariant())
+    $service = Get-WmiObject -Namespace 'root\virtualization\v2' -Class 'Msvm_VirtualSystemManagementService'
+    return , ([byte[]]$service.GetVirtualSystemThumbnailImage($system, $Width, $Height).ImageData)
+}
+
 function Get-NtlScreen {
     $vm = Get-NtlMachine -Name $NtlName -Optional
     if ((-not $vm) -or ([string]$vm.State -ne 'Running')) { return $null }
     Add-Type -AssemblyName System.Drawing
     $width = 1024; $height = 768
-    $system = Get-WmiObject -Namespace 'root\virtualization\v2' -Class 'Msvm_ComputerSystem' -Filter ("Name='{0}'" -f ([string]$vm.Id).ToUpperInvariant())
-    $service = Get-WmiObject -Namespace 'root\virtualization\v2' -Class 'Msvm_VirtualSystemManagementService'
-    $data = $service.GetVirtualSystemThumbnailImage($system, $width, $height).ImageData
+    $data = Get-NtlPixels -Vm $vm -Width $width -Height $height
     if (-not $data) { return $null }
     $bitmap = New-Object System.Drawing.Bitmap $width, $height, ([System.Drawing.Imaging.PixelFormat]::Format16bppRgb565)
     $stream = New-Object System.IO.MemoryStream

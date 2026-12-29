@@ -235,6 +235,12 @@ public static class InstalledUpgrade
             context.AddIssue(IssueSeverity.Info, InstalledIssueCodes.UpgradeIgnores, message, detail: detail);
         }
 
+        // Le preset appliqué ensuite change aussi l'édition : elle se confirme avant de lancer Setup. Le script n'a pas la clé d'une organisation.
+        if (options.ApplyPreset && windows.Online && InstalledEdition.Reference(context, new Dictionary<string, string>()) is { Hidden: false } edition)
+        {
+            InstalledEdition.Check(context, windows, edition);
+        }
+
         var plan = InstalledPlanBuilder.NewPlan(context, windows, "Mise à niveau");
         var folder = WinPath.Combine(context.Layout.TempDirectory, "Installed");
         var script = WinPath.Combine(folder, FileName);

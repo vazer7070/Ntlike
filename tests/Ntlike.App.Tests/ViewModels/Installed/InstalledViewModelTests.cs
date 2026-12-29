@@ -147,7 +147,7 @@ public sealed class InstalledViewModelTests : IDisposable
         _host.Dialogs.ConfirmAnswer = false;
         await Page.Preset.ApplyCommand.ExecuteAsync(null);
 
-        Assert.EndsWith("\nPC-COMPTA-12 passe de Professional à Education, sans retour : Windows redémarre seul dans les deux heures.", _host.Dialogs.Messages[^1].Message, StringComparison.Ordinal);
+        Assert.EndsWith("\nPC-COMPTA-12 passe de Windows 11 Professionnel à Windows 11 Éducation : Windows redémarre seul dans les deux heures.", _host.Dialogs.Messages[^1].Message, StringComparison.Ordinal);
         Assert.Null(Page.Context.Run);
     }
 

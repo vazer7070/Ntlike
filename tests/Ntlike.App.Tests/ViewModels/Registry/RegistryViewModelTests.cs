@@ -18,7 +18,7 @@ public class RegistryViewModelTests
     private const string Header = "Windows Registry Editor Version 5.00\r\n\r\n";
     private const string ValidReg = Header + "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Contoso]\r\n\"Actif\"=dword:00000001\r\n\"Site\"=\"Lyon\"\r\n";
 
-    private static TestHost CreateHost(InMemoryPlanInputs? inputs = null, IFileSystem? files = null) => new(s =>
+    private static TestHost CreateHost(IPlanInputs? inputs = null, IFileSystem? files = null) => new(s =>
     {
         s.AddSingleton<IPlanInputs>(inputs ?? new InMemoryPlanInputs());
         s.AddSingleton<IFileSystem>(files ?? new FakeFileSystem());
@@ -61,6 +61,33 @@ public class RegistryViewModelTests
         Assert.Same(page.Files[2], page.SelectedFile);
         Assert.False(page.IsBusy);
         Assert.Empty(host.Dialogs.Messages);
+    });
+
+    [Fact]
+    public void ACheckEndsWithTheOnesItReplaces() => UiThread.Run(async () =>
+    {
+        using var inputs = new HeldInputs(new InMemoryPlanInputs().AddText(@"C:\Regles\bon.reg", ValidReg));
+        using var host = CreateHost(inputs);
+        var page = host.Get<RegistryViewModel>();
+        await page.OnActivatedAsync();
+        host.Dialogs.FilesToOpen.Enqueue(@"C:\Regles\bon.reg");
+        page.BrowseRegFilesCommand.Execute(null);
+        await inputs.FirstReading;
+
+        host.Dialogs.FilesToOpen.Enqueue(@"C:\Regles\absent.reg");
+        page.BrowseRegFilesCommand.Execute(null);
+        while (page.Files[1].Status != LogLevel.Error)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal(LogLevel.Success, page.Files[0].Status);
+        Assert.False(page.FilesCheck.IsCompleted);
+        Assert.True(page.IsBusy);
+
+        inputs.Release();
+        await page.FilesCheck;
+        Assert.False(page.IsBusy);
     });
 
     [Fact]
@@ -623,4 +650,41 @@ public class RegistryViewModelTests
         Assert.False(page.IsBusy);
         Assert.Null(page.StatusMessage);
     });
+
+    /// <summary>Fichiers dont la première lecture attend <see cref="Release"/>.</summary>
+    private sealed class HeldInputs(InMemoryPlanInputs files) : IPlanInputs, IDisposable
+    {
+        private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly ManualResetEventSlim _released = new();
+        private int _readings;
+
+        public Task FirstReading => _started.Task;
+
+        public bool IsAvailable => true;
+
+        public void Release() => _released.Set();
+
+        public string? TryReadText(string path)
+        {
+            if (Interlocked.Increment(ref _readings) == 1)
+            {
+                _started.SetResult();
+                _released.Wait(TimeSpan.FromMinutes(1));
+            }
+
+            return files.TryReadText(path);
+        }
+
+        public byte[]? TryReadBytes(string path) => files.TryReadBytes(path);
+
+        public bool FileExists(string path) => files.FileExists(path);
+
+        public bool DirectoryExists(string path) => files.DirectoryExists(path);
+
+        public long? GetFileSize(string path) => files.GetFileSize(path);
+
+        public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse) => files.EnumerateFiles(directory, searchPattern, recurse);
+
+        public void Dispose() => _released.Dispose();
+    }
 }

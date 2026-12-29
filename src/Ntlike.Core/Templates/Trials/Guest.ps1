@@ -82,6 +82,7 @@ if (-not $Quick) {
     $facts.languages = @(Read-NtlPart 'Langues' { $NtlOs.MUILanguages })
     $facts.accounts = @(Read-NtlPart 'Comptes' { Get-NtlAccounts })
     $facts.services = @(Read-NtlPart 'Services' { Get-NtlServices })
+    $facts.serviceNames = @(Read-NtlPart 'Noms des services' { [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Services').GetSubKeyNames() })
     $facts.license = Read-NtlPart 'Activation' { Get-NtlLicense }
     $facts.events = @(Read-NtlPart 'Journal Système' { Get-NtlEvents })
     $facts.autoLogonPassword = ($null -ne (Get-NtlRegistry -Key ($NtlWindows + '\Winlogon') -Name 'DefaultPassword'))

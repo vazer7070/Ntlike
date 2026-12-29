@@ -149,8 +149,8 @@
                 <Border Style="{StaticResource CardBorder}">
                   <StackPanel>
                     <TextBlock Text="Machine" Style="{StaticResource SectionTitleText}" />
-                    <deploy:FogField Header="Édition n°" Visibility="{Binding HasEdition, Converter={StaticResource BoolToVisibility}}">
-                      <TextBox Text="{Binding Edition, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource NumberBox}" AutomationProperties.Name="Numéro de l'édition" />
+                    <deploy:FogField Header="Édition" Visibility="{Binding HasEdition, Converter={StaticResource BoolToVisibility}}">
+                      <ComboBox ItemsSource="{Binding Editions}" SelectedValue="{Binding Edition}" Style="{StaticResource ChoiceBox}" AutomationProperties.Name="Édition" />
                     </deploy:FogField>
                     <deploy:FogField Header="Mémoire">
                       <StackPanel Orientation="Horizontal">

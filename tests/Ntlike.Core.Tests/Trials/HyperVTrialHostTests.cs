@@ -5,6 +5,7 @@ using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Media.Usb;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Trials;
 
@@ -94,6 +95,28 @@ public sealed class HyperVTrialHostTests : IDisposable
         Assert.Empty(await Host.FindAsync(Layout));
     }
 
+    [UnixPowerShellTheory]
+    [InlineData("'noir', 'message', 'message', 'noir', 'logo'", 3)]
+    [InlineData("'logo', 'message', 'logo'", 2)]
+    [InlineData("'noir'", 15)]
+    [InlineData("", 15)]
+    public async Task Keys_StopAsSoonAsThePromptIsGone(string screens, int keys)
+    {
+        // Au-delà, elles arriveraient dans l'installation de Windows, où elles ouvrent « Lien vers le support technique ».
+        var machine = Machine() with { AsksForKey = true };
+        await Host.CreateAsync(machine, Layout);
+        _world.Set("Screens", $"@({screens})");
+        _world.ClearCalls();
+        await Host.StartAsync(machine, fromMedia: true, Layout);
+        Assert.Equal(keys, _world.Calls().Count(c => c == "touche 32"));
+
+        // Redémarrée sur son disque, elle ne demande plus rien.
+        await Host.StopAsync(machine, cut: true, Layout);
+        _world.ClearCalls();
+        await Host.StartAsync(machine, fromMedia: false, Layout);
+        Assert.DoesNotContain("touche 32", _world.Calls());
+    }
+
     [UnixPowerShellFact]
     public async Task AnotherMachine_IsNeverTouched_EvenWithTheNameOfATrial()
     {
@@ -108,6 +131,28 @@ public sealed class HyperVTrialHostTests : IDisposable
         }
 
         Assert.Empty(_world.Calls());
+    }
+
+    [UnixPowerShellFact]
+    public async Task MachineThatCouldNotBeErased_IsNoLongerAtWork_AndAFailedKeepIsNotKept()
+    {
+        var machine = Machine();
+        await Host.CreateAsync(machine, Layout);
+        Assert.True(Assert.Single(await Host.FindAsync(Layout)).Busy);
+
+        // L'effacement échoue : l'essai est fini quand même, la machine peut être effacée depuis la page.
+        _world.Fail = "Remove-VM";
+        await Assert.ThrowsAsync<TrialHostException>(() => Host.RemoveAsync(machine, Layout));
+        _world.Fail = null;
+        Assert.False(Assert.Single(await Host.FindAsync(Layout)).Busy);
+        await Host.RemoveAsync(machine, Layout);
+
+        await Host.CreateAsync(machine, Layout);
+        _world.Fail = "Mark";
+        await Assert.ThrowsAsync<TrialHostException>(() => Host.KeepAsync(machine, Layout));
+        _world.Fail = null;
+        Assert.True(Assert.Single(await Host.FindAsync(Layout)) is { Kept: false, Busy: false });
+        Assert.DoesNotContain("\"kept\":true", File.ReadAllText(_world.Local(machine.Folder + @"\essai.json")), StringComparison.Ordinal);
     }
 
     [UnixPowerShellFact]
@@ -161,11 +206,23 @@ public sealed class HyperVTrialHostTests : IDisposable
     }
 
     [UnixPowerShellFact]
-    public async Task LowMemory_IsReduced_AndSaid()
+    public async Task LowMemory_IsReducedForAnInstallationThatAcceptsIt()
     {
         _world.Set("Memory", "3000");
         await Host.CreateAsync(Machine(), Layout);
         Assert.Equal("2816 Mo de mémoire au lieu de 4096", await Host.StartAsync(Machine(), fromMedia: true, Layout));
+    }
+
+    [UnixPowerShellFact]
+    public async Task LowMemory_IsReduced_AndSaid()
+    {
+        _world.Set("Memory", "3000");
+        await Host.CreateAsync(Machine(), Layout);
+
+        // Une installation qui exige sa mémoire la garde ; une fois faite, Windows démarre avec moins.
+        var strict = Machine() with { LeastMemoryMb = 4096 };
+        await Assert.ThrowsAsync<TrialHostException>(() => Host.StartAsync(strict, fromMedia: true, Layout));
+        Assert.Equal("2816 Mo de mémoire au lieu de 4096", await Host.StartAsync(strict, fromMedia: false, Layout));
     }
 
     [UnixPowerShellFact]

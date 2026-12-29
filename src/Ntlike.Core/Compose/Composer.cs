@@ -513,8 +513,10 @@ public sealed class Composer(ComposeServices services, string workspace)
                 new TrialRequest
                 {
                     Preset = preset,
-                    BuildId = plan.Identity?.Id ?? string.Empty,
-                    Index = composition.Result == CompositionResult.Iso || preset.Output.RemoveOtherEditions ? 1 : request.Indexes.FirstOrDefault(1),
+                    Build = plan is { Identity: not null, Contents: not null } ? BuildJournal.For(plan) : null,
+
+                    // Les autres éditions restent dans le fichier telles que publiées : l'essai prend une de celles qui sont construites.
+                    Index = !preset.Output.RemoveOtherEditions && preset.Unattend is not ({ EditionIndex: not null } or { EditionName.Length: > 0 }) && request.Indexes is [var built, ..] ? built : null,
                     Engine = host.Engine,
                     Layout = plan.Layout,
                     PresetDirectory = request.PresetDirectory,

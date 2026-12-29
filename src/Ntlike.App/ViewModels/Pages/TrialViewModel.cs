@@ -22,7 +22,8 @@ public sealed partial class TrialViewModel : PageViewModel
     /// <summary>Rang de l'onglet « Résultats ».</summary>
     public const int ResultsTab = 1;
 
-    private const string ImageFilter = "Images (*.iso;*.wim;*.esd;*.vhdx;*.vhd;*.qcow2;*.img;*.raw)|*.iso;*.wim;*.esd;*.vhdx;*.vhd;*.qcow2;*.img;*.raw|Tous les fichiers (*.*)|*.*";
+    private const string HyperVFilter = "Images (*.iso;*.wim;*.esd;*.vhdx;*.vhd)|*.iso;*.wim;*.esd;*.vhdx;*.vhd|Tous les fichiers (*.*)|*.*";
+    private const string QemuFilter = "Images (*.iso;*.qcow2;*.img;*.raw;*.vmdk;*.vdi;*.vhdx;*.vhd)|*.iso;*.qcow2;*.img;*.raw;*.vmdk;*.vdi;*.vhdx;*.vhd|Tous les fichiers (*.*)|*.*";
 
     private readonly TrialService _trials;
     private readonly IDialogService _dialogs;
@@ -34,6 +35,8 @@ public sealed partial class TrialViewModel : PageViewModel
     private readonly TypedTexts _typed = new();
     private int _planning;
     private bool _imageChosen, _loadingImage;
+    private int? _chosenEdition;
+    private int _plannedEdition = 1;
 
     public TrialViewModel(ProjectSession session, TrialService trials, PageOperation operation, IDialogService dialogs, IShellService shell, IFileSystem files, IToolStatusProvider tools, IUiDispatcher dispatcher, ActivityLog log)
         : base(session)
@@ -46,9 +49,14 @@ public sealed partial class TrialViewModel : PageViewModel
         IgnoredChecks = new StringListEditorViewModel(() => Session.Preset.Trial.IgnoredChecks, OnOptionChanged) { EmptyText = "Aucun contrôle ignoré" };
         operation.IdleChanged += (_, _) => NotifyCommands();
         trials.Changed += (_, _) => _dispatcher.Post(() => _ = RefreshResultsAsync());
-        session.PresetReplaced += (_, _) =>
+        session.PresetReplaced += (_, e) =>
         {
-            _imageChosen = false;
+            // Annuler ou rétablir change le preset, pas l'image à essayer.
+            if (e.IsOpened)
+            {
+                (_imageChosen, _chosenEdition) = (false, null);
+            }
+
             Reload();
             _ = ReadImagesAsync();
         };
@@ -137,7 +145,6 @@ public sealed partial class TrialViewModel : PageViewModel
     public ObservableCollection<string> Images { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasEdition))]
     [NotifyPropertyChangedFor(nameof(HasDiskSize))]
     [NotifyCanExecuteChangedFor(nameof(RunCommand))]
     private string _image = string.Empty;
@@ -145,37 +152,54 @@ public sealed partial class TrialViewModel : PageViewModel
     /// <summary>La machine démarre sur le réseau de son commutateur : WDS, FOG ou kit réseau.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasImage))]
-    [NotifyPropertyChangedFor(nameof(HasEdition))]
     [NotifyPropertyChangedFor(nameof(HasDiskSize))]
     [NotifyCanExecuteChangedFor(nameof(RunCommand))]
     private bool _startsFromNetwork;
 
     public bool HasImage => !StartsFromNetwork;
 
-    public bool HasEdition => HasImage && Kind == TrialMediaKind.Wim;
+    /// <summary>L'essai choisit l'édition d'un .wim, ou d'une ISO sans fichier de réponses.</summary>
+    public bool HasEdition => Editions.Count > 1;
+
+    /// <summary>Éditions de l'image, quand c'est à l'essai de choisir.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasEdition))]
+    private IReadOnlyList<Choice<int>> _editions = [];
+
+    /// <summary>Édition à essayer ; celle du preset tant qu'aucune n'est choisie.</summary>
+    public int Edition
+    {
+        get => _chosenEdition ?? _plannedEdition;
+        set
+        {
+            // Une liste qui se vide écrit 0.
+            if (value > 0 && value != Edition)
+            {
+                _chosenEdition = value;
+                OnPropertyChanged();
+                Replan();
+            }
+        }
+    }
 
     /// <summary>Un disque virtuel garde sa taille.</summary>
     public bool HasDiskSize => StartsFromNetwork || Kind != TrialMediaKind.Disk;
-
-    [ObservableProperty]
-    private int _edition = 1;
 
     private TrialMediaKind? Kind => TrialPlanner.KindOf(Image);
 
     partial void OnImageChanged(string value)
     {
         _imageChosen |= !_loadingImage;
+        _chosenEdition = null;
         Replan();
     }
 
     partial void OnStartsFromNetworkChanged(bool value) => Replan();
 
-    partial void OnEditionChanged(int value) => Replan();
-
     [RelayCommand]
     private void BrowseImage()
     {
-        if (_dialogs.OpenFile("Image à essayer", ImageFilter) is { } path)
+        if (_dialogs.OpenFile("Image à essayer", _trials.Engine == TrialEngine.HyperV ? HyperVFilter : QemuFilter) is { } path)
         {
             Image = path;
         }
@@ -404,7 +428,7 @@ public sealed partial class TrialViewModel : PageViewModel
 
     private bool CanRun => IsIdle && Host?.Problem is null && (StartsFromNetwork || Image.Trim().Length > 0);
 
-    private TrialChoice Chosen => new(StartsFromNetwork ? string.Empty : Image.Trim().Trim('"'), Math.Max(1, Edition), User.Trim(), Password);
+    private TrialChoice Chosen => new(StartsFromNetwork ? string.Empty : Image.Trim().Trim('"'), _chosenEdition, User.Trim(), Password);
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task RunAsync()
@@ -469,7 +493,7 @@ public sealed partial class TrialViewModel : PageViewModel
         var number = ++_planning;
         if (!StartsFromNetwork && Image.Trim().Length == 0)
         {
-            Issues = [];
+            (Issues, Editions) = ([], []);
             return;
         }
 
@@ -479,12 +503,25 @@ public sealed partial class TrialViewModel : PageViewModel
             if (number == _planning)
             {
                 Issues = plan.Issues;
+                ShowEditions(plan);
             }
         }
         catch (Exception ex) when (SourceErrors.IsExpected(ex))
         {
             _log.Warning($"Essai : {SourceErrors.DescribeForLog(ex)}");
         }
+    }
+
+    private void ShowEditions(TrialPlan plan)
+    {
+        IReadOnlyList<Choice<int>> editions = [.. plan.Editions.Select(e => new Choice<int>(e.Index, e.Name.Length > 0 ? e.Name : $"Édition {e.Index}"))];
+        if (!editions.SequenceEqual(Editions))
+        {
+            Editions = editions;
+        }
+
+        _plannedEdition = plan.Index;
+        OnPropertyChanged(nameof(Edition));
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -596,13 +633,19 @@ public sealed partial class TrialViewModel : PageViewModel
         await RefreshResultsAsync();
     }
 
-    /// <summary>Relit les essais et les machines ; aucune exception n'en sort.</summary>
-    private async Task RefreshResultsAsync()
+    private Task _resultsReading = Task.CompletedTask;
+
+    /// <summary>Relit les essais et les machines, une lecture à la fois ; aucune exception n'en sort.</summary>
+    private Task RefreshResultsAsync() => _resultsReading = ReadResultsAsync(_resultsReading);
+
+    private async Task ReadResultsAsync(Task previous)
     {
+        await previous.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
         try
         {
+            var trials = await _trials.ListAsync();
             var (selected, compared) = (SelectedResult?.Report.Id, ComparedTo?.Report.Id);
-            Results = [.. (await _trials.ListAsync()).Select(t => new TrialRow(t))];
+            Results = [.. trials.Select(t => new TrialRow(t))];
             SelectedResult = Results.FirstOrDefault(r => r.Report.Id == selected) ?? Results.FirstOrDefault();
             OnPropertyChanged(nameof(Others));
             ComparedTo = Others.FirstOrDefault(r => r.Report.Id == compared);

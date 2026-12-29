@@ -67,8 +67,8 @@ modification confirmée ; NTLike nomme avant les points de contrôle qu'elle ren
 - **Preset** : **Comparer** donne « Conforme » ou les différences, à enregistrer en HTML ou en JSON ; **Appliquer…** les corrige. **Script…** fait de même
   sur un poste sans NTLike. **Reprendre ce Windows…** écrit un preset de départ d'après son image d'origine (`.wim` de la même version).
   Les langues et l'édition en font partie. Un Windows client prend ses langues dans les fichiers fournis, sinon dans Windows Update ; Windows Server demande
-  l'ISO de langues de sa version. **Changer d'édition est sans retour** : Windows redémarre seul dans les deux heures ; le redémarrer avant fait échouer
-  le changement.
+  l'ISO de langues de sa version. **Changer d'édition** : la confirmation nomme les deux éditions et dit quand le changement est sans retour. Windows
+  redémarre seul dans les deux heures ; ne le redémarrez pas pendant le changement.
 - **Réparer** : magasin de composants, fichiers système, Windows Update, applications, récupération, démarrage, WMI. **Vérifier** ne modifie rien.
   Tout coché, Windows Update et le démarrage ne sont refaits que s'ils sont abîmés ; cochés seuls, ils le sont toujours.
 - **Mettre à niveau** : réinstalle Windows ou le met à niveau avec un support, en gardant applications et fichiers. **Contrôler** et **Analyser** disent avant
@@ -454,6 +454,9 @@ d'administrateur et son mot de passe dans le preset, Windows est contrôlé en m
 - Sans commutateur choisi, la machine est isolée : domaine, logiciels à télécharger et activation ne sont pas contrôlés, et le rapport le dit.
 - `ntlike trial run poste.ntlike.json` fait de même, avec le code de sortie 10 si un contrôle échoue ; `ntlike trial compare` compare deux essais ;
   `ntlike trial clean` efface ce qu'un essai coupé a laissé.
+- Sans `--index`, l'essai d'un WIM ou d'une ISO sans fichier de réponses prend l'édition du preset ; l'édition installée est contrôlée.
+- Un scénario demandé et pas joué reste dans le rapport avec sa raison ; `ntlike trial compare` compte comme moins bien un contrôle qui
+  n'est plus fait.
 
 ## Exemples
 

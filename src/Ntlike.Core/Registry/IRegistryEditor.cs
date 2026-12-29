@@ -20,6 +20,9 @@ public interface IRegistryEditor
     /// <summary>Lit une valeur texte (REG_SZ, REG_EXPAND_SZ non développée) ; null si absente.</summary>
     string? ReadString(string key, string name);
 
+    /// <summary>Lit les éléments d'une liste (REG_MULTI_SZ), ou une valeur texte seule ; vide si elle est absente. Membre facultatif.</summary>
+    IReadOnlyList<string> ReadStrings(string key, string name) => ReadString(key, name) is { } text ? [text] : [];
+
     /// <summary>
     /// Applique les opérations dans l'ordre (supprimer une clé ou une valeur absente n'est pas une erreur ; une opération
     /// <see cref="RegistryOperation.OnlyIfKeyExists"/> dont la clé est absente est ignorée).
@@ -144,6 +147,10 @@ public sealed class InMemoryRegistryEditor : IRegistryEditor
 
     public string? ReadString(string key, string name) =>
         TryGet(key, name, out var type, out var data) && type is RegistryValueType.String or RegistryValueType.ExpandString ? data : null;
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> ReadStrings(string key, string name) =>
+        TryGet(key, name, out var type, out var data) && type is RegistryValueType.MultiString or RegistryValueType.String or RegistryValueType.ExpandString ? RegistryValueEncoder.SplitMultiString(data) : [];
 
     public IReadOnlyList<string> Apply(IReadOnlyList<RegistryOperation> operations, bool verify)
     {

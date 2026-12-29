@@ -175,9 +175,9 @@ public sealed class LanguageNeeds
     private static bool UpdateGives(Preset preset, Installed.InstalledWindows windows, List<PlannedLanguageSource> sources, LanguageMediaContent content) =>
         UsesWindowsUpdate(preset, windows, sources) && (content == LanguageMediaContent.Features || (content == LanguageMediaContent.Languages && !windows.IsServer));
 
-    /// <summary><c>features.limitAccess</c> réserve les ajouts aux sources ; sans source, un Windows démarré les prend dans Windows Update.</summary>
+    /// <summary><c>features.limitAccess</c> réserve les ajouts aux sources, même introuvables ; si le preset n'en a pas, un Windows démarré les prend dans Windows Update.</summary>
     internal static bool UsesWindowsUpdate(Preset preset, Installed.InstalledWindows windows, IReadOnlyList<PlannedLanguageSource> sources) =>
-        windows.Online && (preset.Features?.LimitAccess == false || sources.All(s => s.IsUnusable));
+        windows.Online && (preset.Features?.LimitAccess == false || sources.Count == 0);
 
     /// <summary>Hors de Windows, le plan écrit les chemins à la façon de Windows ; les fichiers téléchargés gardent le leur.</summary>
     private static string Folder(PlanContext context) =>

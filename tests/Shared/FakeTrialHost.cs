@@ -98,6 +98,11 @@ internal sealed class FakeTrialHost : ITrialHost
     public Task<byte[]?> CaptureAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default) =>
         Task.FromResult<byte[]?>(Screen is null ? Encoding.UTF8.GetBytes("écran " + _reads) : Screen(_reads));
 
+    /// <summary>Le port série a demandé un nom.</summary>
+    public bool Login { get; set; }
+
+    public bool HasLogin(TrialMachine machine) => Login;
+
     public Task<string> RunAsync(TrialMachine machine, IReadOnlyList<TrialAccount> accounts, TrialGuestJob job, WorkspaceLayout layout, CancellationToken cancellationToken = default)
     {
         Calls.Add("job");

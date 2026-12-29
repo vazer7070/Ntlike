@@ -195,13 +195,14 @@ Essais du 22 au 29 décembre 2026.
 | Assistants | Une application réglée pour accepter seule les questions répond à votre place. Un assistant qui a aussi un terminal peut agir en dehors de NTLike. Le preset ouvert n'est accessible qu'au même utilisateur, au même niveau d'élévation ; construire sous Windows demande une application lancée en administrateur. Un mot de passe tapé dans un script n'est masqué que sous ses formes courantes. |
 | Recherche | Donne le focus à quatre réglages sur cinq ; pour les autres, seule la page s'ouvre. |
 | Filtre **Différents de l'image** | Demande une image ouverte, et ne compte pas ce qu'elle ne montre pas. |
-| Essai dans une machine virtuelle | Hyper-V demande Windows Professionnel, Entreprise, Éducation ou Server. Lancé sous Linux, NTLike n'essaie que les images Linux, avec QEMU et sans puce TPM. Le gardien local que Hyper-V crée pour la première puce TPM reste sur l'ordinateur. |
+| Essai dans une machine virtuelle | Hyper-V demande Windows Professionnel, Entreprise, Éducation ou Server. Lancé sous Linux, NTLike n'essaie que les images Linux, avec QEMU et sans puce TPM. Le gardien local que Hyper-V crée pour la première puce TPM reste sur l'ordinateur. Hyper-V ne prend que les disques VHD et VHDX. Si `vmicvmsession` est désactivé ou retiré, la machine est contrôlée éteinte, sur son disque : logiciels, pilotes et secrets ne le sont pas. Pour une image que NTLike n'a pas construite, une fonction protégée absente est « à regarder » : rien ne dit si Windows l'avait. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
 | Pilotes de `boot.wim` et de WinRE | Connus seulement une fois l'image montée ; avant, l'état est « À vérifier ». |
 | Listes de matériel de pnputil (XML) et de NTLite | Formats non documentés : un champ inconnu est ignoré. |
 | Listes de matériel de `Get-PnpDevice` et de msinfo32 | Identifiants incomplets : un périphérique sans pilote reste « À vérifier ». Le relevé de NTLike et `pnputil /enum-devices /deviceids` les donnent tous. |
-| Édition d'un Windows installé | Changement sans retour. Windows Server démarré : DISM veut la clé sur sa ligne de commande ; NTLike donne la commande et ne la lance pas. |
+| Langue retirée par son nom sur un Windows démarré | Celle du système reste tant que la nouvelle n'est pas réglée. Celle d'un compte est retirée : ce compte prend celle du système. |
+| Édition d'un Windows installé | Sans retour, sauf d'Entreprise ou d'Éducation vers Professionnel. Windows Server démarré : DISM veut la clé sur sa ligne de commande ; NTLike donne la commande et ne la lance pas. |
 | Preset appliqué après une mise à niveau | Sans logiciels, scripts de post-installation, mises à jour, pilotes ni applications ajoutées : lancer ensuite `ntlike host apply`. |
 | Copie anonyme | Un numéro de série de disque Linux est reconnu à sa forme (au moins dix signes dont quatre chiffres, ou la fin d'un chemin `/dev/disk/by-id`) : un modèle qui y ressemble est remplacé aussi. |
 | Correction d'un Windows installé | Pas de retour arrière : garder un point de restauration ou une sauvegarde. Windows Server n'a pas de point de restauration. |

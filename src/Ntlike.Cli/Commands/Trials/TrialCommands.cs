@@ -115,8 +115,8 @@ internal sealed class TrialRunCommand(IAnsiConsole console, ErrorConsole errors,
         public bool Network { get; set; }
 
         [CommandOption("-i|--index <INDEX>")]
-        [Description("Édition installée depuis un WIM, ou depuis une ISO sans fichier de réponses. Par défaut : 1.")]
-        public int Index { get; set; } = 1;
+        [Description("Édition installée depuis un WIM, ou depuis une ISO sans fichier de réponses. Par défaut : celle du preset, sinon 1.")]
+        public int? Index { get; set; }
 
         [CommandOption("--scenario <SCENARIO>")]
         [Description("normal, twoDisks, powerCut, reinstall ou maintenance ; répétable. Remplace ceux du preset.")]
@@ -201,7 +201,7 @@ internal sealed class TrialRunCommand(IAnsiConsole console, ErrorConsole errors,
             new TrialRequest
             {
                 Image = image,
-                BuildId = build,
+                Build = build,
                 Preset = preset,
                 Index = settings.Index,
                 Engine = trials.Machines.Engine,
@@ -287,14 +287,14 @@ internal sealed class TrialRunCommand(IAnsiConsole console, ErrorConsole errors,
         options.IgnoredChecks.AddRange(settings.Ignore);
     }
 
-    private (string Image, string Build) Find(Settings settings, Preset preset, WorkspaceLayout layout)
+    private (string Image, BuildJournal? Build) Find(Settings settings, Preset preset, WorkspaceLayout layout)
     {
+        var journals = trials.Journals.List(layout.Root);
         if (settings.Network)
         {
-            return (string.Empty, string.Empty);
+            return (string.Empty, TrialSource.LastBuild(journals, preset.Name, HostPaths.ToAbsolute(settings.PresetPath)));
         }
 
-        var journals = trials.Journals.List(layout.Root);
         if (settings.Image is { } image)
         {
             var path = HostPaths.ToAbsolute(image);
@@ -311,14 +311,14 @@ internal sealed class TrialRunCommand(IAnsiConsole console, ErrorConsole errors,
             : TrialSource.Last(journals, preset.Name, HostPaths.ToAbsolute(settings.PresetPath));
         return source is null
             ? throw new CliException(ExitCodes.InvalidArguments, settings.Build is null ? "Aucune construction de ce preset n'a produit d'image à essayer." : "Cette construction n'a pas produit d'image à essayer.", "Indiquez l'image après le preset.")
-            : (source.Path, source.Build.Id);
+            : (source.Path, source.Build);
     }
 
     private void Describe(TrialPlan plan, bool json)
     {
         if (json)
         {
-            console.WriteJson(new { plan.Image, plan.Hardware, Scenarios = plan.Scenarios.Select(s => s.Scenario), plan.Additions, Issues = IssueReport.ToJson(plan.Issues, new SecretMasker()) });
+            console.WriteJson(new { plan.Image, Edition = plan.Edition is { } chosen ? new { chosen.Index, chosen.Name } : null, plan.Hardware, Scenarios = plan.Scenarios.Select(s => s.Scenario), plan.Additions, Issues = IssueReport.ToJson(plan.Issues, new SecretMasker()) });
             return;
         }
 
@@ -330,6 +330,7 @@ internal sealed class TrialRunCommand(IAnsiConsole console, ErrorConsole errors,
         var table = ConsoleOutput.CreatePropertyTable();
         table.AddTextRow("Image", plan.Image.Kind == TrialMediaKind.Network ? "Réseau" : plan.Image.Path);
         Row("Construction", plan.Image.BuildId);
+        Row("Édition", plan.Edition is { } edition ? $"{edition.Index} {edition.Name}" : string.Empty);
         table.AddTextRow("Scénarios", string.Join(", ", plan.Scenarios.Select(s => TrialText.Name(s.Scenario))));
         table.AddTextRow("Machine", $"{plan.Hardware.MemoryMb} Mo, {plan.Hardware.Processors} processeurs" + (plan.Image.Kind == TrialMediaKind.Disk ? string.Empty : $", {plan.Hardware.DiskSizeGb} Go"));
         table.AddTextRow("Réseau", plan.Isolated ? "isolé" : plan.Hardware.Switch);

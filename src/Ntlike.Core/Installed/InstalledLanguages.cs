@@ -31,8 +31,11 @@ public sealed record ReferenceLanguageFeature(string Identity, string Name);
 /// <summary>Langue par défaut voulue.</summary>
 public sealed record ReferenceDefaultLanguage
 {
-    /// <summary>Interface : la langue elle-même, ou celle dont dépend un module livré en application.</summary>
-    public required string Interface { get; init; }
+    /// <summary>
+    /// Interface : la langue elle-même, ou celle dont dépend un module livré en application ; null pour une région (fr-BE), qui n'a pas la sienne et ne règle
+    /// que les formats et le clavier.
+    /// </summary>
+    public string? Interface { get; init; }
 
     /// <summary>Formats et clavier.</summary>
     public required string Locale { get; init; }
@@ -62,6 +65,9 @@ public sealed record ReferenceLanguages
     /// <summary>Langues qu'un motif ne retire pas.</summary>
     public IReadOnlyList<string> Keep { get; init; } = [];
 
+    /// <summary>Noms des langues que <see cref="Remove"/> peut retirer, par étiquette.</summary>
+    public IReadOnlyDictionary<string, string> Names { get; init; } = new Dictionary<string, string>();
+
     public ReferenceDefaultLanguage? Default { get; init; }
 
     /// <summary>Langue de secours de l'interface.</summary>
@@ -69,6 +75,9 @@ public sealed record ReferenceLanguages
 
     /// <summary>Dossiers et ISO.</summary>
     public IReadOnlyList<string> Sources { get; init; } = [];
+
+    /// <summary>Le preset réserve les ajouts à ses sources, même si l'une d'elles manque : Windows Update ne les remplace pas.</summary>
+    public bool Limited { get; init; }
 }
 
 /// <summary>Langues d'un Windows installé : ce que le preset en demande, et leurs étapes.</summary>
@@ -92,10 +101,10 @@ internal static class InstalledLanguages
         new() { Key = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\TextInput", Name = "AllowLanguageFeaturesUninstall", Type = RegistryValueType.DWord, Data = "0" },
     ];
 
-    /// <summary>Langues demandées ; null s'il n'y en a pas, ou si chaque édition d'une image n'en a qu'une et que l'ordinateur est inconnu.</summary>
+    /// <summary>Langues demandées ; null s'il n'y en a pas.</summary>
     public static ReferenceLanguages? Reference(PlanContext context)
     {
-        if (context.Preset.Languages is not { } options || (options.Layout == LanguageLayout.ImagePerLanguage && context.Request.Installed is null && context.Target?.Info is null))
+        if (context.Preset.Languages is not { } options)
         {
             return null;
         }
@@ -106,24 +115,35 @@ internal static class InstalledLanguages
             return null;
         }
 
+        var adds = request.AddsPackages || request.Add.Count > 0;
         return new ReferenceLanguages
         {
             Add = [.. request.Add.Select(t => LanguageCatalog.Find(t) is var known ? new ReferenceLanguage(t, NameOf(t), known?.Kind == LanguageKind.Interface, known?.PackageFrom) : null!)],
             Features = [.. request.Features.Select(f => new ReferenceLanguageFeature(f.Identity, $"{(f.Feature == LanguageFeature.Fonts ? f.Tag : LanguageCatalog.NameOf(f.Tag))} : {LanguageCapability.LabelOf(f.Feature)}"))],
             Remove = request.Remove,
             Keep = request.Keep,
+            Names = LanguageCatalog.All.Where(l => request.Remove.Any(r => Wildcard.IsMatch(l.Tag, r))).ToDictionary(l => l.Tag, l => l.Name),
             Default = Default(request, options),
             Fallback = string.IsNullOrWhiteSpace(options.Fallback) ? null : LanguageCatalog.Normalize(options.Fallback),
-            Sources = request.AddsPackages || request.Add.Count > 0 ? [.. context.LanguageNeeds.Sources.Where(s => s.Suits(context.Target?.Info)).Select(s => s.Path)] : [],
+            Sources = adds ? [.. context.LanguageNeeds.Sources.Where(s => s.IsUnusable || s.Suits(context.Target?.Info)).Select(s => s.Path)] : [],
+            Limited = adds && context.Preset.Features?.LimitAccess != false && context.LanguageNeeds.Sources.Count > 0,
         };
     }
 
     /// <summary>
     /// Preset d'une image, pour comparer l'ordinateur qui en vient : le fichier de réponses et les réglages régionaux l'emportent sur la langue par
-    /// défaut, et la langue de secours y est déjà. Un retrait ne les atteint pas davantage.
+    /// défaut, et la langue de secours y est déjà. Un retrait ne les atteint pas davantage. Quand chaque édition n'a qu'une langue, l'ordinateur ne dit pas
+    /// laquelle il a reçue : elles ne sont pas comparées.
     /// </summary>
     public static Preset ForImage(Preset preset)
     {
+        if (preset.Languages is { Layout: LanguageLayout.ImagePerLanguage })
+        {
+            var single = Serialization.NtlikeJson.Clone(preset);
+            (single.Languages.Add, single.Languages.Remove, single.Languages.Default, single.Languages.Fallback) = ([], [], null, null);
+            return single;
+        }
+
         if (preset.Languages is not { } options || (string.IsNullOrWhiteSpace(options.Default) && string.IsNullOrWhiteSpace(options.Fallback)))
         {
             return preset;
@@ -173,9 +193,7 @@ internal static class InstalledLanguages
             return null;
         }
 
-        // Une application ou une simple région ne peut pas être la langue du système.
-        var language = LanguageCatalog.Find(tag);
-        var main = language?.IsApp(request.Build) == true || language?.Kind == LanguageKind.Region ? LanguageRequest.BaseOf(tag, [.. request.Installed, .. request.Add]) ?? tag : tag;
+        var main = InterfaceOf(request, tag);
         var system = LanguagePlanner.IsUnicodeOnly(tag) ? null : tag;
         return new ReferenceDefaultLanguage
         {
@@ -187,22 +205,30 @@ internal static class InstalledLanguages
         };
     }
 
+    /// <summary>Langue du système pour cette langue par défaut : une application a celle dont elle dépend ; une simple région n'en a pas.</summary>
+    private static string? InterfaceOf(LanguageRequest request, string tag) => LanguageCatalog.Find(tag) switch
+    {
+        { Kind: LanguageKind.Region } => null,
+        { } language when language.IsApp(request.Build) => LanguageRequest.BaseOf(tag, [.. request.Installed, .. request.Add]) ?? tag,
+        _ => tag,
+    };
+
     /// <summary>Commandes documentées du module International, dans la session d'un compte ; ses autres langues restent, après celle-ci.</summary>
-    private static string AccountScript(string main, string locale) => InstalledScript.Template("AccountLanguage").TrimStart('\uFEFF')
-        .Replace("'@INTERFACE@'", PowerShellLiteral.Quote(main), StringComparison.Ordinal)
+    private static string AccountScript(string? main, string locale) => InstalledScript.Template("AccountLanguage").TrimStart('\uFEFF')
+        .Replace("'@INTERFACE@'", PowerShellLiteral.Quote(main ?? string.Empty), StringComparison.Ordinal)
         .Replace("'@LOCALE@'", PowerShellLiteral.Quote(locale), StringComparison.Ordinal);
 
     /// <summary>
     /// Fichier d'<c>intl.cpl</c> : le compte qui le lit, copié dans l'écran d'accueil et les prochains comptes. Sans langue du système : elle se règle à
     /// part.
     /// </summary>
-    private static string AccountXml(string main, string locale, string? fallback)
+    private static string AccountXml(string? main, string locale, string? fallback)
     {
         static string E(string text) => SecurityElement.Escape(text);
         var keyboard = LocaleCatalog.DefaultInputLocale(locale) is { } id && id.Contains(':', StringComparison.Ordinal) ? id : null;
         return "<gs:GlobalizationServices xmlns:gs=\"urn:longhornGlobalizationUnattend\">"
             + "<gs:UserList><gs:User UserID=\"Current\" CopySettingsToDefaultUserAcct=\"true\" CopySettingsToSystemAcct=\"true\"/></gs:UserList>"
-            + $"<gs:MUILanguagePreferences><gs:MUILanguage Value=\"{E(main)}\"/>{(fallback is null ? string.Empty : $"<gs:MUIFallback Value=\"{E(fallback)}\"/>")}</gs:MUILanguagePreferences>"
+            + (main is null ? string.Empty : $"<gs:MUILanguagePreferences><gs:MUILanguage Value=\"{E(main)}\"/>{(fallback is null ? string.Empty : $"<gs:MUIFallback Value=\"{E(fallback)}\"/>")}</gs:MUILanguagePreferences>")
             + (keyboard is null ? string.Empty : $"<gs:InputPreferences><gs:InputLanguageID Action=\"add\" ID=\"{E(keyboard)}\" Default=\"true\"/></gs:InputPreferences>")
             + $"<gs:UserLocale><gs:Locale Name=\"{E(locale)}\" SetAsCurrent=\"true\"/></gs:UserLocale>"
             + "</gs:GlobalizationServices>";
@@ -233,9 +259,16 @@ internal static class InstalledLanguages
             Add(IssueSeverity.Warning, LanguageIssueCodes.SingleLanguageEdition, $"{windows.EditionId} n'accepte pas d'autre langue d'affichage.", "languages.add", "La licence de cette édition est limitée à sa langue d'origine.");
         }
 
-        if (request.Default is null && request.IsRemoved(LanguageCatalog.Normalize(windows.Language)) && !request.Remove.Any(Wildcard.HasWildcards))
+        var next = request.Default is { } asked ? InterfaceOf(request, asked) : null;
+        if (next is null && !request.Remove.Any(Wildcard.HasWildcards))
         {
-            Add(IssueSeverity.Warning, LanguageIssueCodes.DefaultRemoved, $"{windows.Language} est retiré alors que c'est la langue d'installation.", "languages.remove", "Choisissez une autre langue par défaut, sinon Windows peut refuser le retrait.");
+            foreach (var (tag, role) in new[] { (windows.Language, "d'installation"), (windows.DisplayLanguage, "du système") }.DistinctBy(l => l.Item1, StringComparer.OrdinalIgnoreCase))
+            {
+                if (request.IsRemoved(LanguageCatalog.Normalize(tag)))
+                {
+                    Add(IssueSeverity.Warning, LanguageIssueCodes.DefaultRemoved, $"{tag} est retiré alors que c'est la langue {role}.", "languages.remove", "Choisissez une autre langue par défaut, sinon Windows peut refuser le retrait.");
+                }
+            }
         }
 
         var usesUpdate = LanguageNeeds.UsesWindowsUpdate(context.Preset, windows, needs.Sources) && !windows.IsServer;
@@ -257,10 +290,9 @@ internal static class InstalledLanguages
                 : "Ajoutez l'ISO « Languages and Optional Features » de cette version" + (context.Preset.Features?.LimitAccess != false ? ", ou permettez Windows Update (features.limitAccess)." : ". Windows Update n'a pas les modules d'interface livrés en application."));
         }
 
-        if (request.Default is { } wanted)
+        if (request.Default is not null)
         {
-            var main = LanguageCatalog.Find(wanted) is { } l && (l.IsApp(request.Build) || l.Kind == LanguageKind.Region) ? LanguageRequest.BaseOf(wanted, [.. request.Installed, .. request.Add]) ?? wanted : wanted;
-            if (windows.Languages.Count > 0 && !request.Final.Contains(main, StringComparer.OrdinalIgnoreCase))
+            if (next is { } main && windows.Languages.Count > 0 && !request.Final.Contains(main, StringComparer.OrdinalIgnoreCase))
             {
                 Add(IssueSeverity.Warning, LanguageIssueCodes.DefaultMissing, $"La langue par défaut {main} n'est pas installée : ajoutez-la.", "languages.default", $"Langues installées : {string.Join(", ", request.Installed)}.");
             }

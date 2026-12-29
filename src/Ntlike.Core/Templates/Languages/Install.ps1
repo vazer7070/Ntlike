@@ -4,6 +4,9 @@
 
 $NtlSourceMissing = -2146498529 # 0x800F081F
 $NtlFailures = @()
+# Langue du système demandée ; « $NtlUnset » : elle n'a pas pu être ajoutée ou réglée.
+$NtlWanted = @($NtlSettings | Where-Object { $_ -match '^/Set-(AllIntl|SKUIntlDefaults|UILang):' } | ForEach-Object { ($_ -split ':')[1] }) | Select-Object -First 1
+$NtlUnset = $false
 try {
     $NtlOpened = @(Open-NtlikeSources)
 
@@ -25,6 +28,7 @@ try {
             if (-not $NtlFound) {
                 Write-NtlikeEntry -Status 'notFound' -Name $NtlLanguage.Name -Detail 'Module linguistique absent des sources'
                 $NtlFailures += ('{0} : module linguistique introuvable' -f $NtlLanguage.Name)
+                if ($NtlLanguage.Tag -eq $NtlWanted) { $NtlUnset = $true }
                 continue
             }
             $NtlCode = Invoke-NtlikeDism ('/Add-Package /PackagePath:{0}' -f (ConvertTo-NtlikeArgument $NtlFound.File.FullName))
@@ -34,6 +38,7 @@ try {
             else {
                 Write-NtlikeEntry -Status 'refused' -Name $NtlLanguage.Name -Detail ('DISM : {0}' -f (Format-NtlikeCode $NtlCode))
                 $NtlFailures += ('{0} : refusé par DISM ({1})' -f $NtlLanguage.Name, (Format-NtlikeCode $NtlCode))
+                if ($NtlLanguage.Tag -eq $NtlWanted) { $NtlUnset = $true }
             }
         }
     }
@@ -91,22 +96,28 @@ try {
 
     foreach ($NtlSetting in $NtlSettings) {
         $NtlCode = Invoke-NtlikeDism $NtlSetting
-        if (-not (Test-NtlikeDismSuccess $NtlCode)) { $NtlFailures += ('{0} : code {1}' -f $NtlSetting, (Format-NtlikeCode $NtlCode)) }
+        if (-not (Test-NtlikeDismSuccess $NtlCode)) {
+            $NtlFailures += ('{0} : code {1}' -f $NtlSetting, (Format-NtlikeCode $NtlCode))
+            if ($NtlSetting -match '^/Set-(AllIntl|SKUIntlDefaults|UILang):') { $NtlUnset = $true }
+        }
     }
 
     if ($NtlRemove.Count -gt 0) {
-        # Un motif ne retire jamais la langue d'interface de l'image.
-        if (@($NtlRemove | Where-Object { $_ -match '[*?]' }).Count -gt 0) {
-            foreach ($NtlLine in (Read-NtlikeDism '/Get-Intl')) {
-                $NtlMatch = [regex]::Match($NtlLine, '^\s*Default system UI language\s*:\s*([A-Za-z0-9-]+)')
-                if ($NtlMatch.Success) { $NtlKeep += $NtlMatch.Groups[1].Value }
-            }
-        }
         function Test-NtlikeRemoved([string]$Tag) {
             if (-not $Tag -or $Tag -like 'und*' -or $Tag -eq 'neutral') { return $false }
             foreach ($NtlPattern in $NtlKeep) { if ($Tag -like $NtlPattern) { return $false } }
             foreach ($NtlPattern in $NtlRemove) { if ($Tag -like $NtlPattern) { return $true } }
             return $false
+        }
+        # Un motif ne retire jamais la langue d'interface de l'image ; ni une langue nommée, si la nouvelle n'a pas pu être réglée.
+        if ($NtlUnset -or @($NtlRemove | Where-Object { $_ -match '[*?]' }).Count -gt 0) {
+            foreach ($NtlLine in (Read-NtlikeDism '/Get-Intl')) {
+                $NtlMatch = [regex]::Match($NtlLine, '^\s*Default system UI language\s*:\s*([A-Za-z0-9-]+)')
+                if (-not $NtlMatch.Success) { continue }
+                $NtlSystem = $NtlMatch.Groups[1].Value
+                if ($NtlUnset -and (Test-NtlikeRemoved $NtlSystem)) { Write-NtlikeEntry -Status 'info' -Name $NtlSystem -Detail 'Reste : c''est encore la langue du système' }
+                $NtlKeep += $NtlSystem
+            }
         }
         # Ordre inverse de l'ajout : la reconnaissance vocale demande la synthèse, qui demande les composants de base.
         $NtlPresent = @(Get-NtlikeCapabilities)

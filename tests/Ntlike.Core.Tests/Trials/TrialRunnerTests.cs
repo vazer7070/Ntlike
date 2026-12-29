@@ -137,6 +137,108 @@ public sealed class TrialRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task MachineThatNobodyEnters_IsNeverSimplyRight()
+    {
+        // Sans compte : le disque dit ce qu'il peut, le reste est à regarder.
+        var resting = new TrialMachineState { Running = true, Heartbeat = true, Answer = TrialGuestAnswer.NoAccount, Cpu = 1, Uptime = 900 };
+        var preset = Preset();
+        preset.Unattend.LocalAccounts.Clear();
+        _host.States = [resting];
+        Assert.Equal("Conforme, 1 point à regarder", (await RunAsync(preset)).Verdict);
+
+        // Les comptes du preset sont refusés : ce qu'il demande n'y est pas.
+        _host.Reset([resting with { Answer = TrialGuestAnswer.Refused }]);
+        var report = await RunAsync(Preset());
+        Assert.Equal(TrialCheckState.Failed, report.State);
+        Assert.Contains(report.Checks, c => c is { Section: "Comptes", Name: "Ouverture de session", State: TrialCheckState.Failed });
+
+        // Refusés parce que Windows n'avait pas fini, puis acceptés : la machine est contrôlée en marche.
+        _host.Reset([.. Enumerable.Repeat(resting with { Answer = TrialGuestAnswer.Refused }, 41), Over()]);
+        _disk.Unfinished = 1;
+        report = await RunAsync(Preset());
+        Assert.Equal(("Conforme", "dans la machine"), (report.Verdict, report.Results[0].Reading));
+    }
+
+    [Fact]
+    public async Task RequestedScenario_IsAlwaysInTheReport_WithTheRealReason()
+    {
+        // La première installation se fige : la réinstallation, la coupure et la maintenance n'ont pas eu lieu.
+        foreach (var scenario in new[] { TrialScenario.Reinstall, TrialScenario.PowerCut, TrialScenario.Maintenance })
+        {
+            var preset = Preset(scenario);
+            preset.Trial.Update = _folder.FullName + "/kb.msu";
+            _host.Reset([Booting()]);
+            _host.Screen = _ => "même écran"u8.ToArray();
+            var report = await RunAsync(preset);
+            Assert.Contains(report.Checks, c => c.Name == TrialText.Name(scenario) && c is { State: TrialCheckState.Failed, Actual: "non faite : l'installation ne s'est pas finie" });
+
+            // Personne n'entre dans la machine : la raison est celle-là, pas « déjà finie ».
+            _host.Reset([new TrialMachineState { Running = true, Heartbeat = true, Answer = TrialGuestAnswer.NoAccount, Cpu = 1, Uptime = 900 }]);
+            preset.Unattend.LocalAccounts.Clear();
+            report = await RunAsync(preset);
+            Assert.Contains(report.Checks, c => c.Name == TrialText.Name(scenario) && c is { State: TrialCheckState.Skipped, Actual: "non faite : aucun compte pour entrer dans la machine" });
+        }
+
+        // Coupée, puis jamais finie.
+        _host.Reset([Guest(g => g with { PostSetup = true, PostSetupRunning = true }), Booting()]);
+        Assert.Contains((await RunAsync(Preset(TrialScenario.PowerCut))).Checks, c => c is { Name: "Coupure de courant", State: TrialCheckState.Failed });
+
+        // Écarté par le plan : le rapport garde la raison.
+        _host.Reset([Over(), Over()]);
+        var plan = Plan(Preset(TrialScenario.Normal, TrialScenario.Maintenance));
+        var skipped = (await RunAsync(plan)).Results[^1];
+        Assert.Equal((TrialScenario.Maintenance, TrialCheckState.Skipped, plan.Issues.Single(i => i.Code == TrialIssues.Maintenance).Message), (skipped.Scenario, skipped.State, skipped.Checks[0].Actual));
+        Assert.Equal(2, new TrialStore(_files).List(Layout).First(t => t.Report.Id == plan.Id).Report.Results.Count);
+    }
+
+    [Fact]
+    public async Task FailedCreation_IsErased_EvenWhenTheMachineWasToBeKept()
+    {
+        var preset = Preset();
+        preset.Trial.KeepMachine = true;
+        _host.States = [Over()];
+        _host.OnCreate = _ => throw new TrialHostException("Disque plein");
+        Assert.False(Assert.Single((await RunAsync(preset)).Results).Kept);
+        Assert.Equal(["create", "remove"], _host.Calls);
+    }
+
+    [Theory]
+    [InlineData(true, 600, 900)]
+    [InlineData(false, 1800, 2400)]
+    public async Task MachineWithoutPowerShellDirect_IsCheckedOnItsDisk(bool isDisabled, int least, int most)
+    {
+        // Le service vmicvmsession est « sans risque » dans le catalogue : l'image désactivée est correcte, sa machine ne répond jamais.
+        var preset = Preset();
+        if (isDisabled)
+        {
+            preset.Services.Changes.Add(new ServiceChange { Name = "vmicvmsession", StartMode = ServiceStartMode.Disabled });
+        }
+
+        _host.States = [new TrialMachineState { Running = true, Heartbeat = true, Answer = TrialGuestAnswer.Unreachable, Cpu = 1, Uptime = 900 }];
+        var report = await RunAsync(preset);
+        Assert.Equal(("Conforme, 1 point à regarder", "sur le disque, machine éteinte"), (report.Verdict, report.Results[0].Reading));
+        Assert.InRange(report.Seconds, least, most);
+        Assert.Contains("n'ouvre pas de session", _disk.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(false, false, TrialCheckState.Failed)]
+    [InlineData(null, false, TrialCheckState.Review)]
+    [InlineData(true, false, TrialCheckState.Right)]
+    [InlineData(null, true, TrialCheckState.Right)]
+    public async Task Linux_ThatDoesNothing_MustProveThatItStarted(bool? started, bool login, TrialCheckState state)
+    {
+        // Un micrologiciel sans rien à lancer est aussi calme qu'un système installé.
+        _host.States = [new TrialMachineState { Running = true, Heartbeat = true, Cpu = 1, Uptime = 900 }];
+        _host.Screen = _ => "aucun disque ne démarre"u8.ToArray();
+        (_host.Login, _disk.Started) = (login, started);
+        var report = await RunAsync(new Preset { Name = "Serveur", System = PresetSystem.Linux });
+        Assert.Equal(state, Assert.Single(report.Checks, c => c.Name == "Démarrage").State);
+        Assert.Equal(state == TrialCheckState.Failed, report.State == TrialCheckState.Failed);
+        Assert.NotNull(report.Results[0].Moments.Single(m => m.Text == "La machine ne fait plus rien").Screen);
+    }
+
+    [Fact]
     public async Task FrozenScreen_AndTimeout_StopTheTrial_WithTheReason()
     {
         _host.States = [Booting()];
@@ -275,11 +377,13 @@ internal sealed class FakeDiskReader : ITrialDiskReader
 {
     public int Unfinished { get; set; }
 
+    public bool? Started { get; set; }
+
     public string Reason { get; private set; } = string.Empty;
 
     public Task<TrialDiskReading> ReadAsync(TrialPlan plan, string disk, string reason, IPlanInputs? inputs = null, IReadOnlyDictionary<string, string>? searched = null, CancellationToken cancellationToken = default)
     {
         Reason = reason;
-        return Task.FromResult(new TrialDiskReading("Windows lu", [new TrialCheck("Image", "Lu", TrialCheckState.Right)]) { IsUnfinished = Unfinished-- > 0 });
+        return Task.FromResult(new TrialDiskReading("Windows lu", [new TrialCheck("Image", "Lu", TrialCheckState.Right)]) { IsUnfinished = Unfinished-- > 0, HasStarted = Started });
     }
 }

@@ -231,6 +231,38 @@ public sealed class InstalledUpgradeTests : IDisposable
         Assert.Contains(InstalledUpgrade.Plan(Windows with { Online = false }, preset, new BuildRequest { WorkspaceRoot = @"D:\NTLike" }, new DefaultToolLocator()).Issues, i => i.Code == InstalledIssueCodes.OnlineOnly);
     }
 
+    /// <summary>Le preset appliqué au nouveau Windows change aussi son édition : la confirmation et le snapin la nomment.</summary>
+    [Fact]
+    public void ThePresetAppliedAfterwards_ChangesTheEdition_AndItIsTold()
+    {
+        const string organization = "ABCDE-FGHJK-MNPQR-TVWXY-23467";
+        var preset = new Preset { Name = "Poste" };
+        preset.Deployment.Upgrade.Media = @"\\nas\win11";
+        preset.Deployment.Upgrade.Enabled = true;
+        preset.Deployment.Fog.Enabled = true;
+        preset.Settings.Edition = "Education";
+        BuildPlan Plan(InstalledWindows windows) => InstalledUpgrade.Plan(windows, preset, new BuildRequest { WorkspaceRoot = @"D:\NTLike" }, new DefaultToolLocator());
+        string? Snapin() => Assert.Single(FogInstalledSnapin.For(preset)).ToUpload("Généré par NTLike (Poste)").Description;
+
+        Assert.Equal("PC-12 passe de Windows 11 Professionnel à Windows 11 Éducation : Windows redémarre seul dans les deux heures.", InstalledConfirmation.EditionChange(Plan(Windows)));
+        Assert.Equal("Généré par NTLike (Poste) ; édition : Éducation", Snapin());
+
+        // Le script n'a pas la clé d'une organisation, et un serveur est laissé à l'administrateur.
+        preset.Settings.ProductKey = organization;
+        Assert.Null(InstalledConfirmation.EditionChange(Plan(Windows)));
+        Assert.Equal("Généré par NTLike (Poste)", Snapin());
+        (preset.Settings.Edition, preset.Settings.ProductKey) = ("ServerDatacenter", null);
+        var server = Plan(Windows with { InstallationType = "Server", EditionId = "ServerStandard", Build = 26100 });
+        Assert.Null(InstalledConfirmation.EditionChange(server));
+        Assert.Contains(server.Issues, i => i.Code == InstalledIssueCodes.EditionByHand);
+
+        // Sans le preset après la mise à niveau, rien ne change.
+        preset.Settings.Edition = "Education";
+        preset.Deployment.Upgrade.ApplyPreset = false;
+        Assert.Empty(Plan(Windows).Issues);
+        Assert.Equal("Généré par NTLike (Poste)", Snapin());
+    }
+
     [Fact]
     public void FogSnapin_CarriesTheScripts_AndIsNeverStartedByADeployment()
     {

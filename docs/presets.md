@@ -319,7 +319,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `systemLocale`, `userLocale`, `uiLanguage` | Paramètres régionaux du système et de l'utilisateur, langue d'interface (le module linguistique doit être présent dans l'image). |
 | `timeZone` | Identifiant Windows du fuseau horaire (`Romance Standard Time` pour Paris ; liste : `tzutil /l`). |
 | `edition` | Édition vers laquelle l'image, ou un Windows installé, est convertie (`Professional`) ; une évaluation de Windows Server l'est sur le poste, après l'installation. |
-| `productKey` | Clé de produit écrite dans l'image ou installée sur un Windows démarré ; utilisée aussi pour convertir une évaluation (à défaut, clé KMS publique de l'édition). |
+| `productKey` | Clé de produit écrite dans l'image ou installée sur un Windows démarré ; utilisée aussi pour convertir une évaluation (à défaut, clé KMS publique de l'édition). Sur un Windows démarré, une clé publique d'une autre édition la change. |
 | `defaultAppAssociations` | Fichier .xml exporté par `dism /Export-DefaultAppAssociations`. |
 | `startLayout` | Disposition du menu Démarrer : `LayoutModification.json` (Windows 11) ou `.xml` (Windows 10). |
 | `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `logoPath` (image .bmp de 120 × 120 pixels). |

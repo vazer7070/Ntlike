@@ -314,7 +314,7 @@ function Sync-NtlCapabilities {
                 if ($found.Count -eq 0) { throw 'capacité inconnue de cette version de Windows' }
                 $source = @{}
                 if ($folders.Count -gt 0) { $source['Source'] = [string[]]$folders; $script:NtlFromMedia = $true }
-                if ($NtlReference.limitAccess -and ($folders.Count -gt 0 -or $NtlReference.capabilitySource)) { $source['LimitAccess'] = $true }
+                if ($NtlReference.limitAccess -and ($folders.Count -gt 0 -or $NtlReference.capabilitySource -or @($NtlReference.languageSources | Where-Object { $_ }).Count -gt 0)) { $source['LimitAccess'] = $true }
                 $result = Add-WindowsCapability @image -Name $found[0].Name @source
                 if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
             }
@@ -548,7 +548,12 @@ function ConvertTo-NtlValueText {
 function Get-NtlUsers {
     # Profil par défaut, puis chaque compte existant dont la ruche est chargée ou peut l'être.
     if ($NtlHost.User) { @{ Name = 'Nouveaux comptes'; Root = $NtlHost.User } }
-    if (-not $NtlHost.Users -or -not $NtlHost.Online) { return }
+    if ($NtlHost.Users) { Get-NtlAccounts }
+}
+
+function Get-NtlAccounts {
+    # Comptes existants d'un Windows démarré.
+    if (-not $NtlHost.Online) { return }
     $profiles = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList'
     foreach ($sid in [Ntlike.Offline.Registry]::SubKeys($profiles)) {
         if ($sid -notlike 'S-1-5-21-*' -and $sid -notlike 'S-1-12-1-*') { continue }

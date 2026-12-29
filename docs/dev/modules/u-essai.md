@@ -19,6 +19,7 @@ du moteur, de la ligne de commande et de la page.
 
 - Une machine est à NTLike si son nom commence par `NTLike-Essai-` **et** si elle porte la marque `TrialMark` : note de la machine sous Hyper-V, `essai.json`
   dans son dossier. L'un sans l'autre ne suffit pas.
+- `TrialActivity` dit quelles machines ce processus fait tourner : après un effacement raté, la machine n'est plus « en cours ».
 - La marque dit quel programme a créé la machine. `BuildJournals.Lives` compare numéro et date de départ : un essai en cours n'est pas un reste.
 - Les disques sont dans le dossier de la machine. Aucun commutateur ni point de contrôle n'est créé ; les points de contrôle automatiques sont arrêtés.
 - Une machine gardée (`Kept`) n'est effacée que sur demande.
@@ -28,12 +29,19 @@ du moteur, de la ligne de commande et de la page.
 - Windows : PowerShell Direct lit l'état (`Guest.ps1`) toutes les quinze secondes ; la fin doit être vue deux fois de suite, un redémarrage peut encore venir.
 - Sans compte, ou sous Linux : la machine est finie quand elle ne fait plus rien pendant dix minutes, puis elle est éteinte et son disque est lu
   (`TrialDiskReader`, `InstalledHost` pour Windows, `TrialLinuxChecks` pour Linux).
+- Le disque dit si c'est vraiment fini : `SYSTEM\Setup` pour Windows, `TrialLinuxStart` (journal, `random-seed`, `wtmp` comparés à l'image) pour Linux.
+- `vmicvmsession` désactivé ou retiré (`TrialPlanner.IsClosed`) : PowerShell Direct ne répondra pas, le disque est lu.
+- Une ISO qui attend une touche (`IsoBootPrompt`, d'après son image El Torito) reçoit la barre d'espace jusqu'à ce que le message disparaisse.
 - Redémarrage pendant une installation depuis une ISO : la machine repart sur son disque. Sous QEMU, `-no-reboot` l'éteint ; elle est relancée sans le support.
 
 ## Contrôles
 
 - `TrialChecks` réunit la comparaison `InstalledScript` (retraits, réglages, services, logiciels), le rapport du poste, l'image de la construction, les
-  secrets, l'espace, les pilotes et le journal d'événements. Les fonctions protégées qui marchaient avant doivent marcher.
+  secrets, l'espace, les pilotes et le journal d'événements. Les fonctions protégées sont comparées au
+  contenu que la construction a gardé (`protections-<index>.json`) ; sans lui, ce qui manque est à regarder.
+- L'édition attendue est celle que l'essai choisit (`TrialPlan.Edition`) ou que le fichier de réponses du preset désigne ; `WimEditions` lit celles de l'image.
+- Un scénario demandé est toujours dans le rapport : `Failed` si l'installation n'a pas fini, `Skipped` avec sa raison sinon (`TrialPlan.Refused`).
+- `TrialComparison` : un contrôle qui n'est plus fait vaut moins que conforme, dans un scénario que les deux essais ont ; un essai arrêté est moins bien.
 - `Skipped` avec sa raison quand le réseau est isolé : domaine, logiciels à télécharger, activation.
 - Seul `Failed` donne le code 10. `trial.ignoredChecks` garde le contrôle visible, sans effet.
 - Un contrôle de plus : une ligne dans `TrialChecks`, et un cas dans `TrialChecksTests`.

@@ -104,10 +104,16 @@ public sealed record TrialMachine
     /// <summary>Édition appliquée (<see cref="TrialMediaKind.Wim"/>).</summary>
     public int MediaIndex { get; init; } = 1;
 
-    /// <summary>L'ISO de Microsoft attend une touche au démarrage.</summary>
+    /// <summary>L'ISO attend une touche au démarrage, ou rien ne dit le contraire.</summary>
     public bool AsksForKey { get; init; }
 
     public TrialHardware Hardware { get; init; } = new();
+
+    /// <summary>Mémoire en dessous de laquelle Windows ne démarre plus bien.</summary>
+    internal const int LowestMemoryMb = 1536;
+
+    /// <summary>Mémoire en dessous de laquelle l'installation refuse la machine : quand l'ordinateur en manque, elle n'est pas baissée plus.</summary>
+    public int LeastMemoryMb { get; init; } = LowestMemoryMb;
 
     /// <summary>Fichier de réponses donné à côté de l'image ; effacé dès que la machine est créée.</summary>
     public string? AnswerFile { get; init; }
@@ -297,6 +303,9 @@ public interface ITrialHost
 
     /// <summary>Écran de la machine, en JPEG ; null s'il n'est pas lisible.</summary>
     Task<byte[]?> CaptureAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default);
+
+    /// <summary>La machine a demandé, sur son port série, un nom pour ouvrir une session : son système a démarré. Faux si rien ne le dit.</summary>
+    bool HasLogin(TrialMachine machine) => false;
 
     /// <summary>Exécute un travail dans la machine et rend l'objet JSON qu'il écrit.</summary>
     /// <exception cref="TrialHostException">Machine injoignable, ou script sans résultat.</exception>

@@ -9,7 +9,7 @@ public static class TrialIssues
     /// <summary>L'installation attendra quelqu'un devant l'écran.</summary>
     public const string Unanswered = "NTL-VM-002";
 
-    /// <summary>Aucun compte ne permet d'entrer dans la machine : elle est contrôlée éteinte.</summary>
+    /// <summary>Rien ne permet d'entrer dans la machine, ni compte ni PowerShell Direct : elle est contrôlée éteinte.</summary>
     public const string NoAccount = "NTL-VM-003";
 
     /// <summary>Le preset compte sur un réseau que la machine n'a pas.</summary>
@@ -35,4 +35,10 @@ public static class TrialIssues
 
     /// <summary>Démarrage par le réseau sans commutateur.</summary>
     public const string Network = "NTL-VM-011";
+
+    /// <summary>Édition absente de l'image, ou choisie sans que le preset la dise.</summary>
+    public const string Edition = "NTL-VM-012";
+
+    /// <summary>Le volume de l'espace de travail n'a pas la place de la machine.</summary>
+    public const string Space = "NTL-VM-013";
 }

@@ -16,6 +16,12 @@ public sealed partial class InstalledLanguageScriptTests
 {
     internal const string Packages = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages\";
 
+    private const string Alice = @"HKU\S-1-5-21-1-2-3-1001\Control Panel\Desktop";
+
+    private const string Spanish = "Espagnol (Espagne) (es-ES)";
+
+    private const string StillShown = "Français (France) (fr-FR) reste : c'est encore la langue du système.";
+
     private const string Welcome = @"HKU\.DEFAULT\Control Panel\International";
 
     /// <summary>Windows 11 français, avec un compte ouvert.</summary>
@@ -73,7 +79,7 @@ public sealed partial class InstalledLanguageScriptTests
                 "Allemand (Allemagne) (de-DE)|Missing||", "Allemand (Allemagne) : saisie et orthographe|Missing||",
                 "Langue du système|Different|de-DE|fr-FR", "Programmes non Unicode|Different|de-DE|fr-FR",
                 "Langue de l'écran d'accueil|Different|de-DE|fr-FR", "Langue des nouveaux comptes|Different|de-DE|fr-FR",
-                "es-ES|Present||",
+                Spanish + "|Present||",
             ],
             Lines(found));
         Assert.DoesNotContain("langue", pc.Calls, StringComparison.OrdinalIgnoreCase);
@@ -99,7 +105,7 @@ public sealed partial class InstalledLanguageScriptTests
             [
                 (ReportStatus.Added, "Allemand (Allemagne) (de-DE)"), (ReportStatus.Added, "Allemand (Allemagne) : saisie et orthographe"),
                 (ReportStatus.Changed, "Langue du système"), (ReportStatus.Changed, "Programmes non Unicode"),
-                (ReportStatus.Changed, "Langue de l'écran d'accueil et des nouveaux comptes"), (ReportStatus.Removed, "es-ES"),
+                (ReportStatus.Changed, "Langue de l'écran d'accueil et des nouveaux comptes"), (ReportStatus.Removed, Spanish),
             ],
             InstalledSandbox.ReportOf(run).Select(r => (r.Status, r.Name)));
         Assert.True(File.Exists(marker));
@@ -168,14 +174,14 @@ public sealed partial class InstalledLanguageScriptTests
         var preset = new Preset { Name = "Poste" };
         preset.Languages.Remove = ["*", "!it-IT"];
 
-        Assert.Equal(["es-ES|Present||"], Lines(pc.Compare(preset)));
-        Assert.Equal(["es-ES"], InstalledSandbox.ReportOf(pc.Run(preset, "Apply", "-Section languages -Report")).Select(r => r.Name));
+        Assert.Equal([Spanish + "|Present||"], Lines(pc.Compare(preset)));
+        Assert.Equal([Spanish], InstalledSandbox.ReportOf(pc.Run(preset, "Apply", "-Section languages -Report")).Select(r => r.Name));
         Assert.True(pc.Compare(preset).IsCompliant);
 
         preset.Languages.Remove = ["fr-FR"];
         var removed = InstalledSandbox.ReportOf(pc.Run(preset, "Apply", "-Section languages -Report")).Select(r => r.Name).ToList();
         Assert.Equal(["Speech", "TextToSpeech", "Handwriting", "OCR", "Basic"], removed.SkipLast(1).Select(n => n.Split('.', '~')[1]));
-        Assert.Equal("fr-FR", removed[^1]);
+        Assert.Equal("Français (France) (fr-FR)", removed[^1]);
     }
 
     [UnixPowerShellFact]
@@ -190,7 +196,7 @@ public sealed partial class InstalledLanguageScriptTests
 
         var run = pc.Run(preset, "Again");
 
-        Assert.Contains("Retiré : es-ES", run.Output, StringComparison.Ordinal);
+        Assert.Contains("Retiré : " + Spanish, run.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("Install-Language", pc.Calls, StringComparison.Ordinal);
         Assert.Contains("ESSAI\tInterface\ts\tfr-FR", pc.Registry);
         preset.Languages.Remove = [];
@@ -290,6 +296,189 @@ public sealed partial class InstalledLanguageScriptTests
         Assert.Equal(0, pc.Run(preset, "Apply").ExitCode);
         Assert.True(pc.Compare(preset).IsCompliant);
         Assert.False(InstalledScript.RemovesAgain(preset));
+    }
+
+    /// <summary>
+    /// La langue du système reste tant que celle qui la remplace n'est pas réglée : sans commande de Windows, puis dans la tâche qui refait les
+    /// retraits.
+    /// </summary>
+    [UnixPowerShellFact]
+    public void TheLanguageOfTheSystem_StaysUntilItsReplacementIsSet()
+    {
+        using (var pc = French("de-DE"))
+        {
+            pc.State["without"] = new JsonArray("Set-SystemPreferredUILanguage");
+            var preset = German();
+            preset.Languages.Features = [];
+            preset.Languages.Remove = ["fr-FR"];
+
+            var run = pc.Run(preset, "Apply", "-Section languages -Report");
+
+            Assert.True(run.ExitCode == InstalledSandbox.Restart, run.Output + run.Error);
+            Assert.DoesNotContain(InstalledSandbox.ReportOf(run), r => r.Status == ReportStatus.Removed);
+            Assert.Single(run.Output.Split('\n'), l => l.Contains(StillShown, StringComparison.Ordinal));
+            var after = pc.Compare(preset);
+            Assert.True(after.IsCompliant, string.Join('\n', Lines(after)));
+            Assert.Contains(StillShown, after.Notes);
+        }
+
+        using (var pc = French())
+        {
+            var preset = German(pc.CreateSource("langues", LanguageFiles.Pack("it-IT")));
+            preset.Languages.Remove = ["fr-FR"];
+            preset.Components.RemoveAgain = true;
+            Assert.Contains("Français (France) (fr-FR)|Present||", Lines(pc.Compare(preset)));
+            Assert.Equal(7, pc.Run(preset, "Apply").ExitCode);
+
+            Directory.CreateDirectory(pc.PathOf("tache"));
+            var again = pc.Run(preset, "Again");
+
+            Assert.True(again.ExitCode == 0, again.Output + again.Error);
+            Assert.Contains(StillShown, again.Output, StringComparison.Ordinal);
+            Assert.DoesNotContain("Langue par défaut", again.Output, StringComparison.Ordinal);
+            Assert.Contains(pc.Registry, l => l.Contains("~fr-FR~", StringComparison.Ordinal) && l.EndsWith("\t112", StringComparison.Ordinal));
+
+            // La nouvelle langue est réglée depuis : la tâche retire l'ancienne.
+            pc.Text("ESSAI", "Interface", "de-DE");
+            Assert.Contains("Retiré : Français (France) (fr-FR)", pc.Run(preset, "Again").Output, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>Un motif épargne la langue qu'un compte existant affiche ; nommée, elle part, et le compte est nommé.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("PreferredUILanguages")]
+    [InlineData("PreferredUILanguagesPending")]
+    public void TheDisplayLanguageOfAnAccount_IsSparedByAPattern_AndNamedOtherwise(string value)
+    {
+        using var pc = French("es-ES", "it-IT");
+        pc.List(Alice, value, "es-ES", "fr-FR");
+        var preset = new Preset { Name = "Poste" };
+        preset.Languages.Remove = ["*"];
+
+        Assert.Equal(["Italien (Italie) (it-IT)|Present||"], Lines(pc.Compare(preset)));
+        Assert.Equal(["Italien (Italie) (it-IT)"], InstalledSandbox.ReportOf(pc.Run(preset, "Apply", "-Section languages -Report")).Select(r => r.Name));
+
+        preset.Languages.Remove = ["es-ES"];
+        const string told = Spanish + " est la langue d'affichage de alice, qui prendra celle du système.";
+        Assert.Contains(told, pc.Compare(preset).Notes);
+        var run = pc.Run(preset, "Apply", "-Section languages -Report");
+        Assert.Contains(told, run.Output, StringComparison.Ordinal);
+        Assert.Equal([Spanish], InstalledSandbox.ReportOf(run).Select(r => r.Name));
+    }
+
+    [UnixPowerShellFact]
+    public void AComponentThatThisWindowsDoesNotKnow_IsNamed()
+    {
+        using var pc = French("de-DE");
+        var preset = new Preset { Name = "Poste" };
+        preset.Languages.Add = ["de-DE", "it-IT"];
+        preset.Languages.Features = [LanguageFeature.Handwriting, LanguageFeature.Basic];
+        foreach (var item in pc.State["capabilities"]!.AsArray().Where(c => c!["Name"]!.GetValue<string>().Contains("de-DE", StringComparison.Ordinal)))
+        {
+            item!["State"] = "Installed";
+        }
+
+        pc.Number($"{Packages}Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~it-IT~10.0.26100.1", "CurrentState", 112);
+        const string unknown = "Inconnu de cette version de Windows : Italien (Italie) : saisie et orthographe, Italien (Italie) : écriture manuscrite.";
+
+        var found = pc.Compare(preset);
+        Assert.True(found.IsCompliant, string.Join('\n', Lines(found)));
+        Assert.Equal([unknown], found.Notes);
+        var run = pc.Run(preset, "Apply", "-Section languages");
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Contains(unknown, run.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>Une source introuvable ne donne pas le droit de prendre Windows Update : le preset réserve ses ajouts à ses sources.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASourceThatIsMissing_IsNotReplacedByWindowsUpdate(bool limited)
+    {
+        using var pc = French();
+        pc.Add("update", "de-DE");
+        pc.Add("capabilities", new JsonObject { ["Name"] = "OpenSSH.Server~~~~0.0.1.0", ["State"] = "NotPresent" });
+        var preset = German(pc.PathOf("absente.iso"));
+        preset.Features.LimitAccess = limited;
+        preset.Features.AddCapabilities = ["OpenSSH.Server*"];
+
+        var run = pc.Run(preset, "Apply", "-Section 'languages,capabilities' -Report", new Ntlike.Core.Planning.PhysicalPlanInputs());
+
+        Assert.Equal(!limited, pc.Calls.Contains("Install-Language de-DE", StringComparison.Ordinal));
+        Assert.Equal(limited ? 2 : 0, Regex.Matches(pc.Calls, "/LimitAccess").Count);
+        Assert.Equal(limited, InstalledSandbox.ReportOf(run).Any(r => r is { Status: ReportStatus.Refused, Detail: "module linguistique absent des sources" }));
+        Assert.Contains("source introuvable", run.Output + run.Error, StringComparison.Ordinal);
+    }
+
+    /// <summary>Une région n'a pas d'interface : formats, clavier et programmes non Unicode changent, la langue du système reste.</summary>
+    [UnixPowerShellFact]
+    public void ARegionByDefault_ChangesTheFormats_AndTheComputerIsThenCompliant()
+    {
+        using var pc = French();
+        pc.List(Alice, "PreferredUILanguages", "fr-FR");
+        var preset = new Preset { Name = "Poste" };
+        preset.Languages.Default = "fr-BE";
+        Assert.DoesNotContain("\"interface\":\"fr-BE\"", InstalledScript.Generate(preset), StringComparison.Ordinal);
+
+        var run = pc.Run(preset, "Apply", "-Section languages -Users -Report");
+
+        Assert.True(run.ExitCode == InstalledSandbox.Restart, run.Output + run.Error);
+        Assert.DoesNotContain(InstalledSandbox.ReportOf(run), r => r.Status == ReportStatus.Refused);
+        Assert.Contains(Welcome + "\tLocaleName\ts\tfr-BE", pc.Registry);
+        Assert.Contains("ESSAI\tInterface\ts\tfr-FR", pc.Registry);
+        Assert.Contains("non Unicode fr-BE", pc.Calls, StringComparison.Ordinal);
+        Assert.DoesNotContain(pc.Registry, l => l.StartsWith(@"HKU\.DEFAULT\Control Panel\Desktop" + "\t", StringComparison.Ordinal));
+        var after = pc.Compare(preset, "-Users");
+        Assert.True(after.IsCompliant, string.Join('\n', Lines(after)));
+
+        // Sans les commandes de Windows 11, le fichier d'intl.cpl n'a pas non plus d'interface.
+        using var old = French();
+        old.State["without"] = new JsonArray("Copy-UserInternationalSettingsToSystem", "Set-SystemPreferredUILanguage");
+        run = old.Run(preset, "Apply", "-Section languages -Report");
+        Assert.True(run.ExitCode == InstalledSandbox.Restart, run.Output + run.Error);
+        Assert.Contains("intl.cpl   080c:", old.Calls, StringComparison.OrdinalIgnoreCase);
+        Assert.True(old.Compare(preset).IsCompliant);
+    }
+
+    /// <summary>« Une image par langue » ne vaut que pour l'image : le script d'un poste compare et ajoute toutes les langues du preset.</summary>
+    [UnixPowerShellFact]
+    public void OneLanguagePerImage_IsStillComparedOnAComputer()
+    {
+        using var pc = French();
+        var preset = German();
+        preset.Languages.Layout = LanguageLayout.ImagePerLanguage;
+        preset.Languages.Remove = ["es-*"];
+        preset.Components.RemoveAgain = true;
+
+        Assert.Contains("\"languages\":{", InstalledScript.Generate(preset), StringComparison.Ordinal);
+        Assert.DoesNotContain("\"languages\":{", InstalledScript.ForImage(preset), StringComparison.Ordinal);
+        Assert.False(InstalledScript.ImageRemovesAgain(preset));
+        Assert.Contains("Allemand (Allemagne) (de-DE)|Missing||", Lines(pc.Compare(preset)));
+    }
+
+    /// <summary>NTLike arrêté pendant un travail de SYSTEM : le suivant retire sa tâche et son dossier, sauf s'ils servent encore.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("Ready")]
+    [InlineData("Running")]
+    public void WhatAStoppedChangeLeft_IsRemovedBeforeTheNext(string state)
+    {
+        var left = "NTLike-" + new string('a', 32);
+        using var pc = French("de-DE");
+        pc.State["leftTasks"] = new JsonArray(
+            new JsonObject { ["TaskName"] = left, ["State"] = state },
+            new JsonObject { ["TaskName"] = "NTLike-Rapport", ["State"] = "Ready" });
+        var folder = Directory.CreateDirectory(pc.PathOf("System-" + new string('b', 32))).FullName;
+        File.WriteAllText(Path.Combine(folder, "secret.txt"), "x");
+        var preset = German();
+        preset.Languages.Features = [];
+
+        var run = pc.Run(preset, "Apply", "-Section languages");
+
+        Assert.True(run.ExitCode == InstalledSandbox.Restart, run.Output + run.Error);
+        Assert.Contains("tâche -Action System", pc.Calls, StringComparison.Ordinal);
+        Assert.Equal(state == "Ready", pc.Calls.Contains("supprime le reste " + left, StringComparison.Ordinal));
+        Assert.DoesNotContain("NTLike-Rapport", pc.Calls, StringComparison.Ordinal);
+        Assert.Equal(state == "Running", Directory.Exists(folder));
     }
 
     /// <summary>Le fichier de réponses choisit la langue des comptes : le rapport d'un poste issu de l'image ne la dit pas fausse.</summary>

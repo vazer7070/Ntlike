@@ -27,14 +27,16 @@ internal sealed class FogInstalledSnapin : FogSnapinPackage
     private readonly IReadOnlyList<(string Name, Lazy<string> Script)> _files;
     private readonly int _timeout;
     private readonly string _path;
+    private readonly string? _edition;
 
-    private FogInstalledSnapin(int index, string prefix, string packagePrefix, Preset preset, string path, IReadOnlyList<(string Name, Lazy<string> Script)> files, IReadOnlyList<string> commands, int timeout)
+    private FogInstalledSnapin(int index, string prefix, string packagePrefix, Preset preset, string path, IReadOnlyList<(string Name, Lazy<string> Script)> files, IReadOnlyList<string> commands, int timeout, string? edition = null)
         : base(index, SnapinName(string.IsNullOrWhiteSpace(preset.Name) ? prefix : $"{prefix} - {preset.Name.Trim()}"), FileBaseName(packagePrefix + preset.Name), source: null, issues: [])
     {
         _path = path;
         _files = files;
         _commands = commands;
         _timeout = timeout;
+        _edition = edition;
     }
 
     public override string Path => _path;
@@ -98,7 +100,8 @@ internal sealed class FogInstalledSnapin : FogSnapinPackage
                 "deployment.upgrade",
                 options.ApplyPreset ? [upgrade, script] : [upgrade],
                 ["-Action Upgrade" + (options.ApplyPreset ? " -Apply " + InstalledScript.FileName : string.Empty)],
-                4 * 3600));
+                4 * 3600,
+                options.ApplyPreset ? InstalledEdition.DescribeChange(preset) : null));
         }
 
         var steps = SecureBootPreparation.Steps(preset);
@@ -117,7 +120,9 @@ internal sealed class FogInstalledSnapin : FogSnapinPackage
     public override FogSnapinUpload ToUpload(string? description = null, int? storageGroupId = null) => new()
     {
         Name = Name,
-        Description = description,
+
+        // FOG ne demande aucune confirmation : l'édition que prend l'ordinateur est dite là où le snapin se choisit.
+        Description = _edition is null ? description : string.Join(" ; ", new[] { description, $"édition : {_edition}" }.OfType<string>()),
         IsPack = true,
         RunWith = "cmd.exe",
         RunWithArgs = "/d /s /c \"\"[FOG_SNAPIN_PATH]\\" + FogWindowsSnapin.WrapperFileName + "\"\"",
