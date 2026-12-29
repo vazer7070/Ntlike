@@ -286,9 +286,9 @@ internal sealed class InstalledSandbox : IDisposable
             try { $null = & ([System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName) -NoLogo -NoProfile -NonInteractive @arguments } finally { $env:NTL_TEST_SYSTEM = $null }
             [Ntlike.Offline.Registry]::Load((Join-Path $TestRoot 'registre.txt'))
             $script:TestState = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($TestStatePath)) }
-        function Get-ScheduledTask { [CmdletBinding()] param([string]$TaskName, [string]$TaskPath) [pscustomobject]@{ State = 'Ready' } }
+        function Get-ScheduledTask { [CmdletBinding()] param([string]$TaskName, [string]$TaskPath) if ($TaskName) { [pscustomobject]@{ State = 'Ready' } } else { $TestState.leftTasks } }
         function Get-ScheduledTaskInfo { param([string]$TaskName) [pscustomobject]@{ LastTaskResult = 267011 } }
-        function Unregister-ScheduledTask { [CmdletBinding()] param([string]$TaskName, [string]$TaskPath, [bool]$Confirm) Write-TestCall 'supprime la tâche SYSTEM' }
+        function Unregister-ScheduledTask { [CmdletBinding()] param([string]$TaskName, [string]$TaskPath, [bool]$Confirm) Write-TestCall $(if (@($TestState.leftTasks | ForEach-Object { $_.TaskName }) -contains $TaskName) { 'supprime le reste ' + $TaskName } else { 'supprime la tâche SYSTEM' }) }
 
         # ----- Édition et clé : la clé n'arrive que par InvokeMethod.
         $NtlEditionPause = 1
@@ -382,6 +382,9 @@ internal sealed class InstalledSandbox : IDisposable
     public void Text(string key, string name, string value) => _registry.Add($"{key}\t{name}\ts\t{value}");
 
     public void Number(string key, string name, int value) => _registry.Add($"{key}\t{name}\td\t{value}");
+
+    /// <summary>Liste (<c>REG_MULTI_SZ</c>).</summary>
+    public void List(string key, string name, params string[] values) => _registry.Add($"{key}\t{name}\tm\t{string.Join("\\n", values)}");
 
     public void Key(string key) => _registry.Add(key);
 

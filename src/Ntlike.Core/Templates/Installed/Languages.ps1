@@ -1,6 +1,10 @@
 # ----- Langues ---------------------------------------------------------------
 
-# $NtlReference.languages : add (tag, name, interface, packageFrom), features (identity, name), remove, keep, default, fallback, sources.
+# $NtlReference.languages : add (tag, name, interface, packageFrom), features (identity, name), remove, keep, names (noms des langues
+# retirées), default, fallback, sources, limited (sources seulement).
+
+# Langue du système que le preset demande, quand « default » n'est plus dans la référence (« Again »).
+$script:NtlAwaitedLanguage = ''
 
 function Test-NtlServer { return ([string][Ntlike.Offline.Registry]::Read($NtlHost.Software + '\Microsoft\Windows NT\CurrentVersion', 'InstallationType') -like 'Server*') }
 
@@ -69,9 +73,8 @@ function Open-NtlLanguageSources {
 }
 
 function Test-NtlLanguageUpdate {
-    # Windows Update peut donner ce que les sources n'ont pas.
-    param([object[]]$Files)
-    return ($NtlHost.Online -and (-not $NtlReference.limitAccess -or $Files.Count -eq 0))
+    # Windows Update peut donner ce que les sources n'ont pas. Une source introuvable ne l'y autorise pas.
+    return ($NtlHost.Online -and -not $NtlReference.languages.limited)
 }
 
 function Add-NtlLanguage {
@@ -98,7 +101,7 @@ function Add-NtlLanguage {
         if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
         return
     }
-    if ($Server -or -not (Test-NtlLanguageUpdate -Files $Files)) { throw 'module linguistique absent des sources' }
+    if ($Server -or -not (Test-NtlLanguageUpdate)) { throw 'module linguistique absent des sources' }
     if (-not (Get-Command -Name 'Install-Language' -ErrorAction SilentlyContinue)) { throw 'cette version de Windows n''a pas Install-Language : ajoutez une source' }
     $null = Install-Language -Language $Language.tag -ExcludeFeatures
     $script:NtlRestart = $true
@@ -113,6 +116,37 @@ function Test-NtlLanguageRemoved {
     return $false
 }
 
+function Get-NtlLanguageName {
+    param([string]$Tag)
+    $known = $NtlReference.languages.names.PSObject.Properties[$Tag]
+    if ($known) { return ([string]$known.Value + ' (' + $known.Name + ')') }
+    return $Tag
+}
+
+function Get-NtlDisplayLanguage {
+    # Langue d'interface propre à un compte ; vide s'il suit le système. « Pending » : choisie, en usage à la prochaine session.
+    param([string]$Root)
+    foreach ($name in @('PreferredUILanguagesPending', 'PreferredUILanguages')) {
+        $tag = [string](@([Ntlike.Offline.Registry]::Read($Root + '\Control Panel\Desktop', $name)) | Select-Object -First 1)
+        if ($tag) { return $tag }
+    }
+    return ''
+}
+
+function Get-NtlAccountDisplays {
+    # Comptes existants qui ont leur propre langue d'interface.
+    foreach ($account in @(Get-NtlAccounts)) {
+        $mounted = $false
+        try {
+            if ($account.File) { Mount-NtlUserHive -Name $account.Root -File $account.File; $mounted = $true }
+            $tag = Get-NtlDisplayLanguage -Root $account.Root
+            if ($tag) { @{ Name = $account.Name; Tag = $tag } }
+        }
+        catch { Add-NtlNote ('Langue d''affichage de ' + $account.Name + ' non lue : ' + (Get-NtlMessage $_)) }
+        finally { if ($mounted) { Dismount-NtlUserHive -Name $account.Root } }
+    }
+}
+
 function Get-NtlLanguageCapabilities {
     # Composants de langue installés, avec leur genre et leur langue.
     param([object[]]$Capabilities)
@@ -125,18 +159,36 @@ function Get-NtlLanguageCapabilities {
 }
 
 function Sync-NtlRemovedLanguages {
-    param([object[]]$Capabilities, [bool]$DefaultFailed)
+    param([object[]]$Capabilities)
     $patterns = @($NtlReference.languages.remove | Where-Object { $_ })
     if ($patterns.Count -eq 0) { return }
-    # Un motif ne retire jamais la langue du système ; ni une langue nommée, si la nouvelle n'a pas pu être réglée.
     $keep = [string[]]@($NtlReference.languages.keep | Where-Object { $_ })
-    if ($DefaultFailed -or @($patterns | Where-Object { $_ -match '[*?]' }).Count -gt 0) { $keep += (Get-NtlSystemLanguage) }
     $interfaces = @(Get-NtlLanguageInterfaces | Where-Object { Test-NtlLanguageRemoved -Tag $_.Tag -Keep $keep })
     $features = @(Get-NtlLanguageCapabilities -Capabilities $Capabilities | Where-Object { Test-NtlLanguageRemoved -Tag $_.Tag -Keep $keep })
+    $tags = @(@($interfaces) + @($features) | ForEach-Object { $_.Tag })
+    if ($tags.Count -eq 0) { return }
+    # Un motif ne retire jamais la langue du système ; ni une langue nommée, tant que celle qui la remplace n'est pas réglée.
+    $wild = @($patterns | Where-Object { $_ -match '[*?]' }).Count -gt 0
+    $awaited = $(if ($NtlReference.languages.default) { [string]$NtlReference.languages.default.interface } else { $script:NtlAwaitedLanguage })
+    if ($wild -or $awaited) {
+        $system = [string](Get-NtlSystemLanguage)
+        $waits = $awaited -and $system -ne $awaited
+        # En comparaison, une correction la remplacera : elle reste une différence, sauf si Windows n'a pas de commande pour la régler.
+        if ($waits -and -not $script:NtlApply) { $waits = $NtlHost.Online -and -not (Get-Command -Name 'Set-SystemPreferredUILanguage' -ErrorAction SilentlyContinue) }
+        if ($waits -and $tags -contains $system) { Add-NtlNote ((Get-NtlLanguageName -Tag $system) + ' reste : c''est encore la langue du système.') }
+        if ($wild -or $waits) { $keep += $system }
+    }
+    # Un motif ne retire pas non plus celle qu'un compte affiche ; nommée, elle part, et son compte est nommé.
+    foreach ($account in @(Get-NtlAccountDisplays | Where-Object { $tags -contains $_.Tag -and $keep -notcontains $_.Tag })) {
+        if ($patterns -contains $account.Tag) { Add-NtlNote ((Get-NtlLanguageName -Tag $account.Tag) + ' est la langue d''affichage de ' + $account.Name + ', qui prendra celle du système.') }
+        else { $keep += $account.Tag }
+    }
+    $interfaces = @($interfaces | Where-Object { Test-NtlLanguageRemoved -Tag $_.Tag -Keep $keep })
+    $features = @($features | Where-Object { Test-NtlLanguageRemoved -Tag $_.Tag -Keep $keep })
     if (-not $script:NtlApply) {
-        foreach ($tag in @($interfaces | ForEach-Object { $_.Tag } | Select-Object -Unique)) { Add-NtlDifference -Section 'features' -Kind 'present' -Name $tag }
+        foreach ($tag in @($interfaces | ForEach-Object { $_.Tag } | Select-Object -Unique)) { Add-NtlDifference -Section 'features' -Kind 'present' -Name (Get-NtlLanguageName -Tag $tag) }
         foreach ($tag in @($features | ForEach-Object { $_.Tag } | Where-Object { @($interfaces | ForEach-Object { $_.Tag }) -notcontains $_ } | Select-Object -Unique)) {
-            Add-NtlDifference -Section 'features' -Kind 'present' -Name ($tag + ' : composants de langue')
+            Add-NtlDifference -Section 'features' -Kind 'present' -Name ((Get-NtlLanguageName -Tag $tag) + ' : composants de langue')
         }
         return
     }
@@ -152,7 +204,7 @@ function Sync-NtlRemovedLanguages {
     }
     foreach ($item in $interfaces) {
         $detail = $(if ($item.App) { $item.App.Package } else { $item.Package })
-        Invoke-NtlChange -NtlArea 'features' -NtlStatus 'removed' -NtlName $item.Tag -NtlDetail $detail -NtlChange {
+        Invoke-NtlChange -NtlArea 'features' -NtlStatus 'removed' -NtlName (Get-NtlLanguageName -Tag $item.Tag) -NtlDetail $detail -NtlChange {
             if ($item.App) {
                 if ($item.App.Provisioned) { $null = Remove-AppxProvisionedPackage @image -PackageName $item.App.Package }
                 else { Remove-AppxPackage -Package $item.App.Package -AllUsers }
@@ -175,7 +227,9 @@ function Sync-NtlLanguages {
     if ($features.Count -gt 0 -or @($wanted.remove | Where-Object { $_ }).Count -gt 0) { $capabilities = @(Get-NtlHostCapabilities | Where-Object { $_.Name -like 'Language.*' }) }
     $installed = @(Get-NtlLanguageInterfaces | ForEach-Object { $_.Tag })
     $missing = @($wanted.add | Where-Object { $_ -and $installed -notcontains $_.tag })
-    # Un composant que cette version de Windows ne connaît pas n'est pas une différence.
+    # Un composant que cette version de Windows ne connaît pas n'est pas une différence : il est nommé.
+    $unknown = @($features | Where-Object { $capabilities.Count -gt 0 -and @($capabilities | ForEach-Object { $_.Name }) -notcontains $_.identity } | ForEach-Object { $_.name })
+    if ($unknown.Count -gt 0) { Add-NtlNote ('Inconnu de cette version de Windows : ' + ($unknown -join ', ') + '.') }
     $waiting = @($features | Where-Object { $identity = $_.identity; @($capabilities | Where-Object { $_.Name -eq $identity -and $_.State -notin @('Installed', 'InstallPending') }).Count -gt 0 })
     if (-not $script:NtlApply) {
         foreach ($item in $missing) { Add-NtlDifference -Section 'features' -Kind 'missing' -Name $item.name }
@@ -193,7 +247,7 @@ function Sync-NtlLanguages {
             $source = @{}
             $folders = [string[]]@($files | Where-Object { $_.Name -like '*~31bf3856ad364e35~*' } | ForEach-Object { $_.DirectoryName } | Select-Object -Unique)
             if ($folders.Count -gt 0) { $source['Source'] = $folders }
-            if (-not (Test-NtlLanguageUpdate -Files $files)) { $source['LimitAccess'] = $true }
+            if (-not (Test-NtlLanguageUpdate)) { $source['LimitAccess'] = $true }
             foreach ($item in $waiting) {
                 Invoke-NtlChange -NtlArea 'features' -NtlStatus 'added' -NtlName $item.name -NtlChange {
                     $result = Add-WindowsCapability @image -Name $item.identity @source
@@ -204,24 +258,19 @@ function Sync-NtlLanguages {
         }
         finally { Dismount-NtlDiscs }
     }
-    $before = $script:NtlFailures
     if ($wanted.default) { Sync-NtlDefaultLanguage }
-    Sync-NtlRemovedLanguages -Capabilities $capabilities -DefaultFailed ($script:NtlFailures -gt $before)
+    Sync-NtlRemovedLanguages -Capabilities $capabilities
 }
 
 # ----- Langue par défaut -----------------------------------------------------
 
 function Get-NtlAccountLanguage {
-    # Langue d'un compte d'après sa ruche ; $null si elle est celle voulue. Sans langue d'interface propre, il suit le système.
+    # Langue d'un compte d'après sa ruche ; $null si elle est celle voulue.
     param([string]$Root)
     $wanted = $NtlReference.languages.default
     $locale = [string][Ntlike.Offline.Registry]::Read($Root + '\Control Panel\International', 'LocaleName')
-    # « Pending » : choisie, en usage à la prochaine session.
-    $interface = ''
-    foreach ($name in @('PreferredUILanguagesPending', 'PreferredUILanguages')) {
-        if (-not $interface) { $interface = [string](@([Ntlike.Offline.Registry]::Read($Root + '\Control Panel\Desktop', $name)) | Select-Object -First 1) }
-    }
-    if ($interface -and $interface -ne $wanted.interface) { return $interface }
+    $interface = Get-NtlDisplayLanguage -Root $Root
+    if ($wanted.interface -and $interface -and $interface -ne $wanted.interface) { return $interface }
     if ($locale -ne $wanted.locale) { if ($locale) { return $locale } else { return 'inconnue' } }
     return $null
 }
@@ -231,16 +280,17 @@ function Sync-NtlDefaultLanguage {
     if ($script:NtlApply -and -not $NtlHost.Online) { [void]$script:NtlLeft.Add('Langue par défaut'); return }
     $system = Get-NtlSystemLanguage
     $command = $NtlHost.Online -and (Get-Command -Name 'Set-SystemPreferredUILanguage' -ErrorAction SilentlyContinue)
-    if ($system -ne $wanted.interface) {
+    # Une région (fr-BE) n'a pas d'interface : la langue du système reste, le reste est réglé.
+    if ($wanted.interface -and $system -ne $wanted.interface) {
         if ($NtlHost.Online -and -not $command) { Add-NtlNote ('Langue du système : ' + $system + ', cette version de Windows n''a pas de commande pour elle.') }
         elseif (-not $script:NtlApply) { Add-NtlDifference -Section 'settings' -Kind 'different' -Name 'Langue du système' -Expected $wanted.interface -Actual $system }
     }
     if (-not $NtlHost.Online) { return }
-    if ($script:NtlApply -and @(Get-NtlLanguageInterfaces | ForEach-Object { $_.Tag }) -notcontains $wanted.interface) {
+    if ($script:NtlApply -and $wanted.interface -and @(Get-NtlLanguageInterfaces | ForEach-Object { $_.Tag }) -notcontains $wanted.interface) {
         Invoke-NtlChange -NtlArea 'settings' -NtlStatus 'changed' -NtlName 'Langue par défaut' -NtlChange { throw ($wanted.interface + ' n''est pas installée') }
         return
     }
-    if ($script:NtlApply -and $command -and $system -ne $wanted.interface) {
+    if ($script:NtlApply -and $command -and $wanted.interface -and $system -ne $wanted.interface) {
         Invoke-NtlChange -NtlArea 'settings' -NtlStatus 'changed' -NtlName 'Langue du système' -NtlDetail $wanted.interface -NtlChange {
             Set-SystemPreferredUILanguage -Language $wanted.interface
             if ((Get-NtlSystemLanguage) -ne $wanted.interface) { throw 'refusé par Windows' }

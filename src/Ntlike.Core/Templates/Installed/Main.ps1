@@ -74,6 +74,8 @@ function Invoke-NtlAgain {
     $NtlReference.checkDevices = $false
     if ($NtlReference.languages) {
         foreach ($list in @('add', 'features')) { $NtlReference.languages.$list = @() }
+        # La langue par défaut n'est pas réglée de nouveau, mais celle qu'elle remplace reste tant qu'elle ne l'est pas.
+        $script:NtlAwaitedLanguage = [string]$NtlReference.languages.default.interface
         $NtlReference.languages.PSObject.Properties.Remove('default')
     }
     if ($before -and $before -ne $version) { Write-NtlLine ('Windows est passé de ' + $before + ' à ' + $version + '.') }

@@ -116,6 +116,26 @@ public sealed class InstalledEditionScriptTests
         Assert.DoesNotContain(Directory.GetFiles(pc.PathOf(), "*", SearchOption.AllDirectories), f => Path.GetFileName(f) != "etat.json" && File.ReadAllText(f).Contains(Private, StringComparison.Ordinal));
     }
 
+    /// <summary>La clé du fichier de réponses remplace celle de l'image : le rapport d'un poste installé ne compare pas l'autre.</summary>
+    [Fact]
+    public void AnImageWhoseAnswerFileHasAnotherKey_DoesNotCompareItsOwn()
+    {
+        var professional = ProductKeyCatalog.FindGvlk("Professional", 26200)!.Key;
+        var preset = Preset("Professional", professional);
+        preset.Unattend.Enabled = true;
+        const string installs = "\"installs\":true";
+        Assert.Contains(installs, InstalledScript.ForImage(preset), StringComparison.Ordinal);
+        preset.Unattend.ProductKey = professional.ToLowerInvariant();
+        Assert.Contains(installs, InstalledScript.ForImage(preset), StringComparison.Ordinal);
+
+        preset.Unattend.ProductKey = Private;
+        Assert.DoesNotContain(installs, InstalledScript.ForImage(preset), StringComparison.Ordinal);
+        Assert.Contains("\"edition\":{\"id\":\"Professional\"", InstalledScript.ForImage(preset), StringComparison.Ordinal);
+        Assert.Contains(installs, InstalledScript.Generate(preset), StringComparison.Ordinal);
+        preset.Unattend.Enabled = false;
+        Assert.Contains(installs, InstalledScript.ForImage(preset), StringComparison.Ordinal);
+    }
+
     [UnixPowerShellFact]
     public void TheScriptAlone_NamesWhatItDoesNotDo()
     {

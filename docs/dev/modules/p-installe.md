@@ -45,7 +45,12 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
 - Écran d'accueil et nouveaux comptes : SYSTEM règle sa propre langue, puis la copie (`Copy-UserInternationalSettingsToSystem`, Windows 11 ; sinon un fichier
   d'`intl.cpl`). Une tâche planifiée d'une seule exécution, dans un dossier réservé, relance le script (`-Action System`). Comptes existants : avec `Users`,
   `AccountLanguage.ps1` à leur prochaine session.
-- Le retrait par motif épargne la langue du système ; un retrait nommé aussi quand la nouvelle langue n'a pas pu être réglée.
+- Le retrait par motif épargne la langue du système et celle qu'un compte existant affiche. Un retrait nommé épargne celle du système tant que la langue qui la
+  remplace n'est pas réglée, dans la tâche qui refait les retraits aussi ; il ne garde pas celle d'un compte, mais nomme ce compte.
+- Une région (fr-BE) par défaut n'a pas d'interface : formats, clavier et programmes non Unicode seulement.
+- Une source introuvable n'ouvre pas Windows Update quand `features.limitAccess` réserve les ajouts aux sources.
+- Tâche et dossier de SYSTEM : ceux d'un NTLike arrêté en cours de route partent avant les suivants, sauf si l'une de ces tâches tourne encore.
+- Rapport d'une image : pas de comparaison des langues avec `imagePerLanguage`, ni de `settings.productKey` si le fichier de réponses donne une autre clé.
 - `-Marker` : le script écrit ce fichier s'il a ajouté une langue ou une capacité prise dans un fichier. `UpdatePackageGuard.AddedMarker` ajoute alors de nouveau
   la même mise à jour cumulative ; si Windows en a une plus récente, le journal le dit.
 - Tâches et stratégies de `languages.keepUnused` : celles d'une image.

@@ -210,7 +210,7 @@ public sealed record InstalledReference
         ComponentPlanner.RequestedCapabilities(context.Preset) is not { Count: > 0 } added ? [] :
         [
             .. context.LanguageNeeds.Sources
-                .Where(s => s.Option?.StartsWith("languages.sources", StringComparison.Ordinal) == true && s.Suits(context.Target?.Info)
+                .Where(s => s.Option?.StartsWith("languages.sources", StringComparison.Ordinal) == true && (s.IsUnusable || s.Suits(context.Target?.Info))
                     && (s.Content is not { } content || added.Any(c => content.Holds(c, context.Target?.Architecture ?? ImageArchitecture.Unknown))))
                 .Select(s => s.Path),
         ];

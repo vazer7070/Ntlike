@@ -30,8 +30,11 @@ public sealed record InstalledWindows
 
     public string InstallationType { get; init; } = string.Empty;
 
-    /// <summary>« fr-FR » ; vide si le registre ne la donne pas.</summary>
+    /// <summary>Langue d'installation, « fr-FR » ; vide si le registre ne la donne pas.</summary>
     public string Language { get; init; } = string.Empty;
+
+    /// <summary>Langue d'interface réglée pour le système ; vide si c'est celle de l'installation.</summary>
+    public string DisplayLanguage { get; init; } = string.Empty;
 
     /// <summary>Langues dont l'interface est installée ; vide si elles n'ont pas été lues.</summary>
     public IReadOnlyList<string> Languages { get; init; } = [];
@@ -70,6 +73,7 @@ public static class InstalledWindowsReader
     private const string EnvironmentKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
     private const string LanguageKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Nls\Language";
     private const string InterfaceKey = @"HKLM\SYSTEM\CurrentControlSet\Control\MUI\UILanguages";
+    private const string DisplayKey = @"HKLM\SYSTEM\CurrentControlSet\Control\MUI\Settings";
 
     /// <summary>Le Windows démarré.</summary>
     /// <exception cref="PlatformNotSupportedException">NTLike ne fonctionne pas sous Windows.</exception>
@@ -82,7 +86,7 @@ public static class InstalledWindowsReader
         }
 
         var root = Path.GetPathRoot(Environment.SystemDirectory);
-        return Create(string.IsNullOrEmpty(root) ? @"C:\" : root, online: true, (key, name) => registry.ReadString(key, name) ?? registry.ReadDword(key, name)?.ToString(CultureInfo.InvariantCulture), registry.GetSubKeyNames(InterfaceKey));
+        return Create(string.IsNullOrEmpty(root) ? @"C:\" : root, online: true, (key, name) => registry.ReadString(key, name) ?? registry.ReadDword(key, name)?.ToString(CultureInfo.InvariantCulture) ?? registry.ReadStrings(key, name).FirstOrDefault(), registry.GetSubKeyNames(InterfaceKey));
     }
 
     /// <summary>Un Windows éteint, sur un autre volume.</summary>
@@ -92,7 +96,7 @@ public static class InstalledWindowsReader
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(inventory);
         var keys = new Dictionary<string, OfflineRegistryKey?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var key in new[] { VersionKey, NameKey, EnvironmentKey, LanguageKey, InterfaceKey })
+        foreach (var key in new[] { VersionKey, NameKey, EnvironmentKey, LanguageKey, InterfaceKey, DisplayKey })
         {
             keys[key] = await inventory.ReadRegistryKeyAsync(root, key, cancellationToken).ConfigureAwait(false);
         }
@@ -125,6 +129,7 @@ public static class InstalledWindowsReader
             Revision = Number("UBR"),
             InstallationType = read(VersionKey, "InstallationType")?.Trim() ?? string.Empty,
             Language = LanguageOf(read(LanguageKey, "InstallLanguage")),
+            DisplayLanguage = read(DisplayKey, "PreferredUILanguages")?.Split('\n')[0].Trim() ?? string.Empty,
             Languages = [.. languages.Select(LanguageCatalog.Normalize)],
             Architecture = read(EnvironmentKey, "PROCESSOR_ARCHITECTURE")?.Trim().ToUpperInvariant() switch
             {

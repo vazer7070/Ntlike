@@ -138,6 +138,32 @@ public sealed class InstalledLanguagePlanTests
         Assert.Contains(LanguageIssueCodes.DefaultRemoved, Codes(Build(preset)));
     }
 
+    /// <summary>Une région n'est jamais une langue à ajouter ; et la langue du système se retire avec la même remarque que celle d'installation.</summary>
+    [Fact]
+    public void ARegionByDefault_IsNeverMissing_AndTheLanguageOfTheSystemIsTold()
+    {
+        var preset = new Preset { Name = "Langues" };
+        preset.Languages.Default = "fr-BE";
+        Assert.DoesNotContain(LanguageIssueCodes.DefaultMissing, Codes(Build(preset)));
+
+        preset.Languages.Remove = ["fr-FR"];
+        preset.Languages.Default = null;
+        var english = Pc with { Language = "en-US", DisplayLanguage = "fr-FR", Languages = ["en-US", "fr-FR"] };
+        Assert.Equal("fr-FR est retiré alors que c'est la langue du système.", Build(preset, english).Issues.Single(i => i.Code == LanguageIssueCodes.DefaultRemoved).Message);
+        Assert.Single(Build(preset, Pc with { DisplayLanguage = "fr-FR" }).Issues, i => i.Code == LanguageIssueCodes.DefaultRemoved);
+        Assert.DoesNotContain(LanguageIssueCodes.DefaultRemoved, Codes(Build(preset, english with { DisplayLanguage = "en-US" })));
+    }
+
+    /// <summary>Une source introuvable ne laisse pas la place à Windows Update tant que le preset réserve ses ajouts à ses sources.</summary>
+    [Fact]
+    public void Started_ASourceThatIsMissing_IsNotReplacedByWindowsUpdate()
+    {
+        var preset = German(source: true);
+        Assert.Contains(InstalledIssueCodes.LanguagesNotFound, Codes(Build(preset, inputs: new InMemoryPlanInputs())));
+        preset.Features.LimitAccess = false;
+        Assert.Contains(InstalledIssueCodes.LanguagesFromUpdate, Codes(Build(preset, inputs: new InMemoryPlanInputs())));
+    }
+
     [Fact]
     public void TurnedOff_TheStepsAreThoseOfAnImage()
     {

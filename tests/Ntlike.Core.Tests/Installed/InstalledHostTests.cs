@@ -123,6 +123,23 @@ public sealed class InstalledHostTests : IDisposable
     }
 
     /// <summary>Le type qui crée le disque enfant se compile.</summary>
+    /// <summary>La langue que Windows affiche n'est pas toujours celle de son installation.</summary>
+    [Fact]
+    public async Task TheLanguageOfTheSystem_IsRead_OnlineAndOffline()
+    {
+        const string version = @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+        const string settings = @"HKLM\SYSTEM\CurrentControlSet\Control\MUI\Settings";
+        var registry = new InMemoryRegistryEditor();
+        registry.Set(@"HKLM\SYSTEM\CurrentControlSet\Control\Nls\Language", "InstallLanguage", RegistryValueType.String, "0409");
+        var windows = InstalledWindowsReader.ReadThisComputer(registry);
+        Assert.Equal(("en-US", string.Empty), (windows.Language, windows.DisplayLanguage));
+        registry.Set(settings, "PreferredUILanguages", RegistryValueType.MultiString, "fr-FR\nen-US");
+        Assert.Equal("fr-FR", InstalledWindowsReader.ReadThisComputer(registry).DisplayLanguage);
+
+        var inventory = new StubInventory { Keys = { [version] = [], [settings] = [new OfflineRegistryValue("PreferredUILanguages", RegistryValueType.MultiString, "fr-FR\nen-US")] } };
+        Assert.Equal("fr-FR", (await InstalledWindowsReader.ReadFolderAsync(@"E:\", inventory)).DisplayLanguage);
+    }
+
     [UnixPowerShellFact]
     public void ChildDisk_Compiles()
     {

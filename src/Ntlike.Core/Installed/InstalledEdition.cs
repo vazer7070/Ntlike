@@ -85,6 +85,20 @@ internal static class InstalledEdition
         return taken is null || (known is null && ProductKeyCatalog.FindGvlk(taken, null) is null) ? null : ShortName(taken);
     }
 
+    /// <summary>Preset d'une image, pour comparer l'ordinateur qui en vient : la clé de son fichier de réponses remplace celle de l'image.</summary>
+    public static Preset ForImage(Preset preset)
+    {
+        if (KeyOf(preset.Settings) is not { } key || preset.Unattend is not { Enabled: true } unattend || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
+            || string.IsNullOrWhiteSpace(unattend.ProductKey) || UnattendValidation.CheckProductKey(unattend.ProductKey) is not null || UnattendValidation.NormalizeProductKey(unattend.ProductKey) == key)
+        {
+            return preset;
+        }
+
+        var copy = Serialization.NtlikeJson.Clone(preset);
+        copy.Settings.ProductKey = null;
+        return copy;
+    }
+
     private static string? Asked(SystemSettingsOptions? settings) => string.IsNullOrWhiteSpace(settings?.Edition) ? null : settings.Edition.Trim();
 
     private static bool Fits(ProductKeyEntry key, string? edition) => edition is not null && key.EditionIds.Contains(edition, StringComparer.OrdinalIgnoreCase);
