@@ -459,7 +459,8 @@ change le support. Une construction reprise garde le plan qu'elle avait, même s
 ### Microsoft Defender
 
 Le kit KB4568292 contient `defender-dism-<arch>.cab`, prévu pour une image arrêtée. NTLike lit les versions de l'image, puis copie plateforme,
-moteur et définitions s'ils sont plus récents. Une image sans Defender est laissée telle quelle. Au premier démarrage, `mpam-fe.exe` est lancé
+moteur et définitions s'ils sont plus récents. Les fichiers de l'image se parcourent avec `FileTree` : non ouverts, ils portent tous l'attribut
+`ReparsePoint`. Une image sans Defender est laissée telle quelle. Au premier démarrage, `mpam-fe.exe` est lancé
 comme un logiciel. Les adresses sont celles de la documentation de Microsoft (`DefenderPackages`).
 
 ### `/ResetBase` laissé au poste
