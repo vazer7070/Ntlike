@@ -78,6 +78,7 @@ public static class ComputerReportExport
             "Étapes",
             ["Étape", "Début", "Durée", "Redémarrages", ""],
             report.Phases.Select(p => new[] { Text(ComputerReportText.Phase(p.Name)), p.Started is { } started ? Text(FrenchFormat.DateAndTime(started)) : string.Empty, Duration(p.Seconds), p.Restarts > 0 ? p.Restarts.ToString(CultureInfo.InvariantCulture) : string.Empty, p.Reference ? "machine de référence" : string.Empty }));
+        page.Table("Remarques", [""], report.Notes.Select(n => new[] { Text(n) }));
         page.Details("Journal", string.Empty, [""], report.Journal.Select(l => new[] { Text(l) }), isOpen: true);
         page.Line($"<footer>{Text(string.Join(" · ", new[] { FrenchFormat.DateAndTime(report.Written), report.Image.Id }.Where(t => t.Length > 0)))}</footer>");
         return page.ToString();

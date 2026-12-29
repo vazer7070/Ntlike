@@ -114,7 +114,7 @@ public static class ComputerReportText
         static (string, IReadOnlyList<(string, string)>) Section(string title, params (string Label, string Value)[] rows) => (title, [.. rows.Where(x => x.Value.Length > 0)]);
     }
 
-    /// <summary>Tout le détail d'un rapport : ses rubriques, puis les périphériques, les logiciels et les étapes. Une rubrique vide n'y est pas.</summary>
+    /// <summary>Tout le détail d'un rapport : ses rubriques, puis les périphériques, les logiciels, les étapes et les remarques. Une rubrique vide n'y est pas.</summary>
     public static IEnumerable<ComputerReportSection> Details(ComputerReportEntry entry)
     {
         var sections = Sections(entry).Select(s => new ComputerReportSection(s.Title, [.. s.Rows.Select(r => new ComputerReportLine(r.Label, r.Value))]));
@@ -123,7 +123,8 @@ public static class ComputerReportText
             sections = sections
                 .Append(new("Périphériques en erreur", [.. report.Devices.Select(d => new ComputerReportLine(d.Name, $"{d.Id}, {(d.IsDriverMissing ? "pilote manquant" : $"code {d.Code.ToString(CultureInfo.InvariantCulture)}")}", IsProblem: true))]))
                 .Append(new("Logiciels", [.. report.Software.Select(s => new ComputerReportLine(s.Name, Join(Software(s.State), s.Message, Duration(s.Seconds)), s.State is ReportedSoftwareState.Failed or ReportedSoftwareState.Missing or ReportedSoftwareState.Deferred))]))
-                .Append(new("Étapes", [.. report.Phases.Select(p => new ComputerReportLine(Phase(p.Name), Join(Duration(p.Seconds), Restarts(p.Restarts), p.Reference ? "machine de référence" : null, p.ExitCode is 0 or 3010 ? null : $"code {p.ExitCode.ToString(CultureInfo.InvariantCulture)}")))]));
+                .Append(new("Étapes", [.. report.Phases.Select(p => new ComputerReportLine(Phase(p.Name), Join(Duration(p.Seconds), Restarts(p.Restarts), p.Reference ? "machine de référence" : null, p.ExitCode is 0 or 3010 ? null : $"code {p.ExitCode.ToString(CultureInfo.InvariantCulture)}")))]))
+                .Append(new("Remarques", [.. report.Notes.Select(n => n.Split(" : ", 2)).Select(n => new ComputerReportLine(n[0], n.Length > 1 ? n[1] : string.Empty))]));
         }
 
         return sections.Where(s => s.Lines.Count > 0);

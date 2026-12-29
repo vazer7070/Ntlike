@@ -58,6 +58,11 @@ public class ComputerReportTests
         preset.Unattend.ComputerName = "PC-02";
         Assert.Equal(["Nom PC-01 au lieu de PC-02", "Non joint au domaine corp.example du preset", "Absent de l'image : 7-Zip"], ComputerReportReview.Compare(Report(), preset));
 
+        // Un preset Linux garde parfois ses sections de Windows, sans effet.
+        preset.System = PresetSystem.Linux;
+        Assert.Empty(ComputerReportReview.Compare(Report(), preset));
+        preset.System = PresetSystem.Windows;
+
         // Une autre image n'est comparée à rien ; un ordinateur en échec le reste.
         Assert.Empty(ComputerReportReview.Compare(Report(preset: "Serveurs"), preset));
         Assert.Equal(ComputerVerdict.Review, ComputerReportEntry.Of(Report()).With(["x"]).Verdict);
@@ -74,6 +79,11 @@ public class ComputerReportTests
         Assert.Equal(["Unité OU=B,DC=corp,DC=example, OU=A,DC=corp,DC=example dans FOG"], ComputerReportReview.Compare(joined, null, host));
         host.AdDomain = "autre.example";
         Assert.Equal(["Domaine corp.example, autre.example dans FOG"], ComputerReportReview.Compare(joined, null, host));
+
+        // Nom complet d'un poste Linux ; FOG n'a que le nom court.
+        Assert.Empty(ComputerReportReview.Compare(Report("poste-01.corp.example"), null, new FogReportHost { Name = "POSTE-01" }));
+        Assert.Single(ComputerReportReview.Compare(Report("poste-01.corp.example"), null, new FogReportHost { Name = "poste-02" }));
+        Assert.Single(ComputerReportReview.Compare(Report("poste-01.corp.example"), null, new FogReportHost { Name = "poste-01.autre.example" }));
 
         // FOG a envoyé l'image du preset, l'ordinateur en a une autre.
         Assert.Equal(["Image Serveurs au lieu de Postes"], ComputerReportReview.Compare(Report(preset: "Serveurs"), new Preset { Name = "Postes" }, new FogReportHost { Name = "PC-01", ImageName = "Postes" }, "Postes"));
@@ -118,6 +128,7 @@ public class ComputerReportTests
             Software = [new() { Name = "7-Zip", State = ReportedSoftwareState.Failed, Message = "Code 1603", Seconds = 65 }],
             Phases = [new() { Name = "PostSetup", Seconds = 120, Restarts = 2 }],
             Journal = ["ERREUR <x>"],
+            Notes = ["Microprogramme absent : iwlwifi-so-a0.ucode"],
         };
         var entry = ComputerReportEntry.Of(report);
         foreach (var html in new[] { ComputerReportExport.Html(entry), ComputerReportExport.Html([entry]) })
@@ -130,6 +141,9 @@ public class ComputerReportTests
         var details = ComputerReportText.Details(entry).ToDictionary(s => s.Title, s => s.Lines);
         Assert.Equal(new ComputerReportLine("Carte réseau", @"PCI\VEN_8086&DEV_15F3, pilote manquant", true), Assert.Single(details["Périphériques en erreur"]));
         Assert.Equal(new ComputerReportLine("7-Zip", "échec, Code 1603, 1 min 05 s", true), Assert.Single(details["Logiciels"]) with { Value = Assert.Single(details["Logiciels"]).Value.Replace('\u00a0', ' ') });
+        Assert.Equal(new ComputerReportLine("Microprogramme absent", "iwlwifi-so-a0.ucode"), Assert.Single(details["Remarques"]));
+        Assert.Contains("<td>Microprogramme absent : iwlwifi-so-a0.ucode</td>", ComputerReportExport.Html(entry), StringComparison.Ordinal);
+        Assert.DoesNotContain("Remarques", ComputerReportExport.Html(ComputerReportEntry.Of(Report())), StringComparison.Ordinal);
         Assert.Contains("2 redémarrages", Assert.Single(details["Étapes"]).Value, StringComparison.Ordinal);
     }
 
