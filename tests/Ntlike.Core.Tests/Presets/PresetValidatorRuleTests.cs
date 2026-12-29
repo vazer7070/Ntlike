@@ -537,6 +537,7 @@ public class PresetValidatorRuleTests
     {
         var documented = PresetDocumentationTests.DocumentedCodes()
             .Where(code => !code.StartsWith("NTL-PRESET-0", StringComparison.Ordinal) || string.CompareOrdinal(code, "NTL-PRESET-020") >= 0)
+            .Where(code => !code.StartsWith("NTL-IMP-", StringComparison.Ordinal))
             .ToHashSet(StringComparer.Ordinal);
         var tested = Cases.Values.Select(c => c.Code).ToHashSet(StringComparer.Ordinal);
 

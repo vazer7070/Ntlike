@@ -170,15 +170,33 @@ public static class PresetImporter
     }
 
     /// <summary>Un fichier <c>.reg</c> devient des opérations, modifiables une à une ; il n'est plus nécessaire ensuite.</summary>
+    /// <summary>Ruche du profil par défaut, chargée sous ce nom par les outils qui préparent une image ; le vrai profil de SYSTEM est <c>.DEFAULT</c>.</summary>
+    private const string LoadedDefaultProfile = @"HKEY_USERS\Default\";
+
     private static PresetImport ReadRegistryFile(string text, string source)
     {
         var parsed = RegFileParser.Parse(text);
         var preset = new Preset();
-        preset.Registry.Operations.AddRange(parsed.Operations);
-        return new PresetImport(PresetImportKind.RegistryFile, source, preset)
+        var left = parsed.Diagnostics.Select(d => new NotImportedItem($"ligne {d.Line}", null, d.Message)).ToList();
+        foreach (var operation in parsed.Operations)
         {
-            NotImported = parsed.Diagnostics.Select(d => new NotImportedItem($"ligne {d.Line}", null, d.Message)).ToList(),
-        };
+            if (operation.Key.StartsWith(LoadedDefaultProfile, StringComparison.OrdinalIgnoreCase))
+            {
+                operation.Key = @"HKEY_CURRENT_USER\" + operation.Key[LoadedDefaultProfile.Length..];
+            }
+
+            // Profil d'un compte, matériel… : une image ne les a pas.
+            if (OfflineRegistryTranslator.TranslateKey(operation.Key) is { IsSupported: false } translation)
+            {
+                left.Add(new NotImportedItem(operation.Key, operation.Name, translation.Issue?.Message ?? "Clé absente d'une image."));
+            }
+            else
+            {
+                preset.Registry.Operations.Add(operation);
+            }
+        }
+
+        return new PresetImport(PresetImportKind.RegistryFile, source, preset) { NotImported = left };
     }
 }
 

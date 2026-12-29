@@ -1,6 +1,7 @@
 using System.Text;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 
@@ -143,6 +144,15 @@ public sealed class PresetImporterTests
         Assert.Equal("ligne 6", Assert.Single(import.NotImported).Path);
     }
 
+    /// <summary>La ruche chargée « HKU\Default » est le profil par défaut ; le profil d'un compte n'est pas dans une image.</summary>
+    [Fact]
+    public void RegistryFile_OfALoadedProfile_GoesToEveryAccount()
+    {
+        var import = Read("Windows Registry Editor Version 5.00\r\n\r\n[hkey_users\\default\\Software\\Exemple]\r\n\"A\"=dword:1\r\n[HKEY_USERS\\.DEFAULT\\Software\\Exemple]\r\n\"B\"=dword:1\r\n[HKEY_USERS\\S-1-5-20\\Software\\Exemple]\r\n\"C\"=dword:1\r\n");
+        Assert.Equal([@"HKEY_CURRENT_USER\Software\Exemple", @"HKEY_USERS\.DEFAULT\Software\Exemple"], import.Preset.Registry.Operations.Select(o => o.Key));
+        Assert.Equal("C", Assert.Single(import.NotImported).Value);
+    }
+
     [Fact]
     public void NtlitePreset_KeepsOnlyNamesOfWindows()
     {
@@ -208,5 +218,22 @@ public sealed class PresetImporterTests
         Assert.Equal(("Atelier", "PC-42", null), (merged.Name, merged.Unattend.ComputerName, merged.Unattend.RegisteredOwner));
         Assert.Equal(["A"], merged.Components.RemoveAppx);
         Assert.NotNull(import.AnswerFile);
+    }
+
+    /// <summary>Un fichier qui laisse Windows choisir la langue ou le fuseau donne un preset sans erreur.</summary>
+    [Fact]
+    public void SettingsAbsentFromTheFile_AreNotErrors()
+    {
+        var import = Read("""
+            <unattend xmlns="urn:schemas-microsoft-com:unattend">
+              <settings pass="specialize">
+                <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                  <ComputerName>PC-42</ComputerName>
+                </component>
+              </settings>
+            </unattend>
+            """);
+        Assert.Equal((string.Empty, string.Empty), (import.Preset.Unattend.TimeZone, import.Preset.Unattend.UILanguage));
+        Assert.DoesNotContain(PresetValidator.Validate(import.Preset), i => i.Severity == IssueSeverity.Error);
     }
 }

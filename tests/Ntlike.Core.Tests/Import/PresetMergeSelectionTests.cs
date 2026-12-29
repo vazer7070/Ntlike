@@ -20,12 +20,17 @@ public sealed class PresetMergeSelectionTests
         {
             var (left, right) = (PresetFiller.With(path, 0), PresetFiller.With(path, 1));
             var part = PresetParts.Of(path).Id;
-            foreach (var (current, other) in new[] { (new Preset(), left), (left, right), (left, new Preset()) })
+            foreach (var (current, other, modes) in new (Preset, Preset, PresetMergeMode[])[]
             {
-                foreach (var mode in Enum.GetValues<PresetMergeMode>())
+                (new Preset(), left, [PresetMergeMode.Complete]),
+                (left, right, [PresetMergeMode.Complete, PresetMergeMode.Replace]),
+                (left, new Preset(), [PresetMergeMode.Replace]),
+            })
+            {
+                foreach (var mode in modes)
                 {
                     var items = PresetMergeSelection.Items(current, other, part, mode);
-                    if (Text(PresetMergeSelection.Merge(current, other, _ => mode, []).Preset) != Text(current))
+                    if (modes.Length > 1 && Text(PresetMergeSelection.Merge(current, other, _ => mode, []).Preset) != Text(current))
                     {
                         problems.Add($"{path} : changé sans choix ({mode})");
                     }

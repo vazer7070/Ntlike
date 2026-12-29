@@ -85,11 +85,13 @@ public static partial class PresetValidator
                 return;
             }
 
-            CheckLanguage(u.UILanguage, "unattend.uiLanguage", "NTL-UNATT-104", "NTL-UNATT-146");
-            CheckLanguage(u.SystemLocale, "unattend.systemLocale", "NTL-UNATT-104", "NTL-UNATT-146");
-            CheckLanguage(u.UserLocale, "unattend.userLocale", "NTL-UNATT-104", "NTL-UNATT-146");
-            CheckInputLocale(u.InputLocale, "unattend.inputLocale", "NTL-UNATT-105");
-            CheckTimeZone(u.TimeZone, "unattend.timeZone", "NTL-UNATT-106", "NTL-UNATT-147");
+            // Vide : absent du fichier de réponses, comme dans un fichier importé qui laisse Windows choisir.
+            static string? Written(string? value) => string.IsNullOrEmpty(value) ? null : value;
+            CheckLanguage(Written(u.UILanguage), "unattend.uiLanguage", "NTL-UNATT-104", "NTL-UNATT-146");
+            CheckLanguage(Written(u.SystemLocale), "unattend.systemLocale", "NTL-UNATT-104", "NTL-UNATT-146");
+            CheckLanguage(Written(u.UserLocale), "unattend.userLocale", "NTL-UNATT-104", "NTL-UNATT-146");
+            CheckInputLocale(Written(u.InputLocale), "unattend.inputLocale", "NTL-UNATT-105");
+            CheckTimeZone(Written(u.TimeZone), "unattend.timeZone", "NTL-UNATT-106", "NTL-UNATT-147");
 
             if (Has(u.ProductKey) && !ProductKeyFormat().IsMatch(u.ProductKey.Trim()))
             {

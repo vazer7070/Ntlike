@@ -5,7 +5,14 @@
              xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
              Focusable="False">
   <UserControl.Resources>
-    <ResourceDictionary Source="../Shared/GridStyles.xaml" />
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../Shared/GridStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <Style x:Key="ValueCell" TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+      </Style>
+    </ResourceDictionary>
   </UserControl.Resources>
   <!-- Fragment XML (DataContext : FragmentViewModel). -->
   <DockPanel>
@@ -29,9 +36,8 @@
       <TabItem Header="Réglages">
         <DataGrid Margin="0,8,0,0" ItemsSource="{Binding Settings}" MinHeight="140" AutomationProperties.Name="Réglages gardés">
           <DataGrid.Columns>
-            <DataGridTextColumn Header="Réglage" Binding="{Binding Name, Mode=OneWay}" Width="1.2*" IsReadOnly="True" ElementStyle="{StaticResource TrimmedCell}" />
-            <DataGridTextColumn Header="Valeur" Binding="{Binding Value}" Width="*" ElementStyle="{StaticResource TrimmedCell}" />
-            <DataGridTextColumn Header="Composant" Binding="{Binding Component, Mode=OneWay}" Width="0.7*" IsReadOnly="True" ElementStyle="{StaticResource TrimmedCell}" />
+            <DataGridTextColumn Header="Réglage" Binding="{Binding Name, Mode=OneWay}" Width="1.2*" IsReadOnly="True" ElementStyle="{StaticResource ValueCell}" />
+            <DataGridTextColumn Header="Valeur" Binding="{Binding Value}" Width="*" ElementStyle="{StaticResource ValueCell}" />
             <DataGridTemplateColumn Width="46" CanUserResize="False">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>

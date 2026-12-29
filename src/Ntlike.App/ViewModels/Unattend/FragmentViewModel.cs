@@ -10,13 +10,12 @@ using Ntlike.Core.Validation;
 namespace Ntlike.App.ViewModels.Unattend;
 
 /// <summary>Réglage d'un fragment, modifiable sans toucher au XML.</summary>
-public sealed partial class FragmentSettingRow(FragmentSetting setting, Action<string> write, Action remove) : ObservableObject
+public sealed partial class FragmentSettingRow(FragmentSetting setting, bool showComponent, Action<string> write, Action remove) : ObservableObject
 {
     private string _value = setting.Value;
 
-    public string Component => setting.Component;
-
-    public string Name => setting.Name;
+    /// <summary>Le composant n'est nommé que si le fragment en a plusieurs.</summary>
+    public string Name { get; } = showComponent ? $"{setting.Component}/{setting.Name}" : setting.Name;
 
     public string Value
     {
@@ -101,7 +100,7 @@ public sealed class FragmentViewModel : StagedItemViewModel
 
     /// <summary>Réglages du fragment, lus quand on les montre ; vide si le XML est invalide.</summary>
     public IReadOnlyList<FragmentSettingRow> Settings =>
-        _settings ??= FragmentSettings.List(_fragment.Xml).Select((s, i) => new FragmentSettingRow(s, v => SetValue(i, v), () => Xml.Text = FragmentSettings.Remove(_fragment.Xml, i))).ToList();
+        _settings ??= FragmentSettings.List(_fragment.Xml).Select((s, i) => new FragmentSettingRow(s, _components.Contains(',', StringComparison.Ordinal), v => SetValue(i, v), () => Xml.Text = FragmentSettings.Remove(_fragment.Xml, i))).ToList();
 
     protected override string StageProperty => "pass";
 

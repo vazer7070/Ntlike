@@ -428,7 +428,7 @@ montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournie
 | `customAnswerFile` | — | Fichier de réponses personnalisé utilisé tel quel, à la place du fichier généré. |
 | `uiLanguage`, `systemLocale`, `userLocale` | `fr-FR` | Langue et paramètres régionaux. |
 | `inputLocale` | `040c:0000040c` | Clavier (français AZERTY). |
-| `timeZone` | `Romance Standard Time` | Fuseau horaire (identifiant Windows). |
+| `timeZone` | `Romance Standard Time` | Fuseau horaire (identifiant Windows). Vide, comme les langues et le clavier : non écrit, Windows choisit ou demande. |
 | `productKey` | — | Clé de produit (`XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`), par exemple une clé d'installation générique. Une clé qui n'est pas publiée par Microsoft (MAK, clé commerciale) rend les fichiers de réponses sensibles et n'est jamais écrite dans celui du client WDS. |
 | `autoProductKey` | `true` | Sans `productKey` : insère pour une édition de Windows Server la clé client KMS (GVLK) publiée par Microsoft, qui demande un serveur KMS pour l'activation ; une édition cliente reçoit une clé vide, pour que l'installation ne la demande pas. |
 | `editionIndex`, `editionName` | — | Édition à installer (un seul des deux ; l'index est prioritaire), désignée dans l'image **source** ; `editionName` accepte aussi le nouveau nom donné par `output.renames`. NTLike écrit l'index de l'image produite, renumérotée si `output.removeOtherEditions` supprime des éditions. |
@@ -1088,7 +1088,7 @@ détecté et redémarre. Il peut être démarré en PXE par WDS ou par FOG (menu
 
 ## Import
 
-`ntlike preset import` et le menu « Importer… » reconnaissent un fichier à son contenu. Rien n'est appliqué avant l'accord de
+`ntlike preset import` et le menu « Preset » reconnaissent un fichier à son contenu. Rien n'est appliqué avant l'accord de
 l'utilisateur, et ce qui n'est pas repris est toujours listé.
 
 | Source | Repris |
