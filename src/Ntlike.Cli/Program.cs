@@ -163,7 +163,7 @@ public static class Program
             languages.AddCommand<LanguageListCommand>("list")
                 .WithDescription("Liste les langues d'une version de Windows.")
                 .WithExample("languages", "list", "--build", "26100")
-                .WithExample("languages", "list", "--server", "--json");
+                .WithExample("languages", "list", "--windows-server", "--json");
             languages.AddCommand<LanguageFeaturesCommand>("features")
                 .WithDescription("Liste les fonctionnalités à la demande, leur taille et ce dont elles dépendent.")
                 .WithExample("languages", "features", "--build", "26100");

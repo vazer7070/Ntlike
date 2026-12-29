@@ -10,6 +10,7 @@ using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Commands.Drivers;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
+using Ntlike.Cli.Commands.Languages;
 using Ntlike.Cli.Commands.Linux;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
@@ -51,6 +52,12 @@ public partial class DocumentationTests
         [typeof(AnswerProblemJson)] = "answer validate",
         [typeof(EditionJson)] = "info",
         [typeof(LinuxImageJson)] = "info",
+        [typeof(LanguageJson)] = "languages list",
+        [typeof(FeatureOnDemandJson)] = "languages features",
+        [typeof(ImageLanguageJson)] = "languages image",
+        [typeof(LanguageSourceJson)] = "languages sources",
+        [typeof(LanguageMediaJson)] = "languages media",
+        [typeof(LanguageGetJson)] = "languages get",
         [typeof(LinuxVariantJson)] = "info",
         [typeof(LinuxLayerJson)] = "info",
         [typeof(LinuxDiskJson)] = "info",

@@ -27,7 +27,7 @@
     </Border>
     <ItemsControl Margin="0,0,0,8" ItemsSource="{Binding Downloads}" ItemTemplate="{StaticResource DownloadLine}" Focusable="False"
                   Visibility="{Binding Downloads.Count, Converter={StaticResource CountToVisibility}}" />
-    <Expander Header="Sources des langues et des fonctionnalités" Margin="0,0,0,8">
+    <Expander Header="Dossiers et ISO de langues" Margin="0,0,0,8">
       <StackPanel Margin="0,8,0,0">
         <ContentControl Content="{Binding Sources}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
         <CheckBox Margin="0,8,0,0" Content="Télécharger ce qui manque à la construction" IsChecked="{Binding Download}" />

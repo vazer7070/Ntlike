@@ -117,7 +117,7 @@ try {
 
     Write-Section 'Fichiers'
     if (-not $Source -and $Download) {
-        $arguments = @('languages', 'media', '--build', "$build", '--json') + $(if ($Server) { '--server' })
+        $arguments = @('languages', 'media', '--build', "$build", '--json') + $(if ($Server) { '--windows-server' })
         $media = @(((& $Program @arguments) -join '' | ConvertFrom-Json) | Where-Object { $_.system -eq $(if ($Server) { 'server' } else { 'client' }) -and $_.content -contains 'languages' -and $_.content -contains 'features' }) | Select-Object -First 1
         if (-not $media) { throw "Microsoft ne publie pas d'ISO de langues pour la build $build : donnez -Source." }
         Write-Host "> ntlike languages get $($media.id)"

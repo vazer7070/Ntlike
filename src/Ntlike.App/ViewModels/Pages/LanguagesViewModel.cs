@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
@@ -348,11 +350,40 @@ public sealed partial class LanguagesViewModel : PageViewModel
         Edited();
     }
 
+    /// <summary>Code d'une langue que la liste n'a pas : région (<c>fr-BE</c>) ou module absent du catalogue.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddOtherCommand))]
+    private string _other = string.Empty;
+
+    private bool CanAddOther => OtherTag().IsMatch(Other.Trim());
+
+    /// <summary>Ajoute la langue écrite ; une région, sans interface propre, devient la langue par défaut.</summary>
+    [RelayCommand(CanExecute = nameof(CanAddOther))]
+    private void AddOther()
+    {
+        var tag = LanguageCatalog.Normalize(Other.Trim());
+        Other = string.Empty;
+        if (LanguageCatalog.Find(tag)?.Kind == LanguageKind.Region)
+        {
+            Options.Default = tag;
+        }
+        else if (!Tags(Options.Add).Contains(tag, StringComparer.OrdinalIgnoreCase))
+        {
+            Options.Add.Add(tag);
+        }
+
+        BuildRows();
+        Edited();
+    }
+
+    [GeneratedRegex(@"\A[A-Za-z]{2,3}(-[A-Za-z]{4})?(-([A-Za-z]{2}|[0-9]{3}))?(-[A-Za-z0-9]{4,8})?\z", RegexOptions.CultureInvariant)]
+    private static partial Regex OtherTag();
+
     /// <summary>Langue par défaut ; celle de l'image se choisit en n'écrivant rien. Une langue absente est aussi ajoutée.</summary>
     private void ChooseDefault(ContentRow row)
     {
         Options.Default = row.Id.Equals(ImageDefault, StringComparison.OrdinalIgnoreCase) && !Options.RetailDefaults ? null : row.Id;
-        if (Installed is { Count: > 0 } installed && !installed.Contains(row.Id, StringComparer.OrdinalIgnoreCase) && !Tags(Options.Add).Contains(row.Id, StringComparer.OrdinalIgnoreCase))
+        if (LanguageCatalog.Find(row.Id)?.Kind != LanguageKind.Region && Installed is { Count: > 0 } installed && !installed.Contains(row.Id, StringComparer.OrdinalIgnoreCase) && !Tags(Options.Add).Contains(row.Id, StringComparer.OrdinalIgnoreCase))
         {
             Options.Add.Add(row.Id);
         }

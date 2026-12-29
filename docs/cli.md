@@ -947,7 +947,7 @@ Liste les langues dont l'interface existe : module complet, ou module d'interfac
 | Option | Description |
 |---|---|
 | `--build <NUMERO>` | Build de Windows, ex. `26100`. Par défaut : toutes. |
-| `--server` | Langues de Windows Server. |
+| `--windows-server` | Langues de Windows Server. |
 | `--json` | Sortie JSON : `tag`, `name`, `kind` (`pack`, `interface`), `bases`, `features`. |
 
 ```powershell
@@ -961,7 +961,7 @@ Liste les fonctionnalités à la demande que Microsoft documente, hors langues.
 | Option | Description |
 |---|---|
 | `--build <NUMERO>` | Build de Windows, ex. `26100`. Par défaut : toutes. |
-| `--server` | Fonctionnalités de Windows Server. |
+| `--windows-server` | Fonctionnalités de Windows Server. |
 | `--json` | Sortie JSON : `identity`, `name`, `category`, `size` (octets), `requires`, `hasLanguages`, `preinstalled`, `system`, `minBuild`, `maxBuild`. |
 
 ```powershell
@@ -1001,7 +1001,7 @@ Liste les supports dont Microsoft publie l'adresse, et la page qui la donne.
 | Option | Description |
 |---|---|
 | `--build <NUMERO>` | Build de Windows. |
-| `--server` | Windows Server. |
+| `--windows-server` | Windows Server. |
 | `--json` | Sortie JSON : `id`, `name`, `system`, `minBuild`, `maxBuild`, `architecture`, `content`, `address`, `page`. |
 
 ```powershell

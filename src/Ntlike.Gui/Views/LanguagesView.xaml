@@ -78,6 +78,7 @@
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBlock Text="Ajoutés avec elle" Style="{StaticResource FieldLabel}" Margin="0,3,12,0" />
             <ItemsControl Grid.Column="1" ItemsSource="{Binding Features}" Focusable="False">
@@ -105,7 +106,16 @@
               <ComboBox Width="200" Margin="0,0,0,4" ItemsSource="{Binding Fallbacks}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Fallback}"
                         infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Langue de repli" />
             </WrapPanel>
-            <WrapPanel Grid.Row="3" Grid.ColumnSpan="2" Margin="0,6,0,0">
+            <TextBlock Grid.Row="3" Text="Autre langue" Style="{StaticResource FieldLabel}" Margin="0,14,12,0" />
+            <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,6,0,0">
+              <TextBox Width="120" Text="{Binding Other, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="fr-BE" AutomationProperties.Name="Code de langue">
+                <TextBox.InputBindings>
+                  <KeyBinding Key="Return" Command="{Binding AddOtherCommand}" />
+                </TextBox.InputBindings>
+              </TextBox>
+              <Button Content="Ajouter" Margin="8,0,0,0" Command="{Binding AddOtherCommand}" />
+            </StackPanel>
+            <WrapPanel Grid.Row="4" Grid.ColumnSpan="2" Margin="0,6,0,0">
               <CheckBox Margin="0,2,20,4" Content="Fuseau et clavier de la langue par défaut" IsChecked="{Binding RetailDefaults}" />
               <CheckBox Margin="0,2,0,4" Content="Garder les langues inutilisées" ToolTip="Windows les retire sinon après l'installation" IsChecked="{Binding KeepUnused}" />
             </WrapPanel>

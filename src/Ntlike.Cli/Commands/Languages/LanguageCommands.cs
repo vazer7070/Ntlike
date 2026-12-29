@@ -60,7 +60,7 @@ internal class LanguageVersionSettings : CommandSettings
     [Description("Build de Windows, ex. 26100. Par défaut : toutes.")]
     public int? Build { get; set; }
 
-    [CommandOption("--server")]
+    [CommandOption("--windows-server")]
     [Description("Windows Server.")]
     public bool Server { get; set; }
 

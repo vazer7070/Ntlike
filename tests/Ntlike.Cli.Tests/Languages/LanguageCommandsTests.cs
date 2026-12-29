@@ -30,7 +30,7 @@ public sealed class LanguageCommandsTests : IDisposable
     [Fact]
     public void List_ForAServer_HasNoInterfacePack()
     {
-        var languages = Json("languages", "list", "--build", "26100", "--server", "--json");
+        var languages = Json("languages", "list", "--build", "26100", "--windows-server", "--json");
 
         Assert.Equal(18, languages.Count);
         Assert.DoesNotContain(languages, l => l.GetProperty("kind").GetString() == "interface");

@@ -54,7 +54,7 @@ public class LanguagesViewModelTests
         Assert.Equal(("fr-FR", "Installée", true), (french.Id, french.State, french.IsDefault));
         Assert.Null(french.Origin);
         Assert.Equal("À télécharger", page.List.Find("de-DE")!.Origin);
-        Assert.True(page.List.AllRows.Count > 100);
+        Assert.Equal(88, page.List.AllRows.Count);
         Assert.Equal("1 installée", page.Summary);
         Assert.Null(page.Files.Missing);
         Assert.False(host.Session.IsDirty);
@@ -290,6 +290,29 @@ public class LanguagesViewModelTests
         host.Session.LoadPreset(new Preset(), IntegrateHost.PresetPath);
         Assert.Equal((LanguageLayout.Multilingual, string.Empty, false), (page.Layout, page.Fallback, page.RetailDefaults));
         Assert.True(page.Features[0].IsChecked);
+        await page.Analysis;
+        page.OnDeactivated();
+    });
+
+    [Fact]
+    public void AnyCodeIsAccepted_ARegionBecomesTheDefault() => UiThread.Run(async () =>
+    {
+        using var host = HostWith(Edition(languages: ["fr-FR"]));
+        var page = Open(host);
+        await page.OnActivatedAsync();
+
+        page.Other = "fr BE";
+        Assert.False(page.AddOtherCommand.CanExecute(null));
+        page.Other = "fr-BE";
+        page.AddOtherCommand.Execute(null);
+        Assert.Equal("fr-BE", host.Session.Preset.Languages.Default);
+        Assert.Empty(host.Session.Preset.Languages.Add);
+        Assert.True(page.List.Find("fr-BE")!.IsDefault);
+
+        page.Other = "xx-YY";
+        page.AddOtherCommand.Execute(null);
+        Assert.Equal(["xx-YY"], host.Session.Preset.Languages.Add);
+        Assert.Empty(page.Other);
         await page.Analysis;
         page.OnDeactivated();
     });
