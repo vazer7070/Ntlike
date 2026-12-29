@@ -45,6 +45,9 @@ public sealed record ComputerReportEntry
     public (int Installed, int Total) Software => Report is null ? (0, 0)
         : (Report.Software.Count(s => s.State == ReportedSoftwareState.Succeeded), Report.Software.Count(s => s.State != ReportedSoftwareState.Skipped));
 
+    /// <summary>Son dernier rapport attend encore une étape : un nouveau dirait la suite.</summary>
+    public bool IsWaiting => Report is { Waiting.Count: > 0 };
+
     public bool NeedsAttention => Verdict != ComputerVerdict.Right;
 
     /// <summary>Entrée d'un rapport, sans rien à quoi le comparer.</summary>
