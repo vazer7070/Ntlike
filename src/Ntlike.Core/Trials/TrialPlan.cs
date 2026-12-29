@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using Ntlike.Core.Files;
-using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
@@ -27,9 +26,6 @@ public sealed record TrialRequest
     public int Index { get; init; } = 1;
 
     public TrialEngine Engine { get; init; } = TrialEngine.HyperV;
-
-    /// <summary>Image Linux reconnue dans le fichier.</summary>
-    public LinuxImageInfo? Linux { get; init; }
 
     /// <summary>Compte d'administrateur de la machine, quand le preset n'en dit pas.</summary>
     public string? User { get; init; }
@@ -250,6 +246,7 @@ public static class TrialPlanner
             {
                 Name = $"{TrialMachine.Prefix}{id}-{number}",
                 Folder = WinPath.Combine(FolderOf(request.Layout, id), number.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Engine = request.Engine,
                 System = preset.System,
                 Media = media,
                 MediaPath = request.Image,

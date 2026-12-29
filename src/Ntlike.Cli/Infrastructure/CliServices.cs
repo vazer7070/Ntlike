@@ -98,6 +98,12 @@ public static class CliServices
         services.AddSingleton<PlanPreparer>();
         services.AddSingleton<PlanRunner>();
         services.AddSingleton<Commands.Report.ReportSource>();
+        services.AddSingleton<IInstalledHost>(sp => sp.GetRequiredService<InstalledHost>());
+        services.AddSingleton<Core.Trials.ITrialDiskReader, Core.Trials.TrialDiskReader>();
+        services.AddSingleton<Core.Trials.HyperVTrialHost>();
+        services.AddSingleton<Core.Trials.QemuTrialHost>();
+        services.AddSingleton<Core.Trials.ITrialHost>(sp => sp.GetRequiredService<IHostEnvironment>().IsWindows ? sp.GetRequiredService<Core.Trials.HyperVTrialHost>() : sp.GetRequiredService<Core.Trials.QemuTrialHost>());
+        services.AddSingleton<Commands.Trials.TrialServices>();
         services.AddSingleton<DeploymentArtifacts>();
         services.AddSingleton(_ => new DownloadConnection());
         services.AddSingleton<DownloadService>();

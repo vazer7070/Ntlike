@@ -60,11 +60,14 @@ public sealed record TrialHostStatus
     /// <summary>Message d'Hyper-V.</summary>
     public string? Detail { get; init; }
 
+    public TrialEngine Engine { get; init; }
+
     /// <summary>Ce qui manque, en une phrase ; null si tout est prêt.</summary>
     [JsonIgnore]
     public string? Problem => State switch
     {
         TrialHostState.Ready => null,
+        _ when Engine == TrialEngine.Qemu => "QEMU et OVMF manquent sur cet ordinateur : paquets qemu-system-x86 et ovmf.",
         TrialHostState.NotElevated => "Hyper-V exige que NTLike soit lancé en administrateur.",
         TrialHostState.NotEnabled => "Hyper-V n'est pas activé sur cet ordinateur.",
         TrialHostState.RestartRequired => "Hyper-V sera prêt après un redémarrage de l'ordinateur.",
@@ -85,6 +88,8 @@ public sealed record TrialMachine
 
     /// <summary>Dossier de ses disques, effacé avec elle.</summary>
     public required string Folder { get; init; }
+
+    public TrialEngine Engine { get; init; }
 
     public PresetSystem System { get; init; }
 
@@ -112,7 +117,7 @@ public sealed record TrialMachine
     /// <summary>Dossier des journaux de NTLike dans la machine.</summary>
     public string LogDirectory { get; init; } = PostSetup.PostSetupPaths.DefaultLogDirectory;
 
-    public string SystemDisk => WinPath.Combine(Folder, "systeme.vhdx");
+    public string SystemDisk => WinPath.Combine(Folder, Engine == TrialEngine.Qemu ? "systeme.qcow2" : "systeme.vhdx");
 
     public string DataDiskPath => WinPath.Combine(Folder, "donnees.vhdx");
 
@@ -266,6 +271,8 @@ public sealed record TrialLeftover
 /// <summary>Machines d'essai de cet ordinateur. Seules celles que NTLike a créées et marquées sont lues, arrêtées ou effacées.</summary>
 public interface ITrialHost
 {
+    TrialEngine Engine => TrialEngine.HyperV;
+
     Task<TrialHostStatus> ReadStatusAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default);
 
     /// <summary>Active Hyper-V. Rend vrai si l'ordinateur doit redémarrer ; il n'est jamais redémarré d'ici.</summary>

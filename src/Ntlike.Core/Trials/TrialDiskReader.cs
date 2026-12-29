@@ -72,7 +72,7 @@ public sealed class TrialDiskReader(IInstalledHost installed, IImageInventory in
             var image = await Task.Run(() => LinuxImageProbe.Read(disk, null, cancellationToken), cancellationToken).ConfigureAwait(false);
             if (image is null)
             {
-                return new TrialDiskReading(string.Empty, [Unread("aucun Linux reconnu sur le disque")]);
+                return new TrialDiskReading(string.Empty, [new TrialCheck(TrialChecks.Setup, "Système installé", TrialCheckState.Failed) { Actual = "aucun Linux reconnu sur le disque" }]);
             }
 
             var target = LinuxTargets.Of(image, new LinuxImageOptions())[0];

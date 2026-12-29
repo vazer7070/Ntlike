@@ -836,6 +836,21 @@ downloads = Téléchargements
 bitLocker = BitLocker
 arguments = Autres arguments de Setup
 
+[trial]
+scenarios = Scénarios | Scénario
+memoryMb = Mémoire (Mo)
+processors = Processeurs
+diskSizeGb = Disque (Go)
+secureBoot = Secure Boot
+tpm = Puce TPM
+switch = Réseau
+timeoutMinutes = Durée maximale (minutes)
+keepMachine = Garder la machine
+ignoredChecks = Contrôles ignorés | Contrôle ignoré
+update = Mise à jour à essayer
+capability = Capacité à essayer
+capabilitySource = ISO des fonctionnalités
+
 [linux.image]
 variants = Variantes | Variante
 languages = Langues | Langue
@@ -1961,6 +1976,19 @@ Startup = Au démarrage
 Logon = À l'ouverture de session
 Daily = Tous les jours
 Weekly = Tous les lundis
+
+[=TrialScenario]
+Normal = Installation
+TwoDisks = Deux disques
+PowerCut = Coupure de courant
+Reinstall = Réinstallation
+Maintenance = Maintenance
+
+[=TrialSecureBoot]
+Auto = Selon l'image
+Windows = Windows
+MicrosoftUefiCa = Autorité UEFI de Microsoft
+Off = Désactivé
 
 [=UnattendPass]
 WindowsPE = windowsPE

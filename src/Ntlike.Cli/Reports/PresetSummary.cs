@@ -11,6 +11,7 @@ using Ntlike.Core.Languages;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Trials;
 using Ntlike.Core.Updates;
 
 namespace Ntlike.Cli.Reports;
@@ -32,7 +33,7 @@ internal static partial class PresetSummary
     {
         ArgumentNullException.ThrowIfNull(preset);
         PresetSummarySection[] sections = preset.System == PresetSystem.Linux
-            ? [.. LinuxSections(preset.Linux), Commands(preset), Build(preset), .. Deployments(preset).Where(s => s.Id is "deployment.fog" or "deployment.pxe")]
+            ? [.. LinuxSections(preset.Linux), Commands(preset), Build(preset), Trial(preset), .. Deployments(preset).Where(s => s.Id is "deployment.fog" or "deployment.pxe")]
             : [.. WindowsSections(preset), .. Deployments(preset)];
         return sections.Where(s => s.Groups.Count > 0).ToList();
     }
@@ -64,6 +65,7 @@ internal static partial class PresetSummary
         Section("media", "Support d'installation", DescribeMedia(preset.Media)),
         Section("output", "Image et support produits", DescribeOutput(preset.Output)),
         Build(preset),
+        Trial(preset),
     ];
 
     private static PresetSummarySection Commands(Preset preset) =>
@@ -79,6 +81,18 @@ internal static partial class PresetSummary
             Statement(
                 preset is { System: PresetSystem.Windows, Build.ResumePoint: not ResumePointKind.None },
                 "Point de reprise après les mises à jour" + (preset.Build.ResumePoint == ResumePointKind.Copy ? ", avec une copie" : string.Empty)),
+        ]);
+
+    private static PresetSummarySection Trial(Preset preset) => Section(
+        "trial",
+        "Essai dans une machine virtuelle",
+        [
+            List("Scénarios", preset.Trial.Scenarios.Distinct().Select(TrialText.Name)),
+            Value("Commutateur", preset.Trial.Switch),
+            Statement(preset.Trial.KeepMachine, "Machine gardée à la fin"),
+            Value("Mise à jour à essayer", preset.Trial.Update),
+            Value("Capacité à essayer", preset.Trial.Capability),
+            List("Contrôles ignorés", preset.Trial.IgnoredChecks),
         ]);
 
     private static PresetSummarySection[] Deployments(Preset preset) =>

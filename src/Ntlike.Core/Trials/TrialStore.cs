@@ -38,9 +38,18 @@ public sealed class TrialStore(IFileSystem files)
         var folder = FolderOf(report, layout);
         files.WriteDurable(WinPath.Combine(folder, BuildReportWriter.JsonName), report.ToJson());
         var html = WinPath.Combine(folder, BuildReportWriter.HtmlName);
-        files.WriteDurable(html, TrialReportHtml.Render(report, name => Read(WinPath.Combine(folder, name))));
+        files.WriteDurable(html, Page(report, folder));
         return html;
     }
+
+    /// <summary>Page du rapport, captures comprises : un seul fichier, à donner à quelqu'un.</summary>
+    public string Page(StoredTrial trial)
+    {
+        ArgumentNullException.ThrowIfNull(trial);
+        return Page(trial.Report, trial.Folder);
+    }
+
+    private string Page(TrialReport report, string folder) => TrialReportHtml.Render(report, name => Read(WinPath.Combine(folder, name)));
 
     /// <summary>Essais de l'espace de travail, du plus récent au plus ancien.</summary>
     /// <param name="layout">Espace de travail.</param>

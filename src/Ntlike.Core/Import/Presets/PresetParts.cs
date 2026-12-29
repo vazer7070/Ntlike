@@ -48,6 +48,7 @@ public static class PresetParts
         ["deployment.network"] = "Kit réseau",
         ["deployment.pxe"] = "PXE",
         ["deployment.upgrade"] = "Mise à niveau",
+        ["trial"] = "Essai",
         ["linux.image"] = "Linux : image",
         ["linux.repositories"] = "Linux : dépôts",
         ["linux.registration"] = "Linux : abonnement",
