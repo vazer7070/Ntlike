@@ -14,10 +14,10 @@ public sealed record FirmwareTrust
     private static readonly BootAuthority[] Authorities2023 = [BootAuthority.WindowsUefiCa2023, BootAuthority.MicrosoftUefiCa2023];
 
     /// <summary>PC qui ne connaît que les certificats de 2011.</summary>
-    public static FirmwareTrust Only2011 { get; } = new() { Name = "2011 seul", Trusted = Authorities2011 };
+    public static FirmwareTrust Only2011 { get; } = new() { Name = "2011 seul", Trusted = Authorities2011, Forbidden = SignatureDatabase.Published };
 
     /// <summary>PC qui a reçu les certificats de 2023.</summary>
-    public static FirmwareTrust Both { get; } = new() { Name = "2011 et 2023", Trusted = [.. Authorities2011, .. Authorities2023] };
+    public static FirmwareTrust Both { get; } = Only2011 with { Name = "2011 et 2023", Trusted = [.. Authorities2011, .. Authorities2023] };
 
     /// <summary>
     /// PC où Windows Production PCA 2011 est révoqué ; l'autorité des tiers de 2011 ne l'est pas. Un Windows à jour d'avril 2026 ou après impose en même
@@ -31,7 +31,7 @@ public sealed record FirmwareTrust
     };
 
     /// <summary>PC livré sans les certificats de Windows de 2011. Il ne fait pas partie des tableaux : pour Windows, il se comporte comme un PC révoqué.</summary>
-    public static FirmwareTrust Only2023 { get; } = new() { Name = "2023 seul", Trusted = Authorities2023 };
+    public static FirmwareTrust Only2023 { get; } = Only2011 with { Name = "2023 seul", Trusted = Authorities2023 };
 
     /// <summary>Les trois familles, de la plus ancienne à la plus récente.</summary>
     public static IReadOnlyList<FirmwareTrust> Families { get; } = [Only2011, Both, Revoked2011];
@@ -53,7 +53,7 @@ public sealed record FirmwareTrust
     /// <summary>Base db d'un PC lu, en plus de <see cref="Trusted"/>.</summary>
     public SignatureDatabase Database { get; init; } = SignatureDatabase.Empty;
 
-    /// <summary>Base dbx d'un PC lu, en plus de <see cref="Revoked"/>.</summary>
+    /// <summary>Base dbx, en plus de <see cref="Revoked"/>.</summary>
     public SignatureDatabase Forbidden { get; init; } = SignatureDatabase.Empty;
 
     /// <summary>PC dont les variables sont connues.</summary>

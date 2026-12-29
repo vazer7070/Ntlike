@@ -34,7 +34,7 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
     {
         ArgumentNullException.ThrowIfNull(certificates);
         var forbidden = string.IsNullOrWhiteSpace(revocations) ? SignatureDatabase.Empty : SignatureDatabase.Read(File.ReadAllBytes(revocations));
-        return new BootAuditor(new BootFileReader([.. certificates.SelectMany(SecureBoot.SiteCertificates.Read)]), [.. FirmwareTrust.Families.Select(f => f with { Trusted = [.. f.Trusted, BootAuthority.Site], Forbidden = forbidden })]);
+        return new BootAuditor(new BootFileReader([.. certificates.SelectMany(SecureBoot.SiteCertificates.Read)]), [.. FirmwareTrust.Families.Select(f => f with { Trusted = [.. f.Trusted, BootAuthority.Site], Forbidden = f.Forbidden.With(forbidden) })]);
     }
 
     /// <summary>Lit une source.</summary>

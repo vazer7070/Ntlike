@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Ntlike.Core.Catalog;
 
 namespace Ntlike.Core.SecureBoot;
 
@@ -41,13 +42,21 @@ public sealed class SignatureDatabase
         [new("c999cac2-7ffe-496f-8127-9e2a8a535976")] = BootManagerKind.Wds,
     };
 
-    private readonly HashSet<string> _hashes = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _hashes;
     private readonly HashSet<string> _signedParts = new(StringComparer.Ordinal);
     private readonly List<X509Certificate2> _certificates = [];
     private readonly List<RequiredSecurityVersion> _versions = [];
 
     /// <summary>Base vide.</summary>
     public static SignatureDatabase Empty { get; } = new();
+
+    /// <summary>
+    /// Empreintes que Microsoft a révoquées et que Windows Update met dans dbx, liste x64 du 9 mai 2023 : chargeurs des tiers (shim, GRUB…). Une
+    /// révocation plus récente, ou Arm64, demande un fichier dbx.
+    /// </summary>
+    public static SignatureDatabase Published { get; } = new(EmbeddedCatalog.Load<List<string>>("secureboot-revocations.json"));
+
+    private SignatureDatabase(IEnumerable<string>? hashes = null) => _hashes = new(hashes ?? [], StringComparer.Ordinal);
 
     /// <summary>Certificats acceptés (db, KEK, PK) ou refusés (dbx).</summary>
     public IReadOnlyList<X509Certificate2> Certificates => _certificates;
@@ -94,6 +103,17 @@ public sealed class SignatureDatabase
         }
 
         return database;
+    }
+
+    /// <summary>Cette base et une autre.</summary>
+    public SignatureDatabase With(SignatureDatabase other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        var both = new SignatureDatabase(_hashes.Concat(other._hashes));
+        both._certificates.AddRange(_certificates.Concat(other._certificates));
+        both._versions.AddRange(_versions.Concat(other._versions));
+        both._signedParts.UnionWith(_signedParts.Concat(other._signedParts));
+        return both;
     }
 
     /// <summary>La base contient l'empreinte Authenticode de ce fichier.</summary>

@@ -3008,6 +3008,7 @@ clé, ou un serveur PXE (`tftp://`, `http://`). Rien n'est monté ni modifié. U
 
 Les trois dernières colonnes sont trois sortes de PC : ceux qui ne font confiance qu'aux certificats de 2011, ceux qui ont aussi ceux de 2023, et ceux qui
 ont révoqué « Windows Production PCA 2011 », dont le gestionnaire de démarrage doit alors avoir le SVN 5.0.
+Toutes refusent les fichiers x64 que Microsoft avait révoqués le 9 mai 2023 ; `--dbx` ajoute une liste plus récente.
 
 ```powershell
 ntlike secureboot check D:\ISO\Win11.iso

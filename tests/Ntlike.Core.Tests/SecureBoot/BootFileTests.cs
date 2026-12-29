@@ -185,6 +185,23 @@ public class BootFileTests
     }
 
     [Fact]
+    public void Files_RevokedByMicrosoft_StartNowhere()
+    {
+        // Une empreinte de la liste de 2016, que celle de 2023 garde.
+        var shim = TestBoot.Read(new TestBootFile().Vendor(TestBoot.Site.Certificate).SignedBy(TestBoot.Uefi2011), "shimx64.efi");
+        var revoked = shim with { Hash = "80B4D96931BF0D02FD91A61E19D14F1DA452E66DB2408CA8604D411F92659F0A" };
+
+        Assert.Equal(371, SignatureDatabase.Published.HashCount);
+        Assert.Equal(("ooo", "nnn"), (Verdicts(shim), Verdicts(revoked)));
+        Assert.Equal("empreinte révoquée", FirmwareTrust.Only2011.Check(revoked).Reason);
+
+        // Un fichier dbx s'ajoute à cette liste, sans la remplacer.
+        var both = SignatureDatabase.Published.With(SignatureDatabase.Read(TestSignatureList.Hashes(Convert.FromHexString(shim.Hash))));
+        Assert.True(both.Contains(shim) && both.Contains(revoked));
+        Assert.False(SignatureDatabase.Published.Contains(shim));
+    }
+
+    [Fact]
     public void Database_AcceptsTheFormsOfFilesAndVariables()
     {
         var list = TestSignatureList.Certificates(TestBoot.Site.Certificate);
