@@ -148,7 +148,12 @@ function Read-Version([string] $File) {
 
 function Test-SameFile([string] $First, [string] $Second) { (Test-Path -LiteralPath $Second) -and (Get-FileHash -LiteralPath $First).Hash -eq (Get-FileHash -LiteralPath $Second).Hash }
 
+# expand.exe copie un fichier qui n'est pas un cabinet, et dit avoir réussi.
 function Expand-Cabinet([string] $File, [string] $Folder, [string] $Filter = '*') {
+    $start = New-Object byte[] 4
+    $stream = [IO.File]::OpenRead((Get-Item -LiteralPath $File).FullName)
+    try { $null = $stream.Read($start, 0, 4) } finally { $stream.Dispose() }
+    if ([Text.Encoding]::ASCII.GetString($start) -ne 'MSCF') { throw "$(Split-Path -Leaf $File) n'est pas un cabinet" }
     New-Item -ItemType Directory -Force -Path $Folder | Out-Null
     & (Join-Path $env:SystemRoot 'System32\expand.exe') $File "-F:$Filter" $Folder | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "expand.exe $File : code $LASTEXITCODE" }
