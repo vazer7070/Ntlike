@@ -29,7 +29,8 @@ try {
     Confirm-Equal 'Fuseau horaire' (Get-TimeZone).Id $preset.unattend.timeZone
     Confirm-Equal 'Langue des programmes non Unicode' (Get-WinSystemLocale).Name $preset.unattend.systemLocale
     $organization = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').RegisteredOrganization
-    Confirm-Equal 'Organisation' $organization $preset.unattend.registeredOrganization
+    # Un nom mis par Windows lui-même (« Windows User »…) n'est pas repris.
+    Confirm-That 'Organisation' { "$($preset.unattend.registeredOrganization)" -in @("$organization".Trim(), '') } "$organization"
     Confirm-That 'Preset valide' { (Invoke-Ntlike @('validate', $pc)) -eq 0 }
 
     Write-Section 'Mot de passe'
