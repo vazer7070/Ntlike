@@ -120,7 +120,7 @@ internal static class PresetContract
         return node;
     }
 
-    private static IEnumerable<(string? Name, int Index)> Segments(string path)
+    internal static IEnumerable<(string? Name, int Index)> Segments(string path)
     {
         var i = 0;
         while (i < path.Length)

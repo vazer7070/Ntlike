@@ -307,18 +307,18 @@ internal sealed class PresetExportCommand(IAnsiConsole console, ErrorConsole err
             return ExitCodes.Success;
         }
 
-        foreach (var part in copy.Changes.GroupBy(c => c.Part))
+        foreach (var part in PresetNames.InPageOrder(copy.Changes, c => c.Path).GroupBy(c => c.Part))
         {
             console.WriteMarkupLine($"[bold]{part.Key.Title}[/]");
             foreach (var change in part)
             {
-                console.WriteRawLine($"  {change.Path} : {change.Before ?? "vide"} -> {change.After ?? "vide"}");
+                console.WriteRawLine($"  {change}");
             }
         }
 
         if (copy.ToReview.Count > 0)
         {
-            errors.Console.WriteWarning($"Textes libres à relire : {string.Join(", ", copy.ToReview)}.");
+            errors.Console.WriteWarning($"Textes libres à relire : {string.Join(", ", copy.ToReviewNames)}.");
         }
 
         console.WriteMarkupLine(output is null ? $"Rien n'est écrit sans -o." : (FormattableString)$"Copie anonyme : [bold]{output}[/]");

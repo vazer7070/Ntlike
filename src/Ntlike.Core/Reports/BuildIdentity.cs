@@ -37,6 +37,13 @@ public sealed record BuildIdentity(string Id, string PresetName, DateTimeOffset 
         return new BuildIdentity($"{stamp}-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(seed)))[..6]}", presetName, date, NtlikeVersion.Current);
     }
 
+    /// <summary>Date et heure écrites dans un identifiant de construction (<c>20261228-143012-7C1F02</c>) ; null s'il n'en porte pas.</summary>
+    public static DateTime? DateOf(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        return id.Length >= 15 && DateTime.TryParseExact(id[..15], "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+    }
+
     /// <summary>Date telle que l'image la porte (<c>2026-12-28T14:30:12+01:00</c>).</summary>
     public string DateText => Date.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
 

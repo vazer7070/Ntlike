@@ -54,20 +54,7 @@ internal static class PresetElementKey
             return (text, text);
         }
 
-        List<string> parts;
-        if (Rules.TryGetValue(type, out var rule))
-        {
-            parts = rule.Select(names => names.Select(n => Text(item[n])).FirstOrDefault(t => t.Length > 0) ?? string.Empty).ToList();
-        }
-        else if (HasText(type, "source") && (HasText(type, "destination") || HasText(type, "path")))
-        {
-            parts = [Text(item["source"]), Text(item["destination"] ?? item["path"])];
-        }
-        else
-        {
-            parts = [Usual.Select(n => Text(item[n])).FirstOrDefault(t => t.Length > 0) ?? string.Empty];
-        }
-
+        var parts = Fields(type, item).Select(n => Text(item[n])).ToList();
         if (parts.All(p => p.Length == 0))
         {
             return (item.ToJsonString(), "(sans nom)");
@@ -88,6 +75,19 @@ internal static class PresetElementKey
         }
 
         return (string.Join('\u001f', parts), label);
+    }
+
+    /// <summary>Champs dont la clé est faite, dans son ordre.</summary>
+    public static IReadOnlyList<string> Fields(Type type, JsonObject item)
+    {
+        if (Rules.TryGetValue(type, out var rule))
+        {
+            return rule.Select(names => names.FirstOrDefault(n => Text(item[n]).Length > 0) ?? names[0]).ToList();
+        }
+
+        return HasText(type, "source") && (HasText(type, "destination") || HasText(type, "path"))
+            ? ["source", item["destination"] is null ? "path" : "destination"]
+            : [Usual.FirstOrDefault(n => Text(item[n]).Length > 0) ?? Usual[0]];
     }
 
     private static bool HasText(Type type, string name) => PresetContract.FindProperty(PresetContract.TypeInfo(type), name) is { } property && property.PropertyType == typeof(string);

@@ -1,0 +1,147 @@
+using System.Collections.Frozen;
+using System.Text.RegularExpressions;
+
+namespace Ntlike.Core.Import;
+
+/// <summary>
+/// Nom de chaque réglage d'un preset et texte de chacune de ses valeurs, tels que les pages les montrent
+/// (<c>PresetNames.txt</c>). Les parties ont le leur dans <see cref="PresetParts"/>.
+/// </summary>
+public static partial class PresetNames
+{
+    internal const string Resource = "Ntlike.Core.PresetNames.txt";
+
+    private static readonly Lazy<Table> Loaded = new(Read);
+
+    internal static Table All => Loaded.Value;
+
+    /// <summary>
+    /// Nom d'un réglage : <c>unattend.timeZone</c> donne « Fuseau horaire ». Une liste a son nom au pluriel, un de ses éléments
+    /// (<c>commands[2]</c>) au singulier. Le chemin lui-même s'il est inconnu.
+    /// </summary>
+    public static string Of(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var bracket = path.EndsWith(']') ? path.LastIndexOf('[') : -1;
+        if (bracket < 0)
+        {
+            return Find(path)?.Name ?? path;
+        }
+
+        return Find(path[..bracket]) is { } list ? list.ElementName(int.TryParse(path[(bracket + 1)..^1], out var index) ? index : 0) : path;
+    }
+
+    /// <summary>Texte d'une valeur sur la page, ou null si elle n'en a pas.</summary>
+    public static string? Of(Enum value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var names = value.ToString().Split(", ").Select(n => All.Values.GetValueOrDefault($"{value.GetType().Name}.{n}")).ToList();
+        return names.Contains(null) ? null : string.Join(", ", names);
+    }
+
+    /// <summary>Range des réglages dans l'ordre des pages ; ceux d'une même liste gardent le leur.</summary>
+    /// <param name="settings">Réglages.</param>
+    /// <param name="path">Chemin de chacun.</param>
+    public static IReadOnlyList<T> InPageOrder<T>(IEnumerable<T> settings, Func<T, string> path) => settings.OrderBy(s => OrderOf(path(s))).ToList();
+
+    internal static Entry? Find(string path) => All.Entries.GetValueOrDefault(Template(path));
+
+    /// <summary>Chemin sans le numéro des éléments : <c>commands[2].name</c> donne <c>commands[].name</c>.</summary>
+    internal static string Template(string path) => Index().Replace(path, "[]");
+
+    /// <summary>« Bureau à distance » donne « bureau à distance » ; un sigle et un nom propre restent tels quels.</summary>
+    internal static string Lower(string name) => name.Length > 1 && char.IsUpper(name[0]) && !char.IsUpper(name[1]) && !ProperNoun().IsMatch(name) ? char.ToLowerInvariant(name[0]) + name[1..] : name;
+
+    private static int OrderOf(string path)
+    {
+        var bracket = path.IndexOf('[', StringComparison.Ordinal);
+        return Find(bracket < 0 ? path : path[..bracket])?.Order ?? int.MaxValue;
+    }
+
+    private static Table Read()
+    {
+        using var stream = typeof(PresetNames).Assembly.GetManifestResourceStream(Resource) ?? throw new InvalidOperationException(Resource);
+        using var reader = new StreamReader(stream);
+        return Table.Parse(reader.ReadToEnd());
+    }
+
+    [GeneratedRegex(@"\[\d+\]", RegexOptions.CultureInvariant)]
+    private static partial Regex Index();
+
+    [GeneratedRegex(@"^(Windows|Microsoft|WinPE|WinRE|BitLocker|Ansible|Kerberos|Active Directory|Hyper-V)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex ProperNoun();
+
+    [GeneratedRegex(@"^(?<name>.+) \((?<unit>Mo|Go|minutes|secondes)\)$", RegexOptions.CultureInvariant)]
+    private static partial Regex WithUnit();
+
+    /// <summary>Un réglage de la table.</summary>
+    /// <param name="Path">Chemin, <c>[]</c> à la place du numéro d'un élément.</param>
+    /// <param name="Order">Place dans les pages.</param>
+    /// <param name="Text">Nom tel que la page l'écrit, unité comprise.</param>
+    /// <param name="One">Liste : nom d'un élément ; <c>#</c> tient la place de son numéro.</param>
+    /// <param name="Changes">Liste de retraits : nom de plusieurs changements (« Retraits »).</param>
+    /// <param name="Change">Nom d'un seul (« Retrait »).</param>
+    internal sealed record Entry(string Path, int Order, string Text, string? One, string? Changes, string? Change)
+    {
+        /// <summary>Nom sans unité : elle accompagne la valeur.</summary>
+        public string Name { get; } = WithUnit().Match(Text) is { Success: true } match ? match.Groups["name"].Value : Text;
+
+        /// <summary>« Mo », « Go », « min », « s », ou null.</summary>
+        public string? Unit { get; } = WithUnit().Match(Text).Groups["unit"].Value switch
+        {
+            "" => null,
+            "minutes" => "min",
+            "secondes" => "s",
+            var unit => unit,
+        };
+
+        /// <summary>Ses éléments se reconnaissent à leur rang.</summary>
+        public bool IsNumbered => One?.Contains('#', StringComparison.Ordinal) == true;
+
+        public string ElementName(int index) => (One ?? Name).Replace("#", (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+    }
+
+    /// <param name="Entries">Réglages, par chemin.</param>
+    /// <param name="Values">Texte des valeurs : <c>ComputerNameMode.Random</c>, ou <c>chemin=valeur</c> pour un seul réglage.</param>
+    internal sealed record Table(FrozenDictionary<string, Entry> Entries, FrozenDictionary<string, string> Values)
+    {
+        public static Table Parse(string text)
+        {
+            var (entries, values) = (new Dictionary<string, Entry>(StringComparer.Ordinal), new Dictionary<string, string>(StringComparer.Ordinal));
+            var section = string.Empty;
+            foreach (var line in text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0 && !l.StartsWith("# ", StringComparison.Ordinal)))
+            {
+                if (line[0] == '[' && line[^1] == ']')
+                {
+                    section = line[1..^1];
+                    continue;
+                }
+
+                var split = line.IndexOf(" = ", StringComparison.Ordinal);
+                if (split < 0)
+                {
+                    throw new InvalidDataException($"{Resource} : « {line} ».");
+                }
+
+                var (key, value) = (line[..split], line[(split + 3)..]);
+                if (section.StartsWith('='))
+                {
+                    values.Add($"{section[1..]}.{key}", value);
+                    continue;
+                }
+
+                var path = section == PresetParts.HeaderId ? key : key == "." ? section : key.StartsWith('[') ? section + key : $"{section}.{key}";
+                if (path.Contains('=', StringComparison.Ordinal))
+                {
+                    values.Add(path, value);
+                    continue;
+                }
+
+                var names = value.Split(" | ");
+                entries.Add(path, new Entry(path, entries.Count, names[0], names.ElementAtOrDefault(1), names.ElementAtOrDefault(2), names.ElementAtOrDefault(3)));
+            }
+
+            return new Table(entries.ToFrozenDictionary(StringComparer.Ordinal), values.ToFrozenDictionary(StringComparer.Ordinal));
+        }
+    }
+}

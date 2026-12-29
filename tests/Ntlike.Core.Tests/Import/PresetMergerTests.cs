@@ -146,6 +146,8 @@ public sealed class PresetMergerTests
             var conflict = Assert.Single(kept.Conflicts);
             Assert.Contains("startMode", conflict.Current, StringComparison.Ordinal);
             Assert.Contains("startMode", conflict.Other, StringComparison.Ordinal);
+            Assert.Contains("démarrage : ", conflict.CurrentText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("démarrage : ", conflict.OtherText, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(right, Assert.Single(PresetMerger.Merge(Service(left), Service(right), new PresetMergeOptions { TakeOther = _ => true }).Preset.Services.Changes).StartMode);
         }
 
@@ -153,6 +155,7 @@ public sealed class PresetMergerTests
         Assert.False(Assert.Single(software.Preset.PostSetup.Software).Enabled);
         Assert.Contains("enabled = oui", Assert.Single(software.Conflicts).Other, StringComparison.Ordinal);
         Assert.Contains("startMode = disabled", Assert.Single(PresetComparison.Compare(new Preset(), Service(ServiceStartMode.Disabled))).After, StringComparison.Ordinal);
+        Assert.Matches("(?i)démarrage : \\w", Assert.Single(PresetComparison.Compare(new Preset(), Service(ServiceStartMode.Disabled))).AfterText!);
 
         // Un champ vide n'est pas un choix : l'élément le plus complet l'emporte.
         var complete = Software(true);
@@ -188,11 +191,12 @@ public sealed class PresetMergerTests
             ["registry.operations[0].data", "registry.operations[1].data", "additions.environmentVariables[0].value", "postSetup.scripts[0].content", "postSetup.scripts[0].arguments"],
             different.Select(d => d.Path));
         Assert.All(different, d => Assert.Equal((PresetComparison.Hidden, PresetComparison.Hidden), (d.Before, d.After)));
-        var texts = different.Concat(PresetComparison.Compare(new Preset(), other)).SelectMany(d => new[] { d.Before, d.After })
-            .Concat(PresetMerger.Merge(current, other).Conflicts.SelectMany(c => new[] { c.Current, c.Other }))
-            .Concat(new[] { "registry", "additions", "postSetup" }.SelectMany(p => PresetMergeSelection.Items(current, other, p, PresetMergeMode.Replace)).SelectMany(i => new[] { i.Current, i.Other }))
+        var texts = different.Concat(PresetComparison.Compare(new Preset(), other)).SelectMany(d => new[] { d.Before, d.After, d.BeforeText, d.AfterText, d.Name })
+            .Concat(PresetMerger.Merge(current, other).Conflicts.SelectMany(c => new[] { c.Current, c.Other, c.CurrentText, c.OtherText, c.Name }))
+            .Concat(new[] { "registry", "additions", "postSetup" }.SelectMany(p => PresetMergeSelection.Items(current, other, p, PresetMergeMode.Replace)).SelectMany(i => new[] { i.Current, i.Other, i.CurrentText, i.OtherText, i.Name }))
             .ToList();
-        Assert.True(texts.Count(t => t?.Contains(PresetComparison.Hidden, StringComparison.Ordinal) == true) > 15);
+        Assert.True(texts.Count(t => t?.Contains(PresetComparison.Hidden, StringComparison.Ordinal) == true) > 30);
+        Assert.All(different, d => Assert.Equal((PresetComparison.Hidden, PresetComparison.Hidden), (d.BeforeText, d.AfterText)));
         Assert.All(texts, t => Assert.DoesNotContain("Mot2passe", t ?? string.Empty, StringComparison.Ordinal));
 
         static Preset Secrets(string secret) => new()
@@ -258,10 +262,10 @@ public sealed class PresetMergerTests
             Unattend = { ProductKey = "VK7JG-NPHTM-C97JM-9MPGT-3V66T", AdministratorPassword = SecretValue.FromPlain("Secret1!"), HideEulaPage = false, Fragments = [new() { Name = "X", Xml = "<Password><Value>Secret1!</Value></Password>" }] },
         };
         var text = PresetComparison.Compare(before, after).Select(d => d.ToString()).ToList();
-        Assert.Contains("registry.tweaks : ordre changé", text);
-        Assert.Contains(@"registry.operations[0].data (HKLM\SOFTWARE\Exemple, A) : 1 → 2", text);
-        Assert.Contains("unattend.hideEulaPage : oui → non", text);
-        Assert.Contains("unattend.productKey : ajouté : •••", text);
+        Assert.Contains("Réglages : ordre changé", text);
+        Assert.Contains(@"Opération HKLM\SOFTWARE\Exemple, A : donnée : 1 → 2", text);
+        Assert.Contains("Masqué : licence : Oui → Non", text);
+        Assert.Contains("+ Clé de produit : •••", text);
         Assert.DoesNotContain(text, t => t.Contains("Secret1!", StringComparison.Ordinal) || t.Contains("VK7JG", StringComparison.Ordinal));
     }
 

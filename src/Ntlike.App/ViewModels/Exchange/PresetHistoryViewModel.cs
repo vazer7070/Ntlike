@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
 
 namespace Ntlike.App.ViewModels.Exchange;
 
@@ -14,8 +15,13 @@ public sealed class VersionRow(PresetVersion version)
 
     public string Date { get; } = version.Date.LocalDateTime.ToString("d MMMM yyyy, HH:mm", CultureInfo.GetCultureInfo("fr-FR"));
 
-    /// <summary>Constructions qui ont employé la version ; null s'il n'y en a pas.</summary>
-    public string? Builds { get; } = version.Builds.Count == 0 ? null : string.Join(", ", version.Builds);
+    /// <summary>Dernière construction qui a employé la version ; null s'il n'y en a pas.</summary>
+    public string? Built { get; } = version.Builds.Count == 0 ? null : BuildIdentity.DateOf(version.Builds.Max(StringComparer.Ordinal)!) is { } date
+        ? string.Create(CultureInfo.InvariantCulture, $"Construite le {date:dd/MM/yyyy} à {date:HH:mm}")
+        : "Construite";
+
+    /// <summary>Identifiants des constructions, un par ligne.</summary>
+    public string Builds { get; } = string.Join('\n', version.Builds);
 }
 
 /// <summary>Fenêtre « Versions » : versions précédentes du preset et ce qui a changé depuis.</summary>

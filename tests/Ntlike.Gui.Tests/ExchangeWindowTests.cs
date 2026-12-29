@@ -2,6 +2,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Ntlike.App.Services;
@@ -11,6 +12,7 @@ using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Import;
 using Ntlike.Gui.Tests.Infrastructure;
 using Ntlike.Gui.Views.Exchange;
 
@@ -65,7 +67,8 @@ public class ExchangeWindowTests
 
     private static readonly Size Minimum = new(780, 480);
 
-    public static TheoryData<string> States => ["import", "import-remplacer", "import-non-repris", "import-remarques", "import-rien", "comparer", "comparer-rien", "versions", "versions-aucune", "copie", "copie-relire"];
+    public static TheoryData<string> States => ["import", "import-remplacer", "import-non-repris", "import-remarques", "import-rien", "comparer", "comparer-rien", "versions", "versions-aucune", "copie", "copie-relire",
+        "windows-import", "windows-comparer", "windows-chercher", "windows-versions", "windows-copie", "windows-copie-relire", "linux-import", "linux-comparer", "linux-versions", "linux-copie", "linux-copie-relire", "import-introuvable"];
 
     [Theory]
     [MemberData(nameof(States))]
@@ -93,6 +96,36 @@ public class ExchangeWindowTests
         });
 
         Assert.True(closed);
+    }
+
+    [Fact]
+    public void EnterInTheSearch_DoesNotValidateTheWindow()
+    {
+        var accepted = WpfHost.Run(() =>
+        {
+            using var host = new TestHost();
+            var states = new List<bool>();
+            foreach (var state in new[] { "import", "copie" })
+            {
+                var viewModel = Create(state, host, new DirectoryInfo(Path.GetTempPath()));
+                var window = new ExchangeWindow(viewModel);
+                window.Show();
+                WpfHost.Pump(TimeSpan.FromMilliseconds(200));
+                var search = Descendants(window).OfType<TextBox>().First(b => (string)b.GetValue(System.Windows.Automation.AutomationProperties.NameProperty) == "Rechercher");
+                Keyboard.Focus(search);
+                InputManager.Current.ProcessInput(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(search)!, 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+                WpfHost.Pump(TimeSpan.FromMilliseconds(100));
+                states.Add(viewModel.IsAccepted);
+                if (!viewModel.IsAccepted)
+                {
+                    window.Close();
+                }
+            }
+
+            return states;
+        });
+
+        Assert.Equal([false, false], accepted);
     }
 
     [Fact]
@@ -148,6 +181,12 @@ public class ExchangeWindowTests
         {
             window.Show();
             WpfHost.Pump(TimeSpan.FromMilliseconds(400));
+            if (state.EndsWith("relire", StringComparison.Ordinal) && Descendants(window).OfType<TabControl>().FirstOrDefault() is { } tabs)
+            {
+                tabs.SelectedIndex = 1;
+                WpfHost.Pump(TimeSpan.FromMilliseconds(200));
+            }
+
             if (Environment.GetEnvironmentVariable("NTLIKE_GUI_SNAPSHOTS") is { Length: > 0 } output)
             {
                 Capture(window, Path.Combine(output, $"Exchange-{state}-{size.Width:0}x{size.Height:0}.png"));
@@ -165,6 +204,11 @@ public class ExchangeWindowTests
     private static ExchangeWindowViewModel Create(string state, TestHost host, DirectoryInfo folder)
     {
         var current = Current();
+        if (state.Split('-') is ["windows" or "linux", ..] parts)
+        {
+            return CreateFull(parts[0] == "linux" ? PresetSystem.Linux : PresetSystem.Windows, state[(parts[0].Length + 1)..], host, folder);
+        }
+
         switch (state)
         {
             case "comparer":
@@ -193,12 +237,48 @@ public class ExchangeWindowTests
         };
         var viewModel = new PresetImportViewModel(import, current, host.Dialogs);
         viewModel.SelectedTab = state == "import-non-repris" ? 1 : state == "import-remarques" ? 2 : 0;
+        viewModel.SearchText = state == "import-introuvable" ? "bitlocker" : string.Empty;
         if (state == "import" && viewModel.SelectedPart is { } part)
         {
             part.Mode = PresetMergeMode.Complete;
         }
 
         return viewModel;
+    }
+
+    /// <summary>Mêmes fenêtres avec des presets dont chaque réglage est rempli.</summary>
+    private static ExchangeWindowViewModel CreateFull(PresetSystem system, string state, TestHost host, DirectoryInfo folder)
+    {
+        var shown = system == PresetSystem.Linux ? "Linux : installation" : "Fichier de réponses";
+        var (current, other) = (Full(system, 0), Full(system, 1));
+        switch (state)
+        {
+            case "import":
+                var import = new PresetImportViewModel(Read(PresetSerializer.Save(other), @"D:\Presets\complet.ntlike.json"), current, host.Dialogs);
+                import.SelectedPart = import.Parts.Single(p => p.Title.StartsWith(shown, StringComparison.Ordinal));
+                return import;
+            case "comparer" or "chercher":
+                var comparison = new PresetComparisonViewModel(current, other, @"D:\Presets\complet.ntlike.json");
+                comparison.Differences.SelectedPart = comparison.Differences.Parts.Single(p => p.Title.StartsWith(shown, StringComparison.Ordinal));
+                comparison.Differences.SearchText = state == "chercher" ? "mot de passe" : string.Empty;
+                return comparison;
+            case "versions":
+                var history = new PresetHistory(folder.FullName);
+                var path = Path.Combine(folder.FullName, "complet.ntlike.json");
+                history.Record(path, new Preset { System = system }, BuildIdentity.For("Complet", new DateTimeOffset(2026, 12, 20, 14, 5, 0, TimeSpan.Zero), @"C:\NTLike"));
+                return new PresetHistoryViewModel(history.List(path), current, @"D:\Presets\complet.ntlike.json", host.Dialogs);
+            default:
+                var copy = new AnonymousCopyViewModel(current);
+                copy.Differences.SelectedPart = copy.Differences.Parts.FirstOrDefault(p => p.Title.StartsWith(shown, StringComparison.Ordinal)) ?? copy.Differences.SelectedPart;
+                return copy;
+        }
+    }
+
+    private static Preset Full(PresetSystem system, int variant)
+    {
+        var preset = PresetFiller.Full(variant, path => path.EndsWith("ommandLine", StringComparison.Ordinal) ? $@"cmd /c mkdir C:\Atelier{variant}" : path.EndsWith("ath", StringComparison.Ordinal) ? $@"D:\Atelier\fichier{variant}.dat" : $"Atelier {variant + 1}");
+        preset.System = system;
+        return preset;
     }
 
     private static PresetImport Read(string text, string source) => PresetImporter.Read(Encoding.UTF8.GetBytes(text), source);
@@ -218,6 +298,19 @@ public class ExchangeWindowTests
         Registry = { Tweaks = { "disable-telemetry" } },
         Components = { RemoveAppx = { "Microsoft.BingNews" } },
     };
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            yield return child;
+            foreach (var inner in Descendants(child))
+            {
+                yield return inner;
+            }
+        }
+    }
 
     private static void Capture(FrameworkElement window, string path)
     {

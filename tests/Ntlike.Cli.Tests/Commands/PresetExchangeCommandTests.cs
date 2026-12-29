@@ -5,6 +5,7 @@ using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Import;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Ntlike.Cli.Tests.Commands;
@@ -28,7 +29,7 @@ public sealed class PresetExchangeCommandTests : IDisposable
         var result = _host.Run("preset", "import", _directory.Write("regles.txt", Rules));
         Assert.Equal(ExitCodes.Success, result.ExitCode);
         Assert.Contains("Règles MDT", result.Output, StringComparison.Ordinal);
-        Assert.Contains("unattend.registeredOrganization", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Organisation : ", result.Output, StringComparison.Ordinal);
         Assert.Contains("Rien n'est écrit", result.Output, StringComparison.Ordinal);
         Assert.Contains("[Default] SkipSummary", result.Errors, StringComparison.Ordinal);
         Assert.DoesNotContain("Mot-tres-prive", result.All, StringComparison.Ordinal);
@@ -166,8 +167,9 @@ public sealed class PresetExchangeCommandTests : IDisposable
 
         var merged = _host.Run("preset", "merge", first, second, "-o", output);
         Assert.Equal(ExitCodes.Success, merged.ExitCode);
+        Assert.Contains("  + Application retirée : Deux", merged.Output, StringComparison.Ordinal);
         Assert.Contains("Conflits (1)", merged.Errors, StringComparison.Ordinal);
-        Assert.Contains("gardé : UTC", merged.Errors, StringComparison.Ordinal);
+        Assert.Contains("Fuseau horaire : UTC / Tokyo Standard Time — gardé : UTC", merged.Errors, StringComparison.Ordinal);
         var preset = PresetSerializer.LoadFile(output).Preset;
         Assert.Equal(["Un", "Deux"], preset.Components.RemoveAppx);
         Assert.Equal(("A", "UTC"), (preset.Name, preset.Unattend.TimeZone));
@@ -178,6 +180,34 @@ public sealed class PresetExchangeCommandTests : IDisposable
         using var json = JsonDocument.Parse(_host.Run("preset", "diff", first, second, "--parts", "components", "--json").Output);
         Assert.All(json.RootElement.EnumerateArray(), d => Assert.Equal("components", d.GetProperty("part").GetString()));
         Assert.Contains("Aucune différence.", _host.Run("preset", "diff", first, first).Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un preset où tout est rempli : les trois commandes n'écrivent que des noms de page ; les chemins restent dans le JSON.</summary>
+    [Theory]
+    [InlineData(PresetSystem.Windows)]
+    [InlineData(PresetSystem.Linux)]
+    public void EveryCommand_ShowsTheNamesOfThePages(PresetSystem system)
+    {
+        var (full, other) = (PresetFiller.Full(0, _ => "texte un"), PresetFiller.Full(1, _ => "texte deux"));
+        full.System = other.System = system;
+        var (first, second, empty) = (_directory.Save(full, "a.ntlike.json"), _directory.Save(other, "b.ntlike.json"), _directory.Save(new Preset { System = system }, "vide.ntlike.json"));
+        string[][] commands = [["diff", empty, first], ["diff", first, second], ["merge", first, second], ["import", second, "--into", first, "--what-if"], ["import", second, "--into", first, "--what-if", "--replace"]];
+        foreach (var command in commands)
+        {
+            var shown = _host.Run(["preset", .. command]);
+            Assert.True(shown.ExitCode == ExitCodes.Success, shown.Errors);
+            var lines = shown.All.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("  ", StringComparison.Ordinal)).ToList();
+            Assert.True(lines.Count > 300, $"{command[0]} : {lines.Count}");
+            Assert.All(lines, l =>
+            {
+                Assert.DoesNotMatch(@"\[\d+\]|(^|[\s-])[a-z]+\.[a-z]+[A-Z]| = ", l);
+            });
+
+            using var json = JsonDocument.Parse(_host.Run(["preset", .. command, "--json"]).Output);
+            var changes = json.RootElement.ValueKind == JsonValueKind.Array ? json.RootElement : json.RootElement.GetProperty("changes");
+            Assert.All(changes.EnumerateArray(), c => Assert.Subset(new HashSet<string>(["part", "kind", "path", "item", "before", "after"]), c.EnumerateObject().Select(p => p.Name).ToHashSet()));
+            Assert.All(changes.EnumerateArray(), c => Assert.NotNull(PresetContract.ResolveType(c.GetProperty("path").GetString()!)));
+        }
     }
 
     /// <summary>Un groupe, un réglage précis ou un réglage d'un objet montré en entier : la différence est la même.</summary>
@@ -192,7 +222,7 @@ public sealed class PresetExchangeCommandTests : IDisposable
         var first = _directory.Save(new Preset { Name = "A" }, "a.ntlike.json");
         var second = _directory.Save(new Preset { Name = "A", Deployment = { Fog = { ImageName = "Edu77" } }, Media = { EditionConfig = new EditionConfigOptions { EditionId = "Edu77" } }, Unattend = { TimeZone = "UTC" } }, "b.ntlike.json");
         var result = _host.Run("preset", "diff", first, second, "--parts", part);
-        Assert.DoesNotContain("timeZone", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fuseau horaire", result.Output, StringComparison.Ordinal);
         Assert.Contains("Edu77", result.Output, StringComparison.Ordinal);
     }
 
@@ -225,7 +255,7 @@ public sealed class PresetExchangeCommandTests : IDisposable
         Assert.Equal(ExitCodes.InvalidArguments, _host.Run("preset", "export", path).ExitCode);
         var result = _host.Run("preset", "export", path, "--anonymous", "-o", _directory.File("copie"));
         Assert.Equal(ExitCodes.Success, result.ExitCode);
-        Assert.Contains("unattend.registeredOrganization", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Organisation : ", result.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("Mot-tres-prive", result.All, StringComparison.Ordinal);
         var copy = File.ReadAllText(_directory.File("copie.ntlike.json"));
         Assert.DoesNotContain("Woodgrove", copy, StringComparison.OrdinalIgnoreCase);

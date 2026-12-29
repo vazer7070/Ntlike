@@ -14,6 +14,8 @@
     <EmbeddedResource Include="Catalog\Linux\*.json" LogicalName="Ntlike.Core.Catalog.Data.Linux.%(Filename)%(Extension)" />
     <!-- Modèles de scripts/fichiers intégrés (optionnel) : Templates/**. -->
     <EmbeddedResource Include="Templates\**\*" LogicalName="Ntlike.Core.Templates.%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Noms des réglages d'un preset : PresetNames. -->
+    <EmbeddedResource Include="Import\Presets\PresetNames.txt" LogicalName="Ntlike.Core.PresetNames.txt" />
   </ItemGroup>
 
   <ItemGroup>
@@ -29,6 +31,9 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Ntlike.Core.Tests" />
+    <InternalsVisibleTo Include="Ntlike.App.Tests" />
+    <InternalsVisibleTo Include="Ntlike.Cli.Tests" />
+    <InternalsVisibleTo Include="Ntlike.Gui.Tests" />
   </ItemGroup>
 
 </Project>

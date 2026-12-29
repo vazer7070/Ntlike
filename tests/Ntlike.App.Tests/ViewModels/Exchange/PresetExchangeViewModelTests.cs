@@ -100,7 +100,7 @@ public sealed class PresetExchangeViewModelTests : IDisposable
 
             // Compléter : la valeur déjà choisie reste, l'autre se coche.
             part.Mode = PresetMergeMode.Complete;
-            var zone = part.Rows.Single(r => r.Name == "timeZone");
+            var zone = part.Rows.Single(r => r.Name == "Fuseau horaire");
             Assert.True(zone.IsConflict);
             Assert.False(zone.IsChecked);
             Assert.Null(part.IsChecked);
@@ -129,9 +129,9 @@ public sealed class PresetExchangeViewModelTests : IDisposable
         {
             var part = Assert.Single(((PresetImportViewModel)w).Parts);
             part.Mode = mode;
-            var zone = Assert.Single(part.Rows, r => r.Name == "timeZone");
+            var zone = Assert.Single(part.Rows, r => r.Name == "Fuseau horaire");
             Assert.True(zone.IsConflict);
-            Assert.Single(part.Rows, r => r.Name == "userLocale").IsChecked = false;
+            Assert.Single(part.Rows, r => r.Name == "Formats régionaux").IsChecked = false;
             zone.IsChecked = true;
             ((PresetImportViewModel)w).ImportCommand.Execute(null);
         });
@@ -241,7 +241,7 @@ public sealed class PresetExchangeViewModelTests : IDisposable
             var window = Assert.IsType<PresetHistoryViewModel>(w);
             Assert.Single(window.Versions);
             var row = Assert.Single(Assert.Single(window.Differences.Parts).Rows);
-            Assert.Equal(("timeZone", "UTC", "Romance Standard Time"), (row.Name, row.Before, row.After));
+            Assert.Equal(("Fuseau horaire", "UTC", "Romance Standard Time"), (row.Name, row.Before, row.After));
             window.RestoreCommand.Execute(null);
         });
         Assert.True(Exchange.ShowHistoryCommand.CanExecute(null));
@@ -304,8 +304,68 @@ public sealed class PresetExchangeViewModelTests : IDisposable
         Exchange.CompareCommand.Execute(null);
         var window = Assert.IsType<PresetComparisonViewModel>(Assert.Single(_windows.Shown));
         Assert.Equal(2, window.Differences.Parts.Count);
-        Assert.Contains(window.Differences.Parts.SelectMany(p => p.Rows), r => r is { Name: "timeZone", Before: "UTC", After: "Tokyo Standard Time" });
+        Assert.Contains(window.Differences.Parts.SelectMany(p => p.Rows), r => r is { Name: "Fuseau horaire", Before: "UTC", After: "Tokyo Standard Time" });
         Assert.False(_host.Session.IsDirty);
+    }
+
+    [Fact]
+    public void Search_LooksInEveryPartByNamePathAndValue()
+    {
+        var other = new Preset { Unattend = { TimeZone = "Tokyo Standard Time", RegisteredOwner = "Léa" }, Components = { RemoveAppx = { "Microsoft.BingNews" } }, Registry = { Tweaks = { "disable-telemetry" } } };
+        var differences = new PresetComparisonViewModel(new Preset(), other, "autre.ntlike.json").Differences;
+
+        // Ordre des pages, pas celui du fichier.
+        Assert.Equal(["Composants, fichiers et tâches retirés", "Réglages et registre", "Fichier de réponses"], differences.Parts.Select(p => p.Title));
+        Assert.Contains("components.removeAppx[0]", differences.Parts[0].Rows[0].ToolTip, StringComparison.Ordinal);
+        foreach (var (search, name) in new[] { ("fuseau", "Fuseau horaire"), ("unattend.timezone", "Fuseau horaire"), ("tokyo", "Fuseau horaire"), ("lea", "Propriétaire"), ("BINGNEWS", "Application retirée"), ("et registre", "Réglage") })
+        {
+            differences.SearchText = search;
+            Assert.Equal(name, Assert.Single(Assert.Single(differences.Parts).Rows).Name);
+            Assert.Same(differences.Parts[0], differences.SelectedPart);
+        }
+
+        differences.SearchText = "absent";
+        Assert.True(differences is { IsNotFound: true, IsEmpty: false, SelectedPart: null });
+        differences.SearchText = " ";
+        Assert.Equal(3, differences.Parts.Count);
+    }
+
+    [Fact]
+    public void ImportSearch_ChecksOnlyWhatItShows_AndImportsTheRest()
+    {
+        var import = PresetImporter.Read(System.Text.Encoding.UTF8.GetBytes(AnswerFile), "autounattend.xml");
+        var window = new PresetImportViewModel(import, new Preset(), _host.Dialogs);
+        var total = window.Parts.Sum(p => p.All.Count);
+        window.SearchText = "fuseau";
+        var part = Assert.Single(window.ShownParts);
+        Assert.Equal(("unattend", "1/1"), (part.Id, part.CountText));
+        part.IsChecked = false;
+        window.SearchText = "absent";
+        Assert.True(window.IsNotFound);
+        window.SearchText = string.Empty;
+        Assert.Equal(total - 1, window.Parts.SelectMany(p => p.Rows).Count(r => r.IsChecked));
+        window.SearchText = "fuseau";
+        window.ImportCommand.Execute(null);
+        Assert.Equal(("Romance Standard Time", "PC-01"), (window.Result!.Preset.Unattend.TimeZone, window.Result.Preset.Unattend.ComputerName));
+    }
+
+    [Fact]
+    public void Version_SaysWhenItWasBuilt()
+    {
+        static VersionRow Row(params string[] builds) => new(new PresetVersion(1, DateTimeOffset.UnixEpoch, "x", builds));
+        var row = Row("20261220-140500-BC6E08", "20261212-091500-AAAAAA");
+        Assert.Equal(("Construite le 20/12/2026 à 14:05", "20261220-140500-BC6E08\n20261212-091500-AAAAAA"), (row.Built, row.Builds));
+        Assert.Null(Row().Built);
+        Assert.Equal("Construite", Row("autre").Built);
+    }
+
+    [Fact]
+    public void TextsToReview_AreNamed()
+    {
+        var window = new AnonymousCopyViewModel(new Preset { PostSetup = { Scripts = { new() { Name = "Profil", Content = "echo Bonjour à tous" } } } });
+        var row = Assert.Single(window.ToReview, r => r.Path.EndsWith("content", StringComparison.Ordinal));
+        Assert.Equal("Logiciels et post-installation : script Profil : texte", row.Name);
+        Assert.StartsWith(row.Name + "\npostSetup.scripts[0].content", row.ToolTip, StringComparison.Ordinal);
     }
 
     [Fact]

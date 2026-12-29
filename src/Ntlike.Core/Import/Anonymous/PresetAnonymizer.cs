@@ -14,13 +14,29 @@ namespace Ntlike.Core.Import;
 /// <param name="Path">Réglage.</param>
 /// <param name="Before">Valeur d'origine ; un secret est masqué.</param>
 /// <param name="After">Valeur de remplacement ; null = vidé.</param>
-public sealed record AnonymizedSetting(PresetPart Part, string Path, string? Before, string? After);
+public sealed record AnonymizedSetting(PresetPart Part, string Path, string? Before, string? After)
+{
+    /// <summary>Nom du réglage, comme sur sa page.</summary>
+    public string Name { get; init; } = PresetNames.Of(Path);
+
+    /// <summary><see cref="Before"/> comme la page l'écrit.</summary>
+    public string? BeforeText { get; init; } = Before;
+
+    /// <summary><see cref="After"/> comme la page l'écrit.</summary>
+    public string? AfterText { get; init; } = After;
+
+    public override string ToString() => $"{Name} : {PresetNamesText.OrEmpty(BeforeText)} → {PresetNamesText.OrEmpty(AfterText)}";
+}
 
 /// <summary>Copie d'un preset sans données privées.</summary>
 /// <param name="Preset">Copie ; le preset d'origine n'est pas modifié.</param>
 /// <param name="Changes">Tout ce qui a été remplacé ou vidé.</param>
 /// <param name="ToReview">Textes libres gardés (scripts, commandes) : seul leur auteur sait s'ils révèlent autre chose.</param>
-public sealed record AnonymousPreset(Preset Preset, IReadOnlyList<AnonymizedSetting> Changes, IReadOnlyList<string> ToReview);
+public sealed record AnonymousPreset(Preset Preset, IReadOnlyList<AnonymizedSetting> Changes, IReadOnlyList<string> ToReview)
+{
+    /// <summary>Partie et nom de chaque réglage de <see cref="ToReview"/>, dans le même ordre.</summary>
+    public IReadOnlyList<string> ToReviewNames { get; init; } = ToReview.Select(PresetNames.Of).ToList();
+}
 
 /// <summary>
 /// Retire d'un preset ce qui désigne une personne, une organisation ou un réseau. Le même nom est toujours remplacé par le même,
@@ -32,7 +48,8 @@ public static class PresetAnonymizer
     {
         ArgumentNullException.ThrowIfNull(preset);
         var changes = new List<AnonymizedSetting>();
-        var document = PresetTree.ToJson(WithoutMarkedSecrets(preset, changes));
+        var original = PresetTree.ToJson(preset);
+        var document = PresetTree.ToJson(WithoutMarkedSecrets(preset, original, changes));
         var names = new AnonymousNames();
 
         // Les noms d'abord, pour les reconnaître ensuite dans les textes libres.
@@ -54,7 +71,12 @@ public static class PresetAnonymizer
             };
             if (replaced != value)
             {
-                changes.Add(new AnonymizedSetting(PresetParts.Of(path), path, PresetComparison.Show(property, value), replaced));
+                changes.Add(new AnonymizedSetting(PresetParts.Of(path), path, PresetComparison.Show(property, value), replaced)
+                {
+                    Name = PresetNamesText.Name(original, path),
+                    BeforeText = PresetNamesText.Value(path, property, value),
+                    AfterText = replaced is null ? null : PresetNamesText.Value(path, property, replaced),
+                });
             }
 
             if (kind is PrivacyKind.Free or PrivacyKind.Disk && !string.IsNullOrWhiteSpace(replaced))
@@ -63,15 +85,21 @@ public static class PresetAnonymizer
             }
 
             return replaced;
-        }, (path, _) => changes.Add(new AnonymizedSetting(PresetParts.Of(path), path, PresetComparison.Hidden, "demandé à la construction")));
+        }, (path, secret) => changes.Add(new AnonymizedSetting(PresetParts.Of(path), path, PresetComparison.Hidden, "demandé à la construction")
+        {
+            Name = PresetNamesText.Name(original, path),
+            // Une question déjà posée à la construction perd son texte.
+            BeforeText = (string?)secret["storage"] == "prompt" ? (string?)secret["data"] : PresetNamesText.Secret(secret),
+            AfterText = "Demandé à la construction",
+        }));
 
         var result = PresetTree.FromJson(document);
         (result.CreatedAt, result.ModifiedAt) = (null, null);
-        return new AnonymousPreset(result, changes, review);
+        return new AnonymousPreset(result, changes, review) { ToReviewNames = review.Select(p => $"{PresetParts.Of(p).Title} : {PresetNames.Lower(PresetNamesText.Name(original, p))}").ToList() };
     }
 
     /// <summary>Copie sans les valeurs que le preset dit secrètes, ou que leur nom annonce.</summary>
-    private static Preset WithoutMarkedSecrets(Preset preset, List<AnonymizedSetting> changes)
+    private static Preset WithoutMarkedSecrets(Preset preset, JsonObject original, List<AnonymizedSetting> changes)
     {
         var copy = PresetTree.FromJson(PresetTree.ToJson(preset));
         foreach (var (i, operation) in copy.Registry.Operations.Index())
@@ -104,7 +132,7 @@ public static class PresetAnonymizer
                 return value;
             }
 
-            changes.Add(new AnonymizedSetting(PresetParts.Of(path), path, PresetComparison.Hidden, replacement));
+            changes.Add(new AnonymizedSetting(PresetParts.Of(path), path, PresetComparison.Hidden, replacement) { Name = PresetNamesText.Name(original, path) });
             return replacement;
         }
     }

@@ -13,7 +13,17 @@ namespace Ntlike.Core.Import;
 /// <param name="Other">Valeur de l'autre preset ; null si elle est retirée.</param>
 /// <param name="IsConflict">Les deux presets ont chacun choisi une valeur.</param>
 /// <param name="IsRemoval">En remplaçant : réglage que seul le preset actuel a.</param>
-public sealed record PresetMergeItem(PresetPart Part, string Path, string? Item, string? Current, string? Other, bool IsConflict, bool IsRemoval);
+public sealed record PresetMergeItem(PresetPart Part, string Path, string? Item, string? Current, string? Other, bool IsConflict, bool IsRemoval)
+{
+    /// <summary>Nom du réglage, comme sur sa page.</summary>
+    public string Name { get; init; } = PresetNames.Of(Path);
+
+    /// <summary><see cref="Current"/> comme la page l'écrit.</summary>
+    public string? CurrentText { get; init; } = Current;
+
+    /// <summary><see cref="Other"/> comme la page l'écrit.</summary>
+    public string? OtherText { get; init; } = Other;
+}
 
 /// <summary>Fusion choisie réglage par réglage.</summary>
 public static class PresetMergeSelection
@@ -44,17 +54,29 @@ public static class PresetMergeSelection
             // Un réglage actuel resté à sa valeur d'origine n'est pas un choix.
             var chosen = leaf.IsElement ? isKnown : !PresetTree.Same(value, leaf.Initial);
             var isConflict = mode == PresetMergeMode.Complete ? conflicts.Contains(leaf.Path) : chosen;
-            items.Add(new PresetMergeItem(PresetParts.Of(leaf.Path), leaf.Path, leaf.Label, PresetComparison.Show(leaf.Property, value, leaf.Value), PresetComparison.Show(leaf.Property, leaf.Value, value), isConflict, IsRemoval: false));
+            items.Add(Item(right, leaf, value, leaf.Value, isConflict, isRemoval: false));
         }
 
         if (mode == PresetMergeMode.Replace)
         {
             items.AddRange(Leaves(left, part)
                 .Where(leaf => leaf.IsElement ? !Counterpart(right, leaf).IsKnown : PresetTree.Same(Counterpart(right, leaf).Value, leaf.Initial) && !PresetParts.HasGiven(given, leaf.Path))
-                .Select(leaf => new PresetMergeItem(PresetParts.Of(leaf.Path), leaf.Path, leaf.Label, PresetComparison.Show(leaf.Property, leaf.Value), PresetComparison.Show(leaf.Property, leaf.Initial), IsConflict: false, IsRemoval: true)));
+                .Select(leaf => Item(left, leaf, leaf.Value, leaf.Initial, isConflict: false, isRemoval: true)));
         }
 
         return items;
+    }
+
+    /// <param name="root">Preset où l'élément se trouve.</param>
+    private static PresetMergeItem Item(JsonObject root, Leaf leaf, JsonNode? current, JsonNode? other, bool isConflict, bool isRemoval)
+    {
+        var (currentText, otherText) = PresetNamesText.Pair(leaf.Path, leaf.Property, current, other);
+        return new PresetMergeItem(PresetParts.Of(leaf.Path), leaf.Path, leaf.Label, PresetComparison.Show(leaf.Property, current, other), PresetComparison.Show(leaf.Property, other, current), isConflict, isRemoval)
+        {
+            Name = PresetNamesText.Name(root, leaf.Path),
+            CurrentText = currentText,
+            OtherText = otherText,
+        };
     }
 
     /// <summary>Applique les éléments choisis ; les parties sans élément choisi ne changent pas.</summary>

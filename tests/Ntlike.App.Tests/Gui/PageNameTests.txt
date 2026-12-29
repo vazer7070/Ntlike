@@ -1,0 +1,248 @@
+[nom différent du libellé]
+components.cleanApps = Retirer les anciennes versions des applications
+languages.download = Télécharger ce qui manque à la construction
+languages.retailDefaults = Fuseau et clavier de la langue par défaut
+updates.packages[].path = Mise à jour
+drivers.sources[].path = Source de pilotes
+drivers.skipArchitectureMismatch = Ignorer les pilotes d'une autre architecture
+drivers.packs[].latest = Chercher plus récent à chaque construction
+unattend.autoProductKey = Clé KMS de Windows Server sans clé saisie
+unattend.bypassHardwareRequirements = Ignorer la configuration requise de Windows 11
+unattend.autoLogon.enabled = Activer
+unattend.hidePasswords = Masquer les mots de passe dans le fichier
+unattend.copyProfile = Copier le profil d'Administrateur vers le profil par défaut
+domain.unsecureJoin = Compte ordinateur créé à l'avance, sans identifiants
+postSetup.cleanupAnswerFiles = Supprimer les fichiers de réponses du poste
+postSetup.wingetUseClientModule = winget par le module Microsoft.WinGet.Client
+build.imageIdentity = Nom et date de la construction dans l'image
+deployment.fog.authMode = Type
+deployment.fog.registration.defaultForUnknownHosts = Démarrée par défaut par les postes inconnus
+deployment.fog.registration.plugin.enabled = Finir l'inscription par l'extension NTLike du serveur
+deployment.fog.registration.plugin.joinDomain = Donner le domaine et l'unité d'organisation
+deployment.fog.registration.plugin.enforce = Appliquer même si une session est ouverte
+deployment.fog.capture.enabled = Faire l'image FOG à la fin de la construction
+deployment.fog.capture.ssh.enabled = Nœud de stockage sur une autre machine
+deployment.fog.modelDrivers.enabled = Installer les pilotes du modèle au déploiement
+deployment.fog.delayClientUntilSetupComplete = Démarrer après l'installation de Windows | Attendre la fin du premier démarrage
+deployment.pxe.enabled = Écrire les configurations pendant la construction
+deployment.pxe.linux.enabled = Préparer l'installation réseau pendant la construction
+deployment.pxe.linux.fogHostName = Donner au système le nom du poste dans FOG
+linux.repositories.add[].url = Adresse, PPA, fichier ou dossier
+linux.repositories.mirrorBuildOnly = Pendant la construction seulement
+linux.identity.accounts[].changePassword = Change son mot de passe à la première ouverture
+linux.services.tasks[].persistent = Rattraper au démarrage une exécution manquée
+linux.domain.account = Compte de lecture | Compte de jonction
+linux.domain.password = Mot de passe à usage unique
+linux.domain.server = Contrôleur de domaine | Serveur FreeIPA
+linux.firstBoot.holdLogin = Retenir l'écran de connexion jusqu'à la fin
+linux.media.embedPackages = Joindre ce que l'installation téléchargerait
+linux.output.archive.wsl.askAccount = Sans compte, en créer un au premier lancement
+[sans libellé à relier]
+schemaVersion
+name
+system
+description
+author
+createdAt
+modifiedAt
+components.disableFeatures
+components.protect
+components.removeBundles
+components.removeAppx
+components.removeCapabilities
+components.removePackages
+components.removeTasks
+components.disableTasks
+components.removePaths
+components.removeSystemApps
+features.addCapabilities
+features.capabilitySource
+features.enableFeatures
+features.featureSource
+features.addAppx[].dependencyPackagePaths
+features.addAppx[].enabled
+languages.add
+languages.remove
+languages.default
+languages.sources
+languages.features
+updates.packages[].enabled
+updates.packages[].targets
+updates.startComponentCleanup
+updates.online.kinds
+updates.components
+drivers.sources[].targets
+drivers.sources[].enabled
+drivers.hardware
+drivers.packs[].targets
+drivers.packs[].enabled
+drivers.removeDriverTargets
+drivers.removeDrivers
+drivers.removeInboxDrivers
+registry.tweaks
+registry.operations
+registry.regFiles
+services.changes
+services.changes[].name
+services.changes[].startMode
+services.remove
+settings.files[].source
+settings.files[].targets
+settings.oem
+additions.tasks
+additions.tasks[].enabled
+additions.services
+additions.services[].enabled
+additions.shortcuts[].enabled
+additions.networkAdapters[].enabled
+additions.networkDrives[].enabled
+additions.certificates[].enabled
+additions.wifiProfiles
+additions.wifiProfiles[].enabled
+additions.firewallRules
+additions.firewallRules[].enabled
+additions.firewallRules[].profiles
+additions.hosts
+additions.hosts[].enabled
+additions.environmentVariables[].enabled
+additions.printers[].enabled
+additions.policies[].path
+additions.policies[].enabled
+commands
+commands[].path
+unattend.localAccounts
+unattend.winPECommands
+unattend.winPECommands[].order
+unattend.specializeCommands
+unattend.specializeCommands[].enabled
+unattend.specializeCommands[].order
+unattend.specializeCommands[].commandLine
+unattend.specializeCommands[].description
+unattend.specializeCommands[].requiresUserInput
+unattend.specializeCommands[].willReboot
+unattend.firstLogonCommands
+unattend.firstLogonCommands[].enabled
+unattend.firstLogonCommands[].order
+unattend.firstLogonCommands[].commandLine
+unattend.firstLogonCommands[].description
+unattend.firstLogonCommands[].requiresUserInput
+unattend.firstLogonCommands[].willReboot
+unattend.fragments
+postSetup.software
+postSetup.software[].order
+postSetup.software[].source
+postSetup.software[].phase
+postSetup.software[].conditions
+postSetup.software[].conditions.computerKinds
+postSetup.software[].conditions.architectures
+postSetup.software[].detection.kind
+postSetup.scripts
+postSetup.scripts[].path
+postSetup.scripts[].phase
+postSetup.scripts[].order
+postSetup.scripts[].conditions
+postSetup.scripts[].conditions.computerKinds
+postSetup.scripts[].conditions.architectures
+bootImage.enabled
+bootImage.processWinPE
+media.files
+media.files[].source
+media.files[].enabled
+media.removePaths
+output.renames
+output.renames[].index
+deployment.fog.imageCompression
+deployment.fog.menu.timeoutSeconds
+deployment.fog.menu.hiddenTimeoutSeconds
+deployment.fog.capture.swapMb
+deployment.fog.capture.diskSizeGb
+deployment.fog.capture.memoryMb
+deployment.fog.capture.timeoutMinutes
+deployment.fog.modelDrivers.models
+deployment.fog.modelDrivers.models[].pack
+deployment.fog.modelDrivers.models[].pack.manufacturer
+deployment.fog.modelDrivers.models[].pack.model
+deployment.fog.modelDrivers.models[].pack.identifiers
+deployment.fog.modelDrivers.models[].pack.osVersion
+deployment.fog.modelDrivers.models[].pack.targets
+deployment.fog.modelDrivers.models[].pack.enabled
+deployment.fog.modelDrivers.models[].pack.address
+deployment.fog.modelDrivers.models[].pack.sha256
+deployment.fog.modelDrivers.models[].pack.latest
+deployment.fog.modelDrivers.models[].pack.onlyForHardware
+deployment.fog.modelDrivers.serverDirectory
+deployment.network.winPEOptionalComponents
+deployment.pxe.dhcpServers
+deployment.pxe.linux.source
+deployment.pxe.linux.machines
+linux.repositories.remove
+linux.repositories.disable
+linux.repositories.enable
+linux.packages.removeGroups
+linux.packages.remove
+linux.packages.removeOnly
+linux.packages.keep
+linux.packages.block
+linux.packages.hold
+linux.packages.installGroups
+linux.snaps.remove
+linux.snaps.install
+linux.flatpaks.remove
+linux.flatpaks.install
+linux.flatpaks.files
+linux.kernel.firmware
+linux.kernel.loadModules
+linux.kernel.initramfsModules
+linux.kernel.blockModules
+linux.kernel.parameters
+linux.kernel.removeParameters
+linux.identity.accounts[].sshKeys
+linux.identity.rootSshKeys
+linux.identity.sudoRules
+linux.identity.removeAccounts
+linux.settings.apply
+linux.settings.sysctl
+linux.settings.temporaryFiles
+linux.services.enable
+linux.services.disable
+linux.services.mask
+linux.services.unmask
+linux.network.wifi
+linux.security.firewall.rules
+linux.security.firewall.rules[].source
+linux.security.ssh.allow
+linux.desktop.dark
+linux.desktop.defaultApplications
+linux.desktop.dconf
+linux.files.remove
+linux.files.copy
+linux.domain.directory
+linux.domain.allow
+linux.domain.administrators
+linux.domain.extraLines
+linux.printers[].allow
+linux.printers[].deny
+linux.shares[].source
+linux.software.items
+linux.software.items[].source
+linux.software.items[].snapin
+linux.software.items[].conditions
+linux.software.items[].conditions.computerKinds
+linux.software.items[].conditions.architectures
+linux.scripts.items
+linux.scripts.items[].path
+linux.scripts.items[].conditions
+linux.scripts.items[].conditions.computerKinds
+linux.scripts.items[].conditions.architectures
+linux.install.partitions
+linux.install.commandsBefore
+linux.install.commandsAfter
+linux.install.profiles[].partitions
+linux.media.copy
+linux.media.copy[].source
+linux.media.copy[].path
+linux.media.initrdFiles
+linux.output.disk.format
+linux.output.disk.moreFormats
+linux.output.archive.format
+linux.output.archive.moreFormats
