@@ -165,7 +165,7 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | `updates.startComponentCleanup` | `false` | Nettoie le magasin de composants après l'intégration. |
 | `updates.resetBase` | `false` | Avec `startComponentCleanup` : image plus petite, mais mises à jour intégrées impossibles à désinstaller. |
 | `updates.resetBaseAtFirstStart` | `false` | Le poste installé fait ce nettoyage lui-même, en arrière-plan, dix minutes après l'ouverture de session. Interrompu, il reprend au démarrage suivant ; journal : `ResetBase.log`. |
-| `updates.keepServicedImage` | `false` | Garde chaque édition une fois ses retraits, mises à jour et pilotes faits (`{workspace}\Images\Gardees`). La construction suivante repart d'elle si rien de cela n'a changé. |
+| `updates.keepServicedImage` | `false` | Garde chaque édition une fois ses retraits, mises à jour et pilotes faits (`{workspace}\Images\Gardees`). La construction suivante repart d'elle si rien de cela n'a changé, ni la source, ni les commandes lancées avant le montage. |
 | `updates.defender.inImage` | `false` | Met à jour la plateforme, le moteur et les définitions de Microsoft Defender dans l'image, si elles y sont plus anciennes. |
 | `updates.defender.kit` | téléchargé | Kit de Microsoft : `defender-update-kit-*.zip`, ou le `defender-dism-*.cab` qu'il contient. |
 | `updates.defender.atFirstStart` | `false` | Installe les dernières définitions au premier démarrage. |
@@ -193,7 +193,8 @@ Pendant la construction :
   remplace que les fichiers plus anciens du support.
 - Après l'ajout d'une langue, d'une capacité ou de .NET 3.5, la mise à jour cumulative est ajoutée une seconde fois.
 - À la fin, chaque image est relue : le rapport liste les mises à jour installées et nomme celles qui manquent.
-- Les fichiers extraits sont gardés 60 jours au plus et 20 Go au plus, pour tous les presets
+- Les fichiers extraits sont gardés pour tous les presets. À chaque nouvelle extraction, ceux qui n'ont pas servi depuis
+  60 jours sont effacés, puis les plus anciens au-delà de 20 Go, sauf ceux des dernières 24 heures
   ([`ntlike updates cache`](cli.md#ntlike-updates-cache)).
 
 #### `updates.online` : mises à jour en ligne

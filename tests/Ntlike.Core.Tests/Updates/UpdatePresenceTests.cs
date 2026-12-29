@@ -119,6 +119,55 @@ public sealed class UpdatePresenceTests : IDisposable
         Assert.True(Directory.Exists(Path.Combine(cache.Folder, new string('c', 64))));
     }
 
+    [CabinetFact]
+    public async Task AnExtraction_CleansTheCache_ButNotWhatThisBuildUses()
+    {
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero));
+        var cache = new PackageCache(Path.Combine(_directory.FullName, "cache"), limit: 1, time);
+        async Task<string> Expand(string kb, string revision) => Path.GetDirectoryName(Assert.Single((await cache.ExpandAsync(
+            Save($"windows11.0-kb{kb}-x64.cab", RealFiles.Package("Package_for_RollupFix", revision, "KB" + kb)), new ProcessRunner(), DefaultToolLocator.Instance))!).Path)!;
+
+        var november = await Expand("5065426", "26100.6584.1.20");
+        time.Advance(TimeSpan.FromDays(30));
+        var december = await Expand("5072033", "26100.7462.1.5");
+        Assert.False(Directory.Exists(november));
+        var other = await Expand("5080001", "26100.8000.1.1");
+        Assert.True(Directory.Exists(december) && Directory.Exists(other));
+
+        // Servir de nouveau suffit à être gardé.
+        time.Advance(TimeSpan.FromDays(3));
+        await Expand("5072033", "26100.7462.1.5");
+        await Expand("5090001", "26100.9000.1.1");
+        Assert.True(Directory.Exists(december));
+        Assert.False(Directory.Exists(other));
+    }
+
+    /// <summary>Windows 10 et Server : le cabinet de la mise à jour n'a que son manifeste, et d'autres cabinets qui en ont les fichiers.</summary>
+    [CabinetFact]
+    public async Task ACumulativeMadeOfCabinets_IsExpandedToItsFiles()
+    {
+        byte[] Rollup(byte[] files) => RealFiles.Cabinet(
+            ("update.mum", Encoding.UTF8.GetBytes(InstalledUpdateTests.Manifest("<package identifier=\"KB5066791\"/>", string.Empty, "19041.6456.1.11", "Package_for_RollupFix"))),
+            ("cabinet.cablist.ini", "[cabinets]"u8.ToArray()),
+            ("Cab_1_for_KB5066791.cab", files));
+        var file = Save("windows10.0-kb5066791-x64.msu", RealFiles.Cabinet(
+            ("SSU-19041.6456-x64.cab", RealFiles.Package("Package_for_ServicingStack_6456", "19041.6456.1.0", "KB5066791")),
+            ("Windows10.0-KB5066791-x64.cab", Rollup(RealFiles.Cabinet(("amd64_windows.manifest", "manifeste"u8.ToArray()))))));
+        var cache = Cache();
+
+        var packages = (await cache.ExpandAsync(file, new ProcessRunner(), DefaultToolLocator.Instance))!;
+        Assert.Equal(2, packages.Count);
+        Assert.Equal(["amd64_windows.manifest", "update.mum"], Directory.EnumerateFiles(packages[1].Path).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+
+        // Un cabinet illisible : rien n'est gardé, le fichier d'origine est ajouté.
+        var broken = Save("windows10.0-kb5066792-x64.msu", RealFiles.Cabinet(("Windows10.0-KB5066792-x64.cab", Rollup("abîmé"u8.ToArray()))));
+        var context = new RealContext(new PackagesOnly(), cache);
+        var action = Action(broken);
+        Assert.Same(action, await Guard(broken).PrepareAsync(action, context, default));
+        Assert.Contains("Le fichier d'origine est ajouté.", Assert.Single(context.Messages));
+        Assert.Single(Directory.EnumerateDirectories(cache.Folder));
+    }
+
     [Fact]
     public void TheVersionOfAProgram_IsReadWithoutWindows()
     {

@@ -442,11 +442,12 @@ des éditions traitées, de l'architecture de la première.
 
 | Quoi | Où | Clé | Durée |
 |---|---|---|---|
-| Paquets extraits | `%LOCALAPPDATA%\NTLike\Paquets` | SHA-256 du paquet | 60 jours et 20 Go au plus, les moins utilisés d'abord ; quatre extractions à la fois |
-| Éditions (`keepServicedImage`) | `{workspace}\Images\Gardees` | Empreinte de l'édition source, des étapes jusqu'aux pilotes et de leurs fichiers | Jusqu'à `ntlike updates cache --clear` ou « Vider » |
+| Paquets extraits | `%LOCALAPPDATA%\NTLike\Paquets` | SHA-256 du paquet | À chaque extraction, 60 jours et 20 Go au plus, les moins utilisés d'abord, sauf ceux des dernières 24 heures ; quatre extractions à la fois |
+| Éditions (`keepServicedImage`) | `{workspace}\Images\Gardees` | Empreinte de l'édition source, des commandes lancées avant le montage, de la clé de produit, des étapes jusqu'aux pilotes et de leurs fichiers | Jusqu'à `ntlike updates cache --clear` ou « Vider » |
 
 L'édition est gardée au point de reprise de `build.resumePoint` (`ResumePointPlanner`), avec son inventaire et l'état de ses fonctions protégées :
-les étapes suivantes (applications, registre, services…) sont faites comme d'habitude.
+les étapes suivantes (applications, registre, services…) sont faites comme d'habitude, comme la mise à jour du programme d'installation, qui
+change le support. Une construction reprise garde le plan qu'elle avait, même si elle a déjà gardé son image (`BuildRequest.ServicedIndexes`).
 
 ### Microsoft Defender
 
