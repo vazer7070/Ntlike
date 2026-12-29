@@ -185,6 +185,11 @@ ntl_raid_name() {
     echo "$1"
 }
 
+# ntl_raid_optional DOSSIER : le poste démarre sans attendre la partition EFI montée là. Les autres options restent.
+ntl_raid_optional() {
+    sed -i -E "\\|^[^#[:space:]]+[[:space:]]+$1[[:space:]]|{/nofail|noauto/!s|^([^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+)([^[:space:]]+)|\\1\\2,nofail|}" "$NTL_TARGET/etc/fstab"
+}
+
 # ntl_raid_boot [nofail] : à la fin de l'installation. Sans RAID sous le système, ou sans partition EFI sur ses disques, il n'y a rien à faire.
 # nofail : le preset ne donne pas d'options à la partition EFI, le poste démarre sans l'attendre.
 ntl_raid_boot() {
@@ -193,6 +198,8 @@ ntl_raid_boot() {
     if [ -z "$disks" ]; then return 0; fi
     ntl_raid_dracut
     if [ ! -d /sys/firmware/efi ]; then
+        # Les profils de SUSE montent celle du premier disque quel que soit le micrologiciel.
+        if [ "${1:-}" = nofail ]; then ntl_raid_optional /boot/efi; fi
         # shellcheck disable=SC2086
         ntl_raid_bios $disks
         return 0
@@ -215,9 +222,7 @@ ntl_raid_boot() {
         parts="$source $(ntl_raid_parts "$NTL_EFI_TYPE" $disks | grep -vxF -- "$source" || :)"
         ntl_raid_efi "$NTL_TARGET$NTL_ESP"
         ntl_raid_keep "$NTL_ESP"
-        if [ "${1:-}" = nofail ]; then
-            sed -i -E "\\|^[^#[:space:]]+[[:space:]]+${NTL_ESP}[[:space:]]|{/nofail/!s|^([^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+)([^[:space:]]+)|\\1\\2,nofail|}" "$NTL_TARGET/etc/fstab"
-        fi
+        if [ "${1:-}" = nofail ]; then ntl_raid_optional "$NTL_ESP"; fi
     fi
     # shellcheck disable=SC2086
     ntl_raid_entries $parts

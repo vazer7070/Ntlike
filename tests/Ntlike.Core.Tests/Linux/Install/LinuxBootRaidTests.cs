@@ -58,6 +58,8 @@ public sealed class LinuxBootRaidTests
 
         """;
 
+    private const string Bios = "[() { if test \"$*\" = '! -d /sys/firmware/efi ]'; then return 0; fi; builtin [ \"$@\"; }\n";
+
     private static LinuxStepTrial Trial() => new LinuxStepTrial()
         .WithFile("/boot/efi/EFI/debian/shimx64.efi", "shim").WithFile("/boot/efi/EFI/debian/grubx64.efi", "grub").WithFile("/boot/efi/EFI/debian/grub.cfg", "cfg");
 
@@ -382,6 +384,21 @@ public sealed class LinuxBootRaidTests
         Assert.Equal("--target=i386-pc --force --skip-fs-probe /dev/sdb\n", Run(trial, "ntl_raid_bios /dev/sda /dev/sdb", Tools));
         Assert.Equal("/dev/sda\nactivate\ngeneric_mbr\n/dev/sdb\n", trial.Read("/etc/default/grub_installdevice"));
         Assert.Equal(string.Empty, Run(trial, "ntl_raid_bios /dev/sda /dev/sdb", Tools));
+    }
+
+    /// <summary>Les profils de SUSE montent la partition EFI du premier disque même en BIOS : sans ce disque, le poste démarre quand même.</summary>
+    [Fact]
+    public void Efi_partition_is_optional_in_bios_too()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial().WithFile("/etc/fstab", "UUID=1 / ext4 defaults 0 1\nUUID=ABCD-1234 /boot/efi vfat utf8 0 2\n");
+        Assert.Equal(string.Empty, Run(trial, "ntl_raid_boot nofail\nntl_raid_boot nofail", Bios));
+        Assert.Equal("UUID=1 / ext4 defaults 0 1\nUUID=ABCD-1234 /boot/efi vfat utf8,nofail 0 2\n", trial.Read("/etc/fstab"));
+        Assert.False(File.Exists(trial.In("/etc/systemd/system/ntlike-efi.service")));
     }
 
     /// <summary>SUSE signe des fichiers sans l'architecture dans leur nom : son « grubx64.efi » serait refusé par Secure Boot.</summary>
