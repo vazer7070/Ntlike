@@ -11,6 +11,7 @@ using Ntlike.Core.Deployment.Pxe;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Planning;
@@ -54,6 +55,9 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<FakePxeNetwork>();
         services.AddSingleton<IPxeProbeNetwork>(sp => sp.GetRequiredService<FakePxeNetwork>());
 
+        // Le Windows de cet ordinateur n'est ni lu ni modifié.
+        services.AddSingleton<IInstalledHost>(Installed);
+
         // Ni WSL, ni droits, ni machine SSH.
         services.AddSingleton<ILinuxHostManager>(Linux);
         services.AddSingleton<ILinuxHostKeyReader>(Linux);
@@ -77,6 +81,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>Catalogues des constructeurs et identité de l'ordinateur.</summary>
     public FakeDriverPackCatalog DriverPacks { get; } = new();
+
+    /// <summary>Windows installés de l'ordinateur.</summary>
+    public FakeInstalledHost Installed { get; } = new();
 
     /// <summary>Système des constructions Linux.</summary>
     public FakeLinuxManager Linux { get; } = new();

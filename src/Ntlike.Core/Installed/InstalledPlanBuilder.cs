@@ -375,7 +375,7 @@ public static class InstalledPlanBuilder
                 Actions =
                 [
                     new RunProcessAction(
-                        @"C:\Windows\System32\pnputil.exe",
+                        HostTools.Find("pnputil.exe"),
                         "/add-driver " + CommandLine.QuoteAlways(isInf ? path : WinPath.Combine(path, "*.inf")) + (source.Recurse && !isInf ? " /subdirs" : string.Empty) + " /install")
                     {
                         Description = $"Installe les pilotes de {path}",

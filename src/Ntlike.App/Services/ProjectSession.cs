@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ntlike.App.Services.Remove;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Presets;
@@ -11,13 +12,16 @@ namespace Ntlike.App.Services;
 /// <summary>Image montée par l'interface pour consultation/modification.</summary>
 public sealed record MountedImageState(string ImageFile, int Index, string MountDirectory, bool ReadOnly, WimImageInfo? Info)
 {
-    public DismImageRef ImageRef => DismImageRef.Offline(MountDirectory);
+    /// <summary>Windows installé ouvert à la place d'une image ; null pour une image montée.</summary>
+    public InstalledWindows? Installed { get; init; }
+
+    public DismImageRef ImageRef => Installed is { Online: true } ? DismImageRef.Online : DismImageRef.Offline(MountDirectory);
 
     /// <summary>Édition montée, ou son index si son nom est inconnu.</summary>
     public string DisplayName => string.IsNullOrWhiteSpace(Info?.Name) ? $"Édition {Index}" : Info.Name;
 
     /// <summary>« Image montée », avec la mention de la lecture seule.</summary>
-    public string StatusText => ReadOnly ? "Image montée (lecture seule)" : "Image montée";
+    public string StatusText => Installed is not null ? "Windows installé" : ReadOnly ? "Image montée (lecture seule)" : "Image montée";
 }
 
 /// <summary>

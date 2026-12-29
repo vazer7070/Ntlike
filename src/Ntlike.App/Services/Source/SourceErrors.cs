@@ -1,4 +1,5 @@
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Linux.Hosts;
 
 namespace Ntlike.App.Services.Source;
@@ -53,12 +54,14 @@ public static class SourceErrors
         or ArgumentException
         or NotSupportedException
         or TimeoutException
-        or LinuxHostException;
+        or LinuxHostException
+        or InstalledHostException;
 
     private static string? ExplanationOf(Exception exception) => exception switch
     {
         DismException dism => dism.Explanation,
         SourceOperationException source => source.Explanation,
+        InstalledHostException installed => installed.Detail,
         _ => null,
     };
 }

@@ -977,7 +977,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     /// <returns>Faux si l'utilisateur garde l'image montée.</returns>
     private async Task<bool> UnmountAsync()
     {
-        if (Session.Mounted is not { } mounted)
+        if (Session.Mounted is not { Installed: null } mounted)
         {
             return true;
         }

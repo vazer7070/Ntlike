@@ -251,7 +251,7 @@ public sealed class ExecutionPreconditions
     /// </summary>
     private IReadOnlyList<Precondition> CheckMountedImage(BuildRequest? request)
     {
-        if (_session.Mounted is not { } mounted || IsLinux)
+        if (_session.Mounted is not { Installed: null } mounted || IsLinux)
         {
             return [];
         }

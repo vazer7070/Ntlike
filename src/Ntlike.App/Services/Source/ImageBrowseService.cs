@@ -6,6 +6,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Dism.Parsing;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -84,7 +85,9 @@ public sealed class ImageBrowseService
     private readonly IMessenger _messenger;
     private readonly ActivityLog _log;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly IInstalledHost _installed;
     private string? _temporaryImage;
+    private string? _attachedDisk;
 
     public ImageBrowseService(
         ProjectSession session,
@@ -96,7 +99,8 @@ public sealed class ImageBrowseService
         IMessenger messenger,
         ActivityLog log,
         AppLifetime lifetime,
-        IsoMountService isoMounts)
+        IsoMountService isoMounts,
+        IInstalledHost installed)
     {
         ArgumentNullException.ThrowIfNull(lifetime);
         ArgumentNullException.ThrowIfNull(isoMounts);
@@ -108,6 +112,7 @@ public sealed class ImageBrowseService
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _messenger = messenger ?? throw new ArgumentNullException(nameof(messenger));
         _log = log ?? throw new ArgumentNullException(nameof(log));
+        _installed = installed ?? throw new ArgumentNullException(nameof(installed));
 
         _session.PropertyChanged += OnSessionPropertyChanged;
 
@@ -204,6 +209,34 @@ public sealed class ImageBrowseService
         }
     }
 
+    /// <summary>Ouvre un Windows installé, en lecture : les pages de l'image le montrent. Rien n'y est modifié.</summary>
+    /// <param name="target">Volume ou disque virtuel ; null = cet ordinateur.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    /// <exception cref="InstalledHostException">Pas de Windows à cet endroit.</exception>
+    /// <exception cref="InvalidOperationException">Une image est déjà montée.</exception>
+    public async Task<MountedImageState> OpenInstalledAsync(string? target, CancellationToken cancellationToken = default)
+    {
+        HostRequirements.Demand(_host, "Lecture du Windows installé");
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_session.Mounted is not null)
+            {
+                throw new InvalidOperationException("Une image est déjà montée : démontez-la d'abord.");
+            }
+
+            var (windows, disk) = await _installed.OpenAsync(target, Layout, cancellationToken).ConfigureAwait(false);
+            var state = new MountedImageState(disk ?? windows.Root, 1, windows.Root, ReadOnly: true, windows.ToImageInfo()) { Installed = windows };
+            await SetMountedAsync(state, temporaryImage: null).ConfigureAwait(false);
+            _attachedDisk = disk;
+            return state;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>
     /// Démonte l'image consultée. En cas d'échec, l'état réel est relu : si DISM ne connaît plus le montage ou le juge
     /// endommagé, la session est libérée et le montage apparaît parmi ceux à nettoyer.
@@ -219,6 +252,18 @@ public sealed class ImageBrowseService
         {
             if (_session.Mounted is not { } mounted)
             {
+                return;
+            }
+
+            if (mounted.Installed is not null)
+            {
+                await SetMountedAsync(null, temporaryImage: null).ConfigureAwait(false);
+                if (_attachedDisk is { } disk)
+                {
+                    _attachedDisk = null;
+                    await _installed.CloseAsync(disk, Layout).ConfigureAwait(false);
+                }
+
                 return;
             }
 

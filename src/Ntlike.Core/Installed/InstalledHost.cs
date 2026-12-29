@@ -26,11 +26,25 @@ public sealed class InstalledHostException(string message, string? detail = null
 /// <param name="Disk">Disque virtuel que NTLike a attaché, à détacher ensuite ; null sinon.</param>
 public sealed record OpenedWindows(InstalledWindows Windows, string? Disk);
 
+/// <summary>Opérations sur un Windows installé, vues des pages et des commandes.</summary>
+public interface IInstalledHost
+{
+    InstalledWindows ThisComputer();
+
+    IReadOnlyList<string> OtherVolumes();
+
+    Task<OpenedWindows> OpenAsync(string? target, WorkspaceLayout layout, CancellationToken cancellationToken = default);
+
+    Task CloseAsync(string disk, WorkspaceLayout layout);
+
+    Task<InstalledComparison> CompareAsync(Preset preset, InstalledRequest options, WorkspaceLayout layout, IPlanInputs? inputs = null, CancellationToken cancellationToken = default);
+}
+
 /// <summary>
 /// Accès aux Windows installés : celui de cet ordinateur, celui d'une autre partition ou d'un disque externe, celui d'un disque virtuel.
 /// Ouvrir et comparer ne modifient rien.
 /// </summary>
-public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToolLocator tools, IRegistryEditor registry, IImageInventory inventory)
+public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToolLocator tools, IRegistryEditor registry, IImageInventory inventory) : IInstalledHost
 {
     internal const string ResultPrefix = "##ntlike result ";
 
