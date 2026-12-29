@@ -1205,7 +1205,7 @@ sans pilote est « à vérifier ». Code de sortie 10 si un périphérique reste
 | `images[].image`, `isComplete`, `missing`, `unknown`, `generic`, `devices` | Image, résultat, nombre de périphériques sans pilote, à vérifier et servis par un pilote générique. |
 | `devices[].name`, `class`, `isPresent`, `ids` | Nom, classe, branché ou non, identifiants. |
 | `devices[].state` | `covered` (pilote ajouté), `windows`, `generic` (pilote minimal), `unknown` (à vérifier) ou `missing`. |
-| `devices[].driver`, `others`, `extensions`, `refused` | Pilote choisi, autres candidats, extensions, pilotes refusés faute de signature : `infName`, `source`, `provider`, `version`, `date`, `rank`, `id`, `signature`. |
+| `devices[].driver`, `others`, `extensions`, `refused` | Pilote choisi, autres candidats, extensions, pilotes refusés faute de signature : `infName`, `source`, `provider`, `version`, `date`, `rank`, `id`, `signature` (`microsoft`, `attestation`, `vendor`, `none` ou `broken`). |
 
 ```powershell
 ntlike drivers coverage poste.ntlike.json --mounted D:\Mount
