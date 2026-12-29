@@ -208,6 +208,8 @@ et ligne de commande lisent tous ce résultat, donc disent la même chose :
   Seule l'image les nomme : `ServiceNeeds`, passé à `EffectiveRemovals.Of` quand ses services sont lus (pages, `image dependencies --preset`),
   et `Common.ps1` (`Get-NtlNeededServices`, `Get-NtlServiceFiles`), à la construction, suivent la même règle. Sans image, la validation et
   `preset show` ne connaissent que le catalogue ;
+- un paquet n'est dans une fonction qu'avec la capacité ou la fonctionnalité qui l'installe : protégé seul, il lui manquerait dès que le preset
+  retire celle-ci (console de gestion de l'impression) ;
 - un service que l'utilisateur désactive lui-même reste désactivé (`NTL-COMP-127`) ;
 - `components.level` écarte des listes entières : « Natif » garde applications, capacités, fonctionnalités, pilotes tiers et tâches
   désactivées ; « Mises à jour conservées » ajoute fichiers, applications système, tâches et services, sauf les listes propres de `servicing` et
@@ -229,9 +231,9 @@ par `DependOnService` compris :
 | | Sans limite, tout protégé | 31 | 7 | 7 | 1 | 1 | 34 | 16 |
 | `*` partout | Sans limite | 47 | 46 | 48 | 14 | 81 | 268 | 656 |
 | | Mises à jour conservées | 47 | 46 | 48 | 14 | 0 | 248 | 645 |
-| | Sans limite, tout protégé | 40 | 23 | 14 | 3 | 35 | 156 | 411 |
+| | Sans limite, tout protégé | 40 | 23 | 14 | 3 | 37 | 156 | 411 |
 
-37 motifs du catalogue ne désignent rien dans ces listes : noms de Windows 10, applications du Store, paquets masqués que DISM ne liste pas,
+43 motifs du catalogue ne désignent rien dans ces listes : noms de Windows 10, applications du Store, paquets masqués que DISM ne liste pas,
 services de fonctionnalités désactivées.
 
 `protections-verify` compare l'image avec son contenu d'origine et écrit `Logs\protections-<index>.json` (`ProtectionReport.Read`). Il signale,

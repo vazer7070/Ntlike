@@ -95,6 +95,25 @@ public class ProtectionCatalogTests
         Assert.All(functions, f => Assert.True(f.Needs(RemovalList.Packages, package + "~31bf3856ad364e35~amd64~~10.0.26100.1"), f.Id));
     }
 
+    /// <summary>
+    /// Paquet qui porte une capacité ou une fonctionnalité dans Windows 11 25H2 (26200.6584). Protégé sans elle, il manquerait à l'image dès
+    /// que le preset la retire.
+    /// </summary>
+    [Theory]
+    [InlineData(RemovalList.Capabilities, "Print.Management.Console~~~~0.0.1.0", "Microsoft-Windows-Printing-PMCPPC-FoD-Package")]
+    [InlineData(RemovalList.Capabilities, "Print.Management.Console~~~~0.0.1.0", "Microsoft-Windows-Printing-PMCPPC-FoD-Package-Wrapper")]
+    [InlineData(RemovalList.Capabilities, "Print.Fax.Scan~~~~0.0.1.0", "Microsoft-Windows-Printing-WFS-FoD-Package")]
+    [InlineData(RemovalList.Features, "Printing-Foundation-LPDPrintService", "Microsoft-Windows-Printing-LPDPrintService-Opt-Package")]
+    [InlineData(RemovalList.Features, "Printing-Foundation-LPRPortMonitor", "Microsoft-Windows-Printing-LPRPortMonitor-Opt-Package")]
+    [InlineData(RemovalList.Features, "Printing-XPSServices-Features", "Microsoft-Windows-Printing-XpsDocumentWriter-Opt-Package")]
+    [InlineData(RemovalList.Features, "Printing-Foundation-InternetPrinting-Client", "Microsoft-Windows-Printing-InternetPrinting-Client-Opt-Package")]
+    [InlineData(RemovalList.Features, "Printing-PrintToPDFServices-Features", "Microsoft-Windows-Printing-PrintToPDF-Opt-Package")]
+    [InlineData(RemovalList.Features, "Printing-Foundation-Features", "Microsoft-Windows-Printing-Foundation-Package")]
+    public void ProtectedPackage_IsThatOfAProtectedElement(RemovalList list, string element, string package) =>
+        Assert.Equal(
+            ProtectionCatalog.Default.Needing(list, element).Select(f => f.Id),
+            ProtectionCatalog.Default.Needing(RemovalList.Packages, package + "~31bf3856ad364e35~amd64~~10.0.26100.1").Select(f => f.Id));
+
     /// <summary>Tous les pilotes de classe Net livrés avec Windows 11 25H2 (26200.6584) : chaque carte réseau a sa fonction.</summary>
     [Theory]
     [InlineData("network", NetworkDrivers)]
