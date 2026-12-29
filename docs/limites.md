@@ -28,6 +28,7 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Rapport de chaque ordinateur | réussi avec un serveur FOG 1.8.1 et son agent sous Linux, et sur un vrai Windows Server 2025 avec un dossier partagé ; jamais avec l'ancien client FOG, sur un partage de domaine ni après un vrai déploiement |
 | Mises à jour déjà présentes, second passage, paquets imbriqués, WinRE, Defender, composants de Microsoft, `/ResetBase` au premier démarrage ou avant une capture | essayés avec un DISM, un sysprep et un catalogue simulés |
 | Windows installé : comparer, corriger, réparer, mettre à jour, mettre à niveau | essayé avec des programmes simulés et des ruches de test, jamais sur un vrai Windows |
+| Langues, capacités, `lang.ini`, .NET Framework 3.5 depuis Windows 11 26H1 | essayés avec un DISM et un serveur simulés ; signature de Microsoft contrôlée sur un vrai `.cab` |
 | Import d'un fichier de réponses | réussi avec 36 fichiers publics : NTLike récrit le même contenu |
 | Import d'un preset NTLite, d'un `CustomSettings.ini`, d'une liste winget, de cet ordinateur | essayé avec des extraits publiés, des exemples de documentation et des données de test |
 | Redémarrage demandé par un pilote de modèle FOG sur un clone | non essayé sur un vrai poste |
@@ -153,7 +154,12 @@ Essais du 22 au 29 décembre 2026.
 | Rapport d'une image Linux | Pas d'inventaire avant et après : il dit seulement ce que les étapes ont fait. |
 | Fonction protégée | Garde ce que NTLike connaît et les dépendances déclarées par Windows ; un logiciel peut avoir d'autres besoins. Sans image ouverte, les services requis et leurs fichiers ne sont connus qu'à la construction. |
 | Retraits et mises à jour | Une fois Windows installé, une mise à jour peut ramener des éléments retirés. Avec **Retirer de nouveau après une mise à jour** (**Composants**), une tâche du poste les retire encore. |
-| Taille d'une capacité ou d'une fonctionnalité | Celle d'une capacité n'apparaît que si ses paquets la déclarent ; celle d'une fonctionnalité n'est pas connue. |
+| Taille d'une capacité ou d'une fonctionnalité | Celle d'une capacité n'apparaît que si Microsoft la publie ou si ses paquets la déclarent ; celle d'une fonctionnalité n'est pas connue. |
+| Langues à télécharger | Microsoft ne publie pas d'adresse d'ISO pour Windows 11 21H2 et 26H1, Windows 10 1809 à 1909, Windows Server 2016 et 23H2 ; en ARM64, seulement pour les langues de Windows 10. Sinon, fournir l'ISO ou le dossier. |
+| Langues de Windows et de Windows Server | Elles ne sont pas interchangeables. |
+| Une édition par langue | Impossible avec une image déjà montée. |
+| Langues d'un Windows installé | Ni ajoutées ni retirées. |
+| Origine d'une capacité | La source affichée est la première qui contient des capacités ; DISM dit pendant la construction si celle-ci y manque. |
 | Support étendu (ESU) | Les mises à jour de Windows 10 postérieures au 14 octobre 2025 ne s'intègrent pas à une image : la dernière qui s'intègre est utilisée. Les éditions LTSC ont leurs propres dates. |
 | Mise à jour déjà présente | Certains paquets de Windows 11 24H2 et suivants ne s'ouvrent pas sans DISM : leur numéro KB ou leur révision décide. Un script exporté ne fait pas ce contrôle. |
 | `/ResetBase` au premier démarrage | Le nettoyage commence dix minutes après l'ouverture de session. Ne pas éteindre le poste avant la fin (`ResetBase.log`). Avant une capture, `prepare-capture.ps1` le termine ou le laisse à chaque poste ; avec un autre outil de capture, attendre la fin. |

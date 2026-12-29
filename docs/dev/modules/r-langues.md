@@ -1,4 +1,4 @@
-# Module P : langues et fonctionnalités à la demande
+# Module R : langues et fonctionnalités à la demande
 
 Langues d'une image (édition, WinRE, boot.wim, support), fonctionnalités à la demande et leurs fichiers. Le code est dans `src/Ntlike.Core/Languages/`,
 les scripts dans `Templates/Languages/`, les tests dans `tests/Ntlike.Core.Tests/Languages/`.
