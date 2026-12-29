@@ -31,6 +31,7 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Langues, capacités, `lang.ini`, .NET Framework 3.5 depuis Windows 11 26H1 | essayés avec un DISM et un serveur simulés ; signature de Microsoft contrôlée sur un vrai `.cab` |
 | Secure Boot : signataire d'un fichier, PC qui le démarrent | réussi avec les fichiers publics de shim, d'iPXE, de GRUB, d'Ubuntu et de FOG : 15 démarrages dans QEMU, tous conformes à ce que NTLike annonce ; jamais avec une ISO de Microsoft |
 | Secure Boot : certificats de 2023 installés, 2011 révoqué, SVN, chargeur changé sur une ISO ou une clé de Windows | essayés avec des commandes et des images simulées, jamais avec un vrai micrologiciel |
+| Assistant relié à la fenêtre de NTLike | réussi avec un client du protocole et les programmes de Windows sous Wine ; jamais sur un vrai Windows ni avec un assistant du commerce |
 | Import d'un fichier de réponses | réussi avec 36 fichiers publics : NTLike récrit le même contenu |
 | Import d'un preset NTLite, d'un `CustomSettings.ini`, d'une liste winget, de cet ordinateur | essayé avec des extraits publiés, des exemples de documentation et des données de test |
 | Redémarrage demandé par un pilote de modèle FOG sur un clone | non essayé sur un vrai poste |
@@ -186,6 +187,9 @@ Essais du 22 au 29 décembre 2026.
 | Secure Boot : chargeur | Une ISO ne démarre qu'avec un seul chargeur UEFI, et `bcdboot` n'en écrit qu'un sur le disque. |
 | Secure Boot : contrôle d'un support | Ni un `install.esd` à compression solide, ni un jeu de `.swm`. Les fichiers révoqués sont ceux de la liste de Microsoft du 7 juillet 2026 ; une révocation plus récente demande un fichier `dbx`. |
 | Secure Boot : certificats de 2023 | C'est Windows qui les installe. Un micrologiciel dont le constructeur n'a pas signé la nouvelle KEK garde ceux de 2011 : il lui faut sa mise à jour. |
+| Assistants | Une application réglée pour accepter seule les questions répond à votre place. Un assistant qui a aussi un terminal peut agir en dehors de NTLike. Le preset ouvert n'est accessible qu'au même utilisateur, au même niveau d'élévation ; construire sous Windows demande une application lancée en administrateur. |
+| Recherche | Donne le focus à quatre réglages sur cinq ; pour les autres, seule la page s'ouvre. |
+| Filtre **Différents de l'image** | Demande une image ouverte, et ne compte pas ce qu'elle ne montre pas. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
 | Pilotes de `boot.wim` et de WinRE | Connus seulement une fois l'image montée ; avant, l'état est « À vérifier ». |

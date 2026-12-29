@@ -132,6 +132,13 @@ jobs:
         with:
           name: ntlike-win-x64
           path: publish/win-x64
+      - name: Assistant with the published programs
+        if: ${{ !inputs.filtre }}
+        shell: pwsh
+        run: |
+          $folder = "$env:GITHUB_WORKSPACE/publish/win-x64"
+          ./tests/EndToEnd/Test-Assistant.ps1 -Program "$folder/ntlike.exe" -Window "$folder/NTLikeGui.exe" -ReportDirectory "$env:GITHUB_WORKSPACE/TestResults"
+          exit $LASTEXITCODE
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

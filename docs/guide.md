@@ -5,7 +5,8 @@ Les pages, dans l'ordre du menu, puis quatre [exemples complets](#exemples), pou
 par **Appliquer**. Les pages **FOG**, **PXE** et **WDS** agissent aussi directement sur les serveurs, et **Clé USB…** sur la clé.
 
 - [Source](#source) : [Accueil](#accueil), [Source](#page-source), [Télécharger](#télécharger), [Espace de travail](#espace-de-travail),
-  [Windows installé](#windows-installé), [Reprendre l'existant](#reprendre-lexistant)
+  [Windows installé](#windows-installé), [Reprendre l'existant](#reprendre-lexistant),
+  [Annuler, chercher, relire](#annuler-chercher-relire), [Assistants](#assistants)
 - [Alléger](#alléger) : [Composants](#composants), [Tâches planifiées](#tâches-planifiées), [Fichiers](#fichiers)
 - [Intégrer](#intégrer) : [Mises à jour](#mises-à-jour), [Pilotes](#pilotes), [Fonctionnalités](#fonctionnalités), [Ajouts](#ajouts),
   [Logiciels](#logiciels)
@@ -86,6 +87,19 @@ qu'il reçoit. Les fichiers d'un preset repris dans un autre dossier restent les
 - **Versions…** liste les 50 derniers enregistrements, un an au plus, avec la date de leur dernière construction. Les champs de mot de passe y sont
   chiffrés ; un secret écrit dans un script ou une valeur de registre y reste tel quel. Un travail interrompu est proposé au démarrage suivant.
 - **Copie anonyme…** remplace mots de passe, clés, noms, adresses et chemins, et en montre la liste : la relire avant de partager le fichier.
+
+### Annuler, chercher, relire
+
+- **Annuler** et **Rétablir** (`Ctrl+Z`, `Ctrl+Y`) défont tout changement du preset, import compris.
+- `Ctrl+F` cherche dans toutes les pages, les catalogues et l'image ouverte.
+- **Modifications…** (`Ctrl+M`), dans le menu **Preset**, montre ce que le preset change, page par page ; chaque ligne s'annule seule.
+  **Non enregistrées** s'en tient aux changements depuis le dernier enregistrement.
+- L'étoile d'une ligne la garde dans le filtre **Favoris**, pour toutes les images et tous les presets.
+
+### Assistants
+
+Une application qui parle le protocole MCP peut lire le preset ouvert et, si vous l'autorisez, le modifier et construire. `ntlike mcp add <nom>` donne la
+configuration à y mettre : [référence](cli.md#assistants).
 
 ## Alléger
 
