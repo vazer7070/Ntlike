@@ -244,6 +244,7 @@ Moment de la coupure (courant, redémarrage forcé), et ce que fait le démarrag
 | Reprise armée, déclencheurs pas encore retirés | Reprise et tâche partent ensemble : le verrou en garde une, l'autre s'efface. | `PowerCut_…` (reprise-armee) |
 | Pendant une étape | Elle recommence une fois si la coupure est constatée ; sinon la détection décide. | `PostSetupExecutionTests.PowerCut_StartsTheStepAgainOnceAndFinishesThePhase` |
 | Entre deux étapes | La suite, sans refaire ce qui est fini. | `PowerCut_…` (entre-etapes) |
+| Pendant l'écriture de l'avancement | L'avancement précédent reste : le nouveau est sur le disque avant de le remplacer. | `PostSetupScriptTests.Progress_IsOnTheDiskBeforeItReplacesThePreviousOne` |
 | Phase finie, avancement pas encore effacé | La reprise ne trouve que la fin à faire. | `PowerCut_…` (fin-notee) |
 | Tâche de reprise retirée, nettoyage à faire | Le témoin empêche une nouvelle exécution. | `PowerCut_…` (tache-retiree) |
 | Pendant la suppression des fichiers | Le reste part au démarrage suivant. | `PowerCut_…` (nettoyage) |
