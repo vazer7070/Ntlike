@@ -5,6 +5,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Tests.Deployment.Disks;
 using Ntlike.Core.Tests.TestSupport;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
 
@@ -121,7 +122,7 @@ public class PostSetupLaunchTests
         Assert.All(lines.Where(l => l.Contains("exit", StringComparison.Ordinal) && !l.StartsWith("rem ", StringComparison.Ordinal)), l => Assert.EndsWith("exit /b 0", l, StringComparison.Ordinal));
 
         // PostSetup.ps1 peut supprimer Launch.cmd : cmd.exe ne doit plus rien y lire ensuite.
-        Assert.Contains(lines, l => l.EndsWith("-File \"%NTL_SCRIPTS%\\PostSetup.ps1\" -Trigger %NTL_TRIGGER% >>\"%NTL_LOGDIR%\\PostSetup.console.log\" 2>&1 & exit /b 0", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.EndsWith("-File \"%NTL_SCRIPTS%\\PostSetup.ps1\" -Trigger %NTL_TRIGGER% >>\"%NTL_LOGDIR%\\PostSetup.console-%NTL_TRIGGER%.log\" 2>&1 & exit /b 0", StringComparison.Ordinal));
         var clean = content[IndexOf(content, ":ntl_clean")..];
         Assert.Contains(@"HKLM\SYSTEM\Setup\FirstBoot\PreOobe"" /v NTLike /f", clean);
         Assert.Contains(@"HKLM\SYSTEM\Setup\FirstBoot\PostOobe"" /v NTLike /f", clean);
@@ -129,9 +130,75 @@ public class PostSetupLaunchTests
         Assert.Contains(@"/delete /tn ""\NTLike\PostSetupLaunch"" /f", clean);
         Assert.Contains(@"del /f /q ""%SystemRoot%\Setup\NTLike\State\PostSetup.restart-owed""", clean);
 
-        // Le service ne s'efface qu'une fois la tâche créée.
-        Assert.True(IndexOf(content, "/create /tn") < IndexOf(content, "if %ERRORLEVEL% NEQ 0 goto ntl_direct"));
-        Assert.True(IndexOf(content, "if %ERRORLEVEL% NEQ 0 goto ntl_direct") < IndexOf(content, "\\Services\\NTLikeLaunch"));
+        // Le service ne s'efface qu'une fois la tâche créée ; « || » voit aussi un journal occupé, qui ne change pas ERRORLEVEL.
+        var create = Assert.Single(lines, l => l.Contains("/create /tn", StringComparison.Ordinal));
+        Assert.EndsWith(" 2>&1 || goto ntl_direct", create, StringComparison.Ordinal);
+        Assert.True(IndexOf(content, create) < IndexOf(content, "\\Services\\NTLikeLaunch"));
+    }
+
+    /// <summary>
+    /// cmd.exe refuse d'écrire dans un fichier qu'un autre tient ouvert, et saute alors la commande : la tâche garde le journal de sa
+    /// console pendant toute l'attente. Chaque déclencheur a donc le sien.
+    /// </summary>
+    [Fact]
+    public void Triggers_NeverShareTheLogOfTheirConsole()
+    {
+        var preview = Preview(Simple(PostSetupLaunch.Automatic));
+        string Log(string file, string start) => Regex.Match(preview.FileContent(file), "(?m)^" + Regex.Escape(start) + ".* >>\"([^\"]+)\" 2>&1").Groups[1].Value;
+        var started = Log("Launch.cmd", "\"%NTL_PS%\"");
+        var logs = new[] { "Specialize", "PreOobe", "PostOobe", "Startup" }.Select(t => started.Replace("%NTL_TRIGGER%", t, StringComparison.Ordinal)).Append(Log("SetupComplete.cmd", "\"%NTL_PS%\"")).ToList();
+
+        Assert.Equal(5, logs.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(logs, l => Assert.EndsWith(".log", l, StringComparison.Ordinal));
+        // Sans la tâche, le service attend lui-même : même journal qu'elle.
+        Assert.Equal(logs[3], Log("Launch.cmd", "start \"\" /b \"%NTL_PS%\""));
+    }
+
+    /// <summary>Les mêmes scripts, joués par cmd.exe : la tâche attend encore quand Windows lance les deux autres.</summary>
+    [CmdFact]
+    public async Task Triggers_StartWhileTheTaskIsStillWaiting()
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-declencheurs-");
+        try
+        {
+            var scripts = Directory.CreateDirectory(Path.Combine(folder.FullName, "Setup", "NTLike", "Scripts")).FullName;
+            var preview = Preview(Simple(PostSetupLaunch.Automatic));
+            foreach (var name in new[] { "Launch.cmd", "SetupComplete.cmd" })
+            {
+                // Seul PowerShell est remplacé ; la redirection reste celle de NTLike.
+                var content = Regex.Replace(preview.FileContent(name), "\"%NTL_PS%\" .*?-File \"([^\"]+)\\\\PostSetup\\.ps1\"", "call \"$1\\essai.cmd\"");
+                File.WriteAllText(Path.Combine(scripts, name), content.Replace("%SystemRoot%", WindowsPrograms.PathOf(folder.FullName), StringComparison.Ordinal), Encoding.ASCII);
+            }
+
+            File.WriteAllText(Path.Combine(scripts, "PostSetup.ps1"), string.Empty);
+            File.WriteAllText(
+                Path.Combine(scripts, "essai.cmd"),
+                string.Join("\r\n", "@echo off", "echo x >\"%~dp0vu%2.txt\"", "if not \"%2\"==\"Startup\" exit /b 0", "for /l %%i in (1,1,40) do if not exist \"%~dp0fin.txt\" ping -n 2 127.0.0.1 >nul", "echo x >\"%~dp0attente.txt\"", "exit /b 0", string.Empty),
+                Encoding.ASCII);
+            bool Seen(string name) => File.Exists(Path.Combine(scripts, name + ".txt"));
+            (int Code, string Output) Launch(string name, params string[] arguments) => WindowsPrograms.Run(WindowsPrograms.Cmd!, ["/d", "/c", WindowsPrograms.PathOf(Path.Combine(scripts, name)), .. arguments]);
+
+            var task = Task.Run(() => Launch("Launch.cmd", "Startup"));
+            for (var i = 0; i < 300 && !Seen("vuStartup") && !task.IsCompleted; i++)
+            {
+                await Task.Delay(200);
+            }
+
+            Assert.True(Seen("vuStartup"));
+            var oobe = Launch("Launch.cmd", "PostOobe");
+            var complete = Launch("SetupComplete.cmd");
+            var waiting = !Seen("attente");
+            File.WriteAllText(Path.Combine(scripts, "fin.txt"), "x");
+
+            Assert.Equal((0, 0, 0), (oobe.Code, complete.Code, (await task).Code));
+            Assert.True(waiting);
+            Assert.True(Seen("vuPostOobe"), oobe.Output);
+            Assert.True(Seen("vu"), complete.Output);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Fact]

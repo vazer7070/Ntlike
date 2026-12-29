@@ -54,7 +54,7 @@ Chaque script `.ps1` est **autonome** : configuration générée, tables des log
 
 | Chemin | Contenu |
 |---|---|
-| `LogDirectory` (défaut `C:\Windows\Logs\NTLike` ; `C:\Windows` et `C:\ProgramData` sont réécrits `%SystemRoot%` et `%ProgramData%`) | `SetupComplete.log`, `PostSetup.console.log`, `<Script>.log`, `<Script>.transcript-<horodatage>.log`, `<Script>.result.json`, `Launch.cmd.log` et `Launch.log` (attente de la tâche de lancement) |
+| `LogDirectory` (défaut `C:\Windows\Logs\NTLike` ; `C:\Windows` et `C:\ProgramData` sont réécrits `%SystemRoot%` et `%ProgramData%`) | `SetupComplete.log`, `PostSetup.console.log` (SetupComplete.cmd) et `PostSetup.console-<déclencheur>.log` (Launch.cmd), `<Script>.log`, `<Script>.transcript-<horodatage>.log`, `<Script>.result.json`, `Launch.cmd.log` et `Launch.log` (attente de la tâche de lancement) |
 | `LogDirectory\Report.json`, `Report.log` | Rapport de l'ordinateur et son journal |
 | `%SystemRoot%\Setup\NTLike\Report\Report.state.json` | Ce que le dernier rapport a vu et où il a été déposé |
 | `%LOCALAPPDATA%\NTLike` | Journaux de UserFirstLogon.ps1 (et de FirstLogon.ps1 s'il ne peut pas écrire dans `LogDirectory`) |
@@ -107,7 +107,8 @@ Le même PostSetup.ps1 peut donc partir d'ailleurs ; son paramètre `-Trigger` e
   elle attend le démarrage suivant.
 - **Une seule exécution** : verrou `NTLike-PostSetup`, puis retrait des autres déclencheurs dès que la reprise (§ 3) est armée, puis
   témoin `State\PostSetup.done`. Une tâche ou une valeur qui survit ne trouve rien à faire et s'efface ; si PostSetup.ps1 n'existe
-  plus, Launch.cmd retire tout.
+  plus, Launch.cmd retire tout. Chaque déclencheur écrit la sortie de PowerShell dans son propre journal : cmd.exe saute une commande dont
+  un autre cmd.exe tient le journal ouvert, sans changer `ERRORLEVEL`, et la tâche garde le sien pendant toute l'attente.
 - **Avant l'OOBE**, un redémarrage arrêterait l'installation de Windows : il est noté dans `PostSetup.restart-owed` et la tâche le fait
   ensuite, sauf si Windows a redémarré entre-temps : la clé volatile `HKLM\SOFTWARE\NTLikeRestartOwed` a alors disparu (l'horloge est corrigée
   pendant l'OOBE et les durées de fonctionnement de deux démarrages ne se comparent pas). Les fichiers de réponses ne sont pas touchés avant la fin de l'installation.
