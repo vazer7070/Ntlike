@@ -78,7 +78,7 @@ public sealed class PackageCache
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(runner);
         ArgumentNullException.ThrowIfNull(tools);
-        if (!File.Exists(path) || !IsCabinet(path))
+        if (!File.Exists(path) || !CabinetTool.IsCabinet(path))
         {
             return null;
         }
@@ -120,7 +120,7 @@ public sealed class PackageCache
     /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
     internal async Task<IReadOnlyList<CbsIdentity>> IdentitiesAsync(string path, CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(path) || !IsCabinet(path))
+        if (!File.Exists(path) || !CabinetTool.IsCabinet(path))
         {
             return [];
         }
@@ -277,13 +277,6 @@ public sealed class PackageCache
         {
             throw new IOException($"Extraction de {Path.GetFileName(cabinet)} impossible (code {result.ExitCode}).");
         }
-    }
-
-    private static bool IsCabinet(string path)
-    {
-        Span<byte> start = stackalloc byte[4];
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) == start.Length && start.SequenceEqual("MSCF"u8);
     }
 
     private static bool IsDifferential(string folder) =>

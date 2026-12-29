@@ -49,6 +49,8 @@ public sealed class CabinetToolTests : IDisposable
         Assert.Equal(["a.txt", "b.txt"], Directory.GetFileSystemEntries(output).Select(Path.GetFileName).Order(StringComparer.Ordinal));
 
         Assert.NotEqual(0, (await Expand(Save("abime.cab", "abîmé"u8.ToArray()), output)).ExitCode);
+        Assert.NotEqual(0, (await Expand(Save("vide.cab", []), output)).ExitCode);
+        Assert.NotEqual(0, (await Expand(Save("coupe.cab", RealFiles.Cabinet(("c.txt", new byte[5000]), ("d.txt", new byte[5000]))[..90]), output)).ExitCode);
         Assert.Equal(2, Directory.GetFileSystemEntries(output).Length);
     }
 

@@ -9,7 +9,7 @@ internal static class CabinetTool
 {
     /// <summary>
     /// Développe tous les fichiers dans un dossier, créé s'il manque. <c>expand.exe</c> donne au fichier le nom du cabinet lorsque celui-ci n'en
-    /// contient qu'un : il reprend alors le sien.
+    /// contient qu'un : il reprend alors le sien. Il recopie, avec le code 0, un fichier qui n'est pas un cabinet : ici, c'est un échec.
     /// </summary>
     /// <param name="cabinet">Cabinet, au besoin déjà dans <paramref name="output"/>.</param>
     /// <param name="output">Dossier des fichiers.</param>
@@ -23,6 +23,11 @@ internal static class CabinetTool
         string cabinet, string output, string expandPath, IProcessRunner runner, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         Directory.CreateDirectory(output);
+        if (File.Exists(cabinet) && !IsCabinet(cabinet))
+        {
+            return new ProcessResult(1, string.Empty, $"{Path.GetFileName(cabinet)} n'est pas un cabinet.", TimeSpan.Zero);
+        }
+
         var only = OnlyFile(cabinet);
         var target = only is null ? null : Path.GetFullPath(Path.Combine(output, only.Replace('\\', Path.DirectorySeparatorChar)));
         if (target?.StartsWith(Path.GetFullPath(output) + Path.DirectorySeparatorChar, StringComparison.Ordinal) != true)
@@ -55,6 +60,14 @@ internal static class CabinetTool
                 : new ProcessRequest("cabextract", $"-q -d {CommandLine.QuoteAlways(folder)} {CommandLine.QuoteAlways(cabinet)}");
             return runner.RunAsync(timeout is { } limit ? request with { Timeout = limit } : request, null, cancellationToken);
         }
+    }
+
+    /// <summary>Vrai si le fichier commence comme un cabinet ; un <c>.msu</c> récent est une image WIM.</summary>
+    internal static bool IsCabinet(string path)
+    {
+        Span<byte> start = stackalloc byte[4];
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) == start.Length && start.SequenceEqual("MSCF"u8);
     }
 
     /// <summary>Nom du fichier d'un cabinet qui n'en contient qu'un ; null sinon, ou si ce n'est pas un cabinet.</summary>

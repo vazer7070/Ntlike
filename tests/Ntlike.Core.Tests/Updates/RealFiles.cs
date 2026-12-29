@@ -109,6 +109,17 @@ internal sealed class ExpandRunner : IProcessRunner
 
         var paths = Regex.Matches(request.Arguments, "\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
         var (output, cabinet) = (paths[0], paths[1]);
+        if (!File.ReadAllBytes(cabinet).AsSpan().StartsWith("MSCF"u8))
+        {
+            var copy = Path.Combine(output, Path.GetFileName(cabinet));
+            if (copy != cabinet)
+            {
+                File.Copy(cabinet, copy, overwrite: true);
+            }
+
+            return new ProcessResult(0, string.Empty, string.Empty, TimeSpan.Zero);
+        }
+
         using var apart = new TempDirectory();
         var result = await _runner.RunAsync(request with { Arguments = request.Arguments.Replace($"\"{output}\"", $"\"{apart.FullName}\"", StringComparison.Ordinal) }, outputLine, cancellationToken);
         var files = Directory.GetFiles(apart.FullName, "*", SearchOption.AllDirectories);
