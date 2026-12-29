@@ -128,6 +128,10 @@ public sealed class BuildJournal
 
     public PresetSystem System { get; init; }
 
+    /// <summary>Travail sur un Windows installé (<see cref="BuildContents.Installed"/>) : il se relance, il ne se reprend pas.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Installed { get; init; }
+
     /// <summary>Version de NTLike.</summary>
     public string Version { get; init; } = NtlikeVersion.Current;
 
@@ -237,7 +241,7 @@ public sealed class BuildJournal
 
     /// <summary>La construction n'est pas allée au bout et n'a pas été abandonnée.</summary>
     [JsonIgnore]
-    public bool CanResume => State is BuildState.Running or BuildState.Failed or BuildState.Cancelled && Format <= CurrentFormat;
+    public bool CanResume => !Installed && State is BuildState.Running or BuildState.Failed or BuildState.Cancelled && Format <= CurrentFormat;
 
     /// <summary>
     /// Donne à une demande la date, l'identifiant et l'espace de travail de cette construction, pour en refaire le même plan même si le
@@ -343,6 +347,7 @@ public sealed class BuildJournal
             Preset = plan.PresetName,
             PresetFile = plan.PresetFile,
             System = plan.System,
+            Installed = contents.Installed,
             Machine = Environment.MachineName,
             Workspace = plan.Layout.Root,
             PlanDate = plan.CreatedAt,

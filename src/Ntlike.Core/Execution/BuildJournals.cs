@@ -80,7 +80,7 @@ public sealed class BuildJournals(IFileSystem files)
     public bool IsInterrupted(BuildJournal journal)
     {
         ArgumentNullException.ThrowIfNull(journal);
-        return journal.State == BuildState.Running ? !IsAlive(journal) : journal is { CanResume: true, OpenScopes.Count: > 0 };
+        return !journal.Installed && (journal.State == BuildState.Running ? !IsAlive(journal) : journal is { CanResume: true, OpenScopes.Count: > 0 });
     }
 
     /// <summary>Dernière construction à reprendre ou à abandonner avant d'en commencer une autre (<see cref="IsInterrupted"/>), ou null.</summary>

@@ -169,10 +169,10 @@ public static class InstalledPlanBuilder
         plan.Steps.AddRange(steps);
         plan.Contents = new BuildContents
         {
-            SourcePath = windows.Root,
+            SourcePath = windows.Label,
             Editions = [windows.Label],
             Indexes = [1],
-            ModifiesSource = true,
+            Installed = true,
             WritesReport = preset.Build.Report,
         };
         plan.PlanningIssues = context.Issues.ToList();

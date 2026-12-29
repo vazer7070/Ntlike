@@ -93,6 +93,9 @@ public sealed record BuildContents
     /// <summary>La source elle-même est modifiée : une construction reprise à son début n'en retrouve pas l'état d'origine.</summary>
     public bool ModifiesSource { get; init; }
 
+    /// <summary>Le plan modifie un Windows installé, pas une image.</summary>
+    public bool Installed { get; init; }
+
     /// <summary>WinRE est traité dans chaque édition (<see cref="BuildRequest.ServiceWinREPerEdition"/>).</summary>
     public bool WinREPerEdition { get; init; }
 

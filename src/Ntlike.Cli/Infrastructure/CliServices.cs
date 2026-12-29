@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Download;
+using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Linux;
 using Ntlike.Cli.Planning;
@@ -10,6 +11,7 @@ using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Hosts.Wsl;
@@ -43,7 +45,10 @@ public static class CliServices
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
         services.AddSingleton<IDismService>(sp => new DismService(sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>().DismPath));
         services.AddSingleton<IUsbDiskReader, UsbDiskReader>();
+        services.AddSingleton<ILiveHives, ThisComputerHives>();
         services.AddSingleton<IImageInventory, OfflineImageInventory>();
+        services.AddSingleton<InstalledHost>();
+        services.AddSingleton<HostPlans>();
         services.AddSingleton<IStandardInput, StandardInput>();
         services.AddSingleton(_ => new ErrorConsole(ConsoleFactory.CreateError()));
         services.AddSingleton<IDismServiceFactory, DismServiceFactory>();

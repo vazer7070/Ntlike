@@ -494,6 +494,28 @@ public static class Program
                 .WithExample("image", "cleanup", "--workspace", @"D:\NTLike");
         });
 
+        config.AddBranch("host", host =>
+        {
+            host.SetDescription("Windows installé : cet ordinateur, un autre volume ou un disque virtuel.");
+            host.AddCommand<HostInfoCommand>("info")
+                .WithDescription("Affiche l'identité du Windows installé, et les autres de cet ordinateur.")
+                .WithExample("host", "info")
+                .WithExample("host", "info", "--target", @"E:\", "--json");
+            host.AddCommand<HostCheckCommand>("check")
+                .WithDescription("Compare un Windows installé à un preset ; code de sortie 10 s'il diffère.")
+                .WithExample("host", "check", "poste.ntlike.json")
+                .WithExample("host", "check", "poste.ntlike.json", "--users", "-o", "poste.html")
+                .WithExample("host", "check", "poste.ntlike.json", "--target", @"D:\VM\poste.vhdx", "--json");
+            host.AddCommand<HostApplyCommand>("apply")
+                .WithDescription("Applique un preset à un Windows installé ; --what-if simule.")
+                .WithExample("host", "apply", "poste.ntlike.json", "--what-if")
+                .WithExample("host", "apply", "poste.ntlike.json", "--restore-point", "--users")
+                .WithExample("host", "apply", "poste.ntlike.json", "--target", @"E:\", "--yes");
+            host.AddCommand<HostScriptCommand>("script")
+                .WithDescription("Écrit le script qui compare ou corrige un poste sans NTLike.")
+                .WithExample("host", "script", "poste.ntlike.json", "-o", "poste.ps1");
+        });
+
         config.AddBranch("report", report =>
         {
             report.SetDescription("Constructions faites, et leurs rapports.");
