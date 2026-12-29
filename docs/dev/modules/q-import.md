@@ -21,7 +21,7 @@ dans `src/Ntlike.Cli/Commands/Presets/`, les fenêtres dans `src/Ntlike.App/View
   est comparée, fusionnée, gardée et anonymisée sans rien écrire. `PresetFiller` (tests) remplit chaque propriété de chaque section et le prouve.
 - Une liste se compare par la clé de ses éléments (`PresetElementKey` : `id`, `name`, chemin…) ; un objet facultatif et un élément de liste se prennent entiers.
 - Compléter : une valeur encore à celle d'origine est remplie, deux valeurs différentes sont un conflit. Un secret ne se mélange jamais à un autre compte.
-- `PresetHistory` : une version par enregistrement, 50 et un an au plus. Un mot de passe en clair y est chiffré, ou demandé à la construction.
+- `PresetHistory` : une version par enregistrement, 50 et un an au plus. Un champ de mot de passe en clair y est chiffré, ou demandé à la construction ; un script ou une valeur de registre y reste tel quel. Une version qui ne diffère que par un mot de passe est gardée quand l'ordinateur sait le chiffrer.
 - `PresetAutosave` : une copie par NTLike en cours (numéro et instant de démarrage du processus) ; celle d'un programme arrêté est proposée.
 - `PresetAnonymizer` : `PrivacyKind` donne la nature de chaque propriété ; une propriété de texte absente de la table est remplacée, et un essai la réclame.
 

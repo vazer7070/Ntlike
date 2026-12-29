@@ -90,6 +90,26 @@ public sealed class PresetHistoryTests : IDisposable
         Assert.Equal(canProtect ? SecretStorage.Protected : SecretStorage.Prompt, PresetHistory.Load(versions[0]).Domain.Password!.Storage);
     }
 
+    /// <summary>Un mot de passe changé fait une version ; le même, chiffré de nouveau, n'en fait pas.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ChangedPassword_MakesAVersion(bool canRead)
+    {
+        var protector = new Salted { CanRead = canRead };
+        var history = History(protector: protector);
+        Save(history, p => p.Domain.Password = SecretValue.FromPlain("un"));
+        Save(history, p => p.Domain.Password = SecretValue.FromPlain("deux"));
+        Save(history, p => p.Domain.Password = SecretValue.FromProtected(protector.Id, protector.Protect("deux")));
+        Assert.Equal(2, history.List(PresetFile).Count);
+        Save(history, _ => { });
+
+        // Illisible, le mot de passe est peut-être un autre : la version est gardée. Le même texte chiffré est le même.
+        Assert.Equal(canRead ? 2 : 3, history.List(PresetFile).Count);
+        Save(history, _ => { });
+        Assert.Equal(canRead ? 2 : 3, history.List(PresetFile).Count);
+    }
+
     [Fact]
     public void Version_NamesTheBuildsThatUsedIt()
     {
@@ -127,6 +147,22 @@ public sealed class PresetHistoryTests : IDisposable
         mine.Save(new Preset(), null);
         mine.Clear();
         Assert.Equal(["coupe.json"], Directory.GetFiles(folder).Select(Path.GetFileName));
+    }
+
+    /// <summary>Comme celui de Windows : le même texte chiffré deux fois donne deux résultats.</summary>
+    private sealed class Salted : ISecretProtector
+    {
+        private int _count;
+
+        public bool CanRead { get; init; }
+
+        public string Id => "essai";
+
+        public bool IsAvailable => true;
+
+        public string Protect(string plainText) => $"{++_count}:{plainText}";
+
+        public string Unprotect(string payload) => CanRead ? payload.Split(':', 2)[1] : throw new System.Security.Cryptography.CryptographicException("Autre compte.");
     }
 
     private sealed class Reverse : ISecretProtector

@@ -136,8 +136,9 @@ public sealed class PresetHistory
     private PresetVersion? Add(string path, Preset preset, DateTimeOffset date)
     {
         var versions = List(path);
-        var text = PresetSerializer.Save(HideSecrets(preset, _protector));
-        if (versions.Count > 0 && SameContent(preset, versions[0].File))
+        var hidden = HideSecrets(preset, _protector);
+        var text = PresetSerializer.Save(hidden);
+        if (versions.Count > 0 && SameContent(hidden, versions[0].File))
         {
             return null;
         }
@@ -171,12 +172,16 @@ public sealed class PresetHistory
         }
     }
 
-    /// <summary>Compare aux secrets près : le même mot de passe chiffré deux fois donne deux textes.</summary>
-    private static bool SameContent(Preset preset, string file)
+    /// <summary>
+    /// Compare un preset sans mot de passe lisible à une version. Le même mot de passe chiffré deux fois donne deux textes : ils sont
+    /// déchiffrés ; deux textes qui ne peuvent pas l'être sont deux mots de passe.
+    /// </summary>
+    private bool SameContent(Preset preset, string file)
     {
         try
         {
-            return Text(preset) == Text(PresetSerializer.LoadFile(file).Preset);
+            var version = PresetSerializer.LoadFile(file).Preset;
+            return Text(preset) == Text(version) && PresetSecrets.Find(preset).Zip(PresetSecrets.Find(version)).All(p => SameSecret(p.First.Secret, p.Second.Secret));
         }
         catch (PresetFormatException)
         {
@@ -193,6 +198,28 @@ public sealed class PresetHistory
             }
 
             return PresetSerializer.Save(copy);
+        }
+    }
+
+    private bool SameSecret(SecretValue first, SecretValue second)
+    {
+        if ((first.Storage, first.Data, first.Protector) == (second.Storage, second.Data, second.Protector))
+        {
+            return true;
+        }
+
+        return first.Storage == SecretStorage.Protected && second.Storage == SecretStorage.Protected && Read(first) is { } text && text == Read(second);
+
+        string? Read(SecretValue secret)
+        {
+            try
+            {
+                return secret.Protector == _protector?.Id && secret.Data is { } data ? _protector?.Unprotect(data) : null;
+            }
+            catch (Exception ex) when (ex is CryptographicException or PlatformNotSupportedException or InvalidOperationException or FormatException)
+            {
+                return null;
+            }
         }
     }
 
