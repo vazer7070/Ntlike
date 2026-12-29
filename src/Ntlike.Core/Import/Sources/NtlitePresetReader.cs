@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Ntlike.Core.Components;
 using Ntlike.Core.Presets;
@@ -11,7 +12,7 @@ namespace Ntlike.Core.Import;
 /// capacité, fonctionnalité, réglage de fichier de réponses) ou désigne un fichier reconnaissable ; le reste est listé, jamais deviné.
 /// Pour lire un élément de plus, ajouter une ligne à <see cref="Elements"/>.
 /// </summary>
-internal static class NtlitePresetReader
+internal static partial class NtlitePresetReader
 {
     /// <summary>Début de l'espace de noms de la racine.</summary>
     public const string Namespace = "urn:schemas-nliteos-com";
@@ -116,11 +117,14 @@ internal static class NtlitePresetReader
         }
     }
 
-    /// <summary>Fonctionnalité de Windows, nommée comme par DISM, avec un état oui ou non.</summary>
+    /// <summary>
+    /// Fonctionnalité de Windows, nommée comme par DISM, avec un état oui ou non. Le catalogue ne les a pas toutes : tout nom de cette
+    /// forme est repris.
+    /// </summary>
     private static bool Feature(Preset preset, XElement element, Context context)
     {
         var name = ((string?)element.Attribute("name"))?.Trim();
-        if (name is null || FeatureCatalog.Default.FindByName(name) is null || !bool.TryParse(element.Value.Trim(), out var enabled))
+        if (name is null || !FeatureName().IsMatch(name) || !bool.TryParse(element.Value.Trim(), out var enabled))
         {
             return false;
         }
@@ -129,11 +133,14 @@ internal static class NtlitePresetReader
         return true;
     }
 
-    /// <summary><c>&lt;c&gt;nom 'description'&lt;/c&gt;</c> : repris si le nom est celui d'une application ou d'une capacité de Windows.</summary>
+    /// <summary>
+    /// <c>&lt;c&gt;nom 'description'&lt;/c&gt;</c> : repris si le nom est celui d'une application du catalogue ou l'identité complète d'une
+    /// capacité.
+    /// </summary>
     private static bool RemovedComponent(Preset preset, XElement element, Context context)
     {
         var name = element.Value.Trim().Split(' ', '\'')[0];
-        if (CapabilityCatalog.Default.FindByName(name) is not null && name.Contains("~~", StringComparison.Ordinal))
+        if (CapabilityIdentity().IsMatch(name))
         {
             preset.Components.RemoveCapabilities.Add(name);
             return true;
@@ -147,6 +154,13 @@ internal static class NtlitePresetReader
 
         return false;
     }
+
+    [GeneratedRegex(@"^[A-Za-z0-9][\w.-]*$", RegexOptions.CultureInvariant)]
+    private static partial Regex FeatureName();
+
+    /// <summary><c>nom~~~langue~version</c> : l'éditeur et l'architecture d'une capacité sont toujours vides, ceux d'un paquet jamais.</summary>
+    [GeneratedRegex(@"^[\w.-]+~~~[\w-]*~\d+(?:\.\d+){3}$", RegexOptions.CultureInvariant)]
+    private static partial Regex CapabilityIdentity();
 
     private static string PathOf(XElement element) => string.Join('/', element.AncestorsAndSelf().Reverse().Select(e =>
         e.Name.LocalName + ((string?)e.Attribute("name") is { Length: > 0 } name ? $"[{name}]" : string.Empty)));

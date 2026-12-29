@@ -206,7 +206,7 @@ public sealed class PresetImporterTests
               <AppInfo><Version>2.3.5</Version></AppInfo>
               <Compatibility protectHidden="true"><ComponentFeatures><Feature enabled="no">Netflix</Feature></ComponentFeatures><MachineDrivers /></Compatibility>
               <Components><c>langime 'Input Method Editor (IME)'</c><c>Microsoft.BingNews 'News'</c></Components>
-              <Features><Feature name="NetFx3">true</Feature><Feature name="FonctionInventee">true</Feature></Features>
+              <Features><Feature name="NetFx3">true</Feature><Feature name="Fonction inventée">true</Feature></Features>
               <Packages><File>D:\WinUpdates\Windows11.0-KB5043080-x64.msu</File><File>D:\Outils\agent.exe</File></Packages>
               <Drivers><File>D:\Pilotes\net\e1d.inf</File></Drivers>
               <Tweaks><Settings><TweakGroup name="Compte"><Tweak name="System\\EnableLUA">1</Tweak></TweakGroup></Settings></Tweaks>
@@ -221,10 +221,26 @@ public sealed class PresetImporterTests
         Assert.Equal("PC-1", preset.Unattend.ComputerName);
         Assert.Equal(
             [
-                "Preset/Compatibility/ComponentFeatures/Feature", "Preset/Components/c", "Preset/Features/Feature[FonctionInventee]", "Preset/Packages/File",
+                "Preset/Compatibility/ComponentFeatures/Feature", "Preset/Components/c", "Preset/Features/Feature[Fonction inventée]", "Preset/Packages/File",
                 @"Preset/Tweaks/Settings/TweakGroup[Compte]/Tweak[System\\EnableLUA]",
             ],
             import.NotImported.Select(i => i.Path));
+    }
+
+    /// <summary>Un nom complet de capacité suffit à la reconnaître ; une fonctionnalité que le catalogue n'a pas garde son nom.</summary>
+    [Fact]
+    public void NtlitePreset_TakesWindowsNamesOutsideTheCatalog()
+    {
+        var preset = Read("""
+            <Preset xmlns="urn:schemas-nliteos-com:pn.v1">
+              <Components><c>App.StepsRecorder~~~~0.0.1.0 'Enregistreur'</c><c>OpenSSH.Client~~~~0.0.1.0</c><c>Language.Basic~~~fr-FR~0.0.1.0</c><c>telemetrie~interne</c><c>Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.26100.1</c></Components>
+              <Features><Feature name="TelnetClient">true</Feature><Feature name="WorkFolders-Client">false</Feature><Feature name="Nom avec espaces">true</Feature></Features>
+            </Preset>
+            """);
+        Assert.Equal(["App.StepsRecorder~~~~0.0.1.0", "OpenSSH.Client~~~~0.0.1.0", "Language.Basic~~~fr-FR~0.0.1.0"], preset.Preset.Components.RemoveCapabilities);
+        Assert.Equal(["TelnetClient"], preset.Preset.Features.EnableFeatures);
+        Assert.Equal(["WorkFolders-Client"], preset.Preset.Components.DisableFeatures);
+        Assert.Equal(["Preset/Components/c", "Preset/Components/c", "Preset/Features/Feature[Nom avec espaces]"], preset.NotImported.Select(i => i.Path));
     }
 
     /// <summary>Le fichier de réponses d'un preset NTLite a les mêmes remarques qu'un fichier de réponses seul.</summary>
