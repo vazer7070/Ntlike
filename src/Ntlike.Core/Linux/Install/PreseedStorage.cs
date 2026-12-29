@@ -199,7 +199,7 @@ internal static class PreseedStorage
         var script = new List<string>();
         foreach (var volume in storage.Volumes)
         {
-            var options = string.Join(',', (volume.Partition?.Options ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+            var options = storage.MountOptions(volume);
             if (options.Length == 0)
             {
                 continue;

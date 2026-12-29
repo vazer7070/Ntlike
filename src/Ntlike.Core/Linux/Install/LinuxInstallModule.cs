@@ -364,7 +364,7 @@ public sealed partial class LinuxInstallModule : LinuxModule
         }
 
         var installations = install.Profiles.Select(p => LinuxAnswers.Merge(install, p)).Prepend(install);
-        if (!LinuxBootScripts.IsInAnswers(context.Image.Installer) && installations.FirstOrDefault(i => LinuxBootScripts.HasRaid(context.Image.Installer, i)) is { } raid)
+        if (!LinuxBootScripts.IsInAnswers(context.Image.Installer) && installations.Any(i => LinuxBootScripts.HasRaid(context.Image.Installer, i)))
         {
             yield return new LinuxStep
             {
@@ -372,7 +372,7 @@ public sealed partial class LinuxInstallModule : LinuxModule
                 Title = "Démarrage sur chaque disque du RAID",
                 Moment = LinuxMoment.Install,
                 Stage = LinuxStage.Finish,
-                Body = LinuxBootScripts.Raid(LinuxStorage.Of(raid, context.Image.Installer, context.Image.Distribution)),
+                Body = LinuxBootScripts.Raid,
             };
         }
     }

@@ -100,6 +100,16 @@ public sealed record LinuxStorage
     /// </summary>
     internal IReadOnlyList<LinuxVolume> EachBoot => IsRedundant ? Volumes.Where(v => v.Kind is LinuxVolumeKind.BiosBoot or LinuxVolumeKind.Efi).ToList() : [];
 
+    /// <summary>
+    /// Options de montage du preset, séparées par des virgules ; vide sans elles. La partition EFI d'un RAID redondant reçoit en plus « nofail », pour que le
+    /// système démarre aussi quand son disque manque.
+    /// </summary>
+    internal string MountOptions(LinuxVolume volume)
+    {
+        var options = (volume.Partition?.Options ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(',', options.Length > 0 && IsRedundant && volume.Kind == LinuxVolumeKind.Efi && !options.Any(o => o is "nofail" or "noauto") ? [.. options, "nofail"] : options);
+    }
+
     public bool IsEncrypted { get; init; }
 
     /// <summary>Un groupe LVM reçoit les volumes <see cref="LinuxVolume.IsLogical"/>.</summary>

@@ -84,21 +84,35 @@ public sealed class LinuxBootRaidTests
     public void Raid_of_every_installer_but_ubuntu_has_the_step(string name)
     {
         var image = name switch { "debian" => LinuxSamples.DebianInstaller(), "fedora" => LinuxSamples.AlmaLinux(), "leap16" => LinuxSamples.Leap16(), _ => LinuxSamples.Arch() };
-        Assert.Equal("ntl_raid_boot nofail", Assert.Single(Steps(image, _ => { })).Body);
+        Assert.Equal("ntl_raid_boot", Assert.Single(Steps(image, _ => { })).Body);
         Assert.Empty(Steps(image, o => o.Install.Bootloader = "none"));
         Assert.Empty(Steps(image, o => o.Install.Raid = LinuxRaid.None));
         Assert.Empty(Steps(image, o => o.Install.Layout = LinuxDiskLayout.Ask));
 
         // Avec archinstall, GRUB laisse les entrées du micrologiciel à cette étape même sous un RAID 0.
         Assert.Equal(name == "arch", Steps(image, o => o.Install.Raid = LinuxRaid.Raid0).Count == 1);
-
-        // Les options du preset restent telles quelles.
-        Assert.Equal("ntl_raid_boot", Assert.Single(Steps(image, o =>
-        {
-            o.Install.Layout = LinuxDiskLayout.Custom;
-            o.Install.Partitions.AddRange([new() { Mount = "/boot/efi", Megabytes = 600, Options = "umask=0077" }, new() { Mount = "/" }]);
-        })).Body);
         Assert.Empty(Steps(LinuxSamples.UbuntuServer(), _ => { }));
+    }
+
+    /// <summary>Les options du preset restent, et le poste démarre quand même sans le disque de la partition EFI.</summary>
+    [Theory]
+    [InlineData("umask=0077", "umask=0077,nofail")]
+    [InlineData("umask=0077, noauto", "umask=0077,noauto")]
+    [InlineData("nofail,umask=0077", "nofail,umask=0077")]
+    public void Typed_options_keep_the_start_without_a_disk(string typed, string written)
+    {
+        // Le fichier de l'installeur Debian remet ses options après les étapes du support.
+        void Change(LinuxOptions options)
+        {
+            Raid(options);
+            options.Install.Layout = LinuxDiskLayout.Custom;
+            options.Install.Partitions.AddRange([new() { Mount = "/boot/efi", Megabytes = 600, Options = typed }, new() { Mount = "/", Options = "noatime" }]);
+        }
+
+        var preseed = Of(LinuxSamples.DebianInstaller(), Change);
+        Assert.Contains($"\\1{written}~", preseed, StringComparison.Ordinal);
+        Assert.Contains("\\1noatime~", preseed, StringComparison.Ordinal);
+        Assert.Contains(written, Of(LinuxSamples.UbuntuServer(), Change), StringComparison.Ordinal);
     }
 
     /// <summary>YaST lance les étapes du support avant d'écrire le chargeur de démarrage : son profil porte celles qui le touchent.</summary>
@@ -108,7 +122,7 @@ public sealed class LinuxBootRaidTests
         Assert.Empty(Steps(LinuxSamples.Leap15(), o => o.Install.RemovableBootloader = true));
         var script = Script(o => { Raid(o); o.Install.RemovableBootloader = true; })!;
         Assert.Equal("true", script.Element(Y + "chrooted")!.Value);
-        Assert.EndsWith("ntl_boot_removable\nntl_raid_boot nofail\n)\nNTLIKE_BOOT\n", script.Element(Y + "source")!.Value, StringComparison.Ordinal);
+        Assert.EndsWith("ntl_boot_removable\nntl_raid_boot\n)\nNTLIKE_BOOT\n", script.Element(Y + "source")!.Value, StringComparison.Ordinal);
         Assert.Null(Script(o => Account(o)));
 
         static XElement? Script(Action<LinuxOptions> change) =>
@@ -135,7 +149,7 @@ public sealed class LinuxBootRaidTests
     {
         foreach (var image in new[] { LinuxSamples.AlmaLinux(), LinuxSamples.Leap16(), LinuxSamples.Leap15() })
         {
-            Assert.Contains("ntl_raid_boot nofail", Alone(image, Raid), StringComparison.Ordinal);
+            Assert.Contains("\nntl_raid_boot\n", Alone(image, Raid).Replace("\\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
             Assert.DoesNotContain("ntl_raid_boot", Alone(image, o => Account(o)), StringComparison.Ordinal);
         }
 
@@ -144,7 +158,7 @@ public sealed class LinuxBootRaidTests
         if (LinuxStepTrial.IsAvailable)
         {
             var packed = line[(line.IndexOf("printf %s ", StringComparison.Ordinal) + 10)..].Split(' ')[0];
-            Assert.EndsWith("\nntl_raid_boot nofail\n)\n", LinuxStepTrial.Bash($"printf %s {packed} | base64 -d | gzip -d").Text, StringComparison.Ordinal);
+            Assert.EndsWith("\nntl_raid_boot\n)\n", LinuxStepTrial.Bash($"printf %s {packed} | base64 -d | gzip -d").Text, StringComparison.Ordinal);
             Assert.Equal((0, string.Empty), LinuxStepTrial.Bash($"printf %s {packed} | base64 -d | gzip -d | bash -n"));
         }
     }
@@ -204,13 +218,13 @@ public sealed class LinuxBootRaidTests
 
         using var trial = Trial().WithFile("/etc/fstab").WithFile("/parts/dev/sdd1/EFI/debian/shimx64.efi", "autre").WithFile("/parts/dev/sdd1/EFI/debian/fbx64.efi", "autre");
         Assert.Equal("/dev/sda\n/dev/sdb\n", Run(trial, "ntl_raid_disks"));
-        Assert.Equal("mkfs.fat -F 32 /dev/sdb1\nentrées /dev/sda1 /dev/sdb1\n", Run(trial, "ntl_raid_boot nofail", Uefi));
+        Assert.Equal("mkfs.fat -F 32 /dev/sdb1\nentrées /dev/sda1 /dev/sdb1\n", Run(trial, "ntl_raid_boot", Uefi));
         Assert.Equal("autre", trial.Read("/parts/dev/sdd1/EFI/debian/shimx64.efi"));
         Assert.Equal("autre", trial.Read("/parts/dev/sdd1/EFI/debian/fbx64.efi"));
         Assert.False(Directory.Exists(trial.In("/parts/dev/sde1")));
 
         // Le système n'est pas sur un RAID : celui des données ne compte pas.
-        Assert.Equal(string.Empty, Run(trial, "ntl_raid_boot nofail", "SYSTEM=/dev/sdc2\nHAS='dracut grub2-install'\nNTL_FAMILY=suse\n" + Uefi));
+        Assert.Equal(string.Empty, Run(trial, "ntl_raid_boot", "SYSTEM=/dev/sdc2\nHAS='dracut grub2-install'\nNTL_FAMILY=suse\n" + Uefi));
         Assert.False(Directory.Exists(trial.In("/etc/dracut.conf.d")));
     }
 
@@ -281,8 +295,8 @@ public sealed class LinuxBootRaidTests
         using var trial = Trial().WithFile("/etc/fstab", "UUID=1 / ext4 defaults 0 1\nUUID=ABCD-1234  /boot/efi  vfat  umask=0077  0 1\n");
 
         // Une étape refaite ne change plus rien.
-        Assert.Equal("mkfs.fat -F 32 /dev/sdb1\nentrées /dev/sda1 /dev/sdb1\n", Run(trial, "ntl_raid_boot nofail", Uefi));
-        Assert.Equal("entrées /dev/sda1 /dev/sdb1\n", Run(trial, "ntl_raid_boot nofail", Uefi));
+        Assert.Equal("mkfs.fat -F 32 /dev/sdb1\nentrées /dev/sda1 /dev/sdb1\n", Run(trial, "ntl_raid_boot", Uefi));
+        Assert.Equal("entrées /dev/sda1 /dev/sdb1\n", Run(trial, "ntl_raid_boot", Uefi));
         Assert.Equal("UUID=1 / ext4 defaults 0 1\nUUID=ABCD-1234  /boot/efi  vfat  umask=0077,nofail  0 1\n", trial.Read("/etc/fstab"));
         Assert.Equal("shim", trial.Read("/parts/dev/sdb1/EFI/BOOT/BOOTX64.EFI"));
         Assert.Equal("grub", trial.Read("/parts/dev/sdb1/EFI/BOOT/grubx64.efi"));
@@ -296,8 +310,8 @@ public sealed class LinuxBootRaidTests
         Assert.Equal((0, string.Empty), LinuxStepTrial.Bash($"bash '{trial.In("/programme")}' start"));
         Assert.Equal("grub 2", trial.Read("/parts/dev/sdb1/EFI/debian/grubx64.efi"));
 
-        // Sans l'argument, les options du preset restent.
-        trial.WithFile("/etc/fstab", "UUID=ABCD-1234 /boot/efi vfat umask=0077 0 1\n");
+        // Une partition que le preset ne monte pas au démarrage reste telle quelle.
+        trial.WithFile("/etc/fstab", "UUID=ABCD-1234 /boot/efi vfat umask=0077,noauto 0 1\n");
         Run(trial, "ntl_raid_boot", Uefi);
         Assert.DoesNotContain("nofail", trial.Read("/etc/fstab"), StringComparison.Ordinal);
     }
@@ -314,7 +328,7 @@ public sealed class LinuxBootRaidTests
         using var trial = Trial().WithFile("/etc/fstab", "UUID=ABCD-1234 /boot/efi vfat umask=0077 0 2\n");
         Assert.Equal(
             "sfdisk -q --no-reread --force --part-type /dev/sda 1 C12A7328-F81F-11D2-BA4B-00A0C93EC93B\nsfdisk -q --no-reread --force --part-type /dev/sdb 1 C12A7328-F81F-11D2-BA4B-00A0C93EC93B\nentrées /dev/sda1 /dev/sdb1\n",
-            Run(trial, "ntl_raid_boot nofail", "ESP=/dev/md126\n" + Uefi));
+            Run(trial, "ntl_raid_boot", "ESP=/dev/md126\n" + Uefi));
         Assert.DoesNotContain("nofail", trial.Read("/etc/fstab"), StringComparison.Ordinal);
         Assert.False(File.Exists(trial.In("/etc/systemd/system/ntlike-efi.service")));
     }
@@ -396,7 +410,7 @@ public sealed class LinuxBootRaidTests
         }
 
         using var trial = new LinuxStepTrial().WithFile("/etc/fstab", "UUID=1 / ext4 defaults 0 1\nUUID=ABCD-1234 /boot/efi vfat utf8 0 2\n");
-        Assert.Equal(string.Empty, Run(trial, "ntl_raid_boot nofail\nntl_raid_boot nofail", Bios));
+        Assert.Equal(string.Empty, Run(trial, "ntl_raid_boot\nntl_raid_boot", Bios));
         Assert.Equal("UUID=1 / ext4 defaults 0 1\nUUID=ABCD-1234 /boot/efi vfat utf8,nofail 0 2\n", trial.Read("/etc/fstab"));
         Assert.False(File.Exists(trial.In("/etc/systemd/system/ntlike-efi.service")));
     }

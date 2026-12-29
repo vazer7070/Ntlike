@@ -265,7 +265,8 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
   - Partition EFI par disque (Debian, SUSE) : celle qui est montée est copiée sur les autres. `ntlike-efi.service`, après le montage, refait la copie à chaque démarrage et à
     chaque arrêt : les paquets de GRUB et de shim n'écrivent que sur la partition montée. Un disque remplacé (`sgdisk -R`) est donc rempli au démarrage suivant.
     Quand son disque manque, le service donne à `fstab` la partition d'un autre disque et la monte. Un même identifiant FAT partout éviterait ce changement, mais udev
-    déplace alors le lien `by-uuid` d'une partition à l'autre pendant qu'elle est montée. Elle reçoit `nofail`, sauf si le preset donne ses options.
+    déplace alors le lien `by-uuid` d'une partition à l'autre pendant qu'elle est montée. Elle reçoit `nofail`, après les options du
+    preset s'il en donne (`LinuxStorage.MountOptions` : `late_command` les écrit après les étapes du support) ; en BIOS aussi, car les profils de SUSE la montent toujours.
   - Partition EFI en RAID 1 (Anaconda, archinstall) : rien à copier ; ses membres prennent le type « EFI ». `grub-install` d'Arch reçoit `--no-nvram` : il s'arrête
     quand il doit nommer un RAID au micrologiciel.
   - Une entrée de démarrage par disque, après celles qui existent, sans le nom de la distribution : `grub-install` efface toutes les entrées qui le portent.
