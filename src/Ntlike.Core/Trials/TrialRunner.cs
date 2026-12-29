@@ -174,7 +174,7 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
             {
                 ["Guest.ps1"] = guest,
                 ["Find-Secrets.ps1"] = Template("Find-Secrets.ps1"),
-                ["Installed.ps1"] = InstalledScript.Generate(preset, inputs).TrimStart('\uFEFF'),
+                ["Installed.ps1"] = InstalledScript.ForImage(preset, inputs).TrimStart('\uFEFF'),
                 ["Report.ps1"] = ComputerReportScript.Generate(copy).TrimStart('\uFEFF'),
             },
             Secrets = searched,

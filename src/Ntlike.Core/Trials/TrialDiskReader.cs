@@ -61,7 +61,7 @@ public sealed class TrialDiskReader(IInstalledHost installed, IImageInventory in
             var identity = await inventory.ReadRegistryKeyAsync(windows.Root, BuildIdentity.RegistryKey, cancellationToken).ConfigureAwait(false);
             var version = await inventory.ReadRegistryKeyAsync(windows.Root, VersionKey, cancellationToken).ConfigureAwait(false);
             var found = new TrialFacts { BuildId = Value(identity, BuildIdentity.IdValue), Edition = Value(version, "EditionID") };
-            var comparison = await installed.CompareAsync(plan.Request.Preset, new InstalledRequest { Windows = windows }, layout, inputs, cancellationToken).ConfigureAwait(false);
+            var comparison = await installed.CompareAsync(InstalledScript.PresetOfImage(plan.Request.Preset), new InstalledRequest { Windows = windows }, layout, inputs, cancellationToken).ConfigureAwait(false);
             var setup = await inventory.ReadRegistryKeyAsync(windows.Root, SetupKey, cancellationToken).ConfigureAwait(false);
             bool? unfinished = setup is null ? null : setup.Values.Any(v => v.Name is { } name && SetupValues.Contains(name, StringComparer.OrdinalIgnoreCase) && v.Data.Trim() is not ("0" or "" or "0x0" or "0x00000000"));
             return new TrialDiskReading(windows.Label, [Finished(unfinished), .. TrialChecks.Offline(plan, found, comparison, reason, inputs)]) { IsUnfinished = unfinished == true };

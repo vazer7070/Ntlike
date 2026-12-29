@@ -117,6 +117,32 @@ public sealed class TrialChecksTests
         Assert.DoesNotContain(TrialChecks.Windows(foreign, TrialScenario.Normal, facts), c => c.Section is "Comptes" or "Région");
     }
 
+    /// <summary>Le fichier de réponses l'emporte sur la langue par défaut de l'image, et sa clé sur la sienne : l'essai attend ce que l'ordinateur doit avoir.</summary>
+    [Theory]
+    [InlineData("fr-FR", 0)]
+    [InlineData("de-DE", 1)]
+    public async Task LanguagesAndEdition_AreThoseOfTheInstalledImage(string answered, int defaults)
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Languages.Add = ["de-DE"];
+        preset.Languages.Features = [LanguageFeature.Basic];
+        preset.Languages.Remove = ["es-*"];
+        preset.Languages.Default = "de-DE";
+        preset.Settings.Edition = "Education";
+        (preset.Unattend.UILanguage, preset.Unattend.UserLocale, preset.Unattend.SystemLocale) = (answered, answered, answered);
+
+        var checks = TrialChecks.Windows(Plan(preset), TrialScenario.Normal, Facts());
+        Assert.Contains(checks, c => c is { Section: "Fonctionnalités", Name: "Conforme au preset", Actual: "3 demandes" });
+        Assert.Contains(checks, c => c is { Section: "Réglages", Name: "Conforme au preset" } && c.Actual == (defaults == 0 ? "1 demande" : "2 demandes"));
+
+        // En marche comme éteinte, la machine est comparée à l'image, pas au preset.
+        var script = TrialRunner.CheckJob(preset, new Dictionary<string, string>(), null, quick: false).Files["Installed.ps1"];
+        Assert.Equal(defaults == 1, script.Contains("\"systemLocale\": \"de-DE\"", StringComparison.Ordinal) || script.Contains("\"systemLocale\":\"de-DE\"", StringComparison.Ordinal));
+        var disk = new TrialDiskReaderTests.Disk();
+        await new TrialDiskReader(disk, new TrialDiskReaderTests.Keys(), null!).ReadAsync(Plan(preset), @"D:\systeme.vhdx", "éteinte");
+        Assert.Equal(defaults == 1 ? "de-DE" : null, disk.Compared!.Languages.Default);
+    }
+
     [Fact]
     public void Facts_AcceptWhatWindowsPowerShellWrites()
     {

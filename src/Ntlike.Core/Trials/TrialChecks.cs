@@ -318,7 +318,7 @@ internal static partial class TrialChecks
             }
         }
 
-        var reference = InstalledReference.Of(InstalledPlanBuilder.CreateContext(preset, new BuildRequest(), null, SecretResolver.Basic, null, inputs));
+        var reference = InstalledReference.Of(InstalledPlanBuilder.CreateContext(InstalledScript.PresetOfImage(preset), new BuildRequest(), null, SecretResolver.Basic, null, inputs));
         foreach (var (list, patterns) in reference.Remove)
         {
             Add(list switch { "features" => ReportSections.Features, "tasks" or "disabledTasks" => ReportSections.Tasks, "services" => ReportSections.Services, "drivers" => ReportSections.Drivers, _ => ReportSections.Components },
@@ -334,6 +334,13 @@ internal static partial class TrialChecks
             Add(section.Key, section.Select(o => o.Setting).Distinct(StringComparer.Ordinal).Count());
         }
 
+        if (reference.Languages is { } languages)
+        {
+            Add(ReportSections.Features, languages.Add.Count + languages.Features.Count + languages.Remove.Count(p => !p.StartsWith('!')));
+            Add(ReportSections.Settings, languages.Default is null ? 0 : 1);
+        }
+
+        Add(ReportSections.Settings, reference.Edition?.Id is null ? 0 : 1);
         return counts;
     }
 

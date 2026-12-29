@@ -201,7 +201,8 @@ Essais du 22 au 29 décembre 2026.
 | Pilotes de `boot.wim` et de WinRE | Connus seulement une fois l'image montée ; avant, l'état est « À vérifier ». |
 | Listes de matériel de pnputil (XML) et de NTLite | Formats non documentés : un champ inconnu est ignoré. |
 | Listes de matériel de `Get-PnpDevice` et de msinfo32 | Identifiants incomplets : un périphérique sans pilote reste « À vérifier ». Le relevé de NTLike et `pnputil /enum-devices /deviceids` les donnent tous. |
-| Édition d'un Windows installé | Changement sans retour. Windows Server démarré : DISM veut la clé sur sa ligne de commande ; NTLike donne la commande et ne la lance pas. |
+| Langue retirée par son nom sur un Windows démarré | Celle du système reste tant que la nouvelle n'est pas réglée. Celle d'un compte est retirée : ce compte prend celle du système. |
+| Édition d'un Windows installé | Sans retour, sauf d'Entreprise ou d'Éducation vers Professionnel. Windows Server démarré : DISM veut la clé sur sa ligne de commande ; NTLike donne la commande et ne la lance pas. |
 | Preset appliqué après une mise à niveau | Sans logiciels, scripts de post-installation, mises à jour, pilotes ni applications ajoutées : lancer ensuite `ntlike host apply`. |
 | Copie anonyme | Un numéro de série de disque Linux est reconnu à sa forme (au moins dix signes dont quatre chiffres, ou la fin d'un chemin `/dev/disk/by-id`) : un modèle qui y ressemble est remplacé aussi. |
 | Correction d'un Windows installé | Pas de retour arrière : garder un point de restauration ou une sauvegarde. Windows Server n'a pas de point de restauration. |

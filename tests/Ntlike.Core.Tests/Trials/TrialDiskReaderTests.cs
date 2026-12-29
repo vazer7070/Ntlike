@@ -31,7 +31,7 @@ public sealed class TrialDiskReaderTests
         Assert.Equal(state, Assert.Single(reading.Checks, c => c.Name == "Installation finie").State);
     }
 
-    private sealed class Keys : IImageInventory
+    internal sealed class Keys : IImageInventory
     {
         public Dictionary<string, IReadOnlyList<OfflineRegistryValue>> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -53,8 +53,11 @@ public sealed class TrialDiskReaderTests
         public Task<long> MeasureAsync(string imageRoot, string relativePath, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 
-    private sealed class Disk : IInstalledHost
+    internal sealed class Disk : IInstalledHost
     {
+        /// <summary>Preset auquel le disque a été comparé.</summary>
+        public Preset? Compared { get; private set; }
+
         public InstalledWindows ThisComputer() => throw new NotSupportedException();
 
         public IReadOnlyList<string> OtherVolumes() => throw new NotSupportedException();
@@ -66,8 +69,11 @@ public sealed class TrialDiskReaderTests
 
         public Task<OpenedDisk> ReopenAsync(OpenedDisk disk, bool write, WorkspaceLayout layout, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<InstalledComparison> CompareAsync(Preset preset, InstalledRequest options, WorkspaceLayout layout, IPlanInputs? inputs = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new InstalledComparison { Kind = "ntlike-installed" });
+        public Task<InstalledComparison> CompareAsync(Preset preset, InstalledRequest options, WorkspaceLayout layout, IPlanInputs? inputs = null, CancellationToken cancellationToken = default)
+        {
+            Compared = preset;
+            return Task.FromResult(new InstalledComparison { Kind = "ntlike-installed" });
+        }
 
         public Task<RepairResult> InspectAsync(RepairKind kind, InstalledWindows windows, WorkspaceLayout layout, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

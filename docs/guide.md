@@ -67,8 +67,8 @@ modification confirmée ; NTLike nomme avant les points de contrôle qu'elle ren
 - **Preset** : **Comparer** donne « Conforme » ou les différences, à enregistrer en HTML ou en JSON ; **Appliquer…** les corrige. **Script…** fait de même
   sur un poste sans NTLike. **Reprendre ce Windows…** écrit un preset de départ d'après son image d'origine (`.wim` de la même version).
   Les langues et l'édition en font partie. Un Windows client prend ses langues dans les fichiers fournis, sinon dans Windows Update ; Windows Server demande
-  l'ISO de langues de sa version. **Changer d'édition est sans retour** : Windows redémarre seul dans les deux heures ; le redémarrer avant fait échouer
-  le changement.
+  l'ISO de langues de sa version. **Changer d'édition** : la confirmation nomme les deux éditions et dit quand le changement est sans retour. Windows
+  redémarre seul dans les deux heures ; ne le redémarrez pas pendant le changement.
 - **Réparer** : magasin de composants, fichiers système, Windows Update, applications, récupération, démarrage, WMI. **Vérifier** ne modifie rien.
   Tout coché, Windows Update et le démarrage ne sont refaits que s'ils sont abîmés ; cochés seuls, ils le sont toujours.
 - **Mettre à niveau** : réinstalle Windows ou le met à niveau avec un support, en gardant applications et fichiers. **Contrôler** et **Analyser** disent avant

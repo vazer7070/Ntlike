@@ -56,7 +56,10 @@ public static class InstalledScript
     internal static bool ImageRemovesAgain(Preset preset) => RemovesAgain(InstalledLanguages.ForImage(preset));
 
     /// <summary>Script porté par une image : ce que le preset règle ailleurs dans l'image n'y est pas une différence.</summary>
-    internal static string ForImage(Preset preset, IPlanInputs? inputs = null) => Generate(InstalledEdition.ForImage(InstalledLanguages.ForImage(preset)), inputs);
+    internal static string ForImage(Preset preset, IPlanInputs? inputs = null) => Generate(PresetOfImage(preset), inputs);
+
+    /// <summary>Ce qu'un ordinateur installé depuis l'image du preset doit avoir.</summary>
+    internal static Preset PresetOfImage(Preset preset) => InstalledEdition.ForImage(InstalledLanguages.ForImage(preset));
 
     /// <summary>Script d'un preset, pour tout ordinateur dont la version est celle de <paramref name="windows"/> (null : inconnue).</summary>
     public static string Generate(Preset preset, IPlanInputs? inputs = null, InstalledWindows? windows = null)
