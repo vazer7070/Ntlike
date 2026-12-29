@@ -129,7 +129,8 @@ internal sealed class PresetDiffCommand(IAnsiConsole console) : Command<PresetDi
 
     internal static void Write(IAnsiConsole console, IReadOnlyList<PresetDifference> all, IReadOnlyList<string>? parts, bool json)
     {
-        var differences = parts is null ? all : all.Where(d => parts.Contains(d.Part.Id, StringComparer.Ordinal)).ToList();
+        // Un réglage demandé peut être à l'intérieur d'un objet montré en entier.
+        var differences = parts is null ? all : all.Where(d => parts.Any(p => PresetParts.IsWithin(d.Path, p) || PresetParts.IsWithin(p, d.Path))).ToList();
         if (json)
         {
             console.WriteJson(PresetDifferenceJson.From(differences));

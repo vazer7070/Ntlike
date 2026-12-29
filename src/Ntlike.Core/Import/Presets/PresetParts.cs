@@ -125,8 +125,13 @@ public static class PresetParts
 
     internal static bool IsHeader(string property) => HeaderProperties.Contains(property, StringComparer.Ordinal);
 
-    internal static bool IsWithin(string path, string parent) =>
-        path.StartsWith(parent, StringComparison.Ordinal) && (path.Length == parent.Length || path[parent.Length] is '.' or '[');
+    /// <summary>Vrai si <paramref name="path"/> est <paramref name="parent"/> ou un réglage à l'intérieur.</summary>
+    public static bool IsWithin(string path, string parent)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(parent);
+        return path.StartsWith(parent, StringComparison.Ordinal) && (path.Length == parent.Length || path[parent.Length] is '.' or '[');
+    }
 
     internal static IEnumerable<PresetPart> Build(JsonTypeInfo preset)
     {

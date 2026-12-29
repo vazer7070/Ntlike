@@ -119,6 +119,22 @@ public sealed class PresetExchangeCommandTests : IDisposable
         Assert.Contains("Aucune différence.", _host.Run("preset", "diff", first, first).Output, StringComparison.Ordinal);
     }
 
+    /// <summary>Un groupe, un réglage précis ou un réglage d'un objet montré en entier : la différence est la même.</summary>
+    [Theory]
+    [InlineData("deployment")]
+    [InlineData("deployment.fog")]
+    [InlineData("deployment.fog.imageName")]
+    [InlineData("media")]
+    [InlineData("media.editionConfig.editionId")]
+    public void Diff_FindsWhatIsInsideTheRequestedPart(string part)
+    {
+        var first = _directory.Save(new Preset { Name = "A" }, "a.ntlike.json");
+        var second = _directory.Save(new Preset { Name = "A", Deployment = { Fog = { ImageName = "Edu77" } }, Media = { EditionConfig = new EditionConfigOptions { EditionId = "Edu77" } }, Unattend = { TimeZone = "UTC" } }, "b.ntlike.json");
+        var result = _host.Run("preset", "diff", first, second, "--parts", part);
+        Assert.DoesNotContain("timeZone", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Edu77", result.Output, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void History_KeepsWhatEveryCommandReplaces()
     {
