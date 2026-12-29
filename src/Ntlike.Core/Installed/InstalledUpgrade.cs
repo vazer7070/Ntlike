@@ -166,6 +166,7 @@ public static class InstalledUpgrade
             Add("mises à jour", preset.Updates.Online.Enabled || preset.Updates.Packages.Any(p => p is { Enabled: true } && p.Targets.HasFlag(ImageTargets.Install)));
             Add("pilotes", preset.Drivers.Sources.Any(s => s is { Enabled: true } && s.Targets.HasFlag(ImageTargets.Install)) || preset.Drivers.Packs.Any(p => p is { Enabled: true } && p.Targets.HasFlag(ImageTargets.Install)));
             Add("applications ajoutées", preset.Features.AddAppx.Count > 0);
+            Add("clé de produit", InstalledEdition.HasPrivateKey(preset.Settings));
         }
 
         return parts;

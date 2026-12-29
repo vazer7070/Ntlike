@@ -69,7 +69,7 @@ internal static partial class PostSetupAnalyzer
             WingetUseClientModule = options.WingetUseClientModule,
             ChocolateyBootstrapUrl = (options.ChocolateyBootstrapUrl ?? string.Empty).Trim(),
             Report = ComputerReportScript.IsRequested(context.Preset) ? ComputerReportScript.Generate(context.Preset) : null,
-            Installed = InstalledScript.IsRequested(context.Preset) ? InstalledScript.Generate(context.Preset, context.Inputs) : null,
+            Installed = InstalledScript.IsRequested(context.Preset) ? InstalledScript.ForImage(context.Preset, context.Inputs) : null,
             RemovesAgain = InstalledScript.RemovesAgain(context.Preset),
             SecureBoot = SecureBootPreparation.Steps(context.Preset).Count > 0 ? SecureBootPreparation.Script() : null,
             HasCandidates = hasCandidates,

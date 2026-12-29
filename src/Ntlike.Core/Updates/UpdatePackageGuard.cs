@@ -36,6 +36,12 @@ internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<P
     /// <summary>Script qui ajoute plusieurs fichiers, dont certains peuvent ne pas s'appliquer : il donne lui-même ses lignes au rapport.</summary>
     public string? DismPath { get; init; }
 
+    /// <summary>
+    /// Fichier qu'une étape précédente écrit si elle a ajouté une langue ou une capacité prise dans un support : la même mise à jour cumulative est
+    /// alors ajoutée de nouveau, bien que l'image l'ait. Null : sans objet.
+    /// </summary>
+    public string? AddedMarker { get; init; }
+
     public override async Task<PlanAction?> PrepareAsync(PlanAction action, IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -43,6 +49,7 @@ internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<P
         var image = CanSkip
             ? await ImageUpdates.ReadAsync(string.Empty, MountDirectory, context.GetService<IImageInventory>() ?? new OfflineImageInventory(context.Files), cancellationToken).ConfigureAwait(false)
             : null;
+        var reapplies = AddedMarker is { } marker && context.Files.FileExists(marker);
         var cache = IsPreparation ? null : context.GetService<PackageCache>();
         var expanded = new IReadOnlyList<ExpandedPackage>?[Calls.Count];
         if (cache is not null)
@@ -57,6 +64,20 @@ internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<P
             var call = Calls[i];
             if (Find(image, call.File, expanded[i]) is { } present)
             {
+                if (reapplies && call.File.Kind == UpdateKind.Cumulative)
+                {
+                    if (IsSame(image!, present, call.File))
+                    {
+                        kept.Add(call);
+                        continue;
+                    }
+
+                    if (!IsPreparation)
+                    {
+                        context.Warn($"Langues ou capacités ajoutées sans correctif : réinstallez la mise à jour cumulative {present.Version}.");
+                    }
+                }
+
                 if (!IsPreparation)
                 {
                     context.Report($"{Name(call.File)} : déjà présent ({present.Version}).");
@@ -155,6 +176,10 @@ internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<P
     /// <summary>« KB5048667 (mise à jour cumulative) ».</summary>
     internal static string Name(UpdateFileInfo file) =>
         (file.KbNumber is { } kb ? $"KB{kb}" : file.FileName) + (file.Kind == UpdateKind.Other ? string.Empty : $" ({UpdateClassifier.KindLabel(file.Kind)})");
+
+    /// <summary>Le paquet présent est celui du fichier, pas un plus récent.</summary>
+    private static bool IsSame(ImageUpdates image, InstalledUpdate present, UpdateFileInfo file) =>
+        (present.Kb is { } kb && kb == file.KbNumber) || (UpdateStore.RevisionOf(file.Path) is { } revision && revision == image.Revision);
 
     private static InstalledUpdate? Find(ImageUpdates? image, UpdateFileInfo file, IReadOnlyList<ExpandedPackage>? expanded) =>
         image is null or { Error: not null }

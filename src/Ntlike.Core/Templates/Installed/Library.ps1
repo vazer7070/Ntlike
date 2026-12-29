@@ -12,6 +12,8 @@ $script:NtlRestart = $false
 $script:NtlFailures = 0
 $script:NtlChanges = 0
 $script:NtlErrors = $null
+# Une langue ou une capacité est venue d'un fichier, sans les derniers correctifs.
+$script:NtlFromMedia = $false
 $script:NtlLeft = New-Object System.Collections.ArrayList
 [Ntlike.Offline.Registry]::Online = [bool]$NtlHost.Online
 
@@ -311,7 +313,7 @@ function Sync-NtlCapabilities {
             Invoke-NtlChange -NtlArea 'features' -NtlStatus 'added' -NtlName $name -NtlChange {
                 if ($found.Count -eq 0) { throw 'capacité inconnue de cette version de Windows' }
                 $source = @{}
-                if ($folders.Count -gt 0) { $source['Source'] = [string[]]$folders }
+                if ($folders.Count -gt 0) { $source['Source'] = [string[]]$folders; $script:NtlFromMedia = $true }
                 if ($NtlReference.limitAccess -and ($folders.Count -gt 0 -or $NtlReference.capabilitySource)) { $source['LimitAccess'] = $true }
                 $result = Add-WindowsCapability @image -Name $found[0].Name @source
                 if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
@@ -543,13 +545,6 @@ function ConvertTo-NtlValueText {
     return [string]$Value
 }
 
-function ConvertFrom-NtlHex {
-    param([string]$Text)
-    $bytes = New-Object byte[] ($Text.Length / 2)
-    for ($i = 0; $i -lt $bytes.Length; $i++) { $bytes[$i] = [Convert]::ToByte($Text.Substring($i * 2, 2), 16) }
-    return , $bytes
-}
-
 function Get-NtlUsers {
     # Profil par défaut, puis chaque compte existant dont la ruche est chargée ou peut l'être.
     if ($NtlHost.User) { @{ Name = 'Nouveaux comptes'; Root = $NtlHost.User } }
@@ -644,9 +639,9 @@ function Get-NtlOperationState {
     $raw = Get-NtlRawValue -Key $Key -Name ([string]$Operation.name)
     if ($null -eq $raw) { return 'absente' }
     if ($Operation.hidden) {
-        $secret = $NtlSecrets.PSObject.Properties[[string]$Operation.id]
+        $secret = $NtlSecrets[[string]$Operation.id]
         if (-not $secret) { Add-NtlNote ('Valeur secrète non vérifiée : ' + $Operation.setting); return $null }
-        if ($raw.Type -eq [int]$Operation.type -and $raw.Hex -eq [string]$secret.Value) { return $null }
+        if ($raw.Type -eq [int]$Operation.type -and $raw.Hex -eq $secret) { return $null }
         return 'autre valeur'
     }
     $actual = ConvertTo-NtlValueText ([Ntlike.Offline.Registry]::Read($Key, [string]$Operation.name))
@@ -665,11 +660,12 @@ function Set-NtlOperation {
         default {
             $bytes = [string]$Operation.bytes
             if ($Operation.hidden) {
-                $secret = $NtlSecrets.PSObject.Properties[[string]$Operation.id]
-                if (-not $secret) { throw 'valeur secrète non fournie' }
-                $bytes = [string]$secret.Value
+                $bytes = $NtlSecrets[[string]$Operation.id]
+                if (-not $bytes) { throw 'valeur secrète non fournie' }
             }
-            $data = ConvertFrom-NtlHex $bytes
+            # Pas de fonction : ses paramètres peuvent finir dans un journal de Windows.
+            $data = [byte[]]::new($bytes.Length / 2)
+            for ($i = 0; $i -lt $data.Length; $i++) { $data[$i] = [Convert]::ToByte($bytes.Substring($i * 2, 2), 16) }
             [Ntlike.Offline.Registry]::WriteBytes($Key, [string]$Operation.name, [int]$Operation.type, $data)
             # UCPD laisse croire à une écriture réussie.
             $raw = Get-NtlRawValue -Key $Key -Name ([string]$Operation.name)
@@ -869,6 +865,7 @@ $NtlSections = [ordered]@{
     apps = { Sync-NtlApps }
     capabilities = { Sync-NtlCapabilities }
     features = { Sync-NtlFeatures }
+    languages = { Sync-NtlLanguages }
     packages = { Sync-NtlPackages }
     paths = { Sync-NtlPaths }
     tasks = { Sync-NtlTasks }
@@ -877,6 +874,7 @@ $NtlSections = [ordered]@{
     registry = { Sync-NtlRegistry }
     software = { if (-not $script:NtlApply) { Compare-NtlSoftware } }
     updates = { if (-not $script:NtlApply) { Compare-NtlUpdates } }
+    edition = { Sync-NtlEdition }
 }
 
 # Une section illisible n'empêche pas les autres.

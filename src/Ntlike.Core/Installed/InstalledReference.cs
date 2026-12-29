@@ -109,11 +109,16 @@ public sealed record InstalledReference
     /// <summary>Les périphériques sans pilote sont des différences.</summary>
     public bool CheckDevices { get; init; }
 
+    public ReferenceLanguages? Languages { get; init; }
+
+    public ReferenceEdition? Edition { get; init; }
+
     /// <summary>Données secrètes à écrire, par <see cref="ReferenceOperation.Id"/> : à part, jamais dans un script.</summary>
     internal IReadOnlyDictionary<string, string> Secrets { get; init; } = new Dictionary<string, string>();
 
     /// <summary>Le preset retire quelque chose qu'une mise à jour peut remettre.</summary>
-    public bool RemovesAnything => Remove.Values.Any(p => !RemovalPatterns.Parse(p).IsEmpty);
+    public bool RemovesAnything =>
+        Languages is { Remove.Count: > 0 } || Remove.Values.Any(p => !RemovalPatterns.Parse(p.Except(InstalledLanguages.CleanupTasks, StringComparer.OrdinalIgnoreCase)).IsEmpty);
 
     private static readonly (RemovalList List, string Name)[] Lists =
     [
@@ -137,6 +142,7 @@ public sealed record InstalledReference
         var preset = context.Preset;
         var features = preset.Features ?? new FeatureOptions();
         var (registry, secrets, classes) = Operations(context);
+        var edition = InstalledEdition.Reference(context, secrets);
         return new InstalledReference
         {
             Preset = string.IsNullOrWhiteSpace(preset.Name) ? "NTLike" : preset.Name.Trim(),
@@ -152,6 +158,8 @@ public sealed record InstalledReference
             LimitAccess = features.LimitAccess,
             Services = ServiceModes(preset),
             Registry = registry,
+            Languages = InstalledLanguages.Reference(context),
+            Edition = edition,
             Secrets = secrets,
             ClassesScript = classes.Count == 0 ? null : UserClassesHookBuilder.BuildScript(classes),
             Updates = [.. (preset.Updates?.Packages ?? [])
@@ -173,6 +181,12 @@ public sealed record InstalledReference
         }
 
         var patterns = RemovalPatterns.Normalize(RemovalLists.Of(preset, list));
+        if (list == RemovalList.DisabledTasks && preset.Languages?.KeepUnused == true)
+        {
+            // Sans elles, Windows retire les langues que personne n'utilise.
+            patterns = [.. patterns, .. InstalledLanguages.CleanupTasks.Except(patterns, StringComparer.OrdinalIgnoreCase)];
+        }
+
         if (list == RemovalList.Paths)
         {
             patterns = [.. patterns.Select(p => (RemovalPatterns.IsKeep(p) ? "!" : string.Empty) + RemovalPatterns.Bare(p).Replace('/', '\\').Trim('\\')).Where(IsSafePath)];
@@ -244,9 +258,11 @@ public sealed record InstalledReference
     /// Opérations de registre du preset ; pour une même valeur, la dernière écriture compte, et la suppression d'une clé remplie ensuite ne
     /// se compare pas.
     /// </summary>
-    private static (IReadOnlyList<ReferenceOperation> Operations, IReadOnlyDictionary<string, string> Secrets, IReadOnlyList<RegistryOperation> Classes) Operations(PlanContext context)
+    private static (IReadOnlyList<ReferenceOperation> Operations, Dictionary<string, string> Secrets, IReadOnlyList<RegistryOperation> Classes) Operations(PlanContext context)
     {
         var all = RegistryPlanner.OnlineOperations(context)
+            .Select(o => (o.Path, o.Operation))
+            .Concat((context.Preset.Languages?.KeepUnused == true ? InstalledLanguages.KeepUnused : []).Select(o => (Path: "languages.keepUnused", Operation: o)))
             .Select(o => (o.Path, o.Operation, Key: OfflineRegistryTranslator.NormalizeKey(o.Operation.Key) ?? o.Operation.Key.Trim('\\')))
             .ToList();
         var operations = new List<ReferenceOperation>();
@@ -323,6 +339,7 @@ public sealed record InstalledReference
             "registry.regFiles" when index >= 0 => WinPath.GetFileName(preset.Registry.RegFiles[index]),
             "components.removeBundles" => BundleExpansion.NameOf(operation),
             "settings.oem" => "Informations OEM",
+            "languages.keepUnused" => "Langues inutilisées conservées",
             _ => string.IsNullOrEmpty(operation.Name) ? key : $"{key} : {operation.Name}",
         };
     }

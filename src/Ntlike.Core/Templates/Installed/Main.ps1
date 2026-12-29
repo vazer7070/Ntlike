@@ -72,6 +72,10 @@ function Invoke-NtlAgain {
     if ($IfUpdated -and $before -eq $version -and $state.Failed -eq 0) { Write-NtlLine 'Windows n''a pas été mis à jour.'; return }
     foreach ($list in @('addApps', 'addCapabilities', 'enableFeatures', 'services', 'registry', 'updates')) { $NtlReference.$list = @() }
     $NtlReference.checkDevices = $false
+    if ($NtlReference.languages) {
+        foreach ($list in @('add', 'features')) { $NtlReference.languages.$list = @() }
+        $NtlReference.languages.PSObject.Properties.Remove('default')
+    }
     if ($before -and $before -ne $version) { Write-NtlLine ('Windows est passé de ' + $before + ' à ' + $version + '.') }
     Invoke-NtlSections -Names $NtlRemovals -Apply $true
     Save-NtlKeepState -Version $version
@@ -139,6 +143,7 @@ function Invoke-NtlMain {
             if (-not $free) { $mutex = $null; Write-NtlLine 'Une autre comparaison est en cours.'; return 9 }
         }
         if ($Action -eq 'Unregister') { Uninstall-NtlKeep; return 0 }
+        if ($Action -eq 'System') { Write-NtlSystemResult; return 0 }
         Open-NtlHives
         if ($Computer) {
             $name = [string](Get-NtlComputer).name
@@ -165,6 +170,7 @@ function Invoke-NtlMain {
             }
         }
         foreach ($note in $script:NtlNotes) { Write-NtlLine $note }
+        if ($Marker -and $script:NtlFromMedia) { [System.IO.File]::WriteAllText($Marker, '') }
         if ($script:NtlFailures -gt 0 -and -not $Report) { return 7 }
         if ($script:NtlRestart) { return 3010 }
         if (-not $Report -and ($left.Count -gt 0 -or $script:NtlErrors)) { return 10 }

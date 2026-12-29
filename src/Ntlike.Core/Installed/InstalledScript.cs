@@ -50,7 +50,10 @@ public static class InstalledScript
 
     /// <summary>Le preset demande que ses retraits soient refaits, et il en a.</summary>
     internal static bool RemovesAgain(Preset preset) =>
-        preset is { System: PresetSystem.Windows, Components.RemoveAgain: true } && InstalledReference.Of(InstalledPlanBuilder.CreateContext(preset, new BuildRequest(), null, Security.SecretResolver.Basic, null, null)).Remove.Count > 0;
+        preset is { System: PresetSystem.Windows, Components.RemoveAgain: true } && InstalledReference.Of(InstalledPlanBuilder.CreateContext(preset, new BuildRequest(), null, Security.SecretResolver.Basic, null, null)).RemovesAnything;
+
+    /// <summary>Script porté par une image : ce que le preset règle ailleurs dans l'image n'y est pas une différence.</summary>
+    internal static string ForImage(Preset preset, IPlanInputs? inputs = null) => Generate(InstalledLanguages.ForImage(preset), inputs);
 
     /// <summary>Script d'un preset, pour tout ordinateur dont la version est celle de <paramref name="windows"/> (null : inconnue).</summary>
     public static string Generate(Preset preset, IPlanInputs? inputs = null, InstalledWindows? windows = null)
@@ -72,12 +75,13 @@ public static class InstalledScript
         Line("# Windows PowerShell 5.1 ; fichier UTF-8 avec BOM. Codes : 0 conforme ou fait, 3010 redémarrage, 7 fait en partie, 9 occupé, 10 différences.");
         Line();
         Line("param(");
-        Line("    [ValidateSet('Check', 'Apply', 'Again', 'Register', 'Unregister')][string]$Action = 'Check',");
+        Line("    [ValidateSet('Check', 'Apply', 'Again', 'Register', 'Unregister', 'System')][string]$Action = 'Check',");
         Line("    [string]$Section,");
         Line("    [string]$Computer,");
         Line("    [string]$Mount,");
         Line("    [string]$Output,");
         Line("    [string]$SecretFile,");
+        Line("    [string]$Marker,");
         Line("    [switch]$Users,");
         Line("    [switch]$IfUpdated,");
         Line("    [switch]$Report");
@@ -93,11 +97,16 @@ public static class InstalledScript
         Line("$NtlHome = Join-Path " + PayloadConventions.RootPowerShellExpression + " " + PowerShellLiteral.Quote(Folder));
         Line(LogsLine(preset, "NtlLogs"));
         Line("$NtlMutex = 'Global\\NTLike-Installed'");
-        Line("$NtlRemovals = @('apps', 'capabilities', 'features', 'packages', 'paths', 'tasks', 'services', 'drivers')");
+        Line("$NtlRemovals = @('apps', 'capabilities', 'features', 'languages', 'packages', 'paths', 'tasks', 'services', 'drivers')");
         Line("$NtlHost = @{ Mount = ($env:SystemDrive + '\\'); Online = $true; Software = 'SOFTWARE'; System = 'SYSTEM'; User = ''; Users = [bool]$Users }");
         Line("if ($Mount) { $NtlHost = @{ Mount = $Mount; Online = $false; Software = 'NTLIKE_SOFTWARE'; System = 'NTLIKE_SYSTEM'; User = ''; Users = $false } }");
-        Line("$NtlSecrets = New-Object PSObject");
-        Line("if ($SecretFile) { $NtlSecrets = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($SecretFile)); Remove-Item -LiteralPath $SecretFile -Force }");
+        Line("$NtlSecrets = @{}");
+        Line("if ($SecretFile) {");
+        Line("    # Lu par .NET : Windows peut écrire dans un journal les paramètres d'une commande.");
+        Line("    foreach ($NtlLine in [System.IO.File]::ReadAllLines($SecretFile)) { $NtlAt = $NtlLine.IndexOf('='); if ($NtlAt -gt 0) { $NtlSecrets[$NtlLine.Substring(0, $NtlAt)] = $NtlLine.Substring($NtlAt + 1) } }");
+        Line("    [System.IO.File]::Delete($SecretFile)");
+        Line("    $NtlLine = $null");
+        Line("}");
         Line("$NtlReference = ConvertFrom-Json -InputObject @'");
         Line(Compact(reference));
         Line("'@");
@@ -115,6 +124,9 @@ public static class InstalledScript
         Text(RemovalPatterns.PowerShellFunctions);
         Text(SystemScripts.Template("Common.ps1"));
         Text(Template("Library"));
+        Text(Template("System"));
+        Text(Template("Languages"));
+        Text(Template("Edition"));
         Function("Invoke-NtlSystemApps", "SystemApps.ps1", "patterns", "protected", "software", "mount");
         Function("Invoke-NtlPaths", "Paths.ps1", "patterns", "protected", "services", "system", "mount");
         Function("Invoke-NtlTasks", "Tasks.ps1", "patterns", "protected", "software", "mount");
