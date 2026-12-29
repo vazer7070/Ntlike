@@ -42,7 +42,7 @@ public sealed class LanguageSourceTests : IDisposable
         Assert.Null(source.Find(new LanguageCapability(LanguageFeature.Basic, "de-DE"), ImageArchitecture.Amd64));
         Assert.Null(source.FindPack(LanguageCatalog.Find("fr-FR")!, isServer: true, ImageArchitecture.Amd64));
         Assert.Null(source.FindPack(LanguageCatalog.Find("fr-FR")!, isServer: false, ImageArchitecture.Arm64));
-        Assert.True(source.OtherFeatures >= 2);
+        Assert.True(source.OtherFeatures.Count >= 2);
         Assert.StartsWith("2 langues, 6 composants de langue", source.Summary, StringComparison.Ordinal);
     }
 

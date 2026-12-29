@@ -154,7 +154,7 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | `featureSource` | `{media}\sources\sxs` | Source des fichiers des fonctionnalités (indispensable pour `NetFx3`). |
 | `limitAccess` | `true` | N'utilise pas Windows Update pour obtenir les fichiers. |
 | `addCapabilities` | `[]` | Capacités à ajouter (`OpenSSH.Server~~~~0.0.1.0`, `Language.Basic~~~fr-FR~0.0.1.0`). |
-| `capabilitySource` | — | Dossier ou ISO des capacités (support « Languages and Optional Features »). |
+| `capabilitySource` | — | Dossier ou ISO des capacités (support « Languages and Optional Features »), comme `languages.sources`. |
 | `netFx3Installer` | — | Programme d'installation de .NET Framework 3.5, lancé au premier démarrage : à partir de la build 28000, `NetFx3` n'est plus une fonctionnalité. |
 | `addAppx` | `[]` | Applications Appx/MSIX à provisionner : `packagePath`, `dependencyPackagePaths`, `licensePath` (absent : sans licence), `regions`, `enabled`. |
 
@@ -1422,6 +1422,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-LANG-109` | Avertissement | Langue par défaut sans interface (`fr-BE`) : seuls les formats et le clavier changent. |
 | `NTL-LANG-110` | Avertissement | Langue de repli égale à la langue par défaut. |
 | `NTL-LANG-111` | Avertissement | Une édition par langue, sans langue à ajouter. |
+| `NTL-LANG-112` | Avertissement | Une édition par langue, alors que `settings` ou `unattend` choisit la même langue pour toutes. |
 
 ### Mises à jour
 

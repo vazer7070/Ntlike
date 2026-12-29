@@ -7,7 +7,7 @@ namespace Ntlike.Core.Updates;
 /// <summary>Éditions choisies dans un preset : index d'install.wim, ou identifiants (jokers <c>*</c> et <c>?</c>).</summary>
 public static class EditionSelector
 {
-    /// <summary>L'édition est choisie ; une liste vide les choisit toutes.</summary>
+    /// <summary>L'édition est choisie ; une liste vide les choisit toutes. Une copie suit l'édition d'où elle vient.</summary>
     /// <param name="editions">Choix du preset.</param>
     /// <param name="index">Index de l'édition.</param>
     /// <param name="info">Ses informations, si elles ont été lues.</param>
@@ -32,7 +32,7 @@ public static class EditionSelector
     }
 
     private static bool Matches(string edition, int index, WimImageInfo? info) =>
-        TryIndex(edition, out var number) ? number == index : info?.EditionId is { Length: > 0 } id && Wildcard.IsMatch(id.Trim(), edition.Trim());
+        TryIndex(edition, out var number) ? number == (info?.CopyOf ?? index) : info?.EditionId is { Length: > 0 } id && Wildcard.IsMatch(id.Trim(), edition.Trim());
 
     private static bool TryIndex(string text, out int index) => int.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out index);
 }

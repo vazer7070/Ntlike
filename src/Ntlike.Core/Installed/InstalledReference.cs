@@ -85,6 +85,9 @@ public sealed record InstalledReference
 
     public string? CapabilitySource { get; init; }
 
+    /// <summary>Sources de langues du preset qui ont une capacité à ajouter, lues avant <see cref="CapabilitySource"/>.</summary>
+    public IReadOnlyList<string> LanguageSources { get; init; } = [];
+
     public IReadOnlyList<string> EnableFeatures { get; init; } = [];
 
     public string? FeatureSource { get; init; }
@@ -143,6 +146,7 @@ public sealed record InstalledReference
             AddApps = [.. features.AddAppx.Where(a => a is { Enabled: true } && !string.IsNullOrWhiteSpace(a.PackagePath)).Select(App)],
             AddCapabilities = Names(features.AddCapabilities),
             CapabilitySource = Source(context, features.CapabilitySource),
+            LanguageSources = LanguageSourcesOf(context),
             EnableFeatures = Names(features.EnableFeatures),
             FeatureSource = Source(context, features.FeatureSource),
             LimitAccess = features.LimitAccess,
@@ -186,6 +190,16 @@ public sealed record InstalledReference
 
     private static IReadOnlyList<string> Names(IEnumerable<string?>? names) =>
         [.. (names ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>Une source que NTLike ne peut pas lire d'ici contient peut-être les capacités.</summary>
+    private static IReadOnlyList<string> LanguageSourcesOf(PlanContext context) =>
+        ComponentPlanner.RequestedCapabilities(context.Preset) is not { Count: > 0 } added ? [] :
+        [
+            .. context.LanguageNeeds.Sources
+                .Where(s => s.Option?.StartsWith("languages.sources", StringComparison.Ordinal) == true && s.Suits(context.Target?.Info)
+                    && (s.Content is not { } content || added.Any(c => content.Holds(c, context.Target?.Architecture ?? ImageArchitecture.Unknown))))
+                .Select(s => s.Path),
+        ];
 
     /// <summary>Dossier source ; null s'il est dans un support que cet ordinateur n'a pas.</summary>
     private static string? Source(PlanContext context, string? path) =>

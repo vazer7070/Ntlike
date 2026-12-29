@@ -46,6 +46,7 @@ internal static class LanguageEditions
         var images = request.KnownImages.Select(i => i).ToList();
         var renames = new List<EditionRename>(preset.Output.Renames);
         var indexes = editions.Select(e => e.Index).ToList();
+        var installed = preset.Unattend?.EditionName?.Trim();
         var next = images.Max(i => i.Index) + 1;
         foreach (var (index, info) in editions)
         {
@@ -55,15 +56,21 @@ internal static class LanguageEditions
                 continue;
             }
 
+            // Le nom choisi par l'utilisateur, avant ceux des copies.
+            var rename = renames.Find(r => r is not null && r.Index == index && !string.IsNullOrWhiteSpace(r.Name));
             for (var i = 0; i < wanted.Count; i++)
             {
                 var own = i == 0 ? index : next++;
                 languages[own] = wanted[i];
-                var rename = renames.Find(r => r is not null && r.Index == index && !string.IsNullOrWhiteSpace(r.Name));
                 var image = With(info, own, NameOf(info, wanted[i]), wanted[i]);
                 if (i == 0)
                 {
                     images[images.FindIndex(x => x.Index == index)] = image;
+                    if (string.Equals(preset.Unattend?.EditionName?.Trim(), info.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Le fichier de réponses désigne l'édition par son nom d'origine.
+                        installed = image.Name;
+                    }
                 }
                 else
                 {
@@ -89,6 +96,7 @@ internal static class LanguageEditions
 
         var copy = PresetSerializer.Load(PresetSerializer.Save(preset)).Preset;
         copy.Output.Renames = renames;
+        copy.Unattend.EditionName = installed;
         issues.Add(new ValidationIssue(IssueSeverity.Info, LanguageIssueCodes.LayoutEditions, $"Une édition par langue : {indexes.Count.ToString(CultureInfo.InvariantCulture)} éditions dans install.wim.")
         {
             Path = "languages.layout",

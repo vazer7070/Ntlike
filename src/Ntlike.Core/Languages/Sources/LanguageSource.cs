@@ -20,6 +20,9 @@ public sealed record LanguageFile(string Tag, string Path, long Size, ImageArchi
 /// </summary>
 public sealed partial class LanguageSource
 {
+    /// <summary>Paquets de <c>sources\sxs</c> dans tout support de Windows.</summary>
+    private static readonly string[] OnEveryMedia = [.. new[] { "NetFX3", "Browser.InternetExplorer" }.Select(n => FeatureOnDemandCatalog.Find(n)?.Package).OfType<string>()];
+
     private LanguageSource(string path, bool isImage)
     {
         Path = path;
@@ -52,8 +55,8 @@ public sealed partial class LanguageSource
     /// <summary>Langues du programme d'installation (<c>sources\fr-FR</c> d'un support de Windows).</summary>
     public IReadOnlyList<string> Setup { get; private init; } = [];
 
-    /// <summary>Fonctionnalités à la demande hors langues : nombre de paquets.</summary>
-    public int OtherFeatures { get; private init; }
+    /// <summary>Fonctionnalités à la demande hors langues ; <see cref="LanguageFile.Tag"/> est le nom de leur paquet.</summary>
+    public IReadOnlyList<LanguageFile> OtherFeatures { get; private init; } = [];
 
     /// <summary>Build annoncée par le nom de la source, ou null.</summary>
     public int? Build { get; private init; }
@@ -62,13 +65,13 @@ public sealed partial class LanguageSource
     public long Size { get; private init; }
 
     /// <summary>La source contient au moins une langue ou une fonctionnalité.</summary>
-    public bool IsUseful => ClientPacks.Count + ServerPacks.Count + InterfacePacks.Count + InterfaceApps.Count + Features.Count + WinPE.Count + Setup.Count + OtherFeatures > 0;
+    public bool IsUseful => ClientPacks.Count + ServerPacks.Count + InterfacePacks.Count + InterfaceApps.Count + Features.Count + WinPE.Count + Setup.Count + OtherFeatures.Count > 0;
 
     /// <summary>Des fonctionnalités sont dans un sous-dossier : DISM ne les y cherche pas.</summary>
     public bool HasNestedFeatures { get; private init; }
 
     /// <summary>Contient des fonctionnalités à la demande.</summary>
-    public bool HasFeatures => Features.Count + OtherFeatures > 0;
+    public bool HasFeatures => Features.Count + OtherFeatures.Count > 0;
 
     /// <summary>Langues dont l'interface est dans la source.</summary>
     public IReadOnlyList<string> Languages =>
@@ -93,7 +96,7 @@ public sealed partial class LanguageSource
 
             Add(Languages.Count, "langue", "langues");
             Add(Features.Values.Sum(f => f.Count), "composant de langue", "composants de langue");
-            Add(OtherFeatures, "fonctionnalité", "fonctionnalités");
+            Add(OtherFeatures.Count, "fonctionnalité", "fonctionnalités");
             Add(WinPE.Select(f => f.Tag).Distinct(StringComparer.OrdinalIgnoreCase).Count(), "langue de Windows PE", "langues de Windows PE");
             Add(Setup.Count, "langue du programme d'installation", "langues du programme d'installation");
             return string.Join(", ", parts);
@@ -129,10 +132,9 @@ public sealed partial class LanguageSource
     public static LanguageSource Parse(string path, bool isImage, IReadOnlyList<DiscFile> files)
     {
         ArgumentNullException.ThrowIfNull(files);
-        List<LanguageFile> client = [], server = [], interfaces = [], apps = [], winPE = [];
+        List<LanguageFile> client = [], server = [], interfaces = [], apps = [], winPE = [], others = [];
         var features = new Dictionary<LanguageFeature, List<LanguageFile>>();
         var setup = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        var others = 0;
         var size = 0L;
         var nested = false;
         foreach (var file in files)
@@ -162,9 +164,9 @@ public sealed partial class LanguageSource
                 var tag = feature.Groups[2].Value;
                 list.Add(new LanguageFile(kind == LanguageFeature.Fonts ? tag : LanguageCatalog.Normalize(tag), file.Path, file.Size, Architecture(feature.Groups[3].Value)));
             }
-            else if (OtherFeatureName().IsMatch(name))
+            else if (OtherFeatureName().Match(name) is { Success: true } other)
             {
-                others++;
+                others.Add(new LanguageFile(other.Groups[1].Value, file.Path, file.Size, Architecture(other.Groups[2].Value)));
             }
             else if (SetupName().Match(file.Path) is { Success: true } resource)
             {
@@ -208,6 +210,19 @@ public sealed partial class LanguageSource
     public LanguageFile? Find(LanguageCapability capability, ImageArchitecture architecture) =>
         Features.TryGetValue(capability.Feature, out var files) ? Pick(files, capability.Tag, architecture) : null;
 
+    /// <summary>La source contient cette fonctionnalité à la demande ; langues comprises.</summary>
+    /// <param name="identity">Nom ou identité, ex. <c>OpenSSH.Server~~~~0.0.1.0</c>.</param>
+    /// <param name="architecture">Architecture de l'image.</param>
+    public bool Holds(string identity, ImageArchitecture architecture)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        return LanguageCapability.Parse(identity) is { } language ? Find(language, architecture) is not null
+            : FeatureOnDemandCatalog.Find(identity)?.Package is { } package ? Pick(OtherFeatures, package, architecture) is not null
+
+            // Paquet au nom inconnu : tout support de Windows a les deux de sources\sxs, qui ne disent rien des autres.
+            : OtherFeatures.Any(f => !OnEveryMedia.Contains(f.Tag, StringComparer.OrdinalIgnoreCase));
+    }
+
     public LanguageFile? FindWinPE(string tag, ImageArchitecture architecture) => Pick(WinPE, tag, architecture);
 
     private static LanguageFile? Pick(IReadOnlyList<LanguageFile> files, string tag, ImageArchitecture architecture) =>
@@ -235,7 +250,7 @@ public sealed partial class LanguageSource
     [GeneratedRegex(@"\AMicrosoft-Windows-LanguageFeatures-([a-z]+)-([a-z]{2,4}(?:-[a-z0-9]+)*)-Package~[0-9a-f]+~([a-z0-9]+)~~\.cab\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FeatureName();
 
-    [GeneratedRegex(@"-Package~[0-9a-f]+~[a-z0-9]+~~\.cab\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A(.+-Package)~[0-9a-f]+~([a-z0-9]+)~~\.cab\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OtherFeatureName();
 
     [GeneratedRegex(@"(?:\\|\A)(?:(amd64|x64|x86|arm64)\\)?WinPE_OCs\\([a-z]{2,3}(?:-[a-z0-9]+)+)\\lp\.cab\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

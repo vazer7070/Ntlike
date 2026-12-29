@@ -64,6 +64,23 @@ public sealed class LanguageFileTests : IAsyncLifetime
         Assert.Equal([Path.GetFileName(Expected)], Directory.GetFiles(Path.GetDirectoryName(Expected)!).Select(Path.GetFileName));
     }
 
+    /// <summary>Un Windows installé ne reçoit pas de langue : aucun support n'est téléchargé, et l'absence d'image source n'arrête rien.</summary>
+    [Fact]
+    public async Task NothingIsDownloaded_ForAnInstalledWindows()
+    {
+        var preset = new Preset { Name = "Test" };
+        preset.Languages.Add = ["de-DE"];
+        preset.Languages.Download = true;
+        preset.Features.AddCapabilities = ["OpenSSH.Server~~~~0.0.1.0"];
+        var windows = Ntlike.Core.Tests.Installed.InstalledPlanTests.Pc;
+        var request = new BuildRequest { WorkspaceRoot = _root, Indexes = [1], KnownImages = [windows.ToImageInfo()], Installed = new Ntlike.Core.Installed.InstalledRequest { Windows = windows } };
+        var store = new LanguageFileStore(new FileDownloader(_server.CreateMirror(followRedirects: true)), new ProcessRunner()) { ChecksAuthority = false };
+
+        Assert.Empty(await new LanguageFileResolver(store).ResolveAsync(preset, request, PhysicalPlanInputs.Instance, OnlineUpdateMode.Download));
+        Assert.Empty(_server.Requests);
+        Assert.Empty(Ntlike.Core.Languages.Planning.LanguageNeeds.Of(preset, request, PhysicalPlanInputs.Instance).Sources);
+    }
+
     [Theory]
     [InlineData(OnlineUpdateMode.Offline, true)]
     [InlineData(OnlineUpdateMode.Search, true)]

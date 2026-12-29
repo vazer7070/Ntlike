@@ -280,12 +280,34 @@ public class AdditionsViewModelTests
         var page = Open(host, Requesting(OpenSshServer));
         host.WithEdition();
 
-        page.Capabilities.Source.Text = iso;
+        page.Capabilities.Files.Sources.AddRange([iso]);
         await page.Analysis;
 
-        Assert.Equal(iso, host.Session.Preset.Features.CapabilitySource);
+        Assert.Equal([iso], host.Session.Preset.Languages.Sources);
         Assert.Empty(page.Capabilities.SourceIssues.Items);
-        Assert.Equal("LOF.iso", page.Capabilities.List.Find(Dns)!.Origin);
+        Assert.Equal("LOF.iso", page.Capabilities.List.Find(OpenSshServer)!.Origin);
+
+        // Cet ISO n'a pas les outils DNS.
+        Assert.Equal("À télécharger", page.Capabilities.List.Find(Dns)!.Origin);
+    });
+
+    /// <summary>Un seul champ pour les sources : celle que le preset porte dans <c>features</c> y est aussi, et garde sa place tant qu'on ne la retire pas.</summary>
+    [Fact]
+    public void TheSourceOfThePresetIsInTheListOfSources() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = Open(host, features => features.CapabilitySource = @"E:\Capacites");
+        var preset = host.Session.Preset;
+        var sources = page.Capabilities.Files.Sources;
+        Assert.Equal([@"E:\Capacites"], sources.Items);
+
+        sources.AddRange([@"D:\ISO\LOF.iso", @"E:\CAPACITES"]);
+        Assert.Equal((@"E:\Capacites", @"D:\ISO\LOF.iso"), (preset.Features.CapabilitySource, Assert.Single(preset.Languages.Sources)));
+
+        sources.RemoveValue(@"E:\Capacites");
+        Assert.Null(preset.Features.CapabilitySource);
+        Assert.Equal([@"D:\ISO\LOF.iso"], preset.Languages.Sources);
+        await page.Analysis;
     });
 
     [Fact]
@@ -392,17 +414,20 @@ public class AdditionsViewModelTests
     {
         using var host = new IntegrateHost();
         host.WithFiles(@"E:\LanguagesAndOptionalFeatures\OpenSSH-Server-Package~31bf3856ad364e35~amd64~~.cab");
-        host.Dialogs.FoldersToOpen.Enqueue(@"E:\");
-        var page = Open(host, Requesting(OpenSshServer));
+        var page = Open(host, features =>
+        {
+            features.AddCapabilities.Add(OpenSshServer);
+            features.CapabilitySource = @"E:\";
+        });
 
-        page.Capabilities.Source.BrowseFolderCommand.Execute(null);
-        await page.Analysis;
+        await page.OnActivatedAsync();
         Assert.Equal(@"E:\LanguagesAndOptionalFeatures", page.Capabilities.SuggestedSource);
         Assert.Contains("Les paquets sont dans le dossier", page.Capabilities.SourceIssues.Text, StringComparison.Ordinal);
 
         page.Capabilities.UseSuggestedSourceCommand.Execute(null);
         await page.Analysis;
         Assert.Equal(@"E:\LanguagesAndOptionalFeatures", host.Session.Preset.Features.CapabilitySource);
+        Assert.Equal([@"E:\LanguagesAndOptionalFeatures"], page.Capabilities.Files.Sources.Items);
         Assert.Null(page.Capabilities.SuggestedSource);
         Assert.Equal(0, page.Capabilities.SourceIssues.Count);
         Assert.True(host.Session.IsDirty);
@@ -601,7 +626,7 @@ public class AdditionsViewModelTests
 
         Assert.Contains("applications", Assert.Single(host.Dialogs.Messages).Message, StringComparison.Ordinal);
         await page.OnActivatedAsync();
-        page.Capabilities.Source.Text = @"\\serveur\fod";
+        page.Capabilities.Files.Sources.AddRange([@"\\serveur\fod"]);
         await page.Analysis;
         Assert.Contains("Vérification impossible : Le chemin réseau", page.StatusMessage, StringComparison.Ordinal);
         Assert.False(page.IsBusy);
@@ -880,7 +905,7 @@ public class AdditionsViewModelTests
         Assert.Equal([OpenSshServer], page.Capabilities.Identities.Items);
         Assert.True(page.Capabilities.List.Find(OpenSshServer)!.IsAdded);
         Assert.False(page.Capabilities.List.Find(Dns)!.IsAdded);
-        Assert.Equal(string.Empty, page.Capabilities.Source.Text);
+        Assert.Empty(page.Capabilities.Files.Sources.Items);
         Assert.True(page.Capabilities.LimitAccess);
         Assert.Contains(nameof(CapabilityAdditionsViewModel.LimitAccess), notified);
         Assert.Equal(App, Assert.Single(page.Apps).Model.PackagePath);

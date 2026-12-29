@@ -67,7 +67,13 @@
 
       <ContentControl Content="{Binding Files}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
 
-      <Expander Header="Source et identités" IsExpanded="{Binding ShowsOptions}">
+      <StackPanel Margin="0,0,0,8" Visibility="{Binding SourceIssues.Count, Converter={StaticResource CountToVisibility}}">
+        <ContentControl Content="{Binding SourceIssues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+        <Button Content="{Binding SuggestedSource}" ContentStringFormat="Choisir {0}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left"
+                Command="{Binding UseSuggestedSourceCommand}" Visibility="{Binding SuggestedSource, Converter={StaticResource NullToVisibility}}" />
+      </StackPanel>
+
+      <Expander Header="Identités et options">
         <Grid Margin="0,8,0,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" MinWidth="110" />
@@ -76,18 +82,10 @@
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
-          <TextBlock Text="Source" Style="{StaticResource FieldLabel}" />
-          <StackPanel Grid.Column="1">
-            <ContentControl Content="{Binding Source}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-            <ContentControl Content="{Binding SourceIssues}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
-            <Button Content="{Binding SuggestedSource}" ContentStringFormat="Choisir {0}" Style="{StaticResource LinkButton}" HorizontalAlignment="Left"
-                    Command="{Binding UseSuggestedSourceCommand}" Visibility="{Binding SuggestedSource, Converter={StaticResource NullToVisibility}}" />
-          </StackPanel>
-          <CheckBox Grid.Row="1" Grid.ColumnSpan="2" Content="Ne pas utiliser Windows Update (/LimitAccess)" Margin="0,8,0,0" IsChecked="{Binding LimitAccess}" />
-          <TextBlock Grid.Row="2" Text="Identités" Style="{StaticResource FieldLabel}" Margin="0,18,12,0" />
-          <ContentControl Grid.Row="2" Grid.Column="1" Margin="0,10,0,0" Content="{Binding Identities}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+          <CheckBox Grid.ColumnSpan="2" Content="Ne pas utiliser Windows Update (/LimitAccess)" IsChecked="{Binding LimitAccess}" />
+          <TextBlock Grid.Row="1" Text="Identités" Style="{StaticResource FieldLabel}" Margin="0,18,12,0" />
+          <ContentControl Grid.Row="1" Grid.Column="1" Margin="0,10,0,0" Content="{Binding Identities}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
         </Grid>
       </Expander>
     </integrate:FillPanel>

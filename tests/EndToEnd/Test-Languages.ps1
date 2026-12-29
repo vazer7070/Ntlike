@@ -139,6 +139,7 @@ try {
         name = 'Essai des langues'
         features = [ordered]@{ addCapabilities = $Capabilities }
         languages = [ordered]@{ sources = @($Source); add = @($Language); features = @('basic', 'ocr'); default = $Language; retailDefaults = $true; recovery = $true; setup = $true }
+        bootImage = [ordered]@{ enabled = $true; serviceWinRE = $true }
         output = [ordered]@{ rebuildImage = $false; createIso = $false }
     }
     [IO.File]::WriteAllText($preset, ($content | ConvertTo-Json -Depth 8), $utf8)
@@ -151,9 +152,12 @@ try {
         Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $ReportDirectory 'langues.rapport.json') -Force
         $entries = @(([IO.File]::ReadAllText($file.FullName, $utf8) | ConvertFrom-Json).sections | Where-Object id -eq 'features' | ForEach-Object { $_.entries })
         foreach ($entry in $entries) { Write-Host ('  {0} | {1} | {2} | {3}' -f $entry.image, $entry.status, $entry.name, ("$($entry.detail)" -replace '\s*\n\s*', ' ; ')) }
+        # Le rapport donne le nom d'une capacité, pas son identité.
+        $features = @((& $Program languages features --json) -join '' | ConvertFrom-Json | ForEach-Object { $_ })
+        $labels = @($Capabilities | ForEach-Object { $identity = $_; $feature = @($features | Where-Object identity -eq $identity) | Select-Object -First 1; if ($feature) { $feature.name } else { $identity } })
         Confirm-That 'Le rapport nomme la langue et chaque capacité' {
             $all = ($entries | ForEach-Object { "$($_.name) $($_.detail)" }) -join "`n"
-            $absent = @(@($Language) + $Capabilities | Where-Object { $all -notmatch [regex]::Escape($_) })
+            $absent = @(@($Language) + $labels | Where-Object { $all -notmatch [regex]::Escape($_) })
             if ($absent.Count) { 'manque : ' + ($absent -join ', ') } else { $true }
         }
         Confirm-That 'Rien de refusé ni de manquant' { $bad = @($entries | Where-Object { $_.status -eq 'refused' -or $_.status -eq 'notFound' } | ForEach-Object { "$($_.name) : $($_.detail)" }); if ($bad.Count) { $bad -join ' ; ' } else { $true } }

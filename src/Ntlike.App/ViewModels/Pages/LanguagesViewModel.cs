@@ -419,7 +419,7 @@ public sealed partial class LanguagesViewModel : PageViewModel
             };
             row.ChoiceDetail = isRemoved ? hit.Pattern : null;
             row.ShowDefault(row.Id.Equals(chosen, StringComparison.OrdinalIgnoreCase));
-            row.Origin = row.IsPresent || _result is not { } result || result.Needs.OriginOf(row.Id, result.Edition) is not { } origin || (result.Edition is null && origin.Kind == LanguageOriginKind.ToProvide)
+            row.Origin = row.IsPresent || row.Choice == RowChoice.Removed || _result is not { } result || result.Needs.OriginOf(row.Id, result.Edition) is not { } origin || (result.Edition is null && origin.Kind == LanguageOriginKind.ToProvide)
                 ? null
                 : origin.Text;
             row.Warning = issues[row.Id].FirstOrDefault() is { } issue ? IssueLine.From(issue).Message

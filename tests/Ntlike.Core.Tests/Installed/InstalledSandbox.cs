@@ -176,7 +176,10 @@ internal sealed class InstalledSandbox : IDisposable
             $TestState.installed = @($TestState.installed | Where-Object { $_.name -ne $Package }); Write-TestCall ('désinstalle ' + $Package) }
         function Get-WindowsCapability { param([switch]$Online, [string]$Path, [switch]$LimitAccess) $TestState.capabilities }
         function Remove-WindowsCapability { param([switch]$Online, [string]$Path, [string]$Name) foreach ($c in $TestState.capabilities) { if ($c.Name -eq $Name) { $c.State = 'NotPresent' } }; return [pscustomobject]@{ RestartNeeded = $false } }
-        function Add-WindowsCapability { param([switch]$Online, [string]$Path, [string]$Name, [string]$Source, [switch]$LimitAccess) foreach ($c in $TestState.capabilities) { if ($c.Name -eq $Name) { $c.State = 'Installed' } } }
+        function Add-WindowsCapability { param([switch]$Online, [string]$Path, [string]$Name, [string[]]$Source, [switch]$LimitAccess) foreach ($c in $TestState.capabilities) { if ($c.Name -eq $Name) { $c.State = 'Installed' } }; Write-TestCall (('ajoute ' + $Name + ' ' + ($Source -join '|') + $(if ($LimitAccess) { ' /LimitAccess' })) -replace [regex]::Escape($TestRoot), '') }
+        function Get-DiskImage { param([string]$ImagePath) [pscustomobject]@{ Attached = $false } }
+        function Mount-NtlDisc { param([string]$Path) [void]$script:NtlDiscs.Add($Path); return ($Path + '.contenu') }
+        function Dismount-DiskImage { param([string]$ImagePath) Write-TestCall ('démonte ' + (Split-Path -Leaf $ImagePath)) }
         function Get-WindowsOptionalFeature { param([switch]$Online, [string]$Path) $TestState.features }
         function Disable-WindowsOptionalFeature { param([switch]$Online, [string]$Path, [string]$FeatureName, [switch]$Remove, [switch]$NoRestart) foreach ($f in $TestState.features) { if ($f.FeatureName -eq $FeatureName) { $f.State = 'Disabled' } }; return [pscustomobject]@{ RestartNeeded = $true } }
         function Enable-WindowsOptionalFeature { param([switch]$Online, [string]$Path, [string]$FeatureName, [switch]$All, [string]$Source, [switch]$LimitAccess, [switch]$NoRestart) foreach ($f in $TestState.features) { if ($f.FeatureName -eq $FeatureName) { $f.State = 'Enabled' } }; Write-TestCall ('active ' + $FeatureName + ' ' + $Source) }
@@ -263,6 +266,27 @@ internal sealed class InstalledSandbox : IDisposable
     public void Key(string key) => _registry.Add(key);
 
     public void Add(string list, JsonNode? item) => State[list]!.AsArray().Add(item);
+
+    /// <summary>Source de capacités ; un ISO monté montre le dossier de même nom, suivi de « .contenu ».</summary>
+    public string CreateSource(string name, params string[] files)
+    {
+        var root = _ps.PathOf(name);
+        var folder = root;
+        if (name.EndsWith(".iso", StringComparison.Ordinal))
+        {
+            _ps.CreateFile("iso", name);
+            folder += ".contenu";
+        }
+
+        foreach (var file in files)
+        {
+            var path = Path.Combine([folder, .. file.Split('\\')]);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "x");
+        }
+
+        return root;
+    }
 
     public string CreateFile(string relativePath) => _ps.CreateFile("x", ["disque", .. relativePath.Split('\\')]);
 

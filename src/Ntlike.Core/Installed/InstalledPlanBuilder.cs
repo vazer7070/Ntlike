@@ -7,6 +7,7 @@ using Ntlike.Core.Drivers;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
@@ -106,6 +107,10 @@ public static class InstalledPlanBuilder
         }
 
         AddRemovals(context, reference, steps);
+        if (reference.AddCapabilities.Count > 0)
+        {
+            context.Issues.AddRange(context.LanguageNeeds.Issues.Where(i => i.Code is LanguageIssueCodes.SourceUnusable or LanguageIssueCodes.SourceVersion).Select(ShortText.Fit));
+        }
 
         // Avant les mises à jour, qui mettent ces fichiers à jour.
         if (Has(reference, "capabilities"))
@@ -113,6 +118,7 @@ public static class InstalledPlanBuilder
             steps.Add(SectionStep(context, options, "Capacités", "capabilities", PlanPhase.EnableFeatures));
         }
 
+        steps.AddRange(NetFx3(context, windows));
         if (Has(reference, "features"))
         {
             steps.Add(SectionStep(context, options, "Fonctionnalités", "features", PlanPhase.EnableFeatures));
@@ -344,6 +350,54 @@ public static class InstalledPlanBuilder
         DiskSpace = step.DiskSpace,
         Report = report,
     };
+
+    /// <summary>.NET Framework 3.5 à partir de Windows 11 26H1 : le programme de Microsoft, comme au premier démarrage d'une image.</summary>
+    private static List<PlanStep> NetFx3(PlanContext context, InstalledWindows windows)
+    {
+        if (windows.Build <= ComponentPlanner.NetFx3LastFeatureBuild || !ComponentPlanner.EnablesNetFx3(context.Preset))
+        {
+            return [];
+        }
+
+        var installer = PlanningSupport.ExpandPath(context, context.Preset.Features?.NetFx3Installer, out _);
+        if (installer is null || !windows.Online)
+        {
+            context.AddIssue(
+                IssueSeverity.Warning,
+                ComponentIssueCodes.NetFx3NotAFeature,
+                $".NET Framework 3.5 n'est plus une fonctionnalité de la build {windows.Build}.",
+                installer is null ? "features.enableFeatures" : "features.netFx3Installer",
+                installer is null ? "Un programme de Microsoft l'installe : indiquez-le (features.netFx3Installer)." : "Son programme ne s'installe que sur un Windows démarré.");
+            return [];
+        }
+
+        if (PlanningSupport.CanVerify(context, installer) && !context.Inputs.FileExists(installer))
+        {
+            context.AddIssue(IssueSeverity.Warning, ComponentIssueCodes.SourceNotFound, $"Programme .NET Framework 3.5 introuvable : {PlanningSupport.QuotePath(installer)}.", "features.netFx3Installer");
+        }
+
+        var isMsi = WinPath.GetExtension(installer).Equals(".msi", StringComparison.OrdinalIgnoreCase);
+        return
+        [
+            new PlanStep
+            {
+                Id = context.StepId("installed-netfx3"),
+                Title = ".NET Framework 3.5",
+                Phase = PlanPhase.EnableFeatures,
+                OnFailure = FailurePolicy.Continue,
+                IsLongRunning = true,
+                Report = [new ReportEntry(ReportSections.Features, ReportStatus.Added, ".NET Framework 3.5") { Detail = installer }],
+                Actions =
+                [
+                    new RunProcessAction(isMsi ? HostTools.Find("msiexec.exe") : installer, isMsi ? $"/i {CommandLine.QuoteAlways(installer)} /qn /norestart" : "/quiet")
+                    {
+                        Description = "Installe .NET Framework 3.5",
+                        SuccessExitCodes = [0, 1641, 3010],
+                    },
+                ],
+            },
+        ];
+    }
 
     private static PlanAction ToOnline(PlanAction action, string image)
     {
@@ -623,7 +677,13 @@ public static class InstalledPlanBuilder
         }
 
         Add("ajouts", p => p.Additions);
-        Add("langues", p => p.Languages);
+        Add("langues", p =>
+        {
+            // Les capacités ajoutées viennent aussi de ces sources.
+            var languages = Serialization.NtlikeJson.Clone(p.Languages);
+            (languages.Sources, languages.Download) = ([], false);
+            return languages;
+        });
         Add("commandes de construction", p => p.Commands);
         Add("fichier de réponses", p => p.Unattend);
         Add("domaine", p => p.Domain);

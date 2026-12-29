@@ -32,7 +32,7 @@ public sealed partial class AdditionsViewModel : PageViewModel
         _log = log;
         _memory = memory;
         NewApp = new PathEntryViewModel(AddPath) { Placeholder = @"{preset}\Applications\Contoso.App.msixbundle" };
-        Capabilities = new CapabilityAdditionsViewModel(session, dialogs, messenger, busy, log, files, Edited);
+        Capabilities = new CapabilityAdditionsViewModel(session, messenger, busy, log, files, Edited);
         Load();
         session.PresetReplaced += (_, _) =>
         {
@@ -316,7 +316,6 @@ public sealed partial class AdditionsViewModel : PageViewModel
     /// <summary>Le dossier du preset ou le support a changé : les chemins affichés aussi.</summary>
     private void ReloadPaths()
     {
-        Capabilities.Source.Reload();
         foreach (var app in Apps)
         {
             app.Path.Reload();

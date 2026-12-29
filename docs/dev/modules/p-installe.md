@@ -32,6 +32,7 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
 - Un disque virtuel est lu à travers un disque enfant temporaire (`CreateVirtualDisk`, `Temp\Installed\lecture-*`) : monter un volume et charger ses ruches
   écrit, et modifier un parent rend ses points de contrôle inutilisables. `ReopenAsync` attache le disque lui-même, à la même lettre, le temps d'un plan ; les
   disques enfants trouvés à côté sont nommés avant la confirmation.
+- .NET Framework 3.5 : fonctionnalité `NetFx3` jusqu'à la build 27999, programme `features.netFx3Installer` ensuite.
 - Codes des scripts : 0, 3010 redémarrage, 7 en partie, 9 occupé, 10 différences ou impossible. `ntlike` rend 11 pour 3010.
 
 ## Retirer de nouveau
