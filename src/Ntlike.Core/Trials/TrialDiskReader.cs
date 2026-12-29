@@ -37,6 +37,11 @@ public interface ITrialDiskReader
 /// <summary>Disque de Windows par <see cref="IInstalledHost"/>, disque de Linux par <see cref="ILinuxRootReader"/>.</summary>
 public sealed class TrialDiskReader(IInstalledHost installed, IImageInventory inventory, ILinuxRootReader linux) : ITrialDiskReader
 {
+    /// <summary>Clé où Windows note que son installation ou son premier démarrage est en cours.</summary>
+    private const string SetupKey = @"HKLM\SYSTEM\Setup";
+
+    private static readonly string[] SetupValues = ["SystemSetupInProgress", "OOBEInProgress"];
+
     public Task<TrialDiskReading> ReadAsync(TrialPlan plan, string disk, string reason, IPlanInputs? inputs = null, IReadOnlyDictionary<string, string>? searched = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
@@ -54,7 +59,9 @@ public sealed class TrialDiskReader(IInstalledHost installed, IImageInventory in
             var identity = await inventory.ReadRegistryKeyAsync(windows.Root, BuildIdentity.RegistryKey, cancellationToken).ConfigureAwait(false);
             var buildId = identity?.Values.FirstOrDefault(v => string.Equals(v.Name, BuildIdentity.IdValue, StringComparison.OrdinalIgnoreCase))?.Data;
             var comparison = await installed.CompareAsync(plan.Request.Preset, new InstalledRequest { Windows = windows }, layout, inputs, cancellationToken).ConfigureAwait(false);
-            return new TrialDiskReading(windows.Label, TrialChecks.Offline(plan, buildId, comparison, reason, inputs));
+            var setup = await inventory.ReadRegistryKeyAsync(windows.Root, SetupKey, cancellationToken).ConfigureAwait(false);
+            bool? unfinished = setup is null ? null : setup.Values.Any(v => v.Name is { } name && SetupValues.Contains(name, StringComparer.OrdinalIgnoreCase) && v.Data.Trim() is not ("0" or "" or "0x0" or "0x00000000"));
+            return new TrialDiskReading(windows.Label, [Finished(unfinished), .. TrialChecks.Offline(plan, buildId, comparison, reason, inputs)]) { IsUnfinished = unfinished == true };
         }
         catch (InstalledHostException ex)
         {
@@ -125,6 +132,12 @@ public sealed class TrialDiskReader(IInstalledHost installed, IImageInventory in
             return null;
         }
     }
+
+    /// <summary>Arrêté sur une question, Windows ne fait plus rien non plus : c'est son registre qui dit s'il avait fini.</summary>
+    private static TrialCheck Finished(bool? unfinished) => new(TrialChecks.Setup, "Installation finie", unfinished switch { true => TrialCheckState.Failed, false => TrialCheckState.Right, _ => TrialCheckState.Review })
+    {
+        Actual = unfinished switch { true => "le premier démarrage attend quelqu'un", false => string.Empty, _ => "non lu sur ce disque" },
+    };
 
     private static TrialCheck Unread(string reason) => new(TrialChecks.SystemSection, "Contenu du disque", TrialCheckState.Review) { Actual = ShortText.Cut(reason, 200) };
 }

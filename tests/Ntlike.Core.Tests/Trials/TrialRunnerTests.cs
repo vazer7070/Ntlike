@@ -136,6 +136,29 @@ public sealed class TrialRunnerTests : IDisposable
         Assert.Contains("aucun compte", _disk.Reason, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task MachineThatNobodyEnters_IsNeverSimplyRight()
+    {
+        // Sans compte : le disque dit ce qu'il peut, le reste est à regarder.
+        var resting = new TrialMachineState { Running = true, Heartbeat = true, Answer = TrialGuestAnswer.NoAccount, Cpu = 1, Uptime = 900 };
+        var preset = Preset();
+        preset.Unattend.LocalAccounts.Clear();
+        _host.States = [resting];
+        Assert.Equal("Conforme, 1 point à regarder", (await RunAsync(preset)).Verdict);
+
+        // Les comptes du preset sont refusés : ce qu'il demande n'y est pas.
+        _host.Reset([resting with { Answer = TrialGuestAnswer.Refused }]);
+        var report = await RunAsync(Preset());
+        Assert.Equal(TrialCheckState.Failed, report.State);
+        Assert.Contains(report.Checks, c => c is { Section: "Comptes", Name: "Ouverture de session", State: TrialCheckState.Failed });
+
+        // Refusés parce que Windows n'avait pas fini, puis acceptés : la machine est contrôlée en marche.
+        _host.Reset([.. Enumerable.Repeat(resting with { Answer = TrialGuestAnswer.Refused }, 41), Over()]);
+        _disk.Unfinished = 1;
+        report = await RunAsync(Preset());
+        Assert.Equal(("Conforme", "dans la machine"), (report.Verdict, report.Results[0].Reading));
+    }
+
     [Theory]
     [InlineData(false, false, TrialCheckState.Failed)]
     [InlineData(null, false, TrialCheckState.Review)]

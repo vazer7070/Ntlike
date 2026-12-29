@@ -204,9 +204,12 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
         private byte[]? _screen;
         private long _screenAt, _screenKeptAt, _changedAt;
         private int _screens;
-        private bool _isCreated, _isCut;
+        private bool _isCreated, _isCut, _isRefused;
 
         private ITrialHost Host => runner.Machines;
+
+        /// <summary>L'image devait recevoir au moins un de ces comptes ; sinon, le seul essayé vient de la demande.</summary>
+        private bool HasOwnAccounts => plan.Answer == TrialAnswer.Minimal || secrets.Accounts.Any(a => !a.User.Equals(plan.Request.User?.Trim(), StringComparison.OrdinalIgnoreCase));
 
         private TimeSpan Elapsed => runner.Time.GetElapsedTime(_started);
 
@@ -303,12 +306,7 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
             switch (end)
             {
                 case End.Over:
-                    Moment("Contrôle dans la machine");
-                    var facts = TrialFacts.Parse(await RunJobAsync(quick: false, cancellationToken).ConfigureAwait(false));
-                    _system = $"{facts.System} {facts.Version}".Trim();
-                    _reading = "dans la machine";
-                    _computer = ComputerReport.Parse(facts.Report);
-                    _checks.AddRange(TrialChecks.Windows(plan, item.Scenario, facts, inputs));
+                    await ReadInsideAsync(cancellationToken).ConfigureAwait(false);
                     break;
                 case End.Idle:
                     await ReadDiskAsync(cancellationToken).ConfigureAwait(false);
@@ -423,7 +421,8 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
                     {
                         await CaptureAsync(keep: true, cancellationToken).ConfigureAwait(false);
                         Moment(state.Answer == TrialGuestAnswer.Refused ? "Comptes refusés, la machine ne fait plus rien" : "La machine ne fait plus rien", _screenFile);
-                        _refusal = state.Answer == TrialGuestAnswer.Refused ? "la machine a refusé les comptes du preset" : "aucun compte pour entrer dans la machine";
+                        _isRefused = state.Answer == TrialGuestAnswer.Refused;
+                        _refusal = !_isRefused ? "aucun compte pour entrer dans la machine" : HasOwnAccounts ? "la machine a refusé les comptes du preset" : "la machine a refusé le compte donné";
                         return End.Idle;
                     }
                 }
@@ -517,6 +516,16 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
             return (result, version is { Length: > 0 } && version.StartsWith("10.0.", StringComparison.Ordinal) ? version[5..] : version, end);
         }
 
+        private async Task ReadInsideAsync(CancellationToken cancellationToken)
+        {
+            Moment("Contrôle dans la machine");
+            var facts = TrialFacts.Parse(await RunJobAsync(quick: false, cancellationToken).ConfigureAwait(false));
+            _system = $"{facts.System} {facts.Version}".Trim();
+            _reading = "dans la machine";
+            _computer = ComputerReport.Parse(facts.Report);
+            _checks.AddRange(TrialChecks.Windows(plan, item.Scenario, facts, inputs));
+        }
+
         /// <summary>Personne ne peut entrer dans la machine : elle est éteinte, et son disque est lu.</summary>
         private async Task ReadDiskAsync(CancellationToken cancellationToken)
         {
@@ -530,7 +539,14 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
                 {
                     Moment("Premier démarrage pas fini");
                     await StartAsync(fromMedia: false, cancellationToken).ConfigureAwait(false);
-                    if (await WaitAsync(cancellationToken).ConfigureAwait(false) != End.Failed)
+                    var end = await WaitAsync(cancellationToken).ConfigureAwait(false);
+                    if (end == End.Over)
+                    {
+                        await ReadInsideAsync(cancellationToken).ConfigureAwait(false);
+                        return;
+                    }
+
+                    if (end == End.Idle)
                     {
                         continue;
                     }
@@ -546,8 +562,16 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
                         Actual = started switch { true => string.Empty, false => "le système n'a rien écrit sur le disque : il n'a pas démarré", _ => "ne se vérifie pas sur ce disque" },
                     });
                 }
+                else if (!reading.IsUnfinished)
+                {
+                    // Ce que seule la machine en marche peut dire n'a pas été vu.
+                    _checks.Add(_isRefused
+                        ? new TrialCheck(TrialChecks.Accounts, "Ouverture de session", HasOwnAccounts ? TrialCheckState.Failed : TrialCheckState.Review) { Actual = _refusal }
+                        : new TrialCheck(TrialChecks.Setup, "Contrôle dans la machine", TrialCheckState.Review) { Actual = _refusal });
+                }
 
-                _checks.AddRange(reading.Checks);
+                // L'attente a déjà dit pourquoi l'installation n'est pas finie.
+                _checks.AddRange(reading.Checks.Where(c => c.State != TrialCheckState.Failed || !_checks.Exists(known => known.Key == c.Key)));
                 return;
             }
         }
