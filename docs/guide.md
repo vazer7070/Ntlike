@@ -178,8 +178,8 @@ En ligne de commande : `ntlike languages list --build 26100`, `ntlike languages 
 
 ![Ajouts](images/ajouts.png)
 
-Capacités (OpenSSH, outils RSAT…) et applications `.appx` ou `.msix`. **Tous les outils RSAT** les coche d'un coup. Les capacités prennent leurs fichiers
-au même endroit que les langues, ou dans Windows Update.
+Capacités (OpenSSH, outils RSAT…) et applications `.appx` ou `.msix`. **Tous les outils RSAT** les coche d'un coup. **Dossiers et ISO**
+liste, comme pour les langues, où prendre leurs fichiers ; Windows Update peut aussi les fournir.
 
 ### Logiciels
 

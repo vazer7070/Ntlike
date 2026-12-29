@@ -159,7 +159,8 @@ Essais du 22 au 29 décembre 2026.
 | Langues de Windows et de Windows Server | Elles ne sont pas interchangeables. |
 | Une édition par langue | Impossible avec une image déjà montée. |
 | Langues d'un Windows installé | Ni ajoutées ni retirées. |
-| Origine d'une capacité | La source affichée est la première qui contient des capacités ; DISM dit pendant la construction si celle-ci y manque. |
+| Origine d'une capacité | Quatre capacités n'ont pas de nom de paquet connu (Azure Arc, Assistance rapide, console héritée, compatibilité des applications Server Core) : leur source affichée est la première qui contient des capacités ; DISM dit pendant la construction si celle-ci y manque. |
+| .NET Framework 3.5 d'un Windows installé, depuis la build 28000 | Installé par le programme indiqué dans `features.netFx3Installer`, seulement sur un Windows démarré. |
 | Support étendu (ESU) | Les mises à jour de Windows 10 postérieures au 14 octobre 2025 ne s'intègrent pas à une image : la dernière qui s'intègre est utilisée. Les éditions LTSC ont leurs propres dates. |
 | Mise à jour déjà présente | Certains paquets de Windows 11 24H2 et suivants ne s'ouvrent pas sans DISM : leur numéro KB ou leur révision décide. Un script exporté ne fait pas ce contrôle. |
 | `/ResetBase` au premier démarrage | Le nettoyage commence dix minutes après l'ouverture de session. Ne pas éteindre le poste avant la fin (`ResetBase.log`). Avant une capture, `prepare-capture.ps1` le termine ou le laisse à chaque poste ; avec un autre outil de capture, attendre la fin. |
