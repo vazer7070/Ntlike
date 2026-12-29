@@ -1,5 +1,6 @@
 using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -184,6 +185,91 @@ public class UpdatePlanTests
     }
 
     private static IEnumerable<string> PlanAssertIds(BuildPlan plan) => plan.Steps.GroupBy(s => s.Id).Where(g => g.Count() > 1).Select(g => g.Key);
+
+    private static void Kept(Preset p)
+    {
+        p.Updates.KeepServicedImage = true;
+        p.Updates.Packages = [new() { Path = Pro, Kind = UpdateKind.Cumulative }];
+    }
+
+    private static string KeptName(BuildPlan plan) => plan.Steps.SelectMany(s => s.Actions).OfType<PowerShellAction>()
+        .Select(a => System.Text.RegularExpressions.Regex.Match(a.Script, @"poste-6-[0-9a-f]{32}")).First(m => m.Success).Value;
+
+    [Fact]
+    public void ACommandThatChangesTheSource_MakesAnotherKeptImage()
+    {
+        const string script = @"D:\Scripts\image.ps1";
+        InMemoryPlanInputs Inputs(long image = 5, string text = @"Copy-Item 'D:\Entreprise\pilote.wim' $env:NTLIKE_MEDIA") =>
+            Files(Pro).AddFile(@"D:\Entreprise\install.wim", image << 30).AddFile(@"D:\Entreprise\pilote.wim", image << 20).AddText(script, text);
+        string Name(InMemoryPlanInputs inputs, BuildStage stage, string content, string? path = null) =>
+            KeptName(Build(p => { Kept(p); p.Commands.Add(new() { Stage = stage, Content = content, Path = path }); }, inputs));
+
+        var none = KeptName(Build(Kept, Inputs()));
+        const string copy = @"Copy-Item D:\Entreprise\install.wim {media}\sources\install.wim";
+        var before = Name(Inputs(), BuildStage.BeforeBuild, copy);
+        var ready = Name(Inputs(), BuildStage.SourceReady, copy);
+
+        Assert.Equal(4, new[] { none, before, ready, Name(Inputs(), BuildStage.SourceReady, copy.Replace("Entreprise", "Autre", StringComparison.Ordinal)) }.Distinct().Count());
+        Assert.Equal(ready, Name(Inputs(), BuildStage.SourceReady, copy));
+        Assert.NotEqual(ready, Name(Inputs(6), BuildStage.SourceReady, copy));
+        Assert.Equal(none, Name(Inputs(), BuildStage.AfterBuild, copy));
+
+        var file = Name(Inputs(), BuildStage.SourceReady, string.Empty, script);
+        Assert.NotEqual(file, Name(Inputs(6), BuildStage.SourceReady, string.Empty, script));
+        Assert.NotEqual(file, Name(Inputs(text: "exit 0"), BuildStage.SourceReady, string.Empty, script));
+    }
+
+    [Fact]
+    public void AnotherProductKey_MakesAnotherKeptImage()
+    {
+        string Name(string? key) => KeptName(Build(p => { Kept(p); p.Settings.ProductKey = key; }, Files(Pro)));
+        var first = Name("BCDFG-HJKMP-QRTVW-XY234-6789B");
+        Assert.Equal(3, new[] { first, Name("BCDFG-HJKMP-QRTVW-XY234-6789C"), Name(null) }.Distinct().Count());
+        Assert.Equal(first, Name("bcdfg-hjkmp-qrtvw-xy234-6789b"));
+    }
+
+    [Fact]
+    public void AKeptImage_DoesNotSpareTheSetupUpdateOfTheMedia()
+    {
+        const string setup = @"D:\MAJ\windows11.0-kb5070002-x64_s.cab";
+        void Edit(Preset p)
+        {
+            Kept(p);
+            p.Updates.Packages.Add(new() { Path = setup, Kind = UpdateKind.SetupDynamicUpdate });
+        }
+
+        var name = KeptName(Build(Edit, Files(Pro, setup)));
+        Assert.Equal(name, KeptName(Build(Kept, Files(Pro, setup))));
+        var second = Build(Edit, Files(Pro, setup, $@"C:\NTLike\Images\Gardees\{name}.wim"));
+        Assert.Contains(second.Issues, i => i.Code == UpdateIssueCodes.ServicedImageUsed);
+        Assert.Single(second.Steps, s => s.Id.Contains("setup-du", StringComparison.Ordinal));
+        Assert.Empty(Added(second, "install#6"));
+    }
+
+    /// <summary>La construction interrompue a gardé l'image elle-même : la reprise retrouve son plan, et ce qu'elle a fini.</summary>
+    [Fact]
+    public async Task ABuildThatKeptItsImage_IsStillResumed()
+    {
+        var first = Build(Kept, Files(Pro));
+        var journal = BuildJournal.For(first);
+        var done = first.Steps.FindIndex(s => s.Id.Contains("serviced-image.keep", StringComparison.Ordinal));
+        journal.Steps.Take(done + 1).ToList().ForEach(s => s.State = JournalStepState.Succeeded);
+        journal.Steps[done + 1].State = JournalStepState.Running;
+        journal.State = BuildState.Failed;
+        var file = $@"C:\NTLike\Images\Gardees\{KeptName(first)}.wim";
+
+        var again = Build(Kept, Files(Pro, file), journal.Continue);
+        var resume = await BuildResume.AnalyzeAsync(journal, again, new InMemoryFileSystem(), new FakeDismService(), DefaultToolLocator.Instance);
+
+        Assert.Equal(first.Steps.Select(s => s.Id), again.Steps.Select(s => s.Id));
+        Assert.Equal((done + 1, 0), (resume.KeptSteps, resume.RedoneSteps));
+        Assert.Contains(Build(Kept, Files(Pro, file)).Issues, i => i.Code == UpdateIssueCodes.ServicedImageUsed);
+
+        // Repartie d'une image gardée, elle y repart encore.
+        var second = Build(Kept, Files(Pro, file));
+        var resumed = Build(Kept, Files(Pro, file), BuildJournal.For(second).Continue);
+        Assert.Equal(second.Steps.Select(s => s.Id), resumed.Steps.Select(s => s.Id));
+    }
 
     [Fact]
     public void OtherEditions_AreRebuiltAroundTheKeptOne()

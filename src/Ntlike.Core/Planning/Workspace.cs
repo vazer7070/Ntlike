@@ -72,6 +72,12 @@ public sealed class BuildRequest
     public string? BuildId { get; set; }
 
     /// <summary>
+    /// Éditions que la construction continuée garde elle-même (<see cref="Presets.UpdateOptions.KeepServicedImage"/>) : elles sont planifiées
+    /// comme alors, même si l'image gardée est déjà là.
+    /// </summary>
+    public List<int> ServicedIndexes { get; set; } = new();
+
+    /// <summary>
     /// Traite Winre.wim séparément pour chaque édition (plus long). Par défaut, il est traité une seule fois, avec la
     /// première des éditions de même version, architecture et langue, puis recopié dans les autres ; une édition dont le
     /// Winre.wim d'origine est différent garde alors le sien. À activer pour une image personnalisée dont les éditions ont
