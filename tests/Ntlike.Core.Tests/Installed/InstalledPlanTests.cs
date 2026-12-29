@@ -247,7 +247,16 @@ public sealed class InstalledPlanTests
         Assert.Empty(step.Report);
         var script = step.Actions.OfType<WriteTextFileAction>().Single(a => a.Path.EndsWith("installer.ps1", StringComparison.Ordinal)).Content;
 
-        var run = PwshRunner.Run(script.Replace(@"C:\Outil\outil.exe", file, StringComparison.Ordinal), new Dictionary<string, string> { ["SystemRoot"] = "/tmp", ["ProgramData"] = "/tmp" });
+        var folder = Directory.CreateTempSubdirectory("ntlike-logiciel-").FullName;
+        PwshResult run;
+        try
+        {
+            run = PwshRunner.Run(script.Replace(@"C:\Outil\outil.exe", file, StringComparison.Ordinal), new Dictionary<string, string> { ["SystemRoot"] = folder, ["ProgramData"] = folder, ["TEMP"] = folder });
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
 
         var line = Assert.Single(run.Output.Split('\n').Select(l => ReportEntry.TryParse(l.TrimEnd())).OfType<ReportEntry>());
         Assert.Equal((ReportSections.Software, "Outil", status), (line.Section, line.Name, line.Status.ToString().ToLowerInvariant()));
