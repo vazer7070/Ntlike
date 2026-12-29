@@ -633,13 +633,19 @@ public sealed partial class TrialViewModel : PageViewModel
         await RefreshResultsAsync();
     }
 
-    /// <summary>Relit les essais et les machines ; aucune exception n'en sort.</summary>
-    private async Task RefreshResultsAsync()
+    private Task _resultsReading = Task.CompletedTask;
+
+    /// <summary>Relit les essais et les machines, une lecture à la fois ; aucune exception n'en sort.</summary>
+    private Task RefreshResultsAsync() => _resultsReading = ReadResultsAsync(_resultsReading);
+
+    private async Task ReadResultsAsync(Task previous)
     {
+        await previous.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
         try
         {
+            var trials = await _trials.ListAsync();
             var (selected, compared) = (SelectedResult?.Report.Id, ComparedTo?.Report.Id);
-            Results = [.. (await _trials.ListAsync()).Select(t => new TrialRow(t))];
+            Results = [.. trials.Select(t => new TrialRow(t))];
             SelectedResult = Results.FirstOrDefault(r => r.Report.Id == selected) ?? Results.FirstOrDefault();
             OnPropertyChanged(nameof(Others));
             ComparedTo = Others.FirstOrDefault(r => r.Report.Id == compared);
