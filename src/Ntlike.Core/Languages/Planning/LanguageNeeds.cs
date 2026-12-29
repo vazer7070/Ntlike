@@ -2,6 +2,7 @@ using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages.Files;
 using Ntlike.Core.Languages.Sources;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -25,9 +26,6 @@ public sealed record PlannedLanguageDownload(LanguageMedia Media, string Path, b
 /// <summary>Fichiers dont les langues et les fonctionnalités d'un preset ont besoin : trouvés, à télécharger, ou à fournir.</summary>
 public sealed class LanguageNeeds
 {
-    /// <summary>Dossier des téléchargements, dans l'espace de travail.</summary>
-    public const string FolderName = @"Updates\Langues";
-
     private LanguageNeeds()
     {
     }
@@ -104,8 +102,8 @@ public sealed class LanguageNeeds
             }
         }
 
-        var folder = WinPath.Combine(context.Layout.Root, FolderName);
-        var downloads = chosen.Select(m => WinPath.Combine(folder, m.FileName) is var path ? new PlannedLanguageDownload(m, path, context.Inputs.FileExists(path)) : null!).ToList();
+        var folder = Folder(context);
+        var downloads = chosen.Select(m => LanguageFileStore.PathOf(folder, m) is var path ? new PlannedLanguageDownload(m, path, context.Inputs.FileExists(path)) : null!).ToList();
         var canDownload = options?.Download == true;
         Report(context, downloads, toProvide, canDownload, sources.Count > 0, issues);
         return new LanguageNeeds
@@ -123,6 +121,10 @@ public sealed class LanguageNeeds
             Issues = issues,
         };
     }
+
+    /// <summary>Hors de Windows, le plan écrit les chemins à la façon de Windows ; les fichiers téléchargés gardent le leur.</summary>
+    private static string Folder(PlanContext context) =>
+        LanguageFileStore.DefaultRoot(!OperatingSystem.IsWindows() && Path.IsPathRooted(context.Request.WorkspaceRoot) ? context.Request.WorkspaceRoot : context.Layout.Root);
 
     private static List<PlannedLanguageSource> ReadSources(PlanContext context, List<ValidationIssue> issues)
     {
@@ -228,7 +230,7 @@ public sealed class LanguageNeeds
             issues.Add(new ValidationIssue(IssueSeverity.Info, LanguageIssueCodes.ToDownload, $"À télécharger chez Microsoft : {ShortText.Cut(string.Join(", ", waiting.Select(d => d.Media.Name)), 80)}.")
             {
                 Path = "languages.download",
-                Detail = string.Join('\n', waiting.Select(d => $"{d.Media.Name} : {d.Media.Address}")) + $"\nEnregistré dans {WinPath.Combine(context.Layout.Root, FolderName)}.",
+                Detail = string.Join('\n', waiting.Select(d => $"{d.Media.Name} : {d.Media.Address}")) + $"\nEnregistré dans {Folder(context)}.",
             });
         }
         else if (!canDownload)

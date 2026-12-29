@@ -31,14 +31,18 @@ public enum CabinetSignatureState
 /// <param name="Reason">Ce qui ne va pas.</param>
 public sealed record CabinetSignature(CabinetSignatureState State, string? Signer = null, string? Reason = null)
 {
-    private const string IndirectData = "1.3.6.1.4.1.311.2.1.4";
+    internal const string IndirectData = "1.3.6.1.4.1.311.2.1.4";
     private const string Organization = "2.5.4.10";
-    private const string Publisher = "Microsoft Corporation";
+    internal const string Publisher = "Microsoft Corporation";
     private const int MaxSignature = 1024 * 1024;
 
     /// <summary>Contrôle un .cab.</summary>
     /// <param name="file">Contenu, où l'on peut se déplacer.</param>
-    public static CabinetSignature Check(Stream file)
+    public static CabinetSignature Check(Stream file) => Check(file, checksAuthority: true);
+
+    /// <param name="file">Contenu.</param>
+    /// <param name="checksAuthority">Faux pour les essais, dont le certificat n'est connu d'aucun Windows.</param>
+    internal static CabinetSignature Check(Stream file, bool checksAuthority)
     {
         ArgumentNullException.ThrowIfNull(file);
         Span<byte> header = stackalloc byte[60];
@@ -90,7 +94,7 @@ public sealed record CabinetSignature(CabinetSignatureState State, string? Signe
             }
 
             return signer != Publisher ? new CabinetSignature(CabinetSignatureState.OtherPublisher, signer)
-                : IsTrusted(message.Signer!, message.Certificates) == false ? new CabinetSignature(CabinetSignatureState.OtherPublisher, signer, "autorité inconnue de Windows")
+                : checksAuthority && IsTrusted(message.Signer!, message.Certificates) == false ? new CabinetSignature(CabinetSignatureState.OtherPublisher, signer, "autorité inconnue de Windows")
                 : new CabinetSignature(CabinetSignatureState.Valid, signer);
         }
         catch (Exception ex) when (ex is AsnContentException or CryptographicException or ArgumentException or OverflowException)
@@ -138,10 +142,10 @@ public sealed record CabinetSignature(CabinetSignatureState State, string? Signe
         return (algorithm, digest.ReadOctetString());
     }
 
-    private static string? OrganizationOf(X509Certificate2 certificate) =>
+    internal static string? OrganizationOf(X509Certificate2 certificate) =>
         certificate.SubjectName.EnumerateRelativeDistinguishedNames().FirstOrDefault(n => !n.HasMultipleElements && n.GetSingleElementType().Value == Organization)?.GetSingleElementValue();
 
-    private static bool? IsTrusted(X509Certificate2 signer, IReadOnlyList<X509Certificate2> certificates)
+    internal static bool? IsTrusted(X509Certificate2 signer, IReadOnlyList<X509Certificate2> certificates)
     {
         if (!OperatingSystem.IsWindows())
         {
