@@ -642,7 +642,7 @@ internal static partial class PostSetupScriptGenerator
         AppendEntry(sb, "Conditions", Conditions(execution.Conditions));
     }
 
-    private static string Conditions(DeploymentConditions? conditions)
+    internal static string Conditions(DeploymentConditions? conditions)
     {
         if (conditions is null)
         {
@@ -685,7 +685,7 @@ internal static partial class PostSetupScriptGenerator
         _ => "x64",
     };
 
-    private static string Detection(SoftwareDetection? detection)
+    internal static string Detection(SoftwareDetection? detection)
     {
         if (detection is null)
         {

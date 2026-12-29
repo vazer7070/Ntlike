@@ -17,7 +17,11 @@ namespace Ntlike.Offline
         private const int KeyRead = 0x20019;
         private const uint BackupRestore = 4;
         private static readonly IntPtr LocalMachine = new IntPtr(unchecked((int)0x80000002));
+        private static readonly IntPtr Users = new IntPtr(unchecked((int)0x80000003));
         private static bool ready;
+
+        // Vrai seulement pour un Windows en service : les clés sont alors celles de HKLM, ou de HKU avec « HKU\ ».
+        public static bool Online;
 
         [StructLayout(LayoutKind.Sequential, Pack = 4)]
         private struct TokenPrivileges
@@ -156,6 +160,11 @@ namespace Ntlike.Offline
                 data = Encoding.Unicode.GetBytes((string)value + "\0");
             }
 
+            WriteBytes(key, name, type, data);
+        }
+
+        public static void WriteBytes(string key, string name, int type, byte[] data)
+        {
             IntPtr handle = Open(key, true);
             try
             {
@@ -258,16 +267,23 @@ namespace Ntlike.Offline
 
         private static IntPtr Open(string key, bool create)
         {
-            if (key == null || !key.StartsWith("NTLIKE_", StringComparison.OrdinalIgnoreCase))
+            if (key == null || (!Online && !key.StartsWith("NTLIKE_", StringComparison.OrdinalIgnoreCase)))
             {
                 throw new ArgumentException("Clé hors des ruches de l'image : " + key);
+            }
+
+            IntPtr root = LocalMachine;
+            if (key.StartsWith("HKU\\", StringComparison.OrdinalIgnoreCase))
+            {
+                root = Users;
+                key = key.Substring(4);
             }
 
             EnablePrivileges();
             if (!create)
             {
                 IntPtr probe;
-                int status = RegOpenKeyEx(LocalMachine, key, 0, KeyRead, out probe);
+                int status = RegOpenKeyEx(root, key, 0, KeyRead, out probe);
                 if (status == 2)
                 {
                     return IntPtr.Zero;
@@ -281,7 +297,7 @@ namespace Ntlike.Offline
 
             IntPtr handle;
             int disposition;
-            Check(RegCreateKeyEx(LocalMachine, key, 0, null, BackupRestore, 0, IntPtr.Zero, out handle, out disposition), key);
+            Check(RegCreateKeyEx(root, key, 0, null, BackupRestore, 0, IntPtr.Zero, out handle, out disposition), key);
             return handle;
         }
 

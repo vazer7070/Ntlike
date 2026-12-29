@@ -1,4 +1,5 @@
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Utilities;
@@ -52,6 +53,9 @@ public sealed class BuildRequest
 
     /// <summary>Paquets de ses dépôts, s'ils ont été lus : un nom inconnu est signalé avant la construction.</summary>
     public LinuxPackageIndex? LinuxPackages { get; set; }
+
+    /// <summary>Windows installé à modifier à la place d'une image ; null pour une construction.</summary>
+    public InstalledRequest? Installed { get; set; }
 
     /// <summary>Chemin de l'ISO de sortie (prioritaire sur le preset).</summary>
     public string? IsoOutputPath { get; set; }

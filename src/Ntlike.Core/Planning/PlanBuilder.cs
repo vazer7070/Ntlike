@@ -9,6 +9,7 @@ using Ntlike.Core.Domain;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Media;
 using Ntlike.Core.PostSetup;
@@ -51,6 +52,11 @@ public sealed class PlanBuilder
         if (preset.System == PresetSystem.Linux)
         {
             return LinuxPlanBuilder.Build(preset, request, secrets ?? SecretResolver.Basic, _tools, _inputs);
+        }
+
+        if (request.Installed is not null)
+        {
+            return InstalledPlanBuilder.Build(preset, request, secrets ?? SecretResolver.Basic, _tools, _inputs, validationContext);
         }
 
         var issues = PresetValidator.Validate(preset, validationContext);
