@@ -982,6 +982,22 @@ function Set-NtlikeRunMarker {
     }
 }
 
+function Get-NtlikeEarlierDeferredSteps {
+    # Deferred.ps1 ne reprend que ce qui attend encore : le résultat des autres logiciels est dans son fichier précédent.
+    param([object[]]$Steps)
+    if ($script:NtlikeContext -ne 'Deferred') { return }
+    $path = Join-Path $script:NtlikeLogDir ($script:NtlikeScriptName + '.result.json')
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return }
+    $names = @($Steps | ForEach-Object { $_.Name })
+    try {
+        foreach ($step in @((ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))).steps)) {
+            if (([string]$step.name -notlike 'Logiciel reporté : *') -or (($step.status -eq 'Deferred') -and ($names -contains $step.name))) { continue }
+            $step
+        }
+    }
+    catch { Write-NtlikeLog -Message ('Résultat précédent illisible : {0}' -f $_.Exception.Message) -Level Warning }
+}
+
 function Complete-NtlikeSession {
     # Résumé, fichier de résultat JSON et fin de la transcription ; renvoie le code de sortie du script. Une phase
     # interrompue par un redémarrage intermédiaire redémarre l'ordinateur ici, sinon la reprise est effacée.
@@ -1039,7 +1055,7 @@ function Complete-NtlikeSession {
             restarts = $script:NtlikeRestartCount
             rebootRequested = $script:NtlikeRebootRequested
             rebootReasons = $script:NtlikeRebootReasons.ToArray()
-            steps = @($steps | ForEach-Object { [ordered]@{ name = $_.Name; status = $_.Status; message = $_.Message; seconds = $_.Seconds } })
+            steps = @(@(Get-NtlikeEarlierDeferredSteps -Steps $steps) + @($steps) | ForEach-Object { [ordered]@{ name = $_.Name; status = $_.Status; message = $_.Message; seconds = $_.Seconds } })
         }
         try {
             $json = ConvertTo-Json -InputObject $result -Depth 5
