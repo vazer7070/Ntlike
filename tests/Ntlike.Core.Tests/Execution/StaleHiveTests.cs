@@ -7,8 +7,8 @@ using static Ntlike.Core.Tests.Execution.TestPlans;
 namespace Ntlike.Core.Tests.Execution;
 
 /// <summary>
-/// Ruches <c>HKLM\NTLIKE_*</c> restées chargées après une exécution interrompue : déchargées au début du plan et avant
-/// tout chargement sous le même nom, par l'exécuteur natif et par le script exporté.
+/// Ruches restées chargées après une exécution interrompue, sous un nom de NTLike ou de DISM : déchargées au début du plan, avant
+/// un retour arrière et avant tout chargement sous le même nom, par l'exécuteur natif et par le script exporté.
 /// </summary>
 public sealed class StaleHiveTests
 {
@@ -16,6 +16,9 @@ public sealed class StaleHiveTests
     private const string HiveFile = @"C:\NTLike\Mount\Install\Windows\System32\config\SOFTWARE";
     private const string OwnFile = @"\Device\HarddiskVolume3\NTLike\Mount\Install\Windows\System32\config\SOFTWARE";
     private const string OtherFile = @"\Device\HarddiskVolume3\Autre\Mount\Install\Windows\System32\config\SOFTWARE";
+
+    /// <summary>Nom que DISM donne à une ruche de l'image qu'il modifie.</summary>
+    private const string DismSoftware = @"HKLM\{bf1a281b-ad7b-4476-ac95-f47682990ce7}C:/NTLike/Mount/Install/Windows/System32/config/SOFTWARE";
 
     private readonly RecordingObserver _observer = new();
     private readonly InMemoryRegistryEditor _registry = new();
@@ -104,6 +107,48 @@ public sealed class StaleHiveTests
         Assert.Contains($"La ruche HKLM\\NTLIKE_SOFTWARE ({OwnFile}) est restée chargée après une exécution interrompue : déchargement.", _observer.Outputs);
         Assert.Empty(_observer.Warnings);
         Assert.True(_registry.KeyExists(@"HKLM\AUTRE_LOGICIEL"));
+    }
+
+    [Fact]
+    public async Task Hive_left_by_a_killed_dism_is_unloaded_before_the_first_step()
+    {
+        const string other = @"HKLM\{bf1a281b-ad7b-4476-ac95-f47682990ce7}C:/Autre/Mount/Install/Windows/System32/config/SOFTWARE";
+        Mounted(DismSoftware, OwnFile);
+        Mounted(other, OtherFile);
+
+        var result = await Execute(HivePlan());
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal([$"reg.exe unload \"{DismSoftware}\"", "tool.exe mount"], _runner.CommandLines.Take(2));
+        Assert.True(_registry.KeyExists(other));
+        Assert.Empty(_observer.Warnings);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Hive_of_a_stopped_dism_is_unloaded_before_the_rollback(bool cancelled)
+    {
+        using var cts = new CancellationTokenSource();
+        _runner.OnAsync(r => r.Arguments == "remove", async (_, _, token) =>
+        {
+            Mounted(DismSoftware, OwnFile);
+            if (cancelled)
+            {
+                await cts.CancelAsync();
+                token.ThrowIfCancellationRequested();
+            }
+
+            return new ProcessResult(-1, string.Empty, string.Empty, TimeSpan.Zero) { TimedOut = true };
+        });
+
+        var result = await Execute(
+            Plan(Open("mount", "image", [Run("mount")], Run("discard")), Step("remove", Run("remove")), Close("unmount", "image", Run("commit"))),
+            token: cts.Token);
+
+        Assert.Equal(cancelled, result.Cancelled);
+        Assert.Equal(["tool.exe mount", "tool.exe remove", $"reg.exe unload \"{DismSoftware}\"", "tool.exe discard"], _runner.CommandLines);
+        Assert.Empty(result.RollbackErrors);
     }
 
     [Fact]
@@ -241,6 +286,19 @@ public sealed class StaleHiveTests
         Assert.Equal(expected, OfflineHives.IsLoadedFrom(file, @"C:\NTLike\Mount\"));
     }
 
+    [Theory]
+    [InlineData(@"\REGISTRY\MACHINE\NTLIKE_PE_SYSTEM", @"HKLM\NTLIKE_PE_SYSTEM")]
+    [InlineData(@"\registry\machine\ntlike_software", @"HKLM\ntlike_software")]
+    [InlineData(@"\REGISTRY\MACHINE\{bf1a281b-ad7b-4476-ac95-f47682990ce7}C:/Mount/Users/default/ntuser.dat", @"HKLM\{bf1a281b-ad7b-4476-ac95-f47682990ce7}C:/Mount/Users/default/ntuser.dat")]
+    [InlineData(@"\REGISTRY\MACHINE\SOFTWARE", null)]
+    [InlineData(@"\REGISTRY\MACHINE\NTLIKE_AUTRE", null)]
+    [InlineData(@"\REGISTRY\MACHINE\{autre}", null)]
+    [InlineData(@"\REGISTRY\USER\S-1-5-18", null)]
+    [InlineData(@"\REGISTRY\A\{bf1a281b-ad7b-4476-ac95-f47682990ce7}", null)]
+    [InlineData("", null)]
+    public void Only_the_hives_of_ntlike_and_dism_are_recognized(string valueName, string? expected) =>
+        Assert.Equal(expected, OfflineHives.InterruptedRoot(valueName));
+
     [Fact]
     public void Every_mount_name_is_known_and_reserved_to_ntlike()
     {
@@ -262,6 +320,8 @@ public sealed class StaleHiveTests
         public uint? ReadDword(string key, string name) => throw new InvalidOperationException("lecture impossible");
 
         public string? ReadString(string key, string name) => throw new InvalidOperationException("lecture impossible");
+
+        public IReadOnlyList<string> GetValueNames(string key) => throw new InvalidOperationException("lecture impossible");
 
         public IReadOnlyList<string> Apply(IReadOnlyList<RegistryOperation> operations, bool verify) => throw new InvalidOperationException("écriture impossible");
     }

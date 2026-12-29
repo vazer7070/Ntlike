@@ -701,35 +701,38 @@ public sealed partial class PlanExecutor
         }
 
         /// <summary>
-        /// Au début du plan : décharge les ruches qu'une exécution interrompue a laissées chargées depuis le dossier de montage
-        /// de cet espace de travail. Leur fichier resterait sinon verrouillé, ce qui empêche de démonter l'image. Les ruches
-        /// d'un autre espace de travail ne sont pas touchées à ce stade.
+        /// Décharge les ruches qu'une exécution interrompue, ou un DISM tué, a laissées chargées depuis le dossier de montage de cet
+        /// espace de travail. Leur fichier resterait sinon verrouillé, ce qui empêche de démonter l'image. Les ruches d'un autre
+        /// espace de travail ne sont pas touchées à ce stade.
         /// </summary>
-        private async Task ReleaseInterruptedHivesAsync(StepContext context)
+        /// <param name="context">Étape au nom de laquelle les commandes sont lancées.</param>
+        /// <param name="dismOnly">Seulement celles que DISM a chargées : avant un retour arrière, chaque étape a déjà déchargé les siennes.</param>
+        /// <param name="token">Annulation.</param>
+        private async Task ReleaseInterruptedHivesAsync(StepContext context, bool dismOnly, CancellationToken token)
         {
-            if (_owner._registry is not { IsAvailable: true } registry)
+            if (WhatIf || _owner._registry is not { IsAvailable: true } registry)
             {
                 return;
             }
 
-            foreach (var mountKey in OfflineHives.AllMountedRoots)
+            List<(string MountKey, string? File)> hives;
+            try
             {
-                string? file;
-                try
-                {
-                    file = LoadedHiveFile(registry, mountKey);
-                }
-                catch (Exception ex)
-                {
-                    Log(ExecutionLogLevel.Info, $"Ruches restées chargées : recherche impossible ({ex.Message}).");
-                    return;
-                }
+                hives = [.. registry.GetValueNames(OfflineHives.LoadedHivesKey)
+                    .Select(OfflineHives.InterruptedRoot).OfType<string>()
+                    .Where(root => !dismOnly || OfflineHives.IsDismRoot(root))
+                    .Select(root => (root, LoadedHiveFile(registry, root)))];
+            }
+            catch (Exception ex)
+            {
+                Log(ExecutionLogLevel.Info, $"Ruches restées chargées : recherche impossible ({ex.Message}).");
+                return;
+            }
 
-                if (OfflineHives.IsLoadedFrom(file, _plan.Layout.MountDirectory))
-                {
-                    Note($"La ruche {mountKey} ({file}) est restée chargée après une exécution interrompue : déchargement.");
-                    await UnloadStaleHiveAsync(context, mountKey, _cancellation).ConfigureAwait(false);
-                }
+            foreach (var (mountKey, file) in hives.Where(h => OfflineHives.IsLoadedFrom(h.File, _plan.Layout.MountDirectory)))
+            {
+                Note($"La ruche {mountKey} ({file}) est restée chargée après une exécution interrompue : déchargement.");
+                await UnloadStaleHiveAsync(context, mountKey, token).ConfigureAwait(false);
             }
         }
 

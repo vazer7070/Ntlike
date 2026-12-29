@@ -330,7 +330,7 @@ public sealed partial class PlanExecutor
             {
                 try
                 {
-                    await ReleaseInterruptedHivesAsync(new StepContext(steps[startIndex], new List<string>())).ConfigureAwait(false);
+                    await ReleaseInterruptedHivesAsync(new StepContext(steps[startIndex], new List<string>()), dismOnly: false, _cancellation).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
                 {
@@ -603,6 +603,12 @@ public sealed partial class PlanExecutor
         /// </summary>
         private async Task RollbackAsync(int downTo = 0)
         {
+            if (_scopes.Count > downTo)
+            {
+                // Un DISM arrêté par l'annulation ou le délai laisse ses ruches chargées : l'image ne se démonterait pas.
+                await ReleaseInterruptedHivesAsync(new StepContext(_scopes[^1].Step, new List<string>()), dismOnly: true, CancellationToken.None).ConfigureAwait(false);
+            }
+
             while (_scopes.Count > downTo)
             {
                 var scope = _scopes[^1];

@@ -58,10 +58,13 @@ public class NativeRegistryEditorTests
             Assert.Null(editor.ReadDword(absent, "Valeur"));
             Assert.Null(editor.ReadString(absent, "Valeur"));
             Assert.Empty(editor.GetSubKeyNames(absent));
+            Assert.Empty(editor.GetValueNames(absent));
+            Assert.Contains(@"\REGISTRY\MACHINE\SOFTWARE", editor.GetValueNames(OfflineHives.LoadedHivesKey));
         }
         else
         {
             Assert.Throws<PlatformNotSupportedException>(() => editor.GetSubKeyNames(absent));
+            Assert.Throws<PlatformNotSupportedException>(() => editor.GetValueNames(absent));
             Assert.Throws<PlatformNotSupportedException>(() => editor.KeyExists(absent));
             Assert.Throws<PlatformNotSupportedException>(() => editor.ReadDword(absent, "Valeur"));
             Assert.Throws<PlatformNotSupportedException>(() => editor.ReadString(absent, "Valeur"));
@@ -81,6 +84,7 @@ public class NativeRegistryEditorTests
         Assert.Throws<ArgumentException>(() => editor.ReadDword(key, "Valeur"));
         Assert.Throws<ArgumentException>(() => editor.ReadString(key, "Valeur"));
         Assert.Throws<ArgumentException>(() => editor.GetSubKeyNames(key));
+        Assert.Throws<ArgumentException>(() => editor.GetValueNames(key));
     }
 
     [Fact]

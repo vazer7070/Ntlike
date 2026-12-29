@@ -210,14 +210,15 @@ var script = new PowerShellScriptExporter().Export(plan, new ScriptExportOptions
 
 ### 1.10 Ruches résiduelles
 
-Une exécution interrompue brutalement (arrêt de l'ordinateur, processus tué) laisse des ruches chargées sous
-`HKLM\NTLIKE_*` : le `reg load` suivant échouerait, et le fichier de la ruche resterait verrouillé, ce qui empêche même de
-démonter l'image. L'exécuteur (et le script exporté) les décharge, uniquement sous les noms que NTLike emploie :
+Un processus tué laisse des ruches chargées jusqu'au redémarrage : celles de NTLike sous `HKLM\NTLIKE_*`, celles que DISM charge
+lui-même sous `HKLM\{GUID}D:/…/SOFTWARE`. Le `reg load` suivant échouerait, et le fichier de la ruche resterait verrouillé, ce
+qui empêche même de démonter l'image. L'exécuteur (et le script exporté) les décharge, uniquement sous ces noms :
 
-1. **au début du plan**, les ruches de `OfflineHives.AllMountedRoots` dont le fichier se trouve sous
+1. **au début du plan**, les ruches de `OfflineHives.InterruptedRoot` dont le fichier se trouve sous
    `WorkspaceLayout.MountDirectory`. Le fichier est lu dans `HKLM\SYSTEM\CurrentControlSet\Control\hivelist` (chemin NT, sans
    lettre de lecteur : le volume n'est pas comparé) ;
-2. **juste avant chaque `reg load HKLM\NTLIKE_…`** (`RegCommands.LoadedMountKey`), toute ruche qui occupe déjà ce nom, d'où
+2. **avant un retour arrière**, celles de DISM seulement (`OfflineHives.IsDismRoot`) : l'annulation ou le délai l'a tué ;
+3. **juste avant chaque `reg load HKLM\NTLIKE_…`** (`RegCommands.LoadedMountKey`), toute ruche qui occupe déjà ce nom, d'où
    qu'elle vienne. Si elle vient d'un autre dossier de montage, l'étape reçoit un avertissement.
 
 Le déchargement (`reg unload`, 1 + 5 tentatives) est annoncé dans le journal ; son échec est toléré, le chargement qui suit
