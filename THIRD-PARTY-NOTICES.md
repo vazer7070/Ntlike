@@ -1,7 +1,7 @@
 # Mentions des tiers
 
 NTLike utilise ou reprend les éléments ci-dessous. Chacun reste soumis à sa propre licence ; le texte de la licence MIT,
-commune à la plupart d'entre eux, figure à la fin de ce document.
+commune à la plupart d'entre eux, figure à la fin de ce document, suivi de la licence BSD-2-Clause-Patent.
 
 ## 1. Bibliothèques distribuées avec NTLike
 
@@ -35,6 +35,7 @@ et dans [celui de WPF](https://github.com/dotnet/wpf/blob/main/THIRD-PARTY-NOTIC
 | [winutil](https://github.com/ChrisTitusTech/winutil) | Identifiants winget et Chocolatey (`software.json`), recoupement des listes d'applications | MIT | Copyright (c) 2022 CT Tech Group LLC |
 | [winget-pkgs](https://github.com/microsoft/winget-pkgs) | Identifiants, paramètres silencieux et codes de retour d'installateurs (`software.json`) | MIT | Copyright (c) Microsoft Corporation |
 | [dockur/windows](https://github.com/dockur/windows) | Adresses, tailles et empreintes d'ISO publiées par Microsoft (`downloads.json`) ; façon de lire les pages d'évaluation et l'index des anciens catalogues | MIT | Auteurs de dockur/windows |
+| [secureboot_objects](https://github.com/microsoft/secureboot_objects) | Empreintes des fichiers révoqués par Secure Boot (`secureboot-revocations.json`) | BSD-2-Clause-Patent | Copyright (C) Microsoft Corporation |
 
 ## 3. Informations publiées par Microsoft
 
@@ -42,8 +43,6 @@ et dans [celui de WPF](https://github.com/dotnet/wpf/blob/main/THIRD-PARTY-NOTIC
   clés publiques, sans valeur d'activation en dehors d'un serveur KMS ou d'Active Directory. NTLike ne contient aucune clé commerciale.
 - Certificats de Secure Boot de 2011 et de 2023 (`secureboot-certificates.json`) : certificats publics que Microsoft diffuse dans le
   micrologiciel de chaque PC et décrit dans « Windows Secure Boot Key Creation and Management Guidance ». Ils ne contiennent aucune clé privée.
-- Empreintes de fichiers révoqués par Secure Boot (`secureboot-revocations.json`) : liste x64 du 9 mai 2023 que Microsoft publie et que Windows Update
-  installe dans le micrologiciel (`dbxupdate_x64.bin`). Seules les empreintes sont reprises.
 - Identifiants de langue de zh-CN et zh-TW : spécification [MS-LCID].
 - Quelques extraits de sorties DISM, servant uniquement aux tests automatiques (`tests/Ntlike.Core.Tests/TestData/Dism`),
   proviennent de [SupportArticles-docs](https://github.com/MicrosoftDocs/SupportArticles-docs), © Microsoft, licence
@@ -85,3 +84,43 @@ Les mentions de droits applicables sont celles des tableaux ci-dessus.
 > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
+
+## 7. Licence BSD-2-Clause-Patent
+
+> Copyright (C) Microsoft Corporation. All rights reserved.
+>
+> Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+> following conditions are met:
+>
+> 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+>    disclaimer.
+>
+> 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following
+>    disclaimer in the documentation and/or other materials provided with the distribution.
+>
+> Subject to the terms and conditions of this license, each copyright holder and contributor hereby grants to those
+> receiving rights under this license a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+> (except for failure to satisfy the conditions of this license) patent license to make, have made, use, offer to sell,
+> sell, import, and otherwise transfer this software, where such license applies only to those patent claims, already
+> acquired or hereafter acquired, licensable by such copyright holder or contributor that are necessarily infringed by:
+>
+> (a) their Contribution(s) (the licensed copyrights of copyright holders and non-copyrightable additions of
+>     contributors, in source or binary form) alone; or
+>
+> (b) combination of their Contribution(s) with the work of authorship to which such Contribution(s) was added by such
+>     copyright holder or contributor, if, at the time the Contribution is added, such addition causes such combination
+>     to be necessarily infringed. The patent license shall not apply to any other combinations which include the
+>     Contribution.
+>
+> Except as expressly stated above, no rights or licenses from any copyright holder or contributor is granted under this
+> license, whether expressly, by implication, estoppel or otherwise.
+>
+> DISCLAIMER
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+> INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+> DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+> SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+> SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+> WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+> THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

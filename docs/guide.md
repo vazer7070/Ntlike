@@ -82,7 +82,7 @@ d'être pris ; ceux d'un fichier de réponses sans équivalent vont dans son ong
 qu'il reçoit. Les fichiers d'un preset repris dans un autre dossier restent les siens : `{preset}` et les chemins relatifs deviennent le chemin de son dossier.
 
 - **Comparer…** montre les différences entre deux presets, avec les noms et l'ordre des pages. La recherche trouve un réglage par son nom, sa valeur ou son
-  chemin dans le fichier, montré dans l'infobulle.
+  chemin dans le fichier, montré dans l'infobulle. Un réglage que NTLike ne reconnaît pas dans l'autre fichier est signalé au-dessus de la comparaison.
 - **Versions…** liste les 50 derniers enregistrements, un an au plus, avec la date de leur dernière construction. Les champs de mot de passe y sont
   chiffrés ; un secret écrit dans un script ou une valeur de registre y reste tel quel. Un travail interrompu est proposé au démarrage suivant.
 - **Copie anonyme…** remplace mots de passe, clés, noms, adresses et chemins, et en montre la liste : la relire avant de partager le fichier.
@@ -325,7 +325,7 @@ d'une ISO, d'une clé, d'un dossier ou d'un serveur PXE, et quels PC l'acceptent
 |---|---|
 | **2011 seul** | sans les certificats de 2023 |
 | **2011 et 2023** | avec les deux |
-| **2011 révoqué** | qui refusent ce que 2011 a signé |
+| **2011 révoqué** | qui refusent ce que 2011 a signé, et les gestionnaires de démarrage de SVN inférieur à 5.0 |
 
 **Après construction** montre ce que donnera le preset. Le chargeur se choisit dans **Sortie** (ISO), **Clé USB** et **Kit réseau**. Pour un parc mélangé,
 **2023, avec 2011 pour une clé** met les deux sur le support : l'ISO démarre avec 2023 ; sur une clé, le menu du micrologiciel peut ouvrir
@@ -338,7 +338,8 @@ Passer un parc à 2023 :
 3. Refaire les supports et le serveur PXE avec le chargeur de 2023.
 4. Ensuite seulement, **Révoquer 2011**. La révocation et le SVN ne se défont pas ; garder la clé de récupération BitLocker.
 
-`ntlike secureboot check D:\ISO\Win11.iso --require revoked` rend le code 10 si un PC qui a révoqué 2011 refuse l'ISO.
+`ntlike secureboot check D:\ISO\Win11.iso --require revoked` rend le code 10 si un PC qui a révoqué 2011 refuse l'ISO, ou si rien
+n'y démarre.
 
 ## Finaliser
 

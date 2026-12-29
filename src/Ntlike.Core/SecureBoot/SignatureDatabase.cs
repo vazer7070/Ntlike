@@ -51,8 +51,8 @@ public sealed class SignatureDatabase
     public static SignatureDatabase Empty { get; } = new();
 
     /// <summary>
-    /// Empreintes que Microsoft a révoquées et que Windows Update met dans dbx, liste x64 du 9 mai 2023 : chargeurs des tiers (shim, GRUB…). Une
-    /// révocation plus récente, ou Arm64, demande un fichier dbx.
+    /// Empreintes que Microsoft a révoquées et que Windows Update met dans dbx, pour x64, x86, ARM64 et ARM, à jour du 7 juillet 2026
+    /// (<c>dbx_info_msft_latest.json</c> de microsoft/secureboot_objects). Une révocation plus récente demande un fichier dbx.
     /// </summary>
     public static SignatureDatabase Published { get; } = new(EmbeddedCatalog.Load<List<string>>("secureboot-revocations.json"));
 

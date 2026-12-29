@@ -11,8 +11,9 @@ dans `SecureBootViewModel`. Tests : `tests/Ntlike.Core.Tests/SecureBoot/`, `Secu
   valide que si l'empreinte, les attributs signés et la chaîne se vérifient ; les dates ne comptent pas, comme dans un micrologiciel.
 - Les certificats de Microsoft sont dans `Catalog/Data/secureboot-certificates.json` ; `BootFileTests` compare leurs empreintes avec celles publiées.
 - `SignatureDatabase` lit `db`, `dbx`, `PK`, `KEK` et un fichier `.esl` ou `.auth`. Un SVN de `dbx` est une fausse empreinte SHA-256 au nom d'une application.
-- `SignatureDatabase.Published` (`Catalog/Data/secureboot-revocations.json`) : les 371 empreintes de la liste x64 de Microsoft du 9 mai 2023, refusées par les
-  trois sortes de PC. Une révocation plus récente, ou Arm64, n'est vue qu'avec un fichier `dbx`.
+- `SignatureDatabase.Published` (`Catalog/Data/secureboot-revocations.json`) : les 676 empreintes révoquées par Microsoft (x64, x86, ARM64, ARM), à jour du
+  7 juillet 2026, refusées par les trois sortes de PC. Pour la mettre à jour : les `authenticodeHash` de `PreSignedObjects/DBX/dbx_info_msft_latest.json`
+  (microsoft/secureboot_objects), triés. Une révocation plus récente n'est vue qu'avec un fichier `dbx`.
 - `SiteCertificates` : `.cer`, `.der`, `.pem`, `.esl`, `.auth` d'un site.
 
 ## Règles du micrologiciel

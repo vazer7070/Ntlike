@@ -32,6 +32,10 @@ internal static class TestBoot
 
 public class BootFileTests
 {
+    private const string ArmManager = "075EEA060589548BA060B2FEED10DA3C20C7FE9B17CD026B94E8A683B8115238";
+
+    private const string RecentLoader = "86A9482509A434CA61EA4D12B6010A9013E5D3FBFF09B14799EBC87C124BCFF0";
+
     private static readonly Guid BootManager = new("9d132b61-59d5-4388-ab1c-185c3cb2eb92");
 
     private static string Verdicts(BootFile file, BootFile? shim = null) => string.Concat(FirmwareTrust.Families.Select(t => t.Check(file, shim).Starts ? 'o' : 'n'));
@@ -148,6 +152,21 @@ public class BootFileTests
         Assert.True(FirmwareTrust.Of("site", SignatureDatabase.Read(TestSignatureList.Certificates(TestBoot.Site.Certificate))).Check(file).Starts);
     }
 
+    /// <summary>Les trois SVN de <c>dbx_info_msft_latest.json</c> (microsoft/secureboot_objects, 1er décembre 2026).</summary>
+    [Fact]
+    public void Database_ReadsTheVersionsPublishedByMicrosoft()
+    {
+        var dbx = SignatureDatabase.Read(TestSignatureList.Hashes(
+            Convert.FromHexString("01612B139DD5598843AB1C185C3CB2EB9200000C000000000000000000000000"),
+            Convert.FromHexString("019D2EF8E827E15841A4884C18ABE2F284000003000000000000000000000000"),
+            Convert.FromHexString("01C2CA99C9FE7F6F4981279E2A8A535976000003000000000000000000000000")));
+
+        Assert.Equal(
+            [new(BootManagerKind.BootManager, new SecurityVersion(12, 0)), new(BootManagerKind.Media, new SecurityVersion(3, 0)), new(BootManagerKind.Wds, new SecurityVersion(3, 0))],
+            dbx.SecurityVersions);
+        Assert.Equal(0, dbx.HashCount);
+    }
+
     [Fact]
     public void Database_IsRead_WithItsHashesAndVersions()
     {
@@ -187,11 +206,12 @@ public class BootFileTests
     [Fact]
     public void Files_RevokedByMicrosoft_StartNowhere()
     {
-        // Une empreinte de la liste de 2016, que celle de 2023 garde.
+        // Un shim révoqué en 2020 ; un gestionnaire de démarrage ARM64 et un chargeur x64 révoqués en 2018 et en 2026 sont dans la même liste.
         var shim = TestBoot.Read(new TestBootFile().Vendor(TestBoot.Site.Certificate).SignedBy(TestBoot.Uefi2011), "shimx64.efi");
         var revoked = shim with { Hash = "80B4D96931BF0D02FD91A61E19D14F1DA452E66DB2408CA8604D411F92659F0A" };
 
-        Assert.Equal(371, SignatureDatabase.Published.HashCount);
+        Assert.Equal(676, SignatureDatabase.Published.HashCount);
+        Assert.All([ArmManager, RecentLoader], h => Assert.True(SignatureDatabase.Published.Contains(shim with { Hash = h })));
         Assert.Equal(("ooo", "nnn"), (Verdicts(shim), Verdicts(revoked)));
         Assert.Equal("empreinte révoquée", FirmwareTrust.Only2011.Check(revoked).Reason);
 

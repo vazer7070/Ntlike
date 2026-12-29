@@ -184,7 +184,7 @@ Essais du 22 au 29 décembre 2026.
 | Règle du disque | Le choix automatique s'appuie sur VBScript et WMI dans WinPE. Sans eux, le disque est demandé. Dans l'installation de Windows, un SSD SATA n'est pas reconnu et le numéro de série d'un NVMe peut différer : le disque est alors demandé. Le client WDS ne l'applique pas : le disque se choisit sur le poste. |
 | Disque dans FOG | FOG ne reconnaît ni modèle, ni plage de taille, ni NVMe : il demande alors le disque si le poste en a plusieurs. Il n'inventorie qu'un disque par poste. Revenir à **Choisi par FOG** n'efface pas la règle déjà écrite sur les hôtes : la publication les compte. |
 | Secure Boot : chargeur | Une ISO ne démarre qu'avec un seul chargeur UEFI, et `bcdboot` n'en écrit qu'un sur le disque. |
-| Secure Boot : contrôle d'un support | Ni un `install.esd` à compression solide, ni un jeu de `.swm`. |
+| Secure Boot : contrôle d'un support | Ni un `install.esd` à compression solide, ni un jeu de `.swm`. Les fichiers révoqués sont ceux de la liste de Microsoft du 7 juillet 2026 ; une révocation plus récente demande un fichier `dbx`. |
 | Secure Boot : certificats de 2023 | C'est Windows qui les installe. Un micrologiciel dont le constructeur n'a pas signé la nouvelle KEK garde ceux de 2011 : il lui faut sa mise à jour. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
