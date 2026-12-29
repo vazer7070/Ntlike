@@ -110,11 +110,11 @@ function Show-DismError([string] $File) {
 # Supprime un espace de travail, où une construction a pu laisser son image montée.
 function Remove-Workspace([string] $Workspace) {
     if (-not (Test-Path -LiteralPath $Workspace)) { return }
-    if (Test-Path -LiteralPath $Workspace -PathType Container) { foreach ($image in Get-MountUnder $Workspace) { Dismount-WindowsImage -Path $image.Path -Discard | Out-Null } }
+    if (Test-Path -LiteralPath $Workspace -PathType Container) { foreach ($image in Get-MountUnder $Workspace) { Remove-Mount $image.Path } }
     Remove-Item -LiteralPath $Workspace -Recurse -Force
 }
 
-# Démonte ce que Mount-Install a ouvert, puis supprime des fichiers et des dossiers de l'essai.
+# Démonte les images ouvertes, puis supprime des fichiers et des dossiers de l'essai.
 function Clear-Work([string[]] $Paths) {
     while ($script:Mounts.Count) { try { Dismount-Install } catch { Add-Check "Démontage de l'image" 'ECHEC' $_.Exception.Message } }
     foreach ($item in $Paths) { try { Remove-Workspace $item } catch { Write-Host "$item reste : $($_.Exception.Message)" } }
@@ -164,20 +164,28 @@ function Mount-Install([string] $File, [int] $ImageIndex, [string] $Path, [switc
     Write-Host ('{0}, index {1}, montée en {2:N0} s' -f $File, $ImageIndex, $clock.Elapsed.TotalSeconds)
 }
 
-# Démonte la dernière image ouverte sans rien enregistrer. Un fichier encore ouvert un instant peut faire échouer un premier essai.
-function Dismount-Install {
-    if ($script:Mounts.Count -eq 0) { return }
-    $path = $script:Mounts.Pop()
+# Abandonne une image montée. Un fichier encore ouvert un instant peut faire échouer un premier essai ; une image que plus aucun programme ne
+# sert doit d'abord être remontée.
+function Remove-Mount([string] $Path) {
     foreach ($attempt in 1..3) {
         [GC]::Collect(); [GC]::WaitForPendingFinalizers()
-        try { Dismount-WindowsImage -Path $path -Discard | Out-Null; return }
+        try {
+            if ($attempt -gt 1 -or "$(Get-MountUnder $Path | ForEach-Object MountStatus)" -match 'Remount') {
+                try { Mount-WindowsImage -Path $Path -Remount | Out-Null } catch { Write-Host "Remontage de $Path : $($_.Exception.Message)" }
+            }
+            Dismount-WindowsImage -Path $Path -Discard | Out-Null
+            return
+        }
         catch {
             if ($attempt -eq 3) { throw }
-            Write-Host "Démontage de $path, essai $attempt : $($_.Exception.Message)"
+            Write-Host "Démontage de $Path, essai $attempt : $($_.Exception.Message)"
             Start-Sleep -Seconds 5
         }
     }
 }
+
+# Démonte la dernière image ouverte.
+function Dismount-Install { if ($script:Mounts.Count) { Remove-Mount $script:Mounts.Pop() } }
 
 # Images que Windows croit montées sous un dossier.
 function Get-MountUnder([string] $Folder) {

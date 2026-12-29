@@ -41,6 +41,7 @@ $workspace = Join-Path $WorkDirectory 'espace'
 $wim = Join-Path $WorkDirectory 'install.wim'
 $check = Join-Path $WorkDirectory 'controle.ntlike.json'
 $preset = Join-Path $WorkDirectory 'protection.ntlike.json'
+$temporary = $workspace, (Join-Path $WorkDirectory 'controle'), $mount, $wim, $check, $preset
 New-Item -ItemType Directory -Force -Path $WorkDirectory, $ReportDirectory | Out-Null
 
 function Save-Preset([string] $Path, $Content) { [IO.File]::WriteAllText($Path, ($Content | ConvertTo-Json -Depth 8), $script:Utf8) }
@@ -82,10 +83,24 @@ $script:folders = $script:manifests = @()
 $script:storeSize = 0
 $script:built = $false
 try {
+    # Un essai arrêté avant la fin a pu laisser une image montée.
+    Clear-Work $temporary
     Assert-Input
     Invoke-Part 'Image' {
         $mountIndex = Copy-InstallImage $Image $Index $wim
-        Mount-Install $wim $mountIndex $mount
+        # NTLike monte l'image et finit : elle doit rester lisible sans lui.
+        $answer = Invoke-Program @('image', 'mount', $wim, '--index', "$mountIndex", '--dir', $mount)
+        Write-Host $answer.Text
+        $state = "$(Get-MountUnder $mount | ForEach-Object MountStatus)"
+        if ($state) { $script:Mounts.Push($mount) }
+        $kernel = try { [IO.File]::ReadAllBytes((Join-Path $mount 'Windows\System32\ntoskrnl.exe')).Length } catch { $_.Exception.Message }
+        $usable = $answer.Code -eq 0 -and $kernel -is [int] -and $state -notmatch 'Remount|Invalid'
+        Confirm-That 'Image montée par « ntlike image mount », lisible ensuite' { $usable } "code $($answer.Code), « $state », noyau : $kernel"
+        if (-not $usable) {
+            Show-DismError (Join-Path $env:SystemRoot 'Logs\DISM\dism.log')
+            Dismount-Install
+            Mount-Install $wim $mountIndex $mount
+        }
         $content = Read-ImageContent $mount
         $script:folders = @(Get-AppFolder)
         $script:manifests = @(Get-AppManifest)
@@ -291,5 +306,5 @@ try {
     }
 }
 catch { Add-Check 'Essai mené au bout' 'ECHEC' $_.Exception.Message; Write-Host $_.ScriptStackTrace }
-finally { Clear-Work $workspace, (Join-Path $WorkDirectory 'controle'), $mount, $wim, $check, $preset }
+finally { Clear-Work $temporary }
 exit [Math]::Min(1, (Save-Checks $ReportDirectory 'protection'))

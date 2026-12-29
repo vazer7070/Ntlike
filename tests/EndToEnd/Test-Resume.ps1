@@ -32,6 +32,7 @@ $workspace = Join-Path $WorkDirectory 'espace'
 $mount = Join-Path $WorkDirectory 'montage'
 $content = Join-Path $WorkDirectory 'contenu'
 $preset = Join-Path $WorkDirectory 'reprise.ntlike.json'
+$temporary = 'espace', 'espace-2', 'espace-reference', 'montage', 'contenu', 'reprise.ntlike.json' | ForEach-Object { Join-Path $WorkDirectory $_ }
 New-Item -ItemType Directory -Force -Path $WorkDirectory, $ReportDirectory | Out-Null
 
 function Get-BuildArgument([string] $Folder, [switch] $Resume) {
@@ -49,12 +50,14 @@ function Find-Dism([DateTime] $Since, [double] $Seconds) {
     Get-Process -Name 'dism' -ErrorAction SilentlyContinue | Where-Object { try { $_.StartTime -ge $Since -and ((Get-Date) - $_.StartTime).TotalSeconds -ge $Seconds } catch { $false } }
 }
 
-# Programmes lancés par un autre, puis par ceux-là, dans un relevé de Win32_Process. Windows réemploie les numéros : la date compte aussi.
+# Programmes lancés par un autre, puis par ceux-là, dans un relevé de Win32_Process. Windows réemploie les numéros : un programme n'est jamais
+# plus ancien que celui qui l'a lancé.
 function Get-Descendant($All, [int] $Id, [DateTime] $Since) {
-    $family = @($Id)
+    $family = @([pscustomobject]@{ ProcessId = $Id; CreationDate = $Since })
     for ($i = 0; $i -lt $family.Count; $i++) {
-        foreach ($child in $All | Where-Object { $_.ParentProcessId -eq $family[$i] -and $_.CreationDate -ge $Since -and $family -notcontains $_.ProcessId }) {
-            $family += $child.ProcessId
+        $parent = $family[$i]
+        foreach ($child in $All | Where-Object { $_.ParentProcessId -eq $parent.ProcessId -and $_.CreationDate -ge $parent.CreationDate -and $family.ProcessId -notcontains $_.ProcessId }) {
+            $family += $child
             $child
         }
     }
@@ -142,6 +145,8 @@ function Confirm-Released([string] $When) {
 $script:cut = $script:last = $script:finished = $null
 $script:released = $false
 try {
+    # Un essai arrêté avant la fin a pu laisser une image montée.
+    Clear-Work $temporary
     if ($Image -match '^https://') {
         $local = Join-Path $WorkDirectory 'source.iso'
         Save-Download $Image $local
@@ -243,5 +248,5 @@ try {
     }
 }
 catch { Add-Check 'Essai mené au bout' 'ECHEC' $_.Exception.Message; Write-Host $_.ScriptStackTrace }
-finally { Clear-Work (Join-Path $WorkDirectory 'espace'), $workspace, (Join-Path $WorkDirectory 'espace-reference'), $mount, $content, $preset }
+finally { Clear-Work $temporary }
 exit [Math]::Min(1, (Save-Checks $ReportDirectory 'reprise'))
