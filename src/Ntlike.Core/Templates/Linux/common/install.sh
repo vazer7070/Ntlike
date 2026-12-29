@@ -47,28 +47,50 @@ ntl_disk_tpm() {
 # initramfs de tous les noyaux, avec l'outil présent.
 ntl_initramfs_all() {
     if command -v update-initramfs >/dev/null; then update-initramfs -u -k all
+    # openSUSE peut mettre noyaux et initramfs sur la partition EFI : dracut seul écrirait les siens dans /boot, où rien ne les lit.
+    elif command -v sdbootutil >/dev/null && [ -d /boot/efi/loader/entries ]; then sdbootutil mkinitrd
     elif command -v dracut >/dev/null; then dracut --regenerate-all --force
     elif command -v mkinitcpio >/dev/null; then mkinitcpio -P; fi
 }
 
+# ntl_boot_efi : NTL_ESP reçoit le dossier de la partition EFI, NTL_LOADER le premier chargeur à lancer (« /EFI/debian/shimx64.efi »), signé s'il y
+# en a un ; NTL_ARCH : x64, aa64 ou ia32. 1 s'il manque quelque chose.
+ntl_boot_efi() {
+    local folder name
+    NTL_LOADER='' NTL_ARCH=''
+    for NTL_ESP in /boot/efi /efi /boot ''; do if [ -d "$NTL_TARGET$NTL_ESP/EFI" ]; then break; fi; done
+    [ -n "$NTL_ESP" ] || return 1
+    case $(uname -m) in x86_64) NTL_ARCH=x64 ;; aarch64) NTL_ARCH=aa64 ;; i?86) NTL_ARCH=ia32 ;; *) return 1 ;; esac
+    for folder in "$NTL_TARGET$NTL_ESP/EFI/$NTL_ID" "$NTL_TARGET$NTL_ESP/EFI/debian" "$NTL_TARGET$NTL_ESP"/EFI/*; do
+        case ${folder##*/} in [Bb][Oo][Oo][Tt] | Microsoft) continue ;; esac
+        # SUSE nomme ses fichiers signés sans l'architecture ; son « grubx64.efi » n'a pas de signature.
+        for name in "shim$NTL_ARCH" shim "grub$NTL_ARCH" grub; do
+            if [ -f "$folder/$name.efi" ]; then NTL_LOADER=/EFI/${folder##*/}/$name.efi; return 0; fi
+        done
+    done
+    return 1
+}
+
 # ntl_boot_removable : copie le chargeur au chemin de secours de l'UEFI ; un disque déplacé ou cloné démarre alors sans entrée dans le micrologiciel.
 ntl_boot_removable() {
-    local esp folder name short
-    for esp in /boot/efi /efi /boot; do if [ -d "$esp/EFI" ]; then break; fi; done
-    if [ ! -d "$esp/EFI" ]; then ntl_warn "Aucune partition EFI : le poste démarre en BIOS."; return 0; fi
-    case $(uname -m) in x86_64) short=x64 ;; aarch64) short=aa64 ;; i?86) short=ia32 ;; *) ntl_warn "Architecture sans chemin de secours."; return 0 ;; esac
-    for folder in "$esp/EFI/$NTL_ID" "$esp/EFI/debian" "$esp"/EFI/*; do
-        case ${folder##*/} in [Bb][Oo][Oo][Tt] | Microsoft) continue ;; esac
-        [ -f "$folder/grub$short.efi" ] || continue
-        mkdir -p "$esp/EFI/BOOT"
-        name=$folder/shim$short.efi
-        [ -f "$name" ] || name=$folder/grub$short.efi
-        cp -f -- "$name" "$esp/EFI/BOOT/BOOT${short^^}.EFI"
-        for name in grub mm; do if [ -f "$folder/$name$short.efi" ]; then cp -f -- "$folder/$name$short.efi" "$esp/EFI/BOOT/"; fi; done
-        if [ "$NTL_FAMILY" = debian ]; then echo "grub-efi-${short/x64/amd64} grub2/force_efi_extra_removable boolean true" | sed 's/aa64/arm64/' | debconf-set-selections; fi
+    local folder name place
+    if ! ntl_boot_efi; then
+        if [ -z "$NTL_ESP" ]; then ntl_warn "Aucune partition EFI : le poste démarre en BIOS."
+        elif [ -z "$NTL_ARCH" ]; then ntl_warn "Architecture sans chemin de secours."
+        else ntl_warn "Chargeur de démarrage introuvable sur la partition EFI."; fi
         return 0
-    done
-    ntl_warn "Chargeur de démarrage introuvable sur la partition EFI."
+    fi
+    folder=$NTL_TARGET$NTL_ESP${NTL_LOADER%/*} place=$NTL_TARGET$NTL_ESP/EFI/BOOT
+    mkdir -p "$place"
+    # openSUSE y met déjà shim et de quoi relancer le chargeur de son dossier.
+    if [ -f "$place/fallback.efi" ] && [ -f "$place/BOOT${NTL_ARCH^^}.EFI" ]; then return 0; fi
+    cp -f -- "$NTL_TARGET$NTL_ESP$NTL_LOADER" "$place/BOOT${NTL_ARCH^^}.EFI"
+    case $NTL_LOADER in
+        */shim.efi) set -- grub.efi MokManager.efi grub.cfg ;;
+        *) set -- "grub$NTL_ARCH.efi" "mm$NTL_ARCH.efi" ;;
+    esac
+    for name in "$@"; do if [ -f "$folder/$name" ]; then cp -f -- "$folder/$name" "$place/"; fi; done
+    if [ "$NTL_FAMILY" = debian ]; then echo "grub-efi-${NTL_ARCH/x64/amd64} grub2/force_efi_extra_removable boolean true" | sed 's/aa64/arm64/' | debconf-set-selections; fi
 }
 
 # ntl_installed_repositories LIGNE… : dépôts « adresse suite composants » d'un poste que l'installeur Debian laisse avec son seul support.

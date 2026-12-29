@@ -100,7 +100,9 @@ ntl_storage_volume() {
     if [ -n "$device" ]; then ntl_storage_find "$disk" "$device"
     elif [ "$kind" = bios ] && [ -n "$raid" ]; then for disk in $NTL_DISKS; do ntl_storage_new "$disk" 1 ef02 bios; done; return 0
     elif [ -n "$raid" ]; then
-        for disk in $NTL_DISKS; do ntl_storage_new "$disk" "$size" fd00 "$name"; members="$members $NTL_PART"; done
+        # Certains micrologiciels ne lisent une partition EFI que si elle en a le type.
+        if [ "$kind" != efi ]; then type=fd00; fi
+        for disk in $NTL_DISKS; do ntl_storage_new "$disk" "$size" "$type" "$name"; members="$members $NTL_PART"; done
         level=$raid
         # Le micrologiciel et GRUB lisent un miroir comme une partition ordinaire : ses données sont à la fin.
         case $kind in efi | boot) level=1 format=1.0 ;; esac

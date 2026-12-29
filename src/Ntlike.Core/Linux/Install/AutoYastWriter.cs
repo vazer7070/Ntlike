@@ -398,8 +398,15 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         var level = storage.Raid switch { LinuxRaid.None => null, LinuxRaid.Raid0 => "raid0", LinuxRaid.Raid5 => "raid5", LinuxRaid.Raid6 => "raid6", LinuxRaid.Raid10 => "raid10", _ => "raid1" };
         var group = storage.Group ?? "system";
         var (lists, array) = (disks.ToDictionary(d => d, _ => new List<XElement>()), new List<XElement>());
-        // YaST ajoute les partitions de démarrage que le poste exige ; elles ne sont écrites que si le preset en donne la taille.
-        foreach (var volume in storage.Volumes.Where(v => !v.IsLogical && v.Kind != LinuxVolumeKind.BiosBoot && (v.Kind != LinuxVolumeKind.Efi || v.Partition is not null || install.EfiMegabytes is not null)))
+        foreach (var (volume, disk) in storage.EachBoot.SelectMany(v => disks.Select(d => (Volume: v, Disk: d))).Where(b => b.Volume.Kind == LinuxVolumeKind.BiosBoot || b.Disk != b.Volume.Disk))
+        {
+            // La fin de l'installation remplit celles des autres disques.
+            var isEfi = volume.Kind == LinuxVolumeKind.Efi;
+            lists[disk].Add(Map("partition", Flag("create", true), Flag("format", false), Number("partition_id", isEfi ? 259 : 263), E("size", AgamaWriter.BootSize(volume) + "MiB")));
+        }
+
+        // YaST ajoute les partitions de démarrage que le poste exige ; sans RAID, elles ne sont écrites que si le preset en donne la taille.
+        foreach (var volume in storage.Volumes.Where(v => !v.IsLogical && v.Kind != LinuxVolumeKind.BiosBoot && (v.Kind != LinuxVolumeKind.Efi || v.Partition is not null || install.EfiMegabytes is not null || storage.IsRedundant)))
         {
             (level is null || volume.Kind == LinuxVolumeKind.Efi ? lists[volume.Disk] : array).Add(Volume(volume, volume.IsEncrypted ? passphrase : null, null));
         }
@@ -501,6 +508,11 @@ public sealed class AutoYastWriter : LinuxAnswerWriter
         if (answers.AccountScript() is { } account)
         {
             chroot.Add(Script("ntlike-account.sh", account, true));
+        }
+
+        if (LinuxBootScripts.For(answers) is { } boot)
+        {
+            chroot.Add(Script("ntlike-boot.sh", boot, true));
         }
 
         if (install.Oem)
