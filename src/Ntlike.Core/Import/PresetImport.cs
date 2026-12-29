@@ -1,3 +1,4 @@
+using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
@@ -44,7 +45,18 @@ public enum PresetImportKind
 /// <param name="Reason">Pourquoi, en une phrase.</param>
 public sealed record NotImportedItem(string Path, string? Value, string Reason)
 {
+    /// <summary>Un nom qui finit ainsi porte un secret, comme ceux de <see cref="SecretMasker.IsSensitiveName"/>.</summary>
+    private static readonly string[] SecretEndings = ["PIN", "Key"];
+
     public override string ToString() => $"{Path}{(string.IsNullOrEmpty(Value) ? string.Empty : $" = {Value}")} : {Reason}";
+
+    /// <summary>Même élément, sans les secrets que sa valeur contient ou que son nom annonce.</summary>
+    internal NotImportedItem Masked() => string.IsNullOrEmpty(Value) ? this : this with
+    {
+        Value = Path.Split(['/', '[', ']', ' ']).Any(n => SecretMasker.IsSensitiveName(n) || SecretEndings.Any(e => n.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
+            ? PresetComparison.Hidden
+            : SecretMasker.Default.Apply(Value),
+    };
 }
 
 /// <summary>
@@ -72,7 +84,12 @@ public sealed class PresetImport
     /// <summary>Parties du preset que le fichier remplit.</summary>
     public IReadOnlyList<PresetPart> Parts { get; }
 
-    public IReadOnlyList<NotImportedItem> NotImported { get; internal init; } = [];
+    /// <summary>Ce qui n'a pas d'équivalent ; aucun secret n'y est lisible.</summary>
+    public IReadOnlyList<NotImportedItem> NotImported
+    {
+        get;
+        internal init => field = value.Select(i => i.Masked()).ToList();
+    } = [];
 
     /// <summary>Remarques, à montrer avant de reprendre quoi que ce soit.</summary>
     public IReadOnlyList<ValidationIssue> Issues { get; internal init; } = [];

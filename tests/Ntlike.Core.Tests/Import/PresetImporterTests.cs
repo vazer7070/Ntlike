@@ -156,6 +156,29 @@ public sealed class PresetImporterTests
     public void NamesGivenTwice_AreExplained(string text) => Assert.Contains("illisible", Assert.Throws<ImportException>(() => Read(text)).Message, StringComparison.Ordinal);
 
     [Fact]
+    public void Secrets_AreNotListed()
+    {
+        var ntlite = Read("""
+            <Preset xmlns="urn:schemas-nliteos-com:pn.v1">
+              <Unattended><Comptes><AdminPassword>TopSecret1</AdminPassword><Password><Value>TopSecret2</Value></Password></Comptes></Unattended>
+              <Commandes><Item>cmd /c outil.exe /password:TopSecret3 /quiet</Item><Item Password="TopSecret4" /></Commandes>
+              <Jetons><Item name="ApiToken">TopSecret5</Item><Item name="UserPIN">2468</Item><Item name="ProductKey">AAAAA-BBBBB</Item></Jetons>
+              <Tweaks><Item name="KeyboardDelay">31</Item></Tweaks>
+            </Preset>
+            """);
+        var text = string.Join('\n', ntlite.NotImported);
+        Assert.DoesNotContain("TopSecret", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("2468", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("AAAAA", text, StringComparison.Ordinal);
+        Assert.Contains("/quiet", text, StringComparison.Ordinal);
+        Assert.Contains("KeyboardDelay] = 31", text, StringComparison.Ordinal);
+
+        var chocolatey = Read("""<packages><package id="git" password="ChocoPw1" /><package password="ChocoPw2" /></packages>""");
+        Assert.DoesNotContain("ChocoPw", string.Join('\n', chocolatey.NotImported), StringComparison.Ordinal);
+        Assert.Equal(["git/password", "package"], chocolatey.NotImported.Select(i => i.Path));
+    }
+
+    [Fact]
     public void RegistryFile_BecomesOperations()
     {
         var import = PresetImporter.Read([0xFF, 0xFE, .. Encoding.Unicode.GetBytes("Windows Registry Editor Version 5.00\r\n\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\Exemple]\r\n\"Nom\"=\"été\"\r\n\"N\"=dword:00000002\r\nn'importe quoi\r\n[-HKEY_CURRENT_USER\\Software\\Vieux]\r\n")], "a.txt");

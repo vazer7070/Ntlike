@@ -35,7 +35,7 @@ internal static partial class DeploymentToolkitReader
 
     private static readonly string[] Structure = ["Priority", "Properties"];
 
-    private static readonly string[] SecretNames = ["Password", "PIN", "Key"];
+
 
     /// <summary>Vrai pour un fichier de règles : une section <c>[Settings]</c> qui donne un ordre de priorité.</summary>
     public static bool IsRules(string text) => RulesHeader().IsMatch(text);
@@ -83,7 +83,7 @@ internal static partial class DeploymentToolkitReader
             }
 
             void Missing(string reason) =>
-                missing.Add(new NotImportedItem($"[{section}] {name}", SecretNames.Any(s => name.EndsWith(s, StringComparison.OrdinalIgnoreCase)) ? PresetComparison.Hidden : value, reason));
+                missing.Add(new NotImportedItem($"[{section}] {name}", value, reason));
         }
 
         // MDT préfère le domaine quand les deux sont donnés.
