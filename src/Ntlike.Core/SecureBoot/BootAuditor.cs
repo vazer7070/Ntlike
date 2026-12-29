@@ -135,6 +135,9 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
     [GeneratedRegex(@"^(efisys.*\.bin|efi(boot)?\.img|efi)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FatName();
 
+    [GeneratedRegex(@"\.(wim|esd|swm)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WimName();
+
     /// <summary>Image de démarrage d'une ISO de Windows, dans l'ISO ou dans son dossier.</summary>
     [GeneratedRegex(@"^(El Torito|efisys.*\.bin)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DiscImageName();
@@ -202,7 +205,11 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
                     }
                     else if (head.StartsWith("MSWIM"u8))
                     {
-                        Wim(source, here, depth);
+                        // Une image en plusieurs parties se dit une fois, par la première.
+                        if (isAsked || !WimImage.IsLaterPart(source))
+                        {
+                            Wim(source, here, depth);
+                        }
                     }
                     else if (Iso9660Image.IsIso(source) || UdfImage.Open(source) is not null)
                     {
@@ -315,8 +322,7 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
         private void One(string root, string file)
         {
             var name = Path.GetFileName(file);
-            var isImage = name.EndsWith(".wim", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".esd", StringComparison.OrdinalIgnoreCase) || FatName().IsMatch(name);
-            if (!isImage && !IsLoader(name))
+            if (!WimName().IsMatch(name) && !FatName().IsMatch(name) && !IsLoader(name))
             {
                 return;
             }
@@ -359,7 +365,7 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
                     using var file = open();
                     Add(container, path, file.OpenRead());
                 }
-                else if (depth < MaxDepth && (name.EndsWith(".wim", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".esd", StringComparison.OrdinalIgnoreCase)))
+                else if (depth < MaxDepth && WimName().IsMatch(name))
                 {
                     File(open(), name, container, depth: depth + 1);
                 }

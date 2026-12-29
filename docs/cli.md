@@ -2996,7 +2996,8 @@ ntlike host draft D:\Win11\sources\install.wim -o poste.ntlike.json
 ### `ntlike secureboot check`
 
 Lit les fichiers de démarrage d'une source et vérifie leur signature comme le micrologiciel. Une source est un fichier EFI, une ISO, un WIM, un dossier, une
-clé, ou un serveur PXE (`tftp://`, `http://`). Rien n'est monté ni modifié. Un `install.esd` ou un jeu de `.swm` n'est pas lu.
+clé, ou un serveur PXE (`tftp://`, `http://`). Rien n'est monté ni modifié. Un `install.esd` ou un jeu de `.swm` n'est pas
+lu, ce que le contrôle signale.
 
 | Option | Description |
 |---|---|

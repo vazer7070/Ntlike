@@ -166,6 +166,27 @@ public sealed class BootAuditorTests : IDisposable
     }
 
     [Fact]
+    public void Split_image_is_said_once()
+    {
+        Write("efi/boot/bootx64.efi", Boot2023);
+        Write("sources/win11.swm", Part(1));
+        Write("sources/win112.swm", Part(2));
+        var iso = new TestUdf().File("efi/boot/bootx64.efi", Boot2023).File("sources/install.swm", Part(1)).File("sources/install2.swm", Part(2)).Save(Path.Combine(_folder, "win.udf"));
+
+        Assert.Equal("win11.swm : Image en plusieurs parties (SWM) : non lue.", Assert.Single(Auditor.ReadPath(_folder).Problems));
+        Assert.Equal("install.swm : Image en plusieurs parties (SWM) : non lue.", Assert.Single(Auditor.ReadPath(iso).Problems));
+
+        static byte[] Part(byte number)
+        {
+            var content = new byte[300];
+            "MSWIM"u8.CopyTo(content);
+            content[40] = number;
+            content[42] = 2;
+            return content;
+        }
+    }
+
+    [Fact]
     public void Network_folder_without_a_known_name_is_judged_all_the_same()
     {
         Write("snponly.efi", new TestBootFile().Sbat(("ipxe", 1)).ToArray());
