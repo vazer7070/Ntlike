@@ -53,7 +53,12 @@ internal sealed class ConversionScenarios : IGuiScenarioSource
         var source = new ConversionSource { Path = path, Kind = ConversionSourceKind.Image, Format = InstallImageFormat.Wim, Images = images, ImageBytes = 5_214_000_000, Parts = [path] };
         if (path.EndsWith("Win10.iso", StringComparison.Ordinal))
         {
-            images = images.Select(i => i with { Info = i.Info with { Name = i.Info.Name.Replace("11", "10", StringComparison.Ordinal), Build = 19045, ServicePackBuild = 6456, Version = "10.0.19045" } }).ToList();
+foreach (var info in images.Select(i => i.Info))
+            {
+                (info.Name, info.Build, info.ServicePackBuild, info.Version) = (info.Name.Replace("11", "10", StringComparison.Ordinal), 19045, 6456, "10.0.19045");
+            }
+
+            images = images.Select(i => i with { DisplayName = i.Info.Name, DisplayDescription = i.Info.Name }).ToList();
         }
 
         return Path.GetExtension(path) switch

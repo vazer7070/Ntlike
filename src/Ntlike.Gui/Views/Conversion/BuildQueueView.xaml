@@ -3,18 +3,18 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
         <Button Content="Lancer la liste" Style="{StaticResource PrimaryButton}" Command="{Binding RunCommand}"
                 Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
         <Button Content="Arrêter la liste" Style="{StaticResource DangerButton}" Command="{Binding StopCommand}"
                 Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}" />
       </StackPanel>
       <WrapPanel>
-        <Button Content="Ajouter cette construction" Margin="0,0,8,0" Command="{Binding AddCommand}" />
-        <Button Content="Monter" Margin="0,0,8,0" Command="{Binding MoveUpCommand}" />
-        <Button Content="Descendre" Margin="0,0,8,0" Command="{Binding MoveDownCommand}" />
+        <Button Content="Ajouter" Margin="0,0,8,0" Command="{Binding AddCommand}" ToolTip="Ajouter cette construction" AutomationProperties.Name="Ajouter cette construction" />
+        <Button Content="Retirer" Margin="0,0,8,0" Command="{Binding RemoveCommand}" />
         <Button Content="Refaire" Margin="0,0,8,0" Command="{Binding RetryCommand}" />
-        <Button Content="Retirer" Margin="0,0,16,0" Command="{Binding RemoveCommand}" />
+        <Button Content="&#xE74A;" Style="{StaticResource IconButton}" Command="{Binding MoveUpCommand}" ToolTip="Monter" AutomationProperties.Name="Monter" />
+        <Button Content="&#xE74B;" Style="{StaticResource IconButton}" Margin="0,0,12,0" Command="{Binding MoveDownCommand}" ToolTip="Descendre" AutomationProperties.Name="Descendre" />
         <CheckBox Content="Arrêter au premier échec" VerticalAlignment="Center" IsChecked="{Binding StopOnError}" />
       </WrapPanel>
     </DockPanel>
@@ -61,6 +61,7 @@
                 </Style>
               </TextBlock.Style>
             </TextBlock>
+            <Button DockPanel.Dock="Right" Content="&#xE712;" Style="{StaticResource IconButton}" Margin="8,0,0,0" Click="OnMenuButton" ToolTip="Options de la construction" AutomationProperties.Name="Options de la construction" />
             <Button DockPanel.Dock="Right" Content="Dossier" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
                     Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                     Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}}" />

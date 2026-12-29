@@ -98,6 +98,17 @@ public sealed class ConversionPlannerTests
     }
 
     [Fact]
+    public void WhatMaySurprise_IsSaid()
+    {
+        var wim = Source(@"D:\a.wim");
+        Assert.Equal(IssueSeverity.Warning, Issue(Request(wim, @"D:\b.swm", format: InstallImageFormat.Swm) with { PartSizeMb = 5000 }, ConversionIssues.Fat32).Severity);
+        NoIssue(Request(wim, @"D:\b.swm", format: InstallImageFormat.Swm), ConversionIssues.Fat32);
+        Assert.Equal(IssueSeverity.Info, Issue(Request(wim, @"D:\b.esd", format: InstallImageFormat.Esd), ConversionIssues.SlowCompression).Severity);
+        NoIssue(Request(wim), ConversionIssues.SlowCompression);
+        Assert.Contains("(2)", Issue(Request(wim) with { Editions = [new(0, 1), new(0, 1)] }, ConversionIssues.Renamed).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ExistingResult_IsReplacedOnlyOnRequest()
     {
         var inputs = new InMemoryPlanInputs().AddText(@"D:\Sortie\b.wim", "x");

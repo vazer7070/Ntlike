@@ -69,6 +69,8 @@ internal static class LayoutAudit
         // Une cellule de tableau étroite est recadrée par sa colonne, que l'utilisateur peut élargir.
         _ when FindAncestor<DataGridCell>(element) is not null || FindAncestor<DataGridColumnHeader>(element) is not null => false,
         TextBlock text => text.TextTrimming == TextTrimming.None && !string.IsNullOrWhiteSpace(text.Text),
+        // Fin d'une ligne de titres, sans contenu : WPF la laisse dépasser quand une barre de défilement réduit le tableau.
+        DataGridColumnHeader { Name: "PART_FillerColumnHeader" } => false,
         ScrollBar or Thumb or RepeatButton => false,
         ButtonBase or TextBoxBase or PasswordBox or Selector => true,
         _ => false,

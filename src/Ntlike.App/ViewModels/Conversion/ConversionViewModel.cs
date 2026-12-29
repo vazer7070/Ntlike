@@ -154,7 +154,7 @@ public sealed partial class ConversionViewModel : ObservableObject
     private string? _replacesText;
 
     public IReadOnlyList<Choice<InstallImageFormat?>> ImageFormats { get; } =
-        [new(null, "Celui de la source"), new(InstallImageFormat.Wim, "WIM"), new(InstallImageFormat.Esd, "ESD"), new(InstallImageFormat.Swm, "SWM")];
+        [new(null, "Celle de la source"), new(InstallImageFormat.Wim, "WIM"), new(InstallImageFormat.Esd, "ESD"), new(InstallImageFormat.Swm, "SWM")];
 
     /// <summary>Image d'installation d'un dossier ou d'un ISO.</summary>
     [ObservableProperty]
@@ -574,16 +574,31 @@ public sealed partial class ConversionViewModel : ObservableObject
 
     private Task<BuildPlan> CreatePlanAsync(string destination)
     {
-        if (Sources.FirstOrDefault() is { Linux: { } linux } source)
+        if (!IsLinux)
         {
-            var preset = LinuxConversion.CreatePreset(linux, destination, Editions.All(e => e.IsChecked) ? [] : Editions.Where(e => e.IsChecked).Select(e => e.Variant!).ToList())
-                ?? throw new InvalidOperationException($"Extension inconnue : {WinPath.GetFileName(destination)}");
-            var request = new BuildRequest { SourcePath = source.Path, LinuxImage = linux, WorkspaceRoot = _build.Layout.Root };
-            return _build.CreatePlanAsync(preset, request, new Dictionary<(string, string?), string>());
+            return _build.CreateConversionPlanAsync(CreateRequest(destination));
         }
 
-        return _build.CreateConversionPlanAsync(CreateRequest(destination));
+        var (preset, request) = CreateLinuxBuild(destination) ?? throw new InvalidOperationException($"Extension inconnue : {WinPath.GetFileName(destination)}");
+        return _build.CreatePlanAsync(preset, request, new Dictionary<(string, string?), string>());
     }
+
+    private (Preset Preset, BuildRequest Request)? CreateLinuxBuild(string destination)
+    {
+        if (Sources.FirstOrDefault() is not { Linux: { } linux } source)
+        {
+            return null;
+        }
+
+        var chosen = Editions.Where(e => e.IsChecked).Select(e => e.Variant!).ToList();
+        return LinuxConversion.CreatePreset(linux, destination, chosen.Count == Editions.Count ? [] : chosen) is { } preset
+            ? (preset, new BuildRequest { SourcePath = source.Path, LinuxImage = linux, WorkspaceRoot = _build.Layout.Root })
+            : null;
+    }
+
+    /// <summary>Fichiers du résultat : plusieurs systèmes d'une image Linux font autant de fichiers.</summary>
+    private IReadOnlyList<string> OutputsOf(string destination) =>
+        CreateLinuxBuild(destination) is var (preset, request) ? LinuxConversion.OutputsOf(preset, request) : [destination];
 
     /// <summary>Demande telle que la fenêtre la montre.</summary>
     public ConversionRequest CreateRequest(string destination)
@@ -727,7 +742,7 @@ public sealed partial class ConversionViewModel : ObservableObject
             return WinPath.Combine(media.Path, "sources", media.MediaImage!);
         }
 
-        return Exists(destination) ? destination : null;
+        return OutputsOf(destination).FirstOrDefault(Exists);
     }
 
     /// <summary>Numéros des éditions de l'image que ce résultat remplace, si elle est aussi la source.</summary>
@@ -886,7 +901,8 @@ public sealed partial class ConversionViewModel : ObservableObject
     public void Follow(PlanRun? run, string destination)
     {
         // Un disque virtuel de Windows ne s'ouvre pas dans la page « Source ».
-        _finished = new Finished(destination, IsDisk ? null : destination);
+        var path = OutputsOf(destination).FirstOrDefault() ?? destination;
+        _finished = new Finished(path, IsDisk ? null : path);
         Observe(run);
     }
 

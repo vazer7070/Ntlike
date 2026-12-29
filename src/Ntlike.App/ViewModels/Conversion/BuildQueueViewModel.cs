@@ -43,7 +43,7 @@ public sealed record BuildQueueRow(BuildQueueItem Item)
     };
 
     /// <summary>État, durée et raison d'un échec.</summary>
-    public string ResultText => string.Join(", ", new[] { StateText, Item.Seconds > 0 ? FinishText.Duration(TimeSpan.FromSeconds(Item.Seconds)) : null, Item.Error }.OfType<string>());
+    public string ResultText => StateText + (Item.Seconds > 0 ? ", " + FinishText.Duration(TimeSpan.FromSeconds(Item.Seconds)) : string.Empty) + (Item.Error is { Length: > 0 } error ? " : " + error : string.Empty);
 
     public string? Log => Item.Log;
 

@@ -1,10 +1,6 @@
 using Ntlike.Core.Conversion;
 using Ntlike.Core.Linux.Images;
-using Ntlike.Core.Linux.Media;
-using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
-using Ntlike.Core.Presets;
-using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
 
@@ -51,8 +47,24 @@ public sealed class LinuxConversionTests
         var plan = new PlanBuilder().Build(preset, request);
 
         Assert.DoesNotContain(plan.Issues, i => i.Severity == IssueSeverity.Error);
-        var outputs = LinuxMedia.For(image.Kind)!.Outputs(new LinuxPlanContext(new PlanContext(preset, request, new WorkspaceLayout("/travail"), new SecretResolver()), image));
-        Assert.Equal(destination, Assert.Single(outputs).Item2.Replace('\\', '/'));
+        var outputs = LinuxConversion.OutputsOf(preset, request).Select(o => o.Replace('\\', '/')).ToList();
+        if (outputs.Count == 1)
+        {
+            Assert.Equal(destination, outputs[0]);
+        }
+        else
+        {
+            // Un fichier par système, au nom du système.
+            Assert.Equal(image.Variants.Select(v => $"/resultats/copie-{v.Id}{extension}").Order(StringComparer.Ordinal), outputs.Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void An_installer_only_gives_its_content()
+    {
+        Assert.Equal([".zip"], LinuxConversion.Formats(LinuxSamples.DebianInstaller()).Select(f => f.Extension));
+        Assert.Null(LinuxConversion.CreatePreset(LinuxSamples.DebianInstaller(), "/resultats/a.vhdx"));
+        Assert.Null(LinuxConversion.CreatePreset(LinuxSamples.UbuntuServer() with { Kind = LinuxImageKind.Disk }, "/resultats/a.zip"));
     }
 
     [Theory]

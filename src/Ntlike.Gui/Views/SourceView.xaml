@@ -196,7 +196,7 @@
                   <DataGridTextColumn Header="Arch." Width="50" Binding="{Binding Architecture, Mode=OneWay}" />
                   <DataGridTextColumn Header="Langues" Width="68" Binding="{Binding Languages, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
                   <DataGridTextColumn Header="Taille" Width="66" SortMemberPath="Info.SizeBytes" Binding="{Binding Size, Mode=OneWay}" />
-                  <DataGridTemplateColumn Width="36" CanUserResize="False">
+                  <DataGridTemplateColumn Width="46" CanUserResize="False">
                     <DataGridTemplateColumn.CellTemplate>
                       <DataTemplate>
                         <Button Content="&#xE712;" Style="{StaticResource IconButton}" Click="OnEditionMenuButton" ToolTip="Modifier l'édition" AutomationProperties.Name="Modifier l'édition" />

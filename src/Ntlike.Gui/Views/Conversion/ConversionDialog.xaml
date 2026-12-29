@@ -98,13 +98,13 @@
       <StackPanel IsEnabled="{Binding CanEdit}" Margin="0,0,8,0">
         <!-- ===== Images ===== -->
         <DockPanel>
-          <StackPanel DockPanel.Dock="Right" Width="110" Margin="8,0,0,0">
-            <Button Content="Fichier…" Command="{Binding AddFileCommand}" />
-            <Button Content="Dossier…" Margin="0,6,0,0" Command="{Binding AddFolderCommand}" />
-            <Button Content="Retirer" Margin="0,6,0,0" Command="{Binding RemoveSourceCommand}" />
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+            <Button Content="Fichier…" Margin="8,0,0,0" Command="{Binding AddFileCommand}" />
+            <Button Content="Dossier…" Margin="8,0,0,0" Command="{Binding AddFolderCommand}" />
+            <Button Content="Retirer" Margin="8,0,0,0" Command="{Binding RemoveSourceCommand}" />
           </StackPanel>
-          <Grid Height="104">
-            <ListBox ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" AutomationProperties.Name="Images">
+          <Grid>
+            <ListBox MinHeight="40" MaxHeight="104" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" AutomationProperties.Name="Images">
               <ListBox.ItemTemplate>
                 <DataTemplate>
                   <DockPanel Background="Transparent" ToolTip="{Binding Path}">
@@ -151,10 +151,10 @@
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTextColumn Header="Version" Width="100" Binding="{Binding Version, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
-                <DataGridTextColumn Header="Arch." Width="54" Binding="{Binding Architecture, Mode=OneWay}" />
-                <DataGridTextColumn Header="Langues" Width="68" Binding="{Binding Languages, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
-                <DataGridTextColumn Header="Taille" Width="70" Binding="{Binding Size, Mode=OneWay}" />
+                <DataGridTextColumn x:Name="VersionColumn" Header="Version" Width="100" Binding="{Binding Version, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+                <DataGridTextColumn x:Name="ArchitectureColumn" Header="Arch." Width="54" Binding="{Binding Architecture, Mode=OneWay}" />
+                <DataGridTextColumn x:Name="LanguageColumn" Header="Langues" Width="68" Binding="{Binding Languages, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+                <DataGridTextColumn x:Name="SizeColumn" Header="Taille" Width="70" Binding="{Binding Size, Mode=OneWay}" />
               </DataGrid.Columns>
             </DataGrid>
           </DockPanel>

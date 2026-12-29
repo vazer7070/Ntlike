@@ -107,11 +107,6 @@ internal sealed class ImageConvertCommand(
         var variants = LinuxImages.Select(image, settings.Editions, source);
         var preset = LinuxConversion.CreatePreset(image, output, settings.Editions.Length == 0 ? [] : variants.Select(v => v.Id).ToList())
             ?? throw new CliException(ExitCodes.InvalidArguments, "Ce résultat n'existe pas pour une image Linux.", $"Extensions : {string.Join(", ", LinuxConversion.Formats(image).Select(f => f.Extension))}.");
-        if (!settings.Force && (File.Exists(output) || Directory.Exists(output)))
-        {
-            throw new CliException(ExitCodes.ValidationFailed, $"Ce résultat existe déjà : {output}", "--force le remplace.");
-        }
-
         var workspace = settings.Workspace == @"C:\NTLike" ? HostPaths.Workspace(null, preset, host.IsWindows) : HostPaths.ToAbsolute(settings.Workspace);
         var request = new BuildRequest
         {
@@ -121,6 +116,12 @@ internal sealed class ImageConvertCommand(
             Timestamp = conversions.Now,
             BuildsOnWindows = HostPaths.ReadsWindowsPaths(host.IsWindows),
         };
+        var outputs = LinuxConversion.OutputsOf(preset, request).Select(o => host.IsWindows ? o : o.Replace('\\', '/')).ToList();
+        if (!settings.Force && outputs.FirstOrDefault(Path.Exists) is { } existing)
+        {
+            throw new CliException(ExitCodes.ValidationFailed, $"Ce résultat existe déjà : {existing}", "--force le remplace.");
+        }
+
         var plan = new PlanBuilder(tools, new HostPlanInputs(host, mappedDirectory: null, localDirectory: null, assumedSource: null)).Build(preset, request);
         var masker = SecretMasker.Default.WithLocalPaths(plan, source, output);
         IssueReport.Write(console, plan.Issues, masker);
@@ -149,6 +150,11 @@ internal sealed class ImageConvertCommand(
 
         console.WriteRawLine();
         ExecutionReport.Write(console, result, masker, "Conversion");
+        if (result.Success && !settings.WhatIf)
+        {
+            outputs.ForEach(o => console.WriteRawLine(o));
+        }
+
         return ExecutionReport.ExitCode(result);
     }
 }
