@@ -107,6 +107,30 @@ public sealed class PresetAnonymizerTests
         Assert.Equal(PresetSerializer.Save(result), PresetSerializer.Save(PresetAnonymizer.Anonymize(result).Preset));
     }
 
+    /// <summary>Un domaine qui porte le nom d'une ville ou d'un service ne déforme pas ce que Windows et Linux nomment.</summary>
+    [Fact]
+    public void KnownNames_AreNotTakenForTheOrganization()
+    {
+        var preset = new Preset
+        {
+            Name = "paris",
+            Domain = { Mode = DomainJoinMode.Unattend, Domain = "paris.fr", Username = "jonction" },
+            Unattend = { RegisteredOrganization = "Spooler Romance Hyper", TimeZone = "Romance Standard Time" },
+            Components = { DisableFeatures = ["Microsoft-Hyper-V-All"], RemoveAppx = ["Microsoft.BingNews", "Paris.Application"] },
+            Services = { Changes = [new() { Name = "Spooler", StartMode = ServiceStartMode.Disabled }] },
+            Linux =
+            {
+                Identity = { TimeZone = "Europe/Paris", KeyboardLayout = "fr" },
+                Packages = { Install = ["nginx", "paris-agent"] },
+            },
+        };
+        var result = PresetAnonymizer.Anonymize(preset).Preset;
+        Assert.Equal(("Europe/Paris", "fr"), (result.Linux.Identity.TimeZone, result.Linux.Identity.KeyboardLayout));
+        Assert.Equal(("Romance Standard Time", "Spooler", "Microsoft-Hyper-V-All"), (result.Unattend.TimeZone, result.Services.Changes[0].Name, result.Components.DisableFeatures[0]));
+        Assert.Equal("Microsoft.BingNews", result.Components.RemoveAppx[0]);
+        Assert.DoesNotContain("paris", result.Components.RemoveAppx[1] + result.Linux.Packages.Install[1] + result.Name + result.Domain.Domain, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void Result_HasNoNewError()
     {

@@ -49,7 +49,7 @@ public static class PresetAnonymizer
             var kind = PrivacyMap.Of(path);
             var replaced = kind switch
             {
-                PrivacyKind.Public => names.ScrubOrganizations(value),
+                PrivacyKind.Public => KnownNames.Contains(value) ? value : names.ScrubOrganizations(value),
                 PrivacyKind.Free => names.Scrub(value),
                 _ => names.Replace(kind, value, path),
             };
