@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.History;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
@@ -240,6 +241,52 @@ public sealed class TrialViewModelTests : IDisposable
         Assert.Equal(journal.Id, page.Results[0].Report.Image.BuildId);
         await WaitAsync(() => builds.Builds is [{ Trial: not null, ImageToTry: null }]);
         Assert.StartsWith("Essai : ", builds.Builds[0].TrialText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UndoAndRedo_KeepTheChosenImage_AndAnotherPresetForgetsIt()
+    {
+        var undo = _host.Get<UndoService>();
+        var page = await OpenAsync();
+        page.Image = Image;
+        page.MemoryMb = 8192;
+        undo.Undo();
+        Assert.Equal(4096, page.MemoryMb);
+        await page.OnActivatedAsync();
+        Assert.Equal(Image, page.Image);
+        undo.Redo();
+        await page.OnActivatedAsync();
+        Assert.Equal((Image, 8192), (page.Image, page.MemoryMb));
+
+        _host.Session.LoadPreset(new Preset { Name = "Autre" }, null);
+        await page.OnActivatedAsync();
+        Assert.Empty(page.Image);
+    }
+
+    [Fact]
+    public async Task Edition_IsChosenForAnIsoWithoutAnswers()
+    {
+        var iso = new TestIso("ESSAI").File("sources/install.wim", TestWim.Create(("Windows 11 Famille", "Core", "fr-FR", 1), ("Windows 11 Professionnel", "Professional", "fr-FR", 1))).Save(Path.Combine(_folder.FullName, "origine.iso"));
+        _host.Session.Preset.Unattend.Enabled = false;
+        var page = await OpenAsync();
+        page.Image = iso;
+        await WaitAsync(() => page.HasEdition);
+        Assert.Equal(["Windows 11 Famille", "Windows 11 Professionnel"], page.Editions.Select(e => e.Label));
+        Assert.Equal(1, page.Edition);
+        Assert.Contains(page.Issues, i => i.Code == TrialIssues.Edition);
+        page.Edition = 0;
+        Assert.Equal(1, page.Edition);
+        page.Edition = 2;
+        await WaitAsync(() => !page.Issues.Any(i => i.Code == TrialIssues.Edition));
+
+        // Une autre image a ses propres éditions ; avec les réponses du preset, l'essai ne choisit pas.
+        page.Image = Image;
+        await WaitAsync(() => !page.HasEdition);
+        Assert.Equal(1, page.Edition);
+        _host.Session.Preset.Unattend.Enabled = true;
+        page.Image = iso;
+        await WaitAsync(() => page.Issues.Count == 0);
+        Assert.False(page.HasEdition);
     }
 
     private async Task<TrialViewModel> OpenAsync()
