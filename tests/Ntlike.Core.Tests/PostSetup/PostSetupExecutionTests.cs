@@ -664,6 +664,61 @@ public class PostSetupExecutionTests
         Assert.Empty(sandbox.FilesContaining(Secret));
     }
 
+    /// <summary>
+    /// <c>Move-Item -Force</c> efface l'avancement précédent, puis renomme le nouveau : une coupure entre les deux ne laisse que le nouveau,
+    /// déjà entier, et la phase reprend là où elle était.
+    /// </summary>
+    [Fact]
+    public void PowerCut_WhileTheProgressIsReplacedLosesNothing()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var cut = Record + "if (@([System.IO.File]::ReadAllLines((Join-Path $env:ProgramData 'calls.txt')) -like 'coupe.ps1*').Count -eq 1) {\r\n" + Crash + "\r\n}";
+        using var sandbox = Create(
+            p =>
+            {
+                p.PostSetup.Software.Add(Installer("Premier"));
+                p.PostSetup.Software.Add(Installer("Coupe"));
+                p.PostSetup.Software.Add(Installer("Suivant"));
+            },
+            [("premier", Record), ("coupe", cut), ("suivant", Record)],
+            CrashTarget + "\nfunction Test-NtlikePowerLost { param([datetime]$Since) return $true }");
+        sandbox.Run();
+        var progress = sandbox.Payload("State", "PostSetup.resume.json");
+        File.Move(progress, progress + ".new");
+
+        sandbox.Run(resume: true);
+
+        Assert.Equal(["Succeeded", "Succeeded", "Succeeded"], sandbox.Steps().Take(3).Select(s => s.Status));
+        Assert.Equal(["premier.ps1", "coupe.ps1", "coupe.ps1", "suivant.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
+        Assert.False(sandbox.ResumeRegistered());
+        Assert.False(File.Exists(progress) || File.Exists(progress + ".new"));
+    }
+
+    /// <summary>Une coupure pendant le tout premier enregistrement : rien n'avait commencé, la phase part du début.</summary>
+    [Fact]
+    public void PowerCut_DuringTheFirstRecordStartsFromTheBeginning()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = Create(p => p.PostSetup.Software.Add(Installer("Premier")), [("premier", Record)]);
+        var progress = sandbox.Payload("State", "PostSetup.resume.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(progress)!);
+        File.WriteAllText(progress + ".new", "{ \"Build\":");
+
+        sandbox.Run();
+
+        Assert.Equal("Succeeded", sandbox.Steps()[0].Status);
+        Assert.Single(Calls(sandbox));
+        Assert.False(File.Exists(progress) || File.Exists(progress + ".new"));
+    }
+
     /// <summary>Une étape de NTLike coupée par un redémarrage recommence, même sans arrêt brutal constaté par Windows.</summary>
     [Fact]
     public void InterruptedHook_StartsAgain()

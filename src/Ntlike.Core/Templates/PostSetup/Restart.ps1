@@ -86,7 +86,7 @@ function Save-NtlikeProgress {
         Tries = $Tries
         Steps = $steps
     }
-    # Écrit sur le disque avant d'être renommé : une coupure de courant laisse alors l'avancement précédent, jamais un fichier vide.
+    # Écrit sur le disque avant d'être renommé : une coupure de courant ne laisse alors jamais un fichier vide (Restore-NtlikeProgress).
     $temporary = $path + '.new'
     [byte[]]$bytes = $script:NtlikeUtf8Bom.GetPreamble() + $script:NtlikeUtf8Bom.GetBytes((ConvertTo-Json -InputObject $document -Depth 4))
     $stream = New-Object System.IO.FileStream($temporary, [System.IO.FileMode]::Create)
@@ -163,6 +163,11 @@ function Restore-NtlikeProgress {
     param([switch]$Resume)
 
     $path = Get-NtlikeProgressPath
+    # Move-Item efface l'avancement précédent, puis renomme le nouveau : une coupure entre les deux ne laisse que celui-ci.
+    if ((-not (Test-Path -LiteralPath $path -PathType Leaf)) -and (Test-Path -LiteralPath ($path + '.new') -PathType Leaf)) {
+        Move-Item -LiteralPath ($path + '.new') -Destination $path -Force
+    }
+
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         if (-not $Resume) { return $true }
         Write-NtlikeLog -Message 'Reprise demandée, mais aucun avancement n''est enregistré : rien à faire.' -Level Warning
