@@ -33,13 +33,15 @@ public sealed partial class PageNameTests
             others.AddRange(reader.Values);
         }
 
-        var shown = labels.Where(l => IsLabel(l) && PresetNames.All.Entries.ContainsKey(l.Path)).ToLookup(l => l.Path, l => l.Label, StringComparer.Ordinal);
+        var shown = labels.Where(l => IsLabel(l) && PresetNames.All.Entries.ContainsKey(l.Path)).ToLookup(l => l.Path, StringComparer.Ordinal);
         Assert.True(shown.Count > 1000, $"{shown.Count} réglages reliés à leur page");
         var found = new StringBuilder("[nom différent du libellé]\n");
         var (unnamed, boxes) = (new List<string>(), new List<string>());
         foreach (var entry in PresetNames.All.Entries.Values.OrderBy(e => e.Order))
         {
-            var texts = shown[entry.Path].Distinct(StringComparer.Ordinal).ToList();
+            // Une case qui vide un champ de saisie n'en donne pas le nom : « Retirer la clé », à côté de « Valeur ».
+            var fields = shown[entry.Path].Any(l => !l.IsBox) ? shown[entry.Path].Where(l => !l.IsBox) : shown[entry.Path];
+            var texts = fields.Select(l => l.Label).Distinct(StringComparer.Ordinal).ToList();
             var names = new[] { entry.Text, entry.One }.OfType<string>().SelectMany(n => new[] { n, n.Split(" : ")[^1] }).Select(Plain).ToHashSet(StringComparer.Ordinal);
             if (texts.Any(t => names.Contains(Plain(t))))
             {

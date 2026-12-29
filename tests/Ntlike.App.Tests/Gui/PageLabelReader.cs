@@ -18,7 +18,8 @@ namespace Ntlike.App.Tests.Gui;
 /// <param name="Unit">Unité écrite après le champ, ou null.</param>
 /// <param name="Place">Fichier et ligne de la vue.</param>
 /// <param name="Page">Page qui le montre.</param>
-public sealed record PageLabel(string Path, string Label, string? Unit, string Place, string Page);
+/// <param name="IsBox">Case à cocher ou choix, et non un champ de saisie.</param>
+public sealed record PageLabel(string Path, string Label, string? Unit, string Place, string Page, bool IsBox = false);
 
 /// <summary>Texte d'une valeur dans une liste déroulante.</summary>
 public sealed record PageChoice(Enum Value, string Label, string Place, string Page);
@@ -318,7 +319,7 @@ public sealed class PageLabelReader
 
             var label = LabelOf(element, context) is { Length: > 0 } own ? own : around ?? string.Empty;
             var before = Get(owner, property);
-            Change(label, UnitOf(element), path, Candidates(element, context, property, before).Select(v => (Action)(() => Set(owner, property, v))), () => property.SetValue(owner, before), PlaceOf(file, element));
+            Change(label, UnitOf(element), path, Candidates(element, context, property, before).Select(v => (Action)(() => Set(owner, property, v))), () => property.SetValue(owner, before), PlaceOf(file, element), attribute.Name.LocalName == "IsChecked");
             ReadValues(element, context, PlaceOf(file, element));
         }
     }
@@ -344,7 +345,7 @@ public sealed class PageLabelReader
     }
 
     /// <summary>Essaie des valeurs jusqu'à ce qu'un réglage change, puis remet la première.</summary>
-    private void Change(string label, string? unit, string binding, IEnumerable<Action> changes, Action restore, string place)
+    private void Change(string label, string? unit, string binding, IEnumerable<Action> changes, Action restore, string place, bool isBox = false)
     {
         var before = PresetTree.ToJson(_host.Session.Preset);
         var paths = new List<string>();
@@ -361,7 +362,7 @@ public sealed class PageLabelReader
         Try(restore);
         if (paths.Count == 1)
         {
-            Labels.Add(new PageLabel(paths[0], label, unit, place, _page));
+            Labels.Add(new PageLabel(paths[0], label, unit, place, _page, isBox));
         }
         else
         {
