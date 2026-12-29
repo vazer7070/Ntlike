@@ -65,6 +65,45 @@ public sealed class ImagesScriptTests
         }
     }
 
+    /// <summary>DISM peut tenir une ruche un instant après sa dernière commande : c'est alors sa copie qui est refusée.</summary>
+    [PowerShellFact]
+    public void Hive_HeldByAnotherProgram_IsReadOnceReleased()
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-images-");
+        try
+        {
+            var run = PwshRunner.Run("""
+                Set-StrictMode -Version Latest
+                . (Join-Path $env:SCRIPTS 'Common.ps1')
+                . (Join-Path $env:SCRIPTS 'Images.ps1')
+                $WorkDirectory = $env:IMAGES
+                $config = Join-Path $WorkDirectory 'Windows/System32/config'
+                $null = New-Item -ItemType Directory -Path $config
+                function Start-Sleep { $script:waits++; if ($script:waits -eq $script:until) { $script:held.Close() } }
+                function reg.exe {
+                    $global:LASTEXITCODE = 0
+                    if ($args[0] -eq 'load') { Write-Host "chargée : $([IO.File]::ReadAllText($args[2]))" }
+                }
+                foreach ($until in 2, 99) {
+                    $waits = 0
+                    [IO.File]::WriteAllText((Join-Path $config "RUCHE$until"), "contenu $until")
+                    $held = [IO.File]::Open((Join-Path $config "RUCHE$until"), 'Open', 'ReadWrite', 'None')
+                    try { Use-Hive $WorkDirectory "RUCHE$until" { } } catch { if ("$_" -match 'ruche .*RUCHE\d+ impossible') { Write-Host 'jamais chargée' } }
+                    Write-Host "attentes : $waits, copies : $(@(Get-ChildItem -LiteralPath $WorkDirectory -Filter '*.hiv').Count)"
+                }
+                """, new Dictionary<string, string> { ["SCRIPTS"] = PresetTestFiles.InRepo("tests", "EndToEnd"), ["IMAGES"] = folder.FullName });
+
+            Assert.True(run.Succeeded, run.Output);
+            Assert.Equal(
+                ["chargée : contenu 2", "attentes : 2, copies : 0", "jamais chargée", "attentes : 9, copies : 0"],
+                run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     /// <summary>Test-Resume.ps1 attend ces étapes pour couper la construction et pour juger la reprise.</summary>
     [Fact]
     public void StepsAwaitedByTheResumeTrial_AreInThePlan()

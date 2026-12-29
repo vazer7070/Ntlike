@@ -218,25 +218,29 @@ function Invoke-Reg([string[]] $Arguments) {
     "$(& reg.exe @Arguments 2>&1)"
 }
 
-# Exécute un bloc avec une ruche de l'image chargée ; il reçoit sa clé, en lecture. Une copie est chargée, sauf pour écrire.
+# Charge une ruche sous HKLM\ESSAI_IMAGE et rend le fichier chargé : une copie, sauf pour écrire.
+function Mount-Hive([string] $File, [bool] $Write) {
+    $loaded = if ($Write) { $File } else { Join-Path $WorkDirectory ('{0}-{1}.hiv' -f (Split-Path -Leaf $File), [Guid]::NewGuid().ToString('N').Substring(0, 8)) }
+    # DISM peut garder une ruche ouverte un instant après sa dernière commande : ni copiée, ni chargée avant.
+    foreach ($attempt in 1..10) {
+        if ($attempt -gt 1) { Start-Sleep -Seconds 2 }
+        try {
+            if (-not $Write) {
+                Copy-Item -LiteralPath $File -Destination $loaded -Force
+                [IO.File]::SetAttributes($loaded, 'Normal')
+            }
+            $answer = Invoke-Reg @('load', 'HKLM\ESSAI_IMAGE', $loaded)
+            if ($LASTEXITCODE -eq 0) { return $loaded }
+        }
+        catch { $answer = $_.Exception.Message }
+    }
+    if (-not $Write) { Remove-Item -Path "$loaded*" -Force -ErrorAction SilentlyContinue }
+    throw "Chargement de la ruche $File impossible : $answer"
+}
+
+# Exécute un bloc avec une ruche de l'image chargée ; il reçoit sa clé, en lecture.
 function Use-Hive([string] $Path, [string] $Name, [scriptblock] $Action, [switch] $Write) {
-    $file = Join-Path $Path "Windows\System32\config\$Name"
-    if (-not $Write) {
-        $copy = Join-Path $WorkDirectory ('{0}-{1}.hiv' -f $Name, [Guid]::NewGuid().ToString('N').Substring(0, 8))
-        Copy-Item -LiteralPath $file -Destination $copy -Force
-        [IO.File]::SetAttributes($copy, 'Normal')
-        $file = $copy
-    }
-    # DISM peut garder une ruche ouverte un instant après sa dernière commande.
-    foreach ($attempt in 1..5) {
-        $answer = Invoke-Reg @('load', 'HKLM\ESSAI_IMAGE', $file)
-        if ($LASTEXITCODE -eq 0) { break }
-        Start-Sleep -Seconds 2
-    }
-    if ($LASTEXITCODE -ne 0) {
-        if (-not $Write) { Remove-Item -Path "$file*" -Force -ErrorAction SilentlyContinue }
-        throw "Chargement de la ruche $Name impossible : $answer"
-    }
+    $file = Mount-Hive (Join-Path $Path "Windows\System32\config\$Name") $Write
     try {
         $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('ESSAI_IMAGE')
         try { & $Action $key } finally { $key.Close() }
