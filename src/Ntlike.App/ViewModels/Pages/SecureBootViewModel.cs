@@ -169,7 +169,7 @@ public sealed partial class SecureBootViewModel : PageViewModel
     public string? FleetModels => Fleet is not { } fleet ? null : string.Join('\n', new[]
     {
         fleet.Only2011.Count == 0 ? null : "2011 seul : " + string.Join(", ", fleet.Only2011),
-        fleet.Revoked2011.Count == 0 ? null : "2011 révoqué : " + string.Join(", ", fleet.Revoked2011),
+        fleet.Refuses2011.Count == 0 ? null : "2011 refusé : " + string.Join(", ", fleet.Refuses2011),
     }.OfType<string>()) is { Length: > 0 } text ? text : null;
 
     /// <summary>« Chargeur conseillé : 2023 ».</summary>

@@ -30,6 +30,9 @@ public sealed record FirmwareTrust
         MinimumVersions = [new(BootManagerKind.BootManager, new SecurityVersion(5, 0))],
     };
 
+    /// <summary>PC livré sans les certificats de Windows de 2011. Il ne fait pas partie des tableaux : pour Windows, il se comporte comme un PC révoqué.</summary>
+    public static FirmwareTrust Only2023 { get; } = new() { Name = "2023 seul", Trusted = Authorities2023 };
+
     /// <summary>Les trois familles, de la plus ancienne à la plus récente.</summary>
     public static IReadOnlyList<FirmwareTrust> Families { get; } = [Only2011, Both, Revoked2011];
 
@@ -40,6 +43,9 @@ public sealed record FirmwareTrust
 
     /// <summary>Autorités refusées.</summary>
     public IReadOnlyList<BootAuthority> Revoked { get; init; } = [];
+
+    /// <summary>Il refuse les fichiers de Windows signés en 2011.</summary>
+    public bool Refuses2011 => Revoked.Contains(BootAuthority.WindowsPca2011) || !Trusted.Contains(BootAuthority.WindowsPca2011);
 
     /// <summary>SVN minimaux d'un PC lu, en plus de ceux de <see cref="Forbidden"/>.</summary>
     public IReadOnlyList<RequiredSecurityVersion> MinimumVersions { get; init; } = [];

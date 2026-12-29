@@ -138,15 +138,23 @@ public sealed record ComputerSecureBoot
     public bool Trusts2023 => Trusted.Any(c => c.Authority == BootAuthority.WindowsUefiCa2023);
 
     [JsonIgnore]
+    public bool Trusts2011 => Trusted.Any(c => c.Authority == BootAuthority.WindowsPca2011);
+
+    [JsonIgnore]
     public bool Revokes2011 => Revoked.Any(c => c.Authority == BootAuthority.WindowsPca2011);
 
-    /// <summary>Famille de <see cref="FirmwareTrust.Families"/> à laquelle il appartient ; null s'il est inconnu, inactif ou en mode configuration.</summary>
+    /// <summary>Famille de <see cref="FirmwareTrust.Families"/> à laquelle il appartient, ou <see cref="FirmwareTrust.Only2023"/> ; null s'il est inconnu, inactif ou en mode configuration.</summary>
     [JsonIgnore]
     public FirmwareTrust? Family =>
         !Read || Enabled == false || SetupMode ? null
         : Revokes2011 ? FirmwareTrust.Revoked2011
-        : Trusts2023 ? FirmwareTrust.Both
-        : Trusted.Any(c => c.Authority == BootAuthority.WindowsPca2011) ? FirmwareTrust.Only2011 : null;
+        : (Trusts2023, Trusts2011) switch
+        {
+            (true, true) => FirmwareTrust.Both,
+            (true, false) => FirmwareTrust.Only2023,
+            (false, true) => FirmwareTrust.Only2011,
+            _ => null,
+        };
 
     /// <summary>« Actif, 2011 et 2023 ».</summary>
     [JsonIgnore]
@@ -161,7 +169,8 @@ public sealed record ComputerSecureBoot
     /// <summary>Lignes affichées, vides comprises.</summary>
     public IReadOnlyList<(string Label, string Value, bool IsProblem)> Lines()
     {
-        var failure = Events.FirstOrDefault(e => e.IsFailure && !(Status == "Updated" && Error.Length == 0));
+        var hasError = Error is not ("" or "0");
+        var failure = Events.FirstOrDefault(e => e.IsFailure && (Status != "Updated" || hasError));
         return
         [
             ("Secure Boot", Summary, false),
@@ -174,7 +183,7 @@ public sealed record ComputerSecureBoot
             ("PK", Names(PlatformKey), false),
             ("Gestionnaire de démarrage", BootManager, Revokes2011 && BootManager.Contains("PCA 2011", StringComparison.OrdinalIgnoreCase)),
             ("Certificats de 2023", Status switch { "Updated" => "en place", "InProgress" => "en cours", "NotStarted" => "pas commencé", _ => Status }, false),
-            ("Erreur", Error is "" or "0" ? string.Empty : ErrorEvent is "" or "0" ? $"code {Error}" : $"code {Error}, événement {ErrorEvent}", true),
+            ("Erreur", !hasError ? string.Empty : ErrorEvent is "" or "0" ? $"code {Error}" : $"code {Error}, événement {ErrorEvent}", true),
             ("Confiance de Microsoft", Confidence, false),
             ("Tâche Secure-Boot-Update", Task switch { "Ready" => string.Empty, "Disabled" => "désactivée", "Running" => "en cours", _ => Task }, Task == "Disabled"),
             ("Dernier blocage", failure is null ? string.Empty : $"{failure.Id.ToString(CultureInfo.InvariantCulture)}, {failure.Text}", true),
