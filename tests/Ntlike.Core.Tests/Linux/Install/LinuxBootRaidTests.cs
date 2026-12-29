@@ -106,11 +106,25 @@ public sealed class LinuxBootRaidTests
         Assert.Empty(Steps(LinuxSamples.Leap15(), o => o.Install.RemovableBootloader = true));
         var script = Script(o => { Raid(o); o.Install.RemovableBootloader = true; })!;
         Assert.Equal("true", script.Element(Y + "chrooted")!.Value);
-        Assert.EndsWith("ntl_boot_removable\nntl_raid_boot nofail\n)\n", script.Element(Y + "source")!.Value, StringComparison.Ordinal);
+        Assert.EndsWith("ntl_boot_removable\nntl_raid_boot nofail\n)\nNTLIKE_BOOT\n", script.Element(Y + "source")!.Value, StringComparison.Ordinal);
         Assert.Null(Script(o => Account(o)));
 
         static XElement? Script(Action<LinuxOptions> change) =>
             XDocument.Parse(Of(LinuxSamples.Leap15(), change)).Descendants(Y + "script").SingleOrDefault(s => s.Element(Y + "filename")!.Value == "ntlike-boot.sh");
+    }
+
+    /// <summary>YaST lance ses scripts avec /bin/sh : le bash 4.4 de SUSE 15 y refuse « &lt;( », et rien du script ne s'exécute.</summary>
+    [Fact]
+    public void Yast_scripts_are_read_by_the_old_shell()
+    {
+        var profile = XDocument.Parse(Alone(LinuxSamples.Leap15(), o => { Raid(o); o.Install.RemovableBootloader = o.Install.Oem = true; o.Install.Updates = true; o.Install.End = LinuxInstallEnd.Wait; }));
+        var scripts = profile.Descendants(Y + "script").Select(s => s.Element(Y + "source")!.Value).ToList();
+        Assert.Contains(scripts, s => s.StartsWith("#!/bin/bash\nbash -s <<'NTLIKE_BOOT'\n", StringComparison.Ordinal));
+        Assert.All(scripts, s =>
+        {
+            var (start, end) = (s.IndexOf("<<'NTLIKE_BOOT'\n", StringComparison.Ordinal), s.LastIndexOf("\nNTLIKE_BOOT\n", StringComparison.Ordinal));
+            Assert.DoesNotContain("<(", end > start ? s.Remove(start, end - start) : s, StringComparison.Ordinal);
+        });
     }
 
     /// <summary>Un fichier de réponses donné seul n'a pas d'étapes à côté de lui : il les porte.</summary>

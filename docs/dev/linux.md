@@ -273,7 +273,8 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
   - Arch : `mdadm_udev` n'a pas `mdadm-last-resort@`, sans qui un RAID incomplet ne démarre pas ; `ntlike-raid` l'ajoute à l'initramfs.
   - SUSE en BIOS : `grub2-install` sur chaque disque, noté dans `/etc/default/grub_installdevice`. Les profils créent les partitions de démarrage sur chaque disque
     (`LinuxStorage.EachBoot`).
-  - YaST lance les scripts `chrooted=false`, donc les étapes du support, avant d'écrire le chargeur : son profil porte `ntlike-boot.sh`. Un fichier de réponses donné
+  - YaST lance les scripts `chrooted=false`, donc les étapes du support, avant d'écrire le chargeur : son profil porte `ntlike-boot.sh`, remis à
+    `bash` : l'interpréteur `shell` de YaST est `/bin/sh`, et le bash 4.4 de SUSE 15 n'y lit pas « <( ». Un fichier de réponses donné
     seul le porte aussi, quel que soit l'installeur.
 - Anaconda s'arrête si son chargeur ne lit ni `/boot` ni « / » : `LinuxStorage.Of` ajoute alors `/boot` (LVM, RAID autre que 1, F2FS ; btrfs sur Red Hat).
 - Preseed et ubiquity : les commandes tiennent sur une ligne (`PreseedText.Command` protège commentaires, « & » et sauts de ligne). partman n'écrit que les options de
