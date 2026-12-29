@@ -264,7 +264,7 @@ public static class DriverCoverage
             {
                 foreach (var match in database.Find(ids[i]))
                 {
-                    var rank = Rank(match.FeatureScore, IdentifierScore(isHardware, i, match.IsHardwareId, 0), isSigned: true);
+                    var rank = Rank(match.FeatureScore, IdentifierScore(isHardware, i, match.IsHardwareId, match.Position), isSigned: true);
                     if (found.TryGetValue(match.InfName, out var known) && known.Rank <= rank)
                     {
                         continue;

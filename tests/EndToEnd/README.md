@@ -10,9 +10,9 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-Image.ps1` | Monte l'ISO produite en lecture seule et vérifie applications, capacités, fonctionnalités, pilotes, fichiers, chaque valeur de registre, services, WinRE et boot.wim. |
 | `Test-Resume.ps1` | Coupe deux fois une construction (pendant les suppressions, puis pendant une commande DISM), la reprend et compare l'image avec celle d'une construction d'une traite ; mesure aussi l'inventaire. |
 | `Test-Protection.ps1` | Fonctions protégées, liens entre composants, retrait de ce que les ajouts ramènent, anciennes versions des applications. À part : `Invoke-FullTest.ps1` ne le lance pas. |
-| `Test-Updates.ps1` | Mises à jour lues dans une vraie image et comparées avec DISM, intégration, second passage qui ne doit rien ajouter, tâche de nettoyage du poste. À part, comme le précédent. |
+| `Test-Updates.ps1` | Catalogue Microsoft Update, mises à jour lues dans une vraie image et comparées avec DISM, intégration (cumulative, .NET, Safe OS, programme d'installation, Microsoft Defender), second passage qui ne doit rien ajouter, tâche de nettoyage du poste. À part, comme le précédent. |
 | `Test-Languages.ps1` | Ajoute une langue et des capacités à l'édition, à WinRE et au programme d'installation, avec l'ISO officielle ou la vôtre, puis relit paquets, capacités, réglages de langue et `lang.ini` avec DISM. À part. |
-| `Test-Drivers.ps1` | Relève le matériel de l'ordinateur, importe les listes de pnputil, Get-PnpDevice et msinfo32, compare le pilote que NTLike prévoit à celui que Windows a choisi, exporte les pilotes et contrôle leur signature. Avec `-Image`, refait la comparaison sur install.wim et boot.wim, puis après `Add-WindowsDriver`. À part. |
+| `Test-Drivers.ps1` | Relève le matériel de l'ordinateur, importe les listes de pnputil, Get-PnpDevice et msinfo32, compare le pilote que NTLike prévoit et son rang à ceux de Windows, exporte les pilotes et contrôle leur signature. Avec `-Image`, compare les pilotes de boot.wim et de l'édition à DISM et au registre, puis construit avec les pilotes exportés, un pilote abîmé que DISM doit refuser et un pilote à retirer. À part. |
 | `Test-Host.ps1` | `ntlike host` sur la machine d'essai : comparer, corriger, refaire les retraits après une fausse mise à jour, vérifier et réparer, lire les mises à jour. Avec `-Image` : Windows éteint sur un disque virtuel, preset repris d'après l'image, contrôle d'une mise à niveau. Dix minutes, une heure avec `-Full -Image` ; machine jetable. |
 | `Test-Wds.ps1` | Installe un serveur WDS autonome, puis vérifie les images importées par NTLike. |
 | `Test-Snapins.ps1` | Installe des snapins produits sur la machine d'essai, comme le client FOG : 32 bits, compte SYSTEM. |
@@ -38,6 +38,9 @@ d'essai », le poste rejoint `essai.ntlike.test` ; l'essai vérifie son unité d
 administrateurs locaux et l'effacement du mot de passe de jonction. L'image est la version d'évaluation de
 Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO. La variante
 **leger** modifie peu l'image et ne vérifie que l'installation : environ trois quarts d'heure.
+Le mode **correctifs** intègre les quatre mises à jour de Windows et Microsoft Defender : deux à trois heures ; **leger** s'en tient à .NET
+et à Microsoft Defender : trois quarts d'heure. Le mode **pilotes** lance `Test-Drivers.ps1` : une demi-heure, dix minutes sans image pour la
+variante **leger**.
 Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**. Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1`,
 sans image pour la variante **leger**. Le mode **secureboot** lance `Test-SecureBoot.ps1`, sans machine virtuelle pour la variante **leger**.
 
@@ -61,13 +64,14 @@ Protections, sur l'image que l'essai vient d'alléger :
 Une ligne par contrôle ; sans `-Updates` ni `-Capabilities`, ce qui en dépend est marqué « ignoré ». Avec `-ExportedScript`, l'image est construite par le
 script exporté.
 
-Mises à jour, avec la dernière de .NET (70 Mo) prise dans le catalogue :
+Mises à jour, avec la dernière de .NET (100 Mo) prise dans le catalogue :
 
 ```powershell
 .\tests\EndToEnd\Test-Updates.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -Download dotNet -Defender
 ```
 
-`-Download cumulative` ajoute plusieurs gigaoctets et une heure. `-RunResetBase` nettoie vraiment l'ordinateur d'essai : machine jetable.
+`-Download dotNet, setupDynamicUpdate, safeOS, cumulative` : 5 Go à télécharger, deux heures de plus, 70 Go libres. `-RunResetBase` nettoie
+vraiment l'ordinateur d'essai : machine jetable. Les dernières parties ne commencent pas si elles dépassent `-TimeLimit` (200 minutes).
 
 Langues et fonctionnalités à la demande (`-Source` : dossier ou ISO déjà sur le disque ; `-Server` pour Windows Server) :
 
@@ -75,7 +79,7 @@ Langues et fonctionnalités à la demande (`-Source` : dossier ou ISO déjà sur
 .\tests\EndToEnd\Test-Languages.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -Download -Language de-DE
 ```
 
-Pilotes, de préférence sur un ordinateur physique :
+Pilotes, de préférence sur un ordinateur physique (20 Go libres ; sans `-Image`, l'ordinateur seul) :
 
 ```powershell
 .\tests\EndToEnd\Test-Drivers.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -WorkDirectory D:\pilotes

@@ -212,7 +212,8 @@ jobs:
     name: ${{ inputs.mode == 'pilotes' && 'Pilotes' || inputs.mode == 'langues' && 'Langues' || 'Mises à jour' }} de l'image
     if: inputs.mode == 'correctifs' || inputs.mode == 'pilotes' || inputs.mode == 'langues'
     runs-on: windows-latest
-    timeout-minutes: 180
+    # Les quatre mises à jour de Windows demandent deux à trois heures.
+    timeout-minutes: ${{ inputs.mode == 'correctifs' && 240 || 180 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -221,6 +222,7 @@ jobs:
       - name: Publish CLI (ntlike.exe)
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
       - name: Image
+        if: inputs.mode != 'pilotes'
         shell: pwsh
         env:
           LANGUE: ${{ inputs.langue }}
@@ -228,12 +230,19 @@ jobs:
         run: |
           . ./tests/EndToEnd/Common.ps1
           Save-Download $(if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }) D:\image.iso
+      # Le script télécharge lui-même l'image, après les contrôles qui s'en passent.
       - name: Pilotes
         if: inputs.mode == 'pilotes'
+        timeout-minutes: 75
         shell: pwsh
+        env:
+          LANGUE: ${{ inputs.langue }}
+          IMAGE: ${{ inputs.image }}
+          VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          ./tests/EndToEnd/Test-Drivers.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-pilotes -ReportDirectory D:\ntlike\rapport
+          $source = if ($env:VARIANTE -eq 'leger') { @{} } else { @{ Image = $(if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }) } }
+          ./tests/EndToEnd/Test-Drivers.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-pilotes -ReportDirectory D:\ntlike\rapport @source
           exit $LASTEXITCODE
       - name: Langues
         if: inputs.mode == 'langues'
@@ -244,13 +253,14 @@ jobs:
           exit $LASTEXITCODE
       - name: Mises à jour
         if: inputs.mode == 'correctifs'
+        timeout-minutes: ${{ inputs.variante == 'leger' && 90 || 215 }}
         shell: pwsh
         env:
           VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          $kinds = if ($env:VARIANTE -eq 'leger') { @('dotNet') } else { 'dotNet', 'safeOS', 'cumulative' }
-          ./tests/EndToEnd/Test-Updates.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-maj -ReportDirectory D:\ntlike\rapport -Download $kinds -Defender
+          $extent = if ($env:VARIANTE -eq 'leger') { @{ Download = 'dotNet'; Quick = $true } } else { @{ Download = 'dotNet', 'setupDynamicUpdate', 'safeOS', 'cumulative'; RunResetBase = $true } }
+          ./tests/EndToEnd/Test-Updates.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-maj -ReportDirectory D:\ntlike\rapport -Defender @extent
           exit $LASTEXITCODE
       - name: Upload report
         if: always()

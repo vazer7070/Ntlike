@@ -134,7 +134,8 @@ public sealed class DriverCommandTests : IDisposable
         using var document = JsonDocument.Parse(json.Output);
         var device = document.RootElement[0].GetProperty("images")[0].GetProperty("devices")[0];
         Assert.Equal("unknown", device.GetProperty("state").GetString());
-        Assert.Equal("net.inf", device.GetProperty("refused")[0].GetProperty("infName").GetString());
+        var refused = device.GetProperty("refused")[0];
+        Assert.Equal(("net.inf", "none"), (refused.GetProperty("infName").GetString(), refused.GetProperty("signature").GetString()));
     }
 
     [Fact]

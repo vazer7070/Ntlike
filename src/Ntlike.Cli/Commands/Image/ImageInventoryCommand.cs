@@ -42,7 +42,7 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
         new("features", "Fonctionnalités Windows", true, async (c, root, ct) => (await c.Dism.GetFeaturesAsync(ImageRef(root), ct).ConfigureAwait(false))
             .Select(a => new ImageItemJson("feature", a.Name, null, Camel(a.State), null, null, null))),
         new("packages", "Paquets", false, async (c, root, ct) => (await c.Inventory.GetPackagesAsync(root, ct).ConfigureAwait(false))
-            .Select(p => new ImageItemJson("package", p.Identity, null, p.IsInstalled ? "installed" : p.State?.ToString(CultureInfo.InvariantCulture), null, null, p.IsHidden ? "hidden" : null))),
+            .Select(p => new ImageItemJson("package", p.Identity, null, PackageState(p.State), null, null, p.IsHidden ? "hidden" : null))),
         new("services", "Services et pilotes de service", false, async (c, root, ct) => (await c.Inventory.GetServicesAsync(root, ct).ConfigureAwait(false))
             .Select(s => new ImageItemJson("service", s.Name, s.DisplayName, s.StartMode is { } mode ? Camel(mode) : null, null, null, s.ServiceDll ?? s.ImagePath))),
         new("tasks", "Tâches planifiées", false, async (c, root, ct) => (await c.Inventory.GetTasksAsync(root, ct).ConfigureAwait(false))
@@ -52,6 +52,13 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
         new("system-apps", "Applications système", false, async (c, root, ct) => (await c.Inventory.GetSystemAppsAsync(root, ct).ConfigureAwait(false))
             .Select(a => new ImageItemJson("systemApp", a.FolderName, a.DisplayName, null, a.Version, a.SizeBytes, a.PackageFullName))),
     ];
+
+    private static string? PackageState(int? state) => state switch
+    {
+        ImageCbsPackageInfo.InstalledState => Camel(InstallState.Installed),
+        ImageCbsPackageInfo.InstallPendingState => Camel(InstallState.InstallPending),
+        _ => state?.ToString(CultureInfo.InvariantCulture),
+    };
 
     /// <summary>Le Windows démarré se lit avec <c>/Online</c> : DISM refuse sa racine.</summary>
     private static DismImageRef ImageRef(string root) =>

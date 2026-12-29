@@ -97,7 +97,10 @@ public sealed record ImageCbsPackageInfo(string Identity)
     /// <summary>État d'un paquet installé.</summary>
     public const int InstalledState = 112;
 
-    /// <summary>État (<c>CurrentState</c>) : 112 = installé.</summary>
+    /// <summary>État où DISM laisse souvent un paquet ajouté à une image : le premier démarrage finit de l'installer.</summary>
+    public const int InstallPendingState = 96;
+
+    /// <summary>État (<c>CurrentState</c>) : 112 = installé, 96 = installation à finir au démarrage.</summary>
     public int? State { get; init; }
 
     /// <summary>Paquet que <c>dism /Get-Packages</c> ne montre pas (<c>Visibility</c> = 2).</summary>
@@ -111,8 +114,8 @@ public sealed record ImageCbsPackageInfo(string Identity)
     /// <summary>Article d'une mise à jour, que donne le manifeste du paquet (<c>Windows\servicing\Packages</c>).</summary>
     public int? Kb { get; init; }
 
-    /// <summary>L'état est « installé ».</summary>
-    public bool IsInstalled => State == InstalledState;
+    /// <summary>Paquet que l'image a : installé, ou à finir au premier démarrage.</summary>
+    public bool IsInstalled => State is InstalledState or InstallPendingState;
 }
 
 /// <summary>Pilote du magasin de pilotes d'une image, fournis avec Windows compris.</summary>

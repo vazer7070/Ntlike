@@ -19,8 +19,6 @@ public sealed record DefenderVersions(Version? Platform, Version? Engine, Versio
     internal const string ProgramFolder = @"Program Files\Windows Defender";
     internal const string DataFolder = @"ProgramData\Microsoft\Windows Defender";
 
-    private static readonly EnumerationOptions Inside = new() { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-
     public string Text => $"plateforme {Platform?.ToString() ?? "inconnue"}, moteur {Engine?.ToString() ?? "inconnu"}, définitions {Definitions?.ToString() ?? "inconnues"}";
 
     /// <summary>Lit une image montée ; null si l'antivirus n'y est pas.</summary>
@@ -37,7 +35,7 @@ public sealed record DefenderVersions(Version? Platform, Version? Engine, Versio
         var platform = (Directory.Exists(platforms) ? Directory.EnumerateDirectories(platforms).Select(d => FolderVersion(Path.GetFileName(d))) : [])
             .Append(PeVersion.Read(program)).Max();
         var definitions = Local(mountDirectory, DataFolder, "Definition Updates");
-        var files = Directory.Exists(definitions) ? Directory.EnumerateFiles(definitions, "mp*", Inside).ToList() : [];
+        var files = Directory.Exists(definitions) ? FileTree.Files(definitions, "mp*", recurse: true) : [];
         Version? Newest(params string[] names) => files.Where(f => names.Contains(Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)).Select(PeVersion.Read).Max();
         return new DefenderVersions(platform, Newest("mpengine.dll"), Newest("mpavdlta.vdm", "mpavbase.vdm"));
     }
@@ -103,8 +101,6 @@ public sealed record UpdateDefenderAction(string MountDirectory, ImageArchitectu
 {
     /// <summary>Un kit téléchargé sert encore pendant ce temps : Microsoft en publie un nouveau tous les un à trois mois.</summary>
     private static readonly TimeSpan KitAge = TimeSpan.FromDays(1);
-
-    private static readonly EnumerationOptions Inside = new() { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint };
 
     /// <summary>Kit fourni (.zip, ou le .cab qu'il contient) ; null = téléchargé.</summary>
     public string? Kit { get; init; }
@@ -206,7 +202,7 @@ public sealed record UpdateDefenderAction(string MountDirectory, ImageArchitectu
             return;
         }
 
-        foreach (var file in Directory.EnumerateFiles(from, "*", Inside))
+        foreach (var file in FileTree.Files(from, "*", recurse: true))
         {
             if (program && Path.GetExtension(file).ToLowerInvariant() is not (".exe" or ".dll" or ".mui" or ".cat" or ".man" or ".mof" or ".json" or ".psd1" or ".psm1"))
             {

@@ -59,25 +59,35 @@ public static class DriverExport
     /// <summary>Range les dossiers d'un export par classe.</summary>
     internal static DriverExportResult Arrange(string source, string folder, HardwareComputer? usedBy, CancellationToken cancellationToken)
     {
-        var platform = DriverPlatform.Of(usedBy?.Architecture ?? ImageArchitecture.Unknown, usedBy?.Build);
         var inputs = new InMemoryPlanInputs();
         foreach (var inf in FileTree.Files(source, "*.inf", recurse: true))
         {
             inputs.AddBytes(Root + Path.GetRelativePath(source, inf).Replace('/', '\\'), File.ReadAllBytes(inf));
         }
 
-        var files = DriverSet.Read(inputs, Root, recurse: true, string.Empty, platform, cancellationToken: cancellationToken);
-        var unused = usedBy is null ? [] : DriverSelection.NotNeeded(files, [usedBy], Presets.ImageTargets.Install).Select(s => s.Driver).ToHashSet();
+        IReadOnlyList<DriverFile> Read(bool isServer) => DriverSet.Read(
+            inputs, Root, recurse: true, string.Empty, DriverPlatform.Of(usedBy?.Architecture ?? ImageArchitecture.Unknown, usedBy?.Build, isServer), cancellationToken: cancellationToken);
+        HashSet<string> Unused(IReadOnlyList<DriverFile> drivers) => usedBy is null
+            ? [] : DriverSelection.NotNeeded(drivers, [usedBy], Presets.ImageTargets.Install).Select(s => s.Driver.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Le relevé ne dit pas si l'ordinateur est un serveur : un pilote n'est laissé que s'il ne sert à aucune des deux sortes de Windows.
+        var files = Read(isServer: false);
+        var unused = Unused(files);
+        if (unused.Count > 0)
+        {
+            unused.IntersectWith(Unused(Read(isServer: true)));
+        }
+
         var kept = new List<InfDriverInfo>();
         foreach (var package in files.GroupBy(f => PackageOf(f.Path)))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (package.Key is null || package.All(unused.Contains))
+            if (package.Key is null || package.All(f => unused.Contains(f.Path)))
             {
                 continue;
             }
 
-            var first = package.First(f => !unused.Contains(f));
+            var first = package.First(f => !unused.Contains(f.Path));
             var target = Path.Combine(folder, DriverPackStore.SafeName(first.Info.Class ?? string.Empty, "Autres"), package.Key);
             if (Directory.Exists(target))
             {
@@ -86,10 +96,10 @@ public static class DriverExport
 
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             FileTree.Move(Path.Combine(source, package.Key), target);
-            kept.AddRange(package.Where(f => !unused.Contains(f)).Select(f => f.Info with { Path = Path.Combine(target, f.FileName) }));
+            kept.AddRange(package.Where(f => !unused.Contains(f.Path)).Select(f => f.Info with { Path = Path.Combine(target, f.FileName) }));
         }
 
-        return new DriverExportResult(folder, kept, [.. unused.Select(u => u.Info)]);
+        return new DriverExportResult(folder, kept, [.. files.Where(f => unused.Contains(f.Path)).Select(f => f.Info)]);
     }
 
     /// <summary>Dossier du pilote (<c>e1d.inf_amd64_…</c>), premier niveau de l'export.</summary>

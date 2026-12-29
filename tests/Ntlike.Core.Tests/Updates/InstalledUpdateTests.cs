@@ -15,7 +15,7 @@ public class InstalledUpdateTests
     [
         new("Package_for_DotNetRollup_481~31bf3856ad364e35~amd64~~10.0.9319.1") { State = 112, Kb = 5064401 },
         new("Package_for_KB5054156~31bf3856ad364e35~amd64~~26100.5503.1.1") { State = 112, Kb = 5054156 },
-        new("Package_for_KB5066613_GM~31bf3856ad364e35~amd64~~10.0.9319.1") { State = 112 },
+        new("Package_for_KB5066613_GM~31bf3856ad364e35~amd64~~10.0.9319.1") { State = 112, IsHidden = true },
         new("Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.1742.1.10") { State = 64 },
         new(Rollup) { State = 112, Kb = 5065426 },
         new("Package_for_ServicingStack_5074~31bf3856ad364e35~amd64~~26100.5074.1.7") { State = 112, Kb = 5064531 },
@@ -29,9 +29,23 @@ public class InstalledUpdateTests
     {
         Assert.Equal(6584, Image.Revision);
         Assert.Equal(
-            ["KB5064531 (pile de maintenance)", "KB5065426 (mise à jour cumulative)", "KB5054156 (paquet d'activation)", "KB5064401 (mise à jour .NET Framework)", "Package_for_KB5066613_GM"],
+            ["KB5064531 (pile de maintenance)", "KB5065426 (mise à jour cumulative)", "KB5054156 (paquet d'activation)", "KB5064401 (mise à jour .NET Framework)"],
             Image.Updates.Where(u => u.IsInstalled).Select(u => u.Display));
         Assert.Equal("présent, non installé", Assert.Single(Image.Updates, u => !u.IsInstalled).StateText);
+    }
+
+    /// <summary>DISM laisse un paquet « à finir au premier démarrage » : l'image l'a, la révision est la sienne.</summary>
+    [Fact]
+    public void APackageThatTheFirstStartFinishes_IsInTheImage()
+    {
+        var image = new ImageUpdates("install.wim #1")
+        {
+            Updates = InstalledUpdate.From([new(Rollup) { State = 80, Kb = 5065426 }, new("Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.7462.1.5") { State = 96, Kb = 5072033 }]),
+        };
+
+        Assert.Equal(7462, image.Revision);
+        Assert.Equal("installation en attente", image.Find(UpdateKind.Cumulative, 5072033, [])?.StateText);
+        Assert.NotNull(image.Find(UpdateKind.Cumulative, null, [CbsIdentity.TryParse("Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.7462.1.5")!]));
     }
 
     [Theory]

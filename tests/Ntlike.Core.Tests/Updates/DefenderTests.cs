@@ -8,6 +8,7 @@ using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Reports;
 using Ntlike.Core.Tests.Deployment.Fog;
 using Ntlike.Core.Tests.Execution;
+using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Serialization;
 using Ntlike.Core.Updates;
 
@@ -51,6 +52,30 @@ public sealed class DefenderTests : IDisposable
         await new UpdateDefenderAction(Mount, ImageArchitecture.Amd64, Path.Combine(_directory.FullName, "temp")) { Kit = Kit("4.18.26100.4", "1.1.26100.4", "1.463.217.0") }.RunAsync(context, default);
         Assert.StartsWith("Déjà présent", Assert.Single(context.Entries).Detail);
         Assert.False(Directory.Exists(At(Data + @"\Platform")));
+    }
+
+    /// <summary>
+    /// Dans une image montée, un fichier que personne n'a ouvert porte l'attribut d'un point d'analyse sans être un lien. Un lien
+    /// symbolique porte le même ici.
+    /// </summary>
+    [NonWindowsFact]
+    public void FilesNobodyHasOpened_AreReadAndCopied()
+    {
+        Image("4.18.24010.1", "1.400.1.0");
+        foreach (var file in Directory.GetFiles(Mount, "*", SearchOption.AllDirectories))
+        {
+            var original = Path.Combine(_directory.FullName, Guid.NewGuid().ToString("N"));
+            File.Move(file, original);
+            File.CreateSymbolicLink(file, original);
+        }
+
+        var before = DefenderVersions.Read(Mount)!;
+        Assert.Equal(new Version(1, 400, 1, 0), before.Definitions);
+
+        var kit = Path.Combine(_directory.FullName, "kit");
+        RealFiles.Write(kit, @"Platform\4.18.26100.4-0\MsMpEng.exe", RealFiles.Program("4.18.26100.4"));
+        Assert.True(UpdateDefenderAction.Install(kit, new DefenderVersions(new Version(4, 18, 26100, 4), null, null), before, Mount));
+        Assert.True(File.Exists(At(Data + @"\Platform\4.18.26100.4-0\fr-FR\MpAsDesc.dll.mui")));
     }
 
     [Fact]

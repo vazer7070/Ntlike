@@ -4,6 +4,7 @@ using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Drivers.Hardware;
+using Ntlike.Core.Drivers.Signing;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
@@ -13,10 +14,10 @@ using Spectre.Console.Cli;
 namespace Ntlike.Cli.Commands.Drivers;
 
 /// <summary>Pilote retenu, en JSON.</summary>
-internal sealed record CoverageDriverJson(string InfName, string Source, string? Provider, string? Version, DateOnly? Date, string Rank, string Id, string? Signature)
+internal sealed record CoverageDriverJson(string InfName, string Source, string? Provider, string? Version, DateOnly? Date, string Rank, string Id, DriverSignatureKind? Signature)
 {
     public static CoverageDriverJson Of(DriverMatch match) => new(
-        match.InfName, match.Source, match.Provider, match.Version, match.Date, "0x" + match.Rank.ToString("X8", System.Globalization.CultureInfo.InvariantCulture), match.Id, match.Signature?.Kind.ToString());
+        match.InfName, match.Source, match.Provider, match.Version, match.Date, "0x" + match.Rank.ToString("X8", System.Globalization.CultureInfo.InvariantCulture), match.Id, match.Signature?.Kind);
 }
 
 /// <summary>Périphérique en JSON.</summary>

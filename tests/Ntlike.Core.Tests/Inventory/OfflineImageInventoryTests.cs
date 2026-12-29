@@ -1,6 +1,7 @@
 using System.Text;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Drivers;
+using Ntlike.Core.Drivers.Hardware;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Inventory.Hives;
 using Ntlike.Core.Presets;
@@ -224,7 +225,7 @@ public sealed class OfflineImageInventoryTests : IDisposable
         database.Key(@"DriverPackages\e1d.inf_amd64_2222222222222222").Set(null, "oem0.inf").Set("Provider", "Intel");
         database.Key(@"DriverInfFiles\oem0.inf").Set(null, RegistryValueType.MultiString, "e1d.inf_amd64_2222222222222222");
         database.Key(@"DeviceIds\PCI\CC_0300").Raw("display.inf", 3, [1, 0xFB, 0, 0]);
-        database.Key(@"DeviceIds\*PNP0C0A").Raw("cmbatt.inf", 3, [2, 0xFF, 0, 0]);
+        database.Key(@"DeviceIds\USB\Class_03").Raw("input.inf", 3, [2, 0xFF, 2, 0]);
         drivers.Save(_image[Hives + "DRIVERS"]);
         _image.Write(@"Windows\System32\DriverStore\FileRepository\e1d.inf_amd64_2222222222222222\e1d.inf", """
             [Manufacturer]
@@ -238,10 +239,33 @@ public sealed class OfflineImageInventoryTests : IDisposable
 
         Assert.NotNull(found);
         Assert.Equal((4, 2), (found.IdCount, found.Drivers.Count));
-        Assert.Equal(new DriverDatabaseMatch("display.inf", 0xFB, false), Assert.Single(found.Find(@"PCI\cc_0300")));
-        Assert.Equal(new DriverDatabaseMatch("cmbatt.inf", 0xFF, true), Assert.Single(found.Find("*pnp0c0a")));
+        Assert.Equal(new DriverDatabaseMatch("display.inf", 0xFB, true), Assert.Single(found.Find(@"PCI\cc_0300")));
+        Assert.Equal(new DriverDatabaseMatch("input.inf", 0xFF, false, 2), Assert.Single(found.Find(@"usb\class_03")));
         Assert.Equal(new DriverDatabaseMatch("oem0.inf", 0xFF, true), Assert.Single(found.Find(@"PCI\VEN_8086&DEV_15FB")));
         Assert.Equal(("e1d.inf", false), (found.DriverOf("OEM0.inf")!.InfName, found.DriverOf("oem0.inf")!.IsInbox));
+    }
+
+    /// <summary>
+    /// Octets de la base d'une image 26200.6584, et rangs que Windows écrit pour ces pilotes dans setupapi.dev.log (learn.microsoft.com,
+    /// « Driver Package Rank Information in the SetupAPI Log ») ; le dernier cas : un .inf qui nomme l'identifiant des deux façons.
+    /// </summary>
+    [Theory]
+    [InlineData("cdrom.inf", "GenCdRom", new byte[] { 1, 0xFF, 0, 0 }, true, 5, 0x00FF0005u)]
+    [InlineData("input.inf", @"USB\Class_03&SubClass_01", new byte[] { 2, 0xFF, 1, 0 }, false, 1, 0x00FF3101u)]
+    [InlineData("usbxhci.inf", @"PCI\CC_0C0330", new byte[] { 1, 0x80, 0, 0 }, false, 5, 0x00802005u)]
+    [InlineData("voca.inf", @"COMPUTER\Generic", new byte[] { 3, 0xFF, 0, 0 }, true, 0, 0x00FF0000u)]
+    public async Task DriverDatabase_GivesTheRanksOfWindows(string inf, string id, byte[] entry, bool isHardwareId, int position, uint rank)
+    {
+        var drivers = new HiveBuilder();
+        drivers.Key(@"DriverDatabase\DeviceIds\" + id).Raw(inf, 3, entry);
+        drivers.Save(_image[Hives + "DRIVERS"]);
+        Save();
+        string[] ids = [.. Enumerable.Range(0, position).Select(i => "AUTRE" + i), id];
+
+        var found = await _inventory.ReadDriverDatabaseAsync(_image.Path);
+
+        var device = new HardwareDevice { HardwareIds = isHardwareId ? ids : ["AUTRE"], CompatibleIds = isHardwareId ? [] : ids };
+        Assert.Equal(rank, DriverCoverage.Cover(device, new DriverIndex([]), found).Best!.Rank);
     }
 
     /// <summary>Un .inf que la base ne connaît pas encore : seules comptent ses sections pour ce Windows, son build et son type.</summary>

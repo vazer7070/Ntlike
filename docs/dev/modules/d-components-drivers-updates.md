@@ -421,8 +421,10 @@ NetFx3. Une mise à jour cumulative 24H2 non vérifiable est copiée dans le dos
 ### Déjà présent
 
 `UpdatePackageGuard` s'exécute juste avant `/Add-Package` : l'identité annoncée par le fichier (`update.mum`, ou `*-pkgProperties*.txt` et le
-.cab d'un .msu) est comparée aux paquets de l'image montée, à l'état 112. Même nom, même architecture, même langue et version au moins égale :
-l'ajout est sauté et le rapport dit « Déjà présent ». Une construction reprise n'ajoute donc rien deux fois.
+.cab d'un .msu) est comparée aux paquets de l'image montée, installés (112) ou que le premier démarrage finira d'installer (96, l'état où DISM
+laisse souvent un paquet ajouté à une image). Même nom, même architecture, même langue et version au moins égale : l'ajout est sauté et le rapport
+dit « Déjà présent ». Une construction reprise n'ajoute donc rien deux fois. Les paquets masqués (`Visibility` = 2, comme
+`Package_for_KB5066613_GM`), que DISM ne montre pas, sont laissés de côté.
 
 - Sans identité lisible (paquet différentiel ou WIM de 24H2, `cabextract` absent), le numéro KB du manifeste installé décide, puis la révision du titre.
   Sans preuve, le paquet est ajouté : DISM refuse lui-même un doublon.
@@ -459,7 +461,8 @@ change le support. Une construction reprise garde le plan qu'elle avait, même s
 ### Microsoft Defender
 
 Le kit KB4568292 contient `defender-dism-<arch>.cab`, prévu pour une image arrêtée. NTLike lit les versions de l'image, puis copie plateforme,
-moteur et définitions s'ils sont plus récents. Une image sans Defender est laissée telle quelle. Au premier démarrage, `mpam-fe.exe` est lancé
+moteur et définitions s'ils sont plus récents. Les fichiers de l'image se parcourent avec `FileTree` : non ouverts, ils portent tous l'attribut
+`ReparsePoint`. Une image sans Defender est laissée telle quelle. Au premier démarrage, `mpam-fe.exe` est lancé
 comme un logiciel. Les adresses sont celles de la documentation de Microsoft (`DefenderPackages`).
 
 ### `/ResetBase` laissé au poste
@@ -525,7 +528,10 @@ source est ignorée pour l'image (`NTL-DRV-008`).
 - **Section des modèles** : la décoration la plus proche du système (architecture, version, build, produit), comme l'écrit la page
   « INF Manufacturer Section » ; les autres sont ignorées. Un INF d'extension complète le pilote, il ne le remplace pas.
 - **Pilotes de Windows** : `DriverDatabase` de l'image. Windows 11 le partage entre deux ruches, `SYSTEM` (démarrage : NVMe, AHCI, USB) et
-  `DRIVERS` ; les deux sont lues. Un pilote ajouté sans entrée dans la base est lu dans son `.inf` du magasin.
+  `DRIVERS` ; les deux sont lues. Un pilote ajouté sans entrée dans la base est lu dans son `.inf` du magasin. Dans `DeviceIds`, chaque valeur
+  porte le nom d'un `.inf` et quatre octets : comment il nomme l'identifiant (`01` matériel, `02` compatible, `03` les deux), son `FeatureScore`,
+  puis la place parmi ses compatibles. Vérifié sur la ruche d'une 26200.6584 et les rangs que publie Microsoft : `cdrom.inf`, `GenCdRom`,
+  `01 FF 00 00`, rang `00FF0005` ; `input.inf`, `USB\Class_03&SubClass_01`, `02 FF 01 00`, rang `00FF3101`.
 - **Générique** : le périphérique n'est servi que par un identifiant de classe (`PCI\CC_0300`…). Le modèle n'est alors pas « Complet ».
 - **Images de démarrage** : seuls le stockage et le réseau comptent (`DriverCoverage.Relevant`). Un périphérique que le relevé ne sait pas nommer
   compte si son pilote est de l'une de ces classes.
@@ -538,7 +544,8 @@ source est ignorée pour l'image (`NTL-DRV-008`).
 - **Architecture** : un ordinateur ARM64 ne compte pas pour une image x64 ou x86, ni l'inverse ; dans le doute, il reste.
 
 Sources : learn.microsoft.com, `how-windows-ranks-driver-packages`, `overview-of-the-driver-selection-process`,
-`identifier-score--windows-vista-and-later-`, `inf-manufacturer-section`, `using-an-extension-inf-file`, `code-signing-validate`.
+`identifier-score--windows-vista-and-later-`, `driver-rank-information-in-the-setupapi-log`, `inf-manufacturer-section`,
+`using-an-extension-inf-file`, `code-signing-validate`.
 
 ### Tri, signature, export
 
@@ -553,7 +560,8 @@ Sources : learn.microsoft.com, `how-windows-ranks-driver-packages`, `overview-of
 - La taille annoncée est celle des fichiers qu'aucun pilote gardé n'emploie.
 - Signature : PKCS #7 du catalogue, empreinte du `.inf`, nature d'après l'usage étendu (`1.3.6.1.4.1.311.10.3.5` WHQL, `…10.3.5.1` attestation,
   `…10.3.6` Windows). La chaîne n'est contrôlée que sous Windows.
-- `DriverExport` : `/Export-Driver` puis classement par classe ; « seulement ceux employés » compare avec une liste de matériel.
+- `DriverExport` : `/Export-Driver` puis classement par classe ; « seulement ceux employés » compare avec une liste de matériel, comme pour un poste
+  puis comme pour un serveur : la liste ne dit pas ce qu'est l'ordinateur, et des pilotes n'ont que des sections de serveur (`NTamd64.10.0.3`).
 - `VerifyDriversAction` : après la construction, couverture relue dans chaque image montée, une ligne de rapport par modèle ; seul un périphérique
   sans pilote donne un avertissement. L'étape suit l'image gardée (`updates.keepServicedImage`) : changer la liste ne refait pas l'image.
 - Rapport : `/Add-Driver` donne une ligne par pilote ajouté ou refusé. Un refus n'arrête jamais l'étape ; une réponse de DISM interrompue, si.

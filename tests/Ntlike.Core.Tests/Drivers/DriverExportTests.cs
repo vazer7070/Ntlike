@@ -65,6 +65,22 @@ public sealed class DriverExportTests : IDisposable
         Assert.Single(Directory.GetDirectories(At(target, "Net")));
     }
 
+    /// <summary>Le relevé ne dit pas si l'ordinateur est un serveur, dont les pilotes peuvent n'avoir que des sections <c>NTamd64.10.0.3</c>.</summary>
+    [Fact]
+    public async Task ADriverForServersOnly_IsUsedToo()
+    {
+        var target = At(_folder.Path, "Export");
+        var dism = Dism(
+            ("serveur.inf_amd64_1", Inf([@"PCI\VEN_8086&DEV_15FB"], decoration: "NTamd64.10.0.3")),
+            ("poste.inf_amd64_2", Inf([@"PCI\VEN_8086&DEV_15FB"], decoration: "NTamd64.10.0.1")),
+            ("autre.inf_amd64_3", Inf([@"PCI\VEN_1234&DEV_0001"], decoration: "NTamd64.10.0.3")));
+
+        var result = await DriverExport.RunAsync(dism, DismImageRef.Online, target, Computer(Network));
+
+        Assert.Equal(["poste.inf", "serveur.inf"], result.Drivers.Select(d => d.FileName).Order());
+        Assert.Equal(["autre.inf"], result.LeftOut.Select(d => d.FileName));
+    }
+
     [Fact]
     public async Task FailedExport_LeavesThePreviousOne()
     {
