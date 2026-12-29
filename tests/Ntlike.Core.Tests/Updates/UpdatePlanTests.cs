@@ -1,5 +1,6 @@
 using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -114,6 +115,27 @@ public class UpdatePlanTests
 
         // Une seule version : le choix d'une édition ne concerne pas boot.wim.
         Assert.Contains("KB5079999", Added(Plan(28000), "boot#2"));
+    }
+
+    /// <summary>Windows 10 Pro et LTSC n'ont pas la même fin de support, mais les mêmes mises à jour.</summary>
+    [Fact]
+    public void TheBootImage_GetsTheUpdatesOfAnEditionServicedTheSameWay()
+    {
+        const string update = @"D:\MAJ\windows10.0-kb5066791-x64_a.msu";
+        WimImageInfo[] images = [Info(1, 19045, i => i.InstallationType = "Client"), Info(2, 19044, i => (i.EditionId, i.InstallationType) = ("EnterpriseS", "Client"))];
+        Assert.Equal(2, UpdateGroup.Of(images).Groups.Count);
+
+        var plan = Build(
+            p =>
+            {
+                p.BootImage.Enabled = p.BootImage.ProcessSetup = true;
+                p.Updates.Packages = [new() { Path = update, Kind = UpdateKind.Cumulative, Targets = ImageTargets.Install | ImageTargets.Boot, Editions = ["2"] }];
+            },
+            Files(update),
+            null,
+            images);
+
+        Assert.Contains("KB5066791", Added(plan, "boot#2"));
     }
 
     [Fact]

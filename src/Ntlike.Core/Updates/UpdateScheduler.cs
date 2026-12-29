@@ -397,7 +397,11 @@ internal static class UpdateScheduler
         var (media, groups) = versions;
         bool Serves(UpdateGroup group, UpdateFileInfo file) =>
             context.Request.KnownImages.Any(i => group.Indexes.Contains(i.Index) && EditionSelector.Matches(file.Editions, i.Index, i));
-        var others = files.Where(f => f.Editions.Count > 0 && !Serves(media, f) && groups.Any(g => Serves(g, f))).ToList();
+
+        // Deux éditions dont le support ne finit pas le même jour (LTSC) ont les mêmes mises à jour.
+        var same = groups.Where(g => g.Target.Architecture == media.Target.Architecture
+            && UpdateAdvisor.ServicedAs(g.Target.Release) == UpdateAdvisor.ServicedAs(media.Target.Release)).ToList();
+        var others = files.Where(f => f.Editions.Count > 0 && !same.Exists(g => Serves(g, f)) && groups.Any(g => Serves(g, f))).ToList();
         if (others.Where(f => (f.Targets & concerned) != ImageTargets.None).Select(f => f.FileName).ToList() is { Count: > 0 } names)
         {
             issues?.Add(Issue(

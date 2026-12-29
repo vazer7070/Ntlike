@@ -436,7 +436,7 @@ le fait déjà, la mise à jour cumulative du preset et ses points de contrôle 
 
 `UpdatePackage.Editions` filtre par index ou par identifiant (`*` et `?`). WinRE suit l'édition dont il vient ; deux éditions dont les paquets de
 WinRE diffèrent ne partagent plus le même fichier (`WinREGroup`). boot.wim et le programme d'installation n'ont qu'une version : la plus récente
-des éditions traitées, de l'architecture de la première.
+des éditions traitées, de l'architecture de la première. Ce que `Editions` réserve à une autre version n'y va pas (`UpdateScheduler.ForMedia`).
 
 ### Fichiers gardés
 
