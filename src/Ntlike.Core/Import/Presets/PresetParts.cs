@@ -86,13 +86,16 @@ public static class PresetParts
         return All.FirstOrDefault(p => IsWithin(path, p.Id)) ?? new PresetPart(HeaderId, Titles[HeaderId]);
     }
 
-    /// <summary>Parties qui portent au moins un réglage différent des valeurs de départ.</summary>
-    public static IReadOnlyList<PresetPart> Filled(Preset preset)
+    /// <summary>Parties qui portent au moins un réglage différent des valeurs de départ, ou donné (voir <see cref="PresetImport.Given"/>).</summary>
+    public static IReadOnlyList<PresetPart> Filled(Preset preset, IReadOnlyCollection<string>? given = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
         var document = PresetTree.ToJson(preset);
-        return All.Where(p => !PresetTree.Same(PresetContract.FindNode(document, p.Id), PresetContract.FindNode(DefaultDocument.Value, p.Id))).ToList();
+        return All.Where(p => HasGiven(given, p.Id) || !PresetTree.Same(PresetContract.FindNode(document, p.Id), PresetContract.FindNode(DefaultDocument.Value, p.Id))).ToList();
     }
+
+    /// <summary>Un des réglages donnés est <paramref name="path"/>, ou se trouve à l'intérieur.</summary>
+    internal static bool HasGiven(IReadOnlyCollection<string>? given, string path) => given?.Any(g => IsWithin(g, path)) == true;
 
     /// <summary>
     /// Chemins désignés par l'utilisateur : une partie, un groupe (<c>deployment</c>, <c>linux</c>) ou un réglage précis

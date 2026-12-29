@@ -331,6 +331,29 @@ public sealed class PresetImporterTests
         Assert.NotNull(import.AnswerFile);
     }
 
+    /// <summary>Ce qu'un fichier écrit compte même s'il vaut le réglage d'un preset neuf ; ce qu'il n'écrit pas ne dit rien.</summary>
+    [Fact]
+    public void GivenSettings_ComeFromTheFile()
+    {
+        const string file = """
+            <unattend xmlns="urn:schemas-microsoft-com:unattend">
+              <settings pass="oobeSystem">
+                <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                  <TimeZone>Romance Standard Time</TimeZone>
+                  <OOBE><HideEULAPage>true</HideEULAPage></OOBE>
+                </component>
+              </settings>
+            </unattend>
+            """;
+        var import = Read(file);
+        Assert.Equal(["unattend.timeZone", "unattend.hideEulaPage"], import.Given);
+        Assert.Equal(import.Given, Read($"""<Preset xmlns="urn:schemas-nliteos-com:pn.v1"><Unattended>{file}</Unattended></Preset>""").Given);
+        Assert.Equal(import.Given, import.With([new NotImportedItem("a", null, "b")]).Given);
+        var current = new Preset { Unattend = { TimeZone = "UTC", HideEulaPage = false, HideOemRegistration = false } };
+        Assert.Contains("unattend.hideEulaPage", PresetMerger.Merge(current, import.Preset, new PresetMergeOptions { Given = import.Given }).Conflicts.Select(c => c.Path));
+        Assert.DoesNotContain("unattend.hideEulaPage", PresetMerger.Merge(current, import.Preset).Conflicts.Select(c => c.Path));
+    }
+
     /// <summary>Un fichier qui laisse Windows choisir la langue ou le fuseau donne un preset sans erreur.</summary>
     [Fact]
     public void SettingsAbsentFromTheFile_AreNotErrors()

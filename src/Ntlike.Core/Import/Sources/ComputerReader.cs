@@ -50,7 +50,7 @@ public static class ComputerReader
         await run.ServicesAsync().ConfigureAwait(false);
         await run.TweaksAsync().ConfigureAwait(false);
         run.Preset.Additions.WifiProfiles.AddRange(wifi ?? []);
-        return new PresetImport(kind, source, run.Preset) { NotImported = run.Missing };
+        return new PresetImport(kind, source, run.Preset) { Given = run.Given, NotImported = run.Missing };
     }
 
     /// <summary>Lecture d'une image montée.</summary>
@@ -69,6 +69,9 @@ public static class ComputerReader
 
         public List<NotImportedItem> Missing { get; } = [];
 
+        /// <summary>Langues, clavier et fuseau lus sur l'ordinateur : un choix, même s'ils sont ceux d'un preset neuf.</summary>
+        public List<string> Given { get; } = [];
+
         public async Task IdentityAsync()
         {
             var unattend = Preset.Unattend;
@@ -80,16 +83,28 @@ public static class ComputerReader
                 Preset.Media.EditionConfig = new EditionConfigOptions { EditionId = edition };
             }
 
-            unattend.TimeZone = await TextAsync(Control + @"\TimeZoneInformation", "TimeZoneKeyName").ConfigureAwait(false) is { Length: > 0 } zone
-                && !await FlagAsync(Control + @"\TimeZoneInformation", "DynamicDaylightTimeDisabled").ConfigureAwait(false) ? zone : unattend.TimeZone;
-            unattend.UserLocale = await TextAsync(@"HKCU\Control Panel\International", "LocaleName").ConfigureAwait(false) ?? unattend.UserLocale;
-            unattend.SystemLocale = CultureOf(await TextAsync(Control + @"\Nls\Locale", null).ConfigureAwait(false)) ?? unattend.SystemLocale;
+            var zone = await FlagAsync(Control + @"\TimeZoneInformation", "DynamicDaylightTimeDisabled").ConfigureAwait(false) ? null : await TextAsync(Control + @"\TimeZoneInformation", "TimeZoneKeyName").ConfigureAwait(false);
+            unattend.TimeZone = Read("timeZone", zone, unattend.TimeZone);
+            unattend.UserLocale = Read("userLocale", await TextAsync(@"HKCU\Control Panel\International", "LocaleName").ConfigureAwait(false), unattend.UserLocale);
+            unattend.SystemLocale = Read("systemLocale", CultureOf(await TextAsync(Control + @"\Nls\Locale", null).ConfigureAwait(false)), unattend.SystemLocale);
             var preferred = await TextAsync(@"HKCU\Control Panel\Desktop", "PreferredUILanguages").ConfigureAwait(false);
-            unattend.UILanguage = preferred is { Length: > 0 }
-                ? RegistryValueEncoder.SplitMultiString(preferred)[0]
-                : CultureOf(await TextAsync(Control + @"\Nls\Language", "InstallLanguage").ConfigureAwait(false)) ?? unattend.UILanguage;
-            unattend.InputLocale = await KeyboardsAsync().ConfigureAwait(false) ?? unattend.InputLocale;
-            unattend.Enabled = !PresetTree.Same(PresetContract.FindNode(PresetTree.ToJson(Preset), "unattend"), PresetContract.FindNode(PresetParts.Defaults, "unattend"));
+            unattend.UILanguage = Read(
+                "uiLanguage",
+                preferred is { Length: > 0 } ? RegistryValueEncoder.SplitMultiString(preferred)[0] : CultureOf(await TextAsync(Control + @"\Nls\Language", "InstallLanguage").ConfigureAwait(false)),
+                unattend.UILanguage);
+            unattend.InputLocale = Read("inputLocale", await KeyboardsAsync().ConfigureAwait(false), unattend.InputLocale);
+            unattend.Enabled = PresetParts.Filled(Preset, Given).Any(p => p.Id == "unattend");
+
+            string Read(string name, string? value, string initial)
+            {
+                if (string.IsNullOrEmpty(value))
+                {
+                    return initial;
+                }
+
+                Given.Add("unattend." + name);
+                return value;
+            }
         }
 
         public async Task PrintersAsync()

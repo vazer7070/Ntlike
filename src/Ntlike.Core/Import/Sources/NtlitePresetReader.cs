@@ -26,6 +26,8 @@ internal static partial class NtlitePresetReader
     private sealed record Context(PresetImportOptions Options)
     {
         public List<ValidationIssue> Issues { get; } = [];
+
+        public List<string> Given { get; } = [];
     }
 
     /// <summary>Éléments lus : dernier nom du chemin (et, s'il compte, un parent), puis lecture. Le premier qui réussit l'emporte.</summary>
@@ -47,7 +49,7 @@ internal static partial class NtlitePresetReader
         var missing = new List<NotImportedItem>();
         var context = new Context(options);
         Visit(ImportXml.Load(text).Root!);
-        return new PresetImport(PresetImportKind.NtlitePreset, source, preset) { NotImported = missing, Issues = context.Issues };
+        return new PresetImport(PresetImportKind.NtlitePreset, source, preset) { Given = context.Given, NotImported = missing, Issues = context.Issues };
 
         void Visit(XElement element)
         {
@@ -86,6 +88,7 @@ internal static partial class NtlitePresetReader
         var read = AnswerFileReader.Read(element.ToString(), new AnswerFileImportOptions { Secret = context.Options.Secret });
         read.ApplyTo(preset);
         context.Issues.AddRange(read.Issues);
+        context.Given.AddRange(read.Given);
         return true;
     }
 

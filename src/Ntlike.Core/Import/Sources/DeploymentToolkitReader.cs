@@ -49,7 +49,7 @@ internal static partial class DeploymentToolkitReader
     {
         var preset = new Preset();
         var missing = new List<NotImportedItem>();
-        var chosen = new List<string>();
+        var given = new List<string>();
         string? workgroup = null;
         foreach (var (section, name, value) in Lines(text))
         {
@@ -86,7 +86,7 @@ internal static partial class DeploymentToolkitReader
             else
             {
                 known!.Read(preset, value, options);
-                chosen.AddRange(known.Paths);
+                given.AddRange(known.Paths);
             }
 
             void Missing(string reason) =>
@@ -94,15 +94,16 @@ internal static partial class DeploymentToolkitReader
         }
 
         // Le fichier de réponses porte ces réglages et cette jonction : sans lui, ils n'auraient aucun effet.
-        preset.Unattend.Enabled = preset.Domain.Mode == DomainJoinMode.Unattend || chosen.Any(p => PresetParts.IsWithin(p, "unattend"));
+        preset.Unattend.Enabled = preset.Domain.Mode == DomainJoinMode.Unattend || given.Any(p => PresetParts.IsWithin(p, "unattend"));
 
         // MDT préfère le domaine quand les deux sont donnés.
         if (workgroup is not null && preset.Domain.Mode == DomainJoinMode.None)
         {
             (preset.Domain.Mode, preset.Domain.Workgroup) = (DomainJoinMode.Workgroup, workgroup);
+            given.AddRange(["domain.mode", "domain.workgroup"]);
         }
 
-        return new PresetImport(PresetImportKind.DeploymentToolkit, source, preset) { NotImported = missing };
+        return new PresetImport(PresetImportKind.DeploymentToolkit, source, preset) { Given = given, NotImported = missing };
     }
 
     private static void ComputerName(Preset preset, string value, PresetImportOptions options) =>

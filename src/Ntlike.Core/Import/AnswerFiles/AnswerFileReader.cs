@@ -132,7 +132,30 @@ public static partial class AnswerFileReader
 
             Report(differences);
             ProtectSecrets();
-            return new AnswerFileImport(_scenario, _options, _hasDomain ? _domain : null, _wds, _media, differences, _issues);
+            return new AnswerFileImport(_scenario, _options, _hasDomain ? _domain : null, _wds, _media, differences, _issues) { Given = Given() };
+        }
+
+        /// <summary>Réglages écrits dans le fichier dont la valeur peut être celle d'un preset neuf.</summary>
+        private List<string> Given()
+        {
+            var pages = At(original.Component(OobeSystem, Shell), "OOBE");
+            (string Name, string? Value)[] read =
+            [
+                ("unattend.uiLanguage", _options.UILanguage),
+                ("unattend.inputLocale", _options.InputLocale),
+                ("unattend.systemLocale", _options.SystemLocale),
+                ("unattend.userLocale", _options.UserLocale),
+                ("unattend.timeZone", _options.TimeZone),
+                ("unattend.acceptEula", Value(original.Component(WindowsPE, Setup), "UserData", "AcceptEula")),
+                ("unattend.disableCeip", Value(original.Component(Specialize, "Microsoft-Windows-SQMApi"), "CEIPEnabled")),
+                ("unattend.hideEulaPage", Value(pages, "HideEULAPage")),
+                ("unattend.hideOemRegistration", Value(pages, "HideOEMRegistrationScreen")),
+                ("unattend.hideOnlineAccountScreens", Value(pages, "HideOnlineAccountScreens")),
+                ("unattend.hideLocalAccountScreen", Value(pages, "HideLocalAccountScreen")),
+                ("unattend.protectYourPc", Value(pages, "ProtectYourPC")),
+                ("domain.workgroup", _domain.Mode == DomainJoinMode.Workgroup ? _domain.Workgroup : null),
+            ];
+            return read.Where(r => !string.IsNullOrEmpty(r.Value)).Select(r => r.Name).ToList();
         }
 
         /// <summary>

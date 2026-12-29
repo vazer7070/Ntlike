@@ -172,7 +172,7 @@ public static class PresetImporter
         var read = AnswerFileReader.Read(text, new AnswerFileImportOptions { Secret = options.Secret });
         var preset = new Preset();
         read.ApplyTo(preset);
-        return new PresetImport(PresetImportKind.AnswerFile, source, preset) { AnswerFile = read, Issues = read.Issues };
+        return new PresetImport(PresetImportKind.AnswerFile, source, preset) { AnswerFile = read, Given = read.Given, Issues = read.Issues };
     }
 
     /// <summary>Un fichier <c>.reg</c> devient des opérations, modifiables une à une ; il n'est plus nécessaire ensuite.</summary>

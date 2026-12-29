@@ -70,7 +70,6 @@ public sealed class PresetImport
         Kind = kind;
         Source = source;
         Preset = preset;
-        Parts = PresetParts.Filled(preset);
     }
 
     public PresetImportKind Kind { get; }
@@ -81,8 +80,14 @@ public sealed class PresetImport
     /// <summary>Réglages lus, sur un preset vide.</summary>
     public Preset Preset { get; }
 
+    /// <summary>
+    /// Réglages que la source donne elle-même : ils comptent, même égaux à ceux d'un preset neuf. Les autres valeurs égales à celles
+    /// d'un preset neuf ne disent rien.
+    /// </summary>
+    public IReadOnlyCollection<string> Given { get; internal init; } = [];
+
     /// <summary>Parties du preset que le fichier remplit.</summary>
-    public IReadOnlyList<PresetPart> Parts { get; }
+    public IReadOnlyList<PresetPart> Parts => field ??= PresetParts.Filled(Preset, Given);
 
     /// <summary>Ce qui n'a pas d'équivalent ; aucun secret n'y est lisible.</summary>
     public IReadOnlyList<NotImportedItem> NotImported
@@ -105,7 +110,7 @@ public sealed class PresetImport
 
     /// <summary>Même import, avec d'autres éléments non repris.</summary>
     public PresetImport With(IReadOnlyList<NotImportedItem> notImported) =>
-        new(Kind, Source, Preset) { NotImported = [.. NotImported, .. notImported], Issues = Issues, AnswerFile = AnswerFile };
+        new(Kind, Source, Preset) { Given = Given, NotImported = [.. NotImported, .. notImported], Issues = Issues, AnswerFile = AnswerFile };
 
     /// <summary>Nom affiché d'une nature.</summary>
     public static string Label(PresetImportKind kind) => kind switch

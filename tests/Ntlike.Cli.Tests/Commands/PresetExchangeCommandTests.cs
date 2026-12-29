@@ -71,6 +71,22 @@ public sealed class PresetExchangeCommandTests : IDisposable
         Assert.Equal("Woodgrove Bank", PresetSerializer.LoadFile(target).Preset.Unattend.RegisteredOrganization);
     }
 
+    /// <summary>Un réglage écrit dans la source compte, même s'il vaut celui d'un preset neuf.</summary>
+    [Fact]
+    public void Import_TakesValuesEqualToTheDefaults()
+    {
+        var target = _directory.Save(new Preset { Name = "Atelier", Unattend = { Enabled = true, TimeZone = "UTC", UILanguage = "en-US", UserLocale = "en-US" }, Domain = { Mode = DomainJoinMode.Workgroup, Workgroup = "ATELIER" } });
+        var rules = _directory.Write("r.ini", "[Settings]\nPriority=Default\n[Default]\nTimeZoneName=Romance Standard Time\nUILanguage=fr-FR\nJoinWorkgroup=WORKGROUP\n");
+        using var json = JsonDocument.Parse(_host.Run("preset", "import", rules, "--into", target, "--json").Output);
+        Assert.Equal(["unattend.uiLanguage", "unattend.timeZone", "domain.workgroup"], json.RootElement.GetProperty("conflicts").EnumerateArray().Select(c => c.GetProperty("path").GetString()));
+        Assert.Equal(["domain", "unattend"], json.RootElement.GetProperty("sources")[0].GetProperty("parts").EnumerateArray().Select(p => p.GetString()).Order());
+        Assert.Equal("UTC", PresetSerializer.LoadFile(target).Preset.Unattend.TimeZone);
+
+        _host.Run("preset", "import", rules, "--into", target, "--prefer-import");
+        var taken = PresetSerializer.LoadFile(target).Preset;
+        Assert.Equal(("Romance Standard Time", "fr-FR", "en-US", "WORKGROUP"), (taken.Unattend.TimeZone, taken.Unattend.UILanguage, taken.Unattend.UserLocale, taken.Domain.Workgroup));
+    }
+
     [Fact]
     public void Import_RefusesWhatItCannotRead()
     {

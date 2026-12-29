@@ -116,6 +116,29 @@ public sealed class PresetExchangeViewModelTests : IDisposable
         Assert.True(_host.Session.IsDirty);
     }
 
+    /// <summary>Un réglage écrit dans la source se propose, même s'il vaut celui d'un preset neuf.</summary>
+    [Theory]
+    [InlineData(PresetMergeMode.Complete)]
+    [InlineData(PresetMergeMode.Replace)]
+    public async Task ValuesEqualToTheDefaults_AreProposed(PresetMergeMode mode)
+    {
+        Preset.Unattend.TimeZone = "UTC";
+        Preset.Unattend.UserLocale = "en-US";
+        var rules = Write("regles.ini", "[Settings]\nPriority=Default\n[Default]\nTimeZoneName=Romance Standard Time\nUserLocale=fr-FR\n");
+        _windows.Actions.Enqueue(w =>
+        {
+            var part = Assert.Single(((PresetImportViewModel)w).Parts);
+            part.Mode = mode;
+            var zone = Assert.Single(part.Rows, r => r.Name == "timeZone");
+            Assert.True(zone.IsConflict);
+            Assert.Single(part.Rows, r => r.Name == "userLocale").IsChecked = false;
+            zone.IsChecked = true;
+            ((PresetImportViewModel)w).ImportCommand.Execute(null);
+        });
+        await Exchange.ImportAsync(rules);
+        Assert.Equal(("Romance Standard Time", "en-US", true), (Preset.Unattend.TimeZone, Preset.Unattend.UserLocale, Preset.Unattend.Enabled));
+    }
+
     [Fact]
     public async Task ClosedWindow_ChangesNothing()
     {

@@ -42,6 +42,9 @@ public sealed class PresetMergeOptions
     /// <summary>En cas de conflit, retient la valeur de l'autre preset ; sans précision, l'existant est gardé.</summary>
     public Func<string, bool> TakeOther { get; init; } = _ => false;
 
+    /// <summary>Réglages que l'autre preset donne, même à leur valeur de départ (voir <see cref="PresetImport.Given"/>).</summary>
+    public IReadOnlyCollection<string>? Given { get; init; }
+
     /// <summary>Conflits réglés pour l'autre preset, nommés par leur chemin chez lui.</summary>
     internal IReadOnlySet<string>? TakeOtherAt { get; init; }
 
@@ -70,7 +73,7 @@ public static class PresetMerger
         var result = PresetTree.ToJson(current);
         var source = PresetTree.ToJson(other);
         var run = new Run(options);
-        foreach (var path in options.Parts ?? PresetParts.Filled(other).Select(p => p.Id).ToList())
+        foreach (var path in options.Parts ?? PresetParts.Filled(other, options.Given).Select(p => p.Id).ToList())
         {
             // Un réglage précis suit le mode donné à sa partie.
             var mode = options.Mode(path);
@@ -108,7 +111,7 @@ public static class PresetMerger
 
         public JsonNode? Value(JsonPropertyInfo property, JsonNode? current, JsonNode? other, JsonNode? initial, string path, string? item)
         {
-            if (PresetTree.Same(current, other) || PresetTree.Same(other, initial))
+            if (PresetTree.Same(current, other) || (PresetTree.Same(other, initial) && !PresetParts.HasGiven(options.Given, path)))
             {
                 return current?.DeepClone();
             }

@@ -104,6 +104,7 @@ internal sealed class PresetImportCommand(
                 Parts = parts,
                 Mode = part => settings.Replace ? PresetMergeMode.Replace : source.DefaultMode(part),
                 TakeOther = _ => settings.PreferImport,
+                Given = source.Given,
             });
             preset = merged.Preset;
             conflicts.AddRange(merged.Conflicts);
