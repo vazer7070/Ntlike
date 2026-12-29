@@ -9,7 +9,6 @@
   <infra:FrenchSpacingConverter x:Key="FrenchSpacing" />
   <infra:WidthToVisibilityConverter x:Key="WidthToVisibility" />
   <infra:CheckResultToGlyphConverter x:Key="SeverityToGlyph" />
-  <infra:FractionConverter x:Key="Fraction" />
 
   <Style x:Key="QuietCell" TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">
     <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />

@@ -13,5 +13,6 @@
   <infra:SeverityToGlyphConverter x:Key="SeverityToGlyph" />
   <infra:NavGroupTitleConverter x:Key="NavGroupTitle" />
   <infra:CountToVisibilityConverter x:Key="CountToVisibility" />
+  <infra:FractionConverter x:Key="Fraction" />
   <infra:ViewLocator x:Key="ViewLocator" />
 </ResourceDictionary>
