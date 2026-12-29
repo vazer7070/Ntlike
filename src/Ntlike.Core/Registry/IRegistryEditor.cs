@@ -34,6 +34,10 @@ public interface IRegistryEditor
     IReadOnlyList<string> GetSubKeyNames(string key) =>
         throw new NotSupportedException($"Cet éditeur de registre ({GetType().Name}) ne sait pas énumérer les sous-clés.");
 
+    /// <summary>Noms des valeurs d'une clé (vide si la clé est absente). Membre facultatif, comme <see cref="GetSubKeyNames"/>.</summary>
+    IReadOnlyList<string> GetValueNames(string key) =>
+        throw new NotSupportedException($"Cet éditeur de registre ({GetType().Name}) ne sait pas énumérer les valeurs.");
+
     /// <summary>
     /// Rend supprimables les paquets CBS de la ruche SOFTWARE montée (<c>Visibility</c> = 1, sous-clés <c>Owners</c>
     /// supprimées) : voir <see cref="CbsPackages.Unhide"/>, utilisé par défaut avec <see cref="GetSubKeyNames"/>.
@@ -129,6 +133,9 @@ public sealed class InMemoryRegistryEditor : IRegistryEditor
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> GetValueNames(string key) => _keys.TryGetValue(Normalize(key), out var values) ? [.. values.Keys] : [];
 
     public uint? ReadDword(string key, string name) =>
         TryGet(key, name, out var type, out var data) && type == RegistryValueType.DWord && data is not null

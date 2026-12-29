@@ -6,7 +6,7 @@ $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
-if (-not $script:Checks) { $script:Checks = New-Object 'System.Collections.Generic.List[object]' }
+if (-not (Test-Path Variable:script:Checks)) { $script:Checks = New-Object 'System.Collections.Generic.List[object]' }
 $script:Clock = [Diagnostics.Stopwatch]::StartNew()
 
 function Write-Section([string] $Title) {

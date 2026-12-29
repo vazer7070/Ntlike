@@ -111,7 +111,7 @@ public sealed class BuildResume
         {
             foreach (var scope in scopes.AsEnumerable().Reverse())
             {
-                actions.AddRange(Discard(tools, layout, scope.MountDirectory!));
+                actions.AddRange(Discard(tools, layout, scope.MountDirectory!, scope.FindIn(mounted ?? []) is not { IsOk: true }));
             }
 
             actions.Add(DismCommand.Create(tools, layout, DismArgs.CleanupMountpoints(), "Nettoyage des points de montage DISM") with { AllowFailure = true });
@@ -155,11 +155,16 @@ public sealed class BuildResume
         }
     }
 
-    private static IEnumerable<PlanAction> Discard(IToolLocator tools, WorkspaceLayout layout, string mount) =>
-    [
-        DismCommand.Create(tools, layout, DismArgs.RemountImage(mount), $"Remontage de {mount}") with { AllowFailure = true },
-        DismCommand.Create(tools, layout, DismArgs.UnmountImage(mount, commit: false), $"Démontage de {mount} sans enregistrer") with { AllowFailure = true, Retries = 2, RetryDelaySeconds = 10 },
-    ];
+    /// <summary>Démonte sans enregistrer, après un remontage si plus aucun programme ne sert l'image.</summary>
+    private static IEnumerable<PlanAction> Discard(IToolLocator tools, WorkspaceLayout layout, string mount, bool remounts)
+    {
+        if (remounts)
+        {
+            yield return DismCommand.Create(tools, layout, DismArgs.RemountImage(mount), $"Remontage de {mount}") with { AllowFailure = true };
+        }
+
+        yield return DismCommand.Create(tools, layout, DismArgs.UnmountImage(mount, commit: false), $"Démontage de {mount} sans enregistrer") with { AllowFailure = true, Retries = 2, RetryDelaySeconds = 10 };
+    }
 
     /// <summary>Ce qu'un montage perdu a laissé dans son dossier.</summary>
     private static DeletePathAction Empty(string mount) => new(mount) { TakeOwnership = true, Description = "Reste du dossier de montage" };
@@ -491,7 +496,7 @@ public sealed class BuildResume
                 if (scope.MountDirectory is { } mount && !scope.IsTaken(_mounted))
                 {
                     _closed.Insert(0, scope);
-                    _recovery.AddRange(Discard(tools, plan.Layout, mount).Skip(Mounted(scope) is { NeedsRemount: true } ? 0 : 1));
+                    _recovery.AddRange(Discard(tools, plan.Layout, mount, Mounted(scope) is { NeedsRemount: true }));
                     _recovery.Add(DismCommand.Create(tools, plan.Layout, DismArgs.CleanupMountpoints(), "Nettoyage des points de montage DISM") with { AllowFailure = true });
                     if (WinPath.IsUnder(mount, plan.Layout.MountDirectory))
                     {

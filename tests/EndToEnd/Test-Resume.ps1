@@ -1,11 +1,18 @@
 ﻿<#
 .SYNOPSIS
-  Coupe une construction Windows réelle, la reprend et compare le résultat à une construction sans coupure.
+  Coupe trois fois une construction Windows réelle, l'abandonne, la reprend, et compare l'image à celle d'une construction d'une traite.
 .DESCRIPTION
-  Une première construction sert de référence. La même, dans un autre espace de travail, est tuée pendant les retraits, reprise, tuée
-  pendant une commande DISM, puis reprise jusqu'au bout. Les deux install.wim sont comparés sans NTLike. Une troisième est tuée puis
-  abandonnée : ni image montée, ni ruche chargée ne doit rester.
-  À lancer en administrateur sur une machine d'essai (45 Go libres, une à deux heures). Seul le dossier de travail est modifié.
+  1. NTLike est tué pendant que DISM retire une application : les programmes qu'il a lancés s'arrêtent avec lui, une nouvelle construction
+     est refusée, puis « ntlike image cleanup » ne laisse ni image montée, ni ruche chargée.
+  2. La même construction, dans le même espace de travail, est tuée pendant que DISM ajoute .NET 3.5, reprise, tuée pendant l'inventaire
+     final, puis reprise jusqu'au bout. L'image est comparée sans NTLike à celle de la référence : fichiers, services, applications, paquets.
+  Une demi-heure ; un quart d'heure de plus s'il faut construire la référence. Deux fois et demie la taille de l'ISO. Console administrateur.
+  Code de sortie : 0, ou 1 après un échec.
+.PARAMETER Reference
+  Dossier écrit par Test-Protection.ps1 -Reference. Absent : la référence est construite ici, et gardée dans le dossier de travail, sous
+  « reference ». Incomplet : rien n'est comparé.
+.PARAMETER Quick
+  Première partie seulement : six minutes.
 .EXAMPLE
   .\Test-Resume.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -WorkDirectory D:\reprise
 #>
@@ -15,166 +22,231 @@ param(
     [Parameter(Mandatory)] [string] $Image,
     [int] $Index = 1,
     [string] $WorkDirectory = 'D:\ntlike-reprise',
-    [string] $ReportDirectory = 'D:\ntlike\rapport'
+    [string] $ReportDirectory = 'D:\ntlike\rapport',
+    [string] $Reference,
+    [switch] $Quick
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
-$dism = "$env:SystemRoot\System32\dism.exe"
-New-Item -ItemType Directory -Force -Path $WorkDirectory, $ReportDirectory | Out-Null
+. (Join-Path $PSScriptRoot 'Images.ps1')
+$workspace = Join-Path $WorkDirectory 'espace'
+$mount = Join-Path $WorkDirectory 'montage'
+$content = Join-Path $WorkDirectory 'contenu'
 $preset = Join-Path $WorkDirectory 'reprise.ntlike.json'
-$utf8 = New-Object System.Text.UTF8Encoding $false
+$temporary = 'espace', 'espace-2', 'espace-reference', 'montage', 'contenu', 'reprise.ntlike.json' | ForEach-Object { Join-Path $WorkDirectory $_ }
+New-Item -ItemType Directory -Force -Path $WorkDirectory, $ReportDirectory | Out-Null
 
-function Get-Journal([string] $Workspace) {
-    $file = Get-ChildItem -Path (Join-Path $Workspace 'Constructions\*\journal.json') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
-    if (-not $file) { return }
-    # Le programme remplace le fichier pendant la lecture : la suivante sera la bonne.
-    try { [IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json } catch { }
+function Get-BuildArgument([string] $Folder, [switch] $Resume) {
+    @('build', $preset, '--source', $Image, '--index', "$Index", '--workspace', $Folder, '--yes') + $(if ($Resume) { @('--resume') } else { @() })
 }
 
-function Get-BuildArguments([string] $Workspace) {
-    @('build', $preset, '--source', $Image, '--index', "$Index", '--workspace', $Workspace, '--yes')
+# Heure de début d'une étape : la même après une reprise si l'étape n'a pas été refaite.
+function Get-StepStart($Journal, [string] $Step) {
+    $started = $Journal.steps | Where-Object id -match $Step | Select-Object -First 1 | ForEach-Object started
+    if ($started -is [DateTime]) { $started.ToString('o') } else { "$started" }
 }
 
-# Programmes lancés par un processus, à tous les niveaux.
-function Get-Descendants([int] $Id) {
-    foreach ($child in Get-CimInstance Win32_Process -Filter "ParentProcessId=$Id") {
-        $child
-        Get-Descendants $child.ProcessId
-    }
+# Programmes DISM lancés depuis ce moment, et depuis assez longtemps.
+function Find-Dism([DateTime] $Since, [double] $Seconds) {
+    Get-Process -Name 'dism' -ErrorAction SilentlyContinue | Where-Object { try { $_.StartTime -ge $Since -and ((Get-Date) - $_.StartTime).TotalSeconds -ge $Seconds } catch { $false } }
 }
 
-# Construit, et tue le programme (lui seul) dès que la condition est vraie. Renvoie l'étape en cours, ou rien si la construction a fini avant.
-function Stop-Build([string] $Workspace, [string] $Label, [scriptblock] $When, [string[]] $More = @()) {
-    $log = Join-Path $ReportDirectory "reprise-$Label"
-    $quoted = (Get-BuildArguments $Workspace) + $More | ForEach-Object { '"' + $_ + '"' }
-    $process = Start-Process -FilePath $Program -ArgumentList $quoted -PassThru -NoNewWindow -RedirectStandardOutput "$log.txt" -RedirectStandardError "$log.erreurs.txt"
-    $null = $process.Handle
-    while (-not $process.HasExited) {
-        $journal = Get-Journal $Workspace
-        $step = if ($journal -and $journal.processId -eq $process.Id) { $journal.steps | Where-Object state -eq 'running' | Select-Object -First 1 }
-        $children = @(Get-Descendants $process.Id)
-        if ($step -and (& $When $step $children)) {
-            Stop-Process -Id $process.Id -Force
-            $process.WaitForExit()
-            Write-Host "Tué pendant « $($step.title) » ($($children.Count) programme(s) lancé(s) par NTLike)."
-            Start-Sleep -Seconds 3
-            $alive = @($children | Where-Object { $_.Name -notmatch '^conhost' -and (Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue) })
-            Add-Check "$Label : les programmes lancés s'arrêtent avec NTLike" $(if ($alive.Count -eq 0) { 'OK' } else { 'ECHEC' }) (($alive | ForEach-Object Name) -join ', ')
-            return $step
+# Programmes lancés par un autre, puis par ceux-là, dans un relevé de Win32_Process. Windows réemploie les numéros : un programme n'est jamais
+# plus ancien que celui qui l'a lancé.
+function Get-Descendant($All, [int] $Id, [DateTime] $Since) {
+    $family = @([pscustomobject]@{ ProcessId = $Id; CreationDate = $Since })
+    for ($i = 0; $i -lt $family.Count; $i++) {
+        $parent = $family[$i]
+        foreach ($child in $All | Where-Object { $_.ParentProcessId -eq $parent.ProcessId -and $_.CreationDate -ge $parent.CreationDate -and $family.ProcessId -notcontains $_.ProcessId }) {
+            $family += $child
+            $child
         }
-        Start-Sleep -Milliseconds 100
     }
-    Add-Check "$Label : construction tuée" 'ECHEC' "terminée avant la coupure, code $($process.ExitCode)"
 }
 
-# Images montées, d'après DISM.
-function Get-Mounts { @(& $dism /English /Get-MountedWimInfo | Where-Object { $_ -match '^Mount Dir : (.+)$' } | ForEach-Object { $Matches[1] }) }
-function Get-Hives { @(& "$env:SystemRoot\System32\reg.exe" query HKLM | Where-Object { $_ -match 'NTLIKE' }) }
-
-# Fichiers d'une image : chemin et taille, sauf ce que Windows et DISM écrivent eux-mêmes (journaux, ruches, caches du magasin).
-function Get-Files([string] $Wim) {
-    $mount = Join-Path $WorkDirectory 'controle'
-    New-Item -ItemType Directory -Force -Path $mount | Out-Null
-    & $dism /English /Mount-Image /ImageFile:$Wim /Index:1 /MountDir:$mount /ReadOnly | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "Montage de $Wim : code $LASTEXITCODE" }
+# Construit, et tue NTLike, lui seul, pendant l'étape voulue : quand DISM exécute la commande donnée, ou au bout de quelques secondes d'étape.
+# Une étape finie trop vite est suivie d'une coupure quand même : la suite de l'essai en a besoin. Rend le journal laissé par la coupure.
+function Stop-Build([int] $Number, [string] $Step, [string] $Command, [double] $Seconds, [switch] $Resume) {
+    $label = "Coupure $Number"
+    $log = Join-Path $ReportDirectory "reprise-coupure-$Number"
+    $arguments = Get-BuildArgument $workspace -Resume:$Resume
+    Write-Host ('> ntlike {0}' -f ($arguments -join ' '))
+    $begun = Get-Date
+    $process = Start-Process -FilePath $Program -ArgumentList @($arguments | ForEach-Object { '"' + $_ + '"' }) -PassThru -NoNewWindow -RedirectStandardOutput "$log.txt" -RedirectStandardError "$log.erreurs.txt"
+    # Sans cette lecture, le code de sortie n'est plus connu après la fin.
+    $null = $process.Handle
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $current = ''; $read = [DateTime]::MinValue; $since = $begun; $reached = $cut = $false; $examined = @()
     try {
-        $root = $mount.TrimEnd('\') + '\'
-        $hives = 'ntlikeA', 'ntlikeB'
-        $result = @{ Files = @{}; Services = @(); Build = $null; Packages = @() }
-        $ignored = '^(Windows\\(Logs|Temp|CbsTemp|servicing\\(Sessions|LCU)|WinSxS\\(Temp|Backup|ManifestCache|pending)|INF\\setupapi|System32\\(config|LogFiles|catroot2?|DriverStore\\(infpub|infstor|infstrng|drvindex))|SoftwareDistribution)|ProgramData\\Microsoft\\Windows\\(AppRepository|WER)|.*\.(log|etl|blf|regtrans-ms|LOG1|LOG2)$|.*NTUSER\.DAT)'
-        $pending = New-Object System.Collections.Generic.Stack[string]
-        $pending.Push($root)
-        while ($pending.Count) {
-            foreach ($entry in Get-ChildItem -LiteralPath $pending.Pop() -Force -ErrorAction SilentlyContinue) {
-                $relative = $entry.FullName.Substring($root.Length)
-                if ($relative -match $ignored) { continue }
-                if ($entry.PSIsContainer) { if (-not ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $pending.Push($entry.FullName) } }
-                else { $result.Files[$relative] = $entry.Length }
+        # Le premier appel est long, et le moment de la coupure compte.
+        $all = @(Get-CimInstance Win32_Process)
+        while (-not $cut -and -not $process.WaitForExit(200)) {
+            if ($clock.Elapsed.TotalMinutes -gt 30) { throw "$label : construction trop longue, arrêtée pendant « $current »" }
+            $file = Get-JournalFile $workspace
+            if ($file -and $file.LastWriteTimeUtc -ne $read) {
+                # Le programme remplace ce fichier : la lecture suivante sera la bonne.
+                try { $journal = Get-Journal $workspace } catch { continue }
+                $read = $file.LastWriteTimeUtc
+                if ($journal.processId -ne $process.Id) { continue }
+                $running = "$($journal.steps | Where-Object state -eq 'running' | Select-Object -First 1 | ForEach-Object id)"
+                if ($running -ne $current) { $current = $running; $since = Get-Date }
+            }
+            if ($current -notmatch $Step) { if ($reached) { break } else { continue } }
+            $reached = $true
+            if (-not $Command) { $cut = ((Get-Date) - $since).TotalSeconds -ge $Seconds; continue }
+            foreach ($dism in Find-Dism $begun $Seconds | Where-Object { $examined -notcontains $_.Id }) {
+                $examined += $dism.Id
+                $all = @(Get-CimInstance Win32_Process)
+                if ("$($all | Where-Object ProcessId -eq $dism.Id | ForEach-Object CommandLine)" -match $Command) { $cut = $true }
             }
         }
-        $copy = Join-Path $WorkDirectory 'ruches'
-        New-Item -ItemType Directory -Force -Path $copy | Out-Null
-        foreach ($name in 'SYSTEM', 'SOFTWARE') { Copy-Item -LiteralPath (Join-Path $mount "Windows\System32\config\$name") -Destination $copy -Force }
-        & reg.exe load "HKLM\$($hives[0])" (Join-Path $copy 'SYSTEM') | Out-Null
-        & reg.exe load "HKLM\$($hives[1])" (Join-Path $copy 'SOFTWARE') | Out-Null
-        try {
-            $result.Services = @(Get-ChildItem "Registry::HKEY_LOCAL_MACHINE\$($hives[0])\ControlSet001\Services" | ForEach-Object { '{0}={1}' -f $_.PSChildName, $_.GetValue('Start') })
-            $result.Build = Get-ItemProperty "Registry::HKEY_LOCAL_MACHINE\$($hives[1])\NTLike\Build" -ErrorAction SilentlyContinue | Select-Object Id, Preset, Date, Version
-        }
-        finally {
-            [GC]::Collect(); [GC]::WaitForPendingFinalizers()
-            foreach ($hive in $hives) { & reg.exe unload "HKLM\$hive" | Out-Null }
-            Remove-Item -LiteralPath $copy -Recurse -Force -ErrorAction SilentlyContinue
-        }
-        $result.Packages = @(& $dism /English /Image:$mount /Get-Packages /Format:Table) + @(& $dism /English /Image:$mount /Get-ProvisionedAppxPackages) + @(& $dism /English /Image:$mount /Get-Features /Format:Table) + @(& $dism /English /Image:$mount /Get-Capabilities /Format:Table) |
-            Where-Object { $_ -match '\||PackageName' }
-        $result
     }
-    finally { & $dism /English /Unmount-Image /MountDir:$mount /Discard | Out-Null }
+    catch {
+        # La suite de l'essai se sert du même espace de travail.
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        $process.WaitForExit()
+        throw
+    }
+    if ($process.HasExited) {
+        Add-Check "$label : construction coupée" 'ECHEC' "terminée avant, code $($process.ExitCode)"
+        foreach ($name in "$log.txt", "$log.erreurs.txt") { Get-Content -LiteralPath $name -Tail 40 -Encoding UTF8 | Write-Host }
+        Show-Build $workspace $true
+        return
+    }
+
+    if (-not ($cut -and $Command)) { $all = @(Get-CimInstance Win32_Process) }
+    Stop-Process -Id $process.Id -Force
+    $process.WaitForExit()
+    $children = @(Get-Descendant $all $process.Id $begun | Where-Object Name -notmatch '^conhost')
+    foreach ($attempt in 1..20) {
+        $alive = @($children | Where-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue })
+        if (-not $alive) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    $journal = Get-Journal $workspace
+    $running = $journal.steps | Where-Object state -eq 'running' | Select-Object -First 1
+    Write-Host ('Tué après {0:N1} min, pendant « {1} ». Programmes lancés : {2}' -f $clock.Elapsed.TotalMinutes, $running.title, (@($children | ForEach-Object Name) -join ', '))
+    # Une étape manquée ne dit rien contre NTLike : la suite est jugée quand même.
+    if ($journal.state -eq 'running' -and "$($running.id)" -notmatch $Step) { Add-Check "$label : coupée au moment voulu" 'IGNORE' "étape finie trop vite, coupée pendant $($running.id)" }
+    else { Confirm-That "$label : coupée au moment voulu" { $journal.state -eq 'running' } "$($running.id), état « $($journal.state) »" }
+    if ($cut -and $Command) { Confirm-None "$label : les programmes lancés s'arrêtent avec NTLike" @($alive | ForEach-Object Name) $children.Count 'programmes' }
+    foreach ($child in $alive) { Stop-Process -Id $child.ProcessId -Force -ErrorAction SilentlyContinue }
+    $images = @(Get-MountUnder $workspace)
+    Confirm-That "$label : image restée montée" { $images.Count -eq 1 } (@($images | ForEach-Object { "$($_.Path), $($_.MountStatus)" }) -join ' ; ')
+    Write-Host "Ruches restées chargées : $(@(Get-HiveUnder $workspace) -join ', ')"
+    $journal
 }
 
-function Compare-Lists([string] $Name, $Expected, $Actual) {
-    $differences = @(Compare-Object @($Expected) @($Actual))
-    Add-Check $Name $(if ($differences.Count -eq 0) { 'OK' } else { 'ECHEC' }) $(if ($differences.Count) { "$($differences.Count) différence(s) : " + (($differences | Select-Object -First 8 | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join ' ; ') } else { "$(@($Expected).Count) lignes" })
+# Après un abandon ou une fin normale, Windows ne doit plus rien tenir dans l'espace de travail.
+function Confirm-Released([string] $When) {
+    Confirm-Equal "$When : aucune image montée" '' (@(Get-MountUnder $workspace | ForEach-Object Path) -join ', ')
+    Confirm-Equal "$When : aucune ruche chargée" '' (@(Get-HiveUnder $workspace) -join ', ')
 }
 
-Write-Section 'Image de départ'
-if ($Image -match '^https://') {
-    $local = Join-Path $WorkDirectory 'source.iso'
-    Save-Download $Image $local
-    $Image = $local
+$script:cut = $script:last = $script:finished = $null
+$script:released = $false
+try {
+    # Un essai arrêté avant la fin a pu laisser une image montée.
+    Clear-Work $temporary
+    if ($Image -match '^https://') {
+        $local = Join-Path $WorkDirectory 'source.iso'
+        Save-Download $Image $local
+        $Image = $local
+    }
+    Assert-Input
+
+    $files = 'preset.ntlike.json', 'rapport.json', 'fichiers.txt', 'services.txt', 'applications.txt', 'dism.txt'
+    $comparable = -not $Quick
+    if ($Reference) { $comparable = $comparable -and -not @($files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Reference $_)) }) }
+    if ($Reference -and $comparable) { Copy-Item -LiteralPath (Join-Path $Reference 'preset.ntlike.json') -Destination $preset -Force }
+    else {
+        [IO.File]::WriteAllText($preset, ([ordered]@{
+            schemaVersion = 1; name = 'Reprise'
+            components = [ordered]@{
+                removeAppx = @('Microsoft.WindowsCalculator', 'Microsoft.MicrosoftSolitaireCollection', 'Microsoft.BingWeather', 'Microsoft.WindowsAlarms', 'Microsoft.GetHelp')
+                removeCapabilities = @('Microsoft.Windows.PowerShell.ISE*'); disableFeatures = @('WorkFolders-Client'); cleanApps = $true
+            }
+            services = [ordered]@{ remove = @('MapsBroker') }
+            features = [ordered]@{ enableFeatures = @('NetFx3'); featureSource = '{media}\sources\sxs' }
+            output = [ordered]@{ rebuildImage = $false; createIso = $false }
+        } | ConvertTo-Json -Depth 6), $script:Utf8)
+    }
+    Confirm-Equal 'ntlike validate' 0 (Invoke-Logged $Program @('validate', $preset, '--source', $Image, '--index', "$Index", '--workspace', $workspace))
+
+    if ($comparable -and -not $Reference) {
+        $Reference = Join-Path $WorkDirectory 'reference'
+        Invoke-Part 'Référence, sans coupure' {
+            $script:comparable = $false
+            $other = Join-Path $WorkDirectory 'espace-reference'
+            $code = Invoke-Logged $Program (Get-BuildArgument $other)
+            Show-Build $other ($code -ne 0)
+            Confirm-Equal 'Référence construite' 0 $code
+            Mount-Install (Get-BuiltImage $other) $Index $mount -ReadOnly
+            Save-Reference (Read-ImageContent $mount) $mount $preset $other $Reference
+            Clear-Work $other, $mount
+            $script:comparable = $true
+        }
+    }
+
+    Invoke-Part 'Coupure et abandon' {
+        $journal = Stop-Build 1 ':appx-remove:' '/Remove-ProvisionedAppxPackage' 1.5
+        if (-not $journal) { return }
+        $answer = Invoke-Program (Get-BuildArgument $workspace)
+        Confirm-Equal 'Nouvelle construction refusée' '2 NTL-EXEC-009' "$($answer.Code) $([regex]::Match($answer.Errors, 'NTL-EXEC-\d+').Value)"
+        Confirm-Equal 'Construction interrompue laissée telle quelle' "$($journal.id) running" "$((Get-Journal $workspace).id) $((Get-Journal $workspace).state)"
+        $answer = Invoke-Program @('image', 'cleanup', '--workspace', $workspace)
+        Write-Host $answer.Text
+        if ($answer.Code -ne 0) { Show-DismError (Join-Path $workspace 'Logs\dism.log') }
+        Confirm-Equal 'Code de « ntlike image cleanup »' 0 $answer.Code
+        Confirm-Released 'Abandon'
+        Confirm-Equal 'État au journal' 'abandoned' (Get-Journal $workspace).state
+        $script:released = -not (Get-MountUnder $workspace)
+    }
+
+    if (-not $Quick) {
+        Invoke-Part 'Coupure pendant une commande DISM' {
+            # Une construction abandonnée laisse son espace de travail utilisable : le support déjà extrait n'est pas recopié.
+            if (-not $script:released) { $script:workspace = Join-Path $WorkDirectory 'espace-2' }
+            $script:cut = Stop-Build 2 ':feature-enable:' '/Enable-Feature' 5
+        }
+        Invoke-Part "Reprise coupée pendant l'inventaire" -Possible ($null -ne $script:cut) {
+            $script:last = Stop-Build 3 ':inventory-after:' '' 3 -Resume
+            if (-not $script:last) { return }
+            $same = foreach ($step in ':media.extract:', ':mount:') { (Get-StepStart $script:last $step) -eq (Get-StepStart $script:cut $step) }
+            Confirm-Equal 'Support extrait gardé, image montée de nouveau' 'True False' "$same"
+        }
+        Invoke-Part "Reprise jusqu'au bout" -Possible ($null -ne $script:last) {
+            $code = Invoke-Logged $Program (Get-BuildArgument $workspace -Resume) -LogFile (Join-Path $ReportDirectory 'reprise-fin.txt')
+            Show-Build $workspace ($code -ne 0)
+            Confirm-Equal 'Construction finie' 0 $code
+            $journal = Get-Journal $workspace
+            Confirm-Equal 'État au journal et reprises' "$($script:cut.id) succeeded 2" "$($journal.id) $($journal.state) $(@($journal.resumed).Count)"
+            Confirm-That 'Temps gardé des reprises' { $journal.keptSeconds -gt 0 } ('{0:N0} s sur {1:N0} s' -f $journal.keptSeconds, $journal.seconds)
+            Confirm-That 'Image gardée montée pour finir' { (Get-StepStart $journal ':feature-enable:') -eq (Get-StepStart $script:last ':feature-enable:') } (Get-StepStart $journal ':feature-enable:')
+            Confirm-Released 'Fin'
+            if ($code -eq 0) { $script:finished = $journal }
+        }
+        Invoke-Part 'Image reprise' -Possible ($null -ne $script:finished) {
+            Mount-Install (Get-BuiltImage $workspace) $Index $mount -ReadOnly
+            $actual = Read-ImageContent $mount
+            Confirm-Equal "Identité de la construction dans l'image" $script:finished.id (Get-BuildIdentity $mount)
+            $wanted = [IO.File]::ReadAllText($preset, $script:Utf8) | ConvertFrom-Json
+            $apps = @($wanted.components.removeAppx)
+            Confirm-None 'Applications retirées' @($apps | Where-Object { $actual.Apps.DisplayName -contains $_ }) $apps.Count 'applications'
+            $features = @($wanted.features.enableFeatures)
+            $enabled = @($actual.Features | Where-Object { "$($_.State)" -match '^Enable' } | ForEach-Object FeatureName)
+            Confirm-None 'Fonctionnalités activées' @($features | Where-Object { $enabled -notcontains $_ }) $features.Count ($features -join ', ')
+            if (-not $comparable) { Add-Check "Comparaison avec une construction d'une traite" 'IGNORE' "pas de référence complète : $Reference"; return }
+            Save-ImageContent $actual $mount $content
+            Compare-ImageContent $Reference $content
+            $report = Join-Path $workspace "Constructions\$($script:finished.id)\rapport.json"
+            $answer = Invoke-Program @('report', 'compare', (Join-Path $Reference 'rapport.json'), $report, '--json')
+            Confirm-Equal 'Code de « ntlike report compare »' 0 $answer.Code
+            $result = $answer.Text | ConvertFrom-Json
+            $wrong = @($result.entries) + @($result.images | ForEach-Object differences) | Where-Object { $_ } | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 5 }
+            Confirm-None "Mêmes lignes dans les deux rapports, mêmes changements dans l'image" $wrong @($result.images).Count 'image comparée'
+        }
+    }
 }
-[IO.File]::WriteAllText($preset, (@{
-    schemaVersion = 1; name = 'Reprise'
-    components = @{ removeAppx = @('Microsoft.BingNews*', 'Microsoft.BingWeather*', 'Microsoft.GetHelp*', 'Microsoft.WindowsFeedbackHub*', 'Microsoft.MicrosoftSolitaireCollection*'); removeCapabilities = @('Media.WindowsMediaPlayer*', 'Print.Fax.Scan*') }
-    features = @{ enableFeatures = @('TelnetClient') }
-    services = @{ changes = @(@{ name = 'SysMain'; startMode = 'disabled' }) }
-    output = @{ rebuildImage = $true; removeOtherEditions = $true }
-} | ConvertTo-Json -Depth 6), $utf8)
-
-Write-Section 'Référence, sans coupure'
-$reference = Join-Path $WorkDirectory 'reference'
-$clock = [Diagnostics.Stopwatch]::StartNew()
-$code = Invoke-Logged $Program (Get-BuildArguments $reference) -LogFile (Join-Path $ReportDirectory 'reprise-reference.txt') -Quiet
-Add-Check 'Référence construite' $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) ('code {0}, {1:N1} min' -f $code, $clock.Elapsed.TotalMinutes)
-$journal = Get-Journal $reference
-foreach ($step in $journal.steps | Where-Object { $_.id -match ':inventory-' }) { Write-Host ('{0} : {1:N0} s' -f $step.title, $step.seconds) }
-$inventory = ($journal.steps | Where-Object { $_.id -match ':inventory-' } | Measure-Object seconds -Sum).Sum
-Add-Check 'Coût des inventaires' $(if ($inventory -gt 0) { 'OK' } else { 'ECHEC' }) ('{0:N0} s sur {1:N0} s, {2:P1}' -f $inventory, $journal.seconds, ($inventory / $journal.seconds))
-foreach ($file in Get-ChildItem -Path (Join-Path $reference 'Constructions\*\rapport.*')) { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $ReportDirectory ('reprise-' + $file.Name)) -Force }
-
-Write-Section 'Coupures'
-$cut = Join-Path $WorkDirectory 'coupee'
-$first = Stop-Build $cut 'premiere-coupure' { param($step, $children) $step.phase -eq 'removeComponents' }
-if ($first) {
-    Add-Check "Image restée montée" $(if ((Get-Mounts).Count) { 'OK' } else { 'ECHEC' }) ((Get-Mounts) -join ', ')
-    $code = Invoke-Logged $Program (Get-BuildArguments $cut) -LogFile (Join-Path $ReportDirectory 'reprise-refus.txt')
-    Confirm-Equal 'Nouvelle construction refusée' 2 $code
-}
-$second = Stop-Build $cut 'deuxieme-coupure' { param($step, $children) $step.phase -eq 'enableFeatures' -and @($children | Where-Object { $_.Name -match '^(dism|dismhost)' }).Count -gt 0 } @('--resume')
-$code = Invoke-Logged $Program ((Get-BuildArguments $cut) + '--resume') -LogFile (Join-Path $ReportDirectory 'reprise-fin.txt')
-Add-Check 'Reprise jusqu''au bout' $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) "code $code"
-$resumed = Get-Journal $cut
-Confirm-Equal 'Reprises au journal' 2 @($resumed.resumed).Count
-Confirm-Equal 'Images encore montées' 0 (Get-Mounts).Count
-
-Write-Section 'Comparaison'
-$a = Get-Files (@($journal.outputs | Where-Object { $_.path -match 'install\.(wim|esd)$' })[0].path)
-$b = Get-Files (@($resumed.outputs | Where-Object { $_.path -match 'install\.(wim|esd)$' })[0].path)
-Compare-Lists 'Mêmes fichiers' ($a.Files.Keys | Sort-Object) ($b.Files.Keys | Sort-Object)
-Compare-Lists 'Mêmes tailles' ($a.Files.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Sort-Object) ($b.Files.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" } | Sort-Object)
-Compare-Lists 'Mêmes services' $a.Services $b.Services
-Compare-Lists 'Mêmes paquets, applications, capacités et fonctionnalités' $a.Packages $b.Packages
-Confirm-Equal 'Identité dans l''image' $resumed.id $b.Build.Id
-$code = Invoke-Logged $Program @('report', 'compare', (Join-Path $reference 'Constructions\*\rapport.json' | Get-Item).FullName, (Join-Path $cut 'Constructions\*\rapport.json' | Get-Item).FullName) -LogFile (Join-Path $ReportDirectory 'reprise-comparaison.txt')
-Confirm-Equal 'ntlike report compare' 0 $code
-
-Write-Section 'Abandon'
-$abandoned = Join-Path $WorkDirectory 'abandonnee'
-$third = Stop-Build $abandoned 'troisieme-coupure' { param($step, $children) $step.phase -in 'registry', 'enableFeatures' }
-$code = Invoke-Logged $Program @('image', 'cleanup', '--workspace', $abandoned) -LogFile (Join-Path $ReportDirectory 'reprise-abandon.txt')
-Confirm-Equal 'ntlike image cleanup' 0 $code
-Confirm-Equal 'Images montées après l''abandon' 0 (Get-Mounts).Count
-Confirm-Equal 'Ruches chargées après l''abandon' 0 (Get-Hives).Count
-Confirm-Equal 'État au journal' 'abandoned' (Get-Journal $abandoned).state
-
-exit (Save-Checks $ReportDirectory 'reprise')
+catch { Add-Check 'Essai mené au bout' 'ECHEC' $_.Exception.Message; Write-Host $_.ScriptStackTrace }
+finally { Clear-Work $temporary }
+exit [Math]::Min(1, (Save-Checks $ReportDirectory 'reprise'))

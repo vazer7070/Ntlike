@@ -5,40 +5,68 @@ using System.Runtime.InteropServices;
 namespace Ntlike.Core.Execution;
 
 /// <summary>
-/// Sous Windows, les programmes lancés s'arrêtent avec NTLike, même tué : un dism.exe resté seul continuerait à modifier l'image que la
-/// reprise va examiner.
+/// Sous Windows, un programme lancé et ses descendants s'arrêtent avec NTLike, même tué : un dism.exe resté seul continuerait à modifier
+/// l'image que la reprise va examiner.
 /// </summary>
-/// <remarks>Un objet « Job » dont l'unique descripteur appartient à ce processus : Windows le ferme avec lui (<c>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</c>).</remarks>
-internal static class ChildProcesses
+/// <remarks>
+/// Un objet « Job » par programme, dont l'unique descripteur appartient à ce processus : Windows le ferme avec lui
+/// (<c>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</c>). Un programme fini peut en laisser un autre en marche : <c>dism /Mount-Image</c> laisse
+/// <c>wimserv.exe</c>, sans lequel l'image montée n'est plus lisible, alors que <c>ntlike image mount</c> finit bien avant le démontage.
+/// </remarks>
+internal sealed class ChildProcesses : IDisposable
 {
     private const int ExtendedLimitInformation = 9;
     private const uint KillOnJobClose = 0x2000;
 
-    private static readonly Lazy<nint> Job = new(Create);
+    private nint _job;
 
-    /// <summary>Rattache un programme ; sans effet hors de Windows, ou si Windows le refuse.</summary>
-    public static void Attach(Process process)
+    private ChildProcesses(nint job)
     {
-        if (!OperatingSystem.IsWindows() || Job.Value == 0)
+        _job = job;
+    }
+
+    /// <summary>Rattache un programme jusqu'à <see cref="Dispose"/> ; sans effet hors de Windows, ou si Windows le refuse.</summary>
+    public static ChildProcesses Attach(Process process)
+    {
+        var job = OperatingSystem.IsWindows() ? CreateJobObjectW(0, null) : 0;
+        if (job != 0 && Limit(job, KillOnJobClose))
         {
-            return;
+            try
+            {
+                AssignProcessToJobObject(job, process.Handle);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+            {
+                // Déjà terminé.
+            }
         }
 
-        try
+        return new ChildProcesses(job);
+    }
+
+    /// <summary>Le programme a fini de lui-même : ce qu'il laisse en marche ne dépend plus de NTLike.</summary>
+    public void Release()
+    {
+        if (_job != 0)
         {
-            AssignProcessToJobObject(Job.Value, process.Handle);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
-        {
-            // Déjà terminé.
+            Limit(_job, 0);
         }
     }
 
-    private static nint Create()
+    /// <summary>Arrête tout ce qui est encore rattaché.</summary>
+    public void Dispose()
     {
-        var job = CreateJobObjectW(0, null);
-        var limits = new ExtendedLimits { Basic = new BasicLimits { LimitFlags = KillOnJobClose } };
-        return job != 0 && SetInformationJobObject(job, ExtendedLimitInformation, ref limits, (uint)Marshal.SizeOf<ExtendedLimits>()) ? job : 0;
+        if (_job != 0)
+        {
+            CloseHandle(_job);
+            _job = 0;
+        }
+    }
+
+    private static bool Limit(nint job, uint flags)
+    {
+        var limits = new ExtendedLimits { Basic = new BasicLimits { LimitFlags = flags } };
+        return SetInformationJobObject(job, ExtendedLimitInformation, ref limits, (uint)Marshal.SizeOf<ExtendedLimits>());
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
@@ -51,6 +79,10 @@ internal static class ChildProcesses
     [DllImport("kernel32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool AssignProcessToJobObject(nint job, nint process);
+
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(nint handle);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct BasicLimits

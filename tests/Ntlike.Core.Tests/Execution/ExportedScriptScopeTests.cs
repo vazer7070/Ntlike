@@ -189,6 +189,7 @@ public sealed class ExportedScriptScopeTests
     [InlineData("même dossier")]
     [InlineData("origine inconnue")]
     [InlineData("autre dossier")]
+    [InlineData("dism tué")]
     public void Stale_hives_are_unloaded_before_the_load(string stale)
     {
         if (!Available())
@@ -200,6 +201,7 @@ public sealed class ExportedScriptScopeTests
         var hives = new FakeHives(directory);
         const string mountedFile = @"\Device\HarddiskVolume3\NTLike\Mount\Install\Windows\System32\config\SOFTWARE";
         const string otherFile = @"\Device\HarddiskVolume3\Autre\Mount\Install\Windows\System32\config\SOFTWARE";
+        const string dism = "{bf1a281b-ad7b-4476-ac95-f47682990ce7}C:/NTLike/Mount/Install/Windows/System32/config/SOFTWARE";
         hives.Load("NTLIKE_PE_DRIVERS", otherFile);
         switch (stale)
         {
@@ -212,6 +214,9 @@ public sealed class ExportedScriptScopeTests
             case "autre dossier":
                 hives.Load("NTLIKE_SOFTWARE", otherFile);
                 break;
+            case "dism tué":
+                hives.Load(dism, mountedFile);
+                break;
         }
 
         var run = hives.Run(hives.Plan());
@@ -223,6 +228,7 @@ public sealed class ExportedScriptScopeTests
             {
                 "aucune" => normal,
                 "même dossier" => ["unload NTLIKE_SOFTWARE", .. normal],
+                "dism tué" => ["unload " + dism, .. normal],
                 _ => ["mount", "unload NTLIKE_SOFTWARE", .. normal[1..]],
             },
             Lines(hives.Order));
@@ -233,6 +239,7 @@ public sealed class ExportedScriptScopeTests
                 "aucune" => "Fin de l'exécution : succès en",
                 "même dossier" => $"La ruche HKLM\\NTLIKE_SOFTWARE ({mountedFile}) est restée chargée après une exécution interrompue : déchargement.",
                 "origine inconnue" => "Une ruche est déjà chargée sous HKLM\\NTLIKE_SOFTWARE, reste d'une exécution interrompue : déchargement préalable.",
+                "dism tué" => $"La ruche HKLM\\{dism} ({mountedFile}) est restée chargée après une exécution interrompue : déchargement.",
                 _ => $"AVERTISSEMENT : La ruche d'un autre dossier de montage est déjà chargée sous HKLM\\NTLIKE_SOFTWARE ({otherFile}) : déchargement préalable.",
             },
             run.Output);
@@ -335,7 +342,7 @@ public sealed class ExportedScriptScopeTests
 
         public ScriptExportOptions Options => new() { RequireAdministrator = false, Tools = Tools(regPath: _reg) };
 
-        public void Load(string name, string file) => File.WriteAllText(Path.Combine(_state, name), file);
+        public void Load(string name, string file) => File.WriteAllText(Path.Combine(_state, name.Replace('/', '!')), file);
 
         public BuildPlan Plan() => TestPlans.Plan(
             TestPlans.Open("mount", "image", [Append(Order, "mount")], Append(Order, "discard")),
@@ -359,9 +366,14 @@ public sealed class ExportedScriptScopeTests
                     param([string]$Key)
                     return [System.IO.File]::Exists('{{_state}}/' + $Key.Substring(5))
                 }
+                function Get-NtlLoadedHiveNames {
+                    foreach ($path in [System.IO.Directory]::GetFiles('{{_state}}')) {
+                        '\REGISTRY\MACHINE\' + [System.IO.Path]::GetFileName($path).Replace('!', '/')
+                    }
+                }
                 function Get-NtlLoadedHiveFile {
                     param([string]$MountKey)
-                    $path = '{{_state}}/' + $MountKey.Substring(5)
+                    $path = '{{_state}}/' + $MountKey.Substring(5).Replace('/', '!')
                     if (-not [System.IO.File]::Exists($path)) {
                         return $null
                     }
@@ -377,7 +389,7 @@ public sealed class ExportedScriptScopeTests
             here="$(dirname "$0")"
             name="$(printf '%s' "$2" | sed 's/^HKLM.//')"
             printf '%s %s\n' "$1" "$name" >> "$here/ordre.log"
-            hive="$here/ruches/$name"
+            hive="$here/ruches/$(printf '%s' "$name" | tr '/' '!')"
             case "$1" in
               load)
                 if [ -e "$hive" ]; then echo "ERREUR : fichier utilisé par un autre processus" >&2; exit 1; fi

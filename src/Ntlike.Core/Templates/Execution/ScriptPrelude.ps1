@@ -1558,6 +1558,20 @@ function Get-NtlLoadedHiveFile {
     }
 }
 
+# Noms de toutes les ruches chargées (\REGISTRY\MACHINE\...), d'après la même liste.
+function Get-NtlLoadedHiveNames {
+    $handle = Open-NtlRegistryKey -Key 'HKLM\SYSTEM\CurrentControlSet\Control\hivelist'
+    if ($null -eq $handle) {
+        return
+    }
+    try {
+        $handle.GetValueNames()
+    }
+    finally {
+        $handle.Close()
+    }
+}
+
 # Vrai si le fichier de la ruche se trouve dans le dossier de montage du plan. Le volume
 # n'est pas comparé : un chemin NT ne donne pas la lettre de lecteur.
 function Test-NtlHiveOfPlan {
@@ -1602,32 +1616,46 @@ function Clear-NtlStaleHive {
     Dismount-NtlStaleHive -MountKey $MountKey
 }
 
-# Au début du plan : décharge les ruches qu'une exécution interrompue a laissées
-# chargées depuis le dossier de montage. Leur fichier resterait sinon verrouillé, ce
-# qui empêche de démonter l'image. Rien à faire à la reprise dans une image montée.
-function Clear-NtlInterruptedHives {
-    $open = Get-NtlEnclosingScopes -Number $script:NtlStartNumber
-    if ($open.Count -gt 0) {
+# Décharge les ruches qu'une exécution interrompue, ou un DISM tué, a laissées chargées
+# depuis le dossier de montage. Leur fichier resterait sinon verrouillé, ce qui empêche
+# de démonter l'image. $DismOnly : seulement celles que DISM charge sous « {GUID}D:/... ».
+function Dismount-NtlInterruptedHives {
+    param([switch]$DismOnly)
+    $hives = New-Object System.Collections.ArrayList
+    try {
+        foreach ($name in @(Get-NtlLoadedHiveNames)) {
+            if ($name -notmatch '^\\REGISTRY\\MACHINE\\.') {
+                continue
+            }
+            $mountKey = 'HKLM\' + $name.Substring(18)
+            if ($mountKey -match '^HKLM\\\{[0-9a-f-]{36}\}.' -or (-not $DismOnly -and $script:NtlHiveMounts -contains $mountKey)) {
+                [void]$hives.Add(@{ Key = $mountKey; File = (Get-NtlLoadedHiveFile -MountKey $mountKey) })
+            }
+        }
+    }
+    catch {
+        Write-NtlLog -Message ('Ruches restées chargées : recherche impossible (' + (Get-NtlErrorText $_) + ').') -NoConsole
         return
     }
-    foreach ($mountKey in $script:NtlHiveMounts) {
-        try {
-            $file = Get-NtlLoadedHiveFile -MountKey $mountKey
-        }
-        catch {
-            Write-NtlLog -Message ('Ruches restées chargées : recherche impossible (' + (Get-NtlErrorText $_) + ').') -NoConsole
-            return
-        }
-        if (Test-NtlHiveOfPlan -File $file) {
-            Write-NtlLog -Message ('La ruche ' + $mountKey + ' (' + $file + ') est restée chargée après une exécution interrompue : déchargement.')
+    foreach ($hive in $hives) {
+        if (Test-NtlHiveOfPlan -File $hive['File']) {
+            Write-NtlLog -Message ('La ruche ' + $hive['Key'] + ' (' + $hive['File'] + ') est restée chargée après une exécution interrompue : déchargement.')
             try {
-                Dismount-NtlStaleHive -MountKey $mountKey
+                Dismount-NtlStaleHive -MountKey $hive['Key']
             }
             catch [System.OperationCanceledException] {
                 # L'annulation est traitée avant la première étape.
                 return
             }
         }
+    }
+}
+
+# Au début du plan ; rien à faire à la reprise dans une image montée.
+function Clear-NtlInterruptedHives {
+    $open = Get-NtlEnclosingScopes -Number $script:NtlStartNumber
+    if ($open.Count -eq 0) {
+        Dismount-NtlInterruptedHives
     }
 }
 
@@ -2027,6 +2055,10 @@ function Invoke-NtlRollback {
     param([int]$DownTo = 0)
     $script:NtlCleanupDepth++
     try {
+        if ($script:NtlScopes.Count -gt $DownTo) {
+            # Un DISM arrêté laisse ses ruches chargées : l'image ne se démonterait pas.
+            Dismount-NtlInterruptedHives -DismOnly
+        }
         while ($script:NtlScopes.Count -gt $DownTo) {
             $scope = $script:NtlScopes[$script:NtlScopes.Count - 1]
             Write-NtlLog -Message ('Retour arrière de la portée « ' + $scope['Id'] + ' » (ouverte par l''étape ' + $scope['Step'] + ').')

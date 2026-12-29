@@ -489,6 +489,23 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         Assert.DoesNotContain(world.Files.Directories, d => d.StartsWith(Root + @"\Temp", StringComparison.Ordinal));
     }
 
+    /// <summary>Après un plantage, le programme de DISM qui sert l'image continue ; après une coupure de courant, il faut la remonter.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Abandon_remounts_only_an_image_that_needs_it(bool afterPowerCut)
+    {
+        var (world, _) = await Stop(new Choices(), "fichiers");
+        world.Revive(afterPowerCut);
+        world.Commands.Clear();
+
+        var result = await Journals(world).AbandonAsync(Journals(world).Interrupted(Root)!, new PlanExecutor(world, world, world.Dism), DefaultToolLocator.Instance);
+
+        Assert.True(result.Success, result.Error);
+        Assert.Empty(world.Mounts);
+        Assert.Equal(afterPowerCut, world.Commands.Exists(c => c.Contains("/Remount-Image", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task The_journal_survives_a_damaged_file()
     {

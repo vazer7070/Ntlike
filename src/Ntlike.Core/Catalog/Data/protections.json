@@ -404,7 +404,12 @@
         "Printing-PrintToPDFServices-Features"
       ],
       "packages": [
-        "Microsoft-Windows-Printing-*"
+        "Microsoft-Windows-Printing-Foundation*",
+        "Microsoft-Windows-Printing-InternetPrinting-*",
+        "Microsoft-Windows-Printing-LocalPrinting-*",
+        "Microsoft-Windows-Printing-PremiumTools-*",
+        "Microsoft-Windows-Printing-PrintToPDF*",
+        "Microsoft-Windows-Printing-XPSServices-*"
       ],
       "paths": [
         "Windows\\System32\\spoolsv.exe",

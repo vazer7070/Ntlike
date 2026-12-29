@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Microsoft.Win32;
 using Ntlike.Core.Registry;
 
 namespace Ntlike.Platform.Windows.Registry;
@@ -129,6 +130,22 @@ public sealed class NativeRegistryEditor : IRegistryEditor
             using var session = new Win32RegistrySession(requirePrivileges: false);
             return session.GetSubKeyNames(subKey);
         }
+    }
+
+    /// <inheritdoc />
+    /// <exception cref="ArgumentException">Clé hors de HKLM ou mal formée.</exception>
+    /// <exception cref="PlatformNotSupportedException">Système autre que Windows.</exception>
+    public IReadOnlyList<string> GetValueNames(string key)
+    {
+        var subKey = NativeRegistryOperation.ToMachineSubKey(key, requireOfflineMount: false);
+        if (!OperatingSystem.IsWindows())
+        {
+            throw NotSupported();
+        }
+
+        using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var opened = root.OpenSubKey(subKey);
+        return opened?.GetValueNames() ?? [];
     }
 
     /// <inheritdoc />

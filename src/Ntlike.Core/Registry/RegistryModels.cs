@@ -196,7 +196,36 @@ public static class OfflineHives
     public static string LoadedHiveValueName(string mountedRoot)
     {
         ArgumentNullException.ThrowIfNull(mountedRoot);
-        return @"\REGISTRY\MACHINE\" + mountedRoot[(mountedRoot.IndexOf('\\') + 1)..];
+        return LoadedHivePrefix + mountedRoot[(mountedRoot.IndexOf('\\') + 1)..];
+    }
+
+    private const string LoadedHivePrefix = @"\REGISTRY\MACHINE\";
+
+    /// <summary>
+    /// Racine (<c>HKLM\…</c>) d'une valeur de <see cref="LoadedHivesKey"/> dont la ruche peut rester d'une exécution interrompue ; null pour
+    /// les autres. Ce sont les noms de NTLike et ceux de DISM (<see cref="IsDismRoot"/>).
+    /// </summary>
+    public static string? InterruptedRoot(string valueName)
+    {
+        ArgumentNullException.ThrowIfNull(valueName);
+        if (!valueName.StartsWith(LoadedHivePrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var root = @"HKLM\" + valueName[LoadedHivePrefix.Length..];
+        return IsDismRoot(root) || AllMountedRoots.Contains(root, StringComparer.OrdinalIgnoreCase) ? root : null;
+    }
+
+    /// <summary>
+    /// Vrai pour une ruche que DISM a chargée lui-même : <c>HKLM\{GUID}D:/Mount/Windows/System32/config/SOFTWARE</c>. DISM la décharge à la fin,
+    /// mais elle reste chargée s'il est tué.
+    /// </summary>
+    public static bool IsDismRoot(string mountedRoot)
+    {
+        ArgumentNullException.ThrowIfNull(mountedRoot);
+        var name = mountedRoot[(mountedRoot.IndexOf('\\') + 1)..];
+        return name.Length > 38 && name[37] == '}' && Guid.TryParseExact(name[..38], "B", out _);
     }
 
     /// <summary>
