@@ -8,6 +8,18 @@ public static class UnattendAccounts
     /// <summary>Nom du compte Administrateur intégré dans un fichier de réponses, dans toutes les langues.</summary>
     internal const string BuiltInAdministrator = "Administrator";
 
+    /// <summary>Nom du compte Administrateur intégré dans un Windows de cette langue ; null si c'est le nom anglais.</summary>
+    internal static string? BuiltInAdministratorIn(string? language) => language?.Trim().Split('-')[0].ToUpperInvariant() switch
+    {
+        "FR" => "Administrateur",
+        "ES" or "PT" => "Administrador",
+        "SV" => "Administratör",
+        "FI" => "Järjestelmänvalvoja",
+        "HU" => "Rendszergazda",
+        "RU" => "Администратор",
+        _ => null,
+    };
+
     /// <summary>
     /// Un compte permet d'ouvrir une session à la fin de l'installation : compte local, Administrateur intégré ou compte du domaine
     /// joint avant le premier démarrage. L'installation se termine alors sans personne devant le poste.

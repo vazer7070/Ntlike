@@ -109,6 +109,12 @@ public sealed record TrialMachine
 
     public TrialHardware Hardware { get; init; } = new();
 
+    /// <summary>Mémoire en dessous de laquelle Windows ne démarre plus bien.</summary>
+    internal const int LowestMemoryMb = 1536;
+
+    /// <summary>Mémoire en dessous de laquelle l'installation refuse la machine : quand l'ordinateur en manque, elle n'est pas baissée plus.</summary>
+    public int LeastMemoryMb { get; init; } = LowestMemoryMb;
+
     /// <summary>Fichier de réponses donné à côté de l'image ; effacé dès que la machine est créée.</summary>
     public string? AnswerFile { get; init; }
 

@@ -1,3 +1,5 @@
+using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Languages.Sources;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
@@ -62,6 +64,10 @@ internal sealed class HostPlanInputs : IPlanInputs
     public IReadOnlyList<DiscFile>? ListImage(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.ListImage(local) : null;
 
     public bool? WaitsForKey(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.WaitsForKey(local) : null;
+
+    public IReadOnlyList<WimImageInfo>? ReadEditions(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.ReadEditions(local) : null;
+
+    public VolumeSpace? GetVolumeSpace(string path) => HostPaths.ToLocal(path) is { } local ? PhysicalPlanInputs.Instance.GetVolumeSpace(local) : null;
 
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse)
     {

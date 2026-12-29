@@ -484,6 +484,10 @@ internal sealed class DriverPackPlanInputs(IPlanInputs inner, IEnumerable<Resolv
 
     public bool? WaitsForKey(string path) => inner.WaitsForKey(path);
 
+    public IReadOnlyList<Imaging.WimImageInfo>? ReadEditions(string path) => inner.ReadEditions(path);
+
+    public Execution.VolumeSpace? GetVolumeSpace(string path) => inner.GetVolumeSpace(path);
+
     public long? GetFileSize(string path) => PackOf(path) is null ? inner.GetFileSize(path) : null;
 
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse) =>

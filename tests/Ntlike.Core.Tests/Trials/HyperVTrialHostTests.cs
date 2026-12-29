@@ -206,11 +206,23 @@ public sealed class HyperVTrialHostTests : IDisposable
     }
 
     [UnixPowerShellFact]
-    public async Task LowMemory_IsReduced_AndSaid()
+    public async Task LowMemory_IsReducedForAnInstallationThatAcceptsIt()
     {
         _world.Set("Memory", "3000");
         await Host.CreateAsync(Machine(), Layout);
         Assert.Equal("2816 Mo de mémoire au lieu de 4096", await Host.StartAsync(Machine(), fromMedia: true, Layout));
+    }
+
+    [UnixPowerShellFact]
+    public async Task LowMemory_IsReduced_AndSaid()
+    {
+        _world.Set("Memory", "3000");
+        await Host.CreateAsync(Machine(), Layout);
+
+        // Une installation qui exige sa mémoire la garde ; une fois faite, Windows démarre avec moins.
+        var strict = Machine() with { LeastMemoryMb = 4096 };
+        await Assert.ThrowsAsync<TrialHostException>(() => Host.StartAsync(strict, fromMedia: true, Layout));
+        Assert.Equal("2816 Mo de mémoire au lieu de 4096", await Host.StartAsync(strict, fromMedia: false, Layout));
     }
 
     [UnixPowerShellFact]

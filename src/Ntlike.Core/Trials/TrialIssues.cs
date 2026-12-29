@@ -35,4 +35,10 @@ public static class TrialIssues
 
     /// <summary>Démarrage par le réseau sans commutateur.</summary>
     public const string Network = "NTL-VM-011";
+
+    /// <summary>Édition absente de l'image, ou choisie sans que le preset la dise.</summary>
+    public const string Edition = "NTL-VM-012";
+
+    /// <summary>Le volume de l'espace de travail n'a pas la place de la machine.</summary>
+    public const string Space = "NTL-VM-013";
 }

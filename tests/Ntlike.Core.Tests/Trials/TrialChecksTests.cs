@@ -1,6 +1,7 @@
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Identity;
 using Ntlike.Core.Linux.Images;
@@ -160,6 +161,53 @@ public sealed class TrialChecksTests
         var read = TrialChecks.SourceOf(plan, files)!;
         Assert.Equal(["printing"], read.Functions.Keys);
         Assert.Equal("Spooler", Assert.Single(read.Functions["printing"]).Name);
+    }
+
+    [Fact]
+    public void InstalledEdition_IsComparedWithTheOneOfThePreset()
+    {
+        var preset = TrialRunnerTests.Preset();
+        var plan = Plan(preset) with { Edition = new WimImageInfo { Index = 6, Name = "Windows 11 Pro", EditionId = "Professional" } };
+        TrialCheck Of(string installed) => Assert.Single(TrialChecks.Windows(plan, TrialScenario.Normal, Facts() with { Edition = installed }), c => c.Name == "Édition");
+        Assert.Equal(TrialCheckState.Right, Of("professional").State);
+        Assert.Equal((TrialCheckState.Failed, "Professional (Windows 11 Pro)", "Core"), (Of("Core").State, Of("Core").Expected, Of("Core").Actual));
+        Assert.Contains(TrialChecks.Offline(plan, new TrialFacts { Edition = "Core" }, null, "éteinte"), c => c is { Name: "Édition", State: TrialCheckState.Failed });
+
+        // Une clé de produit peut changer l'édition.
+        preset.Unattend.ProductKey = "AAAAA-AAAAA-AAAAA-AAAAA-AAAAA";
+        Assert.Equal(TrialCheckState.Review, Of("Enterprise").State);
+    }
+
+    [Fact]
+    public void AnswersOfTheTrial_AreNotSecretsOfTheImage()
+    {
+        var facts = Facts() with
+        {
+            AutoLogonPassword = true,
+            AnswerFiles = [@"C:\Windows\Panther\unattend.xml"],
+            Report = """{"format":1,"kind":"ntlike-computer","verdict":"right","reasons":["Secret encore présent : C:\\Windows\\Panther\\unattend.xml","Secret encore présent : C:\\Temp\\notes.txt"],"name":{"current":"PC-ESSAI"}}""",
+        };
+        IEnumerable<string> Secrets(TrialPlan plan) => TrialChecks.Windows(plan, TrialScenario.Normal, facts).Where(c => c.Section == "Secrets").Select(c => c.Actual);
+        var minimal = Plan(new Preset());
+        Assert.Equal(TrialAnswer.Minimal, minimal.Answer);
+        Assert.Equal([@"C:\Temp\notes.txt"], Secrets(minimal));
+        Assert.Equal(4, Secrets(Plan(TrialRunnerTests.Preset())).Count());
+    }
+
+    [Theory]
+    [InlineData("B2", "B2", TrialCheckState.Right)]
+    [InlineData("B2", "B1", TrialCheckState.Review)]
+    [InlineData("B2", "", TrialCheckState.Review)]
+    [InlineData(null, "B1", TrialCheckState.Review)]
+    [InlineData(null, "", TrialCheckState.Skipped)]
+    public void NetworkTrial_SaysWhichImageItReceived(string? last, string received, TrialCheckState state)
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Trial.Switch = "Labo";
+        var plan = TrialPlanner.Create(new TrialRequest { Preset = preset, Build = last is null ? null : new BuildJournal { Workspace = @"D:\NTLike", Id = last }, Layout = new WorkspaceLayout(@"D:\NTLike") }, new InMemoryPlanInputs());
+        Assert.Empty(plan.Image.BuildId);
+        var check = Assert.Single(TrialChecks.Windows(plan, TrialScenario.Normal, Facts() with { BuildId = received }), c => c.Section == "Image");
+        Assert.Equal((state, last ?? string.Empty, received.Length == 0 ? "image sans marque" : received), (check.State, state == TrialCheckState.Skipped ? string.Empty : check.Expected, check.Actual));
     }
 
     [Fact]
@@ -325,7 +373,7 @@ public sealed class TrialChecksTests
     };
 
     private static TrialPlan Plan(Preset preset, string build = "") =>
-        TrialPlanner.Create(new TrialRequest { Image = @"D:\poste.iso", Preset = preset, BuildId = build, Layout = new WorkspaceLayout(@"D:\NTLike") }, new InMemoryPlanInputs().AddFile(@"D:\poste.iso", 1));
+        TrialPlanner.Create(new TrialRequest { Image = @"D:\poste.iso", Preset = preset, Build = build.Length == 0 ? null : new BuildJournal { Workspace = @"D:\NTLike", Id = build }, Layout = new WorkspaceLayout(@"D:\NTLike") }, new InMemoryPlanInputs().AddFile(@"D:\poste.iso", 1));
 
     private static TrialReport Trial(params (string Section, string Name, TrialCheckState State)[] checks) => new()
     {

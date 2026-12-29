@@ -113,6 +113,28 @@ public sealed class TrialCommandTests : IDisposable
     }
 
     [Fact]
+    public void The_edition_is_the_one_of_the_preset_and_a_missing_one_is_refused()
+    {
+        var image = _directory.File("install.wim");
+        File.WriteAllBytes(image, TestWim.Create(("Windows 11 Famille", "Core", "fr-FR", 1), ("Windows 11 Professionnel", "Professional", "fr-FR", 1)));
+        var preset = TrialSamples.Preset(Password);
+        preset.Unattend.EditionName = "Windows 11 Professionnel";
+
+        var result = Run("run", Preset(preset), image, "--what-if");
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        Assert.Contains("2 Windows 11 Professionnel", result.Output);
+        Assert.DoesNotContain(TrialIssues.Edition, result.All);
+        Assert.Contains("1 Windows 11 Famille", Run("run", Preset(preset), image, "--what-if", "--index", "1").Output);
+
+        var missing = Run("run", Preset(preset), image, "--what-if", "--index", "7");
+        Assert.NotEqual(ExitCodes.Success, missing.ExitCode);
+        Assert.Contains(TrialIssues.Edition, missing.All);
+
+        preset.Unattend.EditionName = null;
+        Assert.Contains(TrialIssues.Edition, Run("run", Preset(preset), image, "--what-if").All);
+    }
+
+    [Fact]
     public void The_password_of_another_administrator_comes_from_the_environment()
     {
         _host.Host.Variables["ESSAI_MDP"] = Password;

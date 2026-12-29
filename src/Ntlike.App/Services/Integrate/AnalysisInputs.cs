@@ -1,3 +1,5 @@
+using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Languages.Sources;
 using Ntlike.Core.Planning;
 
@@ -51,6 +53,14 @@ internal sealed class AnalysisInputs(IPlanInputs inner, CancellationToken cancel
         cancellationToken.ThrowIfCancellationRequested();
         return inner.WaitsForKey(path);
     }
+
+    public IReadOnlyList<WimImageInfo>? ReadEditions(string path)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.ReadEditions(path);
+    }
+
+    public VolumeSpace? GetVolumeSpace(string path) => inner.GetVolumeSpace(path);
 
     private T Remember<T>(Dictionary<string, T> cache, string key, Func<T> read)
     {

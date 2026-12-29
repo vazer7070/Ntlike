@@ -117,7 +117,7 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
     public async Task<string?> StartAsync(TrialMachine machine, bool fromMedia, WorkspaceLayout layout, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(machine);
-        var note = (await RunAsync<StartResult>(layout, "Start", new() { ["NtlName"] = machine.Name, ["NtlFromMedia"] = fromMedia, ["NtlKeys"] = machine.AsksForKey }, cancellationToken).ConfigureAwait(false)).Note;
+        var note = (await RunAsync<StartResult>(layout, "Start", new() { ["NtlName"] = machine.Name, ["NtlFromMedia"] = fromMedia, ["NtlKeys"] = machine.AsksForKey, ["NtlLeastMb"] = fromMedia ? machine.LeastMemoryMb : TrialMachine.LowestMemoryMb }, cancellationToken).ConfigureAwait(false)).Note;
         return string.IsNullOrEmpty(note) ? null : note;
     }
 
@@ -285,7 +285,7 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
     {
         // Une variable qu'aucune action n'a donnée vaut $null, même sous Set-StrictMode ou venue du profil.
         var all = new Dictionary<string, object?>(StringComparer.Ordinal) { ["NtlAction"] = action };
-        foreach (var name in new[] { "NtlName", "NtlFolder", "NtlMark", "NtlMedia", "NtlMediaPath", "NtlCopyDisk", "NtlSystemDisk", "NtlDiskGb", "NtlDataDisk", "NtlDataGb", "NtlDataFirst", "NtlAnswerFile", "NtlAnswerDisc", "NtlExtraIso", "NtlSwitch", "NtlMemoryMb", "NtlProcessors", "NtlSecureBoot", "NtlTpm", "NtlFromMedia", "NtlKeys", "NtlCut", "NtlLogs", "NtlJob", "NtlMain", "NtlArguments", "NtlCopies" })
+        foreach (var name in new[] { "NtlName", "NtlFolder", "NtlMark", "NtlMedia", "NtlMediaPath", "NtlCopyDisk", "NtlSystemDisk", "NtlDiskGb", "NtlDataDisk", "NtlDataGb", "NtlDataFirst", "NtlAnswerFile", "NtlAnswerDisc", "NtlExtraIso", "NtlSwitch", "NtlMemoryMb", "NtlProcessors", "NtlSecureBoot", "NtlTpm", "NtlFromMedia", "NtlKeys", "NtlLeastMb", "NtlCut", "NtlLogs", "NtlJob", "NtlMain", "NtlArguments", "NtlCopies" })
         {
             all[name] = variables.GetValueOrDefault(name);
         }

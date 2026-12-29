@@ -297,8 +297,8 @@ function Start-NtlMachine {
     while ($true) {
         try { Start-VM -VM $vm -ErrorAction Stop; break }
         catch {
-            # Mémoire de l'ordinateur insuffisante (0x8007000E) : un peu moins pour la machine.
-            if (($_.Exception.Message -notmatch '0x8007000E|0x800705AA') -or ($memory - 256 -lt 1536)) { throw }
+            # Mémoire de l'ordinateur insuffisante (0x8007000E) : un peu moins pour la machine, tant que l'installation l'accepte.
+            if (($_.Exception.Message -notmatch '0x8007000E|0x800705AA') -or ($memory - 256 -lt $NtlLeastMb)) { throw }
             $memory -= 256
             Set-VM -VM $vm -MemoryStartupBytes ($memory * 1MB) -ErrorAction Stop
         }

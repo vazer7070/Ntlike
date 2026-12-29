@@ -834,6 +834,8 @@ langue, retraits, fonctions gardées, logiciels, services, pilotes, secrets lais
   Aucune autre machine n'est touchée, et aucun commutateur n'est créé.
 - Sans commutateur, le réseau est isolé : domaine, logiciels à télécharger et activation ne sont pas contrôlés.
 - Un compte d'administrateur du preset sert à entrer dans la machine. Sans lui, et pour Linux, elle est éteinte et son disque est lu.
+- L'image est « Conforme » seulement si le système a démarré et fini son installation : une machine arrêtée sur une question, un Linux qui n'a rien écrit
+  ou des comptes refusés font échouer l'essai. Un scénario demandé et pas joué est dans le rapport, avec sa raison.
 - Les réglages viennent de la partie [`trial`](presets.md#trial--essai-dans-une-machine-virtuelle) du preset ; les options les remplacent.
 
 ### `ntlike trial run`
@@ -844,7 +846,7 @@ langue, retraits, fonctions gardées, logiciels, services, pilotes, secrets lais
 | `--capability <NOM>` | Scénario `maintenance` : capacité à ajouter. |
 | `--capability-source <ISO>` | Scénario `maintenance` : ISO des fonctionnalités à la demande. |
 | `--disk <GO>` | Taille du disque, en Go. |
-| `-i`, `--index <INDEX>` | Édition installée depuis un WIM, ou depuis une ISO sans fichier de réponses. Par défaut : 1. |
+| `-i`, `--index <INDEX>` | Édition installée depuis un WIM, ou depuis une ISO sans fichier de réponses. Par défaut : celle du preset, sinon 1. |
 | `--ignore <CONTROLE>` | Contrôle sans effet sur le résultat, `*` et `?` acceptés ; répétable. |
 | `--keep` | Garde la machine à la fin. |
 | `--memory <MO>` | Mémoire de la machine, en Mo. |
@@ -873,17 +875,19 @@ la construction et l'essai. `--json` écrit le rapport entier.
 
 | Code | Gravité | Signification |
 |---|---|---|
-| `NTL-VM-001` | Erreur | Image introuvable, ou qui ne se démarre pas dans une machine virtuelle. |
+| `NTL-VM-001` | Erreur | Image introuvable, ou qui ne se démarre pas dans une machine virtuelle ; Hyper-V ne prend que les disques VHD et VHDX. |
 | `NTL-VM-002` | Avertissement | L'installation attendra quelqu'un devant l'écran : disque, compte ou réponses manquants. |
-| `NTL-VM-003` | Avertissement | Aucun compte n'ouvre la machine : elle est contrôlée éteinte, ou, gardée, personne ne pourra l'ouvrir. |
-| `NTL-VM-004` | Avertissement | Le preset compte sur un réseau que la machine n'a pas. |
-| `NTL-VM-005` | Avertissement | Windows 11 refuse une machine sans Secure Boot ou sans puce TPM. |
+| `NTL-VM-003` | Avertissement | Aucun compte n'ouvre la machine : elle est contrôlée éteinte, ou, gardée, personne ne pourra l'ouvrir. De même si le service `vmicvmsession` est désactivé ou retiré. |
+| `NTL-VM-004` | Avertissement | Le preset compte sur un réseau que la machine n'a pas : domaine, logiciels ou paquets à télécharger. |
+| `NTL-VM-005` | Avertissement | Windows 11 refuse une machine sans Secure Boot, sans puce TPM ou de moins de 4096 Mo de mémoire. |
 | `NTL-VM-006` | Erreur, Avertissement | Scénario impossible avec cette image ; erreur s'il n'en reste aucun. |
 | `NTL-VM-007` | Avertissement | Maintenance sans mise à jour ni capacité, ou dont la source manque. |
 | `NTL-VM-008` | Avertissement | Mémoire ou disque trop petit pour Windows. |
 | `NTL-VM-009` | Avertissement | La règle du disque ne choisira pas celui de la machine. |
 | `NTL-VM-010` | Erreur | QEMU n'essaie que les images Linux. |
 | `NTL-VM-011` | Erreur | Démarrage par le réseau sans commutateur. |
+| `NTL-VM-012` | Erreur, Avertissement | Édition absente de l'image ; avertissement quand le preset n'en désigne aucune et que l'essai prend la première. |
+| `NTL-VM-013` | Avertissement | Pas assez de place dans l'espace de travail pour la copie du disque ou le Windows installé. |
 
 ### `ntlike trial list`
 

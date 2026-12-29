@@ -40,6 +40,7 @@ internal static partial class TrialChecks
         var preset = plan.Request.Preset;
         var report = ComputerReport.Parse(facts.Report);
         checks.AddRange(ImageOf(plan, facts));
+        checks.AddRange(EditionOf(plan, facts.Edition));
         checks.AddRange(SetupOf(plan, facts, report));
         checks.AddRange(IdentityOf(plan, facts, report));
         if (OwnAnswer(plan))
@@ -53,7 +54,7 @@ internal static partial class TrialChecks
         checks.AddRange(SoftwareOf(plan, report));
         checks.AddRange(ServicesOf(facts));
         checks.AddRange(DriversOf(report));
-        checks.AddRange(SecretsOf(facts, report));
+        checks.AddRange(SecretsOf(plan, facts, report));
         checks.AddRange(SystemOf(plan, scenario, facts));
         checks.AddRange(OthersOf(plan, report));
         return checks;
@@ -61,13 +62,14 @@ internal static partial class TrialChecks
 
     /// <summary>Contrôles faits sur le disque d'une machine éteinte.</summary>
     /// <param name="plan">Essai.</param>
-    /// <param name="buildId">Construction dont l'image porte la marque.</param>
+    /// <param name="found">Ce que le disque dit : marque de la construction et édition.</param>
     /// <param name="comparison">Comparaison avec le preset ; null si le disque n'a pas pu être lu.</param>
     /// <param name="reason">Pourquoi la machine n'a pas été contrôlée en marche.</param>
     /// <param name="inputs">Fichiers du preset.</param>
-    public static IReadOnlyList<TrialCheck> Offline(TrialPlan plan, string? buildId, InstalledComparison? comparison, string reason, IPlanInputs? inputs = null) =>
+    public static IReadOnlyList<TrialCheck> Offline(TrialPlan plan, TrialFacts found, InstalledComparison? comparison, string reason, IPlanInputs? inputs = null) =>
     [
-        .. ImageOf(plan, new TrialFacts { BuildId = buildId ?? string.Empty }),
+        .. ImageOf(plan, found),
+        .. EditionOf(plan, found.Edition),
         .. ComparisonOf(plan, comparison, inputs),
         .. new[] { Setup, Accounts, Kept, SoftwareSection, Drivers, Security, SystemSection }.Where(s => s != Kept || plan.Request.Preset.Components?.Protect is { Count: > 0 }).Select(s => new TrialCheck(s, "Contrôle en marche", TrialCheckState.Skipped) { Actual = reason }),
     ];
@@ -117,6 +119,16 @@ internal static partial class TrialChecks
     private static IEnumerable<TrialCheck> ImageOf(TrialPlan plan, TrialFacts facts)
     {
         var expected = plan.Image.BuildId;
+        if (plan.Image.Kind == TrialMediaKind.Network)
+        {
+            // Le serveur a donné l'image qu'il a : rien ne dit qu'il a reçu la dernière.
+            var last = plan.Request.Build?.Id ?? string.Empty;
+            var given = facts.BuildId.Length == 0 ? "image sans marque" : facts.BuildId;
+            yield return !plan.Request.Preset.Build.ImageIdentity || (last.Length == 0 && facts.BuildId.Length == 0) ? new TrialCheck(Image, "Image installée par le réseau", TrialCheckState.Skipped) { Actual = given }
+                : new TrialCheck(Image, "Image installée par le réseau", Same(facts.BuildId, last) ? TrialCheckState.Right : TrialCheckState.Review) { Expected = last, Actual = given };
+            yield break;
+        }
+
         if (expected.Length == 0)
         {
             yield break;
@@ -134,6 +146,24 @@ internal static partial class TrialChecks
         {
             yield return new TrialCheck(Image, "Image de cette construction", TrialCheckState.Failed) { Expected = expected, Actual = facts.BuildId.Length == 0 ? "image sans marque" : facts.BuildId };
         }
+    }
+
+    /// <summary>L'édition installée est celle que l'essai a choisie, ou que le fichier de réponses du preset désigne.</summary>
+    private static IEnumerable<TrialCheck> EditionOf(TrialPlan plan, string installed)
+    {
+        if (plan.Edition is not { EditionId: { Length: > 0 } expected } edition)
+        {
+            yield break;
+        }
+
+        // Une clé de produit peut faire passer Windows à une autre édition.
+        var hasKey = plan.Answer != TrialAnswer.Minimal && !string.IsNullOrWhiteSpace(plan.Request.Preset.Unattend.ProductKey);
+        yield return installed.Length == 0 ? new TrialCheck(Setup, "Édition", TrialCheckState.Review) { Expected = expected, Actual = "non lue" }
+            : new TrialCheck(Setup, "Édition", Same(installed, expected) ? TrialCheckState.Right : hasKey ? TrialCheckState.Review : TrialCheckState.Failed)
+            {
+                Expected = $"{expected} ({edition.Name})",
+                Actual = installed,
+            };
     }
 
     private static IEnumerable<TrialCheck> SetupOf(TrialPlan plan, TrialFacts facts, ComputerReport? report)
@@ -464,7 +494,7 @@ internal static partial class TrialChecks
         }
     }
 
-    private static IEnumerable<TrialCheck> SecretsOf(TrialFacts facts, ComputerReport? report)
+    private static IEnumerable<TrialCheck> SecretsOf(TrialPlan plan, TrialFacts facts, ComputerReport? report)
     {
         foreach (var found in facts.Secrets.GroupBy(s => s.Secret, StringComparer.Ordinal))
         {
@@ -476,19 +506,22 @@ internal static partial class TrialChecks
             yield return new TrialCheck(Security, "Secrets du preset", TrialCheckState.Right) { Actual = $"{facts.SecretsSearched} cherché{(facts.SecretsSearched > 1 ? "s" : string.Empty)}, aucun trouvé" };
         }
 
-        if (facts.AutoLogonPassword)
+        // Le fichier de réponses minimal et son ouverture de session viennent de l'essai, pas de l'image.
+        var isOwn = plan.Answer == TrialAnswer.Minimal;
+        if (facts.AutoLogonPassword && !isOwn)
         {
             yield return new TrialCheck(Security, "Mot de passe d'ouverture de session", TrialCheckState.Failed) { Actual = "encore dans le registre" };
         }
 
-        foreach (var file in facts.AnswerFiles)
+        foreach (var file in isOwn ? [] : facts.AnswerFiles)
         {
             yield return new TrialCheck(Security, "Fichier de réponses", TrialCheckState.Review) { Actual = "resté : " + file };
         }
 
         foreach (var place in (report?.Reasons ?? []).Select(r => SecretReason().Match(r)).Where(m => m.Success).Select(m => m.Groups[1].Value))
         {
-            if (!(facts.AutoLogonPassword && place.Contains("Winlogon", StringComparison.OrdinalIgnoreCase)))
+            var isLogon = place.Contains("Winlogon", StringComparison.OrdinalIgnoreCase);
+            if (!(isLogon && facts.AutoLogonPassword) && !(isOwn && (isLogon || Path.GetFileName(place.Replace('\\', '/')).StartsWith("unattend", StringComparison.OrdinalIgnoreCase))))
             {
                 yield return new TrialCheck(Security, "Secret laissé", TrialCheckState.Failed) { Actual = place };
             }

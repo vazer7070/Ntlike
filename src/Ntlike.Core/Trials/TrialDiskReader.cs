@@ -40,6 +40,8 @@ public sealed class TrialDiskReader(IInstalledHost installed, IImageInventory in
     /// <summary>Clé où Windows note que son installation ou son premier démarrage est en cours.</summary>
     private const string SetupKey = @"HKLM\SYSTEM\Setup";
 
+    private const string VersionKey = @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+
     private static readonly string[] SetupValues = ["SystemSetupInProgress", "OOBEInProgress"];
 
     public Task<TrialDiskReading> ReadAsync(TrialPlan plan, string disk, string reason, IPlanInputs? inputs = null, IReadOnlyDictionary<string, string>? searched = null, CancellationToken cancellationToken = default)
@@ -57,11 +59,12 @@ public sealed class TrialDiskReader(IInstalledHost installed, IImageInventory in
             opened = await installed.OpenAsync(disk, layout, cancellationToken).ConfigureAwait(false);
             var windows = opened.Windows;
             var identity = await inventory.ReadRegistryKeyAsync(windows.Root, BuildIdentity.RegistryKey, cancellationToken).ConfigureAwait(false);
-            var buildId = identity?.Values.FirstOrDefault(v => string.Equals(v.Name, BuildIdentity.IdValue, StringComparison.OrdinalIgnoreCase))?.Data;
+            var version = await inventory.ReadRegistryKeyAsync(windows.Root, VersionKey, cancellationToken).ConfigureAwait(false);
+            var found = new TrialFacts { BuildId = Value(identity, BuildIdentity.IdValue), Edition = Value(version, "EditionID") };
             var comparison = await installed.CompareAsync(plan.Request.Preset, new InstalledRequest { Windows = windows }, layout, inputs, cancellationToken).ConfigureAwait(false);
             var setup = await inventory.ReadRegistryKeyAsync(windows.Root, SetupKey, cancellationToken).ConfigureAwait(false);
             bool? unfinished = setup is null ? null : setup.Values.Any(v => v.Name is { } name && SetupValues.Contains(name, StringComparer.OrdinalIgnoreCase) && v.Data.Trim() is not ("0" or "" or "0x0" or "0x00000000"));
-            return new TrialDiskReading(windows.Label, [Finished(unfinished), .. TrialChecks.Offline(plan, buildId, comparison, reason, inputs)]) { IsUnfinished = unfinished == true };
+            return new TrialDiskReading(windows.Label, [Finished(unfinished), .. TrialChecks.Offline(plan, found, comparison, reason, inputs)]) { IsUnfinished = unfinished == true };
         }
         catch (InstalledHostException ex)
         {
@@ -75,6 +78,8 @@ public sealed class TrialDiskReader(IInstalledHost installed, IImageInventory in
             }
         }
     }
+
+    private static string Value(OfflineRegistryKey? key, string name) => key?.Values.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase))?.Data ?? string.Empty;
 
     private async Task<TrialDiskReading> LinuxAsync(TrialPlan plan, string disk, IReadOnlyDictionary<string, string>? searched, CancellationToken cancellationToken)
     {
