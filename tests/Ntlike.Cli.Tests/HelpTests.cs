@@ -82,9 +82,12 @@ public class HelpTests
         "host updates",
         "host upgrade",
         "image cleanup",
+        "image convert",
         "image dependencies",
+        "image edit",
         "image inventory",
         "image list",
+        "image merge",
         "image mount",
         "image mounted",
         "image remount",
@@ -125,6 +128,10 @@ public class HelpTests
         "pxe files",
         "pxe linux",
         "pxe test",
+        "queue add",
+        "queue list",
+        "queue remove",
+        "queue run",
         "report compare",
         "report delete",
         "report list",
@@ -237,7 +244,7 @@ public class HelpTests
                 }
             }
 
-            Assert.True(positional <= command.Arguments.Count, $"{command} : trop d'arguments dans un exemple.");
+            Assert.True(command.TakesManyArguments || positional <= command.Arguments.Count, $"{command} : trop d'arguments dans un exemple.");
         });
     });
 

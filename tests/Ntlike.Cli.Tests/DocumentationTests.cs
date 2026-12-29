@@ -145,6 +145,7 @@ public partial class DocumentationTests
         [typeof(ShelvedPackJson)] = "drivers packs list",
         [typeof(FogFleetModelJson)] = "fog models",
         [typeof(BuildJson)] = "report list",
+        [typeof(Ntlike.Cli.Commands.Queue.QueueItemJson)] = "queue list",
         [typeof(Ntlike.Cli.Commands.Trials.TrialJson)] = "trial list",
         [typeof(UpdateJson)] = "updates list",
         [typeof(HostInfoJson)] = "host info",
@@ -543,7 +544,7 @@ public partial class DocumentationTests
             Assert.True(i < arguments.Count, $"Valeur manquante : {example}");
         }
 
-        Assert.True(positional <= command.Arguments.Count, $"Trop d'arguments : {example}");
+        Assert.True(command.TakesManyArguments || positional <= command.Arguments.Count, $"Trop d'arguments : {example}");
     }
 
     private static List<(string Name, Type Type)> JsonProperties(Type type) => type.GetProperties(BindingFlags.Instance | BindingFlags.Public)

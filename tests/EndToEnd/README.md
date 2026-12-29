@@ -8,6 +8,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Invoke-FullTest.ps1` | Enchaîne toutes les étapes et affiche le bilan. |
 | `New-TestInputs.ps1` | Prépare le dossier du preset : pilotes, installateurs, logo, associations, dossier `$OEM$`, tous les réglages sans risque du catalogue. |
 | `Test-Image.ps1` | Monte l'ISO produite en lecture seule et vérifie applications, capacités, fonctionnalités, pilotes, fichiers, chaque valeur de registre, services, WinRE et boot.wim. |
+| `Test-Convert.ps1` | ISO, WIM, ESD, SWM et disque virtuel convertis l'un en l'autre, éditions copiées, renommées et supprimées, deux sources réunies dans un support, une conversion coupée. Chaque résultat est relu et comparé par DISM. À part ; quarante minutes, un quart d'heure avec `-Quick`. |
 | `Images.ps1` | Fonctions des deux scripts suivants : image copiée, montée et relue sans NTLike, journaux d'une construction. |
 | `Test-Resume.ps1` | Coupe trois fois une construction, pendant un retrait, une commande DISM et l'inventaire final : programmes arrêtés, abandon, reprises, puis image comparée avec celle d'une construction d'une traite (fichiers, services, applications, paquets). À part. |
 | `Test-Protection.ps1` | Image montée par `ntlike image mount`, liens entre composants comparés au registre et aux manifestes, fonctions protégées, second retrait après les ajouts, anciennes versions des applications. À part : `Invoke-FullTest.ps1` ne le lance pas. |
@@ -45,6 +46,7 @@ et à Microsoft Defender : trois quarts d'heure. Le mode **pilotes** lance `Test
 variante **leger**.
 Le mode **retraits** lance `Test-Protection.ps1`, puis `Test-Resume.ps1`, qui compare ses reprises à l'image du premier : une heure ; vingt minutes
 pour la variante **leger**, qui n'en garde que les premières parties.
+Le mode **convertir** lance `Test-Convert.ps1`, avec `-Quick` pour la variante **leger**.
 Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**. Le mode **essai** lance `Test-Trial.ps1`, avec `-Quick` pour la variante **leger**.
 Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1`,
 sans image pour la variante **leger**. Le mode **secureboot** lance `Test-SecureBoot.ps1`, sans machine virtuelle pour la variante **leger**.

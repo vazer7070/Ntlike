@@ -12,6 +12,7 @@ using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Languages;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
+using Ntlike.Cli.Commands.Queue;
 using Ntlike.Cli.Commands.Report;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Import;
@@ -58,6 +59,7 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
         Of("build", "Construction", "Suit les constructions.",
         [
             CommandAction.Of<ReportListCommand>("list", "report list", "file", "constructions de l'espace de travail, la plus récente d'abord", "workspace"),
+            CommandAction.Of<QueueListCommand>("queue", "queue list", "file", "constructions à la suite, leurs résultats et leurs échecs"),
         ],
         [
             ToolParameter.Text("id", "state : opération à lire ; la dernière par défaut."),

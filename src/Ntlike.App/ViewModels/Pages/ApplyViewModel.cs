@@ -9,7 +9,9 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Services.Usb;
+using Ntlike.App.ViewModels.Conversion;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Conversion;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Execution;
@@ -37,6 +39,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     public const int ScriptTab = 2;
     public const int RunTab = 3;
     public const int HistoryTab = 4;
+    public const int QueueTab = 5;
 
     private readonly BuildService _build;
     private readonly PlanRunService _runs;
@@ -73,9 +76,27 @@ public sealed partial class ApplyViewModel : PageViewModel
         IMessenger messenger,
         IUsbKeyDialog? usbKey = null,
         StoppedBuildOpener? opener = null,
-        TrialService? trials = null)
+        TrialService? trials = null,
+        BuildQueueViewModel? queue = null)
         : base(session)
     {
+        Queue = queue;
+        if (queue is not null)
+        {
+            queue.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(BuildQueueViewModel.IsRunning))
+                {
+                    ApplyCommand.NotifyCanExecuteChanged();
+                    SimulateCommand.NotifyCanExecuteChanged();
+                    if (!queue.IsRunning && _isActive)
+                    {
+                        _ = RefreshAsync();
+                    }
+                }
+            };
+        }
+
         _build = build;
         _runs = runs;
         _preconditions = preconditions;
@@ -356,7 +377,10 @@ public sealed partial class ApplyViewModel : PageViewModel
     /// <summary>Exécutions terminées de cette session, la plus récente d'abord.</summary>
     public ObservableCollection<PlanRunSummary> History => _runs.History;
 
-    private bool CanLaunch => !IsChecking && !IsWorking && !IsRunning && Plan is { Steps.Count: > 0 };
+    /// <summary>Constructions à faire l'une après l'autre.</summary>
+    public BuildQueueViewModel? Queue { get; }
+
+    private bool CanLaunch => !IsChecking && !IsWorking && !IsRunning && Queue is not { IsRunning: true } && Plan is { Steps.Count: > 0 };
 
     private bool CanApply => CanLaunch && PreconditionRows.All(p => !IsBlocking(p.Item));
 
@@ -369,6 +393,7 @@ public sealed partial class ApplyViewModel : PageViewModel
     public override Task OnActivatedAsync()
     {
         _isActive = true;
+        Queue?.Reload();
         return Task.WhenAll(CheckAsync(), RefreshBuildsAsync());
     }
 
@@ -521,7 +546,7 @@ public sealed partial class ApplyViewModel : PageViewModel
             && (run.IsSimulation
                 || _dialogs.Confirm(
                     "Annuler l'exécution",
-                    "Annuler l'exécution ?\n" + (UsbKeyPlanner.IsUsbPlan(run.Plan) ? "La clé USB restera inachevée." : "Les modifications de l'image en cours seront perdues."),
+                    "Annuler l'exécution ?\n" + (UsbKeyPlanner.IsUsbPlan(run.Plan) ? "La clé USB restera inachevée." : ConversionPlanner.IsConversion(run.Plan) ? "Le résultat inachevé sera effacé." : "Les modifications de l'image en cours seront perdues."),
                     isDanger: true)))
         {
             _runs.Cancel();
@@ -1082,8 +1107,12 @@ public sealed partial class ApplyViewModel : PageViewModel
             case nameof(PlanRunService.Current):
                 ObserveRun();
 
-                // Vrai aussi pour une exécution lancée depuis la page « Sortie ».
-                SelectedTab = RunTab;
+                // Vrai aussi pour une exécution lancée depuis la page « Sortie » ; la liste garde son onglet d'une construction à l'autre.
+                if (Queue is not { IsRunning: true })
+                {
+                    SelectedTab = RunTab;
+                }
+
                 break;
             case nameof(PlanRunService.IsRunning):
                 OnPropertyChanged(nameof(IsRunning));

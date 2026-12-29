@@ -4,14 +4,21 @@
 # $NTL_SESSION/disks/image/devices : « PÉRIPHÉRIQUE|TYPE|UUID|ÉTIQUETTE|PARTUUID|NOM|PARENT » de chaque partition et volume, le parent d'abord.
 # $NTL_SESSION/disks/image/mounts  : ceux qui sont montés, la racine d'abord (ntl_disk_nodes).
 
+# ntl_image_copy IMAGE : son contenu, brut, dans $NTL_SESSION/disks/image/disk.raw. Rien n'y est ouvert : un disque chiffré s'y copie aussi.
+ntl_image_copy() {
+    local percent
+    mkdir -p -- "$NTL_SESSION/disks/image"
+    qemu-img convert -p -O raw -- "$1" "$NTL_SESSION/disks/image/disk.raw" | tr '\r' '\n' | sed -unE 's/^ *\(([0-9]+)\.[0-9]+\/100%\).*/\1/p' | uniq | while IFS= read -r percent; do ntl_progress "$percent"; done
+}
+
 # ntl_image_open IMAGE [TAILLE] [PHRASE] : copie, trouve la racine et l'ouvre dans $NTL_ROOT, avec ses autres partitions. TAILLE en Mio : le disque et
 # sa dernière partition s'agrandissent, jamais moins que l'original.
 ntl_image_open() {
-    local disk=$NTL_SESSION/disks/image file=$NTL_SESSION/disks/image/disk.raw size=${2:-} secret=${3:-} percent before number start sectors id device type uuid root='' sub='' name='' found NTL_GROWN=''
+    local disk=$NTL_SESSION/disks/image file=$NTL_SESSION/disks/image/disk.raw size=${2:-} secret=${3:-} before number start sectors id device type uuid root='' sub='' name='' found NTL_GROWN=''
     mkdir -p -- "$disk"
     : >"$disk/devices"
     : >"$disk/mounts"
-    qemu-img convert -p -O raw -- "$1" "$file" | tr '\r' '\n' | sed -unE 's/^ *\(([0-9]+)\.[0-9]+\/100%\).*/\1/p' | uniq | while IFS= read -r percent; do ntl_progress "$percent"; done
+    ntl_image_copy "$1"
     before=$(($(stat -c %s -- "$file") / 1048576))
     if [ -n "$size" ] && [ "$size" -lt "$before" ]; then ntl_warn "Le disque garde sa taille : $before Mio."; fi
     if [ -n "$size" ] && [ "$size" -gt "$before" ]; then ntl_image_enlarge "$file" "$size"; else size=''; fi

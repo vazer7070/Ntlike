@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Ntlike.App.Services.Downloads;
+using Ntlike.Core.Conversion;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
@@ -161,11 +162,38 @@ public sealed class BuildService
     /// <param name="isResuming">Plan d'une construction à reprendre, à la date de celle-ci.</param>
     /// <exception cref="InvalidOperationException">Aucune source n'est choisie.</exception>
     /// <exception cref="OperationCanceledException">Annulation, ou saisie d'un secret annulée par l'utilisateur.</exception>
-    public async Task<BuildPlan> CreatePlanAsync(BuildRequest? request = null, bool preview = false, CancellationToken cancellationToken = default, bool isResuming = false)
+    public Task<BuildPlan> CreatePlanAsync(BuildRequest? request = null, bool preview = false, CancellationToken cancellationToken = default, bool isResuming = false) =>
+        CreatePlanAsync(_session.Preset, request ?? CreateRequest(), preview, answers: null, isResuming, cancellationToken);
+
+    /// <summary>Plan à exécuter d'un autre preset que celui de la session.</summary>
+    /// <param name="preset">Preset, copié.</param>
+    /// <param name="request">Demande.</param>
+    /// <param name="answers">Secrets « à saisir » déjà donnés (<see cref="FindPromptedSecretsAsync"/>).</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    public Task<BuildPlan> CreatePlanAsync(Preset preset, BuildRequest request, IReadOnlyDictionary<(string Purpose, string? Label), string> answers, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(answers);
+        return CreatePlanAsync(preset, request, preview: false, answers, isResuming: false, cancellationToken);
+    }
+
+    /// <summary>Secrets « à saisir » que demandera la construction, sans rien demander ni télécharger.</summary>
+    public async Task<IReadOnlyList<(string Purpose, string? Label)>> FindPromptedSecretsAsync(Preset preset, BuildRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(request);
+        var completed = await CompleteAsync(Snapshot(preset), request, OnlineUpdateMode.Offline, cancellationToken);
+        var probe = new PreviewSecretResolver(_secrets);
+        await Task.Run(() => Build(completed, request, probe, isPreview: true), cancellationToken);
+        return probe.Prompted.Select(p => (p.Purpose, p.Secret.Data)).ToList();
+    }
+
+    private async Task<BuildPlan> CreatePlanAsync(
+        Preset source, BuildRequest effective, bool preview, IReadOnlyDictionary<(string Purpose, string? Label), string>? answers, bool isResuming, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var effective = request ?? CreateRequest();
-        var preset = Snapshot(_session.Preset);
+        var preset = Snapshot(source);
 
         // Premier passage sans saisie : c'est l'aperçu, et il révèle les secrets à demander.
         // Une reprise garde les fichiers de la construction arrêtée : le plan doit rester le même.
@@ -187,19 +215,25 @@ public sealed class BuildService
             return plan;
         }
 
-        var answers = new Dictionary<(string Purpose, string? Label), string>();
+        var given = new Dictionary<(string Purpose, string? Label), string>();
         foreach (var (secret, purpose) in prompted)
         {
+            if (answers?.TryGetValue((purpose, secret.Data), out var known) == true)
+            {
+                given[(purpose, secret.Data)] = known;
+                continue;
+            }
+
             var answer = _secrets.Resolve(secret, purpose);
             if (string.IsNullOrEmpty(answer))
             {
                 throw new OperationCanceledException($"Saisie annulée : {secret.Data ?? purpose}.");
             }
 
-            answers[(purpose, secret.Data)] = answer;
+            given[(purpose, secret.Data)] = answer;
         }
 
-        var resolver = new AnsweredSecretResolver(_secrets, answers);
+        var resolver = new AnsweredSecretResolver(_secrets, given);
         return await Task.Run(() => Build(online, effective, resolver, isPreview: false), cancellationToken);
     }
 
@@ -293,6 +327,13 @@ public sealed class BuildService
     {
         ArgumentNullException.ThrowIfNull(request);
         return Task.Run(() => UsbKeyPlanner.BuildPlan(request, _tools, _inputs), cancellationToken);
+    }
+
+    /// <summary>Plan d'une conversion (fichiers d'image, sans preset) ; ses contrôles lisent le disque hors du thread de l'interface.</summary>
+    public Task<BuildPlan> CreateConversionPlanAsync(ConversionRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return Task.Run(() => ConversionPlanner.BuildPlan(request, _tools, _inputs), cancellationToken);
     }
 
     /// <summary>

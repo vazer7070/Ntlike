@@ -1,0 +1,87 @@
+<UserControl x:Class="Ntlike.Gui.Views.Conversion.BuildQueueView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <DockPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+        <Button Content="Lancer la liste" Style="{StaticResource PrimaryButton}" Command="{Binding RunCommand}"
+                Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+        <Button Content="Arrêter la liste" Style="{StaticResource DangerButton}" Command="{Binding StopCommand}"
+                Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibility}}" />
+      </StackPanel>
+      <WrapPanel>
+        <Button Content="Ajouter" Margin="0,0,8,0" Command="{Binding AddCommand}" ToolTip="Ajouter cette construction" AutomationProperties.Name="Ajouter cette construction" />
+        <Button Content="Retirer" Margin="0,0,8,0" Command="{Binding RemoveCommand}" />
+        <Button Content="Refaire" Margin="0,0,8,0" Command="{Binding RetryCommand}" />
+        <Button Content="&#xE74A;" Style="{StaticResource IconButton}" Command="{Binding MoveUpCommand}" ToolTip="Monter" AutomationProperties.Name="Monter" />
+        <Button Content="&#xE74B;" Style="{StaticResource IconButton}" Margin="0,0,12,0" Command="{Binding MoveDownCommand}" ToolTip="Descendre" AutomationProperties.Name="Descendre" />
+        <CheckBox Content="Arrêter au premier échec" VerticalAlignment="Center" IsChecked="{Binding StopOnError}" />
+      </WrapPanel>
+    </DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Error}" Style="{StaticResource ErrorText}" Margin="0,0,0,8"
+               Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
+    <TextBlock DockPanel.Dock="Top" Text="Aucune construction" Style="{StaticResource CaptionText}"
+               Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
+    <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Constructions à faire" VerticalAlignment="Top"
+             Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <DockPanel Background="Transparent" ToolTip="{Binding Item.Preset}">
+            <DockPanel.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="Construire malgré les erreurs" IsChecked="{Binding Item.AllowErrors, Mode=OneWay}" Click="OnToggleErrors" />
+              </ContextMenu>
+            </DockPanel.ContextMenu>
+            <TextBlock DockPanel.Dock="Left" FontSize="14" Width="24">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource IconText}">
+                  <Setter Property="Text" Value="&#xE823;" />
+                  <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding State}" Value="Running">
+                      <Setter Property="Text" Value="&#xE768;" />
+                      <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="Succeeded">
+                      <Setter Property="Text" Value="&#xE73E;" />
+                      <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="CompletedWithErrors">
+                      <Setter Property="Text" Value="&#xE7BA;" />
+                      <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="Failed">
+                      <Setter Property="Text" Value="&#xE711;" />
+                      <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="Cancelled">
+                      <Setter Property="Text" Value="&#xE711;" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <Button DockPanel.Dock="Right" Content="&#xE712;" Style="{StaticResource IconButton}" Margin="8,0,0,0" Click="OnMenuButton" ToolTip="Options de la construction" AutomationProperties.Name="Options de la construction" />
+            <Button DockPanel.Dock="Right" Content="Dossier" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                    Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                    Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}}" />
+            <Button DockPanel.Dock="Right" Content="Journal" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                    Command="{Binding DataContext.OpenFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Log}"
+                    Visibility="{Binding Log, Converter={StaticResource NullToVisibility}}" />
+            <Button DockPanel.Dock="Right" Content="Rapport" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                    Command="{Binding DataContext.OpenFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Report}"
+                    Visibility="{Binding Report, Converter={StaticResource NullToVisibility}}" />
+            <StackPanel VerticalAlignment="Center">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding SourceText}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="380"
+                           VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="{Binding Item.Source}" />
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+              <TextBlock Text="{Binding ResultText}" Style="{StaticResource CaptionText}" Margin="0,2,0,0" />
+            </StackPanel>
+          </DockPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</UserControl>
