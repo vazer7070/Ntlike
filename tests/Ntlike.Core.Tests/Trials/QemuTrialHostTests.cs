@@ -131,6 +131,11 @@ public sealed class QemuTrialHostTests : IDisposable
         try
         {
             var child = int.Parse((await parent.StandardOutput.ReadLineAsync())!, System.Globalization.CultureInfo.InvariantCulture);
+            for (var tries = 0; tries < 100 && OperatingSystem.IsLinux() && File.ReadAllText($"/proc/{parent.Id}/comm").Trim() != "sleep"; tries++)
+            {
+                await Task.Delay(50);
+            }
+
             Assert.True(BuildJournals.Lives(Environment.MachineName, child, null, DateTimeOffset.Now));
             using (var process = Process.GetProcessById(child))
             {

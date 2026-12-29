@@ -45,7 +45,12 @@ public static class PresetSummary
                 preset is { System: PresetSystem.Linux, PostSetup.Report: { Enabled: true, SendToFog: true }, Deployment.Fog.Enabled: true } ? "rapport de chaque ordinateur" : null);
         }
 
-        void AddTrial() => Add(IssuePages.Trial, [.. preset.Trial.Scenarios.Distinct().Select((s, i) => i == 0 ? "essai : " + TrialText.Name(s).ToLowerInvariant() : TrialText.Name(s).ToLowerInvariant())]);
+        void AddTrial() => Add(
+            IssuePages.Trial,
+            [
+                .. preset.Trial.Scenarios.Distinct().Select((s, i) => i == 0 ? "essai : " + TrialText.Name(s).ToLowerInvariant() : TrialText.Name(s).ToLowerInvariant()),
+                Count(preset.Trial.IgnoredChecks.Count, "contrôle ignoré", "contrôles ignorés"),
+            ]);
 
         if (preset.System == PresetSystem.Linux)
         {

@@ -185,6 +185,8 @@ deployment.network.winPEOptionalComponents
 deployment.pxe.dhcpServers
 deployment.pxe.linux.source
 deployment.pxe.linux.machines
+trial.scenarios
+trial.ignoredChecks
 linux.repositories.remove
 linux.repositories.disable
 linux.repositories.enable

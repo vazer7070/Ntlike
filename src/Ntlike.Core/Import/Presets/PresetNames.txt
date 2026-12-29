@@ -842,14 +842,14 @@ memoryMb = Mémoire (Mo)
 processors = Processeurs
 diskSizeGb = Disque (Go)
 secureBoot = Secure Boot
-tpm = Puce TPM
-switch = Réseau
-timeoutMinutes = Durée maximale (minutes)
+tpm = TPM 2.0
+switch = Commutateur
+timeoutMinutes = Durée maximale en minutes
 keepMachine = Garder la machine
 ignoredChecks = Contrôles ignorés | Contrôle ignoré
-update = Mise à jour à essayer
-capability = Capacité à essayer
-capabilitySource = ISO des fonctionnalités
+update = Maintenance : Mise à jour
+capability = Maintenance : Capacité
+capabilitySource = Maintenance : ISO des capacités
 
 [linux.image]
 variants = Variantes | Variante
@@ -1986,7 +1986,7 @@ Maintenance = Maintenance
 
 [=TrialSecureBoot]
 Auto = Selon l'image
-Windows = Windows
+Windows = Microsoft Windows
 MicrosoftUefiCa = Autorité UEFI de Microsoft
 Off = Désactivé
 
