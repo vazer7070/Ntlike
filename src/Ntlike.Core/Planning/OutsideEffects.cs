@@ -3,7 +3,7 @@ using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Planning;
 
-/// <summary>Ce qu'une action fait au-delà de l'image et de l'espace de travail (<see cref="PlanAction.Effect"/>). Sans influence sur l'exécution.</summary>
+/// <summary>Ce qu'une action fait au-delà de l'image et des fichiers de NTLike (<see cref="PlanAction.Effect"/>). Sans influence sur l'exécution.</summary>
 public abstract record OutsideEffect;
 
 /// <summary>Programme écrit ou choisi par l'utilisateur, lancé par la construction.</summary>
@@ -17,6 +17,10 @@ public sealed record UserProgramEffect(string Name, string Kind, string Text, bo
 /// <summary>Écriture, envoi ou réglage hors de l'espace de travail.</summary>
 /// <param name="Where">Dossier, partage ou serveur.</param>
 public sealed record DestinationEffect(string Where) : OutsideEffect;
+
+/// <summary>Dossier de l'espace de travail dont tout le contenu est remplacé ou effacé.</summary>
+/// <param name="Folder">Dossier.</param>
+public sealed record ReplacedFolderEffect(string Folder) : OutsideEffect;
 
 /// <summary>Effets d'un plan au-delà de l'image et de l'espace de travail, quelle que soit la phase de l'étape qui les porte.</summary>
 public static class OutsideEffects

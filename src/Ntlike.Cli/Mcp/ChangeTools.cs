@@ -28,6 +28,9 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
     /// <summary>Attente du premier résultat : les applications abandonnent un appel après une minute.</summary>
     private static readonly TimeSpan FirstWait = TimeSpan.FromSeconds(20);
 
+    /// <summary>Un support Windows contient un de ces fichiers dans <c>sources</c>.</summary>
+    private static readonly string[] MediaImages = ["install.wim", "install.esd", "install.swm", "boot.wim"];
+
     public IEnumerable<NtlikeTool> Create() => [Edit(), Build(), Fog(), Host(), Download()];
 
     private NtlikeTool Edit()
@@ -221,14 +224,20 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
             risks.Add("construit malgré des erreurs");
         }
 
-        risks.AddRange(OutsideEffects.Of(plan).Select(e => e switch
+        var isKnown = provider.GetRequiredService<PlanRunner>().Journals.List(plan.Layout.Root).Any(j => !j.Installed);
+        risks.AddRange(OutsideEffects.Of(plan).Where(e => e is not ReplacedFolderEffect replaced || HoldsOtherFiles(replaced.Folder)).Select(e => e switch
         {
+            ReplacedFolderEffect replaced => $"efface tout ce que contient {output.Show(replaced.Folder)}",
             UserProgramEffect program => $"lance « {output.Show(program.Name).Replace('»', '>')} » ({program.Kind}) : {output.Show(program.Text)}{(string.IsNullOrWhiteSpace(program.Arguments) ? string.Empty : " " + output.Show(program.Arguments))}",
             DestinationEffect destination => $"écrit hors de l'espace de travail : {output.Show(destination.Where)}",
             _ => throw new InvalidOperationException(e.GetType().Name),
         }));
 
         return risks.Count == 0 ? null : $"Un assistant demande une construction qui :\n- {string.Join("\n- ", risks)}";
+
+        // Le dossier « Media » d'une construction précédente est refait sans demander ; un dossier du même nom rempli par la personne, non.
+        bool HoldsOtherFiles(string folder) => files.DirectoryExists(folder) && files.EnumerateFiles(folder, "*", recurse: true).Any()
+            && !(isKnown && (folder != plan.Layout.MediaDirectory || files.EnumerateFiles(WinPath.Combine(folder, "sources"), "*", recurse: false).Any(f => MediaImages.Contains(WinPath.GetFileName(f).ToLowerInvariant()))));
 
         string? Value(string name) => Values(name).FirstOrDefault();
 

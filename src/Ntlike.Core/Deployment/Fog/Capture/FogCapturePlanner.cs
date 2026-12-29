@@ -90,7 +90,7 @@ public static class FogCapturePlanner
             IsLongRunning = true,
             Actions = [Machine(context, action, "Create", "Machine virtuelle, démarrage par le réseau"), action],
             Finally = context.Preset.Deployment.Fog.Capture.RemoveWhenDone
-                ? [Machine(context, action, "Remove", "Suppression de la machine virtuelle"), new DeletePathAction(folder) { Description = "Suppression du disque de capture" }]
+                ? [Machine(context, action, "Remove", "Suppression de la machine virtuelle"), new DeletePathAction(folder) { Description = "Suppression du disque de capture", Effect = new ReplacedFolderEffect(folder) }]
                 : [],
         };
         return disk is null ? [check, capture] : [check, disk, capture];

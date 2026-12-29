@@ -165,7 +165,7 @@ public static class FogDirectImagePlanner
             Phase = PlanPhase.Publish,
             IsLongRunning = true,
             Actions = [CreateSave(context)],
-            Finally = isOurs && capture.RemoveWhenDone ? [new DeletePathAction(WinPath.GetDirectoryName(disk)!) { Description = "Suppression du disque provisoire" }] : [],
+            Finally = isOurs && capture.RemoveWhenDone ? [new DeletePathAction(WinPath.GetDirectoryName(disk)!) { Description = "Suppression du disque provisoire", Effect = new ReplacedFolderEffect(WinPath.GetDirectoryName(disk)!) }] : [],
         });
         return [.. steps, .. Send(context)];
     }

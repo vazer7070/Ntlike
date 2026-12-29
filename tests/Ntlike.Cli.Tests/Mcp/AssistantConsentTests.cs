@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 
@@ -88,6 +89,33 @@ public sealed class AssistantConsentTests : IDisposable
         Assert.Contains(@"\\srv-deploiement\NTLike$", question);
         Assert.Contains("WDS sur srv-wds", question);
         Assert.Contains("remplacées", question);
+    }
+
+    /// <summary>La source est copiée en miroir dans « Media » de l'espace de travail : le contenu de ce dossier disparaît.</summary>
+    [Theory]
+    [InlineData(@"C:\NTLike\Media\Photos\2019.jpg", false, true)]
+    [InlineData(@"C:\NTLike\Media\Photos\2019.jpg", true, true)]
+    [InlineData(@"C:\NTLike\Media\sources\install.wim", false, true)]
+    [InlineData(@"C:\NTLike\Media\sources\install.wim", true, false)]
+    [InlineData(null, false, false)]
+    public async Task AMediaFolder_ThatIsNotFromABuild_IsNotReplacedSilently(string? existing, bool built, bool asks)
+    {
+        var file = _directory.Save(TestPresets.Simple());
+        if (built)
+        {
+            new BuildJournals(_host.Files).Save(new BuildJournal { Id = "20260101-000000", Workspace = @"C:\NTLike", State = BuildState.Succeeded });
+        }
+
+        if (existing is not null)
+        {
+            _host.Files.Add(existing);
+        }
+
+        await using var session = await McpSession.OpenAsync(_host, allowChanges: true);
+        await session.CallAsync("build_run", new { action = "start", preset = file, source = Media, workspace = @"C:\NTLike" });
+
+        Assert.Equal(asks, session.Questions.Count == 1);
+        Assert.All(session.Questions, q => Assert.Contains(@"efface tout ce que contient C:\NTLike\Media", q));
     }
 
     [Fact]
