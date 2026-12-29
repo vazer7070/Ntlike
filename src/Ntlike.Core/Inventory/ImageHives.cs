@@ -4,7 +4,7 @@ using Ntlike.Core.Registry;
 namespace Ntlike.Core.Inventory;
 
 /// <summary>Ruches d'une image montée, ouvertes à la demande et fermées ensemble ; clés désignées « en ligne ».</summary>
-internal sealed class ImageHives(ImageFileTree files) : IDisposable
+internal sealed class ImageHives(ImageFileTree files, Func<string, string?>? copyOf = null) : IDisposable
 {
     /// <summary>Classes de l'utilisateur par défaut, le plus souvent absentes d'une image.</summary>
     private const string UserClassesPath = @"Users\Default\AppData\Local\Microsoft\Windows\UsrClass.dat";
@@ -188,7 +188,7 @@ internal sealed class ImageHives(ImageFileTree files) : IDisposable
 
         try
         {
-            return _open[relativePath] = RegistryHive.Open(file.FullName);
+            return _open[relativePath] = RegistryHive.Open(copyOf?.Invoke(relativePath) ?? file.FullName);
         }
         catch (IOException ex) when (ex is not (FileNotFoundException or DirectoryNotFoundException))
         {

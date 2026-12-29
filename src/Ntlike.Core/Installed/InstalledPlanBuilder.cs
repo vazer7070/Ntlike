@@ -108,19 +108,19 @@ public static class InstalledPlanBuilder
             {
                 if (Has(reference, section))
                 {
-                    steps.Add(SectionStep(context, options, title, section, phase, secret: false));
+                    steps.Add(SectionStep(context, options, title, section, phase));
                 }
             }
         }
 
         if (Has(reference, "capabilities"))
         {
-            steps.Add(SectionStep(context, options, "Capacités", "capabilities", PlanPhase.EnableFeatures, secret: false));
+            steps.Add(SectionStep(context, options, "Capacités", "capabilities", PlanPhase.EnableFeatures));
         }
 
         if (Has(reference, "features"))
         {
-            steps.Add(SectionStep(context, options, "Fonctionnalités", "features", PlanPhase.EnableFeatures, secret: false));
+            steps.Add(SectionStep(context, options, "Fonctionnalités", "features", PlanPhase.EnableFeatures));
         }
 
         steps.AddRange(Drivers(context, windows));
@@ -128,14 +128,14 @@ public static class InstalledPlanBuilder
         {
             if (Has(reference, section))
             {
-                steps.Add(SectionStep(context, options, title, section, section == "services" ? PlanPhase.Registry : PlanPhase.RemoveComponents, secret: false));
+                steps.Add(SectionStep(context, options, title, section, section == "services" ? PlanPhase.Registry : PlanPhase.RemoveComponents));
             }
         }
 
         steps.AddRange(ComponentPlanner.ProvisionApps(context).Select(s => ToInstalled(s, windows)));
         if (reference.Registry.Count > 0)
         {
-            steps.Add(SectionStep(context, options, "Réglages", "registry", PlanPhase.Registry, secret: reference.Secrets.Count > 0));
+            steps.Add(SectionStep(context, options, "Réglages", "registry", PlanPhase.Registry, reference.Secrets));
         }
 
         if (windows.Online)
@@ -156,10 +156,14 @@ public static class InstalledPlanBuilder
                 Id = context.StepId("cleanup"),
                 Title = "Nettoyage",
                 Phase = PlanPhase.Cleanup,
-                TargetLabel = windows.Label,
-                Actions = [new DeletePathAction(ScriptPath(context)) { IgnoreMissing = true, Description = "Supprime le script de correction" }],
+                    Actions = [new DeletePathAction(ScriptPath(context)) { IgnoreMissing = true, Description = "Supprime le script de correction" }],
                 OnFailure = FailurePolicy.Continue,
             });
+        }
+
+        foreach (var step in steps)
+        {
+            step.TargetLabel = windows.Label;
         }
 
         plan.Steps.AddRange(steps);
@@ -187,7 +191,7 @@ public static class InstalledPlanBuilder
         {
             if (Has(reference, section))
             {
-                steps.Add(SectionStep(context, options, title, section, section == "drivers" ? PlanPhase.Drivers : PlanPhase.RemoveComponents, secret: false));
+                steps.Add(SectionStep(context, options, title, section, section == "drivers" ? PlanPhase.Drivers : PlanPhase.RemoveComponents));
             }
         }
 
@@ -225,7 +229,6 @@ public static class InstalledPlanBuilder
             Id = context.StepId("prepare"),
             Title = $"Préparation de {Name(windows)}",
             Phase = PlanPhase.Prepare,
-            TargetLabel = windows.Label,
             Actions =
             [
                 new CreateDirectoryAction(context.Layout.ScratchDirectory),
@@ -240,9 +243,10 @@ public static class InstalledPlanBuilder
     }
 
     /// <summary>Une section du script ; il refuse un ordinateur qui n'est pas celui de l'aperçu.</summary>
-    private static PlanStep SectionStep(PlanContext context, InstalledRequest options, string title, string section, PlanPhase phase, bool secret)
+    private static PlanStep SectionStep(PlanContext context, InstalledRequest options, string title, string section, PlanPhase phase, IReadOnlyDictionary<string, string>? secrets = null)
     {
         var windows = options.Windows;
+        var secret = secrets is { Count: > 0 };
         var arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + CommandLine.QuoteAlways(ScriptPath(context))
             + " -Action Apply -Section " + section
             + (windows.Computer.Length == 0 ? string.Empty : " -Computer " + CommandLine.QuoteAlways(windows.Computer))
@@ -255,7 +259,6 @@ public static class InstalledPlanBuilder
             Id = context.StepId("installed-" + section),
             Title = title,
             Phase = phase,
-            TargetLabel = windows.Label,
             IsLongRunning = section is "apps" or "packages" or "capabilities" or "features",
             OnFailure = FailurePolicy.Continue,
             Actions =
@@ -269,8 +272,7 @@ public static class InstalledPlanBuilder
         };
         if (secret)
         {
-            var reference = InstalledReference.Of(context);
-            step.Actions.Insert(0, new WriteTextFileAction(SecretPath(context), JsonSerializer.Serialize(reference.Secrets, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+            step.Actions.Insert(0, new WriteTextFileAction(SecretPath(context), JsonSerializer.Serialize(secrets, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
             {
                 Description = "Valeurs secrètes du registre",
                 Encoding = TextFileEncoding.Utf8,
@@ -295,7 +297,6 @@ public static class InstalledPlanBuilder
             Id = context.StepId("restore-point"),
             Title = "Point de restauration",
             Phase = PlanPhase.Prepare,
-            TargetLabel = windows.Label,
             Actions = [new PowerShellAction(InstalledScript.Template("RestorePoint").TrimStart('\uFEFF')) { Description = $"Crée un point de restauration sur {Name(windows)}" }],
             IsLongRunning = true,
         });
@@ -368,8 +369,7 @@ public static class InstalledPlanBuilder
                 Id = context.StepId("drivers-add"),
                 Title = $"Pilotes : {ShortText.Path(label)}",
                 Phase = PlanPhase.Drivers,
-                TargetLabel = windows.Label,
-                OnFailure = FailurePolicy.Continue,
+                    OnFailure = FailurePolicy.Continue,
                 IsLongRunning = true,
                 Report = [new ReportEntry(ReportSections.Drivers, ReportStatus.Added, label)],
                 Actions =
@@ -407,7 +407,6 @@ public static class InstalledPlanBuilder
                 Id = context.StepId("installed-setting"),
                 Title = hook.Label,
                 Phase = PlanPhase.Registry,
-                TargetLabel = context.RequireTarget().Label,
                 OnFailure = FailurePolicy.Continue,
                 Actions = [new PowerShellAction(library + "\r\n" + hook.PowerShell) { Description = hook.Label }],
             };
@@ -480,7 +479,6 @@ public static class InstalledPlanBuilder
                 Id = context.StepId("software"),
                 Title = $"Logiciel : {planned.DisplayName}",
                 Phase = PlanPhase.Software,
-                TargetLabel = context.RequireTarget().Label,
                 OnFailure = item.ContinueOnError ? FailurePolicy.Continue : FailurePolicy.Abort,
                 IsLongRunning = true,
                 Report = [new ReportEntry(ReportSections.Software, ReportStatus.Added, planned.DisplayName)],

@@ -135,7 +135,7 @@ public sealed class PlanStep
     public PlanPhase Phase { get; init; }
 
     /// <summary>Libellé de la cible (ex. « install.wim #6 — Windows 11 Pro »), null pour une étape globale.</summary>
-    public string? TargetLabel { get; init; }
+    public string? TargetLabel { get; set; }
 
     public List<PlanAction> Actions { get; init; } = new();
 
