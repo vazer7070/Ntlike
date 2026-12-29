@@ -2,6 +2,7 @@ using System.Xml.Linq;
 using Ntlike.Core.Components;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Unattend;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Import;
 
@@ -18,7 +19,13 @@ internal static class NtlitePresetReader
     private const string OwnName = "Nom propre à NTLite.";
 
     /// <summary>Lecture d'un élément : vrai s'il est repris.</summary>
-    private delegate bool ElementReader(Preset preset, XElement element, PresetImportOptions options);
+    private delegate bool ElementReader(Preset preset, XElement element, Context context);
+
+    /// <summary>Réglages de l'import, et remarques à montrer.</summary>
+    private sealed record Context(PresetImportOptions Options)
+    {
+        public List<ValidationIssue> Issues { get; } = [];
+    }
 
     /// <summary>Éléments lus : dernier nom du chemin (et, s'il compte, un parent), puis lecture. Le premier qui réussit l'emporte.</summary>
     private static readonly (string? Parent, string? Name, ElementReader Read)[] Elements =
@@ -37,8 +44,9 @@ internal static class NtlitePresetReader
     {
         var preset = new Preset();
         var missing = new List<NotImportedItem>();
+        var context = new Context(options);
         Visit(ImportXml.Load(text).Root!);
-        return new PresetImport(PresetImportKind.NtlitePreset, source, preset) { NotImported = missing };
+        return new PresetImport(PresetImportKind.NtlitePreset, source, preset) { NotImported = missing, Issues = context.Issues };
 
         void Visit(XElement element)
         {
@@ -63,23 +71,25 @@ internal static class NtlitePresetReader
         bool TryRead(XElement element) => Elements.Any(e =>
             (e.Name is null || element.Name.LocalName == e.Name)
             && (e.Parent is null || element.Ancestors().Any(a => a.Name.LocalName == e.Parent))
-            && e.Read(preset, element, options));
+            && e.Read(preset, element, context));
     }
 
     /// <summary>Réglages de fichier de réponses, dans l'espace de noms de Windows.</summary>
-    private static bool AnswerFile(Preset preset, XElement element, PresetImportOptions options)
+    private static bool AnswerFile(Preset preset, XElement element, Context context)
     {
         if (element.Name.Namespace != UnattendXml.Ns)
         {
             return false;
         }
 
-        AnswerFileReader.Read(element.ToString(), new AnswerFileImportOptions { Secret = options.Secret }).ApplyTo(preset);
+        var read = AnswerFileReader.Read(element.ToString(), new AnswerFileImportOptions { Secret = context.Options.Secret });
+        read.ApplyTo(preset);
+        context.Issues.AddRange(read.Issues);
         return true;
     }
 
     /// <summary>Fichier nommé par son chemin complet, rangé d'après son extension ; un programme demande des choix que le fichier ne dit pas.</summary>
-    private static bool File(Preset preset, XElement element, PresetImportOptions options)
+    private static bool File(Preset preset, XElement element, Context context)
     {
         var path = element.Value.Trim();
         if (element.HasElements || path.Length < 4 || path.AsSpan().ContainsAny('\n', '"') || !(path[1] == ':' || path.StartsWith(@"\\", StringComparison.Ordinal)))
@@ -107,7 +117,7 @@ internal static class NtlitePresetReader
     }
 
     /// <summary>Fonctionnalité de Windows, nommée comme par DISM, avec un état oui ou non.</summary>
-    private static bool Feature(Preset preset, XElement element, PresetImportOptions options)
+    private static bool Feature(Preset preset, XElement element, Context context)
     {
         var name = ((string?)element.Attribute("name"))?.Trim();
         if (name is null || FeatureCatalog.Default.FindByName(name) is null || !bool.TryParse(element.Value.Trim(), out var enabled))
@@ -120,7 +130,7 @@ internal static class NtlitePresetReader
     }
 
     /// <summary><c>&lt;c&gt;nom 'description'&lt;/c&gt;</c> : repris si le nom est celui d'une application ou d'une capacité de Windows.</summary>
-    private static bool RemovedComponent(Preset preset, XElement element, PresetImportOptions options)
+    private static bool RemovedComponent(Preset preset, XElement element, Context context)
     {
         var name = element.Value.Trim().Split(' ', '\'')[0];
         if (CapabilityCatalog.Default.FindByName(name) is not null && name.Contains("~~", StringComparison.Ordinal))

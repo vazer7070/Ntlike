@@ -227,6 +227,16 @@ public sealed class PresetImporterTests
             import.NotImported.Select(i => i.Path));
     }
 
+    /// <summary>Le fichier de réponses d'un preset NTLite a les mêmes remarques qu'un fichier de réponses seul.</summary>
+    [Fact]
+    public void NtlitePreset_GivesTheRemarksOfItsAnswerFile()
+    {
+        const string file = """<unattend xmlns="urn:schemas-microsoft-com:unattend"><!-- Parc --><settings pass="specialize"><component name="Microsoft-Windows-Fictif"><Reglage>1</Reglage></component></settings></unattend>""";
+        var expected = Read(file).Issues;
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected.Select(i => i.Code), Read($"""<Preset xmlns="urn:schemas-nliteos-com:pn.v1"><Unattended>{file}</Unattended></Preset>""").Issues.Select(i => i.Code));
+    }
+
     [Fact]
     public void UpdateFolder_IsReadWithItsSubfolders()
     {
