@@ -27,6 +27,7 @@ public static class PresetParts
         [HeaderId] = "Description du preset",
         ["components"] = "Composants, fichiers et tâches retirés",
         ["features"] = "Fonctionnalités et applications",
+        ["languages"] = "Langues",
         ["updates"] = "Mises à jour",
         ["drivers"] = "Pilotes",
         ["registry"] = "Réglages et registre",

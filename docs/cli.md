@@ -97,6 +97,12 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`updates search`](#ntlike-updates-search) | Cherche dans le catalogue Microsoft Update. | tous |
 | [`updates get`](#ntlike-updates-get) | Télécharge des mises à jour. | tous ; Windows, administrateur pour une source |
 | [`updates cache`](#ntlike-updates-cache) | Taille des mises à jour gardées ; les supprime. | tous |
+| [`languages list`](#ntlike-languages-list) | Liste les langues d'une version de Windows. | tous |
+| [`languages features`](#ntlike-languages-features) | Liste les fonctionnalités à la demande, leur taille et leurs dépendances. | tous |
+| [`languages image`](#ntlike-languages-image) | Liste les langues d'un Windows monté. | tous |
+| [`languages sources`](#ntlike-languages-sources) | Dit ce que contiennent des dossiers et des ISO de langues. | tous |
+| [`languages media`](#ntlike-languages-media) | Liste les supports de langues que Microsoft publie. | tous |
+| [`languages get`](#ntlike-languages-get) | Télécharge un support de Microsoft et contrôle ses signatures. | tous ; Windows pour `.NET Framework 3.5` |
 | [`drivers coverage`](#ntlike-drivers-coverage) | Dit, par modèle, quels périphériques resteront sans pilote. | tous |
 | [`drivers export`](#ntlike-drivers-export) | Copie les pilotes tiers de cet ordinateur ou d'une image. | Windows, administrateur |
 | [`drivers signature`](#ntlike-drivers-signature) | Contrôle la signature des pilotes d'un dossier. | tous |
@@ -1074,6 +1080,93 @@ Avec `--json` :
 | `workspace` | Espace de travail. |
 | `size` | Place occupée, en octets : `downloads`, `extracted`, `images`, `total`. |
 | `freed` | Avec `--clear` : place libérée, dans la même forme. |
+
+## Langues et fonctionnalités à la demande
+
+Les réglages d'une construction sont dans [`languages`](presets.md#languages--langues) et
+[`features`](presets.md#features--fonctionnalités-capacités-et-applications-à-ajouter).
+
+### `ntlike languages list`
+
+Liste les langues dont l'interface existe : module complet, ou module d'interface au-dessus d'une langue de base.
+
+| Option | Description |
+|---|---|
+| `--build <NUMERO>` | Build de Windows, ex. `26100`. Par défaut : toutes. |
+| `--windows-server` | Langues de Windows Server. |
+| `--json` | Sortie JSON : `tag`, `name`, `kind` (`pack`, `interface`), `bases`, `features`. |
+
+```powershell
+ntlike languages list --build 26100
+```
+
+### `ntlike languages features`
+
+Liste les fonctionnalités à la demande que Microsoft documente, hors langues.
+
+| Option | Description |
+|---|---|
+| `--build <NUMERO>` | Build de Windows, ex. `26100`. Par défaut : toutes. |
+| `--windows-server` | Fonctionnalités de Windows Server. |
+| `--json` | Sortie JSON : `identity`, `name`, `category`, `size` (octets), `requires`, `hasLanguages`, `preinstalled`, `system`, `minBuild`, `maxBuild`. |
+
+```powershell
+ntlike languages features --build 26100
+```
+
+### `ntlike languages image`
+
+Liste les langues d'une édition, de WinRE ou de boot.wim, une fois montés : interface et composants installés.
+
+| Option | Description |
+|---|---|
+| `--json` | Sortie JSON : `tag`, `name`, `hasInterface`, `features`. |
+
+```powershell
+ntlike languages image D:\Mount
+```
+
+### `ntlike languages sources`
+
+Reconnaît des dossiers et des ISO à leur contenu, sans les monter, et les retient pour les presets suivants. Sans argument : ceux
+déjà retenus.
+
+| Option | Description |
+|---|---|
+| `--forget` | Oublie ces sources ; leurs fichiers restent. |
+| `--json` | Sortie JSON : `path`, `build`, `size`, `languages`, `winPE`, `setup`, `languageFeatures`, `otherFeatures`. |
+
+```powershell
+ntlike languages sources D:\ISO\LanguagesAndOptionalFeatures.iso
+```
+
+### `ntlike languages media`
+
+Liste les supports dont Microsoft publie l'adresse, et la page qui la donne.
+
+| Option | Description |
+|---|---|
+| `--build <NUMERO>` | Build de Windows. |
+| `--windows-server` | Windows Server. |
+| `--json` | Sortie JSON : `id`, `name`, `system`, `minBuild`, `maxBuild`, `architecture`, `content`, `address`, `page`. |
+
+```powershell
+ntlike languages media --build 26100
+```
+
+### `ntlike languages get`
+
+Télécharge un support donné par [`languages media`](#ntlike-languages-media). Il n'est gardé que si ses fichiers sont signés par
+Microsoft et intacts ; il est ensuite retenu comme source.
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <DOSSIER>` | Dossier de destination. Obligatoire. |
+| `--json` | Sortie JSON : `path` et `media`, comme dans [`languages media`](#ntlike-languages-media). |
+
+```powershell
+ntlike languages get windows-11-24h2 --output D:\ISO
+```
 
 ## Pilotes et matériel
 

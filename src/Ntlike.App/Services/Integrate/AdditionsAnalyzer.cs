@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Components;
+using Ntlike.Core.Languages.Files;
+using Ntlike.Core.Languages.Sources;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -17,7 +19,11 @@ public sealed record AdditionsAnalysis(
     IReadOnlyList<IReadOnlyList<ValidationIssue>> Apps,
     IReadOnlyList<IReadOnlyList<ValidationIssue>> Capabilities,
     SourceFolderState Source,
-    string? SuggestedSource);
+    string? SuggestedSource)
+{
+    /// <summary>Fichiers des capacités : sources lues, supports à télécharger ou à fournir.</summary>
+    public required LanguageAnalysis Files { get; init; }
+}
 
 /// <summary>
 /// Vérification des capacités et des applications à ajouter. Les remarques sont celles du validateur et du planificateur qui
@@ -47,10 +53,12 @@ public static partial class AdditionsAnalyzer
                 AddAppx = features.AddAppx,
             },
             Components = new ComponentOptions { RemoveCapabilities = session.Preset.Components.RemoveCapabilities },
+            Languages = new LanguageOptions { Sources = session.Preset.Languages.Sources, Download = session.Preset.Languages.Download },
         });
     }
 
-    public static AdditionsAnalysis Analyze(AnalysisRequest request, IPlanInputs inputs, CancellationToken cancellationToken = default)
+    /// <param name="memory">Sources déjà employées, ou null.</param>
+    public static AdditionsAnalysis Analyze(AnalysisRequest request, IPlanInputs inputs, LanguageSourceMemory? memory = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(inputs);
@@ -62,12 +70,28 @@ public static partial class AdditionsAnalyzer
         context.EndEdition();
         var issues = ValidationIssues.Merge(PresetValidator.Validate(request.Preset, PresetValidationContexts.FromCatalogs(request.Edition)), context.Issues);
         var features = request.Preset.Features;
-        var source = SourceFolder.Inspect(features.CapabilitySource, request.Paths, request.SourcePath is not null, cached, "*.cab");
+        var source = InspectSource(features.CapabilitySource, request, cached);
         return new AdditionsAnalysis(
             ByIndex(issues, AppsSection, features.AddAppx.Count),
             ByIndex(issues, CapabilitiesSection, features.AddCapabilities.Count),
             source,
-            source == SourceFolderState.WithoutPackages ? SuggestSource(features.CapabilitySource!, request.Paths, cached) : null);
+            source == SourceFolderState.WithoutPackages ? SuggestSource(features.CapabilitySource!, request.Paths, cached) : null)
+        {
+            Files = LanguageAnalyzer.Analyze(request, inputs, memory, cancellationToken),
+        };
+    }
+
+    /// <summary>Dossier de paquets, ou ISO reconnu à son contenu.</summary>
+    private static SourceFolderState InspectSource(string? text, AnalysisRequest request, IPlanInputs inputs)
+    {
+        if (request.Paths.Resolve(IntegrationPaths.Clean(text)) is not { } path || !LanguageSource.IsImagePath(path))
+        {
+            return SourceFolder.Inspect(text, request.Paths, request.SourcePath is not null, inputs, "*.cab");
+        }
+
+        return !inputs.FileExists(path) ? SourceFolderState.Missing
+            : LanguageSource.Read(inputs, path) is { HasFeatures: true } ? SourceFolderState.Ready
+            : SourceFolderState.WithoutPackages;
     }
 
     /// <summary>La racine du support a été choisie au lieu de son dossier de paquets.</summary>

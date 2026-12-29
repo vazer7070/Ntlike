@@ -33,7 +33,12 @@ internal static class TestCatalog
     /// <param name="hasCertificate">Le message contient le certificat.</param>
     public static byte[] Build(X509Certificate2? certificate, IEnumerable<byte[]> files, bool asText = false, bool hasCertificate = true)
     {
-        var list = List(files, asText);
+        return Sign(certificate, List(files, asText), "1.3.6.1.4.1.311.10.1", hasCertificate);
+    }
+
+    /// <summary>Message PKCS#7 qui contient et signe ce contenu.</summary>
+    public static byte[] Sign(X509Certificate2? certificate, byte[] list, string type, bool hasCertificate = true)
+    {
         var writer = new AsnWriter(AsnEncodingRules.DER);
         using (writer.PushSequence())
         {
@@ -49,7 +54,7 @@ internal static class TestCatalog
 
                 using (writer.PushSequence())
                 {
-                    writer.WriteObjectIdentifier("1.3.6.1.4.1.311.10.1");
+                    writer.WriteObjectIdentifier(type);
                     using (writer.PushSequence(Context(0)))
                     {
                         writer.WriteEncodedValue(list);
@@ -68,7 +73,7 @@ internal static class TestCatalog
                 {
                     if (certificate is not null)
                     {
-                        WriteSigner(writer, certificate, list);
+                        WriteSigner(writer, certificate, list, type);
                     }
                 }
             }
@@ -117,13 +122,13 @@ internal static class TestCatalog
         return writer.Encode();
     }
 
-    private static void WriteSigner(AsnWriter writer, X509Certificate2 certificate, byte[] list)
+    private static void WriteSigner(AsnWriter writer, X509Certificate2 certificate, byte[] list, string type)
     {
         AsnDecoder.ReadEncodedValue(list, AsnEncodingRules.DER, out var offset, out var length, out _);
         var attributes = new AsnWriter(AsnEncodingRules.DER);
         using (attributes.PushSetOf())
         {
-            Attribute("1.2.840.113549.1.9.3", w => w.WriteObjectIdentifier("1.3.6.1.4.1.311.10.1"));
+            Attribute("1.2.840.113549.1.9.3", w => w.WriteObjectIdentifier(type));
             Attribute("1.2.840.113549.1.9.4", w => w.WriteOctetString(SHA256.HashData(list.AsSpan(offset, length))));
         }
 

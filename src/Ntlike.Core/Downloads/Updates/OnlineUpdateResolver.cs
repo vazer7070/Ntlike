@@ -3,6 +3,7 @@ using System.Globalization;
 using Ntlike.Core.Components;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages.Sources;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -715,6 +716,8 @@ internal sealed class OnlinePlanInputs(IPlanInputs inner, IEnumerable<string> pa
     public string? TryReadText(string path) => inner.TryReadText(path);
 
     public byte[]? TryReadBytes(string path) => inner.TryReadBytes(path);
+
+    public IReadOnlyList<DiscFile>? ListImage(string path) => inner.ListImage(path);
 
     public long? GetFileSize(string path) => _files.Contains(WinPath.Normalize(path)) && !File.Exists(path) ? null : inner.GetFileSize(path);
 

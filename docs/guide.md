@@ -156,14 +156,25 @@ démarrage.
 
 ![Fonctionnalités](images/fonctionnalites.png)
 
-Activer ou désactiver. .NET Framework 3.5 prend ses fichiers dans `sources\sxs` du support, choisi par défaut.
+Activer ou désactiver. .NET Framework 3.5 prend ses fichiers dans `sources\sxs` du support, choisi par défaut. À partir de Windows 11 26H1, il s'installe
+au premier démarrage avec le programme de Microsoft.
+
+### Langues
+
+Cocher les langues à ajouter ou à retirer, et choisir celle par défaut. **Options** : composants ajoutés avec chaque langue, programme d'installation,
+WinRE, toutes les langues dans chaque édition ou une édition par langue.
+
+**Fichiers à fournir** nomme ce qui manque : **Télécharger** prend l'ISO de Microsoft quand son adresse est publique, sinon donner l'ISO ou le dossier.
+Les fichiers donnés une fois sont proposés la fois suivante.
+
+En ligne de commande : `ntlike languages list --build 26100`, `ntlike languages image D:\Montage`, `ntlike languages get windows-11-24h2 --output D:\ISO`.
 
 ### Ajouts
 
 ![Ajouts](images/ajouts.png)
 
-Capacités (OpenSSH, langues…) et applications `.appx` ou `.msix`. Les capacités demandent le support « Languages and Optional Features » de
-Microsoft, ou Windows Update.
+Capacités (OpenSSH, outils RSAT…) et applications `.appx` ou `.msix`. **Tous les outils RSAT** les coche d'un coup. Les capacités prennent leurs fichiers
+au même endroit que les langues, ou dans Windows Update.
 
 ### Logiciels
 

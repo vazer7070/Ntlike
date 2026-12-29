@@ -61,7 +61,7 @@ internal static class PrivacyMap
         (PrivacyKind.Public, """
             components.removeBundles components.removeAppx components.removeCapabilities components.disableFeatures components.removePackages
             components.removeSystemApps components.removeTasks components.disableTasks components.protect features.enableFeatures
-            features.addCapabilities features.addAppx.regions updates.packages.editions drivers.packs.manufacturer drivers.packs.model
+            features.addCapabilities features.addAppx.regions languages.add languages.remove languages.default languages.fallback updates.packages.editions drivers.packs.manufacturer drivers.packs.model
             drivers.packs.identifiers drivers.packs.osVersion drivers.packs.sha256 drivers.removeDrivers drivers.removeInboxDrivers registry.tweaks
             services.changes.name services.remove settings.allIntl settings.inputLocale settings.systemLocale settings.userLocale settings.uiLanguage
             settings.timeZone settings.edition additions.networkDrives.letter additions.firewallRules.localPorts additions.firewallRules.remotePorts
@@ -110,7 +110,7 @@ internal static class PrivacyMap
             unattend.winPECommands unattend.specializeCommands unattend.firstLogonCommands unattend.fragments postSetup.software postSetup.scripts
             postSetup.logDirectory media.files.destination media.removePaths output.renames output.isoLabel deployment.fog.ipxeMenuDescription
             deployment.fog.publish.groupKernelArguments deployment.fog.capture.virtualSwitch deployment.fog.modelDrivers.serverDirectory
-            deployment.wds.installImageDescription deployment.network.imageFileName deployment.pxe.linux.serverFolder deployment.pxe.linux.folder
+            deployment.wds.installImageDescription deployment.upgrade.arguments deployment.network.imageFileName deployment.pxe.linux.serverFolder deployment.pxe.linux.folder
             deployment.pxe.linux.entry deployment.pxe.linux.kernelParameters deployment.pxe.linux.machines.entry deployment.pxe.linux.machines.kernelParameters
             linux.kernel.parameters linux.kernel.removeParameters linux.kernel.moduleOptions.options linux.identity.accounts.shell linux.identity.accounts.home
             linux.identity.sudoRules linux.settings linux.services.add linux.services.override linux.services.tasks linux.network.interfaces.match
@@ -125,7 +125,8 @@ internal static class PrivacyMap
             linux.identity.rootSshKeys linux.printers.location linux.printers.description
             """),
         (PrivacyKind.Path, """
-            features.featureSource features.capabilitySource features.addAppx updates.packages.path updates.online.folder updates.defender drivers.sources.path
+            features.featureSource features.capabilitySource features.netFx3Installer features.addAppx languages.sources updates.packages.path updates.online.folder updates.defender drivers.sources.path
+            drivers.hardware deployment.upgrade.media
             registry.regFiles settings.defaultAppAssociations settings.startLayout settings.oem.logoPath settings.appearance settings.files.source settings.oemFolder
             additions.certificates.path additions.wifiProfiles.profileFile additions.networkDrives.path additions.tasks.xmlFile additions.fonts additions.printers.driverInf
             additions.policies additions.power commands.path unattend.winPEDriverPaths unattend.customAnswerFile domain.offlineBlobFile postSetup.scripts.path

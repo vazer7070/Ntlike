@@ -7,6 +7,7 @@ using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Languages;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -40,6 +41,7 @@ internal static partial class PresetSummary
     [
         Section("components", "Suppression de composants", DescribeComponents(preset.Components)),
         Section("features", "Fonctionnalités et applications ajoutées", DescribeFeatures(preset.Features)),
+        Section("languages", "Langues", DescribeLanguages(preset.Languages)),
         Section("updates", "Mises à jour", DescribeUpdates(preset.Updates)),
         Section("drivers", "Pilotes", DescribeDrivers(preset.Drivers)),
         Section("registry", "Registre", DescribeRegistry(preset.Registry)),
@@ -108,7 +110,26 @@ internal static partial class PresetSummary
     {
         yield return List("Fonctionnalités activées", options.EnableFeatures.Select(p => WithName(ComponentKind.Feature, p)));
         yield return List("Capacités ajoutées", options.AddCapabilities.Select(p => WithName(ComponentKind.Capability, p)));
+        yield return Statement(!string.IsNullOrWhiteSpace(options.NetFx3Installer), $".NET Framework 3.5 au premier démarrage : {options.NetFx3Installer}");
         yield return List("Applications provisionnées", options.AddAppx.Where(a => a.Enabled).Select(a => a.PackagePath));
+    }
+
+    private static IEnumerable<PresetSummaryGroup?> DescribeLanguages(LanguageOptions options)
+    {
+        static string Name(string tag) => LanguageCatalog.Find(tag) is { } language ? $"{language.Tag} — {language.Name}" : tag;
+        yield return List("Langues ajoutées", options.Add.Select(Name));
+        yield return options.Add.Count > 0 && options.Features.Count < Enum.GetValues<LanguageFeature>().Length
+            ? List("Avec", options.Features.Count > 0 ? options.Features.Select(LanguageCapability.LabelOf) : ["l'interface seulement"])
+            : null;
+        yield return List("Langues retirées", options.Remove.Select(Name));
+        yield return Statement(!string.IsNullOrWhiteSpace(options.Default), $"Langue par défaut : {Name(options.Default ?? string.Empty)}" + (options.RetailDefaults ? ", avec son fuseau horaire et son clavier" : string.Empty));
+        yield return Statement(!string.IsNullOrWhiteSpace(options.Fallback), $"Langue de repli : {Name(options.Fallback ?? string.Empty)}");
+        yield return List("Sources", options.Sources);
+        yield return Statement(options.Download, "ISO de Microsoft téléchargés s'ils manquent");
+        yield return Statement(options.Recovery, "Langues ajoutées à WinRE");
+        yield return Statement(options.Setup, "Langues ajoutées au programme d'installation");
+        yield return Statement(options.Layout == LanguageLayout.ImagePerLanguage, "Une édition par langue");
+        yield return Statement(options.KeepUnused, "Langues inutilisées conservées");
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeUpdates(UpdateOptions options)

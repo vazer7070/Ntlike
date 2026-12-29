@@ -476,7 +476,11 @@ public class ComponentPlannerTests
 
         var step = Assert.Single(ComponentPlanner.EnableFeatures(context));
 
-        Assert.Single(step.Actions);
+        // Le Gestionnaire de serveur, dont ces outils dépendent, passe avant eux.
+        Assert.Collection(
+            new[] { step }.CommandLines(),
+            a => Assert.Contains("Rsat.ServerManager.Tools~~~~0.0.1.0", a, StringComparison.Ordinal),
+            a => Assert.Contains("Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0", a, StringComparison.Ordinal));
         Assert.Contains(context.Issues, i => i.Code == ComponentIssueCodes.CapabilityIdentityIncomplete && i.Path == "features.addCapabilities[0]");
         Assert.Contains(context.Issues, i => i.Code == ComponentIssueCodes.CapabilityNameWildcard && i.Path == "features.addCapabilities[1]");
         Assert.Contains(context.Issues, i => i.Code == ComponentIssueCodes.CapabilityWithoutSource && i.Severity == IssueSeverity.Warning);

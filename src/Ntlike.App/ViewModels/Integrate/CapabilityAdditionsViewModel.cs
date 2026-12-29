@@ -26,12 +26,15 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     private readonly ProjectSession _session;
     private readonly Action _changed;
     private IReadOnlyList<CapabilityInfo>? _imageCapabilities;
+    private LanguageAnalysis? _files;
     private IReadOnlyList<(string Entry, ValidationIssue Issue)> _analysisIssues = [];
     private string? _chosenLanguage;
 
     /// <param name="changed">Appelé après chaque modification du preset.</param>
-    public CapabilityAdditionsViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, BusyService busy, ActivityLog log, Action changed)
+    public CapabilityAdditionsViewModel(ProjectSession session, IDialogService dialogs, IMessenger messenger, BusyService busy, ActivityLog log, LanguageFilesViewModel files, Action changed)
     {
+        Files = files;
+        Files.Changed = changed;
         _session = session;
         _changed = changed;
         Image = new ImageReadingViewModel(
@@ -67,8 +70,9 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
             dialogs,
             () => IntegrationPaths.FromSession(session))
         {
-            Label = "Dossier source",
+            Label = "Source",
             Placeholder = $@"E:\{AdditionsAnalyzer.SourceFolderName}",
+            FileFilter = LanguageFilesViewModel.FileFilter,
             AllowFolder = true,
         };
         Reload();
@@ -92,6 +96,14 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     private bool _showsOptions;
 
     public PathFieldViewModel Source { get; }
+
+    /// <summary>Autres sources, et supports à obtenir.</summary>
+    public LanguageFilesViewModel Files { get; }
+
+    /// <summary>Des outils RSAT de la liste ne sont ni présents ni demandés.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddRemoteAdministrationCommand))]
+    private bool _canAddRemoteAdministration;
 
     public IssueListViewModel SourceIssues { get; } = new();
 
@@ -152,6 +164,7 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
         SuggestedSource = null;
         SourceIssues.Set([]);
         Source.Reload();
+        Files.Reload();
         OnPropertyChanged(nameof(LimitAccess));
         BuildRows();
     }
@@ -161,6 +174,8 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     {
         _analysisIssues = Options.AddCapabilities.Zip(analysis.Capabilities).SelectMany(x => x.Second.Select(issue => (x.First ?? string.Empty, issue))).ToList();
         SuggestedSource = analysis.SuggestedSource;
+        Files.Apply(analysis.Files);
+        _files = analysis.Files;
         SourceIssues.Set(SourceFinding(analysis) is { } finding ? [finding] : []);
         ShowsOptions |= SourceIssues.Highest >= IssueSeverity.Warning;
         RefreshChoices();
@@ -175,6 +190,12 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
             Source.Text = folder;
         }
     }
+
+    /// <summary>Ajoute tous les outils d'administration de serveur à distance.</summary>
+    [RelayCommand(CanExecute = nameof(CanAddRemoteAdministration))]
+    private void AddRemoteAdministration() => Apply([.. MissingRemoteAdministration], RowAction.Add);
+
+    private IEnumerable<ContentRow> MissingRemoteAdministration => List.AllRows.Where(r => CapabilityNames.IsRemoteAdministration(r.Id) && !r.IsPresent && r.IsAdded != true);
 
     private void Show(IReadOnlyList<CapabilityInfo>? capabilities)
     {
@@ -248,7 +269,8 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
             Group = description?.Category ?? CapabilityNames.Other,
             State = state is null ? (_imageCapabilities is null ? null : "Inconnue") : IsInstalled(state.Value) ? "Présente" : "Absente",
             IsPresent = state is { } known && IsInstalled(known),
-            Description = string.Join(Environment.NewLine, new[] { description?.Description, description?.Notes }.OfType<string>()),
+            SizeBytes = CapabilityNames.SizeOf(identity),
+            Description = string.Join(Environment.NewLine, new[] { description?.Description, description?.Notes, NeedsText(identity) }.OfType<string>()),
         };
     }
 
@@ -300,7 +322,9 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
     {
         var rows = List.AllRows;
         var added = rows.Count(r => r.IsAdded == true);
-        Summary = IntegrationText.Count(rows.Count, "capacité") + (added > 0 ? $", {added} à ajouter" : string.Empty);
+        var size = rows.Where(r => r.IsAdded == true && !r.IsPresent).Sum(r => r.SizeBytes ?? 0);
+        Summary = IntegrationText.Count(rows.Count, "capacité") + (added > 0 ? $", {added} à ajouter" + (size > 0 ? $" ({IntegrationText.Size(size)})" : string.Empty) : string.Empty);
+        CanAddRemoteAdministration = MissingRemoteAdministration.Any();
     }
 
     private void SetChoices(IReadOnlyList<ContentRow> rows)
@@ -320,17 +344,17 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
                 _ => (RowChoice.None, (string?)null),
             };
             row.ChoiceDetail = hit.State == PatternState.Matched ? hit.Pattern : null;
+            row.Origin = row.IsPresent || _files is not { Edition: not null } files ? null : files.Needs.OriginOfFeature(row.Id, files.Edition).Text;
             row.Warning = !isAdded ? null
                 : row.Choice == RowChoice.Conflict ? $"Aussi retirée par le motif {hit.Pattern}."
-                : issues[row.Id].FirstOrDefault() ?? Describe(row.Id, requested);
+                : issues[row.Id].FirstOrDefault() ?? Describe(row.Id);
         }
     }
 
     /// <summary>Problème d'une capacité demandée, ou null.</summary>
-    private string? Describe(string identity, HashSet<string> requested) =>
+    private string? Describe(string identity) =>
         CapabilityNames.Complete(identity) is null ? "Identité complète attendue (Nom~~~~0.0.1.0)."
         : IsUnknownToImage(identity) ? "Inconnue de l'image : l'ajout risque d'échouer."
-        : MissingDependencies(identity, requested) is { Count: > 0 } missing ? $"Nécessite aussi {string.Join(" et ", missing.Select(DisplayName))}."
         : _imageCapabilities is null && IsHomeEdition && CapabilityNames.IsRemoteAdministration(identity) ? $"N'existe pas pour {Edition!.Name}."
         : null;
 
@@ -345,14 +369,9 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
 
     private bool IsUnknownToImage(string identity) => _imageCapabilities is not null && FindInImage(identity) is null;
 
-    /// <summary>Composants de langue nécessaires, ni demandés ni présents dans l'image. Vide si l'on ne sait pas.</summary>
-    private List<string> MissingDependencies(string identity, HashSet<string> requested) =>
-        CapabilityNames.Dependencies(identity).Where(d => !requested.Contains(d) && !IsPresent(d)).ToList();
-
-    /// <summary>L'image contient déjà ce composant de langue. Sans image montée, une édition est supposée complète dans ses langues.</summary>
-    private bool IsPresent(string identity) => _imageCapabilities is not null
-        ? FindInImage(identity) is { } known && IsInstalled(known.State)
-        : Edition is not { Languages.Count: > 0 } edition || edition.Languages.Contains(CapabilityIdentity.Parse(identity).Language, StringComparer.OrdinalIgnoreCase);
+    /// <summary>Capacités dont celle-ci dépend ; la construction ajoute celles qui manquent.</summary>
+    private static string? NeedsText(string identity) =>
+        CapabilityNames.Dependencies(identity) is { Count: > 0 } needed ? $"Dépend de {string.Join(" et ", needed.Select(DisplayName))}." : null;
 
     private static string DisplayName(string identity)
     {
@@ -367,7 +386,7 @@ public sealed partial class CapabilityAdditionsViewModel : ObservableObject
         var severity = isNeeded ? IssueSeverity.Warning : IssueSeverity.Info;
         return analysis.Source switch
         {
-            SourceFolderState.Empty when isNeeded => new(IssueSeverity.Warning, "Sans dossier source, l'ajout échoue en général (0x800F081F)."),
+            SourceFolderState.Empty when isNeeded && Files.Missing is null && _session.Preset.Languages is { Download: false, Sources.Count: 0 } => new(IssueSeverity.Warning, "Sans dossier source, l'ajout échoue en général (0x800F081F)."),
             SourceFolderState.NoMedia => new(severity, "La source n'est pas un support complet : indiquez un autre dossier."),
             SourceFolderState.Missing => new(severity, "Dossier source introuvable."),
             SourceFolderState.WithoutPackages when analysis.SuggestedSource is not null => new(severity, $"Les paquets sont dans le dossier {AdditionsAnalyzer.SourceFolderName}."),

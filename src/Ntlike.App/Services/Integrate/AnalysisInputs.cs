@@ -1,3 +1,4 @@
+using Ntlike.Core.Languages.Sources;
 using Ntlike.Core.Planning;
 
 namespace Ntlike.App.Services.Integrate;
@@ -37,6 +38,12 @@ internal sealed class AnalysisInputs(IPlanInputs inner, CancellationToken cancel
     {
         cancellationToken.ThrowIfCancellationRequested();
         return inner.GetFileSize(path);
+    }
+
+    public IReadOnlyList<DiscFile>? ListImage(string path)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.ListImage(path);
     }
 
     private T Remember<T>(Dictionary<string, T> cache, string key, Func<T> read)

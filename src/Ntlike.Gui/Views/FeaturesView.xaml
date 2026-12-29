@@ -70,6 +70,7 @@
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
               <TextBlock Text="Dossier source" Style="{StaticResource FieldLabel}" />
               <StackPanel Grid.Column="1">
@@ -78,7 +79,11 @@
                 <Button Content="Dossier du support" Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Command="{Binding UseDefaultSourceCommand}"
                         Visibility="{Binding UsesDefaultSource, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
               </StackPanel>
-              <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,6,0,0">
+              <TextBlock Grid.Row="1" Text=".NET 3.5" Style="{StaticResource FieldLabel}" Margin="0,16,12,0" ToolTip="Programme lancé au premier démarrage : Windows 11 26H1 et suivants"
+                         Visibility="{Binding ShowsNetFx3Installer, Converter={StaticResource BoolToVisibility}}" />
+              <ContentControl Grid.Row="1" Grid.Column="1" Margin="0,8,0,0" Content="{Binding NetFx3Installer}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                              Visibility="{Binding ShowsNetFx3Installer, Converter={StaticResource BoolToVisibility}}" />
+              <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,6,0,0">
                 <CheckBox Content="Ne pas utiliser Windows Update (/LimitAccess)" Margin="0,2,24,2" IsChecked="{Binding LimitAccess}" />
                 <CheckBox Content="Retirer les fichiers des désactivées (/Remove)" Margin="0,2" IsChecked="{Binding RemoveFeaturePayload}" />
               </WrapPanel>

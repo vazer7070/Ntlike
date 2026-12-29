@@ -88,6 +88,32 @@ public sealed partial class ContentRow : ObservableObject
 
     internal ContentListViewModel? Owner { get; set; }
 
+    /// <summary>Provenance des fichiers à ajouter, ou null.</summary>
+    [ObservableProperty]
+    private string? _origin;
+
+    /// <summary>Reçoit la ligne choisie par défaut.</summary>
+    internal Action<ContentRow>? DefaultChosen { get; init; }
+
+    private bool _isDefault;
+
+    /// <summary>Choix unique de la liste (langue par défaut) ; la page l'écrit.</summary>
+    public bool IsDefault
+    {
+        get => _isDefault;
+        set
+        {
+            if (value && !_isDefault)
+            {
+                DefaultChosen?.Invoke(this);
+            }
+
+            OnPropertyChanged();
+        }
+    }
+
+    internal void ShowDefault(bool value) => SetProperty(ref _isDefault, value, nameof(IsDefault));
+
     // ----- Groupe -----
 
     public bool IsGroup { get; internal init; }

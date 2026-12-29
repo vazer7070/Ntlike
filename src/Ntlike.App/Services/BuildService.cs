@@ -6,6 +6,7 @@ using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages.Files;
 using Ntlike.Core.Linux.Execution;
 using Ntlike.Core.Linux.Hosts;
 using Ntlike.Core.Linux.Packages;
@@ -16,6 +17,7 @@ using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.App.Services;
 
@@ -53,6 +55,7 @@ public sealed class BuildService
     private readonly IServiceProvider? _services;
     private readonly IOnlineUpdateResolver? _onlineUpdates;
     private readonly IDriverPackResolver? _driverPacks;
+    private readonly ILanguageFileResolver? _languageFiles;
 
     public BuildService(
         ProjectSession session,
@@ -67,7 +70,8 @@ public sealed class BuildService
         IServiceProvider? services = null,
         IOnlineUpdateResolver? onlineUpdates = null,
         IDriverPackResolver? driverPacks = null,
-        LinuxPackageIndexStore? linuxPackages = null)
+        LinuxPackageIndexStore? linuxPackages = null,
+        ILanguageFileResolver? languageFiles = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -83,6 +87,7 @@ public sealed class BuildService
         _services = services;
         _onlineUpdates = onlineUpdates ?? services?.GetService(typeof(IOnlineUpdateResolver)) as IOnlineUpdateResolver;
         _driverPacks = driverPacks ?? services?.GetService(typeof(IDriverPackResolver)) as IDriverPackResolver;
+        _languageFiles = languageFiles ?? services?.GetService(typeof(ILanguageFileResolver)) as ILanguageFileResolver;
     }
 
     /// <summary>Outils externes utilisés par la planification, l'exécution et le script exporté.</summary>
@@ -218,8 +223,14 @@ public sealed class BuildService
     private async Task<Completed> CompleteAsync(Preset preset, BuildRequest request, OnlineUpdateMode mode, CancellationToken cancellationToken)
     {
         var updates = await ResolveOnlineUpdatesAsync(preset, request, mode, cancellationToken);
-        return new Completed(updates, await ResolveDriverPacksAsync(updates.Preset, request, mode, cancellationToken));
+        var packs = await ResolveDriverPacksAsync(updates.Preset, request, mode, cancellationToken);
+        return new Completed(updates, packs, await ResolveLanguageFilesAsync(packs.Preset, request, mode, cancellationToken));
     }
+
+    private Task<IReadOnlyList<ValidationIssue>> ResolveLanguageFilesAsync(Preset preset, BuildRequest request, OnlineUpdateMode mode, CancellationToken cancellationToken) =>
+        _languageFiles is null || mode != OnlineUpdateMode.Download || !LanguageFileResolver.IsRequested(preset)
+            ? Task.FromResult<IReadOnlyList<ValidationIssue>>([])
+            : DownloadAsync(mode, p => _languageFiles.ResolveAsync(preset, request, _inputs, mode, p, cancellationToken), cancellationToken);
 
     /// <summary>Exécute une préparation hors du thread de l'interface ; un téléchargement montre son avancement et garde le poste éveillé.</summary>
     private async Task<T> DownloadAsync<T>(OnlineUpdateMode mode, Func<IProgress<OnlineUpdateProgress>?, Task<T>> work, CancellationToken cancellationToken)
@@ -248,14 +259,14 @@ public sealed class BuildService
 
     private BuildPlan Build(Completed completed, BuildRequest request, ISecretResolver secrets, bool isPreview)
     {
-        var (updates, packs) = completed;
+        var (updates, packs, languages) = completed;
         var plan = Build(packs.Preset, request, null, secrets, isPreview, packs.WrapInputs(updates.WrapInputs(_inputs)));
-        plan.Issues.InsertRange(0, [.. updates.Issues, .. packs.Issues]);
+        plan.Issues.InsertRange(0, [.. updates.Issues, .. packs.Issues, .. languages]);
         return plan;
     }
 
-    /// <summary>Preset complété : mises à jour en ligne, puis packs de pilotes.</summary>
-    private sealed record Completed(OnlineUpdateResult Updates, DriverPackResult Packs);
+    /// <summary>Preset complété : mises à jour en ligne, puis packs de pilotes ; remarques sur les langues téléchargées.</summary>
+    private sealed record Completed(OnlineUpdateResult Updates, DriverPackResult Packs, IReadOnlyList<ValidationIssue> Languages);
 
     private sealed class BusyProgress(BusyService busy) : IProgress<OnlineUpdateProgress>
     {

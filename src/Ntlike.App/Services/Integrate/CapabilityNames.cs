@@ -1,5 +1,7 @@
 using Ntlike.Core.Components;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages;
+using Ntlike.Core.Presets;
 
 namespace Ntlike.App.Services.Integrate;
 
@@ -78,6 +80,7 @@ internal static class CapabilityNames
         var name = CapabilityIdentity.Parse(identity).Name;
         return Additional.FirstOrDefault(d => d.CapabilityName.Equals(name, StringComparison.OrdinalIgnoreCase))
             ?? (CatalogMatcher.FindCapability(identity) is { } entry ? FromCatalog(entry) : null)
+            ?? (FeatureOnDemandCatalog.Find(identity) is { } documented ? FromDocumentation(documented) : null)
             ?? (name.StartsWith(FontsPrefix, StringComparison.OrdinalIgnoreCase)
                 ? new CapabilityDescription(name, $"Polices supplémentaires ({name[FontsPrefix.Length..]})", Languages, "Polices nécessaires à l'affichage d'autres écritures.")
                 : null);
@@ -98,7 +101,19 @@ internal static class CapabilityNames
         var additional = Additional
             .Where(d => isServer != true || !IsRemoteAdministration(d.CapabilityName))
             .Select(d => new CapabilitySuggestion(d.PerLanguage ? ForLanguage(d.CapabilityName, language) : $"{d.CapabilityName}~~~~{Version}", d));
-        return [.. catalog, .. additional];
+        var documented = FeatureOnDemandCatalog.ForImage(edition?.Build, null)
+            .Where(f => isServer is not { } server || f.System is null || server != (f.System == "client"))
+            .Where(f => isServer != true || !IsRemoteAdministration(f.Name))
+            .Select(f => new CapabilitySuggestion(f.Identity, FromDocumentation(f)));
+        var parts = LanguageCatalog.Find(language)?.Capabilities(Enum.GetValues<LanguageFeature>()).Select(c => c.Identity).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return
+        [
+            .. catalog.Concat(additional).Concat(documented)
+                .Where(s => FeatureOnDemandCatalog.Find(s.Identity)?.AppliesTo(edition?.Build) != false)
+                .Where(s => parts is null || LanguageCapability.Parse(s.Identity) is null || parts.Contains(s.Identity))
+                .Concat((parts ?? []).Where(p => LanguageCapability.Parse(p)?.Feature == LanguageFeature.Fonts).Select(p => new CapabilitySuggestion(p, Describe(p)!)))
+                .DistinctBy(s => CapabilityIdentity.Parse(s.Identity)),
+        ];
     }
 
     /// <summary>
@@ -113,6 +128,9 @@ internal static class CapabilityNames
             : CapabilityCatalog.Default.Entries.FirstOrDefault(e => e.Identity is not null && e.CapabilityName.Equals(name, StringComparison.OrdinalIgnoreCase))?.Identity;
     }
 
+    /// <summary>Taille publiée par Microsoft, ou null.</summary>
+    public static long? SizeOf(string identity) => FeatureOnDemandCatalog.Find(identity)?.Size;
+
     /// <summary>Contrôle d'une identité saisie : message d'erreur, ou null.</summary>
     public static string? Validate(string value) =>
         value.IndexOfAny(['*', '?']) >= 0 ? "identité exacte attendue, sans joker."
@@ -122,30 +140,15 @@ internal static class CapabilityNames
 
     public static bool IsRemoteAdministration(string identity) => identity.StartsWith(RsatPrefix, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Autres composants de la même langue dont celui-ci dépend (documentation Microsoft des fonctionnalités à la demande) :
-    /// les composants de base, et la synthèse vocale pour la reconnaissance vocale.
-    /// </summary>
-    public static IReadOnlyList<string> Dependencies(string identity)
-    {
-        var parsed = CapabilityIdentity.Parse(identity);
-        if (!parsed.IsLanguageFeature)
-        {
-            return [];
-        }
-
-        return parsed.Name.ToUpperInvariant() switch
-        {
-            "LANGUAGE.HANDWRITING" or "LANGUAGE.OCR" or "LANGUAGE.TEXTTOSPEECH" => [ForLanguage("Language.Basic", parsed.Language)],
-            "LANGUAGE.SPEECH" => [ForLanguage("Language.Basic", parsed.Language), ForLanguage("Language.TextToSpeech", parsed.Language)],
-            _ => [],
-        };
-    }
+    /// <summary>Autres capacités dont celle-ci dépend (documentation de Microsoft) ; la construction les ajoute avant elle.</summary>
+    public static IReadOnlyList<string> Dependencies(string identity) => FeatureOnDemandCatalog.Requirements(identity);
 
     private static string ForLanguage(string capabilityName, string language) => $"{capabilityName}~~~{language}~{Version}";
 
     private static CapabilityDescription Rsat(string tool, string name, string description) =>
         new($"{RsatPrefix}{tool}.Tools", name, RemoteAdministration, description, Notes: "Éditions Professionnel, Entreprise et Éducation.");
+
+    private static CapabilityDescription FromDocumentation(FeatureOnDemand feature) => new(feature.Name, feature.Label, feature.Category, feature.Label);
 
     /// <summary>Les remarques du catalogue sur les composants de langue portent sur leur suppression : elles ne sont pas reprises.</summary>
     private static CapabilityDescription FromCatalog(CapabilityCatalogEntry entry) => new(

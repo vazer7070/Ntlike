@@ -19,7 +19,8 @@ Mises à jour, Pilotes, Fonctionnalités, Ajouts (`ViewModels/Pages`, `ViewModel
   (`{preset}`, `{media}`), et plusieurs lignes à la fois.
 - **Ordre des mises à jour.** Déplacer un paquet passe à l'ordre de la liste (`autoOrder` = false). Cocher `resetBase` coche aussi le
   nettoyage, sans lequel il n'a pas d'effet.
-- **Ajouter une capacité** l'excepte de `components.removeCapabilities` ; la page de retrait reste celle des composants.
+- **Ajouter une capacité** l'excepte de `components.removeCapabilities` ; la page de retrait reste celle des composants. Tailles, origine des
+  fichiers et sources : [page Langues](languages.md).
 - **Messages du moteur.** `IssueLine` coupe une phrase trop longue et garde le texte entier dans l'infobulle. L'onglet « Ordre » ne montre que
   les avertissements et les erreurs.
 - **En ligne** (`OnlineUpdatesViewModel`) : l'onglet cherche à sa première ouverture, pas avant. Les paquets sont ajoutés à la fin du
@@ -44,4 +45,4 @@ Mises à jour, Pilotes, Fonctionnalités, Ajouts (`ViewModels/Pages`, `ViewModel
 - Sans image montée, les pilotes fournis avec Windows se choisissent par motif seulement : ils n'ont pas de catalogue.
 - L'export des pilotes de ce PC (`dism /online /export-driver`) demande Windows et les droits d'administrateur. Les pilotes sont écrits
   dans un sous-dossier au nom de l'ordinateur.
-- L'image montée ne dit pas si une capacité est disponible dans le dossier source : la page vérifie seulement que des paquets s'y trouvent.
+- L'image montée ne dit pas si une capacité est disponible dans la source : la page vérifie seulement que des paquets s'y trouvent.

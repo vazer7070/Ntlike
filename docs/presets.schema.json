@@ -185,6 +185,12 @@
             "null"
           ]
         },
+        "netFx3Installer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "addAppx": {
           "type": "array",
           "items": {
@@ -222,6 +228,90 @@
       },
       "additionalProperties": false,
       "description": "Activation de fonctionnalités, ajout de capacités et d'applications provisionnées."
+    },
+    "languages": {
+      "type": "object",
+      "properties": {
+        "add": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "basic",
+              "fonts",
+              "ocr",
+              "handwriting",
+              "textToSpeech",
+              "speech"
+            ]
+          },
+          "default": [
+            "basic",
+            "fonts",
+            "ocr",
+            "handwriting",
+            "textToSpeech",
+            "speech"
+          ]
+        },
+        "remove": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "default": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "retailDefaults": {
+          "type": "boolean",
+          "default": false
+        },
+        "fallback": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "download": {
+          "type": "boolean",
+          "default": false
+        },
+        "recovery": {
+          "type": "boolean",
+          "default": false
+        },
+        "setup": {
+          "type": "boolean",
+          "default": false
+        },
+        "layout": {
+          "enum": [
+            "multilingual",
+            "imagePerLanguage"
+          ],
+          "default": "multilingual"
+        },
+        "keepUnused": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
     },
     "updates": {
       "type": "object",

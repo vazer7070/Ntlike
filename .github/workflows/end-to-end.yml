@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; installe : import, puis correction et réparation de la machine d'essai ; disques : choix du disque cible, avec deux disques ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; installe : import, puis correction et réparation de la machine d'essai ; disques : choix du disque cible, avec deux disques ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, installation, retraits, correctifs, pilotes, installe, disques, fog, linux, inventaire, machine]
+        options: [complet, installation, retraits, correctifs, pilotes, langues, installe, disques, fog, linux, inventaire, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -209,8 +209,8 @@ jobs:
           retention-days: 14
 
   image:
-    name: ${{ inputs.mode == 'pilotes' && 'Pilotes' || 'Mises à jour' }} de l'image
-    if: inputs.mode == 'correctifs' || inputs.mode == 'pilotes'
+    name: ${{ inputs.mode == 'pilotes' && 'Pilotes' || inputs.mode == 'langues' && 'Langues' || 'Mises à jour' }} de l'image
+    if: inputs.mode == 'correctifs' || inputs.mode == 'pilotes' || inputs.mode == 'langues'
     runs-on: windows-latest
     timeout-minutes: 180
     steps:
@@ -234,6 +234,13 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           ./tests/EndToEnd/Test-Drivers.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-pilotes -ReportDirectory D:\ntlike\rapport
+          exit $LASTEXITCODE
+      - name: Langues
+        if: inputs.mode == 'langues'
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          ./tests/EndToEnd/Test-Languages.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-langues -ReportDirectory D:\ntlike\rapport -Download
           exit $LASTEXITCODE
       - name: Mises à jour
         if: inputs.mode == 'correctifs'

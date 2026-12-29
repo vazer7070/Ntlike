@@ -48,6 +48,7 @@ public sealed class TestHost : IDisposable
         services.AddSingleton<IUpdateCatalog>(UpdateCatalog);
         services.AddSingleton(new FileDownloader(new HttpClient(UpdateCatalog, disposeHandler: false), new FileDownloaderOptions { RetryDelays = [] }));
         services.AddSingleton(_ => new Ntlike.Core.Updates.PackageCache(Path.Combine(_packages.FullName, "extraits")));
+        services.AddSingleton(_ => new Ntlike.Core.Languages.Files.LanguageSourceMemory(Path.Combine(_packages.FullName, "sources-langues.json")));
         services.AddSingleton<IDriverPackCatalog>(DriverPacks);
         services.AddSingleton<IComputerIdentityReader>(DriverPacks);
         services.AddSingleton<IHardwareCollector>(Hardware);

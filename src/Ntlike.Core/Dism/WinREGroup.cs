@@ -63,7 +63,7 @@ internal sealed record WinREGroup(int ServicedIndex, IReadOnlyList<int> ReusedBy
         }
 
         var languages = info.Languages.Select(l => l.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
-        FormattableString key = $"{info.Architecture}|{DismCompatibility.BuildOf(info)}|{info.ServicePackBuild}|{info.InstallationType?.Trim()}|{string.Join(',', languages)}";
+        FormattableString key = $"{info.Architecture}|{DismCompatibility.BuildOf(info)}|{info.ServicePackBuild}|{info.InstallationType?.Trim()}|{string.Join(',', languages)}|{info.DefaultLanguage?.Trim()}";
         return FormattableString.Invariant(key).ToUpperInvariant();
     }
 }

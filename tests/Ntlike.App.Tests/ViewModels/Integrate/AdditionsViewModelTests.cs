@@ -242,18 +242,50 @@ public class AdditionsViewModelTests
 
         capabilities.List.Find("Language.Speech~~~de-DE~0.0.1.0")!.IsAdded = true;
         var speech = capabilities.List.Find("Language.Speech~~~de-DE~0.0.1.0")!;
-        Assert.Equal("Nécessite aussi « Composants de base (de-DE) » et « Synthèse vocale (de-DE) ».", speech.Warning);
 
-        capabilities.List.Find("Language.Basic~~~de-DE~0.0.1.0")!.IsAdded = true;
-        capabilities.List.Find("Language.TextToSpeech~~~de-DE~0.0.1.0")!.IsAdded = true;
+        // La construction ajoute ce qui manque : la ligne le dit, sans avertissement, et le preset reste tel quel.
+        Assert.Contains("Dépend de « Composants de base (de-DE) » et « Synthèse vocale (de-DE) ».", speech.Description, StringComparison.Ordinal);
         Assert.Null(speech.Warning);
-
-        // Les composants de base français sont déjà dans l'image.
-        capabilities.Language = "fr-FR";
-        capabilities.List.Find("Language.OCR~~~fr-FR~0.0.1.0")!.IsAdded = true;
-        Assert.Null(capabilities.List.Find("Language.OCR~~~fr-FR~0.0.1.0")!.Warning);
+        Assert.Equal(["Language.Speech~~~de-DE~0.0.1.0"], host.Session.Preset.Features.AddCapabilities);
+        Assert.DoesNotContain("Dépend de", capabilities.List.Find("Language.Basic~~~de-DE~0.0.1.0")!.Description, StringComparison.Ordinal);
         await page.Analysis;
         page.OnDeactivated();
+    });
+
+    [Fact]
+    public void EveryRemoteAdministrationToolIsAddedInOneClick() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        AddImageCapabilities(host);
+        var page = Open(host);
+        var capabilities = page.Capabilities;
+        var tools = capabilities.List.AllRows.Where(r => r.Id.StartsWith("Rsat.", StringComparison.Ordinal)).ToList();
+        Assert.True(tools.Count >= 19);
+        Assert.All(tools, t => Assert.True(t.SizeBytes > 0, t.Id));
+
+        capabilities.AddRemoteAdministrationCommand.Execute(null);
+
+        Assert.All(tools, t => Assert.True(t.IsAdded, t.Id));
+        Assert.Equal(tools.Count, host.Session.Preset.Features.AddCapabilities.Count);
+        Assert.False(capabilities.CanAddRemoteAdministration);
+        await page.Analysis;
+    });
+
+    [Fact]
+    public void AnIsoIsAcceptedAsASource() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        const string iso = @"D:\ISO\LOF.iso";
+        host.Inputs.AddImage(iso, @"LanguagesAndOptionalFeatures\OpenSSH-Server-Package~31bf3856ad364e35~amd64~~.cab");
+        var page = Open(host, Requesting(OpenSshServer));
+        host.WithEdition();
+
+        page.Capabilities.Source.Text = iso;
+        await page.Analysis;
+
+        Assert.Equal(iso, host.Session.Preset.Features.CapabilitySource);
+        Assert.Empty(page.Capabilities.SourceIssues.Items);
+        Assert.Equal("LOF.iso", page.Capabilities.List.Find(Dns)!.Origin);
     });
 
     [Fact]
