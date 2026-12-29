@@ -1116,7 +1116,8 @@ l'utilisateur, et ce qui n'est pas repris est toujours listé.
 Une fusion **complète** ou **remplace** chaque partie du preset. Compléter réunit les listes et ne remplit que ce qui est encore à sa
 valeur d'origine ; deux valeurs différentes sont un conflit, montré, où celle du preset l'emporte sauf choix contraire. Un réglage
 écrit dans la source compte même s'il vaut celui d'un preset neuf. Un preset encore vide prend le système, Windows ou Linux, de ce
-qu'il reçoit.
+qu'il reçoit. Les fichiers d'un preset repris dans un autre dossier restent les siens : `{preset}` et les chemins relatifs
+deviennent le chemin de son dossier.
 
 ## Modèles fournis
 

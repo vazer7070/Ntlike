@@ -81,12 +81,14 @@ internal sealed class PresetMergeCommand(IAnsiConsole console, ErrorConsole erro
 
         var first = PresetFiles.Load(settings.First).Preset;
         var second = PresetFiles.Load(settings.Second).Preset;
-        var merged = PresetMerger.Merge(first, second, new PresetMergeOptions
+        var folder = output is null ? null : PresetFiles.DirectoryOf(output);
+        var merged = PresetMerger.Merge(Keep(first, settings.First), Keep(second, settings.Second), new PresetMergeOptions
         {
             Parts = parts,
             Mode = _ => settings.Replace ? PresetMergeMode.Replace : PresetMergeMode.Complete,
             TakeOther = _ => settings.PreferSecond,
         });
+        var changes = PresetComparison.Compare(first, merged.Preset);
         if (output is not null)
         {
             merged.Preset.ModifiedAt = host.Now;
@@ -95,15 +97,18 @@ internal sealed class PresetMergeCommand(IAnsiConsole console, ErrorConsole erro
 
         if (settings.Json)
         {
-            console.WriteJson(new PresetMergeJson(output, PresetDifferenceJson.From(merged.Changes), PresetConflictJson.From(merged.Conflicts), IssueReport.ToJson(merged.Issues, SecretMasker.Default)));
+            console.WriteJson(new PresetMergeJson(output, PresetDifferenceJson.From(changes), PresetConflictJson.From(merged.Conflicts), IssueReport.ToJson(merged.Issues, SecretMasker.Default)));
             return ExitCodes.Success;
         }
 
-        PresetExchangeReport.Write(console, merged.Changes);
+        PresetExchangeReport.Write(console, changes);
         PresetExchangeReport.Write(errors.Console, merged.Conflicts);
         IssueReport.Write(errors.Console, merged.Issues, SecretMasker.Default);
         console.WriteMarkupLine(output is null ? $"Rien n'est écrit sans -o." : (FormattableString)$"Preset enregistré : [bold]{output}[/]");
         return ExitCodes.Success;
+
+        // Les fichiers désignés à partir d'un autre dossier restent les mêmes.
+        Preset Keep(Preset preset, string file) => folder is null ? preset : PresetFolder.Keep(preset, PresetFiles.DirectoryOf(file), folder);
     }
 }
 

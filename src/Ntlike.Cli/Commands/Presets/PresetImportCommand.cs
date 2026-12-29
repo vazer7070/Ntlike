@@ -97,6 +97,13 @@ internal sealed class PresetImportCommand(
             : PresetFiles.Load(settings.Into).Preset;
         var sources = await ReadAsync(settings, cancellationToken).ConfigureAwait(false);
         var before = preset;
+        if ((settings.Output ?? settings.Into) is { } target && !string.IsNullOrWhiteSpace(target))
+        {
+            // Les fichiers désignés à partir d'un autre dossier restent les mêmes.
+            var folder = PresetFiles.DirectoryOf(target.Trim());
+            sources = sources.ConvertAll(s => s.Into(folder));
+            preset = string.IsNullOrWhiteSpace(settings.Into) ? preset : PresetFolder.Keep(preset, PresetFiles.DirectoryOf(settings.Into), folder);
+        }
         var conflicts = new List<PresetConflict>();
         var issues = new Dictionary<PresetImport, IReadOnlyList<ValidationIssue>>();
         foreach (var source in sources)

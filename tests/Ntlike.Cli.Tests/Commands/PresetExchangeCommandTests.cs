@@ -109,6 +109,29 @@ public sealed class PresetExchangeCommandTests : IDisposable
         Assert.Equal("NTL-IMP-008", json.RootElement.GetProperty("issues")[0].GetProperty("code").GetString());
     }
 
+    /// <summary>Les fichiers d'un preset repris dans un autre dossier restent les siens ; à côté de lui, rien n'est récrit.</summary>
+    [Fact]
+    public void ImportAndMerge_KeepTheFilesOfEachPreset()
+    {
+        Directory.CreateDirectory(_directory.File("a"));
+        Directory.CreateDirectory(_directory.File("b"));
+        var first = _directory.Save(new Preset { Name = "A", Drivers = { Sources = [new() { Path = "PilotesA" }] } }, Path.Combine("a", "a.ntlike.json"));
+        var second = _directory.Save(new Preset { Name = "B", Drivers = { Sources = [new() { Path = @"{preset}\PilotesB" }] } }, Path.Combine("b", "b.ntlike.json"));
+        var (a, b) = (_directory.File("a"), _directory.File("b"));
+
+        Run("import", second, "--into", first);
+        Assert.Equal(["PilotesA", b + @"\PilotesB"], Sources(first));
+        Run("merge", second, first, "-o", _directory.File("c"));
+        Assert.Equal([b + @"\PilotesB", Path.Combine(a, "PilotesA")], Sources(_directory.File("c.ntlike.json")));
+        Run("import", second, "-o", Path.Combine(b, "copie"));
+        Assert.Equal([@"{preset}\PilotesB"], Sources(Path.Combine(b, "copie.ntlike.json")));
+        Run("import", second, "--into", first, "-o", Path.Combine(b, "tout"));
+        Assert.Contains(Path.Combine(a, "PilotesA"), Sources(Path.Combine(b, "tout.ntlike.json")));
+
+        void Run(params string[] arguments) => Assert.Equal(ExitCodes.Success, _host.Run(["preset", .. arguments]).ExitCode);
+        static IEnumerable<string> Sources(string file) => PresetSerializer.LoadFile(file).Preset.Drivers.Sources.Select(s => s.Path);
+    }
+
     [Fact]
     public void Import_RefusesWhatItCannotRead()
     {

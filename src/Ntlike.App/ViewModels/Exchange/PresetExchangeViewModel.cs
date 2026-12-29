@@ -85,7 +85,8 @@ public sealed partial class PresetExchangeViewModel : ObservableObject
     public async Task ImportAsync(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        await ShowAsync(() => Task.Run(() => PresetImporter.Read(path, new PresetImportOptions { Secret = Protect }))).ConfigureAwait(true);
+        var folder = _session.PresetPath is { Length: > 0 } current ? Path.GetDirectoryName(current) : null;
+        await ShowAsync(() => Task.Run(() => PresetImporter.Read(path, new PresetImportOptions { Secret = Protect }).Into(folder))).ConfigureAwait(true);
     }
 
     private bool CanImportComputer() => _host.IsWindows;

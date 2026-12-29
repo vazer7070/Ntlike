@@ -157,6 +157,15 @@ public sealed class PresetExchangeViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task ImportedPreset_KeepsItsFiles()
+    {
+        var file = Write("parc.ntlike.json", PresetSerializer.Save(new Preset { Name = "Parc", Drivers = { Sources = [new() { Path = @"{preset}\Pilotes" }] } }));
+        _windows.Actions.Enqueue(w => ((PresetImportViewModel)w).ImportCommand.Execute(null));
+        await Exchange.ImportAsync(file);
+        Assert.Equal(Path.GetDirectoryName(file) + @"\Pilotes", Assert.Single(Preset.Drivers.Sources).Path);
+    }
+
+    [Fact]
     public async Task ClosedWindow_ChangesNothing()
     {
         var before = PresetSerializer.Save(Preset);

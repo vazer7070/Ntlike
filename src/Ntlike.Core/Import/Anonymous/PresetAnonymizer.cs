@@ -72,7 +72,7 @@ public static class PresetAnonymizer
     }
 
     /// <summary>Remplace chaque texte différent de sa valeur de départ ; null le vide, et le retire d'une liste.</summary>
-    private static void Walk(JsonObject node, JsonObject? defaults, JsonTypeInfo type, string path, Func<string, JsonPropertyInfo, string, string?> replace, Action<string, JsonObject>? hideSecret = null)
+    internal static void Walk(JsonObject node, JsonObject? defaults, JsonTypeInfo type, string path, Func<string, JsonPropertyInfo, string, string?> replace, Action<string, JsonObject>? hideSecret = null)
     {
         foreach (var property in PresetTree.Properties(type))
         {

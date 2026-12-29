@@ -112,6 +112,18 @@ public sealed class PresetImport
     public PresetImport With(IReadOnlyList<NotImportedItem> notImported) =>
         new(Kind, Source, Preset) { Given = Given, NotImported = [.. NotImported, .. notImported], Issues = Issues, AnswerFile = AnswerFile };
 
+    /// <summary>Même import, dont les fichiers restent ceux du preset lu quand il est repris dans un autre dossier.</summary>
+    /// <param name="folder">Dossier du preset d'arrivée ; null s'il n'est pas encore connu.</param>
+    public PresetImport Into(string? folder)
+    {
+        if (Kind != PresetImportKind.Preset || Path.GetDirectoryName(Source) is not { Length: > 0 } from || PresetFolder.Keep(Preset, from, folder) is var preset && ReferenceEquals(preset, Preset))
+        {
+            return this;
+        }
+
+        return new(Kind, Source, preset) { Given = Given, NotImported = NotImported, Issues = Issues, AnswerFile = AnswerFile };
+    }
+
     /// <summary>Nom affiché d'une nature.</summary>
     public static string Label(PresetImportKind kind) => kind switch
     {
