@@ -42,6 +42,7 @@ public sealed class LinuxBootRaidTests
                 *' UUID '*) echo "ID${!#}" | tr -d / ;;
             esac
         }
+        head() { case ${!#} in /dev/sd*) if [ -e "$PARTS${!#}.brut" ]; then cat "$PARTS${!#}.brut"; else builtin command head -c "$2" /dev/zero; fi ;; *) builtin command head "$@" ;; esac; }
         mkfs.fat() { echo "mkfs.fat $*" >&2; mkdir -p "$PARTS${!#}"; }
         mount() { local args=("$@"); rmdir "${args[-1]}"; ln -s "$PARTS${args[-2]}" "${args[-1]}"; }
         umount() { unlink "$1"; mkdir "$1"; }
@@ -331,6 +332,35 @@ public sealed class LinuxBootRaidTests
             Run(trial, "ntl_raid_boot", "ESP=/dev/md126\n" + Uefi));
         Assert.DoesNotContain("nofail", trial.Read("/etc/fstab"), StringComparison.Ordinal);
         Assert.False(File.Exists(trial.In("/etc/systemd/system/ntlike-efi.service")));
+    }
+
+    /// <summary>
+    /// Une partition EFI au contenu inconnu est peut-être abîmée, et réparable : seule la fin de l'installation, dont les disques viennent d'être effacés, la formate.
+    /// </summary>
+    [Fact]
+    public void Unknown_content_is_formatted_only_by_the_installation()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = Trial().WithFile("/etc/fstab").WithFile("/parts/dev/sdb1.brut", "FAT abîmée");
+        foreach (var moment in new[] { " start", string.Empty })
+        {
+            Assert.Equal("##ntlike warning Partition EFI incomplète : /dev/sdb1\n", Run(trial, "ntl_raid_efi \"$NTL_TARGET/boot/efi\"" + moment));
+            Assert.False(Directory.Exists(trial.In("/parts/dev/sdb1")));
+        }
+
+        // Illisible, ou contenu ambigu.
+        foreach (var code in new[] { 4, 8 })
+        {
+            Assert.Contains("incomplète", Run(trial, "ntl_raid_boot", Uefi + $"blkid() {{ return {code}; }}\n"), StringComparison.Ordinal);
+            Assert.False(Directory.Exists(trial.In("/parts/dev/sdb1")));
+        }
+
+        Assert.StartsWith("mkfs.fat -F 32 /dev/sdb1\n", Run(trial, "ntl_raid_boot", Uefi), StringComparison.Ordinal);
+        Assert.Equal("shim", trial.Read("/parts/dev/sdb1/EFI/debian/shimx64.efi"));
     }
 
     /// <summary>L'ordre du micrologiciel reste : les disques suivants passent après tout ce qui existe.</summary>

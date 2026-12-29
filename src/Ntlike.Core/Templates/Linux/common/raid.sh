@@ -43,12 +43,16 @@ ntl_raid_same() {
     done <<<"$list"
 }
 
-# ntl_raid_fill DOSSIER PARTITION : copie la partition EFI montée. Une partition vide, comme celle d'un disque remplacé, est d'abord formatée.
+# ntl_raid_blank PARTITION : son premier Mio n'a que des zéros. Une lecture refusée ne compte pas pour un vide.
+ntl_raid_blank() { [ "$(head -c 1048576 "$1" | tr -cd '\0' | wc -c)" = 1048576 ]; }
+
+# ntl_raid_fill DOSSIER PARTITION [install] : copie la partition EFI montée. Une partition vide, comme celle d'un disque remplacé, est d'abord formatée.
+# À la fin d'une installation, un reste d'avant l'effacement des disques l'est aussi ; plus tard, un contenu inconnu est peut-être une partition abîmée.
 ntl_raid_fill() {
     local work type code=0
     type=$(blkid -p -s TYPE -o value "$2") || code=$?
-    # Sans contenu : 2, ou 0 et aucun type, car blkid a lu la table de partitions du disque. 8 : contenu ambigu.
-    if [ -z "$type" ] && [ "$code" != 8 ] && mkfs.fat -F 32 "$2" >/dev/null; then type=vfat; fi
+    # Contenu inconnu : 2, ou 0 et aucun type, car blkid a lu la table de partitions du disque. 4 : illisible ; 8 : contenu ambigu.
+    if [ -z "$type" ] && { { [ "${3:-}" = install ] && [[ $code == [02] ]]; } || ntl_raid_blank "$2"; } && mkfs.fat -F 32 "$2" >/dev/null; then type=vfat; fi
     code=1
     work=$(mktemp -d)
     if [ "$type" = vfat ] && mount -t vfat "$2" "$work"; then
@@ -84,7 +88,7 @@ ntl_raid_move() {
     done
 }
 
-# ntl_raid_efi DOSSIER [start] : la partition EFI montée là, copiée sur les autres disques du RAID. Celle d'un disque sorti du RAID ne remplace rien.
+# ntl_raid_efi DOSSIER [start|install] : la partition EFI montée là, copiée sur les autres disques du RAID. Celle d'un disque sorti du RAID ne remplace rien.
 ntl_raid_efi() {
     local source disks part
     if [ "${2:-}" = start ] && ! findmnt -t vfat "$1" >/dev/null; then ntl_raid_move "$1"; fi
@@ -94,7 +98,7 @@ ntl_raid_efi() {
     if ! grep -qxF -- "$(lsblk -dnrpo PKNAME "$source")" <<<"$disks"; then return 0; fi
     # shellcheck disable=SC2086
     for part in $(ntl_raid_parts "$NTL_EFI_TYPE" $disks); do
-        if [ "$part" != "$source" ]; then ntl_raid_fill "$1" "$part"; fi
+        if [ "$part" != "$source" ]; then ntl_raid_fill "$1" "$part" "${2:-}"; fi
     done
 }
 NTL_EFI_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
@@ -106,7 +110,7 @@ ntl_raid_keep() {
     ntl_write /usr/local/lib/ntlike/efi-mirror 0755 "#!/bin/bash
 # Écrit par NTLike : la même partition EFI sur chaque disque du RAID.
 NTL_EFI_TYPE=$NTL_EFI_TYPE NTL_TARGET=''; ntl_warn() { echo \"\$*\" >&2; }
-$(declare -f ntl_raid_under ntl_raid_disks ntl_raid_parts ntl_raid_same ntl_raid_fill ntl_raid_move ntl_raid_efi)
+$(declare -f ntl_raid_under ntl_raid_disks ntl_raid_parts ntl_raid_same ntl_raid_blank ntl_raid_fill ntl_raid_move ntl_raid_efi)
 ntl_raid_efi $1 \"\${1:-}\"
 "
     # Après le montage, qu'il réussisse ou non.
@@ -219,7 +223,7 @@ ntl_raid_boot() {
         if ! grep -qxF -- "$(lsblk -dnrpo PKNAME "$source")" <<<"$disks"; then return 0; fi
         # shellcheck disable=SC2086
         parts="$source $(ntl_raid_parts "$NTL_EFI_TYPE" $disks | grep -vxF -- "$source" || :)"
-        ntl_raid_efi "$NTL_TARGET$NTL_ESP"
+        ntl_raid_efi "$NTL_TARGET$NTL_ESP" install
         ntl_raid_keep "$NTL_ESP"
         ntl_raid_optional "$NTL_ESP"
     fi

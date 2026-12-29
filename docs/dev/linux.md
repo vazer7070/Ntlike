@@ -263,7 +263,8 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - RAID redondant avec les autres installeurs : `LinuxBootScripts`, étape « boot-raid », `common/raid.sh`. Elle trouve seule ses disques : ceux des RAID qui
   portent « / », `/boot` ou la partition EFI. Un autre RAID du poste, système ou données, n'est jamais touché ; `ntlike-efi.service` suit la même règle.
   - Partition EFI par disque (Debian, SUSE) : celle qui est montée est copiée sur les autres. `ntlike-efi.service`, après le montage, refait la copie à chaque démarrage et à
-    chaque arrêt : les paquets de GRUB et de shim n'écrivent que sur la partition montée. Un disque remplacé (`sgdisk -R`) est donc rempli au démarrage suivant.
+    chaque arrêt : les paquets de GRUB et de shim n'écrivent que sur la partition montée. Un disque remplacé (`sgdisk -R`) est donc rempli au démarrage suivant ; le
+    service ne formate qu'une partition vide, et avertit devant un contenu inconnu.
     Quand son disque manque, le service donne à `fstab` la partition d'un autre disque et la monte. Un même identifiant FAT partout éviterait ce changement, mais udev
     déplace alors le lien `by-uuid` d'une partition à l'autre pendant qu'elle est montée. Elle reçoit `nofail`, après les options du
     preset s'il en donne (`LinuxStorage.MountOptions` : `late_command` les écrit après les étapes du support) ; en BIOS aussi, car les profils de SUSE la montent toujours.
