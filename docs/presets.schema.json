@@ -441,6 +441,12 @@
               "type": "boolean",
               "default": false
             },
+            "build": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "folder": {
               "type": [
                 "string",

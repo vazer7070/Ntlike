@@ -77,7 +77,10 @@
         <StackPanel>
           <WrapPanel>
             <CheckBox Content="À chaque construction" FontWeight="SemiBold" Margin="0,3,24,3" IsChecked="{Binding IsEnabled}" />
-            <CheckBox Content="Préversions" Margin="0,3" IsChecked="{Binding IncludePreviews}" />
+            <CheckBox Content="Préversions" Margin="0,3,24,3" IsChecked="{Binding IncludePreviews}" />
+            <TextBlock Text="Build à atteindre" Style="{StaticResource FieldLabel}" />
+            <TextBox Width="130" Margin="0,1" Text="{Binding Build}" infra:Placeholder.Text="Le plus récent" AutomationProperties.Name="Build à atteindre"
+                     ToolTip="26100.4349, ou l'article de sa mise à jour cumulative (KB5060842)" />
           </WrapPanel>
           <ItemsControl ItemsSource="{Binding Kinds}" Focusable="False">
             <ItemsControl.ItemsPanel>
