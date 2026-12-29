@@ -94,6 +94,7 @@ public class PresetSummaryTests
     /// <summary>Listes et activations qui précisent un réglage déjà décrit, avec le texte qui les couvre ; sans lui, elles ne font rien.</summary>
     private static readonly Dictionary<string, string> Silent = new(StringComparer.Ordinal)
     {
+        ["Languages.Features"] = "langues ajoutées",
         ["Updates.Online.Kinds"] = "dernières mises à jour en ligne",
         ["Unattend.SpecializeCommands"] = "fichier de réponses",
         ["Unattend.WinPECommands"] = "fichier de réponses",

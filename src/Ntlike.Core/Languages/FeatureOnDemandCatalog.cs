@@ -40,7 +40,7 @@ public sealed class FeatureOnDemand
     /// <summary>Présente sur le support « Languages and Optional Features ».</summary>
     public bool OnMedia { get; init; } = true;
 
-    public long? Size => SizeKB * 1024;
+    public long? Size => SizeKB > 0 ? SizeKB * 1024 : null;
 
     public bool AppliesTo(int? build) => build is null || ((MinBuild ?? 0) <= build && build <= (MaxBuild ?? int.MaxValue));
 

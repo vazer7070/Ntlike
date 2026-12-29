@@ -111,7 +111,8 @@ public static class PresetSummary
             Count(Filled(languages.Add), "langue ajoutée", "langues ajoutées"),
             Filled(languages.Remove) > 0 ? "langues retirées" : null,
             HasText(languages.Default) ? "par défaut " + languages.Default : null,
-            languages.Layout == LanguageLayout.ImagePerLanguage ? "une édition par langue" : null);
+            languages.Layout == LanguageLayout.ImagePerLanguage ? "une édition par langue" : null,
+            Count(Filled(languages.Sources), "source de langues", "sources de langues"));
         Add(
             IssuePages.Additions,
             Count(Filled(features.AddCapabilities), "capacité ajoutée", "capacités ajoutées"),
