@@ -2851,7 +2851,7 @@ fichiers et `updates.online` compris, avec DISM. Options `--target` (avec `--pre
 | Option | Description |
 |---|---|
 | `--install` | Installe par l'agent Windows Update ; sans numéro KB, tout sauf les facultatives. |
-| `--drivers` | Prend aussi les pilotes proposés. |
+| `--with-drivers` | Prend aussi les pilotes proposés. |
 | `-p`, `--preset <FICHIER>` | Installe plutôt les mises à jour de ce preset avec DISM. |
 | `--history` | Affiche l'historique et ses échecs. |
 | `--json` | Sortie JSON d'une liste. |

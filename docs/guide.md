@@ -4,7 +4,8 @@ Les pages, dans l'ordre du menu, puis quatre [exemples complets](#exemples), pou
 [linux.md](linux.md). Les pages remplissent un preset, un fichier `.ntlike.json` à enregistrer et à réutiliser ; l'image n'est modifiée que
 par **Appliquer**. Les pages **FOG**, **PXE** et **WDS** agissent aussi directement sur les serveurs, et **Clé USB…** sur la clé.
 
-- [Source](#source) : [Accueil](#accueil), [Source](#page-source), [Télécharger](#télécharger), [Espace de travail](#espace-de-travail)
+- [Source](#source) : [Accueil](#accueil), [Source](#page-source), [Télécharger](#télécharger), [Espace de travail](#espace-de-travail),
+  [Windows installé](#windows-installé), [Reprendre l'existant](#reprendre-lexistant)
 - [Alléger](#alléger) : [Composants](#composants), [Tâches planifiées](#tâches-planifiées), [Fichiers](#fichiers)
 - [Intégrer](#intégrer) : [Mises à jour](#mises-à-jour), [Pilotes](#pilotes), [Fonctionnalités](#fonctionnalités), [Ajouts](#ajouts),
   [Logiciels](#logiciels)
@@ -55,6 +56,30 @@ facultatif : il apporte `oscdimg` (ISO plus rapide), WinPE, et un DISM récent. 
 l'ADK de la version de l'image.
 
 **Anciens montages** nettoie ce qu'une construction interrompue a laissé.
+
+### Windows installé
+
+**Ouvrir** lit cet ordinateur, un autre volume ou un disque virtuel ; **Composants**, **Mises à jour** et les autres pages montrent alors ce qu'il
+contient. La lecture ne modifie rien. Chaque modification nomme l'ordinateur et demande une confirmation.
+
+- **Preset** : **Comparer** donne « Conforme » ou les différences, à enregistrer en HTML ou en JSON ; **Appliquer…** les corrige. **Script…** fait de même
+  sur un poste sans NTLike. **Reprendre ce Windows…** écrit un preset de départ d'après son image d'origine (`.wim` de la même version).
+- **Réparer** : magasin de composants, fichiers système, Windows Update, applications, récupération, démarrage, WMI. **Vérifier** ne modifie rien.
+- **Mettre à niveau** : réinstalle Windows ou le met à niveau avec un support, en gardant applications et fichiers. **Contrôler** et **Analyser** disent avant
+  si c'est possible ; **Dernier résultat** lit les journaux de Setup.
+- **Mettre à jour** : Windows Update ou les mises à jour du preset, l'historique et ses échecs, et la tâche qui refait les retraits après une mise à jour.
+
+Pour faire une image de ce PC : [capture d'une machine de référence](fog.md#avec-une-machine-de-référence).
+
+### Reprendre l'existant
+
+Le menu **Preset** importe un fichier de réponses, un preset de NTLike ou de NTLite, `CustomSettings.ini` de MDT, un `.reg`, une liste winget ou Chocolatey,
+un dossier de mises à jour, l'image montée ou cet ordinateur. Un fichier déposé sur la fenêtre est reconnu à son contenu. Chaque réglage est montré avant
+d'être pris ; ceux d'un fichier de réponses sans équivalent vont dans son onglet **Autres**.
+
+- **Comparer…** montre les différences entre deux presets.
+- **Versions…** liste les 50 derniers enregistrements, un an au plus. Un travail interrompu est proposé au démarrage suivant.
+- **Copie anonyme…** remplace mots de passe, clés, noms, adresses et chemins, et en montre la liste : la relire avant de partager le fichier.
 
 ## Alléger
 

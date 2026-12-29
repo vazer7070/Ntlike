@@ -11,9 +11,11 @@ ou PXE.
 | **Retirer** | Applications, composants, paquets, fonctionnalités, pilotes, services, tâches planifiées, fichiers, éditions. |
 | **Ajouter** | Mises à jour, pilotes (dossiers ou packs Dell, HP et Lenovo), logiciels (MSI, EXE, MSIX, winget, Chocolatey), scripts, fichiers, certificats, polices, imprimantes, Wi-Fi. |
 | **Configurer** | Registre, services, réglages, bureau, réseau, fichier de réponses, comptes, disques. |
+| **Reprendre** | Fichier de réponses, preset NTLite, MDT, `.reg`, liste winget ou Chocolatey, cet ordinateur. |
 | **Domaine** | Jonction à l'installation ou hors ligne, unité d'organisation, nom du poste. |
 | **FOG** | Publication de l'image, postes, tâches, snapins, pilotes par modèle, menu PXE. |
 | **Linux** | Ubuntu, Debian, Mint, Fedora, Red Hat, AlmaLinux, Rocky, openSUSE, SUSE, Arch : paquets, dépôts, noyau, services, réglages, bureau, domaine, installation sans question. [Guide](docs/linux.md) |
+| **Windows installé** | Comparer avec le preset, corriger, réparer, mettre à jour ou à niveau : cet ordinateur, un disque virtuel, ou un parc par FOG. |
 | **WDS et réseau** | Import dans WDS, kit WinPE, serveurs DHCP pour BIOS et UEFI. |
 | **Obtenir** | ISO, clé USB, WIM, ESD, SWM, disque virtuel, archive ou distribution WSL pour Linux, script équivalent. |
 

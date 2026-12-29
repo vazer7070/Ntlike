@@ -27,6 +27,10 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
 | Rapport de chaque ordinateur | réussi avec un serveur FOG 1.8.1 et son agent sous Linux, et sur un vrai Windows Server 2025 avec un dossier partagé ; jamais avec l'ancien client FOG, sur un partage de domaine ni après un vrai déploiement |
 | Mises à jour déjà présentes, second passage, paquets imbriqués, WinRE, Defender, composants de Microsoft, `/ResetBase` au premier démarrage ou avant une capture | essayés avec un DISM, un sysprep et un catalogue simulés |
+| Windows installé : comparer, corriger, réparer, mettre à jour, mettre à niveau | essayé avec des programmes simulés et des ruches de test, jamais sur un vrai Windows |
+| Import d'un fichier de réponses | réussi avec 36 fichiers publics : NTLike récrit le même contenu |
+| Import d'un preset NTLite, d'un `CustomSettings.ini`, d'une liste winget, de cet ordinateur | essayé avec des extraits publiés, des exemples de documentation et des données de test |
+| Redémarrage demandé par un pilote de modèle FOG sur un clone | non essayé sur un vrai poste |
 | Nom d'après les cartes réseau ou la fiche FOG, nom de repli **Aucun**, étape en attente rejouée par SYSTEM avec ses secrets | réussis sur un vrai Windows Server 2025, sans renommer le poste |
 | Compte préparé par WDS, nom avec `{RANDOM}`, contrôle du compte ordinateur | essayés avec un annuaire simulé |
 
@@ -148,7 +152,7 @@ Essais du 22 au 29 décembre 2026.
 | Reprise d'une image Linux | Les étapes du système sont refaites depuis la source ; seule une construction coupée à sa fermeture est gardée. |
 | Rapport d'une image Linux | Pas d'inventaire avant et après : il dit seulement ce que les étapes ont fait. |
 | Fonction protégée | Garde ce que NTLike connaît et les dépendances déclarées par Windows ; un logiciel peut avoir d'autres besoins. Sans image ouverte, les services requis et leurs fichiers ne sont connus qu'à la construction. |
-| Retraits et mises à jour | Une fois Windows installé, une mise à jour peut ramener des fichiers, applications système, tâches ou services retirés. |
+| Retraits et mises à jour | Une fois Windows installé, une mise à jour peut ramener des éléments retirés. Avec **Retirer de nouveau après une mise à jour** (**Composants**), une tâche du poste les retire encore. |
 | Taille d'une capacité ou d'une fonctionnalité | Celle d'une capacité n'apparaît que si ses paquets la déclarent ; celle d'une fonctionnalité n'est pas connue. |
 | Support étendu (ESU) | Les mises à jour de Windows 10 postérieures au 14 octobre 2025 ne s'intègrent pas à une image : la dernière qui s'intègre est utilisée. Les éditions LTSC ont leurs propres dates. |
 | Mise à jour déjà présente | Certains paquets de Windows 11 24H2 et suivants ne s'ouvrent pas sans DISM : leur numéro KB ou leur révision décide. Un script exporté ne fait pas ce contrôle. |
@@ -174,7 +178,11 @@ Essais du 22 au 29 décembre 2026.
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
 | Pilotes de `boot.wim` et de WinRE | Connus seulement une fois l'image montée ; avant, l'état est « À vérifier ». |
 | Listes de matériel de pnputil (XML) et de NTLite | Formats non documentés : un champ inconnu est ignoré. |
-| Pilote refusé par DISM | Une construction continue avec les autres ; un script exporté s'arrête. |
+| Listes de matériel de `Get-PnpDevice` et de msinfo32 | Identifiants incomplets : un périphérique sans pilote reste « À vérifier ». Le relevé de NTLike et `pnputil /enum-devices /deviceids` les donnent tous. |
+| Correction d'un Windows installé | Pas de retour arrière : garder un point de restauration ou une sauvegarde. Windows Server n'a pas de point de restauration. |
+| Mise à niveau avec une image personnalisée | Microsoft ne prend en charge que les mises à jour, langues et fonctionnalités à la demande ajoutées, pas les applications, réglages ou pilotes modifiés. |
+| Preset repris d'un Windows installé | Demande son image d'origine en `.wim`. Pilotes, logiciels, comptes et fichiers ne sont pas repris. |
+| Import | Les commentaires d'un fichier de réponses ne sont pas repris ; de `CustomSettings.ini`, seule la section `[Default]` l'est ; de NTLite, seulement ce que Windows nomme lui-même. Les applications du Microsoft Store et, sur cet ordinateur, les logiciels hors catalogue sont listés, pas repris. |
 
 ## Retraits risqués
 

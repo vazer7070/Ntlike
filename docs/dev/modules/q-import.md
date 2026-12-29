@@ -1,4 +1,4 @@
-# Module P : import et échanges de presets
+# Module Q : import et échanges de presets
 
 Lire n'importe quel fichier de réglages, et comparer, fusionner, garder ou anonymiser un preset. Le code est dans `src/Ntlike.Core/Import/`, les commandes
 dans `src/Ntlike.Cli/Commands/Presets/`, les fenêtres dans `src/Ntlike.App/ViewModels/Exchange/` et `src/Ntlike.Gui/Views/Exchange/`. Tests :

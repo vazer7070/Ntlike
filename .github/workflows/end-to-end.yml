@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; disques : choix du disque cible, avec deux disques ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; installe : import, puis correction et réparation de la machine d'essai ; disques : choix du disque cible, avec deux disques ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, installation, retraits, correctifs, pilotes, disques, fog, linux, inventaire, machine]
+        options: [complet, installation, retraits, correctifs, pilotes, installe, disques, fog, linux, inventaire, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -250,6 +250,50 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rapport-essai-${{ inputs.mode }}
+          path: D:\ntlike\rapport
+          retention-days: 14
+
+  installe:
+    name: Windows installé
+    if: inputs.mode == 'installe'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish CLI (ntlike.exe)
+        run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
+      - name: Import
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          ./tests/EndToEnd/Test-Import.ps1 -Program D:/ntlike/programme/ntlike.exe -ReportDirectory D:\ntlike\rapport
+          exit $LASTEXITCODE
+      - name: Image
+        if: ${{ !cancelled() && inputs.variante != 'leger' }}
+        shell: pwsh
+        env:
+          LANGUE: ${{ inputs.langue }}
+          IMAGE: ${{ inputs.image }}
+        run: |
+          . ./tests/EndToEnd/Common.ps1
+          Save-Download $(if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }) D:\image.iso
+      - name: Windows installé
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          $image = @{}
+          if (Test-Path D:\image.iso) { $image = @{ Image = 'D:\image.iso'; Full = $true } }
+          ./tests/EndToEnd/Test-Host.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-installe -ReportDirectory D:\ntlike\rapport @image
+          exit $LASTEXITCODE
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-essai-installe
           path: D:\ntlike\rapport
           retention-days: 14
 

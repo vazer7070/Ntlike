@@ -24,7 +24,7 @@ internal sealed class HostUpdatesCommand(IAnsiConsole console, ErrorConsole erro
         [Description("Installe par l'agent Windows Update.")]
         public bool Install { get; set; }
 
-        [CommandOption("--drivers")]
+        [CommandOption("--with-drivers")]
         [Description("Prend aussi les pilotes proposés.")]
         public bool Drivers { get; set; }
 

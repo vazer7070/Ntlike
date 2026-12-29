@@ -45,6 +45,7 @@ public static class PresetParts
         ["deployment.wds"] = "WDS",
         ["deployment.network"] = "Kit réseau",
         ["deployment.pxe"] = "PXE",
+        ["deployment.upgrade"] = "Mise à niveau",
         ["linux.image"] = "Linux : image",
         ["linux.repositories"] = "Linux : dépôts",
         ["linux.registration"] = "Linux : abonnement",
