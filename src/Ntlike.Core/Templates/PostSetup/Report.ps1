@@ -424,7 +424,8 @@ function New-Report {
     }
 
     $restart = Get-Item -LiteralPath (Join-Path $stateFolder 'PostSetup.restart') -Force -ErrorAction SilentlyContinue
-    $restarting = $restart -and ($restart.LastWriteTime -gt (Get-ReportBoot)) -and (((Get-Date).ToUniversalTime() - $restart.LastWriteTimeUtc).TotalMinutes -lt 10)
+    # Daté du futur, ce redémarrage a eu lieu : l'horloge a été remise à l'heure depuis.
+    $restarting = $restart -and ($restart.LastWriteTime -gt (Get-ReportBoot)) -and ([Math]::Abs(((Get-Date).ToUniversalTime() - $restart.LastWriteTimeUtc).TotalMinutes) -lt 10)
     if ($restarting -or (Test-Path -LiteralPath (Join-Path $stateFolder 'PostSetup.restart-owed') -PathType Leaf)) { $script:ReportRunning = $true }
     $script:ReportUnfinished = $script:ReportRunning
 

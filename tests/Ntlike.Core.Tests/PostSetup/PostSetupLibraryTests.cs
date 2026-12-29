@@ -326,6 +326,63 @@ public class PostSetupLibraryTests
     }
 
     /// <summary>
+    /// L'horloge est souvent remise à l'heure à l'arrivée du réseau (poste réglé sur un autre fuseau) : la première session laisse à la phase
+    /// système le temps prévu, ni moins ni plus, et n'attend pas des heures un redémarrage déjà passé.
+    /// </summary>
+    [Fact]
+    public void FirstSession_WaitsAsLongWhenTheClockIsCorrected()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $script:NtlikeScriptName = 'FirstLogon'
+            $script:TestClock = [DateTime]::Now
+            function Get-Date { param([string]$Format) if ($Format) { return $script:TestClock.ToString($Format) } return $script:TestClock }
+            function Start-Sleep {
+                param([int]$Seconds)
+                $script:TestWaited += $Seconds
+                $script:TestClock = $script:TestClock.AddSeconds($Seconds)
+                if ($script:TestWaited -eq 30) { $script:TestClock = $script:TestClock.AddHours($script:TestJump) }
+                if ($script:TestWaited -ge 3600) { throw 'attente sans fin' }
+            }
+            function Test-NtlikeMutexInUse { param([string]$Name) return ($script:TestWaited -lt $script:TestEnd) }
+            function Write-NtlikeLog { param($Message, $Level) $script:TestLast = $Message }
+            function Measure-TestWait {
+                param([int]$End, [int]$Jump)
+                $script:TestWaited = 0
+                $script:TestEnd = $End
+                $script:TestJump = $Jump
+                try { Wait-NtlikePostSetup -TimeoutMinutes 2 } catch { return $_.Exception.Message }
+                return '{0} s : {1}' -f $script:TestWaited, $script:TestLast
+            }
+            foreach ($jump in @(0, 7, -7)) {
+                $script:Results["Finie, $jump h"] = Measure-TestWait -End 90 -Jump $jump
+                $script:Results["Trop longue, $jump h"] = Measure-TestWait -End 9999 -Jump $jump
+            }
+
+            $path = Get-NtlikeFinalRestartPath
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
+            [System.IO.File]::WriteAllText($path, 'x')
+            foreach ($minutes in @(0, -1, -3, 420)) {
+                [System.IO.File]::SetLastWriteTimeUtc($path, $script:TestClock.ToUniversalTime().AddMinutes($minutes))
+                $script:Results["Redémarrage, $minutes min"] = [string](Test-NtlikeFinalRestartPending)
+            }
+            """);
+
+        const string Finished = "90 s : La phase SetupComplete est terminée.";
+        const string TooLong = "120 s : La phase SetupComplete n'est toujours pas terminée après 2 min : la suite commence.";
+        Assert.Equal(
+            [
+                ("Finie, 0 h", Finished), ("Trop longue, 0 h", TooLong), ("Finie, 7 h", Finished), ("Trop longue, 7 h", TooLong), ("Finie, -7 h", Finished), ("Trop longue, -7 h", TooLong),
+                ("Redémarrage, 0 min", "True"), ("Redémarrage, -1 min", "True"), ("Redémarrage, -3 min", "False"), ("Redémarrage, 420 min", "False"),
+            ],
+            result.EnumerateObject().Select(p => (p.Name, p.Value.GetString()!)));
+    }
+
+    /// <summary>
     /// Reprise de la première session : une tâche élevée pour un administrateur ; pour un utilisateur standard, une valeur
     /// <c>Run</c>, que Windows garde d'un redémarrage à l'autre, et non <c>RunOnce</c> (KB 2021405).
     /// </summary>

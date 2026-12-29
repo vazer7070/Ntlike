@@ -561,7 +561,8 @@ function Test-NtlikeFinalRestartPending {
     # Vrai si PostSetup.ps1 vient de programmer son redémarrage final (délai de 30 s, puis arrêt de Windows).
     try {
         $file = Get-Item -LiteralPath (Get-NtlikeFinalRestartPath) -Force -ErrorAction Stop
-        return (((Get-Date).ToUniversalTime() - $file.LastWriteTimeUtc).TotalMinutes -lt 2)
+        # Un témoin daté du futur est plus ancien : l'horloge a été remise à l'heure depuis.
+        return ([Math]::Abs(((Get-Date).ToUniversalTime() - $file.LastWriteTimeUtc).TotalMinutes) -lt 2)
     }
     catch {
         return $false
@@ -587,7 +588,8 @@ function Wait-NtlikePostSetup {
 
     if (Test-NtlikePostSetupPending) {
         Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.'
-        $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+        # Durées comptées en tours de dix secondes : l'horloge est souvent remise à l'heure à l'arrivée du réseau.
+        $turns = 0
         $idle = 0
         while (Test-NtlikePostSetupPending) {
             # Arrêtée sans redémarrage, elle ne reprend qu'au prochain démarrage.
@@ -597,11 +599,12 @@ function Wait-NtlikePostSetup {
                 return
             }
 
-            if ((Get-Date) -ge $deadline) {
+            if ($turns -ge (6 * $TimeoutMinutes)) {
                 Write-NtlikeLog -Message ('La phase SetupComplete n''est toujours pas terminée après {0} min : la suite commence.' -f $TimeoutMinutes) -Level Warning
                 return
             }
 
+            $turns++
             Start-Sleep -Seconds 10
         }
 

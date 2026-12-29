@@ -339,7 +339,7 @@ function Invoke-NtlikeStep {
 
     $previousStep = $script:NtlikeCurrentStep
     $script:NtlikeCurrentStep = $step
-    $started = Get-Date
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $reasons = $script:NtlikeRebootReasons.Count
     $canRestart = $false
     if ($number -gt 0) {
@@ -439,7 +439,7 @@ function Invoke-NtlikeStep {
             Remove-NtlikePath -Path ($ScriptFile + '.secrets')
         }
 
-        $step.Seconds = [int]((Get-Date) - $started).TotalSeconds
+        $step.Seconds = [int]$clock.Elapsed.TotalSeconds
         $script:NtlikeCurrentStep = $previousStep
         Write-NtlikeLog -Message ('<<< {0} : {1} ({2} s)' -f $Name, (Get-NtlikeStatusLabel -Status $step.Status), $step.Seconds)
     }
