@@ -7,6 +7,7 @@ using Ntlike.App.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Tests.Shared;
@@ -225,6 +226,85 @@ public sealed class OnlineUpdatesViewModelTests : IDisposable
         await online.RefreshCommand.ExecuteAsync(null);
         var added = Assert.Single(online.Rows, r => r.KbText == "KB5080746");
         Assert.Equal(("Dans le preset", false), (added.StateText, added.IsChecked));
+    });
+
+    /// <summary>Source de deux versions : 24H2 (index 6) et 26H1 (index 7), dont boot.wim.</summary>
+    private async Task<OnlineUpdatesViewModel> OpenTwoVersionsAsync()
+    {
+        Catalog.AddUpdate(9, "2025-12 Cumulative Update for Windows 11, version 26H1 for x64-based Systems (KB5079999) (28000.1500)", "Security Updates", "2025-12-09", 4_000_000_000, "windows11.0-kb5079999-x64.msu");
+        _host.WithEdition();
+        _host.Session.Editions.Add(new WimImageInfo { Index = 7, Name = "Windows 11 Professionnel", Architecture = ImageArchitecture.Amd64, Build = 28000, EditionId = "Professional" });
+        _host.Session.Preset.BootImage.Enabled = true;
+        return await OpenAsync(withSource: false);
+    }
+
+    [Fact]
+    public void SeveralVersions_EachGetsItsUpdates_AndBootOnlyThoseOfItsOwn() => UiThread.Run(async () =>
+    {
+        var online = await OpenTwoVersionsAsync();
+        Assert.Equal([true, true, false, false], online.Rows.Select(r => r.IsChecked));
+
+        online.DownloadCommand.Execute(null);
+        await Queue.WhenIdleAsync();
+        Assert.Equal(["Dans le preset", "Dans le preset"], online.Rows.Take(2).Select(r => r.StateText));
+        await online.RefreshCommand.ExecuteAsync(null);
+        Assert.All(online.Rows, r => Assert.False(r.IsChecked));
+
+        _host.Session.SelectedEdition = _host.Session.Editions[1];
+        await online.Reading;
+        Assert.Equal("KB5079999", online.Rows[0].KbText);
+        Assert.Equal(("À ajouter", true), (online.Rows[0].StateText, online.Rows[0].IsChecked));
+        online.DownloadCommand.Execute(null);
+        await Queue.WhenIdleAsync();
+
+        var packages = _host.Session.Preset.Updates.Packages;
+        Assert.Equal((ImageTargets.Install, "6"), Assert.Single(packages, p => p.Path.EndsWith(FakeUpdateCatalog.Lcu, StringComparison.Ordinal)) is var old ? (old.Targets, string.Join(',', old.Editions)) : default);
+        Assert.Equal((ImageTargets.Install | ImageTargets.Boot, "7"), Assert.Single(packages, p => p.Path.Contains("kb5079999", StringComparison.Ordinal)) is var recent ? (recent.Targets, string.Join(',', recent.Editions)) : default);
+    });
+
+    [Fact]
+    public void AnotherEditionChosenDuringTheDownload_ChangesNothing() => UiThread.Run(async () =>
+    {
+        var online = await OpenTwoVersionsAsync();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Catalog.BeforeTransfer = _ => release.Task;
+        online.DownloadCommand.Execute(null);
+        _host.Session.SelectedEdition = _host.Session.Editions[1];
+        await online.Reading;
+        release.SetResult();
+        await Queue.WhenIdleAsync();
+
+        Assert.NotEmpty(_host.Session.Preset.Updates.Packages);
+        Assert.All(_host.Session.Preset.Updates.Packages, p => Assert.Equal((ImageTargets.Install, "6"), (p.Targets, string.Join(',', p.Editions))));
+    });
+
+    /// <summary>Le fichier, réservé à une édition, est ajouté pour une autre, puis pour toutes.</summary>
+    [Fact]
+    public void AFileAddedForAnotherEdition_ServesBoth() => UiThread.Run(async () =>
+    {
+        var file = Path.Combine(Store, "KB5072000", "windows11.0-kb5072000-x64-ndp481.msu");
+        _host.Session.Preset.Updates.Packages.Add(new UpdatePackage { Path = file, Kind = UpdateKind.DotNet, Editions = ["7"] });
+        var online = await OpenTwoVersionsAsync();
+        async Task AddAsync()
+        {
+            foreach (var row in online.Rows)
+            {
+                row.IsChecked = row.Kind == UpdateKind.DotNet;
+            }
+
+            online.DownloadCommand.Execute(null);
+            await Queue.WhenIdleAsync();
+        }
+
+        await AddAsync();
+        Assert.Equal(["7", "6"], Assert.Single(_host.Session.Preset.Updates.Packages).Editions);
+
+        // Une seule version : plus rien ne le réserve.
+        _host.Session.Preset.Updates.Packages[0].Editions = ["7"];
+        _host.Session.Editions.RemoveAt(1);
+        await online.RefreshCommand.ExecuteAsync(null);
+        await AddAsync();
+        Assert.Empty(Assert.Single(_host.Session.Preset.Updates.Packages).Editions);
     });
 
     [Fact]

@@ -92,6 +92,8 @@ Pour une image personnalisée à la main ou des logiciels qui doivent déjà êt
    powershell.exe -ExecutionPolicy Bypass -File .\prepare-capture.ps1 -CreateCaptureTask
    ```
 
+   Un nettoyage `/ResetBase` demandé au premier démarrage est d'abord terminé ici ; s'il échoue, chaque poste le fait.
+
 5. La machine s'arrête. La démarrer par le réseau : FOG capture.
 
 Avec `-CreateCaptureTask`, l'hôte est retrouvé par les adresses MAC de l'ordinateur. Si elles désignent plusieurs hôtes (station d'accueil

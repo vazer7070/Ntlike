@@ -443,17 +443,18 @@ le fait déjà, la mise à jour cumulative du preset et ses points de contrôle 
 
 `UpdatePackage.Editions` filtre par index ou par identifiant (`*` et `?`). WinRE suit l'édition dont il vient ; deux éditions dont les paquets de
 WinRE diffèrent ne partagent plus le même fichier (`WinREGroup`). boot.wim et le programme d'installation n'ont qu'une version : la plus récente
-des éditions traitées, de l'architecture de la première.
+des éditions traitées, de l'architecture de la première. Ce que `Editions` réserve à une autre version n'y va pas (`UpdateScheduler.ForMedia`).
 
 ### Fichiers gardés
 
 | Quoi | Où | Clé | Durée |
 |---|---|---|---|
-| Paquets extraits | `%LOCALAPPDATA%\NTLike\Paquets` | SHA-256 du paquet | 60 jours et 20 Go au plus, les moins utilisés d'abord ; quatre extractions à la fois |
-| Éditions (`keepServicedImage`) | `{workspace}\Images\Gardees` | Empreinte de l'édition source, des étapes jusqu'aux pilotes et de leurs fichiers | Jusqu'à `ntlike updates cache --clear` ou « Vider » |
+| Paquets extraits | `%LOCALAPPDATA%\NTLike\Paquets` | SHA-256 du paquet | À chaque extraction, 60 jours et 20 Go au plus, les moins utilisés d'abord, sauf ceux des dernières 24 heures ; quatre extractions à la fois |
+| Éditions (`keepServicedImage`) | `{workspace}\Images\Gardees` | Empreinte de l'édition source, des commandes lancées avant le montage, de la clé de produit, des étapes jusqu'aux pilotes et de leurs fichiers | Jusqu'à `ntlike updates cache --clear` ou « Vider » |
 
 L'édition est gardée au point de reprise de `build.resumePoint` (`ResumePointPlanner`), avec son inventaire et l'état de ses fonctions protégées :
-les étapes suivantes (applications, registre, services…) sont faites comme d'habitude.
+les étapes suivantes (applications, registre, services…) sont faites comme d'habitude, comme la mise à jour du programme d'installation, qui
+change le support. Une construction reprise garde le plan qu'elle avait, même si elle a déjà gardé son image (`BuildRequest.ServicedIndexes`).
 
 ### Microsoft Defender
 
@@ -465,6 +466,7 @@ comme un logiciel. Les adresses sont celles de la documentation de Microsoft (`D
 
 `FirstStartUpdates` enregistre la tâche `\NTLike\ResetBase` (compte SYSTEM, dix minutes après l'ouverture de session, quinze après un
 démarrage). Elle attend la fin de l'OOBE et un redémarrage en attente, abandonne après cinq essais et se supprime une fois le nettoyage fait.
+Avant une capture, `prepare-capture.ps1` la termine ou la laisse aux clones ([kit de capture](f-deployment.md#33-kit-de-capture-outputfogcapturekit)).
 
 ## Pilotes
 

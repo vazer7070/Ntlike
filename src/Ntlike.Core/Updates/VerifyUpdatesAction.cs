@@ -31,7 +31,7 @@ public sealed record VerifyUpdatesAction(string Image, string MountDirectory, IR
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var updates = await ReadAsync(context.GetService<IImageInventory>() ?? new OfflineImageInventory(context.Files), cancellationToken).ConfigureAwait(false);
+        var updates = await ReadAsync(context.GetService<IImageInventory>() ?? new OfflineImageInventory(context.Files), context.GetService<PackageCache>(), cancellationToken).ConfigureAwait(false);
         if (updates.Error is { } error)
         {
             context.Warn("Mises à jour non relues : " + error);
@@ -51,20 +51,57 @@ public sealed record VerifyUpdatesAction(string Image, string MountDirectory, IR
     }
 
     /// <summary>Mises à jour de l'image, et celles du plan qui n'y sont pas.</summary>
-    public async Task<ImageUpdates> ReadAsync(IImageInventory inventory, CancellationToken cancellationToken = default)
+    /// <param name="inventory">Lecture de l'image.</param>
+    /// <param name="cache">Paquets extraits, dont l'identité est connue.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    public async Task<ImageUpdates> ReadAsync(IImageInventory inventory, PackageCache? cache = null, CancellationToken cancellationToken = default)
     {
         var updates = await ImageUpdates.ReadAsync(Image, MountDirectory, inventory, cancellationToken).ConfigureAwait(false);
-        return updates.Error is null
-            ? updates with { Missing = [.. Expected.Where(f => IsMissing(updates, f)).Select(UpdatePackageGuard.Name).Distinct(StringComparer.Ordinal)] }
-            : updates;
+        if (updates.Error is not null)
+        {
+            return updates;
+        }
+
+        var missing = new List<string>();
+        foreach (var file in Expected)
+        {
+            if (IsMissing(updates, file, await IdentitiesAsync(cache, file, cancellationToken).ConfigureAwait(false)))
+            {
+                missing.Add(UpdatePackageGuard.Name(file));
+            }
+        }
+
+        return updates with { Missing = [.. missing.Distinct(StringComparer.Ordinal)] };
+    }
+
+    private static async Task<IReadOnlyList<CbsIdentity>> IdentitiesAsync(PackageCache? cache, UpdateFileInfo file, CancellationToken cancellationToken)
+    {
+        if (cache is null || file.Kind is not (UpdateKind.Cumulative or UpdateKind.ServicingStack))
+        {
+            return [];
+        }
+
+        try
+        {
+            return [.. (await cache.IdentitiesAsync(file.Path, cancellationToken).ConfigureAwait(false)).Where(i => i.Kind == file.Kind)];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
     }
 
     /// <summary>
     /// Vrai si l'absence est prouvée. Le numéro d'un fichier n'est pas toujours celui du paquet installé (.NET, points de contrôle remplacés) :
     /// il n'est retenu que pour les paquets qui le portent.
     /// </summary>
-    private static bool IsMissing(ImageUpdates image, UpdateFileInfo file)
+    private static bool IsMissing(ImageUpdates image, UpdateFileInfo file, IReadOnlyList<CbsIdentity> identities)
     {
+        if (identities.Count > 0)
+        {
+            return image.Find(file.Kind, null, identities) is null;
+        }
+
         var installed = image.Updates.Where(u => u.IsInstalled).ToList();
         var same = installed.Where(u => u.Kind == file.Kind).ToList();
         return file.Kind switch

@@ -30,6 +30,9 @@ public sealed class PackageCache
     /// <summary>Un paquet qui n'a pas servi depuis ce temps est effacé.</summary>
     public static readonly TimeSpan DefaultAge = TimeSpan.FromDays(60);
 
+    /// <summary>Un paquet qui vient de servir peut être en cours d'ajout, par cette construction ou par une autre : la limite de taille l'épargne.</summary>
+    private static readonly TimeSpan InUse = TimeSpan.FromDays(1);
+
     private const string EntryName = "ntlike-paquet.json";
     private const string TemporaryMark = ".partiel-";
     private const int ParallelExtractions = 4;
@@ -80,30 +83,56 @@ public sealed class PackageCache
             return null;
         }
 
-        var info = new FileInfo(path);
-        var hash = await _hashes.GetOrAdd((info.FullName, info.Length, info.LastWriteTimeUtc), static key => HashAsync(key.Path)).WaitAsync(cancellationToken).ConfigureAwait(false);
+        var hash = await FingerprintAsync(path, cancellationToken).ConfigureAwait(false);
         var gate = _gates.GetOrAdd(hash, static _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var folder = Path.Combine(_folder, hash[..24]);
-            if (Read(folder) is not { } entry || !entry.Packages.All(p => File.Exists(Path.Combine(folder, p.Folder, Manifest))))
+            var isNew = false;
+            if (Read(folder) is not { } entry || !entry.Packages.All(p => File.Exists(Path.Combine(folder, p.Folder, Manifest)) && !HasCabinets(Path.Combine(folder, p.Folder))))
             {
-                if (!HasRoomFor(info.Length))
+                if (!HasRoomFor(new FileInfo(path).Length))
                 {
                     return null;
                 }
 
                 entry = await ExtractAsync(path, folder, runner, tools, cancellationToken).ConfigureAwait(false);
+                isNew = true;
             }
 
             Write(folder, entry with { Used = _time.GetUtcNow() });
+            if (isNew)
+            {
+                CleanQuietly();
+            }
+
             return entry.Packages.Count == 0 ? null : [.. entry.Packages.Select(p => new ExpandedPackage(Path.Combine(folder, p.Folder), p.Identity, p.Kb))];
         }
         finally
         {
             gate.Release();
         }
+    }
+
+    /// <summary>Identités des paquets d'un fichier déjà extrait ; vide s'il ne l'a pas été.</summary>
+    /// <exception cref="IOException">Lecture impossible.</exception>
+    /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
+    internal async Task<IReadOnlyList<CbsIdentity>> IdentitiesAsync(string path, CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(path) || !IsCabinet(path))
+        {
+            return [];
+        }
+
+        var hash = await FingerprintAsync(path, cancellationToken).ConfigureAwait(false);
+        return Read(Path.Combine(_folder, hash[..24])) is { } entry ? [.. entry.Packages.Select(p => CbsIdentity.TryParse(p.Identity)).OfType<CbsIdentity>()] : [];
+    }
+
+    private Task<string> FingerprintAsync(string path, CancellationToken cancellationToken)
+    {
+        var info = new FileInfo(path);
+        return _hashes.GetOrAdd((info.FullName, info.Length, info.LastWriteTimeUtc), static key => HashAsync(key.Path)).WaitAsync(cancellationToken);
     }
 
     /// <summary>Efface ce qui n'a pas servi depuis longtemps, puis le plus ancien tant que la limite de taille est dépassée.</summary>
@@ -116,7 +145,8 @@ public sealed class PackageCache
         var total = 0L;
         foreach (var (folder, entry) in entries)
         {
-            if (entry is null ? now - Directory.GetLastWriteTimeUtc(folder) > TimeSpan.FromDays(1) : now - entry.Used > (age ?? DefaultAge) || total + entry.Bytes > _limit)
+            var unused = entry is null ? now - Directory.GetLastWriteTimeUtc(folder) : now - entry.Used;
+            if (entry is null ? unused > InUse : unused > (age ?? DefaultAge) || (unused >= InUse && total + entry.Bytes > _limit))
             {
                 freed += Delete(folder) ? entry?.Bytes ?? 0 : 0;
             }
@@ -127,6 +157,18 @@ public sealed class PackageCache
         }
 
         return freed;
+    }
+
+    private void CleanQuietly()
+    {
+        try
+        {
+            Clean();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Le prochain paquet extrait recommencera.
+        }
     }
 
     /// <summary>Efface tout.</summary>
@@ -142,7 +184,7 @@ public sealed class PackageCache
         {
             var packages = new List<StoredPackage>();
             var first = Path.Combine(temporary, "0");
-            await ExpandFileAsync(path, first, runner, tools, cancellationToken).ConfigureAwait(false);
+            await ExpandPackageAsync(path, first, runner, tools, cancellationToken).ConfigureAwait(false);
             if (IsDifferential(first))
             {
                 // Fichiers différentiels : DISM ne sait les assembler qu'à partir du fichier d'origine.
@@ -161,7 +203,7 @@ public sealed class PackageCache
                 await Parallel.ForEachAsync(
                     inner,
                     new ParallelOptions { MaxDegreeOfParallelism = Math.Min(ParallelExtractions, Environment.ProcessorCount), CancellationToken = cancellationToken },
-                    async (cabinet, token) => await ExpandFileAsync(cabinet.File, Path.Combine(temporary, cabinet.Folder), runner, tools, token).ConfigureAwait(false)).ConfigureAwait(false);
+                    async (cabinet, token) => await ExpandPackageAsync(cabinet.File, Path.Combine(temporary, cabinet.Folder), runner, tools, token).ConfigureAwait(false)).ConfigureAwait(false);
                 var found = inner.Select(c => (c.Folder, Manifest: ReadManifest(Path.Combine(temporary, c.Folder)))).ToList();
                 if (!found.Exists(f => f.Manifest is null || IsDifferential(Path.Combine(temporary, f.Folder))))
                 {
@@ -190,6 +232,34 @@ public sealed class PackageCache
             Delete(temporary);
         }
     }
+
+    /// <summary>
+    /// Développe un paquet. Celui de certaines mises à jour cumulatives (Windows 10, Server) n'a que son manifeste et des cabinets qui réunissent ses
+    /// fichiers, annoncés par un <c>cablist.ini</c> : ils sont développés à côté de lui.
+    /// </summary>
+    private static async Task ExpandPackageAsync(string cabinet, string output, IProcessRunner runner, IToolLocator tools, CancellationToken cancellationToken)
+    {
+        await ExpandFileAsync(cabinet, output, runner, tools, cancellationToken).ConfigureAwait(false);
+        if (!HasCabinets(output))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(output, "*.cab").Order(StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            await ExpandFileAsync(file, output, runner, tools, cancellationToken).ConfigureAwait(false);
+            File.Delete(file);
+        }
+
+        foreach (var list in Directory.EnumerateFiles(output, CabinetList).ToList())
+        {
+            File.Delete(list);
+        }
+    }
+
+    private const string CabinetList = "*cablist.ini";
+
+    private static bool HasCabinets(string folder) => Directory.EnumerateFiles(folder, CabinetList).Any();
 
     private static async Task ExpandFileAsync(string cabinet, string output, IProcessRunner runner, IToolLocator tools, CancellationToken cancellationToken)
     {

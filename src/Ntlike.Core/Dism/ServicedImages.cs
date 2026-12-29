@@ -6,11 +6,13 @@ using Ntlike.Core.Commands;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -28,12 +30,12 @@ public sealed record ServicedImage(string Path, long Bytes, DateTime Date);
 /// applications prennent l'essentiel d'une construction ; si aucun n'a changé, l'édition repart de ce fichier.
 /// </summary>
 /// <remarks>
-/// Le nom du fichier est l'empreinte de tout ce qui a fait l'image : la source, chaque étape jusqu'au point de reprise, et la taille et la date
-/// des fichiers que ces étapes lisent. Le moindre changement donne un autre nom.
+/// Le nom du fichier est l'empreinte de tout ce qui a fait l'image : la source, les commandes de l'utilisateur qui la préparent, chaque étape
+/// jusqu'au point de reprise, et la taille et la date des fichiers que ces étapes lisent. Le moindre changement donne un autre nom.
 /// </remarks>
 public static partial class ServicedImages
 {
-    private const string Format = "1";
+    private const string Format = "2";
     private const string InventoryExtension = ".inventaire.json";
     private const string ProtectionsExtension = ".protections.json";
 
@@ -89,9 +91,10 @@ public static partial class ServicedImages
             return [.. ResumePointPlanner.Keep(context)];
         }
 
-        var segment = steps.Skip(first).ToList();
-        var file = WinPath.Combine(FolderOf(context.Layout.Root), $"{PostSetupNames.Slug(context.Preset.Name, "image")}-{target.Index}-{Key(context, target, segment)}.wim");
-        if (context.Inputs.FileExists(file))
+        // La mise à jour du programme d'installation change le support, pas l'image : elle reste toujours à faire.
+        var segment = steps.Skip(first).Where(s => s.Phase != PlanPhase.Media).ToList();
+        var file = WinPath.Combine(FolderOf(context.Layout.Root), $"{PostSetupNames.Slug(context.Preset.Name, "image")}-{target.Index}-{Key(context, target, segment, [.. steps.Take(first)])}.wim");
+        if (context.Inputs.FileExists(file) && !context.Request.ServicedIndexes.Contains(target.Index))
         {
             PlanningSupport.AddIssueOnce(
                 context,
@@ -100,7 +103,7 @@ public static partial class ServicedImages
                 $"{target.Label} : repart de l'image déjà mise à jour ({segment.Count} étapes en moins).",
                 "updates.keepServicedImage",
                 file);
-            steps.RemoveRange(first, segment.Count);
+            steps.RemoveAll(segment.Contains);
             context.ServicedImages.Add((target.Index, file));
             return Companions(context, target, file) is { Count: > 0 } companions
                 ? [Step(context, target, "serviced-image.companions", "Inventaire de l'image d'origine", [.. companions.Select(c => new CopyAction(c.Kept, c.Used) { Recurse = false })], FailurePolicy.Continue)]
@@ -244,8 +247,16 @@ public static partial class ServicedImages
 
     private const int KeyLength = 32;
 
+    /// <summary>Éditions qu'une construction a elle-même gardées, ou allait garder.</summary>
+    internal static IEnumerable<int> KeptBy(BuildJournal journal) =>
+        journal.Steps.Select(s => KeepStep().Match(s.Id)).Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture));
+
     /// <summary>Empreinte de tout ce qui fait l'image jusqu'au point de reprise.</summary>
-    internal static string Key(PlanContext context, ImageTarget target, IReadOnlyList<PlanStep> segment)
+    /// <param name="context">Plan en cours.</param>
+    /// <param name="target">Édition.</param>
+    /// <param name="segment">Étapes qui changent l'image, depuis son montage.</param>
+    /// <param name="before">Étapes qui précèdent son montage.</param>
+    internal static string Key(PlanContext context, ImageTarget target, IReadOnlyList<PlanStep> segment, IReadOnlyList<PlanStep> before)
     {
         var text = new StringBuilder();
         void Add(string value) => text.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(value).Append('\n');
@@ -269,15 +280,29 @@ public static partial class ServicedImages
             Stamp(file);
         }
 
+        // Une commande lancée avant le montage a pu remplacer l'image : elle compte, avec les fichiers qu'elle cite.
+        foreach (var step in before.Where(s => s is { Phase: PlanPhase.Commands, TargetLabel: null }))
+        {
+            Add("commande " + StepFingerprint.Of(step, null, Normalize));
+        }
+
+        // Écrite par un fichier que l'empreinte d'une étape ignore ; ses 25 caractères ne s'essaient pas.
+        if (context.Preset.Settings?.ProductKey is { } key && !string.IsNullOrWhiteSpace(key))
+        {
+            Add("clé " + UnattendValidation.NormalizeProductKey(key));
+        }
+
         foreach (var step in segment.Where(s => !s.Actions.TrueForAll(a => a is ImageSnapshotAction or VerifyProtectionsAction)))
         {
             Add(StepFingerprint.Of(step, null, Normalize));
         }
 
         foreach (var path in segment.SelectMany(s => s.Actions).SelectMany(StepFingerprint.Texts).SelectMany(Paths)
-            .Concat(UpdateScheduler.Compute(context).Operations.SelectMany(o => o.Files.Append(o.Target)).OfType<UpdateFileInfo>().Select(f => f.Path))
+            .Concat(CommandFiles(context))
+            .Concat(UpdateScheduler.Compute(context).Operations.Where(o => o.Kind != UpdateOperationKind.SetupDynamicUpdate).SelectMany(o => o.Files.Append(o.Target)).OfType<UpdateFileInfo>().Select(f => f.Path))
             .Where(p => !WinPath.IsUnder(p, context.Layout.MountDirectory) && !WinPath.IsUnder(p, context.Layout.LogDirectory) && !WinPath.IsUnder(p, context.Layout.ScratchDirectory)
-                && !WinPath.IsUnder(p, context.Layout.TempDirectory) && !WinPath.IsUnder(p, context.Layout.MediaDirectory))
+                && !WinPath.IsUnder(p, context.Layout.TempDirectory) && !WinPath.IsUnder(p, context.Layout.MediaDirectory)
+                && !WinPath.IsUnder(p, context.Layout.OutputDirectory) && !WinPath.IsUnder(context.Layout.Root, p))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
             .Where(p => context.Inputs.FileExists(p) || context.Inputs.DirectoryExists(p)))
@@ -288,11 +313,37 @@ public static partial class ServicedImages
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..KeyLength];
     }
 
+    /// <summary>Fichiers cités par les commandes lancées avant le montage, et par les scripts qu'elles lancent.</summary>
+    private static IEnumerable<string> CommandFiles(PlanContext context)
+    {
+        foreach (var item in (context.Preset.Commands ?? []).Where(c => c is { Enabled: true, Stage: BuildStage.BeforeBuild or BuildStage.SourceReady }))
+        {
+            var text = item.Content;
+            if (string.IsNullOrWhiteSpace(text) && !string.IsNullOrWhiteSpace(item.Path))
+            {
+                var script = FilesPlanner.ResolveInputPath(context, item.Path.Trim().Trim('"'));
+                yield return script;
+                text = context.Inputs.GetFileSize(script) is < 1 << 20 ? context.Inputs.TryReadText(script) : null;
+            }
+
+            foreach (var path in Quoted(" " + context.ExpandTokens(text ?? string.Empty) + "\n " + context.ExpandTokens(item.Arguments ?? string.Empty)))
+            {
+                yield return path;
+            }
+        }
+    }
+
     /// <summary>Chemins cités par une commande, un script ou une action.</summary>
     private static IEnumerable<string> Paths(string text) =>
         WinPath.IsRooted(text) && !text.Contains('\n', StringComparison.Ordinal)
             ? [WinPath.Normalize(text)]
-            : QuotedPath().Matches(text).Select(m => WinPath.Normalize(m.Groups[1].Value.Length > 0 ? m.Groups[1].Value : m.Groups[2].Value)).Where(WinPath.IsRooted);
+            : Quoted(text);
+
+    private static IEnumerable<string> Quoted(string text) =>
+        QuotedPath().Matches(text).Select(m => WinPath.Normalize(m.Groups[1].Value.Length > 0 ? m.Groups[1].Value : m.Groups[2].Value)).Where(WinPath.IsRooted);
+
+    [GeneratedRegex(@"\Ainstall#(\d+):serviced-image\.keep:", RegexOptions.CultureInvariant)]
+    private static partial Regex KeepStep();
 
     [GeneratedRegex("""["']((?:[A-Za-z]:|\\)\\[^"'|<>*?\r\n]+)["']|(?<=[:\s])((?:[A-Za-z]:|\\)\\[^"'|<>*?\s]+)""", RegexOptions.CultureInvariant)]
     private static partial Regex QuotedPath();

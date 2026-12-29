@@ -48,6 +48,22 @@ public sealed record UpdateGroup(UpdateTarget Target, IReadOnlyList<int> Indexes
         return ([.. groups.Select(g => g with { ServesMedia = ReferenceEquals(g, media) })], [.. known.Where(e => e.Target is null).Select(e => e.Image)]);
     }
 
+    /// <summary>
+    /// Version de boot.wim et du programme d'installation parmi toutes les éditions d'une source, même celles qui ne sont pas traitées ; null si
+    /// la source n'a qu'une version, ou si celles à traiter ne sont pas connues.
+    /// </summary>
+    /// <param name="editions">Éditions de la source.</param>
+    /// <param name="indexes">Éditions à traiter ; vide = toutes.</param>
+    public static (UpdateGroup Media, IReadOnlyList<UpdateGroup> All)? OfMedia(IReadOnlyList<WimImageInfo> editions, IReadOnlyCollection<int> indexes)
+    {
+        ArgumentNullException.ThrowIfNull(editions);
+        ArgumentNullException.ThrowIfNull(indexes);
+        var all = Of(editions).Groups;
+        return all.Count > 1 && Of([.. editions.Where(e => indexes.Count == 0 || indexes.Contains(e.Index))]).Groups.FirstOrDefault(g => g.ServesMedia) is { } media
+            ? (all.First(g => g.Indexes.Contains(media.Indexes[0])), all)
+            : null;
+    }
+
     /// <summary>« 1, 3 à 5 ».</summary>
     public static string Ranges(IEnumerable<int> indexes)
     {

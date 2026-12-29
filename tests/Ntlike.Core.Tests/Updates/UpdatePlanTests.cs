@@ -1,5 +1,7 @@
 using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Downloads.Updates;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -76,6 +78,73 @@ public class UpdatePlanTests
         Assert.Equal(["install", "install", "winre"], plan.Steps.Where(s => s.Actions.OfType<VerifyUpdatesAction>().Any()).Select(s => s.Id.Split('#')[0]).Order());
         Assert.True(plan.Steps.ToList().FindIndex(s => s.Id.StartsWith("winre", StringComparison.Ordinal) && s.Title.Contains("KB5070001", StringComparison.Ordinal))
             > plan.Steps.ToList().FindIndex(s => s.Id.StartsWith("install#6:mount", StringComparison.Ordinal)));
+    }
+
+    /// <summary>Un support qui réunit deux versions n'a qu'un boot.wim, de la plus récente : il ne reçoit pas les mises à jour de l'autre.</summary>
+    [Fact]
+    public void TheBootImage_OnlyGetsTheUpdatesOfItsVersion()
+    {
+        const string older = @"D:\MAJ\windows11.0-kb5079999-x64_o.msu", setup = @"D:\MAJ\windows11.0-kb5079998-x64_s.cab";
+        BuildPlan Plan(int first, params int[] indexes) => Build(
+            p =>
+            {
+                p.BootImage.Enabled = p.BootImage.ProcessSetup = p.BootImage.ProcessWinPE = true;
+                p.Updates.Packages =
+                [
+                    new() { Path = older, Kind = UpdateKind.Cumulative, Targets = ImageTargets.Install | ImageTargets.Boot, Editions = ["3"] },
+                    new() { Path = Pro, Kind = UpdateKind.Cumulative, Targets = ImageTargets.Install | ImageTargets.Boot, Editions = ["6"] },
+                    new() { Path = setup, Kind = UpdateKind.SetupDynamicUpdate, Editions = ["3"] },
+                ];
+            },
+            Files(older, Pro, setup),
+            r => r.Indexes = indexes.Length == 0 ? r.Indexes : [.. indexes],
+            Info(3, first, _ => { }),
+            Info(6, 28000, _ => { }));
+
+        var plan = Plan(26200);
+        Assert.False(plan.HasErrors, string.Join('\n', plan.Issues.Select(i => i.Message)));
+        Assert.Equal(["KB5072033"], Added(plan, "boot#1").Distinct());
+        Assert.Equal(["KB5072033"], Added(plan, "boot#2").Distinct());
+        Assert.DoesNotContain(plan.Steps, s => s.Title.Contains("point de contrôle", StringComparison.Ordinal) && s.Id.StartsWith("boot", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Steps, s => s.Id.Contains("setup-du", StringComparison.Ordinal));
+        Assert.Contains(plan.Issues, i => i.Code == UpdateIssueCodes.NotApplicable && i.Severity == IssueSeverity.Info && i.Message.Contains("autre version", StringComparison.Ordinal));
+
+        // Seules les éditions traitées comptent.
+        Assert.Equal(["KB5072033"], Added(Plan(26200, 6), "boot#2").Distinct());
+        Assert.Equal(["KB5079999"], Added(Plan(26200, 3), "boot#2").Distinct());
+
+        // Une seule version : le choix d'une édition ne concerne pas boot.wim.
+        Assert.Contains("KB5079999", Added(Plan(28000), "boot#2"));
+    }
+
+    /// <summary>Windows 10 Pro et LTSC n'ont pas la même fin de support, mais les mêmes mises à jour.</summary>
+    [Fact]
+    public void TheBootImage_GetsTheUpdatesOfAnEditionServicedTheSameWay()
+    {
+        const string update = @"D:\MAJ\windows10.0-kb5066791-x64_a.msu";
+        WimImageInfo[] images = [Info(1, 19045, i => i.InstallationType = "Client"), Info(2, 19044, i => (i.EditionId, i.InstallationType) = ("EnterpriseS", "Client"))];
+        Assert.Equal(2, UpdateGroup.Of(images).Groups.Count);
+
+        var plan = Build(
+            p =>
+            {
+                p.BootImage.Enabled = p.BootImage.ProcessSetup = true;
+                p.Updates.Packages = [new() { Path = update, Kind = UpdateKind.Cumulative, Targets = ImageTargets.Install | ImageTargets.Boot, Editions = ["2"] }];
+            },
+            Files(update),
+            null,
+            images);
+
+        Assert.Contains("KB5066791", Added(plan, "boot#2"));
+    }
+
+    [Fact]
+    public void AComponentThatEnablesAFeature_IsAddedAfterTheCleanup()
+    {
+        var plan = Build(p => { p.Updates.StartComponentCleanup = true; p.Updates.Components = [WindowsComponent.Wsl]; }, Files());
+        var cleanup = plan.Steps.FindIndex(s => s.Id.Contains("updates-cleanup", StringComparison.Ordinal));
+        Assert.True(cleanup >= 0 && cleanup < plan.Steps.FindIndex(s => s.Id.Contains("feature-enable", StringComparison.Ordinal)));
+        Assert.Contains(plan.Issues, i => i.Code == UpdateIssueCodes.EarlyCleanup);
     }
 
     [Fact]
@@ -184,6 +253,91 @@ public class UpdatePlanTests
     }
 
     private static IEnumerable<string> PlanAssertIds(BuildPlan plan) => plan.Steps.GroupBy(s => s.Id).Where(g => g.Count() > 1).Select(g => g.Key);
+
+    private static void Kept(Preset p)
+    {
+        p.Updates.KeepServicedImage = true;
+        p.Updates.Packages = [new() { Path = Pro, Kind = UpdateKind.Cumulative }];
+    }
+
+    private static string KeptName(BuildPlan plan) => plan.Steps.SelectMany(s => s.Actions).OfType<PowerShellAction>()
+        .Select(a => System.Text.RegularExpressions.Regex.Match(a.Script, @"poste-6-[0-9a-f]{32}")).First(m => m.Success).Value;
+
+    [Fact]
+    public void ACommandThatChangesTheSource_MakesAnotherKeptImage()
+    {
+        const string script = @"D:\Scripts\image.ps1";
+        InMemoryPlanInputs Inputs(long image = 5, string text = @"Copy-Item 'D:\Entreprise\pilote.wim' $env:NTLIKE_MEDIA") =>
+            Files(Pro).AddFile(@"D:\Entreprise\install.wim", image << 30).AddFile(@"D:\Entreprise\pilote.wim", image << 20).AddText(script, text);
+        string Name(InMemoryPlanInputs inputs, BuildStage stage, string content, string? path = null) =>
+            KeptName(Build(p => { Kept(p); p.Commands.Add(new() { Stage = stage, Content = content, Path = path }); }, inputs));
+
+        var none = KeptName(Build(Kept, Inputs()));
+        const string copy = @"Copy-Item D:\Entreprise\install.wim {media}\sources\install.wim";
+        var before = Name(Inputs(), BuildStage.BeforeBuild, copy);
+        var ready = Name(Inputs(), BuildStage.SourceReady, copy);
+
+        Assert.Equal(4, new[] { none, before, ready, Name(Inputs(), BuildStage.SourceReady, copy.Replace("Entreprise", "Autre", StringComparison.Ordinal)) }.Distinct().Count());
+        Assert.Equal(ready, Name(Inputs(), BuildStage.SourceReady, copy));
+        Assert.NotEqual(ready, Name(Inputs(6), BuildStage.SourceReady, copy));
+        Assert.Equal(none, Name(Inputs(), BuildStage.AfterBuild, copy));
+
+        var file = Name(Inputs(), BuildStage.SourceReady, string.Empty, script);
+        Assert.NotEqual(file, Name(Inputs(6), BuildStage.SourceReady, string.Empty, script));
+        Assert.NotEqual(file, Name(Inputs(text: "exit 0"), BuildStage.SourceReady, string.Empty, script));
+    }
+
+    [Fact]
+    public void AnotherProductKey_MakesAnotherKeptImage()
+    {
+        string Name(string? key) => KeptName(Build(p => { Kept(p); p.Settings.ProductKey = key; }, Files(Pro)));
+        var first = Name("BCDFG-HJKMP-QRTVW-XY234-6789B");
+        Assert.Equal(3, new[] { first, Name("BCDFG-HJKMP-QRTVW-XY234-6789C"), Name(null) }.Distinct().Count());
+        Assert.Equal(first, Name("bcdfg-hjkmp-qrtvw-xy234-6789b"));
+    }
+
+    [Fact]
+    public void AKeptImage_DoesNotSpareTheSetupUpdateOfTheMedia()
+    {
+        const string setup = @"D:\MAJ\windows11.0-kb5070002-x64_s.cab";
+        void Edit(Preset p)
+        {
+            Kept(p);
+            p.Updates.Packages.Add(new() { Path = setup, Kind = UpdateKind.SetupDynamicUpdate });
+        }
+
+        var name = KeptName(Build(Edit, Files(Pro, setup)));
+        Assert.Equal(name, KeptName(Build(Kept, Files(Pro, setup))));
+        var second = Build(Edit, Files(Pro, setup, $@"C:\NTLike\Images\Gardees\{name}.wim"));
+        Assert.Contains(second.Issues, i => i.Code == UpdateIssueCodes.ServicedImageUsed);
+        Assert.Single(second.Steps, s => s.Id.Contains("setup-du", StringComparison.Ordinal));
+        Assert.Empty(Added(second, "install#6"));
+    }
+
+    /// <summary>La construction interrompue a gardé l'image elle-même : la reprise retrouve son plan, et ce qu'elle a fini.</summary>
+    [Fact]
+    public async Task ABuildThatKeptItsImage_IsStillResumed()
+    {
+        var first = Build(Kept, Files(Pro));
+        var journal = BuildJournal.For(first);
+        var done = first.Steps.FindIndex(s => s.Id.Contains("serviced-image.keep", StringComparison.Ordinal));
+        journal.Steps.Take(done + 1).ToList().ForEach(s => s.State = JournalStepState.Succeeded);
+        journal.Steps[done + 1].State = JournalStepState.Running;
+        journal.State = BuildState.Failed;
+        var file = $@"C:\NTLike\Images\Gardees\{KeptName(first)}.wim";
+
+        var again = Build(Kept, Files(Pro, file), journal.Continue);
+        var resume = await BuildResume.AnalyzeAsync(journal, again, new InMemoryFileSystem(), new FakeDismService(), DefaultToolLocator.Instance);
+
+        Assert.Equal(first.Steps.Select(s => s.Id), again.Steps.Select(s => s.Id));
+        Assert.Equal((done + 1, 0), (resume.KeptSteps, resume.RedoneSteps));
+        Assert.Contains(Build(Kept, Files(Pro, file)).Issues, i => i.Code == UpdateIssueCodes.ServicedImageUsed);
+
+        // Repartie d'une image gardée, elle y repart encore.
+        var second = Build(Kept, Files(Pro, file));
+        var resumed = Build(Kept, Files(Pro, file), BuildJournal.For(second).Continue);
+        Assert.Equal(second.Steps.Select(s => s.Id), resumed.Steps.Select(s => s.Id));
+    }
 
     [Fact]
     public void OtherEditions_AreRebuiltAroundTheKeptOne()

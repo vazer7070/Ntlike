@@ -285,6 +285,9 @@ public sealed partial class UpdatesViewModel : PageViewModel
             else
             {
                 existing.Targets |= model.Targets;
+                existing.Editions = existing.Editions is { Count: > 0 } known && model.Editions is { Count: > 0 } more
+                    ? [.. known.Union(more, StringComparer.OrdinalIgnoreCase)]
+                    : [];
             }
         }
 

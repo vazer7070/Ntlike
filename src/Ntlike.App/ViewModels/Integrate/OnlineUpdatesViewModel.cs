@@ -50,6 +50,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EmptyText))]
+    [NotifyCanExecuteChangedFor(nameof(DownloadCommand))]
     private bool _isLoading;
 
     /// <summary>D'autres résultats suivent.</summary>
@@ -169,7 +170,9 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         : Target is null ? "Version de Windows inconnue"
         : null;
 
-    private UpdateTarget? Target => (_session.SelectedEdition ?? _session.Editions.FirstOrDefault()) is { } edition ? UpdateTarget.From(edition) : null;
+    private WimImageInfo? Edition => _session.SelectedEdition ?? _session.Editions.FirstOrDefault();
+
+    private UpdateTarget? Target => Edition is { } edition ? UpdateTarget.From(edition) : null;
 
     private string WorkspaceRoot => IntegrationPaths.FromSession(_session).WorkspaceRoot;
 
@@ -258,7 +261,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
     }
 
     private MountedImageState? SelectedMount =>
-        _session.Mounted is { } mounted && mounted.Index == (_session.SelectedEdition ?? _session.Editions.FirstOrDefault())?.Index
+        _session.Mounted is { } mounted && mounted.Index == Edition?.Index
             && _session.InstallImagePath is { Length: > 0 } install && WinPath.EqualsPath(install, mounted.ImageFile) ? mounted : null;
 
     private string? ProposalKey() => Target is { } target
@@ -322,10 +325,12 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
             var advices = await Task.Run(() => new UpdateAdvisor(_catalog).AdviseAsync(target, null, previews, read, null, token), token);
             await ReadPackagesAsync(token);
             Show(advices.Select(a => new OnlineUpdateRow(a)), target.Name + (target.Revision is { } revision ? string.Create(CultureInfo.InvariantCulture, $" · {target.Release.Build}.{revision}") : string.Empty));
+            var servesMedia = Version().ServesMedia;
             foreach (var row in Rows)
             {
-                // Rien n'est coché d'avance pour une image que le preset ne traite pas (WinRE).
+                // Rien n'est coché d'avance pour une image que le preset ne traite pas (WinRE), ni pour le programme d'installation d'une autre version.
                 row.IsChecked = row is { Advice.State: UpdateAdviceState.Missing, IsInPreset: false }
+                    && (servesMedia || row.Kind != UpdateKind.SetupDynamicUpdate)
                     && UpdateAdvisor.Targets(row.Kind, _session.Preset.BootImage) != ImageTargets.None;
             }
 
@@ -430,7 +435,8 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
 
     // ----- Téléchargement -----
 
-    private bool CanDownload => Rows.Any(r => r is { IsChecked: true, CanCheck: true });
+    // Pendant une lecture, la liste peut encore être celle de l'édition choisie avant.
+    private bool CanDownload => !IsLoading && Rows.Any(r => r is { IsChecked: true, CanCheck: true });
 
     /// <summary>Télécharge les lignes cochées et les ajoute au preset.</summary>
     [RelayCommand(CanExecute = nameof(CanDownload))]
@@ -470,6 +476,10 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         var architecture = title.Architecture != ImageArchitecture.Unknown ? title.Architecture : target?.Architecture ?? ImageArchitecture.Unknown;
         var build = target?.Release.Build ?? title.Build ?? 0;
         var preset = _session.Preset;
+
+        // Une autre édition peut être choisie pendant le téléchargement.
+        var edition = Edition;
+        var (editions, servesMedia) = Version();
         _downloader.Add(isForTarget ? UpdateStore.For(root, target!) : new UpdateStore(root), row.Update!, row.Kind, architecture, paths =>
         {
             if (!IsCurrent(preset, WinPath.GetDirectoryName(paths[0]) ?? paths[0]))
@@ -477,13 +487,13 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
                 return;
             }
 
-            var targets = RequestedTargets(row.Kind);
+            var targets = RequestedTargets(row.Kind, row.Advice is null || servesMedia);
             if (row.Advice is not null)
             {
-                targets = OnlineUpdateResolver.RemainingTargets(preset, _files, architecture, row.Kind, title.Kb, targets);
+                targets = OnlineUpdateResolver.RemainingTargets(preset, _files, architecture, row.Kind, title.Kb, targets, Of(edition));
             }
 
-            var packages = UpdateStore.CreatePackages(row.Kind, title.Kb, paths, build, targets, row.Advice is null ? null : SameVersion()).Where(p => p.Targets != ImageTargets.None).ToList();
+            var packages = UpdateStore.CreatePackages(row.Kind, title.Kb, paths, build, targets, row.Advice is null ? null : editions).Where(p => p.Targets != ImageTargets.None).ToList();
             if (packages.Count > 0)
             {
                 _addPackages(packages);
@@ -494,15 +504,20 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>Éditions de la version affichée, quand la source en réunit plusieurs ; null = toutes.</summary>
-    private IReadOnlyList<string>? SameVersion()
+    /// <summary>
+    /// Éditions de la version affichée, quand la source en réunit plusieurs ; null = toutes. boot.wim et le programme d'installation ne sont que
+    /// de l'une d'elles.
+    /// </summary>
+    private (IReadOnlyList<string>? Editions, bool ServesMedia) Version()
     {
         var (groups, unknown) = UpdateGroup.Of(_session.Editions);
-        var index = (_session.SelectedEdition ?? _session.Editions.FirstOrDefault())?.Index;
-        return groups.Count + unknown.Count > 1 && groups.FirstOrDefault(g => g.Indexes.Contains(index ?? 0)) is { } group
-            ? [.. group.Indexes.Select(i => i.ToString(CultureInfo.InvariantCulture))]
-            : null;
+        var index = Edition?.Index ?? 0;
+        return groups.Count + unknown.Count > 1 && groups.FirstOrDefault(g => g.Indexes.Contains(index)) is { } group
+            ? ([.. group.Indexes.Select(i => i.ToString(CultureInfo.InvariantCulture))], UpdateGroup.OfMedia(_session.Editions, _session.SelectedIndexes)?.Media.Indexes.Contains(index) != false)
+            : (null, true);
     }
+
+    private static (int Index, WimImageInfo? Info)? Of(WimImageInfo? edition) => edition is null ? null : (edition.Index, edition);
 
     private void AddDriver(CatalogUpdate update)
     {
@@ -604,9 +619,10 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         _session.MarkDirty();
     }
 
-    private ImageTargets RequestedTargets(UpdateKind kind)
+    private ImageTargets RequestedTargets(UpdateKind kind, bool servesMedia)
     {
         var targets = UpdateAdvisor.Targets(kind, _session.Preset.BootImage);
+        targets = servesMedia ? targets : targets & ~ImageTargets.Boot;
         return targets == ImageTargets.None ? UpdateClassifier.ApplicableTargets(kind) : targets;
     }
 
@@ -629,7 +645,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         }
 
         return row.Advice is not null && Target is { } target
-            ? OnlineUpdateResolver.RemainingTargets(_session.Preset, _files, target.Architecture, row.Kind, kb, RequestedTargets(row.Kind)) == ImageTargets.None
+            ? OnlineUpdateResolver.RemainingTargets(_session.Preset, _files, target.Architecture, row.Kind, kb, RequestedTargets(row.Kind, Version().ServesMedia), Of(Edition)) == ImageTargets.None
             : _session.Preset.Updates.Packages.Any(p => p is { Enabled: true } && UpdateStore.IsFileOf(p.Path, kb));
     }
 }
