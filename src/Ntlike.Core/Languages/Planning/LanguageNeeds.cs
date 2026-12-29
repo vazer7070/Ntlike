@@ -103,11 +103,13 @@ public sealed class LanguageNeeds
         var options = preset.Languages;
         var issues = new List<ValidationIssue>();
         var sources = ReadSources(context, issues);
-        var images = context.Request.KnownImages.Where(i => context.Request.Indexes.Count == 0 || context.Request.Indexes.Contains(i.Index)).ToList();
+        var installed = context.Request.Installed?.Windows;
+        var images = installed is not null ? [installed.ToImageInfo()] : context.Request.KnownImages.Where(i => context.Request.Indexes.Count == 0 || context.Request.Indexes.Contains(i.Index)).ToList();
         var missing = new List<(LanguageMediaContent Content, WimImageInfo Image)>();
         foreach (var image in images.DistinctBy(i => (i.Build, i.IsServer, i.Architecture, string.Join(',', i.Languages))))
         {
-            missing.AddRange(Missing(preset, image, sources).Select(c => (c, image)));
+            // Un Windows installé ne reçoit pas de langue, et Windows Update lui donne les capacités que les sources n'ont pas.
+            missing.AddRange(installed is not null ? [] : Missing(preset, image, sources).Select(c => (c, image)));
             foreach (var source in sources.Where(s => !s.IsUnusable && !s.Suits(image)))
             {
                 issues.Add(new ValidationIssue(IssueSeverity.Warning, LanguageIssueCodes.SourceVersion, $"{ShortText.Cut(WinPath.GetFileName(source.Path), 60)} : pour la build {source.Content!.Build}, l'image est en {image.Build}.")
@@ -194,7 +196,7 @@ public sealed class LanguageNeeds
         }
 
         // L'image elle-même : un support refait par un constructeur contient parfois ses langues.
-        if (context.MediaRoot is { } media && context.Inputs.IsAvailable && LanguageSource.Read(context.Inputs, WinPath.Normalize(context.Request.SourcePath)) is { } own
+        if (context.MediaRoot is { } media && context.Inputs.IsAvailable && !string.IsNullOrWhiteSpace(context.Request.SourcePath) && LanguageSource.Read(context.Inputs, WinPath.Normalize(context.Request.SourcePath)) is { } own
             && (own.HasFeatures || own.Languages.Count > 0 || own.WinPE.Count > 0))
         {
             result.Add(new PlannedLanguageSource(media, own, null));

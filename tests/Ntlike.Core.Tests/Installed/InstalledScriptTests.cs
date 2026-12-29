@@ -59,6 +59,52 @@ public sealed class InstalledScriptTests
         };
     }
 
+    /// <summary>Les capacités viennent des sources du preset : dossier des paquets d'un ISO monté, puis dossier choisi pour elles.</summary>
+    [UnixPowerShellFact]
+    public void Capabilities_ComeFromTheSourcesOfThePreset()
+    {
+        const string cab = "OpenSSH-Server-Package~31bf3856ad364e35~amd64~~.cab";
+        using var pc = new InstalledSandbox();
+        pc.Add("capabilities", State("Name", "OpenSSH.Server~~~~0.0.1.0", "NotPresent"));
+        var iso = pc.CreateSource("langues.iso", @"LanguagesAndOptionalFeatures\" + cab, @"Autre\lisezmoi.txt");
+        var folder = pc.CreateSource("dossier", cab);
+        var preset = new Preset { Name = "Poste", Features = new FeatureOptions { AddCapabilities = ["OpenSSH.Server~~~~0.0.1.0"], CapabilitySource = folder } };
+        preset.Languages.Sources = [iso, pc.Mount + "-absente"];
+
+        var run = pc.Run(preset, "Apply");
+
+        Assert.Contains("ajoute OpenSSH.Server~~~~0.0.1.0 /langues.iso.contenu/LanguagesAndOptionalFeatures|/dossier /LimitAccess", pc.Calls, StringComparison.Ordinal);
+        Assert.Contains("démonte langues.iso", pc.Calls, StringComparison.Ordinal);
+        Assert.Contains("source introuvable", run.Output + run.Error, StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
+    public void Capabilities_WithoutASource_ComeFromWindowsUpdate()
+    {
+        using var pc = new InstalledSandbox();
+        pc.Add("capabilities", State("Name", "OpenSSH.Server~~~~0.0.1.0", "NotPresent"));
+
+        pc.Run(new Preset { Name = "Poste", Features = new FeatureOptions { AddCapabilities = ["OpenSSH.Server~~~~0.0.1.0"] } }, "Apply");
+
+        Assert.Contains("ajoute OpenSSH.Server~~~~0.0.1.0 \n", pc.Calls, StringComparison.Ordinal);
+    }
+
+    /// <summary>Depuis Windows 11 26H1, .NET Framework 3.5 est un programme : le script le reconnaît, et n'essaie pas de l'activer.</summary>
+    [UnixPowerShellFact]
+    public void NetFx3_IsRecognizedWhenItIsNoLongerAFeature()
+    {
+        using var pc = new InstalledSandbox();
+        var preset = new Preset { Name = "Poste", Features = new FeatureOptions { EnableFeatures = ["NetFx3"] } };
+
+        Assert.Single(pc.Compare(preset).Differences);
+        var run = pc.Run(preset, "Apply");
+        Assert.DoesNotContain("inconnue", run.Output + run.Error, StringComparison.Ordinal);
+        Assert.Contains("programme d'installation reste à lancer", run.Output, StringComparison.Ordinal);
+
+        pc.Number(@"SOFTWARE\Microsoft\NET Framework Setup\NDP\v3.5", "Install", 1);
+        Assert.Empty(pc.Compare(preset).Differences);
+    }
+
     [UnixPowerShellFact]
     public void Check_FindsEverySection_AndChangesNothing()
     {

@@ -44,8 +44,8 @@ public sealed class InstalledPlanTests
         Domain = new DomainJoinOptions { Mode = DomainJoinMode.Unattend, Domain = "exemple.local" },
     };
 
-    internal static BuildPlan Build(Preset preset, InstalledWindows? windows = null, bool restorePoint = false, bool users = false) =>
-        new PlanBuilder(DefaultToolLocator.Instance, NoPlanInputs.Instance).Build(preset, new BuildRequest
+    internal static BuildPlan Build(Preset preset, InstalledWindows? windows = null, bool restorePoint = false, bool users = false, IPlanInputs? inputs = null) =>
+        new PlanBuilder(DefaultToolLocator.Instance, inputs ?? NoPlanInputs.Instance).Build(preset, new BuildRequest
         {
             WorkspaceRoot = TestContexts.Workspace,
             Timestamp = TestContexts.FixedTime,
@@ -124,6 +124,46 @@ public sealed class InstalledPlanTests
         Assert.Equal(["prepare", "installed-capabilities", "updates-cu", "cleanup"], ids);
         Assert.DoesNotContain(plan.Issues, i => i.Path?.StartsWith("features", StringComparison.Ordinal) == true || i.Message.Contains("après", StringComparison.Ordinal));
         Assert.Contains(plan.Issues, i => i.Code == InstalledIssueCodes.Ignored && i.Message.Contains("langues", StringComparison.Ordinal));
+    }
+
+    /// <summary>À partir de la build 28000, .NET Framework 3.5 s'installe par son programme, comme au premier démarrage d'une image.</summary>
+    [Theory]
+    [InlineData(26200, @"D:\Logiciels\ndp35.exe", true, 0, 0)]
+    [InlineData(28000, @"D:\Logiciels\ndp35.exe", true, 1, 0)]
+    [InlineData(28000, @"D:\Logiciels\ndp35.msi", true, 1, 0)]
+    [InlineData(28000, @"D:\Logiciels\ndp35.exe", false, 0, 1)]
+    [InlineData(28000, null, true, 0, 1)]
+    public void Plan_InstallsNetFx3WithItsProgram_WhenItIsNoLongerAFeature(int build, string? installer, bool online, int steps, int warnings)
+    {
+        var preset = new Preset { Name = "NetFx3", Features = new FeatureOptions { EnableFeatures = ["NetFx3"], NetFx3Installer = installer } };
+
+        var plan = Build(preset, online ? Pc with { Build = build } : Pc with { Build = build, Root = @"E:\", Online = false });
+
+        Assert.False(plan.HasErrors, string.Join('\n', plan.Issues.Select(i => i.Message)));
+        var run = plan.Steps.CommandLines().Where(c => c.Contains("ndp35", StringComparison.Ordinal)).ToList();
+        Assert.Equal(steps, run.Count);
+        Assert.All(run, c => Assert.Contains(installer!.EndsWith(".msi", StringComparison.Ordinal) ? "/qn" : "/quiet", c, StringComparison.Ordinal));
+        Assert.Equal(warnings, plan.Issues.Count(i => i.Code == Ntlike.Core.Components.ComponentIssueCodes.NetFx3NotAFeature && i.Severity == IssueSeverity.Warning));
+    }
+
+    /// <summary>Une source de langues sert aux capacités si elle les a, et seulement pour la bonne version de Windows.</summary>
+    [Fact]
+    public void Plan_PassesTheSourcesThatHoldTheCapabilities()
+    {
+        const string cab = @"LanguagesAndOptionalFeatures\OpenSSH-Server-Package~31bf3856ad364e35~amd64~~.cab";
+        const string old = @"D:\22621.1.220506-1250.ni_release_amd64fre_CLIENT_LOF_PACKAGES_OEM.iso";
+        var inputs = new InMemoryPlanInputs().AddImage(@"D:\bonne.iso", cab).AddImage(old, cab)
+            .AddImage(@"D:\autre.iso", @"LanguagesAndOptionalFeatures\Microsoft-Windows-DNS-Tools-FoD-Package~31bf3856ad364e35~amd64~~.cab");
+        var preset = new Preset { Name = "Sources", Features = new FeatureOptions { AddCapabilities = ["OpenSSH.Server~~~~0.0.1.0"] } };
+        preset.Languages.Sources = [@"D:\absente.iso", old, @"D:\autre.iso", @"D:\bonne.iso"];
+
+        var plan = Build(preset, inputs: inputs);
+
+        var script = plan.Steps.ActionsOf<WriteTextFileAction>().First(a => a.Path.EndsWith(".ps1", StringComparison.Ordinal)).Content;
+        Assert.Contains("\"languageSources\":[\"D:\\\\bonne.iso\"]", script, StringComparison.Ordinal);
+        Assert.DoesNotContain(plan.Issues, i => i.Code == InstalledIssueCodes.Ignored);
+        Assert.Contains(plan.Issues, i => i.Code == Ntlike.Core.Languages.LanguageIssueCodes.SourceUnusable);
+        Assert.Contains(plan.Issues, i => i.Code == Ntlike.Core.Languages.LanguageIssueCodes.SourceVersion);
     }
 
     [Fact]

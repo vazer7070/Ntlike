@@ -224,6 +224,47 @@ function Sync-NtlApps {
     }
 }
 
+# ISO montés par ce script, démontés dès que les capacités sont ajoutées.
+$script:NtlDiscs = New-Object System.Collections.ArrayList
+
+function Mount-NtlDisc {
+    # Rend la racine d'un ISO ; un ISO déjà monté le reste.
+    param([string]$Path)
+    if (-not (Get-DiskImage -ImagePath $Path).Attached) {
+        $null = Mount-DiskImage -ImagePath $Path -StorageType ISO -Access ReadOnly
+        [void]$script:NtlDiscs.Add($Path)
+    }
+    for ($try = 0; $try -lt 40; $try++) {
+        $letter = [string](Get-DiskImage -ImagePath $Path | Get-Volume -ErrorAction SilentlyContinue).DriveLetter
+        if ($letter -match '^[A-Za-z]$') { return ($letter + ':\') }
+        Start-Sleep -Milliseconds 250
+    }
+    throw 'ISO sans lettre de lecteur.'
+}
+
+function Dismount-NtlDiscs {
+    foreach ($path in @($script:NtlDiscs)) {
+        try { $null = Dismount-DiskImage -ImagePath $path } catch { Write-NtlWarning ('ISO resté monté : ' + $path + ' (' + (Get-NtlMessage $_) + ')') }
+    }
+    $script:NtlDiscs.Clear()
+}
+
+function Get-NtlCapabilityFolders {
+    # Dossiers des paquets de chaque source : Windows ne parcourt pas les sous-dossiers.
+    foreach ($path in @(@($NtlReference.languageSources) + @($NtlReference.capabilitySource) | Where-Object { $_ })) {
+        try {
+            if (-not (Test-Path -LiteralPath $path)) { throw 'source introuvable' }
+            $root = $path
+            if ($path -match '\.iso$') { $root = Mount-NtlDisc -Path $path }
+            $folders = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -Filter '*.cab' -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Name -like '*~31bf3856ad364e35~*' } | ForEach-Object { $_.DirectoryName } | Select-Object -Unique)
+            if ($folders.Count -eq 0) { $folders = @($root) }
+            $folders
+        }
+        catch { Write-NtlWarning ($path + ' : ' + (Get-NtlMessage $_)) }
+    }
+}
+
 function Sync-NtlCapabilities {
     $added = @($NtlReference.addCapabilities | Where-Object { $_ })
     if (-not (Test-NtlList 'capabilities') -and $added.Count -eq 0) { return }
@@ -240,20 +281,25 @@ function Sync-NtlCapabilities {
         }
     }
     Write-NtlSummary -Set $set
-    foreach ($name in $added) {
-        $like = ConvertTo-NtlLikePattern -Pattern $name
-        $found = @($items | Where-Object { $_.Name -like $like -or ($_.Name -split '~')[0] -like $like })
-        if (@($found | Where-Object { $_.State -in @('Installed', 'InstallPending') }).Count -gt 0) { continue }
-        if (-not $script:NtlApply) { Add-NtlDifference -Section 'features' -Kind 'missing' -Name $name; continue }
-        Invoke-NtlChange -NtlArea 'features' -NtlStatus 'added' -NtlName $name -NtlChange {
-            if ($found.Count -eq 0) { throw 'capacité inconnue de cette version de Windows' }
-            $source = @{}
-            if ($NtlReference.capabilitySource) { $source['Source'] = $NtlReference.capabilitySource }
-            if ($NtlReference.limitAccess -and $NtlReference.capabilitySource) { $source['LimitAccess'] = $true }
-            $result = Add-WindowsCapability @image -Name $found[0].Name @source
-            if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
+    $folders = $null
+    try {
+        foreach ($name in $added) {
+            $like = ConvertTo-NtlLikePattern -Pattern $name
+            $found = @($items | Where-Object { $_.Name -like $like -or ($_.Name -split '~')[0] -like $like })
+            if (@($found | Where-Object { $_.State -in @('Installed', 'InstallPending') }).Count -gt 0) { continue }
+            if (-not $script:NtlApply) { Add-NtlDifference -Section 'features' -Kind 'missing' -Name $name; continue }
+            if ($null -eq $folders) { $folders = @(Get-NtlCapabilityFolders) }
+            Invoke-NtlChange -NtlArea 'features' -NtlStatus 'added' -NtlName $name -NtlChange {
+                if ($found.Count -eq 0) { throw 'capacité inconnue de cette version de Windows' }
+                $source = @{}
+                if ($folders.Count -gt 0) { $source['Source'] = [string[]]$folders }
+                if ($NtlReference.limitAccess -and ($folders.Count -gt 0 -or $NtlReference.capabilitySource)) { $source['LimitAccess'] = $true }
+                $result = Add-WindowsCapability @image -Name $found[0].Name @source
+                if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
+            }
         }
     }
+    finally { Dismount-NtlDiscs }
 }
 
 function Sync-NtlFeatures {
@@ -281,6 +327,11 @@ function Sync-NtlFeatures {
         $found = @($items | Where-Object { $_.Name -like $like })
         $waiting = @($found | Where-Object { $_.State -notin @('Enabled', 'EnablePending') })
         if ($found.Count -gt 0 -and $waiting.Count -eq 0) { continue }
+        if ($found.Count -eq 0 -and 'NetFx3' -like $like) {
+            # Depuis Windows 11 26H1, un programme de Microsoft l'installe : ce n'est plus une fonctionnalité.
+            if ([Ntlike.Offline.Registry]::Read($NtlHost.Software + '\Microsoft\NET Framework Setup\NDP\v3.5', 'Install') -eq 1) { continue }
+            if ($script:NtlApply) { Add-NtlNote '.NET Framework 3.5 : son programme d''installation reste à lancer.'; continue }
+        }
         if (-not $script:NtlApply) { Add-NtlDifference -Section 'features' -Kind 'different' -Name $name -Expected 'activée' -Actual $(if ($found.Count) { 'désactivée' } else { 'absente' }); continue }
         Invoke-NtlChange -NtlArea 'features' -NtlStatus 'changed' -NtlName $name -NtlDetail 'activée' -NtlChange {
             if ($found.Count -eq 0) { throw 'fonctionnalité inconnue de cette version de Windows' }
