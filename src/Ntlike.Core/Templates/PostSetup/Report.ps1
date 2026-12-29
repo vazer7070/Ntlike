@@ -265,11 +265,26 @@ function Get-ReportFogClient {
     return $null
 }
 
+function Get-ReportFirmware {
+    # Démarrage UEFI : vrai, faux, ou rien s'il reste inconnu. PEFirmwareType manque dans certains Windows (Server 2025) ; l'état du démarrage
+    # sécurisé n'existe qu'avec UEFI.
+    param($SecureBoot)
+    switch ([string](Get-ReportValue -Key 'HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control' -Name 'PEFirmwareType')) { '1' { return $false } '2' { return $true } }
+    if ($null -ne $SecureBoot) { return $true }
+    try {
+        $api = Add-Type -Namespace NTLike -Name ReportFirmware -PassThru -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool GetFirmwareType(ref uint type);'
+        $kind = [uint32]0
+        if ($api::GetFirmwareType([ref]$kind)) { switch ($kind) { 1 { return $false } 2 { return $true } } }
+    }
+    catch { Write-NtlikeLog -Message ('Type de démarrage : {0}' -f $_.Exception.Message) -Level Warning }
+    return $null
+}
+
 function Get-ReportSecurity {
     $start = [ordered]@{ uefi = $null; secureBoot = $null; tpm = ''; bitLocker = '' }
-    switch ([string](Get-ReportValue -Key 'HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control' -Name 'PEFirmwareType')) { '1' { $start.uefi = $false } '2' { $start.uefi = $true } }
     $secure = Get-ReportValue -Key 'HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecureBoot\State' -Name 'UEFISecureBootEnabled'
     if ($null -ne $secure) { $start.secureBoot = ([int]$secure -eq 1) }
+    $start.uefi = Get-ReportFirmware -SecureBoot $secure
     $tpm = Get-ReportCim -Class 'Win32_Tpm' -Namespace 'root/cimv2/Security/MicrosoftTpm' | Select-Object -First 1
     if ($tpm) { $start.tpm = ([string]$tpm.SpecVersion -split ',')[0].Trim() }
     $volume = Get-ReportCim -Class 'Win32_EncryptableVolume' -Namespace 'root/cimv2/Security/MicrosoftVolumeEncryption' -Filter ("DriveLetter = '{0}'" -f $env:SystemDrive) | Select-Object -First 1

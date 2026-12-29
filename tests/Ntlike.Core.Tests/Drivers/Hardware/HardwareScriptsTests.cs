@@ -113,6 +113,10 @@ public sealed class HardwareScriptsTests
         Assert.DoesNotContain("partition.txt", script, StringComparison.Ordinal);
     }
 
+    /// <summary>La lecture des disques vient d'un autre script : ses variables et ses fonctions aussi.</summary>
+    [Fact]
+    public void WinPEScript_DeclaresEveryName() => Assert.Empty(VbScriptNames.Problems(HardwareScripts.WinPE()));
+
     [CscriptFact]
     public void WinPEScript_WritesAListThatTheImportReads()
     {

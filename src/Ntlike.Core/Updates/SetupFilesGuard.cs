@@ -26,12 +26,7 @@ internal sealed record SetupFilesGuard(UpdateFileInfo File, string Sources, stri
         {
             FileTree.Delete(Temporary);
             WorkspaceFolders.Create(Temporary);
-            var result = await context.Processes.RunAsync(
-                OperatingSystem.IsWindows()
-                    ? new ProcessRequest(expand.FileName, $"{CommandLine.QuoteAlways(File.Path)} -F:* {CommandLine.QuoteAlways(Temporary)}")
-                    : new ProcessRequest("cabextract", $"-q -d {CommandLine.QuoteAlways(Temporary)} {CommandLine.QuoteAlways(File.Path)}"),
-                null,
-                cancellationToken).ConfigureAwait(false);
+            var result = await CabinetTool.ExpandAsync(File.Path, Temporary, expand.FileName, context.Processes, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (result.ExitCode != 0)
             {
                 return action;

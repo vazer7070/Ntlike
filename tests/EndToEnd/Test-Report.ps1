@@ -25,7 +25,7 @@ function Invoke-Report([string] $Trigger, [switch] $Bits32, [string] $Before) {
     $output = Join-Path $work 'sortie.txt'
     Remove-Item -LiteralPath $output, "$output.code" -Force -ErrorAction SilentlyContinue
     $call = Join-Path $work 'appel.cmd'
-    $lines = @('@echo off', $Before, """%SystemRoot%\$folder\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""$script"" -Trigger $Trigger > ""$output"" 2>&1", "echo %errorlevel%> ""$output.code""")
+    $lines = @('@echo off', $Before, """%SystemRoot%\$folder\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""$script"" -Trigger $Trigger > ""$output"" 2>&1", ">""$output.code"" echo %errorlevel%")
     [IO.File]::WriteAllLines($call, @($lines | Where-Object { $_ }), [Text.Encoding]::ASCII)
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\cmd.exe" -Argument "/d /c ""$call"""
@@ -82,10 +82,10 @@ try {
 
     # Mêmes faits, lus autrement.
     $version = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
-    $info = Get-ComputerInfo -Property CsModel, CsManufacturer, BiosFirmwareType, CsPartOfDomain, BiosSeralNumber
+    $info = Get-ComputerInfo -Property CsModel, CsManufacturer, BiosFirmwareType, CsPartOfDomain
     Confirm-Equal 'Nom' $env:COMPUTERNAME $report.name.current
     Confirm-Equal 'Modèle' "$($info.CsManufacturer) $($info.CsModel)".Trim() "$($report.computer.manufacturer) $($report.computer.model)".Trim()
-    Confirm-Equal 'Numéro de série' "$($info.BiosSeralNumber)".Trim() "$($report.computer.serial)".Trim()
+    Confirm-Equal 'Numéro de série' "$((Get-CimInstance Win32_BIOS).SerialNumber)".Trim() "$($report.computer.serial)".Trim()
     Confirm-Equal 'Édition' $version.EditionID $report.image.edition
     Confirm-That 'Version et révision' { if ("$($report.image.version)".EndsWith("$($version.CurrentBuildNumber).$($version.UBR)")) { $true } else { $report.image.version } } $report.image.version
     Confirm-Equal 'Domaine' $info.CsPartOfDomain $report.domain.joined

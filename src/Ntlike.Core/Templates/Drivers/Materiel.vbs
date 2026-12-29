@@ -1,5 +1,5 @@
 Option Explicit
-Dim Fso, Disks, Letters, SourceDrive, Divergent, Folder, Json, FileName, Address, Serial, Stream
+Dim Fso, Disks, Letters, SourceDrive, Divergent, WorkFolder, RuleUsb, Folder, Json, FileName, Address, Serial, Stream
 
 Set Fso = CreateObject("Scripting.FileSystemObject")
 Set Disks = CreateObject("Scripting.Dictionary")
@@ -7,10 +7,12 @@ Set Letters = CreateObject("Scripting.Dictionary")
 Folder = WScript.Arguments(0)
 SourceDrive = UCase(Left(WScript.Arguments(1), 2))
 Divergent = False
+WorkFolder = Fso.GetSpecialFolder(2).Path
+RuleUsb = True
 
 ReadDisks
 Address = NetworkAddress()
-Serial = First("Win32_BIOS", "SerialNumber")
+Serial = FirstOf("Win32_BIOS", "SerialNumber")
 Json = Computer()
 FileName = FileNameOf(RegistryValue(Bios & "SystemProductName"), Address, Serial)
 Set Stream = Fso.CreateTextFile(Folder & "\" & FileName, True, True)
@@ -29,13 +31,13 @@ Function Read(item, name)
   Read = item.Properties_(name).Value
 End Function
 
-Function First(className, name)
+Function FirstOf(className, name)
   Dim items
-  First = ""
+  FirstOf = ""
   items = Instances("root\cimv2", className)
   If IsNull(items) Then Exit Function
   If UBound(items) < 0 Then Exit Function
-  First = Text(Read(items(0), name))
+  FirstOf = Text(Read(items(0), name))
 End Function
 
 Function Pick(a, b)
@@ -127,8 +129,8 @@ Function Computer
   Dim items, x, parts
   Computer = "{""format"":""@@FORMAT@@"",""version"":@@VERSION@@,""computers"":[{" & vbCrLf _
     & Field("name", Address) _
-    & Field("manufacturer", Pick(RegistryValue(Bios & "SystemManufacturer"), First("Win32_ComputerSystem", "Manufacturer"))) _
-    & Field("model", Pick(RegistryValue(Bios & "SystemProductName"), First("Win32_ComputerSystem", "Model"))) _
+    & Field("manufacturer", Pick(RegistryValue(Bios & "SystemManufacturer"), FirstOf("Win32_ComputerSystem", "Manufacturer"))) _
+    & Field("model", Pick(RegistryValue(Bios & "SystemProductName"), FirstOf("Win32_ComputerSystem", "Model"))) _
     & Field("version", RegistryValue(Bios & "SystemVersion")) & Field("sku", RegistryValue(Bios & "SystemSKU")) _
     & Field("board", RegistryValue(Bios & "BaseBoardProduct")) & Field("serialNumber", Serial)
   Select Case UCase(RegistryValue("HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment\PROCESSOR_ARCHITECTURE"))

@@ -140,13 +140,8 @@ public sealed record UpdateDefenderAction(string MountDirectory, ImageArchitectu
         {
             FileTree.Delete(Temporary);
             var cabinet = ExtractCabinet(Kit ?? await DownloadAsync(context, cancellationToken).ConfigureAwait(false), Temporary);
-            var files = Directory.CreateDirectory(Path.Combine(Temporary, "kit")).FullName;
-            var result = await context.Processes.RunAsync(
-                OperatingSystem.IsWindows()
-                    ? new ProcessRequest(context.Tools.ExpandPath, $"{CommandLine.QuoteAlways(cabinet)} -F:* {CommandLine.QuoteAlways(files)}")
-                    : new ProcessRequest("cabextract", $"-q -d {CommandLine.QuoteAlways(files)} {CommandLine.QuoteAlways(cabinet)}"),
-                null,
-                cancellationToken).ConfigureAwait(false);
+            var files = Path.Combine(Temporary, "kit");
+            var result = await CabinetTool.ExpandAsync(cabinet, files, context.Tools.ExpandPath, context.Processes, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (result.ExitCode != 0 || DefenderVersions.ReadKit(files) is not { } kit)
             {
                 throw new InvalidDataException("Ce fichier n'est pas un kit de mise à jour de Microsoft Defender.");

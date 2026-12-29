@@ -1,9 +1,11 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Reports;
+using Ntlike.Core.Tests.Execution;
 
 namespace Ntlike.Core.Tests.Updates;
 
@@ -90,6 +92,37 @@ internal static class RealFiles
     }
 }
 
+/// <summary>
+/// Programmes réels. Hors de Windows, <c>cabextract</c> se conduit comme <c>expand.exe</c>, qui donne le nom du cabinet au fichier d'un cabinet
+/// qui n'en contient qu'un.
+/// </summary>
+internal sealed class ExpandRunner : IProcessRunner
+{
+    private readonly ProcessRunner _runner = new();
+
+    public async Task<ProcessResult> RunAsync(ProcessRequest request, Action<string>? outputLine = null, CancellationToken cancellationToken = default)
+    {
+        if (request.FileName != "cabextract")
+        {
+            return await _runner.RunAsync(request, outputLine, cancellationToken);
+        }
+
+        var paths = Regex.Matches(request.Arguments, "\"([^\"]+)\"").Select(m => m.Groups[1].Value).ToList();
+        var (output, cabinet) = (paths[0], paths[1]);
+        using var apart = new TempDirectory();
+        var result = await _runner.RunAsync(request with { Arguments = request.Arguments.Replace($"\"{output}\"", $"\"{apart.FullName}\"", StringComparison.Ordinal) }, outputLine, cancellationToken);
+        var files = Directory.GetFiles(apart.FullName, "*", SearchOption.AllDirectories);
+        foreach (var file in files)
+        {
+            var target = Path.Combine(output, files.Length == 1 ? Path.GetFileName(cabinet) : Path.GetRelativePath(apart.FullName, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Move(file, target, overwrite: true);
+        }
+
+        return result;
+    }
+}
+
 /// <summary>Contexte d'une action : disque et programmes réels, services donnés.</summary>
 internal sealed class RealContext(params object[] services) : IHostedActionContext
 {
@@ -99,7 +132,7 @@ internal sealed class RealContext(params object[] services) : IHostedActionConte
 
     public List<ReportEntry> Entries { get; } = [];
 
-    public IProcessRunner Processes { get; init; } = new ProcessRunner();
+    public IProcessRunner Processes { get; init; } = new ExpandRunner();
 
     public IFileSystem Files { get; } = new PhysicalFileSystem();
 

@@ -298,7 +298,8 @@ public class UpdatesViewModelTests
         Assert.False(capability.IsUpdate);
         Assert.True(capability.Number < feature.Number);
         Assert.True(feature.Number < dotNet.Number);
-        Assert.Contains(install.Steps, s => s.IsUpdate && s.Title.StartsWith("Nettoyage", StringComparison.Ordinal));
+        Assert.Empty(feature.Details);
+        Assert.Empty(Assert.Single(install.Steps, s => s.IsUpdate && s.Title.StartsWith("Nettoyage", StringComparison.Ordinal)).Details);
 
         var recovery = page.OrderImages[1];
         Assert.Contains("WinRE", recovery.Title, StringComparison.Ordinal);

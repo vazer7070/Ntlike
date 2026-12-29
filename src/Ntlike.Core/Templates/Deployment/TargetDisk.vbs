@@ -8,23 +8,11 @@ Const CodeAsk = 12
 Const CodeStop = 13
 
 Dim Fso, Disks, Letters, WorkFolder, PartFile, SourceDrive, NeedGb, Asked, Divergent
-Dim Outcome, Picked, Reason, KeepLines, KeepNote, KeepRecovery, Partitions, PartitionLetters
-
-Class DiskPartition
-  Public DiskNumber
-  Public PartitionNumber
-  Public DriveLetter
-  Public GptType
-  Public MbrType
-  Public IsActive
-  Public Size
-  Public Offset
-End Class
+Dim Outcome, Picked, Reason, KeepLines, KeepNote, KeepRecovery
 
 Set Fso = CreateObject("Scripting.FileSystemObject")
 Set Disks = CreateObject("Scripting.Dictionary")
 Set Letters = CreateObject("Scripting.Dictionary")
-Set PartitionLetters = CreateObject("Scripting.Dictionary")
 WorkFolder = WScript.Arguments(0)
 PartFile = WScript.Arguments(1)
 SourceDrive = UCase(Left(WScript.Arguments(2), 2))
@@ -84,6 +72,21 @@ Function DriveReady(letter)
   DriveReady = Fso.GetDrive(letter).IsReady
 End Function
 '#end
+
+' Lecture des disques, commune a deux scripts : elle declare ce qu'elle emploie, sauf Fso, Disks, Letters, SourceDrive, Divergent,
+' WorkFolder et RuleUsb.
+Dim Partitions, PartitionLetters
+
+Class DiskPartition
+  Public DiskNumber
+  Public PartitionNumber
+  Public DriveLetter
+  Public GptType
+  Public MbrType
+  Public IsActive
+  Public Size
+  Public Offset
+End Class
 
 Function Text(value)
   If IsNull(value) Or IsEmpty(value) Then
@@ -237,6 +240,7 @@ End Function
 
 Sub ReadDisks
   Dim items, x, d, pnp, media, kind, t, parts, storage
+  Set PartitionLetters = CreateObject("Scripting.Dictionary")
   items = Instances("root\cimv2", "Win32_DiskDrive")
   If IsNull(items) Then
     Say "Inventaire des disques impossible"

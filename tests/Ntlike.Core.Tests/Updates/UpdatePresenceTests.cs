@@ -198,7 +198,7 @@ public sealed class UpdatePresenceTests : IDisposable
         var time = new ManualTimeProvider(new DateTimeOffset(2026, 12, 1, 8, 0, 0, TimeSpan.Zero));
         var cache = new PackageCache(Path.Combine(_directory.FullName, "cache"), limit: 1, time);
         async Task<string> Expand(string kb, string revision) => Path.GetDirectoryName(Assert.Single((await cache.ExpandAsync(
-            Save($"windows11.0-kb{kb}-x64.cab", RealFiles.Package("Package_for_RollupFix", revision, "KB" + kb)), new ProcessRunner(), DefaultToolLocator.Instance))!).Path)!;
+            Save($"windows11.0-kb{kb}-x64.cab", RealFiles.Package("Package_for_RollupFix", revision, "KB" + kb)), new ExpandRunner(), DefaultToolLocator.Instance))!).Path)!;
 
         var november = await Expand("5065426", "26100.6584.1.20");
         time.Advance(TimeSpan.FromDays(30));
@@ -228,7 +228,7 @@ public sealed class UpdatePresenceTests : IDisposable
             ("Windows10.0-KB5066791-x64.cab", Rollup(RealFiles.Cabinet(("amd64_windows.manifest", "manifeste"u8.ToArray()))))));
         var cache = Cache();
 
-        var packages = (await cache.ExpandAsync(file, new ProcessRunner(), DefaultToolLocator.Instance))!;
+        var packages = (await cache.ExpandAsync(file, new ExpandRunner(), DefaultToolLocator.Instance))!;
         Assert.Equal(2, packages.Count);
         Assert.Equal(["amd64_windows.manifest", "update.mum"], Directory.EnumerateFiles(packages[1].Path).Select(Path.GetFileName).Order(StringComparer.Ordinal));
 

@@ -84,7 +84,7 @@ public sealed class DriverCommandTests : IDisposable
         var printed = _host.Run("drivers", "hardware", "export", "--json");
 
         Assert.Equal((ExitCodes.Success, path), (written.ExitCode, written.Output.Trim()));
-        Assert.Equal(File.ReadAllText(path).Trim(), printed.Output.Trim());
+        Assert.Equal(File.ReadAllText(path).ReplaceLineEndings("\n").Trim(), printed.Output.ReplaceLineEndings("\n").Trim());
         using var other = new CliTestHost();
         Assert.Equal(ExitCodes.WindowsRequired, other.Run("drivers", "hardware", "export").ExitCode);
     }

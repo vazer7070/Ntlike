@@ -31,11 +31,8 @@ public static class DriverCabinet
             for (var i = 0; i < cabinets.Count; i++)
             {
                 // Un dossier par archive : deux paquets peuvent contenir des fichiers de même nom.
-                var output = cabinets.Count == 1 ? temporary : Directory.CreateDirectory(Path.Combine(temporary, (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture))).FullName;
-                var request = OperatingSystem.IsWindows()
-                    ? new ProcessRequest(tools.ExpandPath, $"{CommandLine.QuoteAlways(cabinets[i])} -F:* {CommandLine.QuoteAlways(output)}")
-                    : new ProcessRequest("cabextract", $"-q -d {CommandLine.QuoteAlways(output)} {CommandLine.QuoteAlways(cabinets[i])}");
-                var result = await runner.RunAsync(request with { Timeout = TimeSpan.FromMinutes(30) }, null, cancellationToken).ConfigureAwait(false);
+                var output = cabinets.Count == 1 ? temporary : Path.Combine(temporary, (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                var result = await CabinetTool.ExpandAsync(cabinets[i], output, tools.ExpandPath, runner, TimeSpan.FromMinutes(30), cancellationToken).ConfigureAwait(false);
                 if (result.ExitCode != 0)
                 {
                     throw new DownloadException(DownloadErrorKind.Preparation, $"Extraction du pilote impossible (code {result.ExitCode}).");

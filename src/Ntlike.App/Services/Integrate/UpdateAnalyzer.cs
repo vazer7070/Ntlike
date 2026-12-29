@@ -194,6 +194,7 @@ public static partial class UpdateAnalyzer
             .Select(a => a.Description)
             .OfType<string>()
             .Where(d => !(d.StartsWith(add, StringComparison.Ordinal) && step.Title.Contains(d[add.Length..], StringComparison.Ordinal)))
+            .Where(d => !IsTitleAgain(step, d))
             .Select(d => d.StartsWith(add + capability, StringComparison.Ordinal) ? d[(add.Length + capability.Length)..]
                 : isList && step.Actions.Count > 1 ? d[add.Length..]
                 : d)
@@ -208,6 +209,11 @@ public static partial class UpdateAnalyzer
 
         return descriptions;
     }
+
+    /// <summary>Nettoyage du magasin ou activation d'une fonctionnalité : la commande n'apprend rien de plus que le titre.</summary>
+    private static bool IsTitleAgain(PlanStep step, string description) =>
+        step.Id.Contains("feature-enable", StringComparison.Ordinal)
+        || description.Contains("/StartComponentCleanup)", StringComparison.Ordinal);
 
     /// <summary>Index du paquet désigné par un chemin de propriété (<c>updates.packages[3].path</c>), ou null.</summary>
     private static int? PackageIndex(string? path) =>

@@ -263,14 +263,10 @@ public sealed class PackageCache
 
     private static async Task ExpandFileAsync(string cabinet, string output, IProcessRunner runner, IToolLocator tools, CancellationToken cancellationToken)
     {
-        Directory.CreateDirectory(output);
-        var request = OperatingSystem.IsWindows()
-            ? new ProcessRequest(tools.ExpandPath, $"{CommandLine.QuoteAlways(cabinet)} -F:* {CommandLine.QuoteAlways(output)}")
-            : new ProcessRequest("cabextract", $"-q -d {CommandLine.QuoteAlways(output)} {CommandLine.QuoteAlways(cabinet)}");
         ProcessResult result;
         try
         {
-            result = await runner.RunAsync(request with { Timeout = TimeSpan.FromMinutes(60) }, null, cancellationToken).ConfigureAwait(false);
+            result = await CabinetTool.ExpandAsync(cabinet, output, tools.ExpandPath, runner, TimeSpan.FromMinutes(60), cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {

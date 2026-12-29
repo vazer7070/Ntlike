@@ -28,6 +28,10 @@ public sealed class TargetDiskScriptTests
     }
 
     [Fact]
+    public void Script_DeclaresEveryName() =>
+        Assert.Empty(VbScriptNames.Problems(TargetDiskScript.Build(new TargetDiskOptions { Choice = TargetDiskChoice.Only, KeepOtherPartitions = true }, 0, 300, hasRecovery: true)));
+
+    [Fact]
     public void Build_IsPlainAscii_AndQuotesItsValues()
     {
         var script = TargetDiskScript.Build(new TargetDiskOptions { Choice = TargetDiskChoice.Largest, Models = ["a\"b", "é", " "], MinSizeGb = 100 }, 2, 300, hasRecovery: false);

@@ -6,7 +6,7 @@ namespace Ntlike.Core.Tests.Updates;
 /// <summary>Compte les programmes lancés, vraiment exécutés.</summary>
 internal sealed class Counter : IProcessRunner
 {
-    private readonly ProcessRunner _runner = new();
+    private readonly ExpandRunner _runner = new();
     private int _count;
 
     public int Count => _count;

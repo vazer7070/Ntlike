@@ -554,6 +554,24 @@ public class ComputerReportRuntimeTests
         }
     }
 
+    /// <summary>Windows Server 2025 n'a pas la valeur PEFirmwareType ; l'état du démarrage sécurisé n'existe qu'avec UEFI.</summary>
+    [UnixPowerShellFact]
+    public void Firmware_IsKnownWithoutItsUsualValue()
+    {
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Registry.Remove("Control|PEFirmwareType");
+        computer.Registry["State|UEFISecureBootEnabled"] = 0;
+        Assert.Equal((true, false), (computer.Report().Start.Uefi, computer.Report().Start.SecureBoot));
+
+        computer.Registry["Control|PEFirmwareType"] = 1;
+        Assert.False(computer.Report().Start.Uefi);
+
+        // Ni l'une ni l'autre : la fonction de Windows répond, absente ici.
+        computer.Registry.Remove("Control|PEFirmwareType");
+        computer.Registry.Remove("State|UEFISecureBootEnabled");
+        Assert.Equal((null, null), (computer.Report().Start.Uefi, computer.Report().Start.SecureBoot));
+    }
+
     [UnixPowerShellFact]
     public void OtherImage_IsSaid()
     {
