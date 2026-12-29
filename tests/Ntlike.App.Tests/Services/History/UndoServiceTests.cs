@@ -9,6 +9,7 @@ using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Tests.Import;
 using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
