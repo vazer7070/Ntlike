@@ -139,7 +139,8 @@ function Show-DiskLogs {
         foreach ($attempt in 1..10) {
             foreach ($partition in Get-Partition -DiskNumber $number -ErrorAction SilentlyContinue | Where-Object Size -gt 10GB) {
                 $letter = "$($partition.DriveLetter)".Trim([char[]] @(0, 32))
-                if ($letter -and (Test-Path -LiteralPath "${letter}:\Windows\System32")) { $root = "${letter}:\" }
+                # $WINDOWS.~BT : journaux du programme d'installation, tant qu'il n'a pas fini.
+                if ($letter -and ((Test-Path -LiteralPath "${letter}:\Windows\System32") -or (Test-Path -LiteralPath "${letter}:\`$WINDOWS.~BT"))) { $root = "${letter}:\" }
                 elseif (-not $letter) { Add-PartitionAccessPath -DiskNumber $number -PartitionNumber $partition.PartitionNumber -AssignDriveLetter -ErrorAction SilentlyContinue }
             }
             if ($root) { break }
@@ -150,7 +151,7 @@ function Show-DiskLogs {
             Get-Partition -DiskNumber $number -ErrorAction SilentlyContinue | ForEach-Object { '  {0} : {1}, {2:N0} Mo' -f $_.PartitionNumber, $_.Type, ($_.Size / 1MB) } | Write-Host
             return
         }
-        $files = Get-ChildItem -Path "${root}Windows\Logs\NTLike\*", "${root}Windows\debug\netsetup.log", "${root}Windows\Panther\setuperr.log", "${root}Windows\Panther\UnattendGC\setup*.log" -File -ErrorAction SilentlyContinue
+        $files = Get-ChildItem -Path "${root}Windows\Logs\NTLike\*", "${root}Windows\debug\netsetup.log", "${root}Windows\Panther\setuperr.log", "${root}Windows\Panther\UnattendGC\setup*.log", "${root}`$WINDOWS.~BT\Sources\Panther\setup*.log" -File -ErrorAction SilentlyContinue
         foreach ($file in $files) { Write-Host ''; Write-Host "--- $($file.FullName) ($($file.LastWriteTime.ToString('HH:mm:ss')))"; Get-Content -LiteralPath $file.FullName -Tail 120 -Encoding UTF8 | Write-Host }
         Write-Host ''
         Write-Host '--- Ouvertures de session refusées'
@@ -309,8 +310,19 @@ $readFacts = {
         Restes = { $Paths | Where-Object { $_ } | ForEach-Object { Get-Item -Path (Join-Path 'C:\' $_) -Force -ErrorAction SilentlyContinue } | ForEach-Object FullName }
         ErreursServices = { Get-Events @{ LogName = 'System'; ProviderName = 'Service Control Manager'; Level = 1, 2 } | ForEach-Object Message | Sort-Object -Unique }
         ErreursTaches = { Get-Events @{ LogName = 'Microsoft-Windows-TaskScheduler/Operational'; Level = 1, 2 } | ForEach-Object Message | Sort-Object -Unique }
-        # 1074 : redémarrage demandé ; 6008 et 41 : arrêt sans prévenir.
-        Redemarrages = { Get-Events @{ LogName = 'System'; Id = 1074, 6008, 41 } | Sort-Object TimeCreated | ForEach-Object { '{0:HH:mm:ss} {1} {2} : {3}' -f $_.TimeCreated, $_.Id, $_.ProviderName, (($_.Properties | Select-Object -First 7 | ForEach-Object Value) -join ' ; ') } }
+        # 1074 : redémarrage demandé ; 12 : démarrage ; 41 et 6008 : arrêt sans prévenir. Dans l'ordre du journal : l'heure peut reculer.
+        Redemarrages = {
+            @(Get-Events @{ LogName = 'System'; Id = 1074, 6008, 41 }) + @(Get-Events @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-General'; Id = 12 }) | Sort-Object RecordId | ForEach-Object {
+                '{0:HH:mm:ss} {1} {2}, n° {3} : {4}' -f $_.TimeCreated, $_.Id, $_.ProviderName, $_.RecordId, (($_.Properties | Select-Object -First 7 | ForEach-Object Value) -join ' ; ')
+            }
+        }
+        # Horloge changée de plus d'une minute : Hyper-V donne l'heure de son fuseau à la machine, qui la corrige après son démarrage.
+        Horloge = {
+            Get-Events @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-General'; Id = 1 } 500 | Sort-Object RecordId | ForEach-Object {
+                $times = @($_.Properties | ForEach-Object Value | Where-Object { $_ -is [datetime] })
+                if ($times.Count -ge 2 -and [Math]::Abs(($times[0] - $times[1]).TotalMinutes) -ge 1) { '{0:HH:mm:ss} au lieu de {1:HH:mm:ss}, n° {2}' -f $times[0], $times[1], $_.RecordId }
+            }
+        }
         DeroulementWindows = { Select-String -LiteralPath 'C:\Windows\Panther\UnattendGC\setupact.log' -Pattern 'FirstBoot', 'PreOobe', 'PostOobe', 'SetupComplete', 'FirstLogon', 'SynchronousCommand', 'RunOnce', 'AutoLogon', 'reboot' -ErrorAction SilentlyContinue | Select-Object -Last 80 | ForEach-Object Line }
         ErreursInstallation = { foreach ($file in 'C:\Windows\Panther\setuperr.log', 'C:\Windows\Panther\UnattendGC\setuperr.log') { Get-Content -LiteralPath $file -Tail 25 -ErrorAction SilentlyContinue | Where-Object { $_ } } }
         Journaux = {
@@ -458,6 +470,7 @@ try {
     }
 
     Invoke-Part 'Installation sans intervention' {
+        $answered = $false                                   # Windows a déjà répondu à Hyper-V
         $opened = $null                                      # minute de la première session PowerShell
         $heard = $moved = $picture = 0.0                     # minutes de la dernière session, du dernier changement, de la dernière image
         $lastState = $lastLogon = $lastRefusal = $activity = ''
@@ -473,11 +486,17 @@ try {
             if ($script:Minutes - $picture -ge 2.5) { Show-Screen ('{0:000}-min' -f [int]$script:Minutes); $picture = $script:Minutes }
             $guest = $null
             if ("$($vm.Heartbeat)" -like 'Ok*') {
+                $answered = $true
                 try { $guest = Invoke-Guest $readState }
                 catch { if ($_.Exception.Message -ne $lastRefusal) { $lastRefusal = $_.Exception.Message; Write-Step "pas de session ($lastRefusal)" } }
             }
             if (-not $guest) {
-                if ($null -eq $opened) { if ($script:Minutes -ge 35) { Write-Step 'aucune session depuis le démarrage : arrêt'; break } }
+                if (-not $answered) {
+                    # Windows répond vers la septième minute. Un disque encore vide : son programme d'installation attend quelqu'un, l'écran dit pourquoi.
+                    $written = (Get-Item -LiteralPath $disk).Length / 1GB
+                    if ($script:Minutes -ge $(if ($written -lt 1) { 12 } else { 30 })) { Write-Step ('aucune réponse de Windows, {0:N1} Go sur le disque : arrêt' -f $written); break }
+                }
+                elseif ($null -eq $opened) { if ($script:Minutes -ge 35) { Write-Step 'aucune session depuis le démarrage : arrêt'; break } }
                 elseif ($script:Minutes - $heard -ge 12) { Write-Step 'plus aucune session depuis 12 minutes : arrêt'; break }
                 continue
             }
@@ -493,9 +512,10 @@ try {
             }
             if ($guest.Done) { Write-Step 'première ouverture de session terminée'; $script:Finished = $true; break }
 
-            if ($PowerCut -and -not $script:Cut -and $guest.Starts -and -not $guest.Ends) {
+            if ($PowerCut -and -not $script:Cut) {
+                # La seconde fois, l'étape finit aussitôt : elle n'est presque jamais vue en cours.
                 if ($guest.Starts -gt 1) { $script:Cut = 'Windows'; Write-Step 'étape déjà interrompue par Windows : le courant reste' }
-                elseif ($guest.StepAge -ge 10) {
+                elseif ($guest.Starts -and -not $guest.Ends -and $guest.StepAge -ge 10) {
                     Stop-VM -Name $vmName -TurnOff -Force
                     $script:Cut = 'essai'
                     Write-Step ("courant coupé {0:N0} s après le début de l'étape" -f $guest.StepAge)
@@ -586,7 +606,8 @@ try {
                 $limit = (Get-Date).AddMinutes(10)
                 while ((Get-Date) -lt $limit) {
                     Start-Sleep -Seconds 10
-                    try { if ((Invoke-Guest $readState).Boot -gt $guest.Boot) { $script:Restarted = $true; return $true } } catch { }
+                    # L'heure du démarrage suit les corrections de l'horloge : une seconde de plus n'est pas un redémarrage.
+                    try { if ([datetime](Invoke-Guest $readState).Boot -gt ([datetime]$guest.Boot).AddSeconds(20)) { $script:Restarted = $true; return $true } } catch { }
                 }
                 'aucune session en 10 minutes'
             }
@@ -612,7 +633,7 @@ try {
             $script:Facts = $json | ConvertFrom-Json
             foreach ($property in $script:Facts.PSObject.Properties) {
                 if ($property.Name -in 'Journaux', 'ToutesTaches', 'TousServices', 'ApplicationsSysteme', 'PilotesOrigine', 'CertificatsRacine', 'Illisibles') { continue }
-                $separator = if ($property.Name -in 'Taches', 'Redemarrages', 'DeroulementWindows', 'ErreursInstallation') { "`n    " } else { ' | ' }
+                $separator = if ($property.Name -in 'Taches', 'Redemarrages', 'Horloge', 'DeroulementWindows', 'ErreursInstallation') { "`n    " } else { ' | ' }
                 Write-Host ('  {0} : {1}' -f $property.Name, ((@($property.Value) | ForEach-Object { "$_".Trim() }) -join $separator))
             }
             foreach ($log in @($script:Facts.Journaux)) { Write-Host ''; Write-Host "--- $($log.Nom)"; Write-Host $log.Texte }
@@ -803,7 +824,7 @@ try {
                     $step = $system.steps | Where-Object { "$($_.name)".EndsWith(' : Étape coupée') }
                     if (-not $step) { 'étape absente' } elseif ($step.status -eq 'Succeeded' -and $log -match "Étape coupée[^\r\n]{1,4}: l'étape recommence") { $true } else { "$($step.status) : $($step.message)" }
                 } ('commencée {0} fois' -f @($lines | Where-Object { $_ -eq 'debut' }).Count)
-                if ($script:Cut -eq 'essai') { Confirm-That 'Coupure vue par Windows (événement 41)' { @($facts.Redemarrages | Where-Object { $_ -match '^\S+ 41 ' }).Count -ge 1 } }
+                if ($script:Cut -eq 'essai') { Confirm-That 'Coupure vue par Windows (événement 41)' { @($facts.Redemarrages | Where-Object { $_ -match '^\S+ 41 Microsoft-Windows-Kernel-Power,' }).Count -ge 1 } }
             }
         } $known
 

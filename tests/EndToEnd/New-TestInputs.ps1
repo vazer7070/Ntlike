@@ -168,11 +168,12 @@ if ($Variant -eq 'extreme') {
     $preset.deployment.wds.enabled = $false
 }
 if ($Variant -eq 'leger') {
-    # Construite en une dizaine de minutes : ni retraits, ni pilotes, ni images de démarrage, ni étapes libres.
+    # Construite en une dizaine de minutes : ni retraits, ni pilotes, ni étapes libres. De boot.wim, seul le programme d'installation est
+    # traité : la machine n'a pas de TPM, et le fichier de réponses pourrait passer après la vérification du matériel.
     $preset.components = [pscustomobject]@{ disableFeatures = @('WorkFolders-Client') }
     $preset.PSObject.Properties.Remove('drivers')
     $preset.commands = @()
-    $preset.bootImage.enabled = $false
+    $preset.bootImage.processWinPE = $preset.bootImage.serviceWinRE = $false
     $preset.output.rebuildImage = $false
     foreach ($part in $preset.output.virtualDisk, $preset.deployment.fog, $preset.deployment.wds, $preset.deployment.network) { $part.enabled = $false }
 }
