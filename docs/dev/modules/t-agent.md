@@ -45,7 +45,8 @@ L'interface est décrite dans `docs/dev/ui/history.md`.
 - Mesuré avec un preset de 431 000 caractères, sans les pages : 25 ms par modification, 8 ms par annulation, 1 700 caractères gardés pour cent
   modifications.
 - Relire les pages coûte bien plus : la page affichée est relue tout de suite, les autres une par une quand la fenêtre n'a rien à faire, ou quand on
-  les montre (`PageViewModel.ReloadWithPreset`). Elles partagent une validation (`PresetSectionValidator`).
+  les montre (`PageViewModel.ReloadWithPreset`). Elles partagent une validation (`PresetSectionValidator`). Toutes les pages ouvertes,
+  5 000 chemins retirés : 16 ms avant de rendre la main, puis 0,3 s pour la plus longue des pages cachées, celle qui valide.
 - `PresetComparison.Revert` remet une différence : les actions sont relevées pendant la comparaison même, donc pour toute propriété. Dans une liste,
   l'élément revient après celui qui le précédait. `PresetRevertTests` l'essaie sur chaque réglage, un par un.
 
