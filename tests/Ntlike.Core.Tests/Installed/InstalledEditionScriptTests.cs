@@ -88,7 +88,7 @@ public sealed class InstalledEditionScriptTests
         {
             var run = pc.Run(Preset("Education"), "Apply", "-Section edition -Report");
             Assert.True(run.ExitCode == 0, run.Output + run.Error);
-            Assert.Contains("en cours : Windows redémarrera seul", run.Output, StringComparison.Ordinal);
+            Assert.Contains("en cours : ne redémarrez pas", run.Output, StringComparison.Ordinal);
             Assert.Empty(Methods(pc));
         }
 
@@ -152,10 +152,74 @@ public sealed class InstalledEditionScriptTests
         Assert.True(pc.Compare(preset).IsCompliant);
 
         // Une clé que Windows refuse.
-        pc.State["refused"] = new JsonArray(Education);
-        var refused = Assert.Single(InstalledSandbox.ReportOf(pc.Run(Preset(null, Education), "Apply", "-Section edition -Report")));
+        var other = ProductKeyCatalog.All.Single(e => e.Name == "Windows Server 2016 Essentials").Key;
+        pc.State["refused"] = new JsonArray(other);
+        var refused = Assert.Single(InstalledSandbox.ReportOf(pc.Run(Preset(null, other), "Apply", "-Section edition -Report")));
         Assert.Equal("clé refusée (0xC004F042)", refused.Detail);
         Assert.Equal("Professional", pc.Registry.Single(l => l.Contains("\tEditionID\t", StringComparison.Ordinal)).Split('\t')[3]);
+    }
+
+    /// <summary>Une clé publique est celle d'une édition : même seule, ou à côté d'une autre édition, elle passe par le changement contrôlé.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(null)]
+    [InlineData("Professional")]
+    public void APublicKeyOfAnotherEdition_ChangesTheEdition_AfterTheCheck(string? edition)
+    {
+        using var pc = Pc([Education], false, 4, 3);
+        var preset = Preset(edition, Education);
+        Assert.Equal(("Édition", "Education", "Professional"), pc.Compare(preset).Differences.Select(d => (d.Name, d.Expected, d.Actual)).Single());
+
+        var run = pc.Run(preset, "Apply", "-Section edition -Report");
+
+        Assert.True(run.ExitCode == InstalledSandbox.Restart, run.Output + run.Error);
+        Assert.Equal(["CheckApplicabilityMethod", "CheckApplicabilityMethod", "UpgradeEditionWithProductKeyMethod"], Methods(pc));
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData("Enterprise", true)]
+    [InlineData("Professional", false)]
+    public void APrivateKeyThatChangedTheEdition_IsTold(string after, bool told)
+    {
+        using var pc = new InstalledSandbox();
+        pc.State["keyEdition"] = after;
+        var run = pc.Run(Preset(null, Private), "Apply", $"-Section edition -Report -SecretFile '{pc.Write("cle.secrets", $"productKey={Private}\r\n")}'");
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Equal(told, run.Output.Contains("La clé a changé l'édition de Windows : Professional vers Enterprise.", StringComparison.Ordinal));
+    }
+
+    /// <summary>Terminé et en attente du redémarrage : rien ne recommence. Un ancien changement affiche le même état, sans redémarrage en attente.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFinishedChange_WaitsForItsRestart(bool pending)
+    {
+        using var pc = Pc([Education], false, 3, 3);
+        if (pending)
+        {
+            pc.Key(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
+        }
+
+        var run = pc.Run(Preset("Education"), "Apply", "-Section edition -Report");
+
+        Assert.True(run.ExitCode == InstalledSandbox.Restart, run.Output + run.Error);
+        Assert.Equal(pending ? 0 : 3, Methods(pc).Length);
+    }
+
+    /// <summary>Les mises à jour prolongées (ESU) ajoutent une clé à côté de celle de Windows.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheKeyOfAnAddOn_IsNotTheKeyOfWindows(bool addon)
+    {
+        using var pc = new InstalledSandbox();
+        var key = ProductKeyCatalog.FindGvlk("Professional", 26200)!.Key;
+        pc.State["cim"] = new JsonObject
+        {
+            ["SoftwareLicensingProduct"] = new JsonArray(new JsonObject { ["PartialProductKey"] = "ESU22", ["LicenseIsAddon"] = addon }, new JsonObject { ["PartialProductKey"] = key[24..], ["LicenseIsAddon"] = false }),
+        };
+        Assert.True(pc.Compare(Preset(null, key)).IsCompliant);
+        Assert.Equal(addon ? "…" + key[24..] : "…ESU22", pc.Compare(Preset(null, ProductKeyCatalog.All.Single(e => e.Name == "Windows Server 2016 Essentials").Key)).Differences.Single().Actual);
     }
 
     /// <summary>

@@ -54,11 +54,16 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
 
 - Client : pont WMI de la gestion des appareils (`MDM_WindowsLicensing`), par SYSTEM. La clé est un `CimMethodParameter` : ni ligne de commande, ni
   paramètre de cmdlet (événement 4103). `UpgradeEditionWithProductKeyMethod` lance `changepk.exe` ; Windows redémarre seul deux heures après, d'où la dernière
-  place dans le plan.
+  place dans le plan. Seul un redémarrage pendant `changepk.exe` fait échouer le changement (Microsoft, « WindowsLicensing CSP »).
+- Une clé publique décide de l'édition, même seule ou à côté d'une autre `settings.edition` : elle suit ce chemin, jamais `InstallProductKey`. Une clé
+  propre à l'organisation ne dit pas la sienne : l'édition est relue après, et le script dit si elle a changé.
+- État 1 ou 2 : changement en cours, rien n'est relancé. État 3 : de même si un redémarrage est en attente (`RebootPending`) ; sinon c'est celui d'un ancien
+  changement.
+- `WindowsEditions.CanReturn` : « sans retour » n'est écrit que si Microsoft ne permet pas de revenir (« Windows edition upgrade », deux tableaux).
 - `CheckApplicabilityMethod` d'abord. Microsoft ne dit pas ce que rend un refus : la réponse à une clé KMS publique de Windows Server, qu'aucun client
   n'accepte, sert de témoin. Même réponse, ou erreur : rien n'est écrit.
 - `-Action System -Section edition-check -Output <fichier>`, lancé par SYSTEM, ne fait que ce contrôle (`Test-Host.ps1`).
-- Même édition, clé donnée : `InstallProductKey` (`SoftwareLicensingService`), relue par ses cinq derniers caractères.
+- Même édition, clé donnée : `InstallProductKey` (`SoftwareLicensingService`), relue par ses cinq derniers caractères parmi les clés de Windows, sans celles des modules complémentaires (ESU).
 - Serveur : la classe n'existe pas, et `DISM /Online /Set-Edition` veut la clé sur sa ligne de commande. NTLike donne la commande, sans la clé.
 - `InstalledConfirmation.EditionChange` : phrase de la confirmation, dans la page et dans `host apply`.
 
@@ -95,7 +100,7 @@ applique le preset. Résultat : codes de Setup, `SetupDiagResults.xml`, `CompatD
 | `NTL-HOST-008` | Parties qu'une mise à niveau ne lit pas |
 | `NTL-HOST-009` | Support de mise à niveau absent |
 | `NTL-HOST-010` | Contrôle fait avant une mise à niveau |
-| `NTL-HOST-011` | Changement d'édition sans retour, avec les deux éditions |
+| `NTL-HOST-011` | Changement d'édition, avec les deux éditions |
 | `NTL-HOST-012` | Édition sans clé connue : rien n'est changé |
 | `NTL-HOST-013` | Changement d'édition à faire à la main (Windows Server démarré, évaluation éteinte) |
 | `NTL-HOST-014` | Clé KMS publique : elle n'active pas Windows |

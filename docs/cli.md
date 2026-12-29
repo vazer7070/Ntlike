@@ -3058,8 +3058,8 @@ arrêtée se relance : ce qui est fait n'est pas refait.
 
 - Langues : prises dans `languages.sources`, dans le support de Microsoft déjà téléchargé, sinon dans Windows Update (Windows client ;
   avec des sources, seulement si `features.limitAccess` vaut `false`). La mise à jour cumulative du preset est ajoutée de nouveau après une langue prise dans un fichier.
-- Édition : la confirmation nomme les deux éditions, car le changement est sans retour. Windows vérifie d'abord la clé, puis redémarre seul dans les deux
-  heures. Windows Server démarré : NTLike affiche la commande DISM à lancer, qui contient la clé.
+- Édition : la confirmation nomme les deux éditions, et dit quand le changement est sans retour. Une clé publique d'une autre édition la change aussi.
+  Windows vérifie d'abord la clé, puis redémarre seul dans les deux heures ; ne le redémarrez pas pendant le changement. Windows Server démarré : NTLike affiche la commande DISM à lancer, qui contient la clé.
 
 Options `--target`, `-w`, `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
 

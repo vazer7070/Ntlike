@@ -146,7 +146,7 @@ public sealed class HostCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.Cancelled, asked.ExitCode);
         var output = string.Join(' ', asked.Output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        Assert.Contains("PC-12 passe de Professional à Education, sans retour : Windows redémarre seul dans les deux heures. Modifier PC-12 (", output, StringComparison.Ordinal);
+        Assert.Contains("PC-12 passe de Windows 11 Professionnel à Windows 11 Éducation : Windows redémarre seul dans les deux heures. Modifier PC-12 (", output, StringComparison.Ordinal);
         Assert.Empty(_host.Runner.Requests);
     }
 

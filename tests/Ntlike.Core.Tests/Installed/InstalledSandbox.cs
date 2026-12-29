@@ -307,6 +307,8 @@ internal sealed class InstalledSandbox : IDisposable
                     if ($method -ne 'InstallProductKey' -or $list[0].Name -ne 'ProductKey') { throw 'méthode non valide' }
                     if (@($TestState.refused) -contains $key) { return (& $result 3221549122) }
                     $TestState.cim | Add-Member -NotePropertyName SoftwareLicensingProduct -NotePropertyValue ([pscustomobject]@{ PartialProductKey = $key.Substring(24) }) -Force
+                    # Une clé acceptée peut changer l'édition, comme slmgr /ipk.
+                    if ($TestState.keyEdition -is [string]) { [Ntlike.Offline.Registry]::Write('SOFTWARE\Microsoft\Windows NT\CurrentVersion', 'EditionID', $TestState.keyEdition) }
                     return (& $result 0)
                 }
                 if ($list[0].Name -ne 'param') { throw 'paramètre non valide' }
