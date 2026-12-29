@@ -1,5 +1,5 @@
-﻿# Fonctions communes aux essais qui montent une image (à charger après Common.ps1). Elles lisent $Program, $Index, $WorkDirectory, $ReportDirectory et
-# $scratch du script qui les charge. Compatible Windows PowerShell 5.1 et PowerShell 7.
+﻿# Fonctions communes aux essais qui montent une image (à charger après Common.ps1). Elles lisent $Program, $Image, $Index, $WorkDirectory,
+# $ReportDirectory et $scratch du script qui les charge. Compatible Windows PowerShell 5.1 et PowerShell 7.
 
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $dismLog = Join-Path $env:SystemRoot 'Logs\DISM\dism.log'
@@ -48,6 +48,22 @@ function Invoke-Program([string[]] $Arguments) {
     Write-Host ('code {0}, {1:N0} s' -f $code, $clock.Elapsed.TotalSeconds)
     if ($errors) { Write-Host $errors }
     [pscustomobject]@{ Code = $code; Text = $lines -join [Environment]::NewLine; Errors = $errors; Seconds = $clock.Elapsed.TotalSeconds }
+}
+
+# Ouvre l'ISO le temps d'une lecture, qui reçoit son dossier sources. Son lecteur peut apparaître un instant après elle.
+function Use-Iso([scriptblock] $IsoReading) {
+    if (-not (Get-DiskImage -ImagePath $Image).Attached) { Mount-DiskImage -ImagePath $Image | Out-Null }
+    try {
+        for ($try = 1; ; $try++) {
+            $volume = Get-DiskImage -ImagePath $Image | Get-Volume -ErrorAction SilentlyContinue | Select-Object -First 1
+            $folder = "$(if ($volume) { $volume.DriveLetter }):\sources"
+            if ($folder -match '^[A-Z]:' -and (Test-Path -LiteralPath $folder)) { break }
+            if ($try -ge 30) { throw "$Image ouverte, sans lecteur ou sans dossier sources ($folder)" }
+            Start-Sleep -Seconds 1
+        }
+        & $IsoReading $folder
+    }
+    finally { try { Dismount-DiskImage -ImagePath $Image | Out-Null } catch { Write-Host "Fermeture de $Image : $($_.Exception.Message)" } }
 }
 
 function Open-Image([string] $File, [int] $ImageIndex, [string] $Path, [switch] $ReadOnly) {

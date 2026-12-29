@@ -272,12 +272,6 @@ function Compare-Signature($Driver) {
     elseif ($isValid -and -not $Driver.isTrusted) { "$name : autorité inconnue selon NTLike" }
 }
 
-# Ouvre l'ISO le temps d'une lecture, qui reçoit son dossier sources.
-function Use-Iso([scriptblock] $IsoReading) {
-    $letter = (Mount-DiskImage -ImagePath $Image -PassThru | Get-Volume).DriveLetter
-    try { & $IsoReading "${letter}:\sources" } finally { Dismount-DiskImage -ImagePath $Image | Out-Null }
-}
-
 # Fait lire par Windows, dans une copie des ruches de l'image montée, les pilotes qui reconnaissent chaque liste d'identifiants.
 function Read-Registry([object[]] $IdLists) {
     $loaded = @()
