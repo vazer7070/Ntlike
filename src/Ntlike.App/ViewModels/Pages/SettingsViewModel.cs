@@ -147,7 +147,7 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
             [PowerPlanFile] = PowerPrefix + "planFile",
         };
 
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         session.PropertyChanged += OnSessionPropertyChanged;
         session.Contents.Invalidated += (_, _) => ReadEditions();
         Reload();

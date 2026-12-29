@@ -99,7 +99,7 @@ public sealed partial class LinuxSoftwareViewModel : PageViewModel, ILinuxSoftwa
         MaximumRestarts = _check.Track(
             "linux.firstBoot.maximumRestarts",
             new("Redémarrages au plus", () => FirstBoot.MaximumRestarts.ToString(System.Globalization.CultureInfo.InvariantCulture), TextFieldViewModel.Number(v => FirstBoot.MaximumRestarts = v), OnEdited));
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(ProjectSession.LinuxImage))

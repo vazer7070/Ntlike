@@ -67,6 +67,9 @@ public sealed class PresetDocumentService
     private string? _unknownPropertiesFile;
     private bool _plainSecretsAccepted;
 
+    /// <summary>Contenu du fichier ouvert quand il a été lu ou écrit ; null si on ne le sait pas.</summary>
+    private string? _fingerprint;
+
     public PresetDocumentService(
         ProjectSession session,
         IPresetFileStore files,
@@ -184,6 +187,7 @@ public sealed class PresetDocumentService
             .Select(i => i.Path is { Length: > 0 } property ? property : i.Message)
             .ToList();
         Replace(loaded.Preset, path, unknown);
+        _fingerprint = _files.Fingerprint(path);
         Remember(path);
         _log.Success($"Preset ouvert : {path}");
         ReportLoad(loaded);
@@ -268,6 +272,11 @@ public sealed class PresetDocumentService
             reasons.Add("Le fichier contiendra des mots de passe ou des jetons en clair.");
         }
 
+        if (_fingerprint is not null && WinPath.EqualsPath(path, _session.PresetPath) && _files.Fingerprint(path) is { } current && current != _fingerprint)
+        {
+            reasons.Add("Le fichier a changé depuis son ouverture : ces changements seront perdus.");
+        }
+
         if (reasons.Count > 0)
         {
             switch (_presetDialogs.ConfirmSave(new PresetSaveWarning(path, reasons, ReplacesFile: WinPath.EqualsPath(path, _session.PresetPath))))
@@ -302,6 +311,7 @@ public sealed class PresetDocumentService
             _unknownProperties = [];
         }
 
+        _fingerprint = _files.Fingerprint(path);
         _session.PresetPath = path;
         _session.IsDirty = false;
         Remember(path);
@@ -382,6 +392,7 @@ public sealed class PresetDocumentService
         _unknownProperties = unknownProperties;
         _unknownPropertiesFile = path;
         _plainSecretsAccepted = false;
+        _fingerprint = null;
         Health = null;
         _session.LoadPreset(preset, path);
         PropertiesChanged?.Invoke(this, EventArgs.Empty);

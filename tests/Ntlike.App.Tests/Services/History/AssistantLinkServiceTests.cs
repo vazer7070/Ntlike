@@ -54,21 +54,21 @@ public sealed class AssistantLinkServiceTests
     public async Task TheWindow_AnswersThroughItsPipe_UntilItCloses()
     {
         using var host = new TestHost();
-        var name = "ntlike-test-" + Guid.NewGuid().ToString("N");
+        var name = "ntlike-test-" + Guid.NewGuid().ToString("N")[..12];
         host.Session.Preset.Name = "Ouvert";
         var serving = host.Get<AssistantLinkService>().Start(name);
 
         PresetLinkAnswer? answer = null;
         for (var i = 0; answer is null && i < 100; i++)
         {
-            answer = await PresetLink.SendAsync(new(PresetLinkAction.Read), name);
+            answer = (await PresetLink.SendToAllAsync(new(PresetLinkAction.Read), name)).SingleOrDefault()?.Answer;
             await Task.Delay(answer is null ? 50 : 0);
         }
 
         Assert.Equal("Ouvert", PresetSerializer.Load(answer!.Content!).Preset.Name);
         Assert.Empty(await host.Get<AppLifetime>().ShutdownAsync(TimeSpan.FromSeconds(20)));
         Assert.True(serving.IsCompletedSuccessfully);
-        Assert.Null(await PresetLink.SendAsync(new(PresetLinkAction.Read), name));
+        Assert.Empty(await PresetLink.SendToAllAsync(new(PresetLinkAction.Read), name));
     }
 
     /// <summary>Un droit retiré par la ligne de commande ne revient pas quand la fenêtre enregistre ses réglages.</summary>

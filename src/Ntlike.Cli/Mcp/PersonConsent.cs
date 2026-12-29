@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Cli.Mcp;
 
@@ -20,19 +21,19 @@ internal sealed class ConsentException(string message) : Exception(message);
 internal sealed class PersonConsent(SafeOutput output)
 {
     private const string Key = "accord";
-    private const int MaxCommandLength = 1_000;
 
     private readonly Dictionary<string, string> _asked = new(StringComparer.Ordinal);
 
     /// <param name="request">Appel de l'outil.</param>
     /// <param name="question">Ce qui va être fait, et ce qui sera perdu.</param>
-    /// <param name="command">Commande équivalente, pour une personne.</param>
+    /// <param name="arguments">Commande équivalente, sans <c>ntlike</c> : la question en montre chaque option, et une longue valeur par ses bouts.</param>
     /// <param name="state">Ce que la personne a sous les yeux : s'il change avant sa réponse, elle est redemandée.</param>
     /// <param name="cancellationToken">Annulation.</param>
     /// <exception cref="ConsentException">Pas d'accord.</exception>
-    public async Task EnsureAsync(RequestContext<CallToolRequestParams> request, string question, string command, string state, CancellationToken cancellationToken)
+    public async Task EnsureAsync(RequestContext<CallToolRequestParams> request, string question, IReadOnlyList<string> arguments, string state, CancellationToken cancellationToken)
     {
-        question = output.CleanQuestion(question + "\n" + (command.Length > MaxCommandLength ? command[..MaxCommandLength] + "…" : command));
+        var command = CommandLine.Join(["ntlike", .. arguments]);
+        question = output.CleanQuestion(question + "\n" + CommandLine.Join(["ntlike", .. arguments.Select(Shown)]));
         var parameters = request.Params ?? throw new ConsentException("Appel sans paramètres.");
         var action = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             $"{parameters.Name}\n{string.Join('\n', (parameters.Arguments ?? new Dictionary<string, System.Text.Json.JsonElement>()).OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => a.Key + "=" + a.Value.GetRawText()))}\n{question}\n{state}")));
@@ -72,6 +73,13 @@ internal sealed class PersonConsent(SafeOutput output)
         }
 
         Check(await server.ElicitAsync(elicitation, cancellationToken).ConfigureAwait(false), command);
+    }
+
+    /// <summary>Le nom de l'option reste entier ; rien d'une valeur ne passe à la ligne.</summary>
+    private string Shown(string argument)
+    {
+        var end = argument.StartsWith("--", StringComparison.Ordinal) ? argument.IndexOf('=') + 1 : 0;
+        return argument[..end] + output.Show(argument[end..]);
     }
 
     private static void Check(ElicitResult? answer, string command)

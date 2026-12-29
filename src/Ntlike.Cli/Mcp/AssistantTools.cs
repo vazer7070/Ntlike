@@ -13,6 +13,7 @@ using Ntlike.Cli.Commands.Languages;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Report;
+using Ntlike.Cli.Planning;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -197,6 +198,7 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
     {
         action.Check(call.Arguments);
         var arguments = await ArgumentsAsync(action, call.Arguments, cancellationToken).ConfigureAwait(false);
+        PresetFiles.Pin(arguments);
         if (action.UsesSecrets)
         {
             await EnsureServerAsync(call, arguments, cancellationToken).ConfigureAwait(false);
@@ -221,7 +223,7 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
             return;
         }
 
-        await consent.EnsureAsync(call.Request, $"Un assistant demande à lire le serveur FOG {fog.ServerUrl}, qui recevra ces variables d'environnement : {string.Join(", ", variables)}.", CommandLine.Join(["ntlike", .. arguments]), server, cancellationToken).ConfigureAwait(false);
+        await consent.EnsureAsync(call.Request, $"Un assistant demande à lire le serveur FOG {output.Show(fog.ServerUrl ?? string.Empty)}, qui recevra ces variables d'environnement : {string.Join(", ", variables.Select(v => output.Show(v ?? string.Empty)))}.", arguments, server, cancellationToken).ConfigureAwait(false);
         _servers.Add(server);
     }
 
@@ -233,7 +235,7 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
         foreach (var name in PresetNames.Where(n => action.ToolParameters.Any(p => p.Name == n)))
         {
             var given = (string?)call[name];
-            if (given is null && !(name == "preset" && (action.IsPresetRequired || action.UsesSecrets)))
+            if (given is null && !(name == "preset" && action.UsesOpenPreset(call)))
             {
                 continue;
             }

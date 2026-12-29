@@ -118,7 +118,7 @@ public sealed partial class BootImageViewModel : PageViewModel
         ];
         var operations = RegistryPlanner.BuildHardwareBypassOperations();
         BypassDetail = string.Join('\n', operations.Select(o => $"{o.Name} = {o.Data}").Prepend(operations[0].Key));
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(ProjectSession.SourcePath))

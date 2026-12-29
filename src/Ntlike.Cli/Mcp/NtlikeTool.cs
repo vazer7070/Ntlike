@@ -21,7 +21,7 @@ internal sealed record ToolParameter(string Name, JsonObject Schema, bool IsRequ
 
     public static ToolParameter Part { get; } = Text("part", "Partie de la réponse à lire, telle que « part » la nomme.");
 
-    public static ToolParameter Cursor { get; } = Text("cursor", "Valeur de « next » : suite de la liste.");
+    public static ToolParameter Cursor { get; } = Text("cursor", "Valeur de « next » : suite de la liste ou du texte.");
 }
 
 /// <summary>Appel d'un outil.</summary>
@@ -90,7 +90,7 @@ internal sealed class NtlikeTool : McpServerTool
             var result = await _run(call, cancellationToken).ConfigureAwait(false);
 
             // Le tri des pages d'abord : le masquage ne lit que ce qui part.
-            var page = ResultPages.Of(result.Data, call.Text("part"), call.Text("cursor"));
+            var page = ResultPages.Of(result.Data, call.Text("part"), call.Text("cursor"), _output.Clean);
             page.Insert(0, "origin", result.Origin);
             if (result.ExitCode != 0)
             {

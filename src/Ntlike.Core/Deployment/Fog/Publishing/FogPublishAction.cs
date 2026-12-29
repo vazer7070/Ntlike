@@ -20,6 +20,8 @@ public sealed record FogPublishAction : HostedAction
 
     public override string Summary => "Publier sur le serveur FOG " + _job.Preset.Deployment.Fog.ServerUrl;
 
+    public override OutsideEffect? Effect => new DestinationEffect(_job.Preset.Deployment.Fog.ServerUrl);
+
     public override IReadOnlyList<string> Details { get; }
 
     public override string Command => "fog publish";

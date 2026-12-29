@@ -287,7 +287,7 @@ public static class MediaPlanner
                     "ExtractIso.ps1",
                     ("NtlIsoPath", iso),
                     ("NtlMedia", media),
-                    ("NtlStagingIso", context.TempPath("source.iso"))),
+                    ("NtlStagingIso", context.TempPath("source.iso"))) with { Effect = new ReplacedFolderEffect(media) },
             ],
         });
     }
@@ -345,7 +345,7 @@ public static class MediaPlanner
                     "copie du dossier de support dans l'espace de travail",
                     "CopyMediaFolder.ps1",
                     ("NtlSource", source),
-                    ("NtlMedia", media)),
+                    ("NtlMedia", media)) with { Effect = new ReplacedFolderEffect(media) },
             ],
         });
     }

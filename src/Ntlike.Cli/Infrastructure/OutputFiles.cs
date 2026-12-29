@@ -1,10 +1,13 @@
 using System.Text;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Cli;
 
 /// <summary>Écriture des fichiers demandés par <c>-o|--output</c>.</summary>
 internal static class OutputFiles
 {
+    private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
     /// <summary>UTF-8 sans BOM.</summary>
     public static Encoding Utf8 { get; } = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
@@ -28,6 +31,45 @@ internal static class OutputFiles
     /// <exception cref="CliException">Écriture impossible.</exception>
     public static string WriteBytes(string path, byte[] bytes, bool sensitive = false) => Write(path, full => WriteAll(full, bytes, sensitive));
 
+    /// <summary>
+    /// Comme <see cref="WriteBytes"/>, d'un seul coup : un programme qui lit le fichier au même moment en a l'ancien contenu ou le nouveau,
+    /// jamais une moitié.
+    /// </summary>
+    /// <exception cref="CliException">Écriture impossible.</exception>
+    public static string ReplaceBytes(string path, byte[] bytes, bool sensitive = false) => Write(path, full =>
+    {
+        // Un lien reste un lien : c'est son fichier qui change.
+        var target = File.Exists(full) ? new FileInfo(full).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? full : full;
+        var temporary = $"{target}.{Path.GetRandomFileName()}.tmp";
+        try
+        {
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            var exists = File.Exists(target);
+            if (!OperatingSystem.IsWindows() && (sensitive || exists))
+            {
+                options.UnixCreateMode = OwnerOnly;
+            }
+
+            using (var stream = new FileStream(temporary, options))
+            {
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
+
+            if (!OperatingSystem.IsWindows() && !sensitive && exists)
+            {
+                File.SetUnixFileMode(temporary, File.GetUnixFileMode(target));
+            }
+
+            FileTree.Replace(temporary, target);
+        }
+        catch
+        {
+            File.Delete(temporary);
+            throw;
+        }
+    });
+
     private static void WriteAll(string path, byte[] bytes, bool sensitive)
     {
         if (!sensitive || OperatingSystem.IsWindows())
@@ -37,13 +79,12 @@ internal static class OutputFiles
             return;
         }
 
-        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
         if (File.Exists(path))
         {
-            File.SetUnixFileMode(path, ownerOnly);
+            File.SetUnixFileMode(path, OwnerOnly);
         }
 
-        using var stream = new FileStream(path, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, UnixCreateMode = ownerOnly });
+        using var stream = new FileStream(path, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, UnixCreateMode = OwnerOnly });
         stream.Write(bytes);
     }
 

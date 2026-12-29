@@ -71,7 +71,7 @@ public sealed partial class RegistryViewModel : PageViewModel
             DialogTitle = "Ajouter des fichiers .reg",
         };
         RegFiles.Changed += (_, _) => SyncFiles();
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         Reload();
     }
 

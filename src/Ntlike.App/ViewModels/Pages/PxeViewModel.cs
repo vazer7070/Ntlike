@@ -100,7 +100,7 @@ public sealed partial class PxeViewModel : PageViewModel
         Linux.PresetChanged += (_, _) => Refresh();
         Wds = new PxeWdsViewModel(context);
         Wds.PresetChanged += (_, _) => Refresh();
-        Session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         Connection.Changed += (_, _) => OnConnectionChanged();
         LoadClients();
         Refresh();

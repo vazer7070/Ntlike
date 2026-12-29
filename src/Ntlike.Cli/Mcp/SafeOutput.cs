@@ -21,6 +21,9 @@ internal sealed class SafeOutput(bool showNames, Func<string, string?> environme
         $@"(?<![\w.-])(?:{Regex.Escape(Home)}|{Regex.Escape(Home.Replace('/', '\\'))})(?![\w.-])",
         RegexOptions.CultureInvariant | (OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None));
 
+    /// <summary>Au-delà, une valeur d'une question n'est montrée que par son début et sa fin.</summary>
+    private const int ShownCharacters = 200, ShownLines = 12;
+
     private readonly Lock _lock = new();
     private readonly Dictionary<string, (PresetView Shown, PresetView WithNames)> _views = new(StringComparer.Ordinal);
 
@@ -66,6 +69,23 @@ internal sealed class SafeOutput(bool showNames, Func<string, string?> environme
 
         return string.Concat(clean.Select(c => c != '\n' && (char.IsControl(c) || char.GetUnicodeCategory(c) is System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator) ? '?' : c));
     }
+
+    /// <summary>
+    /// Valeur montrée dans une question : sans secret, sur une ligne (« ⏎ » pour chaque retour), et le milieu d'un long texte compté mais omis.
+    /// </summary>
+    public string Show(string value)
+    {
+        // Masquer d'abord : un secret coupé ne serait plus reconnu.
+        var lines = CleanQuestion(PresetView.HideTypedSecrets(value).ReplaceLineEndings("\n")).Trim('\n').Split('\n').Select(l => Shorten(l.TrimEnd())).ToList();
+        if (lines.Count > ShownLines)
+        {
+            lines = [.. lines.Take(ShownLines - 4), $"… ({lines.Count - ShownLines + 1} lignes non montrées) …", .. lines.TakeLast(3)];
+        }
+
+        return string.Join(" ⏎ ", lines);
+    }
+
+    private static string Shorten(string line) => line.Length <= ShownCharacters ? line : $"{line[..(ShownCharacters - 60)]}… ({line.Length - ShownCharacters + 20} caractères non montrés) …{line[^40..]}";
 
     public JsonNode? Clean(JsonNode? node) => PresetView.CleanAll(node, Clean);
 

@@ -61,7 +61,7 @@ public sealed partial class TweaksViewModel : PageViewModel
         _messenger = messenger;
         _validator = validator;
         _registry = registry;
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         session.PropertyChanged += OnSessionPropertyChanged;
         session.Contents.Invalidated += (_, _) => ReadImage();
         Reload();

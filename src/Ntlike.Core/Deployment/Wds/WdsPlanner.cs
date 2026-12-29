@@ -123,6 +123,7 @@ internal static partial class WdsPlanner
                         new PowerShellAction("$ErrorActionPreference = 'Stop'\r\n& " + ScriptText.PsQuote(path) + arguments + "\r\n")
                         {
                             Description = "Exécution de " + WinPath.GetFileName(path),
+                            Effect = new DestinationEffect($"WDS sur {common.Server ?? "cet ordinateur"} (les images du même nom sont remplacées)"),
                         },
                     ],
                 });

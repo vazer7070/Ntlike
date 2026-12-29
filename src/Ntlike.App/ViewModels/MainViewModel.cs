@@ -265,6 +265,7 @@ public sealed partial class MainViewModel : ObservableObject
         _autosave.Start();
         if (SelectedPage is not null)
         {
+            SelectedPage.IsShown = true;
             await SelectedPage.OnActivatedAsync().ConfigureAwait(true);
         }
 
@@ -303,7 +304,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     async partial void OnSelectedPageChanged(PageViewModel? oldValue, PageViewModel? newValue)
     {
-        oldValue?.OnDeactivated();
+        if (oldValue is not null)
+        {
+            oldValue.IsShown = false;
+            oldValue.OnDeactivated();
+        }
+
         if (NoticeText is not null)
         {
             // Le preset a pu être corrigé (ou abîmé) sur la page quittée : l'avis reste exact.
@@ -314,6 +320,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             try
             {
+                newValue.IsShown = true;
                 await newValue.OnActivatedAsync().ConfigureAwait(true);
             }
             catch (Exception ex)

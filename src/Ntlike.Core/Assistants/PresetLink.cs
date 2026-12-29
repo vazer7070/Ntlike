@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
@@ -57,31 +59,39 @@ public sealed record PresetLinkAnswer
     }
 }
 
+/// <summary>Fenêtre de NTLike ouverte par cet utilisateur.</summary>
+/// <param name="Pipe">Son canal, à donner à <see cref="PresetLink.SendAsync"/>.</param>
+/// <param name="Answer">Sa réponse ; null si elle refuse la connexion (lancée en administrateur, et pas ce programme) ou se tait.</param>
+public sealed record PresetLinkWindow(string Pipe, PresetLinkAnswer? Answer);
+
 /// <summary>
-/// Canal nommé entre la fenêtre de NTLike et <c>ntlike mcp</c>, ouvert au même utilisateur seulement (et, sous Windows, au même niveau de
+/// Canal nommé entre une fenêtre de NTLike et <c>ntlike mcp</c>, ouvert au même utilisateur seulement (et, sous Windows, au même niveau de
 /// droits). Une demande et une réponse par connexion.
 /// </summary>
 public static class PresetLink
 {
     private const int MaxLength = 4 * PresetSerializer.MaxFileSizeBytes;
 
-    /// <summary>Un canal par utilisateur.</summary>
+    private static int _served;
+
+    /// <summary>Début du nom des canaux d'un utilisateur ; chaque fenêtre y ajoute le sien.</summary>
     public static string DefaultName { get; } =
         "NTLike-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.UserDomainName + "\\" + Environment.UserName)))[..16];
 
     /// <summary>Répond aux demandes jusqu'à l'annulation.</summary>
     /// <param name="answer">Traite une demande ; appelé hors du fil de l'interface, une demande à la fois.</param>
-    /// <param name="name">Nom du canal.</param>
+    /// <param name="name">Début du nom du canal ; null : <see cref="DefaultName"/>.</param>
     /// <param name="cancellationToken">Fermeture de la fenêtre.</param>
     public static async Task ServeAsync(Func<PresetLinkRequest, Task<PresetLinkAnswer>> answer, string? name = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(answer);
+        var own = $"{name ?? DefaultName}-{Environment.ProcessId}-{Interlocked.Increment(ref _served)}";
         while (!cancellationToken.IsCancellationRequested)
         {
             try
             {
                 // Le même canal sert toutes les connexions : entre deux, la fenêtre ne paraît jamais fermée.
-                await using var pipe = new NamedPipeServerStream(name ?? DefaultName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                await using var pipe = new NamedPipeServerStream(own, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 while (true)
                 {
                     await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
@@ -95,7 +105,7 @@ public static class PresetLink
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                // Une autre fenêtre tient le canal.
+                // Canal rompu : un nouveau dans un instant.
                 await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
@@ -118,24 +128,37 @@ public static class PresetLink
         }
     }
 
-    /// <summary>Envoie une demande à la fenêtre ouverte.</summary>
-    /// <returns>Null si aucune fenêtre de cet utilisateur n'est ouverte.</returns>
-    public static async Task<PresetLinkAnswer?> SendAsync(PresetLinkRequest request, string? name = null, CancellationToken cancellationToken = default)
+    /// <summary>Pose une demande à toutes les fenêtres ouvertes de cet utilisateur.</summary>
+    /// <param name="request">Demande.</param>
+    /// <param name="name">Début du nom des canaux ; null : <see cref="DefaultName"/>.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    public static async Task<IReadOnlyList<PresetLinkWindow>> SendToAllAsync(PresetLinkRequest request, string? name = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!IsOpen(name ?? DefaultName))
-        {
-            return null;
-        }
+        var windows = await Task.WhenAll(Find(name ?? DefaultName).Select(async pipe => new PresetLinkWindow(pipe, await SendAsync(request, pipe, cancellationToken).ConfigureAwait(false)))).ConfigureAwait(false);
 
+        // Une fenêtre fermée entre-temps n'est pas une fenêtre qui refuse.
+        var open = windows.All(w => w.Answer is not null) ? [] : Find(name ?? DefaultName);
+        return [.. windows.Where(w => w.Answer is not null || open.Contains(w.Pipe))];
+    }
+
+    /// <summary>Envoie une demande à une fenêtre.</summary>
+    /// <param name="request">Demande.</param>
+    /// <param name="pipe"><see cref="PresetLinkWindow.Pipe"/>.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    /// <returns>Null si elle est fermée, refuse la connexion ou se tait.</returns>
+    public static async Task<PresetLinkAnswer?> SendAsync(PresetLinkRequest request, string pipe, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrEmpty(pipe);
         try
         {
-            await using var pipe = new NamedPipeClientStream(".", name ?? DefaultName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await using var stream = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            await pipe.ConnectAsync(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+            await stream.ConnectAsync(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
             limit.CancelAfter(TimeSpan.FromSeconds(30));
-            await WriteAsync(pipe, request, limit.Token).ConfigureAwait(false);
-            return await ReadAsync<PresetLinkAnswer>(pipe, limit.Token).ConfigureAwait(false);
+            await WriteAsync(stream, request, limit.Token).ConfigureAwait(false);
+            return await ReadAsync<PresetLinkAnswer>(stream, limit.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException or JsonException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
@@ -143,17 +166,33 @@ public static class PresetLink
         }
     }
 
-    /// <summary>Le canal existe ; s'y connecter pour le savoir attendrait jusqu'au délai.</summary>
-    private static bool IsOpen(string name)
+    /// <summary>Canaux ouverts. Les lister n'en ouvre aucun, et montre aussi ceux qui refuseraient la connexion.</summary>
+    private static List<string> Find(string name)
     {
+        // Ailleurs que sous Windows, .NET en fait un fichier du dossier temporaire, qui reste si le programme est tué.
+        const string unixPrefix = "CoreFxPipe_";
         try
         {
-            // Lister les canaux n'en ouvre aucun, contrairement à File.Exists ; ailleurs, .NET en fait un fichier du dossier temporaire.
-            return OperatingSystem.IsWindows() ? Directory.EnumerateFiles(@"\\.\pipe\", name).Any() : File.Exists(Path.Combine(Path.GetTempPath(), "CoreFxPipe_" + name));
+            return OperatingSystem.IsWindows()
+                ? [.. Directory.EnumerateFiles(@"\\.\pipe\", name + "-*").Select(p => Path.GetFileName(p))]
+                : [.. Directory.EnumerateFiles(Path.GetTempPath(), $"{unixPrefix}{name}-*").Select(p => Path.GetFileName(p)[unixPrefix.Length..]).Where(p => IsRunning(p[(name.Length + 1)..].Split('-')[0]))];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            return [];
+        }
+    }
+
+    private static bool IsRunning(string id)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(int.Parse(id, CultureInfo.InvariantCulture));
             return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
+        {
+            return false;
         }
     }
 

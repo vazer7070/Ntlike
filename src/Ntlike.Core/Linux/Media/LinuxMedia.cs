@@ -102,7 +102,7 @@ public abstract class LinuxMedia
         TargetLabel = work.Target.Name,
         IsLongRunning = step.IsLongRunning,
         OnFailure = step.ContinueOnError ? FailurePolicy.Continue : FailurePolicy.Abort,
-        Actions = [new LinuxScriptAction(context.Script(step, step.Place)) { Description = step.Title, Lines = step.Lines }],
+        Actions = [new LinuxScriptAction(context.Script(step, step.Place)) { Description = step.Title, Lines = step.Lines, Effect = step.Effect }],
     });
 
     /// <summary>

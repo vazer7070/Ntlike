@@ -48,17 +48,23 @@ internal sealed class BackgroundJob
         // Le tableau final répète les étapes.
         var output = _run.IsCompletedSuccessfully ? _run.Result : null;
         var lines = _text.ToString().Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0 && l[0] is not ('╭' or '├' or '╰' or '│')).ToList();
-        return new JsonObject
+        var result = new JsonObject
         {
             ["id"] = Id,
             ["title"] = Title,
-            ["state"] = IsRunning ? "running" : output?.ExitCode switch { ExitCodes.Success => "succeeded", ExitCodes.Cancelled => "cancelled", _ => "failed" },
+            ["state"] = IsRunning ? "running" : output?.ExitCode switch { ExitCodes.Success or ExitCodes.RestartRequired => "succeeded", ExitCodes.CompletedWithErrors => "completedWithErrors", ExitCodes.Cancelled => "cancelled", _ => "failed" },
             ["seconds"] = Math.Round(_clock.Elapsed.TotalSeconds),
             ["exitCode"] = output?.ExitCode,
             ["error"] = _run.Exception?.InnerException?.Message ?? (string.IsNullOrWhiteSpace(output?.Errors) ? null : output.Errors.Trim()),
             ["lineCount"] = lines.Count,
             ["lastLines"] = new JsonArray([.. lines.TakeLast(ShownLines).Select(l => (JsonNode)l)]),
         };
+        if (output?.ExitCode == ExitCodes.RestartRequired)
+        {
+            result["restartRequired"] = true;
+        }
+
+        return result;
     }
 }
 

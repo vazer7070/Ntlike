@@ -45,13 +45,13 @@ public sealed partial class UpdatesViewModel : PageViewModel
         Online = new OnlineUpdatesViewModel(session, catalog, downloader, dialogs, shell, log, AddPackages);
         Extras = new UpdateComponentsViewModel(session, dialogs, storage, log);
         Load();
-        session.PresetReplaced += (_, _) =>
+        ReloadWithPreset(() =>
         {
             Load();
             Online.Reload();
             Extras.Reload();
             AnalyzeIfActive();
-        };
+        });
         session.PropertyChanged += (_, e) =>
         {
             // « Enregistrer sous » change la valeur de {preset} ; l'ouverture d'une source peut se terminer page affichée.

@@ -18,6 +18,8 @@ public sealed record PublishFogDriversAction(FogDriverKit Kit, FogSshSettings Ss
 
     public override string Summary => $"Pilotes de {(Kit.Models.Count == 1 ? Kit.Models[0].Model : $"{Kit.Models.Count} modèles")} vers {Ssh.Host}";
 
+    public override OutsideEffect? Effect => new DestinationEffect(Ssh.Host);
+
     public override IReadOnlyList<string> Details =>
         [$"{Ssh.UserName}@{Ssh.Host}:{Kit.ServerDirectory}", .. Kit.Models.Select(m => $"{m.Model} : {m.Source}")];
 

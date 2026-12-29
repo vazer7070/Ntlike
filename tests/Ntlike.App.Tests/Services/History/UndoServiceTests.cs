@@ -3,12 +3,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.History;
+using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Tests.Import;
+using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.Services.History;
@@ -110,6 +113,30 @@ public sealed class UndoServiceTests : IDisposable
         Assert.Null(Undo.RedoText);
     }
 
+    /// <summary>Un autre programme a écrit le fichier ouvert : l'enregistrer effacerait son travail sans le dire.</summary>
+    [Fact]
+    public void Saving_WarnsWhenTheFileChangedMeanwhile()
+    {
+        var file = Path.Combine(_directory, "p.ntlike.json");
+        PresetSerializer.SaveFile(file, new Preset { Name = "ouvert" });
+        var presets = _host.Get<PresetDocumentService>();
+        Assert.True(presets.Open(file));
+        Assert.True(presets.Save());
+        Assert.True(presets.Save());
+        Assert.DoesNotContain(_host.Dialogs.Messages, m => m.Kind == "confirm");
+
+        PresetSerializer.SaveFile(file, new Preset { Name = "changé ailleurs" });
+        _host.Dialogs.ConfirmAnswer = false;
+        Assert.False(presets.Save());
+        Assert.Contains("a changé depuis son ouverture", Assert.Single(_host.Dialogs.Messages, m => m.Kind == "confirm").Message);
+        Assert.Equal("changé ailleurs", PresetSerializer.LoadFile(file).Preset.Name);
+        _host.Dialogs.ConfirmAnswer = true;
+        Assert.True(presets.Save());
+        Assert.Equal("ouvert", PresetSerializer.LoadFile(file).Preset.Name);
+        Assert.True(presets.Save());
+        Assert.Equal(2, _host.Dialogs.Messages.Count(m => m.Kind == "confirm"));
+    }
+
     [Fact]
     public void ConvertedPreset_StaysToBeSaved()
     {
@@ -189,6 +216,60 @@ public sealed class UndoServiceTests : IDisposable
             _dispatcher.Run();
             Assert.Empty(PresetSnapshot.Of(Session.Preset).ChangesSince(after));
         }
+    }
+
+    /// <summary>Relire toutes les pages d'un coup figeait la fenêtre : les pages cachées attendent.</summary>
+    [Fact]
+    public void Undo_ReloadsTheShownPage_AndTheHiddenOnesLater()
+    {
+        var main = _host.Main;
+        var preset = new Preset();
+        preset.Registry.Operations.Add(new RegistryOperation { Key = @"HKLM\SOFTWARE\Essai" });
+        preset.Additions.Services.Add(new ServiceAddition { Name = "Essai", CommandLine = "essai.exe" });
+        Session.LoadPreset(preset, null);
+        _host.Messenger.Send(new NavigateToPageNamedRequest("ServicesViewModel"));
+        var shown = Assert.IsType<ServicesViewModel>(main.SelectedPage);
+        var hidden = main.VisiblePages.OfType<RegistryViewModel>().Single();
+        Session.Preset.Registry.Operations.Clear();
+        Session.Preset.Additions.Services.Clear();
+        Session.MarkDirty();
+        _dispatcher.Run();
+        shown.Reload();
+        hidden.Reload();
+
+        Undo.Undo();
+        Assert.Single(shown.Additions);
+        Assert.Empty(hidden.Operations);
+        _dispatcher.Run();
+        Assert.Single(hidden.Operations);
+        Assert.NotNull(Undo.RedoText);
+        Assert.False(Session.IsDirty);
+
+        // Montrée avant son tour, une page est déjà à jour.
+        Undo.Redo();
+        Assert.Empty(shown.Additions);
+        Assert.Single(hidden.Operations);
+        _host.Messenger.Send(new NavigateToPageNamedRequest("RegistryViewModel"));
+        Assert.Empty(hidden.Operations);
+    }
+
+    [Fact]
+    public void PagesReloadedTogether_ShareOneValidation()
+    {
+        var validator = _host.Get<PresetSectionValidator>();
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        preset.Unattend.ComputerName = "nom impossible *";
+        List<ValidationIssue> issues = [];
+        Session.PresetReplaced += (_, _) => issues.Add(validator.Validate("unattend")[0]);
+        Session.PresetReplaced += (_, _) => issues.Add(validator.Validate("unattend.computerName")[0]);
+        Session.ReplaceContent(preset);
+        Assert.Same(issues[0], issues[1]);
+        Assert.NotSame(issues[0], validator.Validate("unattend")[0]);
+
+        Session.Preset.Unattend.ComputerName = null;
+        Session.MarkDirty();
+        Assert.Empty(validator.Validate("unattend.computerName"));
     }
 
     private void Remove(string app)

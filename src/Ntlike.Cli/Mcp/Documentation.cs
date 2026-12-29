@@ -22,9 +22,9 @@ internal static partial class Documentation
     /// <summary>Titres d'un document, ou des passages qui contiennent tous ces mots.</summary>
     public static JsonArray List(string? document, string? search)
     {
-        var words = (search ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var words = TextSearch.Normalize(search).Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return new JsonArray([.. Loaded.Value
-            .Where(s => (document is null || s.Document == document) && Array.TrueForAll(words, w => s.Text.Contains(w, StringComparison.CurrentCultureIgnoreCase)))
+            .Where(s => (document is null || s.Document == document) && Array.TrueForAll(words, w => s.Searched.Contains(w, StringComparison.Ordinal)))
             .Select(s => new JsonObject { ["document"] = s.Document, ["section"] = s.Title, ["length"] = s.Text.Length })]);
     }
 
@@ -69,5 +69,9 @@ internal static partial class Documentation
     [GeneratedRegex(@"ntlike[ -]mcp|--allow-changes|--show-names|#assistants", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Rights();
 
-    private sealed record Section(string Document, string Title, string Text);
+    private sealed record Section(string Document, string Title, string Text)
+    {
+        /// <summary>Texte sans casse ni accents.</summary>
+        public string Searched => field ??= TextSearch.Normalize(Text);
+    }
 }

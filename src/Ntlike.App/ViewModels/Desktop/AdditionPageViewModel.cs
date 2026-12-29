@@ -12,7 +12,7 @@ public abstract class AdditionPageViewModel : PageViewModel
     protected AdditionPageViewModel(ProjectSession session)
         : base(session)
     {
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         session.PropertyChanged += OnSessionPropertyChanged;
     }
 

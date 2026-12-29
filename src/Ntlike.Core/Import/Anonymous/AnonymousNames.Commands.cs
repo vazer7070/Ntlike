@@ -11,7 +11,7 @@ internal sealed partial class AnonymousNames
     /// </summary>
     internal static string WithoutCommandSecrets(string text)
     {
-        foreach (var pattern in new[] { NetUser(), NetUse(), ScheduledTask(), StoredCredential(), SharedKey(), UserAndPassword(), PipedPassword(), HerePassword(), SshPassword(), XmlSecret() })
+        foreach (var pattern in (Regex[])[NetUser(), NetUse(), ScheduledTask(), StoredCredential(), SharedKey(), UserAndPassword(), PipedPassword(), HerePassword(), SshPassword(), XmlSecret(), .. Tools])
         {
             text = pattern.Replace(text, m => m.Groups["prefix"].Value + SecretMasker.Mask);
         }

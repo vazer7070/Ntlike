@@ -35,6 +35,8 @@ public sealed record FogCaptureAction(FogOptions Fog, FogImageDefinition Image, 
 
     public override string Summary => $"Capture de {ImageName} par FOG";
 
+    public override OutsideEffect? Effect => new DestinationEffect(Fog.ServerUrl);
+
     public override IReadOnlyList<string> Details =>
     [
         $"Serveur : {Fog.ServerUrl}",

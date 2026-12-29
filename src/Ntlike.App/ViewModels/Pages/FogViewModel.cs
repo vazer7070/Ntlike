@@ -46,7 +46,7 @@ public sealed partial class FogViewModel : PageViewModel
             Tasks.View = FogTaskView.Active;
             SelectedTab = IndexOf(Tasks);
         };
-        Session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         Connection.Changed += (_, _) =>
         {
             foreach (var section in _sections)

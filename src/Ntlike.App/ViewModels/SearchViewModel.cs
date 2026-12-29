@@ -27,6 +27,13 @@ public sealed partial class SearchViewModel : ObservableObject
         _log = log ?? throw new ArgumentNullException(nameof(log));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         session.Contents.Invalidated += (_, _) => _imageIndex = null;
+        session.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(ProjectSession.SelectedEdition) or nameof(ProjectSession.LinuxImage))
+            {
+                (_index, _imageIndex) = (null, null);
+            }
+        };
     }
 
     /// <summary>L'utilisateur a choisi un résultat.</summary>
@@ -105,15 +112,15 @@ public sealed partial class SearchViewModel : ObservableObject
             return;
         }
 
-        var pages = _pages;
+        var (pages, edition, linux) = (_pages, _session.SelectedEdition, _session.LinuxImage);
         if (_session.Mounted is { } image)
         {
-            _imageIndex ??= Task.Run(async () => SearchIndex.Build(pages, _catalogs, await ReadImageAsync(image).ConfigureAwait(false)));
+            _imageIndex ??= Task.Run(async () => SearchIndex.Build(pages, _catalogs, await ReadImageAsync(image).ConfigureAwait(false), edition, linux));
         }
 
         if (_imageIndex is not { IsCompletedSuccessfully: true })
         {
-            _index ??= Task.Run(() => SearchIndex.Build(pages, _catalogs, []));
+            _index ??= Task.Run(() => SearchIndex.Build(pages, _catalogs, [], edition, linux));
             FindIn(await _index.ConfigureAwait(true), text);
         }
 

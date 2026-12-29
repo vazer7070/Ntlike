@@ -1107,11 +1107,17 @@ par l'entrée et la sortie standard. [`mcp add`](#ntlike-mcp-add) affiche la con
 | `preset_edit`, `build_run`, `fog_run`, `host_run`, `download_get` | Avec `--allow-changes` seulement : ils n'existent pas sinon. |
 
 - **Secrets** : aucune valeur ne sort, ni dans une réponse, ni dans une erreur. L'assistant peut demander qu'un secret soit saisi à la
-  construction, ou nommer une variable d'environnement.
-- **Accord** : l'application vous pose la question pour chaque action sur FOG ou sur ce Windows, pour une construction qui remplace un fichier,
-  modifie l'original, publie ou lance une commande, et quand un secret changerait de destination. Si elle ne sait pas demander, l'action est
-  refusée et l'assistant donne la commande à lancer.
-- **Preset ouvert** : quand NTLike est ouvert, l'assistant lit et modifie le preset affiché ; « Annuler » défait sa modification.
+  construction, ou nommer une variable d'environnement. Un mot de passe tapé dans un script n'est reconnu que sous ses formes courantes
+  (`-Password`, `/p:`, `net user`, `password=`…) : mieux vaut un secret du preset.
+- **Accord** : l'application vous pose la question, avec la commande complète, pour chaque action sur FOG ou sur ce Windows ; pour une
+  construction qui remplace un fichier ou un dossier, modifie l'original, écrit hors du dossier de travail, publie (partage, FOG, WDS, PXE)
+  ou lance une commande, à n'importe quelle étape ; pour un preset, quand un secret changerait de destination ou quand le fichier contient
+  des réglages que NTLike ne connaît pas et effacerait. Si elle ne sait pas demander, l'assistant donne la commande à lancer.
+- **Secret à saisir** : rien ne démarre ; l'assistant donne la commande, à lancer vous-même dans une console.
+- **Preset ouvert** : quand NTLike est ouvert, l'assistant lit et modifie le preset affiché ; « Annuler » défait sa modification. NTLike est
+  lancé en administrateur : lancez l'application de la même façon, sinon elle ne voit pas le preset ouvert et demande avant d'écrire un
+  fichier. À plusieurs fenêtres, l'assistant nomme le fichier.
+- **Annuler** : dans un fichier, `undo` remonte une modification à la fois, puis les versions gardées.
 - **Construction** : elle se fait avec les droits de l'application. Si celle-ci se ferme, la construction va à son terme.
 
 ### `ntlike mcp list`

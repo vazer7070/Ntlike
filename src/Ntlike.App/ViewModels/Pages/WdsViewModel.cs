@@ -58,7 +58,7 @@ public sealed class WdsViewModel : PageViewModel
                 Import.SetGroups(Server.Status?.Groups ?? []);
             }
         };
-        session.PresetReplaced += (_, _) => Reload();
+        ReloadWithPreset(Reload);
         Validate();
     }
 

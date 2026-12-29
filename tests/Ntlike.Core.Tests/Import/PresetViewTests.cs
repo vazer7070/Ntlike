@@ -81,6 +81,63 @@ public class PresetViewTests
         Assert.Null(view.Read("unattend.rien"));
     }
 
+    /// <summary>Une valeur tapée dans un script n'est reconnue qu'à la forme de sa commande : chaque forme connue a son essai.</summary>
+    [Theory]
+    [InlineData("sqlcmd -S srv -U sa -P S3cret-Tape -Q \"select 1\"")]
+    [InlineData("osql.exe -U sa -PS3cret-Tape")]
+    [InlineData("mysql -u root -pS3cret-Tape base < a.sql")]
+    [InlineData("plink -ssh moi@srv -pw S3cret-Tape uptime")]
+    [InlineData("\"C:\\Program Files\\7-Zip\\7z.exe\" x a.7z -pS3cret-Tape -oC:\\a")]
+    [InlineData("rar a -hpS3cret-Tape a.rar b")]
+    [InlineData("openssl enc -aes-256-cbc -k S3cret-Tape -in a -out b")]
+    [InlineData("openssl pkcs12 -passin pass:Autre -passout pass:S3cret-Tape -in a")]
+    [InlineData("msiexec /i a.msi LICENSEKEY=S3cret-Tape /qn")]
+    [InlineData("setup.exe PIDKEY=S3cret-Tape")]
+    [InlineData("msiexec /i a.msi SERIAL=\"S3cret-Tape\"")]
+    [InlineData("$licenseKey = 'S3cret-Tape'")]
+    [InlineData("-----BEGIN RSA PRIVATE KEY-----\nMIIEow\nS3cret-Tape\n-----END RSA PRIVATE KEY-----")]
+    [InlineData("reg add \"HKLM\\SOFTWARE\\Winlogon\" /v DefaultPassword /t REG_SZ /d S3cret-Tape /f")]
+    [InlineData("reg add HKLM\\SOFTWARE\\Winlogon /d \"S3cret-Tape\" /v DefaultPassword /f")]
+    [InlineData("Set-ItemProperty -Path HKLM:\\Winlogon -Name DefaultPassword -Value 'S3cret-Tape'")]
+    [InlineData("New-ItemProperty HKLM:\\Winlogon `\n  -Name 'DefaultPassword' `\n  -Value S3cret-Tape")]
+    [InlineData("curl -H \"Authorization: Basic S3cret-Tape\" https://a")]
+    [InlineData("azcopy copy \"https://a.blob.core.windows.net/b?sv=2024&sig=%2BS3cret-Tape%3D\" .")]
+    [InlineData("psexec \\\\pc -u admin -p S3cret-Tape cmd")]
+    [InlineData("rasdial \"Mon VPN\" moi S3cret-Tape")]
+    [InlineData("echo S3cret-Tape | sudo -S apt update")]
+    [InlineData("docker login -u moi -p S3cret-Tape depot.example")]
+    [InlineData("az login --service-principal -u id -p S3cret-Tape --tenant t")]
+    [InlineData("$s = ConvertTo-SecureString S3cret-Tape -AsPlainText -Force")]
+    [InlineData("ConvertTo-SecureString -AsPlainText S3cret-Tape -Force")]
+    public void APasswordTypedInAKnownCommand_IsHidden(string script)
+    {
+        var shown = PresetView.HideTypedSecrets(script);
+
+        Assert.DoesNotContain("S3cret-Tape", shown);
+        Assert.Contains(PresetView.HiddenSecret, shown);
+        Assert.Equal(script.Split(' ')[0], shown.Split(' ')[0]);
+    }
+
+    /// <summary>Une variable, un numéro ou une autre option reste lisible.</summary>
+    [Theory]
+    [InlineData("sqlcmd -S srv -E -p 1 -i script.sql")]
+    [InlineData("sqlcmd -U sa -P %MDP%")]
+    [InlineData("mysql -u root -p base")]
+    [InlineData("mysqldump --port 3307 base")]
+    [InlineData("mkdir -p /srv/a && cp -pr a b")]
+    [InlineData("7z x a.7z -oC:\\a -y")]
+    [InlineData("reg add HKLM\\SOFTWARE\\Policies /v DisablePasswordReveal /t REG_DWORD /d 1 /f")]
+    [InlineData("Set-ItemProperty HKLM:\\Policies -Name DisablePasswordReveal -Value 1")]
+    [InlineData("Set-ItemProperty HKLM:\\Winlogon -Name DefaultPassword -Value $motDePasse")]
+    [InlineData("$serial = (Get-CimInstance Win32_BIOS).SerialNumber")]
+    [InlineData("ProductCode={11111111-2222-3333-4444-555555555555}")]
+    [InlineData("curl \"https://a/b?sv=2024&sig=%SIGNATURE%\"")]
+    [InlineData("echo bonjour | sudo tee /etc/motd")]
+    [InlineData("docker run -p 8080:80 nginx")]
+    [InlineData("ConvertTo-SecureString $valeur -AsPlainText -Force")]
+    [InlineData("-----BEGIN CERTIFICATE-----\nMIIC\n-----END CERTIFICATE-----")]
+    public void WhatIsNotAPassword_StaysReadable(string script) => Assert.Equal(script, PresetView.HideTypedSecrets(script));
+
     [Fact]
     public void Patch_ChangesOnlyWhatItSays()
     {

@@ -6,7 +6,7 @@ using Ntlike.Core.Presets;
 
 namespace Ntlike.Cli.Mcp;
 
-/// <summary>Nom du canal vers la fenêtre de NTLike ; les tests en ont un à eux.</summary>
+/// <summary>Début du nom des canaux vers les fenêtres de NTLike ; les tests en ont un à eux.</summary>
 internal sealed record PresetLinkName(string Value);
 
 /// <summary>Preset lu pour un outil.</summary>
@@ -18,6 +18,18 @@ internal sealed record OpenedPreset(Preset Preset, PresetView View, string? File
 {
     /// <summary>Le fichier n'a pas les dernières modifications.</summary>
     public bool IsUnsaved => Window is { IsModified: true } || File is null;
+
+    /// <summary>Canal de cette fenêtre.</summary>
+    public string? Pipe { get; init; }
+
+    /// <summary>Une fenêtre ouverte ne répond pas : elle a peut-être ce fichier, et l'enregistrera par-dessus ce qui y est écrit.</summary>
+    public bool MayBeOpen { get; init; }
+
+    /// <summary>Contenu lu du fichier ; null pour le preset ouvert dans NTLike.</summary>
+    public byte[]? Bytes { get; init; }
+
+    /// <summary>Réglages du fichier que NTLike ne connaît pas : ils disparaissent dès qu'il l'enregistre.</summary>
+    public IReadOnlyList<string> Unknown { get; init; } = [];
 }
 
 /// <summary>Trouve un preset : celui ouvert dans la fenêtre de NTLike, ou un fichier.</summary>
@@ -31,24 +43,42 @@ internal sealed class PresetSources(PresetLinkName link, SafeOutput output) : ID
     public async Task<OpenedPreset> OpenAsync(string? file, CancellationToken cancellationToken)
     {
         var path = file is null ? null : HostPaths.ToAbsolute(SafeOutput.Expand(file));
-        var window = await SendAsync(new PresetLinkRequest(PresetLinkAction.Read), cancellationToken).ConfigureAwait(false);
-        if (window is { Error: null, Content: { } content } && (path is null || (window.File is not null && string.Equals(HostPaths.ToAbsolute(window.File), path, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))))
+        var windows = await PresetLink.SendToAllAsync(new PresetLinkRequest(PresetLinkAction.Read), link.Value, cancellationToken).ConfigureAwait(false);
+        List<PresetLinkWindow> open = [.. windows.Where(w => w.Answer is { Error: null, Content: not null } answer && (path is null || IsSame(answer.File, path)))];
+        if (path is null && open.Count > 1)
         {
-            var open = PresetSerializer.Load(content).Preset;
-            return new OpenedPreset(open, output.Add(open), window.File, window);
+            throw new CliException(ExitCodes.InvalidArguments, "Plusieurs fenêtres de NTLike sont ouvertes : donnez « preset », ou fermez les autres.");
         }
 
+        if (open.Count > 0)
+        {
+            var answer = open[0].Answer!;
+            var preset = PresetSerializer.Load(answer.Content!).Preset;
+            return new OpenedPreset(preset, output.Add(preset), answer.File, answer) { Pipe = open[0].Pipe };
+        }
+
+        var mayBeOpen = windows.Any(w => w.Answer is null);
         if (path is null)
         {
-            throw new CliException(ExitCodes.InvalidArguments, "Aucun preset n'est ouvert dans NTLike : donnez « preset ».");
+            throw new CliException(ExitCodes.InvalidArguments, mayBeOpen
+                ? "NTLike est ouvert mais ne répond pas : lancez cette application en administrateur elle aussi, ou donnez « preset »."
+                : "Aucun preset n'est ouvert dans NTLike : donnez « preset ».");
         }
 
-        var preset = PresetFiles.Load(path).Preset;
-        return new OpenedPreset(preset, output.Add(preset), path, null);
+        // Une lecture contrôle le fichier (absent, trop gros), l'autre donne les octets : ce sont eux qui comptent.
+        PresetFiles.Load(path);
+        var bytes = PresetFiles.Bytes(path);
+        var loaded = PresetSerializer.Load(bytes, path);
+        return new OpenedPreset(loaded.Preset, output.Add(loaded.Preset), path, null)
+        {
+            Bytes = bytes,
+            MayBeOpen = mayBeOpen,
+            Unknown = [.. loaded.Issues.Where(i => i.Code == PresetIssueCodes.UnknownProperty).Select(i => i.Path ?? i.Message)],
+        };
     }
 
-    /// <summary>Demande faite à la fenêtre de NTLike.</summary>
-    public Task<PresetLinkAnswer?> SendAsync(PresetLinkRequest request, CancellationToken cancellationToken) => PresetLink.SendAsync(request, link.Value, cancellationToken);
+    private static bool IsSame(string? file, string path) =>
+        file is not null && string.Equals(HostPaths.ToAbsolute(file), path, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>Preset lié à une réponse, un rapport par exemple : ses secrets y seront masqués.</summary>
     public void Know(string? file)

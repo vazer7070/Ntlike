@@ -1,5 +1,6 @@
 using Ntlike.App.Services.Exchange;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Shared;
@@ -7,8 +8,10 @@ using Ntlike.Core.Catalog;
 using Ntlike.Core.Catalog.Linux;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Protections;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Import;
 using Ntlike.Core.Languages;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Linux.Services;
 using Ntlike.Core.Linux.Settings;
 using Ntlike.Core.Linux.Software;
@@ -60,7 +63,9 @@ public sealed class SearchIndex
     /// <param name="pages">Pages visibles.</param>
     /// <param name="bundles">Ensembles à retirer.</param>
     /// <param name="image">Éléments lus dans l'image (liste du preset, nom technique, nom affiché) ; ceux des catalogues n'y sont pas répétés.</param>
-    public static SearchIndex Build(IReadOnlyCollection<(string TypeName, string Title)> pages, RemovalCatalogs bundles, IEnumerable<(string Path, string Id, string? Name)> image)
+    /// <param name="edition">Édition choisie : les pages ne montrent que les langues et les capacités qu'elle accepte.</param>
+    /// <param name="linux">Image Linux ouverte : sa page ne montre que les logiciels qu'elle sait installer.</param>
+    public static SearchIndex Build(IReadOnlyCollection<(string TypeName, string Title)> pages, RemovalCatalogs bundles, IEnumerable<(string Path, string Id, string? Name)> image, WimImageInfo? edition = null, LinuxImageInfo? linux = null)
     {
         ArgumentNullException.ThrowIfNull(pages);
         ArgumentNullException.ThrowIfNull(bundles);
@@ -76,21 +81,22 @@ public sealed class SearchIndex
         Catalog("components.removeBundles", bundles.Bundles.Entries, _ => null);
         Catalog("components.protect", ProtectionCatalog.Default.Entries, _ => null);
         Catalog("components.removeAppx", ComponentCatalogs.Appx.Entries, e => e.PrimaryName);
-        Catalog("components.removeCapabilities", ComponentCatalogs.Capabilities.Entries, e => e.PrimaryName);
+        Catalog("components.removeCapabilities", ComponentCatalogs.Capabilities.Entries.Where(e => e.CanRemove), e => e.PrimaryName);
         Catalog("components.disableFeatures", ComponentCatalogs.Features.Entries, e => e.PrimaryName);
         Catalog("components.removePackages", ComponentCatalogs.Packages.Entries, e => e.PrimaryName);
         Catalog("registry.tweaks", TweakCatalog.Default.Entries, _ => null);
         Catalog("services.changes", ServiceCatalog.Default.Entries, e => e.ServiceName);
         Catalog("postSetup.software", SoftwareCatalog.Entries, _ => null);
         Catalog("linux.settings.apply", LinuxSettingCatalog.Default.Settings, _ => null);
-        Catalog("linux.services.disable", LinuxServiceCatalog.Default.Services, e => string.Join(", ", e.Units));
+        Catalog("linux.services.disable", LinuxServiceCatalog.Default.Services, e => string.Join(", ", e.Units), e => e.Units[0]);
         Catalog("linux.packages.removeGroups", LinuxPackageCatalog.Default.RemovalGroups, _ => null);
         Catalog("linux.packages.installGroups", LinuxPackageCatalog.Default.InstallGroups, _ => null);
         Catalog("linux.repositories.add", LinuxPackageCatalog.Default.Repositories, _ => null);
-        Catalog("linux.software.items", LinuxSoftwareCatalog.Entries, _ => null);
+        Catalog("linux.software.items", LinuxSoftwareCatalog.Entries.Where(e => LinuxSoftwareCatalog.Methods(e, linux).Count > 0), _ => null);
         Items("components.removeTasks", KnownTasks.Paths.Select(t => (t, (string?)null)));
-        Items("languages.add", LanguageCatalog.All.Select(l => (l.Tag, (string?)l.Name)));
-        Items("features.addCapabilities", FeatureOnDemandCatalog.All.Select(f => (f.Name, f.Label.Length == 0 ? null : (string?)f.Label)));
+        Items("languages.add", LanguageCatalog.ForImage(edition?.Build, edition?.IsServer == true).Select(l => (l.Tag, (string?)l.Name)));
+        var offered = CapabilityNames.Suggest(edition, "fr-FR").Select(s => s.Identity.Split('~')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Items("features.addCapabilities", FeatureOnDemandCatalog.All.Where(f => offered.Contains(f.Name)).Select(f => (f.Name, f.Label.Length == 0 ? null : (string?)f.Label)));
         foreach (var (path, id, name) in image)
         {
             Items(path, [(id, name)]);
@@ -98,7 +104,8 @@ public sealed class SearchIndex
 
         return new SearchIndex(entries);
 
-        void Catalog<T>(string path, IEnumerable<T> catalog, Func<T, string?> id)
+        // Un élément à plusieurs noms (deux unités d'un service) se cherche dans sa page par l'un d'eux.
+        void Catalog<T>(string path, IEnumerable<T> catalog, Func<T, string?> id, Func<T, string?>? first = null)
             where T : CatalogEntry
         {
             foreach (var item in catalog)
@@ -106,7 +113,7 @@ public sealed class SearchIndex
                 var detail = id(item);
                 if (Entry(path, item.Name, detail, item.Description) is { } entry && known.Add(path + "|" + (detail ?? item.Name)))
                 {
-                    entries.Add(Key(entry, string.Join(' ', item.Tags)));
+                    entries.Add(Key(first is null ? entry : entry with { Item = first(item) ?? entry.Item }, string.Join(' ', item.Tags)));
                 }
             }
         }

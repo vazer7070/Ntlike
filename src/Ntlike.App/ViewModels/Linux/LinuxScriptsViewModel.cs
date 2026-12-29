@@ -45,11 +45,11 @@ public sealed partial class LinuxScriptsViewModel : PageViewModel, ITextOrFileHo
                 Scripts.AddRange(items.Select(i => (LinuxScriptItem)i.Model));
             },
             OnEdited);
-        session.PresetReplaced += (_, _) =>
+        ReloadWithPreset(() =>
         {
             List.Load();
             StartCheck(TimeSpan.Zero);
-        };
+        });
         session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(ProjectSession.PresetPath) or nameof(ProjectSession.LinuxImage))

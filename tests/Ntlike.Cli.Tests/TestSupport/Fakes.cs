@@ -79,12 +79,16 @@ internal sealed class FakeDismService : IDismService, IDismServiceFactory
     /// <summary>Effet d'une commande libre (fichiers écrits, échec).</summary>
     public Action<string>? OnRun { get; set; }
 
+    /// <summary>Appelé à chaque lecture des éditions d'un fichier.</summary>
+    public Action? OnRead { get; set; }
+
     /// <summary>Exception levée par les opérations (DISM en échec).</summary>
     public Exception? Failure { get; set; }
 
     public Task<IReadOnlyList<WimImageInfo>> GetImageInfoAsync(string imageFile, CancellationToken cancellationToken = default)
     {
         Record($"GetImageInfo {imageFile}");
+        OnRead?.Invoke();
 
         // Comme DISM : le résumé ne contient ni l'architecture ni la version.
         return Task.FromResult<IReadOnlyList<WimImageInfo>>(Images

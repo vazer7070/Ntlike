@@ -315,7 +315,7 @@ public sealed class AssistantServerTests : IDisposable
     [Fact]
     public async Task TheOpenPreset_IsReadChangedAndUndoneInTheWindow()
     {
-        var link = "ntlike-test-" + Guid.NewGuid().ToString("N");
+        var link = "ntlike-test-" + Guid.NewGuid().ToString("N")[..12];
         var file = _directory.Save(TestPresets.WithSecrets());
         var open = new Stack<Preset>([TestPresets.WithSecrets()]);
         open.Peek().Name = "Pas encore enregistré";
@@ -367,6 +367,67 @@ public sealed class AssistantServerTests : IDisposable
         Assert.Equal("Poste avec secrets", PresetSerializer.LoadFile(file).Preset.Name);
         await closed.CancelAsync();
         await window;
+    }
+
+    /// <summary>NTLike lancé en administrateur refuse une application qui ne l'est pas : le fichier ne change pas dans son dos.</summary>
+    [Fact]
+    public async Task AWindowThatDoesNotAnswer_IsNotTakenForAClosedOne()
+    {
+        var link = "ntlike-test-" + Guid.NewGuid().ToString("N")[..12];
+        var file = _directory.Save(TestPresets.WithSecrets());
+        using var closed = new CancellationTokenSource();
+        var window = PresetLink.ServeAsync(_ => throw new IOException(), link, closed.Token);
+        await using (var session = await McpSession.OpenAsync(_host, allowChanges: true, link: link))
+        {
+            Assert.Contains("ne répond pas : lancez cette application en administrateur", (await session.CallAsync("preset", new { action = "read" })).Error);
+            Assert.False((await session.CallAsync("preset", new { action = "read", preset = file, path = "name" })).IsError);
+
+            Assert.True((await Rename("Refusé")).IsError);
+            Assert.Contains("ne répond pas", Assert.Single(session.Questions));
+            Assert.Equal("Poste avec secrets", PresetSerializer.LoadFile(file).Preset.Name);
+
+            session.Answer = "accept";
+            Assert.False((await Rename("Accepté")).IsError);
+            Assert.False((await Rename("Sans autre question")).IsError);
+            Assert.Equal(2, session.Questions.Count);
+            Assert.Equal("Sans autre question", PresetSerializer.LoadFile(file).Preset.Name);
+
+            Task<McpAnswer> Rename(string name) => session.CallAsync("preset_edit", new { action = "edit", preset = file, operations = new[] { new { op = "replace", path = "name", value = name } } });
+        }
+
+        await closed.CancelAsync();
+        await window;
+    }
+
+    [Fact]
+    public async Task TwoWindows_TheOneThatHasTheFileChanges()
+    {
+        var link = "ntlike-test-" + Guid.NewGuid().ToString("N")[..12];
+        string[] files = [_directory.File("a.ntlike.json"), _directory.File("b.ntlike.json")];
+        string[] names = ["a", "b"];
+        using var closed = new CancellationTokenSource();
+        var windows = files.Select((file, i) =>
+        {
+            PresetSerializer.SaveFile(file, new Preset { Name = names[i] });
+            return PresetLink.ServeAsync(
+                request =>
+                {
+                    names[i] = request.Content is { } content ? PresetSerializer.Load(content).Preset.Name : names[i];
+                    return Task.FromResult(PresetLinkAnswer.Of(new Preset { Name = names[i] }, file, isModified: true));
+                },
+                link,
+                closed.Token);
+        }).ToArray();
+        await using (var session = await McpSession.OpenAsync(_host, allowChanges: true, link: link))
+        {
+            Assert.Contains("Plusieurs fenêtres", (await session.CallAsync("preset", new { action = "read" })).Error);
+            var edit = await session.CallAsync("preset_edit", new { action = "edit", preset = files[1], operations = new[] { new { op = "replace", path = "name", value = "changé" } } });
+            Assert.Equal("NTLike", (string?)edit.Data!["where"]);
+            Assert.Equal(["a", "changé"], names);
+        }
+
+        await closed.CancelAsync();
+        await Task.WhenAll(windows);
     }
 
     [Fact]

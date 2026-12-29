@@ -76,14 +76,14 @@ public sealed partial class DriversViewModel : PageViewModel
         ThirdParty.TargetsChanged += (_, _) => Inbox.Reload();
         Inbox.TargetsChanged += (_, _) => ThirdParty.Reload();
         Load();
-        session.PresetReplaced += (_, _) =>
+        ReloadWithPreset(() =>
         {
             Contents.Reset();
             Load();
             Packs.Reload();
             Hardware.Reset();
             InspectIfActive();
-        };
+        });
         session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ProjectSession.Mounted))

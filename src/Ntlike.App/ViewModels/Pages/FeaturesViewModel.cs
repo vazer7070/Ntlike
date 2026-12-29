@@ -105,11 +105,11 @@ public sealed partial class FeaturesViewModel : PageViewModel
             EmptyText = "Aucun motif",
         };
         Load();
-        session.PresetReplaced += (_, _) =>
+        ReloadWithPreset(() =>
         {
             Load();
             CheckSourceIfActive();
-        };
+        });
         session.PropertyChanged += (_, e) =>
         {
             switch (e.PropertyName)

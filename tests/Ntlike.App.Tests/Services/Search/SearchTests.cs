@@ -3,6 +3,7 @@ using Ntlike.App.Services.Remove;
 using Ntlike.App.Services.Search;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels;
+using Ntlike.App.ViewModels.Linux;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
@@ -71,7 +72,7 @@ public sealed class SearchTests : IDisposable
         Assert.False(Search.OpenCommand.CanExecute(null));
     }
 
-    /// <summary>Chaque élément trouvé a une page qui sait le montrer, et chaque réglage du système du preset est trouvé.</summary>
+    /// <summary>Chaque élément trouvé a une ligne dans sa page, et chaque réglage du système du preset est trouvé.</summary>
     [Theory]
     [InlineData(PresetSystem.Windows)]
     [InlineData(PresetSystem.Linux)]
@@ -81,11 +82,19 @@ public sealed class SearchTests : IDisposable
         var pages = _host.Main.VisiblePages.ToDictionary(p => p.GetType().Name);
         var index = SearchIndex.Build(pages.Values.Select(p => (p.GetType().Name, p.Title)).ToList(), _host.Get<RemovalCatalogs>(), []);
         Assert.All(index.Entries, e => Assert.Contains(e.PageTypeName, pages.Keys));
-        foreach (var group in index.Entries.Where(e => e.Item is not null).GroupBy(e => e.Path!))
+        var items = index.Entries.Where(e => e.Item is not null).ToList();
+        Assert.True(items.Count > 200, $"{items.Count} éléments");
+        var hidden = new List<string>();
+        foreach (var entry in items)
         {
-            var entry = group.First();
-            Assert.True(pages[entry.PageTypeName].ShowItem(entry.Path!, entry.Item!), $"{group.Key} : {entry.PageTypeName}");
+            Assert.True(pages[entry.PageTypeName].ShowItem(entry.Path!, entry.Item!), $"{entry.Path} : {entry.PageTypeName}");
+            if (Shown(pages[entry.PageTypeName], entry.Path!) == 0)
+            {
+                hidden.Add($"{entry.Path} : {entry.Item}");
+            }
         }
+
+        Assert.Equal([], hidden);
 
         var missing = PresetNames.Settings
             .Where(s => s.Path.StartsWith("linux.", StringComparison.Ordinal) == (system == PresetSystem.Linux))
@@ -93,6 +102,27 @@ public sealed class SearchTests : IDisposable
             .Select(s => s.Path);
         Assert.Equal([], missing);
     }
+
+    /// <summary>Lignes que la page affiche pour cette liste.</summary>
+    private static int Shown(PageViewModel page, string path) => page switch
+    {
+        ComponentsViewModel components => path == "components.protect" ? components.Protections.Rows.Count : components.Rows.Count,
+        ServicesViewModel services => services.Rows.Count,
+        TasksViewModel tasks => tasks.Rows.Count,
+        TweaksViewModel tweaks => tweaks.Rows.Count,
+        FeaturesViewModel features => features.List.Rows.Count,
+        LanguagesViewModel languages => languages.List.Rows.Count,
+        AdditionsViewModel additions => additions.Capabilities.List.Rows.Count,
+        SoftwareViewModel software => software.Catalog.Items.Count,
+        LinuxSettingsViewModel settings => settings.Rows.Count,
+        LinuxServicesViewModel services => services.Rows.Count,
+
+        // Les dépôts connus sont dans le menu d'ajout de cet onglet, sans liste.
+        LinuxRepositoriesViewModel repositories => repositories.SelectedTab,
+        LinuxSoftwareViewModel software => software.Catalog.Items.Count,
+        LinuxPackagesViewModel packages => path.EndsWith("installGroups", StringComparison.Ordinal) ? packages.Additions.Rows.Count : packages.Groups.Rows.Count,
+        _ => throw new InvalidOperationException(page.GetType().Name),
+    };
 
     private async Task FindAsync(string text)
     {
