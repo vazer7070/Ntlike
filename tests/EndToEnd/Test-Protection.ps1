@@ -41,7 +41,8 @@ $workspace = Join-Path $WorkDirectory 'espace'
 $wim = Join-Path $WorkDirectory 'install.wim'
 $check = Join-Path $WorkDirectory 'controle.ntlike.json'
 $preset = Join-Path $WorkDirectory 'protection.ntlike.json'
-$temporary = $workspace, (Join-Path $WorkDirectory 'controle'), $mount, $wim, $check, $preset
+$copies = Join-Path $WorkDirectory 'manifestes'
+$temporary = $workspace, (Join-Path $WorkDirectory 'controle'), $mount, $wim, $check, $preset, $copies
 New-Item -ItemType Directory -Force -Path $WorkDirectory, $ReportDirectory | Out-Null
 
 function Save-Preset([string] $Path, $Content) { [IO.File]::WriteAllText($Path, ($Content | ConvertTo-Json -Depth 8), $script:Utf8) }
@@ -58,10 +59,26 @@ function Get-AppFolder { [IO.Directory]::GetDirectories((Join-Path $mount 'Progr
 
 # Nom, nature et dépendances de chaque dossier de WindowsApps qui a un manifeste ; les ensembles n'en ont pas.
 function Get-AppManifest {
+    $store = Join-Path $mount 'Program Files\WindowsApps'
+    $copied = $false
     foreach ($folder in Get-AppFolder) {
-        $file = Join-Path $mount "Program Files\WindowsApps\$folder\AppxManifest.xml"
-        if (-not (Test-Path -LiteralPath $file)) { continue }
-        try { $package = (Read-Xml $file).DocumentElement } catch { Write-Host "$file : $($_.Exception.Message)"; continue }
+        $file = Join-Path $store "$folder\AppxManifest.xml"
+        try {
+            $package = try { (Read-Xml $file).DocumentElement }
+            catch [UnauthorizedAccessException] {
+                # Lecture réservée au système : des copies faites avec le droit de sauvegarde s'en passent.
+                if (-not $copied) {
+                    $copied = $true
+                    Write-Host $_.Exception.Message
+                    & icacls.exe $file | Write-Host
+                    if (Test-Path -LiteralPath $copies) { Remove-Item -LiteralPath $copies -Recurse -Force }
+                    & robocopy.exe $store $copies AppxManifest.xml /S /LEV:2 /B /R:0 /W:0 /NDL /NFL /NP | Write-Host
+                }
+                (Read-Xml (Join-Path $copies "$folder\AppxManifest.xml")).DocumentElement
+            }
+        }
+        catch [IO.FileNotFoundException] { continue }
+        catch { Write-Host "$file : $($_.Exception.Message)"; continue }
         $identity = $package.ChildNodes | Where-Object LocalName -eq 'Identity' | Select-Object -First 1
         if (-not $identity) { Write-Host "$file : aucune identité"; continue }
         $flags = @($package.ChildNodes | Where-Object LocalName -eq 'Properties' | ForEach-Object ChildNodes | Where-Object InnerText -eq 'true' | ForEach-Object LocalName)
@@ -142,7 +159,8 @@ try {
         $wrong = foreach ($file in $files) {
             $identity = [IO.Path]::GetFileNameWithoutExtension($file)
             if ($identity -notmatch 's') { continue }
-            $parents = @(foreach ($parent in (Read-Xml $file).DocumentElement.SelectNodes("*[local-name()='package']/*[local-name()='parent']/*[local-name()='assemblyIdentity']")) {
+            try { $manifest = Read-Xml $file } catch { "$identity illisible : $($_.Exception.Message)"; continue }
+            $parents = @(foreach ($parent in $manifest.DocumentElement.SelectNodes("*[local-name()='package']/*[local-name()='parent']/*[local-name()='assemblyIdentity']")) {
                 $language = $parent.GetAttribute('language') -replace '^(neutral|\*)$'
                 '{0}~{1}~{2}~{3}' -f $parent.GetAttribute('name'), $parent.GetAttribute('publicKeyToken'), $parent.GetAttribute('processorArchitecture'), $language
             }) | Where-Object { $present.Contains($_) -and "$identity".IndexOf("$_~", [StringComparison]::OrdinalIgnoreCase) -ne 0 } | Select-Object -Unique
