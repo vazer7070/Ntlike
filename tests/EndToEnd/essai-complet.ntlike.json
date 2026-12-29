@@ -132,7 +132,7 @@
       },
       { "newName": "Essai", "category": "private", "disableNetBios": true }
     ],
-    "proxy": { "server": "proxy.ntlike.test:3128", "exceptions": [ "*" ] },
+    "proxy": { "server": "proxy.ntlike.test:3128", "exceptions": [ "*.com", "*.org", "*.net", "*.li", "*.uk", "*.ms", "*.goog", "*.test", "10.*", "<local>" ] },
     "networkDrives": [
       { "letter": "S", "path": "\\\\192.0.2.30\\absent" },
       {
@@ -304,7 +304,7 @@
       {
         "name": "Commande directe",
         "kind": "command",
-        "arguments": "echo commande> C:\\Essai\\commande.txt",
+        "arguments": "echo commande>> C:\\Essai\\commande.txt",
         "phase": "setupComplete",
         "order": 30
       },
@@ -346,6 +346,14 @@
         "phase": "setupComplete",
         "order": 36,
         "restartAfter": "always"
+      },
+      {
+        "name": "Étape coupée",
+        "kind": "command",
+        "enabled": false,
+        "arguments": "echo debut>> C:\\Essai\\etape-coupee.txt & (if not exist C:\\Essai\\coupure.txt (echo oui> C:\\Essai\\coupure.txt & ping.exe -n 90 127.0.0.1 > nul)) & echo fin>> C:\\Essai\\etape-coupee.txt",
+        "phase": "setupComplete",
+        "order": 36
       },
       {
         "name": "Démarrage 3",
