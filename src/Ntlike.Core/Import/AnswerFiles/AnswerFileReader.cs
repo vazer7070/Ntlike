@@ -124,6 +124,12 @@ public static partial class AnswerFileReader
                 differences = ReplaceComponents(differences);
             }
 
+            if (_wds is not null)
+            {
+                _wds.ImageGroup = _wds.ImageGroup.Length > 0 ? _wds.ImageGroup : new WdsOptions().ImageGroup;
+                differences = [.. differences, .. AnswerFileComparer.Compare(original, Generate(asWritten: true)).Where(d => differences.All(k => k.Path != d.Path))];
+            }
+
             Report(differences);
             ProtectSecrets();
             return new AnswerFileImport(_scenario, _options, _hasDomain ? _domain : null, _wds, _media, differences, _issues);
@@ -186,7 +192,11 @@ public static partial class AnswerFileReader
         }
 
         /// <summary>Fichier que NTLike écrit avec les réglages lus jusqu'ici.</summary>
-        private AnswerFileModel Generate()
+        /// <param name="asWritten">
+        /// Client WDS seulement : comme une construction l'écrit, avec une image toujours nommée et sans le compte, que le preset
+        /// importé n'accepte pas d'y mettre. Sinon, avec ce que le fichier lu contient.
+        /// </param>
+        private AnswerFileModel Generate(bool asWritten = false)
         {
             var document = new UnattendGenerator().GenerateDocument(new UnattendRequest
             {
@@ -197,11 +207,11 @@ public static partial class AnswerFileReader
                 Architecture = ImageArchitecture.Amd64,
                 Wds = _wds is null ? null : new WdsClientSettings
                 {
-                    Domain = _wds.ClientDomain,
-                    Username = _wds.ClientUsername,
-                    Password = _wds.ClientPassword?.Data,
+                    Domain = asWritten ? null : _wds.ClientDomain,
+                    Username = asWritten ? null : _wds.ClientUsername,
+                    Password = asWritten ? null : _wds.ClientPassword?.Data,
                     ImageGroup = _wds.ImageGroup,
-                    ImageName = _wds.InstallImageName,
+                    ImageName = _wds.InstallImageName ?? (asWritten ? "nom du preset" : null),
                 },
                 ExtraWinPECommands = _ownWinPE,
                 ExtraSpecializeCommands = _ownSpecialize,

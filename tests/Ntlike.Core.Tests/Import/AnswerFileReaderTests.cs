@@ -276,6 +276,31 @@ public sealed class AnswerFileReaderTests
         Assert.Contains(changed.Options.Fragments, f => f.Xml.Contains("Mon installation", StringComparison.Ordinal));
     }
 
+    /// <summary>Le client WDS reçoit de NTLike une image nommée, et son compte seulement si le preset l'accepte : le reste est dit.</summary>
+    [Fact]
+    public void WdsClientFile_SaysWhatNtlikeWillWriteOtherwise()
+    {
+        static string Client(string services) => $"""
+            <unattend xmlns="urn:schemas-microsoft-com:unattend"><settings pass="windowsPE"><component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+              <WindowsDeploymentServices>{services}</WindowsDeploymentServices>
+            </component></settings></unattend>
+            """;
+        const string login = "<Login><WillShowUI>OnError</WillShowUI><Credentials><Username>svc-wds</Username><Domain>CORP</Domain><Password>TopSecret1</Password></Credentials></Login>";
+        var import = PresetImporter.Read(Encoding.UTF8.GetBytes(Client(login)), "client.xml");
+        var wds = import.Preset.Deployment.Wds;
+        Assert.Equal(("NTLike", null, "svc-wds", "TopSecret1"), (wds.ImageGroup, wds.InstallImageName, wds.ClientUsername, wds.ClientPassword?.Data));
+        Assert.DoesNotContain(PresetValidator.Validate(import.Preset), i => i.Code == "NTL-WDS-101");
+        var warnings = import.Issues.Where(i => i.Code == ImportIssueCodes.NotEquivalent).Select(i => i.Detail).ToList();
+        Assert.Contains(warnings, w => w!.Contains("Login/Credentials/Username : svc-wds -> absent", StringComparison.Ordinal));
+        Assert.Contains(warnings, w => w!.Contains("ImageSelection/InstallImage/ImageName : absent -> ", StringComparison.Ordinal));
+        Assert.DoesNotContain(warnings, w => w!.Contains("TopSecret1", StringComparison.Ordinal));
+        Assert.Empty(import.Preset.Unattend.Fragments);
+
+        var complete = AnswerFileReader.Read(Client("<ImageSelection><WillShowUI>OnError</WillShowUI><InstallImage><ImageName>Poste</ImageName><ImageGroup>Parc</ImageGroup></InstallImage></ImageSelection>"));
+        Assert.Equal(("Parc", "Poste"), (complete.Wds!.ImageGroup, complete.Wds.InstallImageName));
+        Assert.Empty(complete.Differences);
+    }
+
     [Fact]
     public void Comparer_SeesEveryChange()
     {
