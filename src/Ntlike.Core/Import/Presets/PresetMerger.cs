@@ -86,7 +86,7 @@ public static class PresetMerger
         var before = PresetTree.ToJson(current);
         var result = PresetTree.ToJson(current);
         var source = PresetTree.ToJson(other);
-        var run = new Run(options, before);
+        var run = new Run(options, before, source);
         foreach (var path in options.Parts ?? PresetParts.Filled(other, options.Given).Select(p => p.Id).ToList())
         {
             // Un réglage précis suit le mode donné à sa partie.
@@ -130,9 +130,12 @@ public static class PresetMerger
             new ValidationIssue(IssueSeverity.Warning, ImportIssueCodes.OtherSystem, $"Réglages {other.System} sans effet dans un preset {current.System}.")
             {
                 Path = "system",
-                Detail = $"Sections : {string.Join(", ", unused)}. Repris dans un preset vide, ils en feraient un preset {other.System}.",
+                Detail = $"Parties : {string.Join(" ; ", unused.SelectMany(Titles).Distinct(StringComparer.Ordinal))}. Repris dans un preset vide, ils en feraient un preset {other.System}.",
             },
         ];
+
+        // « deployment.wds » est une partie, « linux » en réunit plusieurs.
+        IEnumerable<string> Titles(string section) => PresetParts.Filled(moved).Where(p => PresetParts.IsWithin(p.Id, section) || PresetParts.IsWithin(section, p.Id)).Select(p => p.Title);
     }
 
     /// <summary>Un preset encore vide prend le système de ce qu'il reçoit.</summary>
@@ -153,7 +156,7 @@ public static class PresetMerger
         return property!;
     }
 
-    private sealed class Run(PresetMergeOptions options, JsonObject root)
+    private sealed class Run(PresetMergeOptions options, JsonObject root, JsonObject source)
     {
         public List<PresetConflict> Conflicts { get; } = [];
 
@@ -270,7 +273,7 @@ public static class PresetMerger
         private JsonNode? Choose(JsonPropertyInfo property, JsonNode? current, JsonNode? other, string path, string? item, string? otherPath = null)
         {
             var takeOther = options.TakeOther(path) || options.TakeOtherAt?.Contains(otherPath ?? path) == true;
-            var (currentText, otherText) = PresetNamesText.Pair(path, property, current, other);
+            var (currentText, otherText) = PresetNamesText.Pair(path, property, current, other, first: root, second: source);
             Conflicts.Add(new PresetConflict(PresetParts.Of(path), path, item, PresetComparison.Show(property, current, other), PresetComparison.Show(property, other, current), takeOther)
             {
                 OtherPath = otherPath ?? path,
@@ -288,9 +291,11 @@ public static class PresetMerger
         private static JsonObject? Superset(Type type, JsonObject left, JsonObject right)
         {
             var different = PresetTree.Properties(PresetContract.TypeInfo(type)).Where(p => !PresetTree.Same(left[p.Name], right[p.Name])).ToList();
-            return different.All(p => PresetTree.IsBlank(right[p.Name])) ? (JsonObject)left.DeepClone()
-                : different.All(p => PresetTree.IsBlank(left[p.Name])) ? (JsonObject)right.DeepClone()
+            return different.All(p => SaysNothing(right, p)) ? (JsonObject)left.DeepClone()
+                : different.All(p => SaysNothing(left, p)) ? (JsonObject)right.DeepClone()
                 : null;
+
+            bool SaysNothing(JsonObject item, JsonPropertyInfo property) => PresetTree.IsBlank(item[property.Name]) && !PresetComparison.HasMeaningWhenAbsent(type, property.Name);
         }
 
         /// <summary>Les éléments numérotés ajoutés passent après ceux qui étaient là.</summary>

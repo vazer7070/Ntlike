@@ -37,6 +37,14 @@ internal static class PresetFiller
         return PresetTree.FromJson(document);
     }
 
+    /// <summary>Copie d'un preset écrit en JSON, avec un seul réglage changé.</summary>
+    public static JsonObject Changed(JsonObject document, string path, int variant, Func<string, string> text)
+    {
+        var copy = (JsonObject)document.DeepClone();
+        Put(copy, path, variant, text);
+        return copy;
+    }
+
     private static IEnumerable<string> Walk(JsonTypeInfo type, string path)
     {
         foreach (var property in PresetTree.Properties(type))

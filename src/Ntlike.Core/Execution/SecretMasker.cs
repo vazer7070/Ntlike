@@ -105,6 +105,15 @@ public sealed partial class SecretMasker
     /// <summary>Le nom (valeur de registre, option, variable) évoque un secret (password, pwd, token, secret…).</summary>
     public static bool IsSensitiveName(string? name) => !string.IsNullOrEmpty(name) && SensitiveName().IsMatch(name);
 
+    /// <summary>
+    /// La valeur est à cacher, d'après le nom qui la porte : « PasswordAuthentication no » dit un choix, pas un mot de passe, et une valeur
+    /// vide ne révèle rien.
+    /// </summary>
+    public static bool IsSensitiveValue(string? name, string? value) => IsSensitiveName(name) && !string.IsNullOrWhiteSpace(value) && !PlainWord().IsMatch(value);
+
+    [GeneratedRegex(@"^\s*(?:yes|no|true|false|on|off|enabled?|disabled?|[01])\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PlainWord();
+
     [GeneratedRegex(SensitiveWords, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SensitiveName();
 

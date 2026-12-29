@@ -445,11 +445,12 @@ ntlike preset merge base.ntlike.json atelier.ntlike.json --parts registry,servic
 | `output` | Preset écrit ; null si rien n'est écrit. |
 | `changes` | Différences apportées au premier preset, comme dans [`preset diff`](#ntlike-preset-diff). |
 | `conflicts` | Conflits : `path`, `item`, `current`, `other`, `tookOther` (vrai si la valeur du second est gardée). |
-| `issues` | Remarques : `severity`, `code`, `message`, `detail`, `path`. |
+| `issues` | Réglages non lus dans un des fichiers et remarques : `severity`, `code`, `message`, `detail`, `path`. |
 
 ### `ntlike preset diff`
 
 Compare deux presets, avec les noms, les valeurs et l'ordre des pages. Un secret différent est signalé sans être montré.
+Un réglage que NTLike ne reconnaît pas est signalé avec son fichier, sur la sortie d'erreur.
 
 | Option | Description |
 |---|---|

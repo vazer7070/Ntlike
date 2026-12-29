@@ -280,4 +280,17 @@ public sealed class PresetMergerTests
     [Fact]
     public void EveryPart_HasItsTitle() =>
         Assert.All(PresetParts.All, p => Assert.NotEqual(p.Id, p.Title));
+
+    /// <summary>Une valeur de configuration sans texte retire sa clé : c'est un choix, pas un champ resté vide.</summary>
+    [Fact]
+    public void KeyRemovedOnOneSide_IsAConflict()
+    {
+        static Preset With(string? value) => new() { System = PresetSystem.Linux, Linux = { Settings = { Values = [new() { File = "/etc/app.conf", Key = "Couleur", Value = value }] } } };
+        var kept = PresetMerger.Merge(With(null), With("bleu"));
+        var conflict = Assert.Single(kept.Conflicts);
+        Assert.Null(Assert.Single(kept.Preset.Linux.Settings.Values).Value);
+        Assert.EndsWith("retirée", conflict.CurrentText, StringComparison.Ordinal);
+        Assert.EndsWith("bleu", conflict.OtherText, StringComparison.Ordinal);
+        Assert.Equal("bleu", Assert.Single(PresetMerger.Merge(With(null), With("bleu"), new PresetMergeOptions { TakeOther = _ => true }).Preset.Linux.Settings.Values).Value);
+    }
 }

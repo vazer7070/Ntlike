@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 
 namespace Ntlike.Core.Tests.Import;
 
@@ -87,5 +88,35 @@ public sealed class PresetMergeSelectionTests
         var kept = PresetMergeSelection.Merge(current, other, _ => PresetMergeMode.Replace, replace.Where(i => i.Path != "unattend.registeredOwner")).Preset;
         Assert.Equal(("Moi", "Woodgrove", "Tokyo Standard Time"), (kept.Unattend.RegisteredOwner, kept.Unattend.RegisteredOrganization, kept.Unattend.TimeZone));
         Assert.Equal(["Trois", "deux", "Quatre"], kept.Components.RemoveAppx);
+    }
+
+    /// <summary>Le registre d'un catalogue entier se compare et se choisit sans attendre : le temps suit la longueur de la liste.</summary>
+    [Theory]
+    [InlineData(PresetMergeMode.Complete)]
+    [InlineData(PresetMergeMode.Replace)]
+    public void LongLists_AreMatchedOnce(PresetMergeMode mode)
+    {
+        static Preset Registry(int first, string data) => new() { Registry = { Operations = [.. Enumerable.Range(first, 4000).Select(i => new RegistryOperation { Key = @"HKLM\SOFTWARE\Essai\" + i, Name = "Valeur", Type = RegistryValueType.String, Data = data })] } };
+        var (current, other) = (Registry(0, "a"), Registry(2000, "b"));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var items = PresetMergeSelection.Items(current, other, "registry", mode);
+        Assert.Equal((2000, 2000, mode == PresetMergeMode.Replace ? 2000 : 0), (items.Count(i => i.IsConflict), items.Count(i => i is { IsConflict: false, IsRemoval: false }), items.Count(i => i.IsRemoval)));
+
+        var merged = PresetMergeSelection.Merge(current, other, _ => mode, items.Skip(1)).Preset.Registry.Operations;
+        Assert.Equal("a", merged[mode == PresetMergeMode.Replace ? 0 : 2000].Data);
+        Assert.Equal(mode == PresetMergeMode.Replace ? 4000 : 6000, merged.Count);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(90), $"{watch.Elapsed} pour deux listes de 4000 éléments");
+    }
+
+    /// <summary>Un élément écrit deux fois a deux vis-à-vis, comme dans la fusion entière.</summary>
+    [Fact]
+    public void RepeatedElement_IsOfferedOnce()
+    {
+        static Preset Lines(params string[] lines) => new() { Linux = { Domain = { ExtraLines = [.. lines] } } };
+        var (one, two) = (Lines("a"), Lines("a", "a"));
+        var item = Assert.Single(PresetMergeSelection.Items(one, two, "linux.domain", PresetMergeMode.Complete));
+        Assert.Equal("linux.domain.extraLines[1]", item.Path);
+        Assert.Equal(["a", "a"], PresetMergeSelection.Merge(one, two, _ => PresetMergeMode.Complete, [item]).Preset.Linux.Domain.ExtraLines);
+        Assert.True(Assert.Single(PresetMergeSelection.Items(two, one, "linux.domain", PresetMergeMode.Replace)).IsRemoval);
     }
 }

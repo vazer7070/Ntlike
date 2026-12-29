@@ -40,11 +40,14 @@ dans `src/Ntlike.Cli/Commands/Presets/`, les fenêtres dans `src/Ntlike.App/View
 - `PresetNamesTests` réclame le nom d'une propriété ou d'une valeur ajoutée, et refuse un nom mort, long, répété dans une partie, anglais ou du JSON.
 - `PageNameTests` relie les libellés des vues aux réglages : chaque champ est changé dans le vrai ViewModel, et la différence du preset dit lequel il porte.
   `PageNameTests.txt` garde les noms raccourcis à dessein, avec le texte de la page, et les réglages qu'aucun libellé ne nomme (listes, cases de lignes).
-- Un réglage ajouté : une ligne dans `PresetNames.txt`, à sa place dans la page, avec le texte de la page. « Bloc : nom » quand la partie a deux fois le même.
+- Un réglage ajouté : une ligne dans `PresetNames.txt`, à sa place dans la page, avec le texte de la page. « Bloc : nom » quand la partie a deux fois le même,
+  ou quand le nom ne se comprend pas sans son bloc : « Langues : tout en une fois ». Une valeur 0 qui veut dire « jamais » ou « aucun » a sa ligne `réglage=0`.
 - `PresetDifference`, `PresetConflict`, `PresetMergeItem` et `AnonymizedSetting` portent les deux formes : `Path`, `Before`, `After` pour le JSON ; `Name`,
   `BeforeText`, `AfterText` pour les yeux. `PresetNamesText` les écrit : clé d'un élément, puis ce qui diffère ; titres des catalogues ; première ligne différente
-  d'un texte. Un réglage que `sensitive` ou `containsSecret` déclare secret, ou que son nom annonce (`PresetComparison.SecretsOf`), est masqué dans les deux formes.
-- `PresetChangeText.Of(differences)` résume une modification en 60 caractères au plus : « Fuseau horaire », « 12 retraits », « Ensemble : Edge ».
+  d'un texte. Un réglage que `sensitive` ou `containsSecret` déclare secret, ou que son nom annonce (`PresetComparison.SecretsOf`), est masqué dans les deux formes,
+  des deux côtés si un seul le dit. Dans les textes, `PresetComparison.Masked` cache les mots de passe des commandes et des adresses.
+- `PresetNamesText.Pair` écrit deux valeurs face à face : jamais deux fois le même texte, sauf deux secrets. Seul ce qui diffère d'un élément ou d'une liste y est.
+- `PresetChangeText.Of(differences)` résume une modification en 60 caractères au plus : « Fuseau horaire », « 12 retraits », « Compte Alice : 2 changements ».
 
 ## Autres sources (`Sources/`)
 

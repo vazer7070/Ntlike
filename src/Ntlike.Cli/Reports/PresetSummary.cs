@@ -540,7 +540,7 @@ internal static partial class PresetSummary
             RegistryOperationKind.DeleteValue => $"suppression de la valeur {target}",
             RegistryOperationKind.DeleteKey => $"suppression de la clé {operation.Key}",
             RegistryOperationKind.CreateKey => $"création de la clé {operation.Key}",
-            _ => $"{target} = {(operation.Sensitive || SecretMasker.IsSensitiveName(operation.Name) ? SecretMasker.Mask : Shorten(operation.Data))} ({operation.Type})",
+            _ => $"{target} = {(operation.Sensitive || (SecretMasker.IsSensitiveName(operation.Name) && operation.Type is not (RegistryValueType.DWord or RegistryValueType.QWord)) ? SecretMasker.Mask : Shorten(operation.Data))} ({operation.Type})",
         };
     }
 

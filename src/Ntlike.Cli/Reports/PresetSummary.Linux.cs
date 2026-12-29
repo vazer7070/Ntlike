@@ -293,7 +293,7 @@ internal static partial class PresetSummary
         yield return List("Raccourcis", options.Shortcuts.Select(s => s.Name + Details(s.AtLogin ? "à chaque session" : null)));
         yield return List("Programmes de session arrêtés", options.RemoveAutostart);
         yield return List("Polices", options.Fonts);
-        yield return List("Clés dconf", options.Dconf.Select(d => $"{d.Key} = {Shorten(d.Value)}" + Details(d.Locked ? "verrouillée" : null, d.LoginScreen ? "écran de connexion" : null)));
+        yield return List("Clés dconf", options.Dconf.Select(d => $"{d.Key} = {Visible(d.Key, d.Value)}" + Details(d.Locked ? "verrouillée" : null, d.LoginScreen ? "écran de connexion" : null)));
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeFiles(LinuxFileOptions options)
@@ -562,8 +562,8 @@ internal static partial class PresetSummary
     private static string Details(params string?[] parts) =>
         string.Join(", ", parts.Where(p => !string.IsNullOrWhiteSpace(p))) is { Length: > 0 } text ? $" ({text})" : string.Empty;
 
-    /// <summary>Valeur montrée, sauf si le nom de sa clé annonce un secret.</summary>
-    private static string Visible(string key, string value) => Ntlike.Core.Execution.SecretMasker.IsSensitiveName(key) ? Ntlike.Core.Execution.SecretMasker.Mask : Shorten(value);
+    /// <summary>Valeur montrée, sauf si le nom de sa clé annonce un secret, comme dans une comparaison.</summary>
+    private static string Visible(string key, string value) => Ntlike.Core.Execution.SecretMasker.IsSensitiveValue(key, value) ? Ntlike.Core.Execution.SecretMasker.Mask : Shorten(value);
 
     /// <summary>Adresse sans le compte ni le mot de passe qu'elle peut contenir.</summary>
     private static string? WithoutUser(string? address)

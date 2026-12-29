@@ -126,7 +126,7 @@ public sealed partial class PresetNamesTests
     [InlineData("unattend.localAccounts", "Comptes")]
     [InlineData("unattend.localAccounts[1]", "Compte")]
     [InlineData("unattend.localAccounts[1].password", "Mot de passe")]
-    [InlineData("unattend.winPECommands[1]", "Commande 2 de Windows PE")]
+    [InlineData("linux.install.commandsAfter[1]", "Commande 2 à la fin")]
     [InlineData("output.splitSizeMb", "Taille d'un fichier")]
     [InlineData("unattend.nimporte", "unattend.nimporte")]
     public void Of_FollowsThePath(string path, string name) => Assert.Equal(name, PresetNames.Of(path));

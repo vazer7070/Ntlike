@@ -6,10 +6,10 @@ namespace Ntlike.Core.Import;
 internal sealed partial class AnonymousNames
 {
     /// <summary>
-    /// Masque les mots de passe que des commandes connues prennent sans les nommer. Un export quitte l'ordinateur : il en masque plus que
-    /// <see cref="SecretMasker"/>, qui sert aux journaux. Une variable (<c>$motDePasse</c>, <c>%MDP%</c>) ou <c>*</c> n'est pas un secret.
+    /// Masque les mots de passe que des commandes connues prennent sans les nommer. Un export et une comparaison quittent l'ordinateur : ils
+    /// en masquent plus que <see cref="SecretMasker"/>, qui sert aux journaux. Une variable (<c>$motDePasse</c>, <c>%MDP%</c>) ou <c>*</c> n'est pas un secret.
     /// </summary>
-    private static string WithoutCommandSecrets(string text)
+    internal static string WithoutCommandSecrets(string text)
     {
         foreach (var pattern in new[] { NetUser(), NetUse(), ScheduledTask(), StoredCredential(), SharedKey(), UserAndPassword(), PipedPassword(), HerePassword(), SshPassword(), XmlSecret() })
         {

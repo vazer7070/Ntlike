@@ -21,7 +21,7 @@ removeCapabilities = Capacités retirées | Capacité retirée | Retraits | Retr
 removeFeaturePayload = Retirer les fichiers des désactivées
 removePackages = Paquets retirés | Paquet retiré | Retraits | Retrait
 removeAgain = Retirer de nouveau après une mise à jour
-cleanApps = Retirer les anciennes applications
+cleanApps = Retirer les anciennes versions d'applis
 unhidePackages = Rendre supprimables les paquets masqués
 trimComponentStore = Réduire le magasin de composants
 removeTasks = Tâches retirées | Tâche retirée | Retraits | Retrait
@@ -143,7 +143,7 @@ files[].overwrite = Remplacer les fichiers existants
 oemFolder = Dossier $OEM$
 edition = Nouvelle édition
 productKey = Clé de produit
-allIntl = Tout en une fois
+allIntl = Langues : tout en une fois
 uiLanguage = Langue d'interface
 userLocale = Formats régionaux
 systemLocale = Programmes non Unicode
@@ -153,15 +153,15 @@ defaultAppAssociations = Associations de fichiers
 startLayout = Menu Démarrer
 oem = Informations du fabricant
 oem.manufacturer = Fabricant
-oem.model = Modèle
+oem.model = Fabricant : modèle
 oem.supportPhone = Téléphone du support
 oem.supportHours = Horaires du support
 oem.supportUrl = Site du support
-oem.logoPath = Logo
+oem.logoPath = Fabricant : logo
 appearance.wallpaper = Fond d'écran
 appearance.lockScreen = Écran de verrouillage
 appearance.userPicture = Image de compte
-appearance.enforce = Empêcher l'utilisateur de les changer
+appearance.enforce = Fond et verrouillage : imposés
 
 [additions]
 tasks = Tâches à créer | Tâche
@@ -187,10 +187,26 @@ power.plan = Mode d'alimentation
 power.hibernate = Veille prolongée
 power.hibernate=true = Activée
 power.hibernate=false = Désactivée
-power.displayTimeoutAc = Écran, sur secteur
-power.displayTimeoutDc = Écran, sur batterie
-power.sleepTimeoutAc = Veille, sur secteur
-power.sleepTimeoutDc = Veille, sur batterie
+power.displayTimeoutAc = Écran, sur secteur (minutes)
+power.displayTimeoutAc=0 = Jamais
+power.displayTimeoutAc=60 = 1 h
+power.displayTimeoutAc=120 = 2 h
+power.displayTimeoutAc=240 = 4 h
+power.displayTimeoutDc = Écran, sur batterie (minutes)
+power.displayTimeoutDc=0 = Jamais
+power.displayTimeoutDc=60 = 1 h
+power.displayTimeoutDc=120 = 2 h
+power.displayTimeoutDc=240 = 4 h
+power.sleepTimeoutAc = Veille, sur secteur (minutes)
+power.sleepTimeoutAc=0 = Jamais
+power.sleepTimeoutAc=60 = 1 h
+power.sleepTimeoutAc=120 = 2 h
+power.sleepTimeoutAc=240 = 4 h
+power.sleepTimeoutDc = Veille, sur batterie (minutes)
+power.sleepTimeoutDc=0 = Jamais
+power.sleepTimeoutDc=60 = 1 h
+power.sleepTimeoutDc=120 = 2 h
+power.sleepTimeoutDc=240 = 4 h
 power.planFile = Mode exporté
 shortcuts = Raccourcis | Raccourci
 shortcuts[].enabled = À ajouter
@@ -286,6 +302,7 @@ policies[].scope = Partie
 [].arguments = Arguments
 [].successExitCodes = Codes de réussite | Code de réussite
 [].timeoutMinutes = Délai (minutes)
+[].timeoutMinutes=0 = Illimité
 [].continueOnError = Continuer en cas d'échec
 
 [unattend]
@@ -358,7 +375,7 @@ copyProfile = Copier le profil d'Administrateur
 persistAllDeviceInstalls = Conserver les pilotes installés
 doNotCleanUpNonPresentDevices = Conserver les périphériques absents
 skipRearm = Conserver l'état d'activation
-winPECommands = Commandes de Windows PE | Commande # de Windows PE
+winPECommands = Commandes de Windows PE | Commande de Windows PE
 winPECommands[].enabled = Activé
 winPECommands[].order = Ordre
 winPECommands[].commandLine = Commande
@@ -368,7 +385,7 @@ winPECommands[].willReboot=Never = Jamais
 winPECommands[].willReboot=Always = Toujours
 winPECommands[].willReboot=OnRequest = À la demande de la commande
 winPECommands[].requiresUserInput = Attend une saisie de l'utilisateur
-specializeCommands = Commandes de l'installation | Commande # de l'installation
+specializeCommands = Commandes de l'installation | Commande de l'installation
 specializeCommands[].enabled = Activé
 specializeCommands[].order = Ordre
 specializeCommands[].commandLine = Commande
@@ -378,7 +395,7 @@ specializeCommands[].willReboot = Redémarrage
 specializeCommands[].willReboot=Never = Jamais
 specializeCommands[].willReboot=Always = Toujours
 specializeCommands[].willReboot=OnRequest = À la demande de la commande
-firstLogonCommands = Commandes de la première session | Commande # de la première session
+firstLogonCommands = Commandes de la première session | Commande de la première session
 firstLogonCommands[].enabled = Activé
 firstLogonCommands[].order = Ordre
 firstLogonCommands[].commandLine = Commande
@@ -429,6 +446,7 @@ software[].phase = Phase
 software[].arguments = Arguments
 software[].successExitCodes = Codes de réussite | Code de réussite
 software[].timeoutMinutes = Délai (minutes)
+software[].timeoutMinutes=0 = Illimité
 software[].continueOnError = Continuer en cas d'échec
 software[].restartAfter = Redémarrage
 software[].workingDirectory = Dossier de travail
@@ -465,6 +483,7 @@ scripts[].content = Texte
 scripts[].arguments = Arguments
 scripts[].order = Ordre
 scripts[].timeoutMinutes = Délai (minutes)
+scripts[].timeoutMinutes=0 = Illimité
 scripts[].continueOnError = Continuer en cas d'échec
 scripts[].containsSecret = Contient un secret
 scripts[].restartAfter = Redémarrage
@@ -611,8 +630,8 @@ storageGroupId = Groupe de stockage
 imageCompression = Image : compression
 linuxHostName = Donner au système le nom du poste
 registration.enabled = Inscrire les postes inconnus
-registration.nameMask = Nom des postes
-registration.nextNumber = Premier numéro
+registration.nameMask = Inscription : nom des postes
+registration.nextNumber = Inscription : premier numéro
 registration.groups = Inscription : groupes | Inscription : groupe
 registration.deployImmediately = Déployer dès l'inscription
 registration.addMenuEntry = Entrée dans le menu PXE
@@ -620,13 +639,13 @@ registration.defaultForUnknownHosts = Par défaut pour les postes inconnus
 registration.plugin.enabled = Finir par l'extension NTLike
 registration.plugin.joinDomain = Donner le domaine et l'unité
 registration.plugin.enforce = Appliquer même session ouverte
-registration.plugin.primaryDisk = Disque principal
-registration.plugin.images = Autres images | Autre image
-registration.plugin.groups = Autres groupes | Autre groupe
+registration.plugin.primaryDisk = Inscription : disque principal
+registration.plugin.images = Inscription : autres images | Inscription : autre image
+registration.plugin.groups = Inscription : autres groupes | Inscription : autre groupe
 registration.smbiosIdentity = Reconnaître les postes
 registration.name = Inscription : nom
 registration.slug = Inscription : identifiant
-registration.productKey = Clé de produit
+registration.productKey = Inscription : clé de produit
 registration.useFirmwareProductKey = Utiliser la clé du firmware
 menu.enabled = Régler le menu à la publication
 menu.timeoutSeconds = Menu : délai (secondes)
@@ -637,18 +656,19 @@ menu.hiddenTimeoutSeconds = Menu masqué : délai (secondes)
 menu.noMenu = Postes sans tâche
 menu.noMenu=true = Démarrage direct sur le disque
 menu.noMenu=false = Menu
-menu.biosExitType = Sortie BIOS
-menu.efiExitType = Sortie UEFI
-menu.defaultEntry = Entrée par défaut
+menu.biosExitType = Menu : sortie BIOS
+menu.efiExitType = Menu : sortie UEFI
+menu.defaultEntry = Menu : entrée par défaut
 capture.enabled = Faire l'image FOG ensuite
 capture.method = Capture : méthode
 capture.editionIndex = Capture : édition
 capture.variant = Capture : variante
 capture.fileSystem = Capture : système de fichiers
 capture.swapMb = Capture : espace d'échange (Mo)
+capture.swapMb=0 = Aucun
 capture.diskSizeGb = Capture : disque (Go)
-capture.virtualSwitch = Commutateur virtuel
-capture.hostName = Nom du poste dans FOG
+capture.virtualSwitch = Capture : commutateur virtuel
+capture.hostName = Capture : nom du poste dans FOG
 capture.memoryMb = Capture : mémoire (Mo)
 capture.timeoutMinutes = Capture : délai (minutes)
 capture.removeWhenDone = Supprimer la machine et le poste ensuite
@@ -676,7 +696,7 @@ modelDrivers.models[].pack.address = Pack : adresse
 modelDrivers.models[].pack.sha256 = Pack : SHA-256
 modelDrivers.models[].pack.latest = Pack : chercher plus récent
 modelDrivers.models[].pack.onlyForHardware = Pack : seulement le matériel importé
-modelDrivers.serverDirectory = Dossier sur le serveur
+modelDrivers.serverDirectory = Pilotes : dossier sur le serveur
 ssh.enabled = Envoyer les fichiers par SSH
 ssh.host = SSH : serveur
 ssh.port = SSH : port
@@ -693,7 +713,7 @@ clientServerAddress = Client : serveur
 agentEnrollmentToken = Jeton d'inscription
 clientHttps = Client : HTTPS
 clientTray = Icône dans la zone de notification
-delayClientUntilSetupComplete = Démarrer après l'installation
+delayClientUntilSetupComplete = Client : démarrer après l'installation
 generateCaptureKit = Kit de capture
 generateSnapins = Snapins
 generateIpxeMenu = Menu iPXE
@@ -710,7 +730,7 @@ installImageName = Image d'installation : nom
 installImageDescription = Image d'installation : description
 installImageIndex = Image d'installation : index
 attachUnattend = Joindre le fichier de réponses
-attachUnattendSecrets = Même s'il contient des mots de passe
+attachUnattendSecrets = Fichier de réponses : même avec secrets
 importBootImage = Image de démarrage
 bootImagePath = Image de démarrage : fichier
 bootImageName = Image de démarrage : nom
@@ -725,7 +745,7 @@ clientPassword = Client : mot de passe
 allowHandsFreeOverride = Autoriser le mode mains libres
 
 [deployment.network]
-enabled = Construire avec l'image
+enabled = Kit réseau : construire avec l'image
 sharePath = Partage
 shareUser = Partage : compte
 sharePassword = Partage : mot de passe
@@ -762,27 +782,28 @@ forceBootEx = Chargeur des PC : toujours 2023
 winPEOptionalComponents = Composants de l'ADK | Composant de l'ADK
 
 [deployment.pxe]
-enabled = Écrire pendant la construction
+enabled = Configurations : pendant la construction
 dhcpServers = Serveurs DHCP
 serverAddress = Serveur TFTP
-biosBootFile = BIOS
-uefiX64BootFile = UEFI x64
-uefiX86BootFile = UEFI 32 bits
-uefiArm64BootFile = UEFI ARM64
-ipxeBootFile = iPXE
+biosBootFile = Démarrage : BIOS
+uefiX64BootFile = Démarrage : UEFI x64
+uefiX86BootFile = Démarrage : UEFI 32 bits
+uefiArm64BootFile = Démarrage : UEFI ARM64
+ipxeBootFile = Démarrage : iPXE
 httpBootUrl = Démarrage HTTP
 wds.bootFiles = WDS : programmes iPXE
 wds.defaultEntry = WDS : démarrage
 wds.menuSeconds = WDS : montrer un menu (secondes)
-wds.windowsEntry = Windows (WDS)
-wds.diskEntry = Disque local
+wds.menuSeconds=0 = Sans fin
+wds.windowsEntry = Entrée : Windows (WDS)
+wds.diskEntry = Entrée : disque local
 wds.iis = WDS : publier par IIS
 wds.webFolder = WDS : dossier du serveur
-subnet = Réseau
-subnetMask = Masque
-rangeStart = Première adresse
-rangeEnd = Dernière adresse
-gateway = Passerelle
+subnet = Étendue : réseau
+subnetMask = Étendue : masque
+rangeStart = Étendue : première adresse
+rangeEnd = Étendue : dernière adresse
+gateway = Étendue : passerelle
 dnsServers = Serveurs DNS | Serveur DNS
 linux.enabled = Préparer l'installation réseau
 linux.source = Linux : source
@@ -794,6 +815,7 @@ linux.folder = Linux : dossier ou partage
 linux.bootFiles = Noyau de l'installeur Debian
 linux.entry = Linux : entrée du menu
 linux.menuSeconds = Linux : montrer les entrées (secondes)
+linux.menuSeconds=0 = Sans fin
 linux.kernelParameters = Paramètres du noyau | Paramètre du noyau
 linux.removeKernelParameters = Paramètres retirés | Paramètre retiré
 linux.fogHostName = Nom du poste donné par FOG
@@ -806,8 +828,8 @@ linux.machines[].kernelParameters = Paramètres du noyau | Paramètre du noyau
 [deployment.upgrade]
 media = Support d'installation
 applyPreset = Appliquer le preset au nouveau Windows
-applyToUsers = Comptes existants
-allowUnsupportedHardware = Ordinateurs non pris en charge
+applyToUsers = Appliquer le preset : comptes existants
+allowUnsupportedHardware = Accepter un PC non pris en charge
 ignoreWarnings = Ignorer les avertissements de Setup
 enabled = Snapin FOG
 downloads = Téléchargements
@@ -817,7 +839,7 @@ arguments = Autres arguments de Setup
 [linux.image]
 variants = Variantes | Variante
 languages = Langues | Langue
-removeOthers = Retirer les autres
+removeOthers = Langues : retirer les autres
 modifyLive = Modifier aussi la session live
 passphrase = Phrase de passe du disque ouvert
 
@@ -958,7 +980,7 @@ values = Valeurs | Valeur
 values[].file = Fichier
 values[].section = Section
 values[].key = Clé
-values[].value = Retirer la clé
+values[].value = Valeur
 values[].separator = Écriture
 sysctl = Paramètres du noyau | Paramètre du noyau
 sysctl[].name = Nom
@@ -1134,6 +1156,7 @@ permissions[].recursive = Avec tout le contenu
 enabled = Annuaire
 directory = Annuaire : type
 method = Jonction
+method=Keytab = Hors ligne, avec un fichier
 ldap.signIn = LDAP : vérification des mots de passe
 ldap.servers = LDAP : serveurs | LDAP : serveur
 ldap.searchBase = LDAP : base de recherche
@@ -1228,6 +1251,7 @@ items[].destination = Dossier du poste
 items[].arguments = Arguments
 items[].successExitCodes = Codes de réussite | Code de réussite
 items[].timeoutMinutes = Délai (minutes)
+items[].timeoutMinutes=0 = Illimité
 items[].restartAfter = Redémarrage
 items[].continueOnError = Continuer en cas d'échec
 items[].snapin = Snapin FOG
@@ -1255,6 +1279,7 @@ items[].path = Fichier
 items[].arguments = Arguments
 items[].successExitCodes = Codes de réussite | Code de réussite
 items[].timeoutMinutes = Délai (minutes)
+items[].timeoutMinutes=0 = Illimité
 items[].restartAfter = Redémarrage
 items[].needsNetwork = Attendre le réseau
 items[].continueOnError = Continuer en cas d'échec
@@ -1280,7 +1305,7 @@ enabled = Joindre les réponses au support
 unattended = Sans confirmation
 keepManual = Garder l'installation manuelle
 variant = Variante
-end = À la fin
+end = À la fin de l'installation
 questions = Écrans gardés | Écran gardé
 questions=storage = Disque
 questions=identity = Compte
@@ -1323,11 +1348,12 @@ partitions[].device = Partition existante
 partitions[].keep = Garder son contenu
 fileSystem = Système de fichiers
 swapMegabytes = Espace d'échange (Mo)
+swapMegabytes=0 = Aucun
 keepExisting = Garder ce que contient le disque
 diskPassphrase = Phrase de passe du disque
 tpm = Ouvrir avec le TPM
 recoveryPassphrase = Phrase de secours
-eraseDisk = Remplir de données aléatoires
+eraseDisk = Disque : remplir de données aléatoires
 moreDisks = Autres disques | Autre disque
 raid = RAID
 volumeGroup = Groupe LVM
@@ -1336,6 +1362,7 @@ bootloader = Chargeur de démarrage
 removableBootloader = Chemin de secours de l'UEFI
 efiMegabytes = Partition EFI (Mo)
 bootMegabytes = Partition /boot (Mo)
+bootMegabytes=0 = Aucune
 commandsBefore = Commandes avant le partitionnement | Commande # avant le partitionnement
 commandsAfter = Commandes à la fin | Commande # à la fin
 extra = Lignes ajoutées aux réponses
@@ -1364,7 +1391,7 @@ profiles[].partitions[].name = Nom du volume
 profiles[].partitions[].device = Partition existante
 profiles[].partitions[].keep = Garder son contenu
 profiles[].fileSystem = Système de fichiers
-profiles[].end = À la fin
+profiles[].end = À la fin de l'installation
 profiles[].answerFile = Fichier de réponses complet
 profiles[].extra = Lignes ajoutées aux réponses
 
@@ -1372,6 +1399,8 @@ profiles[].extra = Lignes ajoutées aux réponses
 removeEntries = Entrées à retirer | Entrée à retirer
 menuDefault = Menu : entrée par défaut
 menuTimeout = Menu : attente (secondes)
+menuTimeout=0 = Démarre aussitôt
+menuTimeout=-1 = Attend un choix
 kernelParameters = Paramètres du noyau à ajouter | Paramètre du noyau à ajouter
 removeKernelParameters = Paramètres du noyau à retirer | Paramètre du noyau à retirer
 copy = Fichiers ajoutés | Fichier
@@ -1405,6 +1434,7 @@ disk.boot = Disque : démarrage
 disk.partitions = Disque : partitions
 disk.fileSystem = Disque : système de fichiers
 disk.swapMegabytes = Disque : partition d'échange (Mo)
+disk.swapMegabytes=0 = Aucune
 archive.enabled = Archive du système
 archive.format = Archive : format
 archive.moreFormats = Archive : autres formats | Archive : autre format
@@ -1421,6 +1451,7 @@ content.path = Contenu : destination
 content.networkOnly = Seulement le démarrage par le réseau
 content.format = Contenu : format
 content.splitMegabytes = Contenu : découper au-delà de (Mo)
+content.splitMegabytes=0 = Jamais
 
 [=LanguageFeature]
 Basic = Saisie et orthographe

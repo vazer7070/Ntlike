@@ -11,7 +11,7 @@ public static class PresetChangeText
 
     /// <summary>
     /// « Fuseau horaire », « Retrait : Microsoft.BingNews », « 12 retraits », « Ensemble : Edge », « Suppression : Atelier »,
-    /// « Fichier de réponses : 4 réglages » ; vide sans différence.
+    /// « Compte Alice : 2 changements », « Fichier de réponses : 4 réglages » ; vide sans différence.
     /// </summary>
     public static string Of(IReadOnlyList<PresetDifference> differences)
     {
@@ -31,12 +31,12 @@ public static class PresetChangeText
             return One(differences[0]);
         }
 
-        var lists = differences.Select(ListOf).Distinct().ToList();
-        if (lists is [{ } list])
+        var count = differences.Count.ToString(CultureInfo.InvariantCulture);
+
+        // Des éléments entiers se comptent ; des réglages à l'intérieur d'un élément, non.
+        if (differences.All(d => d.Path.EndsWith(']')) && differences.Select(ListOf).Distinct().ToList() is [{ } list])
         {
-            var kinds = differences.Select(d => d.Kind).Distinct().ToList();
-            var count = differences.Count.ToString(CultureInfo.InvariantCulture);
-            return kinds switch
+            return differences.Select(d => d.Kind).Distinct().ToList() switch
             {
                 [PresetDifferenceKind.Added] => $"{count} {PresetNames.Lower(list.Changes ?? list.Name)}",
                 [PresetDifferenceKind.Removed] when list.Change is not null => $"{count} {PresetNames.Lower(list.Changes!)} annulés",
@@ -45,10 +45,20 @@ public static class PresetChangeText
             };
         }
 
-        var parts = differences.Select(d => d.Part.Title).Distinct(StringComparer.Ordinal).ToList();
-        var total = $"{differences.Count.ToString(CultureInfo.InvariantCulture)} réglages";
-        return parts.Count == 1 ? $"{ShortText.Cut(parts[0], MaxLength - total.Length - 3)} : {total}" : total;
+        if (differences.Select(OwnerOf).Distinct().ToList() is [{ } owner])
+        {
+            return Counted(owner.Name, $"{count} changements");
+        }
+
+        if (differences.Select(d => d.Path.IndexOf('[', StringComparison.Ordinal) is > 0 and var bracket ? d.Path[..bracket] : null).Distinct().ToList() is [{ } path] && PresetNames.Find(path) is { } common)
+        {
+            return $"{common.Name} : {count} changements";
+        }
+
+        return differences.Select(d => d.Part.Title).Distinct(StringComparer.Ordinal).ToList() is [var part] ? Counted(part, $"{count} réglages") : $"{count} réglages";
     }
+
+    private static string Counted(string name, string count) => $"{ShortText.Cut(name, MaxLength - count.Length - 3)} : {count}";
 
     private static string One(PresetDifference difference)
     {
@@ -64,10 +74,10 @@ public static class PresetChangeText
             : $"Suppression : {value}";
     }
 
-    /// <summary>Liste dont un élément a changé ; null pour un réglage simple.</summary>
-    private static PresetNames.Entry? ListOf(PresetDifference difference)
-    {
-        var bracket = difference.Path.IndexOf('[', StringComparison.Ordinal);
-        return bracket < 0 ? null : PresetNames.Find(difference.Path[..bracket]);
-    }
+    /// <summary>Liste dont un élément est ajouté, retiré ou remplacé, au plus profond du chemin.</summary>
+    private static PresetNames.Entry? ListOf(PresetDifference difference) => PresetNames.Find(difference.Path[..difference.Path.LastIndexOf('[')]);
+
+    /// <summary>Élément à l'intérieur duquel un réglage a changé ; null pour un élément entier ou un réglage simple.</summary>
+    private static (string Path, string Name)? OwnerOf(PresetDifference difference) =>
+        difference.Owner is { } name ? (difference.Path[..(difference.Path.IndexOf(']', StringComparison.Ordinal) + 1)], name) : null;
 }

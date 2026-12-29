@@ -3,6 +3,18 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <DockPanel>
     <Button DockPanel.Dock="Bottom" Content="Fermer" IsCancel="True" MinWidth="90" HorizontalAlignment="Right" Margin="0,16,0,0" />
+    <ListBox DockPanel.Dock="Top" Margin="0,0,0,12" MaxHeight="96" ItemsSource="{Binding Issues}" AutomationProperties.Name="Remarques" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+             Visibility="{Binding Issues.Count, Converter={StaticResource CountToVisibility}}">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <DockPanel ToolTip="{Binding Detail}">
+            <TextBlock DockPanel.Dock="Left" Text="{Binding Severity, Converter={StaticResource SeverityToGlyph}}" Style="{StaticResource IconText}" FontSize="13" Margin="0,1,10,0"
+                       VerticalAlignment="Top" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+          </DockPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
     <ContentControl Content="{Binding Differences}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
   </DockPanel>
 </UserControl>

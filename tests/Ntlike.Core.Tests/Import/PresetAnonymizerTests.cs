@@ -196,6 +196,19 @@ public sealed class PresetAnonymizerTests
                 ],
             },
             Additions = { EnvironmentVariables = [new() { Name = "API_TOKEN", Value = "Mot2passe!" }, new() { Name = "EDITOR", Value = "notepad" }] },
+            Linux =
+            {
+                Settings =
+                {
+                    Environment = [new() { Name = "API_TOKEN", Value = "Mot2passe!" }, new() { Name = "EDITOR", Value = "nano" }],
+                    Values =
+                    [
+                        new() { File = "/etc/app.conf", Key = "password", Value = "Mot2passe!" }, new() { File = "/etc/ssh/sshd_config", Key = "PasswordAuthentication", Value = "no" },
+                        new() { File = "/etc/app.conf", Key = "token" },
+                    ],
+                },
+                Desktop = { Dconf = [new() { Key = "/system/proxy/http/authentication-password", Value = "'Mot2passe!'" }] },
+            },
             PostSetup =
             {
                 Scripts =
@@ -211,6 +224,10 @@ public sealed class PresetAnonymizerTests
         Assert.True(!text.Contains("Mot2passe", StringComparison.Ordinal), string.Join('\n', result.PostSetup.Scripts.Select(s => s.Content).Where(c => c?.Contains("Mot2passe", StringComparison.Ordinal) == true)));
         Assert.Equal(["********", "********", "bleu", "1", "0"], result.Registry.Operations.Select(o => o.Data));
         Assert.Contains(PresetAnonymizer.Anonymize(preset).Changes, c => c is { Path: "registry.operations[1].data", Before: "•••" });
+        Assert.Equal(["********", "nano"], result.Linux.Settings.Environment.Select(v => v.Value));
+        Assert.Equal(["********", "no", null], result.Linux.Settings.Values.Select(v => v.Value));
+        Assert.Equal("'********'", result.Linux.Desktop.Dconf[0].Value);
+        Assert.DoesNotContain(PresetAnonymizer.Anonymize(preset).Changes, c => $"{c} {c.Before} {c.After}".Contains("Mot2passe", StringComparison.Ordinal));
         Assert.Equal(("bleu", "notepad"), (result.Registry.Operations[2].Data, result.Additions.EnvironmentVariables[1].Value));
         Assert.Equal("net user martin /delete\nnet use Z: /delete\nnet user\ncurl -u $u:$p\nnet user martin $p\nnet user martin * /add\ncurl -u", result.PostSetup.Scripts[^1].Content);
         Assert.Equal(text, PresetSerializer.Save(PresetAnonymizer.Anonymize(result).Preset));
