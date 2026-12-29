@@ -1,3 +1,5 @@
+using System.Net;
+using System.Security;
 using System.Text;
 
 namespace Ntlike.Core.Import;
@@ -5,12 +7,12 @@ namespace Ntlike.Core.Import;
 internal sealed partial class AnonymousNames
 {
     /// <summary>
-    /// Vide les mots de passe d'un XML. Lu comme un texte : un fragment peut avoir plusieurs racines, des préfixes de Windows non
+    /// Vide les mots de passe d'un XML et remplace les noms que ses éléments annoncent. Lu comme un texte : un fragment peut avoir plusieurs racines, des préfixes de Windows non
     /// déclarés, ou une faute qui l'empêche d'être lu ; tout le reste garde sa forme.
     /// </summary>
     /// <param name="xml">Texte.</param>
     /// <param name="isEnclosed">Contenu d'un commentaire ou d'un bloc CDATA, qui n'en contient pas d'autre.</param>
-    private static string RewriteXml(string xml, bool isEnclosed = false)
+    private string RewriteXml(string xml, bool isEnclosed = false)
     {
         var result = new StringBuilder(xml.Length);
 
@@ -48,7 +50,7 @@ internal sealed partial class AnonymousNames
             var next = xml.IndexOf('<', i + 1);
             next = next < 0 ? xml.Length : next;
             var text = xml[i..next];
-            result.Append(depth > 0 && element != "PlainText" && !string.IsNullOrWhiteSpace(text) ? string.Empty : text);
+            result.Append(string.IsNullOrWhiteSpace(text) ? text : depth == 0 ? Leaf(element, text) : element == "PlainText" ? text : string.Empty);
             i = next;
 
             bool Enclosed(string open, string close)
@@ -72,6 +74,29 @@ internal sealed partial class AnonymousNames
         }
 
         return result.ToString();
+    }
+
+    /// <summary>Texte d'un élément dont le nom dit la nature.</summary>
+    private string Leaf(string element, string text)
+    {
+        var value = WebUtility.HtmlDecode(text).Trim();
+        if (value.AsSpan().IndexOfAny('%', '{', '*') >= 0)
+        {
+            return text;
+        }
+
+        var replaced = element switch
+        {
+            "Domain" or "JoinDomain" or "JoinWorkgroup" => Domain(value),
+            "Username" => Account(value),
+            "MachineObjectOU" => Unit(value),
+            "RegisteredOwner" or "FullName" => Replace(PrivacyKind.Person, value, string.Empty),
+            "RegisteredOrganization" or "Organization" => Replace(PrivacyKind.Organization, value, string.Empty),
+            "ComputerName" => Computer(value, isLinux: false),
+            "SupportPhone" => string.Empty,
+            _ => value,
+        };
+        return replaced == value ? text : SecurityElement.Escape(replaced) ?? string.Empty;
     }
 
     private static bool IsSecretElement(string name) =>

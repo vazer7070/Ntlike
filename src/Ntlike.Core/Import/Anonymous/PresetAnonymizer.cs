@@ -5,6 +5,7 @@ using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 
 namespace Ntlike.Core.Import;
@@ -30,7 +31,8 @@ public static class PresetAnonymizer
     public static AnonymousPreset Anonymize(Preset preset)
     {
         ArgumentNullException.ThrowIfNull(preset);
-        var document = PresetTree.ToJson(preset);
+        var changes = new List<AnonymizedSetting>();
+        var document = PresetTree.ToJson(WithoutMarkedSecrets(preset, changes));
         var names = new AnonymousNames();
 
         // Les noms d'abord, pour les reconnaître ensuite dans les textes libres.
@@ -40,7 +42,6 @@ public static class PresetAnonymizer
             return value;
         });
 
-        var changes = new List<AnonymizedSetting>();
         var review = new List<string>();
         Walk(document, PresetParts.Defaults, PresetContract.PresetTypeInfo, string.Empty, (path, property, value) =>
         {
@@ -56,7 +57,7 @@ public static class PresetAnonymizer
                 changes.Add(new AnonymizedSetting(PresetParts.Of(path), path, PresetComparison.Show(property, value), replaced));
             }
 
-            if (kind == PrivacyKind.Free && !string.IsNullOrWhiteSpace(replaced))
+            if (kind is PrivacyKind.Free or PrivacyKind.Disk && !string.IsNullOrWhiteSpace(replaced))
             {
                 review.Add(path);
             }
@@ -67,6 +68,45 @@ public static class PresetAnonymizer
         var result = PresetTree.FromJson(document);
         (result.CreatedAt, result.ModifiedAt) = (null, null);
         return new AnonymousPreset(result, changes, review);
+    }
+
+    /// <summary>Copie sans les valeurs que le preset dit secrètes, ou que leur nom annonce.</summary>
+    private static Preset WithoutMarkedSecrets(Preset preset, List<AnonymizedSetting> changes)
+    {
+        var copy = PresetTree.FromJson(PresetTree.ToJson(preset));
+        foreach (var (i, operation) in copy.Registry.Operations.Index())
+        {
+            // « DisablePasswordReveal = 1 » n'est pas un mot de passe.
+            var isNumber = operation.Type is RegistryValueType.DWord or RegistryValueType.QWord;
+            if (operation.Sensitive || (operation.HidesData && !isNumber))
+            {
+                operation.Data = Hide($"registry.operations[{i}].data", operation.Data, isNumber ? "0" : operation.Type is RegistryValueType.Binary or RegistryValueType.None ? string.Empty : SecretMasker.Mask);
+            }
+        }
+
+        foreach (var (i, variable) in copy.Additions.EnvironmentVariables.Index().Where(v => SecretMasker.IsSensitiveName(v.Item.Name)))
+        {
+            variable.Value = Hide($"additions.environmentVariables[{i}].value", variable.Value, SecretMasker.Mask) ?? string.Empty;
+        }
+
+        foreach (var (i, script) in copy.PostSetup.Scripts.Index().Where(s => s.Item.ContainsSecret))
+        {
+            script.Content = Hide($"postSetup.scripts[{i}].content", script.Content, script.Kind switch { ScriptKind.Cmd => "rem ", ScriptKind.Registry => "; ", _ => "# " } + SecretMasker.Mask);
+            script.Arguments = Hide($"postSetup.scripts[{i}].arguments", script.Arguments, SecretMasker.Mask);
+        }
+
+        return copy;
+
+        string? Hide(string path, string? value, string replacement)
+        {
+            if (string.IsNullOrWhiteSpace(value) || value == replacement)
+            {
+                return value;
+            }
+
+            changes.Add(new AnonymizedSetting(PresetParts.Of(path), path, PresetComparison.Hidden, replacement));
+            return replacement;
+        }
     }
 
     /// <summary>Remplace chaque texte différent de sa valeur de départ ; null le vide, et le retire d'une liste.</summary>
@@ -198,6 +238,7 @@ internal sealed partial class AnonymousNames
             PrivacyKind.Ssid => Remember(Name("Reseau", string.Empty, text), text),
             PrivacyKind.Mac => Mac(text),
             PrivacyKind.Serial => Remember(Name("SERIE", string.Empty, text), text),
+            PrivacyKind.Disk => Disk(text),
             _ => Remember(Name("valeur", string.Empty, text), text),
         };
     }
@@ -211,7 +252,7 @@ internal sealed partial class AnonymousNames
         }
 
         text = text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n').StartsWith('<') ? RewriteXml(text) : text;
-        text = SecretMasker.Default.Apply(text);
+        text = WithoutCommandSecrets(SecretMasker.Default.Apply(text));
         text = ProductKey().Replace(text, "00000-00000-00000-00000-00000");
         text = EmailPattern().Replace(text, m => Email(m.Value));
         text = Url().Replace(text, m => Addresses(m.Value));
@@ -539,6 +580,16 @@ internal sealed partial class AnonymousNames
         return $"10.{200 + (int.Parse(network, System.Globalization.CultureInfo.InvariantCulture) % 50)}.{bytes[2]}.{bytes[3]}{suffix}";
     }
 
+    /// <summary>Disque ou partition de Linux : le nom du noyau, la règle de choix et le modèle restent, le numéro de série et l'UUID changent.</summary>
+    private string Disk(string text)
+    {
+        text = DiskUuid().Replace(text, m => _produced.Contains(m.Value)
+            ? m.Value
+            : Remember("00000000-0000-0000-0000-" + Name("uuid", string.Empty, m.Value)["uuid".Length..].PadLeft(12, '0'), m.Value));
+        var pattern = text.Contains("/by-id/", StringComparison.Ordinal) ? DiskIdentifier() : DiskSerial();
+        return pattern.Replace(text, m => m.Value.StartsWith("0000", StringComparison.Ordinal) ? m.Value : Remember(Name("SERIE", string.Empty, m.Value), m.Value));
+    }
+
     private string Mac(string text)
     {
         var digits = text.Where(char.IsAsciiHexDigit).Count();
@@ -566,7 +617,7 @@ internal sealed partial class AnonymousNames
     [GeneratedRegex(@"\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s""'<>|)]+", RegexOptions.CultureInvariant)]
     private static partial Regex Url();
 
-    [GeneratedRegex(@"(?<start>^|[\s""'=(,;])\\\\(?<host>[\w.-]+)\\(?<share>[\w$.-]+)", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
+    [GeneratedRegex(@"(?<start>^|[\s""'=(,;>])\\\\(?<host>[\w.-]+)\\(?<share>[\w$.-]+)", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex Share();
 
     [GeneratedRegex(@"(?<start>\\Users\\|/home/)(?<name>[^\\/\s""'<>|%]+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
@@ -580,6 +631,17 @@ internal sealed partial class AnonymousNames
 
     [GeneratedRegex(@"%[^%]+%|\{[^}]+\}|\*+|#+", RegexOptions.CultureInvariant)]
     private static partial Regex Variable();
+
+    [GeneratedRegex(@"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex DiskUuid();
+
+    /// <summary><c>/dev/disk/by-id/ata-Samsung_SSD_870_EVO_1TB_S64DNL0T123456-part1</c> : le numéro de série vient en dernier.</summary>
+    [GeneratedRegex(@"[A-Za-z0-9]{6,}(?=\*?(?:-part\d+)?$)", RegexOptions.CultureInvariant)]
+    private static partial Regex DiskIdentifier();
+
+    /// <summary>Mot d'au moins dix signes dont quatre chiffres : un modèle en a rarement autant.</summary>
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?=(?:[A-Za-z]*\d){4})[A-Za-z0-9]{10,}(?![A-Za-z0-9])", RegexOptions.CultureInvariant)]
+    private static partial Regex DiskSerial();
 
     [GeneratedRegex(@"^\{\w+\}[\\/]*", RegexOptions.CultureInvariant)]
     private static partial Regex FolderToken();
