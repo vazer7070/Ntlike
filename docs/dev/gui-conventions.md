@@ -125,6 +125,7 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
 | `SourceViewModel` | Source | Source | 10 | — |
 | `DownloadViewModel` | Télécharger | Source | 15 | — |
 | `WorkspaceViewModel` | Espace de travail | Source | 20 | — |
+| `InstalledViewModel` | Windows installé | Source | 25 | `deployment.upgrade` ; compare et applique tout le preset |
 | `ComponentsViewModel` | Composants | Remove | 10 | `components` : ensembles, applications, applications système, capacités, paquets, `trimComponentStore` |
 | `TasksViewModel` | Tâches planifiées | Remove | 20 | `components.removeTasks`, `components.disableTasks`, `additions.tasks` |
 | `FilesViewModel` | Fichiers | Remove | 30 | `components.removePaths`, `settings.files`, `settings.oemFolder` |

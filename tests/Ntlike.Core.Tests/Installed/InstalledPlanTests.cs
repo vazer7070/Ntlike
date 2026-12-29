@@ -1,0 +1,137 @@
+using Ntlike.Core.Execution;
+using Ntlike.Core.Installed;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
+using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.Core.Tests.Installed;
+
+public sealed class InstalledPlanTests
+{
+    internal static readonly InstalledWindows Pc = new()
+    {
+        Root = @"C:\",
+        Online = true,
+        Computer = "PC-12",
+        EditionId = "Professional",
+        Release = "25H2",
+        Build = 26200,
+        Revision = 6584,
+        InstallationType = "Client",
+        Language = "fr-FR",
+    };
+
+    internal static Preset Full() => new()
+    {
+        Name = "Poste",
+        Components = new ComponentOptions { RemoveAppx = ["Clipchamp.Clipchamp"], DisableFeatures = ["SMB1Protocol"], RemovePackages = ["Microsoft-Windows-Kernel-LA57-FoD*"], RemovePaths = [@"Program Files\Jeu"] },
+        Features = new FeatureOptions { AddCapabilities = ["OpenSSH.Server~~~~0.0.1.0"], AddAppx = [new AppxProvisioning { PackagePath = @"D:\Apps\Outil_1.0_x64__abc.msix" }] },
+        Services = new ServiceOptions { Remove = ["DiagTrack"] },
+        Updates = new UpdateOptions { Packages = [new UpdatePackage { Path = @"D:\MAJ\windows11.0-kb5079999-x64.msu", Kind = UpdateKind.Cumulative }] },
+        Drivers = new DriverOptions { Sources = [new DriverSource { Path = @"D:\Pilotes" }] },
+        Registry = new RegistryOptions
+        {
+            Tweaks = ["system.disable-hibernation"],
+            Operations = [new RegistryOperation { Key = @"HKLM\SOFTWARE\Essai", Name = "Jeton", Type = RegistryValueType.String, Data = "MotDePasse!42", Sensitive = true }],
+        },
+        PostSetup = new PostSetupOptions
+        {
+            Software = [new SoftwareItem { Name = "Outil", Kind = SoftwareKind.Msi, Source = @"D:\Logiciels\outil.msi" }],
+            Scripts = [new ScriptItem { Name = "Script", Content = "Write-Host 1" }],
+        },
+        Domain = new DomainJoinOptions { Mode = DomainJoinMode.Unattend, Domain = "exemple.local" },
+    };
+
+    internal static BuildPlan Build(Preset preset, InstalledWindows? windows = null, bool restorePoint = false, bool users = false) =>
+        new PlanBuilder(DefaultToolLocator.Instance, NoPlanInputs.Instance).Build(preset, new BuildRequest
+        {
+            WorkspaceRoot = TestContexts.Workspace,
+            Timestamp = TestContexts.FixedTime,
+            Installed = new InstalledRequest { Windows = windows ?? Pc, RestorePoint = restorePoint, Users = users },
+        });
+
+    [Fact]
+    public void Plan_IsOnline_NamesTheComputer_AndPutsUpdatesBeforeTheSecondRemoval()
+    {
+        var plan = Build(Full(), restorePoint: true, users: true);
+
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
+        Assert.False(plan.HasErrors, string.Join('\n', plan.Issues.Select(i => $"{i.Code} {i.Message} {i.Path}")));
+        Assert.Contains("PC-12", plan.Title, StringComparison.Ordinal);
+        Assert.All(plan.Steps, s => Assert.StartsWith("PC-12", s.TargetLabel, StringComparison.Ordinal));
+        var commands = plan.Steps.CommandLines();
+        Assert.DoesNotContain(commands, c => c.Contains("/Image:", StringComparison.Ordinal));
+        Assert.Contains(commands, c => c.Contains("/Online", StringComparison.Ordinal) && c.Contains("/Add-Package", StringComparison.Ordinal) && c.Contains("/NoRestart", StringComparison.Ordinal));
+        Assert.Contains(commands, c => c.Contains("/Online /Add-ProvisionedAppxPackage", StringComparison.Ordinal));
+        Assert.Contains(commands, c => c.Contains(@"/add-driver ""D:\Pilotes\*.inf"" /subdirs /install", StringComparison.Ordinal));
+        Assert.All(commands.Where(c => c.Contains("-Action Apply", StringComparison.Ordinal)), c => Assert.Contains("-Computer \"PC-12\"", c, StringComparison.Ordinal));
+        Assert.Contains(commands, c => c.Contains("-Section registry", StringComparison.Ordinal) && c.Contains("-Users", StringComparison.Ordinal));
+
+        var titles = plan.Steps.Select(s => s.Title).ToList();
+        Assert.Equal("Préparation de PC-12", titles[0]);
+        Assert.Equal("Point de restauration", titles[1]);
+        Assert.True(titles.IndexOf("Applications") < titles.IndexOf("Applications revenues"));
+        Assert.Equal("Nettoyage", titles[^1]);
+        Assert.Contains("Logiciel : Outil", titles);
+        Assert.Single(titles, t => t.Contains("hibernation", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Plan_TellsOnceWhatHasNoEffect_AndWarnsOnlyAboutLosses()
+    {
+        var plan = Build(Full());
+
+        var ignored = Assert.Single(plan.Issues, i => i.Code == InstalledIssueCodes.Ignored);
+        Assert.Equal("Sans effet sur un Windows installé : domaine, scripts de post-installation.", ignored.Message);
+        Assert.DoesNotContain(plan.Issues, i => i.Path?.StartsWith("domain", StringComparison.Ordinal) == true);
+        Assert.Single(plan.Issues, i => i.Code == InstalledIssueCodes.Irreversible);
+    }
+
+    [Fact]
+    public void Plan_HoldsTheSecretOnlyInASensitiveFile()
+    {
+        var plan = Build(Full());
+        var hex = Convert.ToHexStringLower(System.Text.Encoding.Unicode.GetBytes("MotDePasse"));
+
+        var text = PlanTextRenderer.Render(plan);
+        Assert.DoesNotContain("MotDePasse", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(hex, text, StringComparison.Ordinal);
+        var holders = plan.Steps.Actions().OfType<WriteTextFileAction>().Where(a => a.Content.Contains(hex, StringComparison.Ordinal)).ToList();
+        Assert.True(Assert.Single(holders).Sensitive);
+        var step = plan.Steps.Single(s => s.Actions.Contains(holders[0]));
+        Assert.Contains(step.Finally.OfType<DeletePathAction>(), a => a.Path == holders[0].Path);
+    }
+
+    [Fact]
+    public void Plan_OfAnotherVolume_UsesTheFolder_AndSaysWhatNeedsAStartedWindows()
+    {
+        var plan = Build(Full(), Pc with { Root = @"E:\", Online = false, Computer = "PC-40" }, restorePoint: true);
+
+        PlanAssert.WellFormed(plan.Steps, plan.Issues);
+        var commands = plan.Steps.CommandLines();
+        Assert.DoesNotContain(commands, c => c.Contains("/Online", StringComparison.Ordinal));
+        Assert.Contains(commands, c => c.Contains(@"/Image:""E:\\""", StringComparison.Ordinal) && c.Contains("/Add-Driver", StringComparison.Ordinal));
+        Assert.All(commands.Where(c => c.Contains("-Action Apply", StringComparison.Ordinal)), c => Assert.Contains(@"-Mount ""E:\\""", c, StringComparison.Ordinal));
+        Assert.Contains(plan.Issues, i => i.Code == InstalledIssueCodes.OnlineOnly && i.Message.Contains("logiciels", StringComparison.Ordinal));
+        Assert.Contains(plan.Issues, i => i.Code == InstalledIssueCodes.NoRestorePoint);
+        Assert.DoesNotContain(plan.Steps, s => s.Phase == PlanPhase.Software);
+    }
+
+    [Fact]
+    public void Plan_OfAnEmptyPreset_DoesNothing()
+    {
+        var plan = Build(new Preset { Name = "Vide" });
+
+        Assert.Empty(plan.Steps);
+        Assert.Contains(plan.Issues, i => i.Code == InstalledIssueCodes.NothingToDo && i.Severity == IssueSeverity.Info);
+    }
+
+    [Fact]
+    public void Scripts_ArePowerShell51()
+    {
+        ScriptChecks.AssertPowerShell51(new PowerShellScriptExporter().Export(Build(Full(), restorePoint: true)));
+        ScriptChecks.AssertPowerShell51(InstalledHost.Compose("Disk", new Dictionary<string, object?> { ["NtlDisk"] = @"D:\l'image.vhdx", ["NtlAttach"] = true }));
+    }
+}

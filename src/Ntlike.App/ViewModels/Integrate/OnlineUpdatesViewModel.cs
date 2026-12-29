@@ -166,11 +166,12 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
     public string? EmptyText =>
         IsLoading || Rows.Count > 0 || Error is not null ? null
         : IsSearch ? "Aucun résultat"
-        : string.IsNullOrWhiteSpace(_session.SourcePath) ? "Aucune source ouverte"
+        : string.IsNullOrWhiteSpace(_session.SourcePath) && _session.Mounted?.Installed is null ? "Aucune source ouverte"
         : Target is null ? "Version de Windows inconnue"
         : null;
 
-    private WimImageInfo? Edition => _session.SelectedEdition ?? _session.Editions.FirstOrDefault();
+    /// <summary>Édition choisie ; sans source, le Windows installé qui est ouvert.</summary>
+    private WimImageInfo? Edition => _session.SelectedEdition ?? _session.Editions.FirstOrDefault() ?? _session.Mounted?.Installed?.ToImageInfo();
 
     private UpdateTarget? Target => Edition is { } edition ? UpdateTarget.From(edition) : null;
 
@@ -261,7 +262,8 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
     }
 
     private MountedImageState? SelectedMount =>
-        _session.Mounted is { } mounted && mounted.Index == Edition?.Index
+        _session.Mounted is { Installed: not null } installed ? _session.Editions.Count == 0 ? installed : null
+        : _session.Mounted is { } mounted && mounted.Index == Edition?.Index
             && _session.InstallImagePath is { Length: > 0 } install && WinPath.EqualsPath(install, mounted.ImageFile) ? mounted : null;
 
     private string? ProposalKey() => Target is { } target

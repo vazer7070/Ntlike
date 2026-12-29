@@ -18,6 +18,12 @@ public sealed class ComputerReportOptions
     /// <summary>Refait le rapport à chaque démarrage, même quand plus rien n'attend.</summary>
     public bool EveryStartup { get; set; }
 
+    /// <summary>
+    /// Compare aussi Windows au preset : applications, capacités, fonctionnalités, fichiers, services, tâches et réglages. Une différence
+    /// est à vérifier.
+    /// </summary>
+    public bool Compare { get; set; }
+
     /// <summary>Périphériques qui ne comptent pas dans le verdict : nom ou identifiant matériel, <c>*</c> et <c>?</c> acceptés.</summary>
     public List<string> IgnoredDevices { get; set; } = new();
 }

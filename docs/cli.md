@@ -20,6 +20,7 @@ administrateur. Le reste, images Linux comprises, fonctionne sur tout système.
 - [WDS](#wds)
 - [Kit de déploiement réseau](#kit-de-déploiement-réseau)
 - [Sources et images](#sources-et-images)
+- [Windows installé](#windows-installé)
 - [ISO](#iso)
 - [Clé USB](#clé-usb)
 - [Secrets](#secrets)
@@ -169,6 +170,15 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`image mounted`](#ntlike-image-mounted) | Affiche les images montées et leur état. | Windows, administrateur |
 | [`image remount`](#ntlike-image-remount) | Remonte une image signalée « à remonter » (ordinateur redémarré pendant un montage). | Windows, administrateur |
 | [`image cleanup`](#ntlike-image-cleanup) | Abandonne la construction interrompue et supprime les points de montage orphelins ou endommagés. | Windows, administrateur ; tous pour une construction Linux |
+| [`host info`](#ntlike-host-info) | Affiche l'identité du Windows installé, et les autres de cet ordinateur. | Windows, administrateur |
+| [`host check`](#ntlike-host-check) | Compare un Windows installé à un preset ; code de sortie 10 s'il diffère. | Windows, administrateur |
+| [`host apply`](#ntlike-host-apply) | Applique un preset à un Windows installé. | Windows, administrateur |
+| [`host script`](#ntlike-host-script) | Écrit le script qui compare ou corrige un poste sans NTLike. | tous |
+| [`host keep`](#ntlike-host-keep) | Refait les retraits d'un preset après chaque mise à jour de Windows. | Windows, administrateur |
+| [`host repair`](#ntlike-host-repair) | Vérifie et répare un Windows installé, étape par étape. | Windows, administrateur |
+| [`host upgrade`](#ntlike-host-upgrade) | Met à niveau ou répare sur place, en gardant applications et fichiers. | Windows, administrateur ; tous avec `--script` |
+| [`host updates`](#ntlike-host-updates) | Cherche et installe les mises à jour de l'ordinateur, ou lit leur historique. | Windows, administrateur |
+| [`host draft`](#ntlike-host-draft) | Écrit un preset d'après un Windows installé et son image d'origine. | Windows, administrateur |
 | [`iso create`](#ntlike-iso-create) | Crée un ISO Windows amorçable. | Windows, administrateur ; tous avec `--what-if` |
 | [`usb list`](#ntlike-usb-list) | Liste les clés USB et les cartes SD. | Windows |
 | [`usb create`](#ntlike-usb-create) | Crée une clé USB amorçable. | Windows, administrateur |
@@ -250,8 +260,8 @@ peut rester montée. `ntlike build … --resume` continue la construction, `ntli
 | 7 | Terminé, avec des étapes ou des éléments en échec. |
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
-| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature. |
-| 11 | Windows doit redémarrer avant la suite (installation de WSL) : relancez ensuite la commande. |
+| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature. |
+| 11 | Windows doit redémarrer : après `host apply`, `keep`, `repair`, `upgrade` ou `updates`, c'est fait ; après l'installation de WSL, relancez la commande. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
 Le script exporté par `export-script` a ses propres codes :
@@ -2356,6 +2366,7 @@ applications et les fonctionnalités de Windows, lues par DISM, manquent. Une im
 ```powershell
 ntlike image inventory C:\Montage --only apps,services
 ntlike image inventory C:\Montage --search xbox --json
+ntlike image inventory C:\ --only apps,features
 ntlike image inventory D:\ISO\ubuntu.iso --only packages,snaps --search firefox
 ntlike image inventory D:\ISO\ubuntu.iso --path /etc/netplan
 ```
@@ -2503,6 +2514,239 @@ fichiers temporaires, puis supprime les points de montage orphelins.
 ```powershell
 ntlike image cleanup
 ntlike image cleanup --workspace D:\NTLike
+```
+
+## Windows installé
+
+Ces commandes lisent ou modifient un Windows déjà installé : cet ordinateur, ou avec `--target` un autre volume ou un disque virtuel éteint.
+Elles demandent Windows et une console administrateur ; `host script` et `host upgrade --script` fonctionnent partout. Une modification demande une
+confirmation qui nomme l'ordinateur (`--yes` : sans confirmation), écrit un journal et un rapport, et rend 11 quand Windows doit redémarrer.
+
+| Option | Description |
+|---|---|
+| `--target <CIBLE>` | Autre volume (`E:\`) ou disque virtuel (`.vhd`, `.vhdx`), monté le temps de la commande. Par défaut : cet ordinateur. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
+| `--what-if` | Simule : aucune action n'est exécutée. |
+| `-y`, `--yes` | Sans confirmation. |
+| `--verbose` | Affiche les actions et la sortie des programmes. |
+| `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
+
+### `ntlike host info`
+
+Nom, version et édition du Windows installé, et autres volumes qui portent un Windows. Options `--target` et `-w`, `--workspace` ci-dessus.
+
+| Option | Description |
+|---|---|
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike host info
+ntlike host info --target E:\ --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `computer`, `root`, `online` | Nom, racine, et `true` pour le Windows démarré. |
+| `edition`, `release`, `version`, `language`, `installation` | `Professional`, `25H2`, `26200.6584`, `fr-FR`, `Client` ou `Server`. |
+| `architecture` | `x86`, `arm`, `amd64` ou `arm64`. |
+| `others` | Volumes qui portent un autre Windows. |
+
+### `ntlike host check`
+
+Compare un Windows installé à un preset et liste les différences par section. Code de sortie 0 s'il est conforme, 10 sinon : assez rapide pour une
+tâche planifiée. Rien n'est modifié. Un logiciel sans détection est noté comme non vérifiable. Options `--target` et `-w`, `--workspace`
+[plus haut](#windows-installé).
+
+| Option | Description |
+|---|---|
+| `--users` | Compare aussi les réglages personnels des comptes existants. |
+| `-o`, `--output <FICHIER>` | Écrit le résultat : `.html` ou `.json`. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike host check poste.ntlike.json
+ntlike host check poste.ntlike.json --users -o poste.html
+ntlike host check poste.ntlike.json --target D:\VM\poste.vhdx --json
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `format`, `kind`, `written`, `preset` | Version du format, `ntlike-installed`, date, nom du preset. |
+| `computer` | `name`, `edition`, `release`, `version`. |
+| `differences` | `section`, `kind` (`present` : aurait dû être retiré ; `missing` : aurait dû être ajouté ; `different`), `name`, `expected`, `actual`, `state` (la différence en clair). |
+| `isCompliant`, `verdict` | `true` si rien ne diffère ; « Conforme » ou « 5 différences ». |
+| `notes`, `incomplete` | Ce qui n'a pas pu être vérifié ; `true` si une section n'a pas pu être lue. |
+
+### `ntlike host apply`
+
+Applique un preset à un Windows installé : applications, capacités, fonctionnalités, paquets, fichiers, tâches, services, registre, ajouts, pilotes,
+mises à jour et logiciels. Ce qui n'a pas de sens sur un Windows en service (fichier de réponses, support, FOG, images de démarrage) est dit une
+seule fois. Un retrait définitif est annoncé avant la confirmation. Une correction arrêtée se relance : ce qui est fait n'est pas refait.
+Options `--target`, `-w`, `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
+
+| Option | Description |
+|---|---|
+| `--users` | Écrit aussi les réglages personnels dans les comptes existants. |
+| `--restore-point` | Crée d'abord un point de restauration (Windows client). |
+| `--no-online-updates` | Ignore `updates.online` : aucune mise à jour n'est cherchée ni téléchargée. |
+
+```powershell
+ntlike host apply poste.ntlike.json --what-if
+ntlike host apply poste.ntlike.json --restore-point --users
+ntlike host apply poste.ntlike.json --target E:\ --yes
+```
+
+### `ntlike host script`
+
+Écrit un script Windows PowerShell 5.1 qui compare ou corrige un poste sans NTLike : clé USB, partage, GPO. Il ne contient aucun secret, donc rien de ce
+qui en demande un.
+
+| Option | Description |
+|---|---|
+| `-o`, `--output <FICHIER>` | Script à créer. Obligatoire. |
+| `--force` | Remplace un fichier existant. |
+
+```powershell
+ntlike host script poste.ntlike.json -o poste.ps1
+powershell -ExecutionPolicy Bypass -File poste.ps1 -Action Check
+powershell -ExecutionPolicy Bypass -File poste.ps1 -Action Apply
+```
+
+| Action du script | Effet |
+|---|---|
+| `Check` | Compare ; code 10 s'il y a des différences. |
+| `Apply` | Corrige ; code 3010 si Windows doit redémarrer. |
+| `Again` | Refait seulement les retraits. |
+| `Register`, `Unregister` | Met en place, ou retire, la tâche qui refait les retraits après une mise à jour. |
+
+### `ntlike host keep`
+
+Met en place la tâche planifiée qui refait les retraits d'un preset quand une mise à jour de Windows les a ramenés, l'affiche ou la retire. Un script de
+l'ordinateur la fait, sans NTLike, et écrit son journal. `--target` est refusée : la tâche est celle de l'ordinateur démarré. Dans une image, l'option `components.removeAgain` du preset fait la même chose. Options `-w`,
+`--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
+
+| Option | Description |
+|---|---|
+| `--remove` | Retire la tâche. |
+| `--json` | Sortie JSON : état de la tâche. |
+
+```powershell
+ntlike host keep
+ntlike host keep poste.ntlike.json
+ntlike host keep --remove --yes
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `registered`, `preset` | Tâche en place, et preset de ses retraits. |
+| `version`, `written`, `removed`, `failed` | Dernière exécution : version de Windows, date, retraits refaits, échecs. |
+| `log` | Journal. |
+
+### `ntlike host repair`
+
+Vérifie ou répare un Windows installé : toutes les étapes, ou celles qui sont nommées (`host repair store files`), toujours dans cet ordre : `store` (magasin de composants), `files` (fichiers système), `update` (Windows Update),
+`apps` (applications), `recovery` (environnement de récupération), `boot` (fichiers de démarrage), `wmi`. Chaque étape dit ce qu'elle a trouvé et ne répare
+que ce qui est endommagé. `update` remet à zéro l'historique affiché par Windows Update ; `boot` fait de ce Windows celui qui démarre par défaut. Avec
+`--target`, `apps`, `recovery` et `wmi` sont ignorées : elles demandent un Windows démarré. Options `--target`, `-w`, `--workspace`, `--what-if`,
+`-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
+
+| Option | Description |
+|---|---|
+| `--check` | Vérifie seulement ; code de sortie 10 s'il faut réparer. |
+| `-s`, `--source <IMAGE>` | Image du même Windows : `.wim`, `.esd`, `.iso` ou dossier d'installation. |
+| `--limit-access` | Ne prend rien dans Windows Update. |
+| `--json` | Sortie JSON, avec `--check`. |
+
+```powershell
+ntlike host repair --check
+ntlike host repair store --source D:\Win11.iso --limit-access
+ntlike host repair boot --target E:\ --yes
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `kind` | Étape : `store`, `files`, `update`, `apps`, `recovery`, `boot`, `wmi`. |
+| `state` | `healthy`, `damaged`, `repaired`, `failed` ou `skipped`. |
+| `text`, `details`, `restart` | Ce qui a été trouvé, précisions, redémarrage nécessaire. |
+
+### `ntlike host upgrade`
+
+Met à niveau cet ordinateur sur place, ou répare Windows avec `--force`, en gardant applications et fichiers : le Setup d'un support, personnalisé ou non.
+La commande contrôle d'abord langue, architecture, édition, version, place, BitLocker et redémarrage en attente. Une mise à niveau n'a pas de fichier de
+réponses. Avec `--preset`, le preset est appliqué au nouveau Windows avant l'ouverture de session. `--target` est refusée. Options `-w`, `--workspace`, `--what-if`, `-y`, `--yes`,
+`--verbose` et `--log` [plus haut](#windows-installé) ; les autres réglages sont ceux de
+[`deployment.upgrade`](presets.md#deployment--fog-wds-et-kit-réseau).
+
+| Option | Description |
+|---|---|
+| `-p`, `--preset <FICHIER>` | Preset appliqué au nouveau Windows ; ses options `deployment.upgrade` servent. |
+| `--check` | Contrôle seulement ; code de sortie 10 si c'est impossible. |
+| `--scan` | Comme `--check`, avec l'analyse de compatibilité de Setup. |
+| `--result` | Relit les journaux de la dernière mise à niveau ; code de sortie 10 si elle a échoué. |
+| `--script <FICHIER>` | Écrit le script de mise à niveau, pour un partage ou un autre outil. |
+| `--force` | Refait la même version (réparation) ; remplace aussi le fichier de `--script`. |
+| `--downloads <CHOIX>` | Ce que Setup télécharge : `Enable`, `Disable`, `NoDrivers`, `NoLcu` ou `NoDriversNoLcu`. |
+| `--ignore-warnings` | Passe les avertissements de compatibilité de Setup. |
+| `--unsupported-hardware` | Accepte un ordinateur sans TPM 2.0, Secure Boot ou processeur pris en charge. |
+| `--json` | Sortie JSON, avec `--check`, `--scan` ou `--result`. |
+
+```powershell
+ntlike host upgrade D:\ISO\Win11-perso.iso --scan
+ntlike host upgrade \\nas\win11 --preset poste.ntlike.json --yes
+ntlike host upgrade --result
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `from`, `edition`, `version`, `languages`, `architecture` | Windows actuel, puis ce que le support installerait. |
+| `findings` | Contrôles : `severity` (`info`, `warning`, `error`), `text`, `detail`. |
+| `isBlocked` | `true` si Setup refuserait. |
+| `state` | Avec `--result` : `none`, `pending`, `succeeded` ou `failed`. |
+| `code`, `extend`, `target` | Avec `--result` : codes de Setup (`0xC1900208`) et version visée. |
+| `advice`, `details`, `logs` | Avec `--result` : quoi faire, ce que disent les journaux, leur dossier. |
+
+### `ntlike host updates`
+
+Cherche les mises à jour de l'ordinateur avec l'agent Windows Update et installe celles qui sont choisies ; `--preset` installe plutôt celles d'un preset,
+fichiers et `updates.online` compris, avec DISM. Options `--target` (avec `--preset`), `-w`, `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et
+`--log` [plus haut](#windows-installé).
+
+| Option | Description |
+|---|---|
+| `--install` | Installe par l'agent Windows Update ; sans numéro KB, tout sauf les facultatives. |
+| `--drivers` | Prend aussi les pilotes proposés. |
+| `-p`, `--preset <FICHIER>` | Installe plutôt les mises à jour de ce preset avec DISM. |
+| `--history` | Affiche l'historique et ses échecs. |
+| `--json` | Sortie JSON d'une liste. |
+
+```powershell
+ntlike host updates
+ntlike host updates KB5072033 --yes
+ntlike host updates --history --json
+ntlike host updates --preset poste.ntlike.json --what-if
+```
+
+| Propriété JSON | Contenu |
+|---|---|
+| `id`, `title`, `kb`, `size`, `category` | Mise à jour proposée : identifiant, titre, numéro, octets, classification. |
+| `driver`, `optional`, `downloaded`, `restart` | Pilote, facultative, déjà téléchargée, demande un redémarrage. |
+| `date`, `state`, `uninstall` | Avec `--history` : date, `running`, `succeeded`, `partial`, `failed` ou `aborted`, désinstallation. |
+| `code`, `meaning`, `stateText` | Avec `--history` : code d'erreur, sa signification, le tout en une phrase. |
+
+### `ntlike host draft`
+
+Écrit un preset d'après un Windows installé : ce qui a été retiré, activé ou réglé depuis son image d'origine, montée en lecture seule. Prenez l'image du
+même build : sinon des différences viennent de la version. Logiciels, pilotes, comptes et fichiers ne sont pas repris. Options `--target` et `-w`,
+`--workspace` [plus haut](#windows-installé).
+
+| Option | Description |
+|---|---|
+| `-i`, `--index <INDEX>` | Édition de l'image. Par défaut : celle de Windows. |
+| `-o`, `--output <FICHIER>` | Preset à créer. Obligatoire. |
+| `--force` | Remplace un fichier existant. |
+
+```powershell
+ntlike host draft D:\Win11\sources\install.wim -o poste.ntlike.json
 ```
 
 ## ISO

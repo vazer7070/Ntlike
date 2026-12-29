@@ -11,7 +11,7 @@ namespace Ntlike.Core.Inventory;
 /// Inventaire d'une image montée. Chaque appel ouvre les ruches et les fichiers dont il a besoin et les referme avant de rendre
 /// son résultat : rien ne retient l'image au démontage.
 /// </summary>
-public sealed class OfflineImageInventory(IFileSystem files) : IImageInventory
+public sealed class OfflineImageInventory(IFileSystem files, ILiveHives? live = null) : IImageInventory
 {
     private const string PackageManifests = @"Windows\servicing\Packages\";
     private const int KernelDriver = 0x1;
@@ -257,7 +257,7 @@ public sealed class OfflineImageInventory(IFileSystem files) : IImageInventory
                     throw new DirectoryNotFoundException($"Dossier de montage introuvable : {imageRoot}");
                 }
 
-                using var image = new Image(imageRoot);
+                using var image = new Image(imageRoot, live);
                 return read(image);
             },
             cancellationToken);
@@ -268,10 +268,10 @@ public sealed class OfflineImageInventory(IFileSystem files) : IImageInventory
     {
         private readonly Lazy<IndirectStringResolver> _texts;
 
-        public Image(string root)
+        public Image(string root, ILiveHives? live)
         {
             Files = new ImageFileTree(root);
-            Hives = new ImageHives(Files);
+            Hives = new ImageHives(Files, live is null ? null : path => live.Find(root, path));
             _texts = new Lazy<IndirectStringResolver>(() => new IndirectStringResolver(Files, IndirectStringResolver.ReadLanguages(Hives)));
         }
 

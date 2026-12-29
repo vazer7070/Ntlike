@@ -14,6 +14,7 @@ public static class IssuePages
 {
     public static readonly IssuePage Home = new("HomeViewModel", "Accueil");
     public static readonly IssuePage Source = new("SourceViewModel", "Source");
+    public static readonly IssuePage Installed = new("InstalledViewModel", "Windows installé");
     public static readonly IssuePage Workspace = new("WorkspaceViewModel", "Espace de travail");
     public static readonly IssuePage Components = new("ComponentsViewModel", "Composants");
     public static readonly IssuePage Tasks = new("TasksViewModel", "Tâches planifiées");
@@ -83,6 +84,7 @@ public static class IssuePages
         ("deployment.wds", Wds),
         ("deployment.network", NetworkKit),
         ("deployment.pxe", Pxe),
+        ("deployment.upgrade", Installed),
     ];
 
     /// <summary>Domaines des codes, pour les problèmes sans propriété.</summary>
@@ -109,6 +111,7 @@ public static class IssuePages
         ["FOG"] = Fog,
         ["WDS"] = Wds,
         ["NET"] = NetworkKit,
+        ["HOST"] = Installed,
     };
 
     /// <summary>Codes dont le domaine est partagé entre plusieurs pages et qui n'indiquent pas toujours de propriété.</summary>

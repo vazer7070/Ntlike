@@ -1,0 +1,565 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Ntlike.Core.Components;
+using Ntlike.Core.Components.Protections;
+using Ntlike.Core.Dism;
+using Ntlike.Core.Drivers;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Files;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
+using Ntlike.Core.Security;
+using Ntlike.Core.Updates;
+using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
+
+namespace Ntlike.Core.Installed;
+
+/// <summary>Windows installé à modifier, et ce que l'utilisateur a choisi pour lui.</summary>
+public sealed record InstalledRequest
+{
+    public required InstalledWindows Windows { get; init; }
+
+    /// <summary>Les réglages personnels vont aussi aux comptes existants, pas seulement aux prochains.</summary>
+    public bool Users { get; init; }
+
+    /// <summary>Point de restauration avant la première modification.</summary>
+    public bool RestorePoint { get; init; }
+
+    /// <summary>Seulement les mises à jour du preset (<c>updates</c>), fichiers et catalogue compris.</summary>
+    public bool UpdatesOnly { get; init; }
+}
+
+/// <summary>
+/// Plan qui amène un Windows installé à ce que demande un preset : même modèle, même exécution, même journal et même rapport que la
+/// construction d'une image. Seules les parties du preset qui ont un sens sur un Windows installé y sont.
+/// </summary>
+/// <remarks>
+/// Un seul script, écrit au début, fait les retraits, les fonctionnalités, les services et le registre : c'est celui de la comparaison
+/// (<see cref="InstalledScript"/>). Les ajouts qui lisent des fichiers (mises à jour, pilotes, applications, logiciels) reprennent les
+/// étapes d'une image, avec <c>/Online</c> pour le Windows démarré.
+/// </remarks>
+public static class InstalledPlanBuilder
+{
+    private const string ScriptName = "ntlike-installe.ps1";
+
+    private const string SecretName = "ntlike-installe.json";
+
+    /// <summary>pnputil : 259, aucun périphérique à mettre à jour ; le pilote est tout de même dans le magasin.</summary>
+    private static readonly int[] PnpUtilSuccess = [0, 259, 3010];
+
+    private static readonly string[] SpecializedPrefixes = ["unattend", "domain", "bootImage", "media", "output", "deployment", "additions", "commands", "build"];
+
+    /// <summary>Contexte d'un Windows installé ; <paramref name="windows"/> null : un ordinateur dont on ne sait rien (tâche, snapin).</summary>
+    internal static PlanContext CreateContext(Preset preset, BuildRequest request, InstalledWindows? windows, ISecretResolver secrets, IToolLocator? tools, IPlanInputs? inputs)
+    {
+        var context = new PlanContext(EffectiveRemovals.Of(preset).Preset, request, new WorkspaceLayout(request.WorkspaceRoot), secrets, tools, inputs);
+        context.MediaRoot = null;
+        context.BeginEdition(new ImageTarget
+        {
+            Kind = ImageTargetKind.Install,
+            ImageFile = windows?.Root ?? @"C:\",
+            Index = 1,
+            Name = windows?.Computer,
+            Info = windows?.ToImageInfo(),
+            Architecture = windows?.Architecture ?? ImageArchitecture.Amd64,
+            Build = windows?.Build,
+            MountDirectory = windows?.Root ?? @"C:\",
+            AlreadyMounted = true,
+        });
+        return context;
+    }
+
+    public static BuildPlan Build(Preset preset, BuildRequest request, ISecretResolver secrets, IToolLocator tools, IPlanInputs inputs, PresetValidationContext? validationContext = null)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(request);
+        var options = request.Installed ?? throw new ArgumentException("Aucun Windows installé dans la demande.", nameof(request));
+        var windows = options.Windows;
+        if (options.UpdatesOnly)
+        {
+            preset = new Preset { Name = "Mises à jour", Updates = preset.Updates, Build = preset.Build };
+        }
+
+        var context = CreateContext(preset, request, windows, secrets, tools, inputs);
+        var plan = NewPlan(context, windows, preset.Name);
+
+        // Ce qui n'a pas d'effet ici ne peut pas arrêter la correction.
+        plan.Issues.AddRange(PresetValidator.Validate(preset, validationContext).Where(i => !IsIgnored(i.Path)));
+        AddIgnored(context, preset, windows);
+
+        var reference = InstalledReference.Of(context);
+        var steps = new List<PlanStep>();
+        if (options.RestorePoint)
+        {
+            AddRestorePoint(context, windows, steps);
+        }
+
+        AddRemovals(context, reference, steps);
+        var removalsEnd = steps.Count;
+        steps.AddRange(UpdatePlanner.IntegrateUpdates(context).Select(s => ToInstalled(s, windows)));
+        if (steps.Count > removalsEnd)
+        {
+            // Une mise à jour remet des applications, des capacités et des paquets.
+            foreach (var (section, title, phase) in new[] { ("apps", "Applications revenues", PlanPhase.RemoveComponents), ("packages", "Paquets revenus", PlanPhase.RemoveComponents) })
+            {
+                if (Has(reference, section))
+                {
+                    steps.Add(SectionStep(context, options, title, section, phase));
+                }
+            }
+        }
+
+        if (Has(reference, "capabilities"))
+        {
+            steps.Add(SectionStep(context, options, "Capacités", "capabilities", PlanPhase.EnableFeatures));
+        }
+
+        if (Has(reference, "features"))
+        {
+            steps.Add(SectionStep(context, options, "Fonctionnalités", "features", PlanPhase.EnableFeatures));
+        }
+
+        steps.AddRange(Drivers(context, windows));
+        foreach (var (section, title) in new[] { ("paths", "Fichiers retirés"), ("tasks", "Tâches planifiées"), ("services", "Services") })
+        {
+            if (Has(reference, section))
+            {
+                steps.Add(SectionStep(context, options, title, section, section == "services" ? PlanPhase.Registry : PlanPhase.RemoveComponents));
+            }
+        }
+
+        steps.AddRange(ComponentPlanner.ProvisionApps(context).Select(s => ToInstalled(s, windows)));
+        if (reference.Registry.Count > 0)
+        {
+            steps.Add(SectionStep(context, options, "Réglages", "registry", PlanPhase.Registry, reference.Secrets));
+        }
+
+        if (windows.Online)
+        {
+            steps.AddRange(OnlineSettings(context));
+            steps.AddRange(Software(context));
+        }
+
+        if (steps.Count == 0)
+        {
+            context.AddIssue(IssueSeverity.Info, InstalledIssueCodes.NothingToDo, options.UpdatesOnly ? "Ce preset n'ajoute aucune mise à jour." : "Ce preset ne demande rien à un Windows installé.");
+        }
+
+        Complete(context, plan, windows, steps, ScriptPath(context), "Écrit le script de correction du preset", InstalledScript.Generate(context, reference));
+        plan.Contents = plan.Contents! with { WritesReport = preset.Build.Report };
+        return plan;
+    }
+
+    /// <summary>Plan sur un Windows installé ; <see cref="Complete"/> lui donne ses étapes.</summary>
+    internal static BuildPlan NewPlan(PlanContext context, InstalledWindows windows, string subject) => new()
+    {
+        Title = $"{Name(windows)} — {subject}",
+        PresetName = context.Preset.Name,
+        PresetFile = context.Request.PresetFile,
+        Layout = context.Layout,
+        CreatedAt = context.Timestamp,
+        Identity = context.Identity,
+    };
+
+    /// <summary>
+    /// Ajoute les étapes au plan, avec l'écriture du script qu'elles lancent (<paramref name="script"/>, null = aucun) et sa suppression.
+    /// </summary>
+    internal static void Complete(PlanContext context, BuildPlan plan, InstalledWindows windows, List<PlanStep> steps, string? script, string description, string? content)
+    {
+        if (steps.Count > 0)
+        {
+            var actions = new List<PlanAction> { new CreateDirectoryAction(context.Layout.ScratchDirectory), new CreateDirectoryAction(context.Layout.LogDirectory) };
+            if (script is not null)
+            {
+                actions.Add(new WriteTextFileAction(script, content!) { Description = description, Encoding = TextFileEncoding.Utf8Bom });
+                steps.Add(new PlanStep
+                {
+                    Id = context.StepId("cleanup"),
+                    Title = "Nettoyage",
+                    Phase = PlanPhase.Cleanup,
+                    Actions = [new DeletePathAction(script) { IgnoreMissing = true, Description = "Supprime le script" }],
+                    OnFailure = FailurePolicy.Continue,
+                });
+            }
+
+            steps.Insert(0, new PlanStep { Id = context.StepId("prepare"), Title = $"Préparation de {Name(windows)}", Phase = PlanPhase.Prepare, Actions = actions });
+        }
+
+        foreach (var step in steps)
+        {
+            step.TargetLabel = windows.Label;
+        }
+
+        plan.Steps.AddRange(steps);
+        plan.Contents = new BuildContents
+        {
+            SourcePath = windows.Label,
+            Editions = [windows.Label],
+            Indexes = [1],
+            Installed = true,
+            WritesReport = true,
+        };
+        plan.PlanningIssues = context.Issues.ToList();
+        var merged = ValidationIssues.Merge(plan.Issues, context.Issues);
+        plan.Issues.Clear();
+        plan.Issues.AddRange(merged);
+        PlanBuilder.EnsureUniqueIds(plan);
+    }
+
+    /// <summary>Retraits qui passent avant les mises à jour, comme dans une image.</summary>
+    private static void AddRemovals(PlanContext context, InstalledReference reference, List<PlanStep> steps)
+    {
+        var options = context.Request.Installed!;
+        foreach (var (section, title) in new[] { ("apps", "Applications"), ("packages", "Paquets"), ("drivers", "Pilotes retirés") })
+        {
+            if (Has(reference, section))
+            {
+                steps.Add(SectionStep(context, options, title, section, section == "drivers" ? PlanPhase.Drivers : PlanPhase.RemoveComponents));
+            }
+        }
+
+        var gone = reference.Remove.Where(r => r.Key is "paths" or "services" or "tasks" or "packages" or "systemApps").Sum(r => RemovalPatterns.Parse(r.Value).Remove.Count);
+        if (gone > 0 && options.Windows.Online)
+        {
+            context.AddIssue(
+                IssueSeverity.Warning,
+                InstalledIssueCodes.Irreversible,
+                $"{options.Windows.Computer} : {gone} retrait{(gone > 1 ? "s" : string.Empty)} que Windows ne sait pas défaire.",
+                "components",
+                "Fichiers, services, tâches, paquets et applications système : une réparation sur place les remet, un point de restauration n'en remet qu'une partie.");
+        }
+    }
+
+    private static bool Has(InstalledReference reference, string section) => section switch
+    {
+        "apps" => reference.Remove.ContainsKey("appx") || reference.Remove.ContainsKey("systemApps"),
+        "capabilities" => reference.Remove.ContainsKey("capabilities") || reference.AddCapabilities.Count > 0,
+        "features" => reference.Remove.ContainsKey("features") || reference.EnableFeatures.Count > 0,
+        "tasks" => reference.Remove.ContainsKey("tasks") || reference.Remove.ContainsKey("disabledTasks"),
+        "services" => reference.Remove.ContainsKey("services") || reference.Services.Count > 0,
+        _ => reference.Remove.ContainsKey(section),
+    };
+
+    private static string ScriptPath(PlanContext context) => WinPath.Combine(context.Layout.TempDirectory, "Installed", ScriptName);
+
+    private static string SecretPath(PlanContext context) => WinPath.Combine(context.Layout.TempDirectory, "Installed", SecretName);
+
+    /// <summary>Une section du script ; il refuse un ordinateur qui n'est pas celui de l'aperçu.</summary>
+    private static PlanStep SectionStep(PlanContext context, InstalledRequest options, string title, string section, PlanPhase phase, IReadOnlyDictionary<string, string>? secrets = null)
+    {
+        var windows = options.Windows;
+        var secret = secrets is { Count: > 0 };
+        var arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + CommandLine.QuoteAlways(ScriptPath(context))
+            + " -Action Apply -Section " + section
+            + (windows.Computer.Length == 0 ? string.Empty : " -Computer " + CommandLine.QuoteAlways(windows.Computer))
+            + (windows.Online ? string.Empty : " -Mount " + CommandLine.QuoteAlways(windows.Root))
+            + (options.Users && windows.Online ? " -Users" : string.Empty)
+            + (secret ? " -SecretFile " + CommandLine.QuoteAlways(SecretPath(context)) : string.Empty)
+            + " -Report";
+        var step = new PlanStep
+        {
+            Id = context.StepId("installed-" + section),
+            Title = title,
+            Phase = phase,
+            IsLongRunning = section is "apps" or "packages" or "capabilities" or "features",
+            OnFailure = FailurePolicy.Continue,
+            Actions =
+            [
+                new RunProcessAction(context.Tools.PowerShellPath, arguments)
+                {
+                    Description = $"{title} : corrige {Name(windows)}",
+                    SuccessExitCodes = [0, 3010],
+                },
+            ],
+        };
+        if (secret)
+        {
+            step.Actions.Insert(0, new WriteTextFileAction(SecretPath(context), JsonSerializer.Serialize(secrets, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+            {
+                Description = "Valeurs secrètes du registre",
+                Encoding = TextFileEncoding.Utf8,
+                Sensitive = true,
+            });
+            step.Finally.Add(new DeletePathAction(SecretPath(context)) { IgnoreMissing = true, Description = "Supprime les valeurs secrètes" });
+        }
+
+        return step;
+    }
+
+    private static void AddRestorePoint(PlanContext context, InstalledWindows windows, List<PlanStep> steps)
+    {
+        if (!windows.Online || windows.InstallationType.StartsWith("Server", StringComparison.OrdinalIgnoreCase))
+        {
+            context.AddIssue(IssueSeverity.Warning, InstalledIssueCodes.NoRestorePoint, "Pas de point de restauration : Windows n'en fait pas ici.", detail: "Windows Server et un Windows éteint n'ont pas la restauration du système.");
+            return;
+        }
+
+        steps.Add(new PlanStep
+        {
+            Id = context.StepId("restore-point"),
+            Title = "Point de restauration",
+            Phase = PlanPhase.Prepare,
+            Actions = [new PowerShellAction(InstalledScript.Template("RestorePoint").TrimStart('\uFEFF')) { Description = $"Crée un point de restauration sur {Name(windows)}" }],
+            IsLongRunning = true,
+        });
+    }
+
+    internal static string Name(InstalledWindows windows) => windows.Computer.Length == 0 ? windows.Root : windows.Computer;
+
+    /// <summary>
+    /// Étape d'une image pour un Windows installé. <c>/Image:"C:\"</c> devient <c>/Online</c> ; les contrôles qui lisent les ruches d'une
+    /// image montée ne valent pas pour un Windows démarré.
+    /// </summary>
+    internal static PlanStep ToInstalled(PlanStep step, InstalledWindows windows)
+    {
+        if (!windows.Online)
+        {
+            return step;
+        }
+
+        var image = DismArgs.Target(DismImageRef.Offline(windows.Root));
+        for (var i = 0; i < step.Actions.Count; i++)
+        {
+            step.Actions[i] = step.Actions[i] switch
+            {
+                RunProcessAction run when run.Arguments?.Contains(image, StringComparison.Ordinal) == true => run with
+                {
+                    Arguments = run.Arguments.Replace(image, "/Online" + (run.Arguments.Contains("/Add-Package", StringComparison.Ordinal) ? " /NoRestart" : string.Empty), StringComparison.Ordinal),
+                    SuccessExitCodes = [.. run.SuccessExitCodes.Union(DismErrors.OnlineSuccessExitCodes)],
+                    Guard = null,
+                },
+                PowerShellAction script when script.Script.Contains(image, StringComparison.Ordinal) => script with { Script = script.Script.Replace(image, "/Online /NoRestart", StringComparison.Ordinal), Guard = null },
+                var action => action,
+            };
+        }
+
+        return step;
+    }
+
+    /// <summary>Dossiers de pilotes : DISM n'en ajoute pas à un Windows démarré, pnputil les installe sur les périphériques présents.</summary>
+    private static IEnumerable<PlanStep> Drivers(PlanContext context, InstalledWindows windows)
+    {
+        if (!windows.Online)
+        {
+            var offline = new Preset { Name = context.Preset.Name, Drivers = NtlikeDrivers(context.Preset.Drivers) };
+            var copy = CreateContext(offline, context.Request, windows, context.Secrets, context.Tools, context.Inputs);
+            var steps = DriverPlanner.AddDrivers(copy).ToList();
+            context.Issues.AddRange(copy.Issues);
+            return steps;
+        }
+
+        var sources = context.Preset.Drivers?.Sources ?? [];
+        var result = new List<PlanStep>();
+        for (var i = 0; i < sources.Count; i++)
+        {
+            if (sources[i] is not { Enabled: true } source || !source.Targets.HasFlag(ImageTargets.Install) || string.IsNullOrWhiteSpace(source.Path))
+            {
+                continue;
+            }
+
+            var path = PlanningSupport.ExpandPath(context, source.Path, out _);
+            if (path is null || (PlanningSupport.CanVerify(context, path) && !context.Inputs.DirectoryExists(path) && !context.Inputs.FileExists(path)))
+            {
+                context.AddIssue(IssueSeverity.Error, DriverIssueCodes.NotFound, $"Dossier de pilotes {PlanningSupport.QuotePath(source.Path.Trim())} introuvable.", $"drivers.sources[{i}].path");
+                continue;
+            }
+
+            var isInf = WinPath.GetExtension(path).Equals(".inf", StringComparison.OrdinalIgnoreCase);
+            var label = string.IsNullOrWhiteSpace(source.Label) ? path : source.Label.Trim();
+            result.Add(new PlanStep
+            {
+                Id = context.StepId("drivers-add"),
+                Title = $"Pilotes : {ShortText.Path(label)}",
+                Phase = PlanPhase.Drivers,
+                    OnFailure = FailurePolicy.Continue,
+                IsLongRunning = true,
+                Report = [new ReportEntry(ReportSections.Drivers, ReportStatus.Added, label)],
+                Actions =
+                [
+                    new RunProcessAction(
+                        HostTools.Find("pnputil.exe"),
+                        "/add-driver " + CommandLine.QuoteAlways(isInf ? path : WinPath.Combine(path, "*.inf")) + (source.Recurse && !isInf ? " /subdirs" : string.Empty) + " /install")
+                    {
+                        Description = $"Installe les pilotes de {path}",
+                        SuccessExitCodes = [.. PnpUtilSuccess],
+                    },
+                ],
+            });
+        }
+
+        return result;
+    }
+
+    /// <summary>Les retraits de pilotes sont faits par le script.</summary>
+    private static DriverOptions NtlikeDrivers(DriverOptions? drivers) => drivers is null ? new DriverOptions() : new DriverOptions
+    {
+        Sources = drivers.Sources,
+        ForceUnsigned = drivers.ForceUnsigned,
+        SkipArchitectureMismatch = drivers.SkipArchitectureMismatch,
+    };
+
+    /// <summary>Ce que quelques réglages font par une commande plutôt que par le registre.</summary>
+    private static IEnumerable<PlanStep> OnlineSettings(PlanContext context)
+    {
+        var library = InstalledScript.Template("Hooks").TrimStart('\uFEFF');
+        foreach (var hook in context.Contributions.SetupCompleteHooks.Where(h => !h.ContainsSecret).OrderBy(h => h.Order).ToList())
+        {
+            yield return new PlanStep
+            {
+                Id = context.StepId("installed-setting"),
+                Title = hook.Label,
+                Phase = PlanPhase.Registry,
+                OnFailure = FailurePolicy.Continue,
+                Actions = [new PowerShellAction(library + "\r\n" + hook.PowerShell) { Description = hook.Label }],
+            };
+        }
+    }
+
+    /// <summary>Logiciels, chacun par le moteur de la post-installation : conditions, détection, arguments secrets, codes de retour.</summary>
+    private static List<PlanStep> Software(PlanContext context)
+    {
+        var steps = new List<PlanStep>();
+        var software = context.Preset.PostSetup?.Software ?? [];
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < software.Count; i++)
+        {
+            if (software[i] is not { Enabled: true } item)
+            {
+                continue;
+            }
+
+            var copy = item.Copy();
+            copy.Embed = false;
+            if (copy.RestartAfter == RestartBehavior.Always)
+            {
+                // Le redémarrage est demandé à la fin, pas au milieu de la correction.
+                copy.RestartAfter = RestartBehavior.WhenRequested;
+            }
+
+            var name = SafeFileName.From(string.IsNullOrWhiteSpace(item.Name) ? "logiciel" : item.Name, "logiciel").ToLowerInvariant();
+            var key = name;
+            for (var n = 2; !keys.Add(key); n++)
+            {
+                key = $"{name}-{n}";
+            }
+
+            var issues = new List<ValidationIssue>();
+            var model = PostSetupAnalyzer.AnalyzeStandalone(context, copy, i, key, issues);
+            context.Issues.AddRange(issues);
+            if (model is null)
+            {
+                continue;
+            }
+
+            var planned = model.Software[0];
+            var folder = WinPath.Combine(context.Layout.TempDirectory, "Installed", key);
+            var script = WinPath.Combine(folder, "installer.ps1");
+            var actions = new List<PlanAction>
+            {
+                new WriteTextFileAction(script, PostSetupScriptGenerator.StandaloneScript(model)) { Description = "Script d'installation", Encoding = TextFileEncoding.Utf8Bom },
+            };
+            if (planned.LocalSource is { } source)
+            {
+                var files = WinPath.Combine(folder, PostSetupPaths.StandaloneFilesFolder);
+                actions.Add(planned.CopyFolder
+                    ? new CopyAction(WinPath.GetDirectoryName(source) ?? source, files) { Recurse = true, Description = $"Copie le dossier de {planned.DisplayName}" }
+                    : new CopyAction(source, WinPath.Combine(files, planned.FileName ?? WinPath.GetFileName(source))) { Description = $"Copie {WinPath.GetFileName(source)}" });
+            }
+
+            if (planned.Execution.SecretFile is { } secretFile)
+            {
+                actions.Add(new WriteTextFileAction(WinPath.Combine(folder, secretFile), planned.Execution.SecretText ?? string.Empty) { Description = "Arguments secrets", Encoding = TextFileEncoding.Utf8Bom, Sensitive = true });
+            }
+
+            actions.Add(new RunProcessAction(context.Tools.PowerShellPath, "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + CommandLine.QuoteAlways(script))
+            {
+                Description = $"Installe {planned.DisplayName}",
+                SuccessExitCodes = [0, 3010],
+            });
+            steps.Add(new PlanStep
+            {
+                Id = context.StepId("software"),
+                Title = $"Logiciel : {planned.DisplayName}",
+                Phase = PlanPhase.Software,
+                OnFailure = item.ContinueOnError ? FailurePolicy.Continue : FailurePolicy.Abort,
+                IsLongRunning = true,
+                Report = [new ReportEntry(ReportSections.Software, ReportStatus.Added, planned.DisplayName)],
+                Actions = actions,
+                Finally = [new DeletePathAction(folder) { Recurse = true, IgnoreMissing = true, Description = "Supprime les fichiers d'installation" }],
+            });
+        }
+
+        return steps;
+    }
+
+    private static bool IsIgnored(string? path) =>
+        path is not null && SpecializedPrefixes.Any(p => path.Equals(p, StringComparison.OrdinalIgnoreCase) || path.StartsWith(p + ".", StringComparison.OrdinalIgnoreCase) || path.StartsWith(p + "[", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Ce que le preset demande et qu'un Windows installé ne reçoit pas, dit une seule fois.</summary>
+    private static void AddIgnored(PlanContext context, Preset preset, InstalledWindows windows)
+    {
+        var ignored = IgnoredParts(preset);
+        if (ignored.Count > 0)
+        {
+            var (message, detail) = ShortText.Fit($"Sans effet sur un Windows installé : {string.Join(", ", ignored)}.");
+            context.AddIssue(IssueSeverity.Info, InstalledIssueCodes.Ignored, message, detail: detail);
+        }
+
+        if (!windows.Online)
+        {
+            var online = new List<string>();
+            if ((preset.PostSetup?.Software ?? []).Any(s => s is { Enabled: true }))
+            {
+                online.Add("logiciels");
+            }
+
+            if (preset.Components?.DisableTasks is { Count: > 0 })
+            {
+                online.Add("tâches désactivées");
+            }
+
+            if (online.Count > 0)
+            {
+                context.AddIssue(IssueSeverity.Warning, InstalledIssueCodes.OnlineOnly, $"Seulement sur un Windows démarré : {string.Join(", ", online)}.");
+            }
+        }
+    }
+
+    /// <summary>Noms des parties remplies du preset qui ne concernent qu'une image.</summary>
+    internal static IReadOnlyList<string> IgnoredParts(Preset preset)
+    {
+        var blank = new Preset();
+        bool Filled(Func<Preset, object?> part) => !Serialization.NtlikeJson.Serialize(part(preset), indented: false).Equals(Serialization.NtlikeJson.Serialize(part(blank), indented: false), StringComparison.Ordinal);
+        var parts = new List<string>();
+        void Add(string name, Func<Preset, object?> part)
+        {
+            if (Filled(part))
+            {
+                parts.Add(name);
+            }
+        }
+
+        Add("ajouts", p => p.Additions);
+        Add("commandes de construction", p => p.Commands);
+        Add("fichier de réponses", p => p.Unattend);
+        Add("domaine", p => p.Domain);
+        Add("scripts de post-installation", p => p.PostSetup.Scripts);
+        Add("images de démarrage", p => p.BootImage);
+        Add("support et image produits", p => new object[] { p.Media, p.Output });
+        Add("déploiement", p => p.Deployment);
+        Add("langue, édition, fichiers et apparence", p =>
+        {
+            var settings = Serialization.NtlikeJson.Clone(p.Settings);
+            settings.Oem = null;
+            return settings;
+        });
+        Add("pilotes fournis avec Windows", p => p.Drivers.RemoveInboxDrivers);
+        Add("packs de pilotes", p => p.Drivers.Packs);
+        Add("réduction du magasin de composants", p => p.Components.TrimComponentStore);
+        return parts;
+    }
+}

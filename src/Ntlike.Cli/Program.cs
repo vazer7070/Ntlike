@@ -538,6 +538,51 @@ public static class Program
                 .WithExample("image", "cleanup", "--workspace", @"D:\NTLike");
         });
 
+        config.AddBranch("host", host =>
+        {
+            host.SetDescription("Windows installé : cet ordinateur, un autre volume ou un disque virtuel.");
+            host.AddCommand<HostInfoCommand>("info")
+                .WithDescription("Affiche l'identité du Windows installé, et les autres de cet ordinateur.")
+                .WithExample("host", "info")
+                .WithExample("host", "info", "--target", @"E:\", "--json");
+            host.AddCommand<HostCheckCommand>("check")
+                .WithDescription("Compare un Windows installé à un preset ; code de sortie 10 s'il diffère.")
+                .WithExample("host", "check", "poste.ntlike.json")
+                .WithExample("host", "check", "poste.ntlike.json", "--users", "-o", "poste.html")
+                .WithExample("host", "check", "poste.ntlike.json", "--target", @"D:\VM\poste.vhdx", "--json");
+            host.AddCommand<HostApplyCommand>("apply")
+                .WithDescription("Applique un preset à un Windows installé ; --what-if simule.")
+                .WithExample("host", "apply", "poste.ntlike.json", "--what-if")
+                .WithExample("host", "apply", "poste.ntlike.json", "--restore-point", "--users")
+                .WithExample("host", "apply", "poste.ntlike.json", "--target", @"E:\", "--yes");
+            host.AddCommand<HostScriptCommand>("script")
+                .WithDescription("Écrit le script qui compare ou corrige un poste sans NTLike.")
+                .WithExample("host", "script", "poste.ntlike.json", "-o", "poste.ps1");
+            host.AddCommand<HostKeepCommand>("keep")
+                .WithDescription("Refait les retraits d'un preset après chaque mise à jour de Windows.")
+                .WithExample("host", "keep")
+                .WithExample("host", "keep", "poste.ntlike.json")
+                .WithExample("host", "keep", "--remove", "--yes");
+            host.AddCommand<HostRepairCommand>("repair")
+                .WithDescription("Vérifie et répare un Windows installé, étape par étape.")
+                .WithExample("host", "repair", "--check")
+                .WithExample("host", "repair", "store", "--source", @"D:\Win11.iso", "--limit-access")
+                .WithExample("host", "repair", "boot", "--target", @"E:\", "--yes");
+            host.AddCommand<HostUpgradeCommand>("upgrade")
+                .WithDescription("Met à niveau ou répare sur place, en gardant applications et fichiers.")
+                .WithExample("host", "upgrade", @"D:\ISO\Win11-perso.iso", "--scan")
+                .WithExample("host", "upgrade", @"\\nas\win11", "--preset", "poste.ntlike.json", "--yes")
+                .WithExample("host", "upgrade", "--result");
+            host.AddCommand<HostUpdatesCommand>("updates")
+                .WithDescription("Cherche et installe les mises à jour de l'ordinateur, ou lit leur historique.")
+                .WithExample("host", "updates")
+                .WithExample("host", "updates", "KB5072033", "--yes")
+                .WithExample("host", "updates", "--history", "--json");
+            host.AddCommand<HostDraftCommand>("draft")
+                .WithDescription("Écrit un preset d'après un Windows installé et son image d'origine.")
+                .WithExample("host", "draft", @"D:\Win11\sources\install.wim", "-o", "poste.ntlike.json");
+        });
+
         config.AddBranch("report", report =>
         {
             report.SetDescription("Constructions faites, et leurs rapports.");

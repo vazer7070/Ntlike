@@ -7,6 +7,8 @@ using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
+using Ntlike.Core.Installed;
+
 namespace Ntlike.Core.Presets;
 
 public static partial class PresetValidator
@@ -25,6 +27,10 @@ public static partial class PresetValidator
                 CheckStringList(components.RemovePackages, "components.removePackages", "NTL-COMP-101", "NTL-COMP-103", "des paquets à supprimer");
                 CheckStringList(components.RemovePaths, "components.removePaths", "NTL-COMP-101", "NTL-COMP-103", "des fichiers à supprimer");
                 CheckProtections(components);
+                if (components.RemoveAgain && P.System == PresetSystem.Windows && !InstalledScript.RemovesAgain(P))
+                {
+                    Report(IssueSeverity.Info, "NTL-HOST-101", "components.removeAgain", "Aucun retrait à refaire après une mise à jour.");
+                }
 
                 // Ce qui n'est pas retiré (niveau, fonctions protégées) n'a pas à être signalé.
                 components = Removals.Components;
@@ -224,11 +230,15 @@ public static partial class PresetValidator
                 return;
             }
 
-            Report(
-                IssueSeverity.Warning,
-                "NTL-COMP-108",
-                "components.removePaths",
-                "Une mise à jour de Windows peut remettre les fichiers supprimés.");
+            if (!components.RemoveAgain)
+            {
+                Report(
+                    IssueSeverity.Warning,
+                    "NTL-COMP-108",
+                    "components.removePaths",
+                    "Une mise à jour de Windows peut remettre les fichiers supprimés.");
+            }
+
             foreach (var notice in RemovalAdvice.ForPaths(components.RemovePaths, "components.removePaths"))
             {
                 if (notice.Reason == RemovalReason.InvalidPath)

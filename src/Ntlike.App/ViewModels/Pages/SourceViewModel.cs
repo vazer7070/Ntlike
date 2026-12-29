@@ -423,6 +423,10 @@ public sealed partial class SourceViewModel : PageViewModel
     [RelayCommand]
     private void Download() => _messenger.Send(new NavigateToPageNamedRequest("DownloadViewModel"));
 
+    /// <summary>Le Windows de cet ordinateur ou d'un autre volume, à la place d'une image.</summary>
+    [RelayCommand]
+    private void ShowInstalled() => _messenger.Send(new NavigateToPageNamedRequest(nameof(InstalledViewModel)));
+
     /// <summary>Relance NTLike en administrateur, avec le preset ouvert.</summary>
     [RelayCommand]
     private void RestartElevated() => ElevatedRestart.Run(Session, _toolStatus, _dialogs, _log);

@@ -8,6 +8,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Utilities;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -34,11 +35,11 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
 
     private static readonly Section[] Sections =
     [
-        new("apps", "Applications", true, async (c, root, ct) => (await c.Dism.GetProvisionedAppxAsync(DismImageRef.Offline(root), ct).ConfigureAwait(false))
+        new("apps", "Applications", true, async (c, root, ct) => (await c.Dism.GetProvisionedAppxAsync(ImageRef(root), ct).ConfigureAwait(false))
             .Select(a => new ImageItemJson("app", a.DisplayName, null, null, a.Version, null, a.PackageName))),
-        new("capabilities", "Fonctionnalités à la demande", true, async (c, root, ct) => (await c.Dism.GetCapabilitiesAsync(DismImageRef.Offline(root), ct).ConfigureAwait(false))
+        new("capabilities", "Fonctionnalités à la demande", true, async (c, root, ct) => (await c.Dism.GetCapabilitiesAsync(ImageRef(root), ct).ConfigureAwait(false))
             .Select(a => new ImageItemJson("capability", a.Name, null, Camel(a.State), null, null, null))),
-        new("features", "Fonctionnalités Windows", true, async (c, root, ct) => (await c.Dism.GetFeaturesAsync(DismImageRef.Offline(root), ct).ConfigureAwait(false))
+        new("features", "Fonctionnalités Windows", true, async (c, root, ct) => (await c.Dism.GetFeaturesAsync(ImageRef(root), ct).ConfigureAwait(false))
             .Select(a => new ImageItemJson("feature", a.Name, null, Camel(a.State), null, null, null))),
         new("packages", "Paquets", false, async (c, root, ct) => (await c.Inventory.GetPackagesAsync(root, ct).ConfigureAwait(false))
             .Select(p => new ImageItemJson("package", p.Identity, null, p.IsInstalled ? "installed" : p.State?.ToString(CultureInfo.InvariantCulture), null, null, p.IsHidden ? "hidden" : null))),
@@ -51,6 +52,10 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
         new("system-apps", "Applications système", false, async (c, root, ct) => (await c.Inventory.GetSystemAppsAsync(root, ct).ConfigureAwait(false))
             .Select(a => new ImageItemJson("systemApp", a.FolderName, a.DisplayName, null, a.Version, a.SizeBytes, a.PackageFullName))),
     ];
+
+    /// <summary>Le Windows démarré se lit avec <c>/Online</c> : DISM refuse sa racine.</summary>
+    private static DismImageRef ImageRef(string root) =>
+        OperatingSystem.IsWindows() && WinPath.EqualsPath(root, Path.GetPathRoot(Environment.SystemDirectory)) ? DismImageRef.Online : DismImageRef.Offline(root);
 
     internal sealed class Settings : CommandSettings
     {

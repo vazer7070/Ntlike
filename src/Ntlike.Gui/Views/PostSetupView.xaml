@@ -53,6 +53,8 @@
               <CheckBox Content="Envoyer à FOG" Margin="0,4" IsChecked="{Binding ReportToFog}" ToolTip="Par un snapin publié avec l'image" />
               <post:FieldIssueLine DataContext="{Binding ReportFogIssue}" />
               <CheckBox Content="À chaque démarrage" Margin="0,4" IsChecked="{Binding ReportEveryStartup}" />
+              <CheckBox Content="Comparer Windows au preset" Margin="0,4" IsChecked="{Binding ReportCompares}"
+                        ToolTip="Applications, fonctionnalités, fichiers, services et réglages ; une différence est à vérifier" />
               <post:TextFieldView DataContext="{Binding ReportFolder}" />
               <post:TextFieldView DataContext="{Binding ReportIgnoredDevices}" />
             </StackPanel>

@@ -213,6 +213,22 @@ public static class RegistryPlanner
     }
 
     /// <summary>
+    /// Opérations « en ligne » du preset, sans les services, chacune avec le chemin de l'option qui la demande. Les parties en ligne des
+    /// réglages vont dans <see cref="PlanContributions.SetupCompleteHooks"/>, comme pour une image.
+    /// </summary>
+    internal static IReadOnlyList<(string Path, RegistryOperation Operation)> OnlineOperations(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var batch = new OperationBatch(context);
+        batch.Add(BundleExpansion.RegistryOperations(context.Preset), "components.removeBundles");
+        AddTweaks(context, context.RequireTarget(), TweakCatalog.Default, batch);
+        AddRegFiles(context, batch);
+        AddCustomOperations(context, batch);
+        AddOem(context, batch);
+        return batch.Online;
+    }
+
+    /// <summary>
     /// Registre de boot.wim : si <c>BootImage.BypassHardwareRequirements</c>, valeurs LabConfig dans la ruche SYSTEM de
     /// l'index 2 (programme d'installation), chargée sous <c>HKLM\NTLIKE_PE_SYSTEM</c>.
     /// </summary>
@@ -826,6 +842,9 @@ public static class RegistryPlanner
 
         public List<RegistryOperation> UserClasses { get; } = new();
 
+        /// <summary>Opérations retenues, avant leur traduction, et l'option du preset qui les demande.</summary>
+        public List<(string Path, RegistryOperation Operation)> Online { get; } = new();
+
         public SortedSet<OfflineHiveKind> Hives { get; } = new();
 
         /// <summary>Lignes du rapport de construction.</summary>
@@ -853,6 +872,7 @@ public static class RegistryPlanner
                 context.AddOnce(issue with { Path = path });
             }
 
+            Online.AddRange(valid.Select(o => (path, o)));
             Offline.AddRange(translation.OfflineOperations);
             UserClasses.AddRange(translation.UserClassesOperations);
             Hives.UnionWith(translation.Hives);

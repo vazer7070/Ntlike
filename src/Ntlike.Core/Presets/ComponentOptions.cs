@@ -68,6 +68,12 @@ public sealed class ComponentOptions
     /// (<c>/Optimize-ProvisionedAppxPackages</c>).
     /// </summary>
     public bool CleanApps { get; set; }
+
+    /// <summary>
+    /// Refait ces retraits après chaque mise à jour de Windows, qui remet une partie de ce qui a été retiré : une tâche planifiée de
+    /// l'ordinateur s'en charge, sans NTLike.
+    /// </summary>
+    public bool RemoveAgain { get; set; }
 }
 
 /// <summary>Ce que les retraits d'un preset peuvent toucher.</summary>

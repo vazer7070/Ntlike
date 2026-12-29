@@ -30,7 +30,7 @@ public static class BuildReportWriter
         // Un dossier de support part tel quel sur une ISO ou un partage : le rapport reste à côté.
         var output = journal.Outputs.FirstOrDefault(o => !WinPath.IsUnder(o.Path, plan.Layout.MediaDirectory))?.Path;
         var folder = output is null ? plan.Layout.OutputDirectory : WinPath.GetDirectoryName(output) ?? plan.Layout.OutputDirectory;
-        var name = WinPath.Combine(folder, IsoOutputPath.SanitizeFileName(journal.Preset) + ".rapport");
+        var name = WinPath.Combine(folder, IsoOutputPath.SanitizeFileName(journal.Installed ? plan.Title : journal.Preset) + ".rapport");
         report = report with { Logs = BuildReport.LogsFrom(journal, folder) };
         files.WriteDurable(name + ".html", BuildReportHtml.Render(report));
         files.WriteDurable(name + ".json", report.ToJson());

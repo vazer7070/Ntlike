@@ -70,6 +70,7 @@ public static class ComputerReportExport
         }
 
         page.Table("Périphériques en erreur", ["Périphérique", "Identifiant", "Code"], report.Devices.Select(d => new[] { Text(d.Name), Text(d.Id), d.Code.ToString(CultureInfo.InvariantCulture) }));
+        page.Table("Différences avec le preset", ["Élément", "État"], report.Differences.Select(d => new[] { Text(d.Name), Text(d.State) }));
         page.Table(
             "Logiciels",
             ["", "Logiciel", "Détail", "Durée"],

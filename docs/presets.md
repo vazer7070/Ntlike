@@ -139,6 +139,7 @@ Les tableaux ci-dessous les décrivent.
 | `trimComponentStore` | `false` | Réduit le magasin de composants (`WinSxS`) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni fonctionnalité, ni langue. |
 | `protect` | `[]` | Fonctions protégées : un retrait qui leur prendrait quelque chose le laisse en place, le reste est retiré ; liste dans [Fonctions protégées](#fonctions-protégées). |
 | `level` | `unlimited` | Limite des retraits : `unlimited` (tout), `keepUpdates` (rien de ce que demandent Windows Update et l'ajout d'une mise à jour ou d'une fonctionnalité) ou `native` (seulement ce que DISM sait retirer). Un ensemble dont `native` laisse des fichiers, applications système, tâches, services ou paquets n'écrit pas non plus ses valeurs de registre et ne désactive pas ses services. |
+| `removeAgain` | `false` | Refait ces retraits quand une mise à jour de Windows les a ramenés : tâche planifiée du poste, sans NTLike, avec son journal. FOG la met aussi en place, ou la retire, par snapin (`fog.generateSnapins`). |
 | `cleanApps` | `false` | Supprime les anciennes versions d'applications que plus rien n'utilise et remplace les fichiers identiques des autres par des liens. Au niveau `native`, seuls ces liens sont faits. |
 
 Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa place et même si un ensemble le retire :
@@ -494,6 +495,7 @@ que depuis le support : ils demandent `writeToMedia`.
 | `postSetup.report.sendToFog` | `true` | Rend ce rapport à FOG par un snapin à part, « NTLike - Rapport - *preset* », produit avec `generateSnapins` et envoyé par la publication, même sans `uploadSnapins`. Sans effet si `deployment.fog.enabled` est faux. |
 | `postSetup.report.folder` | — | Dossier partagé (`\\serveur\partage\dossier`) où l'ordinateur dépose son rapport avec son propre compte ; nouvel essai tous les quarts d'heure. |
 | `postSetup.report.everyStartup` | `false` | Refait le rapport à chaque démarrage, même quand plus rien n'attend. |
+| `postSetup.report.compare` | `false` | Compare aussi Windows au preset, comme [`ntlike host check`](cli.md#ntlike-host-check) : les différences entrent dans le verdict. |
 | `postSetup.report.ignoredDevices` | `[]` | Périphériques qui ne comptent pas dans le verdict : nom ou identifiant matériel, `*` et `?` acceptés. |
 
 Un logiciel (`postSetup.software[]`) se décrit explicitement :
@@ -664,6 +666,11 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `wds.configureClientUnattend`, `wds.includeBiosClients`, `wds.allowHandsFreeOverride` | `false` | Fichier de réponses client WDS (mode « mains libres »), associé aussi aux clients BIOS x64, et réactivation de ce mode sur le serveur : voir [WDS](#wds). |
 | `wds.clientDomain`, `wds.clientUsername`, `wds.clientPassword` | — | Compte du client WDS, écrit dans son fichier de réponses seulement avec `allowHandsFreeOverride` ; sinon le client le demande. |
 | `wds.runImport` | `false` | Exécute l'import depuis NTLike (sinon seuls les scripts sont produits) ; un autre serveur est atteint par PowerShell à distance. |
+| `upgrade.enabled`, `upgrade.media` | `false`, — | Snapin FOG « NTLike - Mise à niveau - *preset* », jamais associé à un groupe : à lancer sur les ordinateurs choisis. Il garde applications et fichiers. Support : partage, dossier ou `.iso`, vu de l'ordinateur et lisible par son compte. Sert aussi à [`ntlike host upgrade`](cli.md#ntlike-host-upgrade). |
+| `upgrade.downloads`, `upgrade.bitLocker` | `enable`, `tryKeepActive` | Ce que Setup télécharge (`enable`, `disable`, `noDrivers`, `noLcu`, `noDriversNoLcu`) et protection BitLocker pendant la mise à niveau (`tryKeepActive`, `alwaysSuspend`, `forceKeepActive`). |
+| `upgrade.applyPreset` | `true` | Applique le preset au nouveau Windows, avant l'ouverture de session. |
+| `upgrade.ignoreWarnings`, `upgrade.allowUnsupportedHardware` | `false` | Passe les avertissements de compatibilité de Setup ; accepte un ordinateur sans TPM 2.0, Secure Boot ou processeur pris en charge. |
+| `upgrade.arguments` | — | Arguments de plus pour `setup.exe` (`/InstallDrivers \\serveur\pilotes`). |
 | `network.enabled`, `network.sharePath` | `false`, `\\serveur\NTLikeDeploy$` | Kit de déploiement réseau et partage qui contient les images. |
 | `network.shareUser`, `network.sharePassword` | — | Compte de lecture du partage (`DOMAINE\compte`) et son mot de passe (secret). Sans `embedSharePassword`, le mot de passe est demandé à chaque démarrage du kit. |
 | `network.embedSharePassword` | `false` | Intègre ce mot de passe au WinPE, **en clair** : quiconque obtient le kit ou démarre un poste en PXE peut le lire. |
@@ -1337,7 +1344,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-105` | Avertissement | Suppression ou désactivation d'un composant dont dépendent d'autres fonctions : achats du Store, source de winget, Microsoft Edge, services avancés de .NET 4, mises à jour intégrées. |
 | `NTL-COMP-106` | Avertissement | App Installer (`Microsoft.DesktopAppInstaller`) ou la source de winget (`Microsoft.Winget.Platform.Source`) est supprimé alors que des logiciels de la post-installation utilisent winget. |
 | `NTL-COMP-107` | Avertissement | Suppression de paquets du magasin de composants (`removePackages`) ou affichage des paquets masqués (`unhidePackages`) : l'image peut ne plus accepter les mises à jour. |
-| `NTL-COMP-108` | Avertissement | Suppression de fichiers dans l'image (`removePaths`) : une mise à jour de Windows peut les remettre. |
+| `NTL-COMP-108` | Avertissement | Suppression de fichiers dans l'image (`removePaths`) sans `removeAgain` : une mise à jour de Windows peut les remettre. |
 | `NTL-COMP-109` | Avertissement | Fichier ou dossier à supprimer dont Windows ou NTLike a besoin (`Windows`, `Windows\System32`, `Program Files`, `Users`…), ou motif qui en désigne un (`Windows\System32\*.dll`). |
 | `NTL-COMP-110` | Avertissement | Fonctionnalité désactivée (`components.disableFeatures`) puis activée (`features.enableFeatures`). |
 | `NTL-COMP-111` | Avertissement | Capacité retirée (`components.removeCapabilities`) puis ajoutée (`features.addCapabilities`). |
@@ -1842,3 +1849,13 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-NET-114` | Avertissement | Partition de récupération de moins de 500 Mo : Windows RE n'y tiendra sans doute pas. |
 | `NTL-NET-115` | Erreur | Tailles de `targetDisk` : minimum supérieur au maximum, ou valeur inférieure à 1 Go. |
 | `NTL-NET-116` | Avertissement | `targetDisk.allowUsb` : un disque USB laissé sur le poste peut être effacé. |
+
+### Windows installé
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-HOST-101` | Information | `components.removeAgain` sans aucun retrait à refaire. |
+| `NTL-HOST-102` | Avertissement | `deployment.upgrade` sans support : aucun snapin n'est créé. |
+| `NTL-HOST-103` | Avertissement | Support de mise à niveau sur un lecteur local : chaque ordinateur doit l'avoir. |
+| `NTL-HOST-104` | Erreur | Argument de Setup que NTLike règle déjà (`/Auto`, `/Quiet`, `/DynamicUpdate`…) ou qu'une mise à niveau refuse. |
+| `NTL-HOST-105` | Information | Mise à niveau demandée sans FOG : aucun snapin n'est créé. |

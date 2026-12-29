@@ -1,0 +1,75 @@
+<UserControl x:Class="Ntlike.Gui.Views.Installed.InstalledUpgradeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure">
+  <DockPanel Margin="0,12,0,0">
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBlock DockPanel.Dock="Left" Text="Support" VerticalAlignment="Center" Margin="0,0,12,0" />
+      <Button DockPanel.Dock="Right" Content="Choisir…" Margin="8,0,0,0" Command="{Binding ChooseMediaCommand}" />
+      <TextBox Text="{Binding Media, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Support d'installation" infra:Placeholder.Text="\\serveur\partage\Win11 ou .iso" />
+    </DockPanel>
+    <WrapPanel DockPanel.Dock="Top">
+      <Button Content="Contrôler" Style="{StaticResource PrimaryButton}" Margin="0,0,8,8" Command="{Binding CheckCommand}" />
+      <Button Content="Analyser" Margin="0,0,8,8" Command="{Binding ScanCommand}" ToolTip="Analyse de compatibilité de Setup, sans rien installer" />
+      <Button Content="Simuler" Margin="0,0,8,8" Command="{Binding SimulateCommand}" />
+      <Button Content="Mettre à niveau…" Style="{StaticResource DangerButton}" Margin="0,0,16,8" Command="{Binding UpgradeCommand}" />
+      <Button Content="Dernier résultat" Margin="0,0,8,8" Command="{Binding ReadResultCommand}" ToolTip="Relit les journaux de Setup" />
+      <Button Content="Script…" Margin="0,0,0,8" Command="{Binding ExportScriptCommand}" ToolTip="Pour un partage ou un autre outil" />
+    </WrapPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+      <StackPanel Margin="0,0,8,8">
+        <TextBlock Text="{Binding CheckText}" Style="{StaticResource SectionTitleText}" TextWrapping="Wrap" Margin="0,4" Visibility="{Binding CheckText, Converter={StaticResource NullToVisibility}}" />
+        <ItemsControl ItemsSource="{Binding Findings}" Focusable="False">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Margin="0,3">
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                      <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding Severity}" Value="Error">
+                          <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                          <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+                <TextBlock Text="{Binding Detail}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Visibility="{Binding Detail, Converter={StaticResource NullToVisibility}}" />
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding ResultText}" Style="{StaticResource SectionTitleText}" TextWrapping="Wrap" Margin="0,8,0,4" Visibility="{Binding ResultText, Converter={StaticResource NullToVisibility}}" />
+        <TextBlock Text="{Binding ResultDetails}" Style="{StaticResource CaptionText}" TextWrapping="Wrap" Visibility="{Binding ResultDetails, Converter={StaticResource NullToVisibility}}" />
+        <CheckBox Content="Appliquer le preset au nouveau Windows" Margin="0,10,0,4" IsChecked="{Binding ApplyPreset}" />
+        <CheckBox Content="Même version : réparer" Margin="0,4" IsChecked="{Binding Force}" ToolTip="Réinstalle la version déjà en place" />
+        <CheckBox Content="Ordinateurs non pris en charge" Margin="0,4" IsChecked="{Binding AllowUnsupportedHardware}" ToolTip="Sans TPM 2.0, Secure Boot ou processeur admis ; Microsoft ne garantit rien" />
+        <CheckBox Content="Ignorer les avertissements de Setup" Margin="0,4" IsChecked="{Binding IgnoreWarnings}" />
+        <CheckBox Content="Snapin FOG" Margin="0,4" IsChecked="{Binding PublishSnapin}" ToolTip="Publié avec l'image, à lancer sur un ordinateur ou un groupe" />
+        <Grid Margin="0,8,0,0" MaxWidth="640" HorizontalAlignment="Left">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="200" />
+            <ColumnDefinition Width="300" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <TextBlock Text="Téléchargements" VerticalAlignment="Center" Margin="0,0,0,8" />
+          <ComboBox Grid.Column="1" Margin="0,0,0,8" ItemsSource="{Binding DownloadChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Downloads}"
+                    infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Téléchargements" />
+          <TextBlock Grid.Row="1" Text="BitLocker" VerticalAlignment="Center" Margin="0,0,0,8" />
+          <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,8" ItemsSource="{Binding BitLockerChoices}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding BitLocker}"
+                    infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="BitLocker" />
+          <TextBlock Grid.Row="2" Text="Autres arguments de Setup" VerticalAlignment="Center" />
+          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Arguments, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Autres arguments de Setup" />
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

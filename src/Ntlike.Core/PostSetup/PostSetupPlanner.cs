@@ -1,4 +1,5 @@
 using Ntlike.Core.Deployment.Reports;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup.Embedding;
 using Ntlike.Core.Presets;
@@ -285,6 +286,7 @@ public static class PostSetupPlanner
             new DeletePathAction(InImage(PayloadConventions.RootInImage, PostSetupPaths.StateFolder)) { Description = "Supprimer l'état de la phase système précédente" },
             new DeletePathAction(InImage(PostSetupPaths.FirstLogonStateInImage)) { Description = "Supprimer l'état de la première session précédente" },
             new DeletePathAction(InImage(PayloadConventions.RootInImage, ComputerReportScript.Folder)) { Description = "Supprimer le rapport d'ordinateur précédent" },
+            new DeletePathAction(InImage(PayloadConventions.RootInImage, InstalledScript.Folder)) { Description = "Supprimer la comparaison précédente" },
             new CreateDirectoryAction(scriptsRoot),
         };
         foreach (var file in files.Where(f => !f.Sensitive && f.PathInImage != PostSetupPaths.SetupCompleteInImage))

@@ -3,6 +3,7 @@ using Ntlike.Core.Downloads.Drivers;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -102,6 +103,9 @@ internal sealed record PlanPreparationOptions(SecretMode Secrets, bool InspectSo
     /// <summary>Packs de pilotes des constructeurs (<c>drivers.packs</c>, modèles de FOG) : sans réseau, cherchés, ou téléchargés.</summary>
     public OnlineUpdateMode DriverPacks { get; init; } = OnlineUpdateMode.Offline;
 
+    /// <summary>Windows installé à modifier à la place d'une image.</summary>
+    public InstalledRequest? Installed { get; init; }
+
     /// <summary>Construction que le plan continue ; null = une nouvelle.</summary>
     public BuildJournal? Continued { get; init; }
 }
@@ -145,7 +149,11 @@ internal sealed class PlanPreparer(
         request.Timestamp = host.Now;
         options.Continued?.Continue(request);
         request.BuildsOnWindows = options.ForScript ? null : HostPaths.ReadsWindowsPaths(host.IsWindows);
-        if (loaded.Preset.System == PresetSystem.Linux)
+        if (options.Installed is { } installed)
+        {
+            (request.Installed, request.Indexes, request.KnownImages) = (installed, [1], [installed.Windows.ToImageInfo()]);
+        }
+        else if (loaded.Preset.System == PresetSystem.Linux)
         {
             ReadLinuxImage(loaded.Preset, request, settings, cancellationToken);
         }

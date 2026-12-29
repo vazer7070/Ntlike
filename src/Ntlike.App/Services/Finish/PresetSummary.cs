@@ -67,6 +67,7 @@ public static class PresetSummary
             components.UnhidePackages ? "paquets masqués rendus supprimables" : null,
             components.TrimComponentStore ? "magasin de composants réduit" : null,
             components.CleanApps ? "anciennes versions d'applications supprimées" : null,
+            components.RemoveAgain ? "retraits refaits après une mise à jour" : null,
             Count(Filled(components.Protect), "fonction protégée", "fonctions protégées"),
             components.Level is RemovalLevel.Unlimited ? null : "limite : " + EffectiveRemovals.LabelOf(components.Level));
         Add(
@@ -169,6 +170,7 @@ public static class PresetSummary
         Add(IssuePages.Pxe, Dhcp(deployment.Pxe), Wds(deployment.Pxe));
         Add(IssuePages.Wds, deployment.Wds.Enabled ? deployment.Wds.RunImport ? "importation dans WDS" : "scripts d'importation WDS" : null);
         Add(IssuePages.NetworkKit, deployment.Network.Enabled ? "kit de déploiement réseau" : null);
+        Add(IssuePages.Installed, deployment.Upgrade.Enabled ? "mise à niveau sur place" : null);
 
         var boot = preset.BootImage;
         Add(

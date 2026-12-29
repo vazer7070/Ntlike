@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Installed;
 using Ntlike.Core.Serialization;
 
 namespace Ntlike.Core.Deployment.Reports;
@@ -244,6 +245,9 @@ public sealed partial record ComputerReport
     /// <summary>Périphériques en erreur.</summary>
     public IReadOnlyList<ReportedDevice> Devices { get; init; } = [];
 
+    /// <summary>Différences avec le preset (<c>postSetup.report.compare</c>).</summary>
+    public IReadOnlyList<InstalledDifference> Differences { get; init; } = [];
+
     public IReadOnlyList<ReportedSoftware> Software { get; init; } = [];
 
     public IReadOnlyList<ReportedPhase> Phases { get; init; } = [];
@@ -327,6 +331,7 @@ public sealed partial record ComputerReport
         Name = Name is null ? new() : new ReportedName { Current = Name.Current ?? string.Empty, Next = Name.Next ?? string.Empty, Expected = Name.Expected ?? string.Empty },
         Domain = Domain is null ? new() : Domain with { Name = Domain.Name ?? string.Empty, Unit = Domain.Unit ?? string.Empty, Expected = Domain.Expected ?? string.Empty, ExpectedUnit = Domain.ExpectedUnit ?? string.Empty },
         Devices = Items(Devices).Select(d => d with { Name = d.Name ?? string.Empty, Id = d.Id ?? string.Empty }).ToList(),
+        Differences = Items(Differences).Select(d => d with { Section = d.Section ?? string.Empty, Name = d.Name ?? string.Empty, Expected = d.Expected ?? string.Empty, Actual = d.Actual ?? string.Empty }).ToList(),
         Software = Items(Software).Select(s => s with { Name = s.Name ?? string.Empty }).ToList(),
         Phases = Items(Phases).Select(p => p with { Name = p.Name ?? string.Empty }).ToList(),
         Start = Start is null ? new() : Start with { Tpm = Start.Tpm ?? string.Empty, BitLocker = Start.BitLocker ?? string.Empty },

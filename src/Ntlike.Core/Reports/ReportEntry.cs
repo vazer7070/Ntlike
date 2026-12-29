@@ -130,6 +130,9 @@ public static class ReportSections
 
     public const string Deployment = "deployment";
 
+    /// <summary>Réparations d'un Windows installé.</summary>
+    public const string Repair = "repair";
+
     private static readonly (string Id, string Title)[] Known =
     [
         (Components, "Composants"),
@@ -145,6 +148,7 @@ public static class ReportSections
         (Files, "Fichiers"),
         (Commands, "Commandes"),
         (Deployment, "Déploiement"),
+        (Repair, "Réparation"),
     ];
 
     /// <summary>Titre d'une section ; son identifiant si elle est inconnue.</summary>
