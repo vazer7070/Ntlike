@@ -212,7 +212,8 @@ jobs:
     name: ${{ inputs.mode == 'pilotes' && 'Pilotes' || inputs.mode == 'langues' && 'Langues' || 'Mises à jour' }} de l'image
     if: inputs.mode == 'correctifs' || inputs.mode == 'pilotes' || inputs.mode == 'langues'
     runs-on: windows-latest
-    timeout-minutes: 180
+    # Les quatre mises à jour de Windows demandent deux à trois heures.
+    timeout-minutes: ${{ inputs.mode == 'correctifs' && 240 || 180 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -252,6 +253,7 @@ jobs:
           exit $LASTEXITCODE
       - name: Mises à jour
         if: inputs.mode == 'correctifs'
+        timeout-minutes: ${{ inputs.variante == 'leger' && 90 || 215 }}
         shell: pwsh
         env:
           VARIANTE: ${{ inputs.variante }}

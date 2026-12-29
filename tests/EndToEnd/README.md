@@ -36,8 +36,8 @@ d'essai », le poste rejoint `essai.ntlike.test` ; l'essai vérifie son unité d
 administrateurs locaux et l'effacement du mot de passe de jonction. L'image est la version d'évaluation de
 Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO. La variante
 **leger** modifie peu l'image et ne vérifie que l'installation : environ trois quarts d'heure.
-Le mode **correctifs** intègre les quatre mises à jour de Windows et Microsoft Defender : deux heures ; **leger** s'en tient à .NET et à
-Microsoft Defender : quarante minutes. Le mode **pilotes** lance `Test-Drivers.ps1` : une demi-heure, dix minutes sans image pour la
+Le mode **correctifs** intègre les quatre mises à jour de Windows et Microsoft Defender : deux à trois heures ; **leger** s'en tient à .NET
+et à Microsoft Defender : trois quarts d'heure. Le mode **pilotes** lance `Test-Drivers.ps1` : une demi-heure, dix minutes sans image pour la
 variante **leger**.
 Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**. Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1`,
 sans image pour la variante **leger**.
@@ -68,8 +68,8 @@ Mises à jour, avec la dernière de .NET (100 Mo) prise dans le catalogue :
 .\tests\EndToEnd\Test-Updates.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -Download dotNet -Defender
 ```
 
-`-Download dotNet, setupDynamicUpdate, safeOS, cumulative` : 5 Go à télécharger, une heure et demie de plus, 70 Go libres. `-RunResetBase` nettoie
-vraiment l'ordinateur d'essai : machine jetable.
+`-Download dotNet, setupDynamicUpdate, safeOS, cumulative` : 5 Go à télécharger, deux heures de plus, 70 Go libres. `-RunResetBase` nettoie
+vraiment l'ordinateur d'essai : machine jetable. Les dernières parties ne commencent pas si elles dépassent `-TimeLimit` (200 minutes).
 
 Langues et fonctionnalités à la demande (`-Source` : dossier ou ISO déjà sur le disque ; `-Server` pour Windows Server) :
 
