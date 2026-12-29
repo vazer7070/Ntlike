@@ -22,6 +22,25 @@ internal sealed class InstalledScenarios : IGuiScenarioSource
             page.OpenCommand.ExecuteAsync(null).GetAwaiter().GetResult();
             page.Preset.CompareCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         }),
+        new("installe-langues", static (host, _) =>
+        {
+            host.Installed.Comparison = Comparison() with
+            {
+                Differences =
+                [
+                    new() { Section = "features", Kind = DifferenceKind.Missing, Name = "Allemand (Allemagne) (de-DE)" },
+                    new() { Section = "features", Kind = DifferenceKind.Missing, Name = "Allemand (Allemagne) : saisie et correction" },
+                    new() { Section = "features", Kind = DifferenceKind.Present, Name = "es-ES" },
+                    new() { Section = "settings", Kind = DifferenceKind.Different, Name = "Langue du système", Expected = "de-DE", Actual = "fr-FR" },
+                    new() { Section = "settings", Kind = DifferenceKind.Different, Name = "Langue de l'écran d'accueil", Expected = "de-DE", Actual = "fr-FR" },
+                    new() { Section = "settings", Kind = DifferenceKind.Different, Name = "Langue des nouveaux comptes", Expected = "de-DE", Actual = "fr-FR" },
+                    new() { Section = "settings", Kind = DifferenceKind.Different, Name = "Édition", Expected = "Education", Actual = "Professional" },
+                ],
+                Notes = [],
+            };
+            OpenLanguages(host).Preset.CompareCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        }),
+        new("installe-edition", static (host, _) => OpenLanguages(host).Preset.ApplyCommand.Execute(null)),
         new("installe-simulation", static (host, _) =>
         {
             var page = Open(host);
@@ -83,6 +102,20 @@ internal sealed class InstalledScenarios : IGuiScenarioSource
         host.Session.LoadPreset(CreatePreset(), @"D:\Presets\poste-comptabilite.ntlike.json");
         var page = host.Get<InstalledViewModel>();
         _ = page.OnActivatedAsync();
+        return page;
+    }
+
+    /// <summary>Preset qui change les langues et l'édition.</summary>
+    private static InstalledViewModel OpenLanguages(TestHost host)
+    {
+        var page = Open(host);
+        var preset = host.Session.Preset;
+        preset.Languages.Add = ["de-DE"];
+        preset.Languages.Features = [LanguageFeature.Basic];
+        preset.Languages.Remove = ["es-*"];
+        preset.Languages.Default = "de-DE";
+        preset.Settings.Edition = "Education";
+        page.OpenCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         return page;
     }
 

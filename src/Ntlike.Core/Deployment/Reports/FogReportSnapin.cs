@@ -40,7 +40,7 @@ internal sealed class FogReportSnapin : FogSnapinPackage
     {
         _isLinux = preset.System == PresetSystem.Linux;
         _script = new Lazy<string>(() => _isLinux ? LinuxReportScript.Generate(preset) : ComputerReportScript.Generate(preset));
-        _comparison = !_isLinux && preset.PostSetup.Report.Compare ? new Lazy<string>(() => InstalledScript.Generate(preset)) : null;
+        _comparison = !_isLinux && preset.PostSetup.Report.Compare ? new Lazy<string>(() => InstalledScript.ForImage(preset)) : null;
     }
 
     public override string Path => "postSetup.report";

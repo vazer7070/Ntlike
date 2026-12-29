@@ -23,17 +23,44 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
 - `InstalledHost.RunAsync` compose un modèle avec ses variables, l'exécute, puis lit la ligne `##ntlike result <base64 JSON>`.
 - Le plan nomme l'ordinateur ; le script reçoit ce nom (`-Computer`) et s'arrête s'il n'est pas le bon.
 - Les retraits sont ceux d'une image (`Templates/Components`). La comparaison remplace `Invoke-NtlRemoval` par une fonction qui note.
-- Ordre d'une correction : retraits, capacités, fonctionnalités, mises à jour, retraits que celles-ci ont ramenés, pilotes, chemins, tâches, services,
-  applications, logo OEM, registre, logiciels. Aucune étape n'en arrête une autre, et chaque logiciel rend compte de lui-même.
+- Ordre d'une correction : retraits, capacités, fonctionnalités, langues, mises à jour, retraits que celles-ci ont ramenés, pilotes, chemins, tâches, services,
+  applications, logo OEM, registre, logiciels, édition. Aucune étape n'en arrête une autre, et chaque logiciel rend compte de lui-même.
 - Rien n'est dit fait sans relecture : une valeur du registre est relue avec son type. Ce qui n'a pas pu être lu rend la comparaison incomplète (code 10).
 - `HKCU\Software\Classes` : `UsrClass.dat` des comptes fermés, et `Classes.ps1` à la première session des nouveaux.
-- Aucun secret dans le script. Une valeur secrète passe par `-SecretFile`, écrit `Sensitive`, lu puis supprimé.
+- Aucun secret dans le script. Une valeur secrète passe par `-SecretFile`, écrit `Sensitive`, lu puis supprimé : une ligne `identifiant=valeur` par secret.
 - Un Windows installé n'a ni retour arrière ni reprise : une correction arrêtée se relance, ce qui est fait n'est pas refait.
 - Un disque virtuel est lu à travers un disque enfant temporaire (`CreateVirtualDisk`, `Temp\Installed\lecture-*`) : monter un volume et charger ses ruches
   écrit, et modifier un parent rend ses points de contrôle inutilisables. `ReopenAsync` attache le disque lui-même, à la même lettre, le temps d'un plan ; les
   disques enfants trouvés à côté sont nommés avant la confirmation.
 - .NET Framework 3.5 : fonctionnalité `NetFx3` jusqu'à la build 27999, programme `features.netFx3Installer` ensuite.
 - Codes des scripts : 0, 3010 redémarrage, 7 en partie, 9 occupé, 10 différences ou impossible. `ntlike` rend 11 pour 3010.
+
+## Langues d'un Windows démarré
+
+- Fichiers (dossier, ISO, support déjà téléchargé) : `Add-WindowsPackage` et `Add-WindowsCapability -Source`, documentés en ligne (« Add languages to a
+  Windows 11 Enterprise image », Azure Virtual Desktop). Sans fichier : `Install-Language -ExcludeFeatures`, puis chaque composant par `Add-WindowsCapability`.
+  `Install-Language` prend tout dans Windows Update et n'existe que sur un client récent : il ne sert que là. `Uninstall-Language` rend la main avant la fin
+  et ne peut donc pas être mis au rapport : les retraits passent par `Remove-WindowsPackage` et `Remove-WindowsCapability`.
+- Langue du système : `Set-SystemPreferredUILanguage` ; DISM ne règle les langues que hors ligne. Lecture : `GetSystemPreferredUILanguages`.
+- Écran d'accueil et nouveaux comptes : SYSTEM règle sa propre langue, puis la copie (`Copy-UserInternationalSettingsToSystem`, Windows 11 ; sinon un fichier
+  d'`intl.cpl`). Une tâche planifiée d'une seule exécution, dans un dossier réservé, relance le script (`-Action System`). Comptes existants : avec `Users`,
+  `AccountLanguage.ps1` à leur prochaine session.
+- Le retrait par motif épargne la langue du système ; un retrait nommé aussi quand la nouvelle langue n'a pas pu être réglée.
+- `-Marker` : le script écrit ce fichier s'il a ajouté une langue ou une capacité prise dans un fichier. `UpdatePackageGuard.AddedMarker` ajoute alors de nouveau
+  la même mise à jour cumulative ; si Windows en a une plus récente, le journal le dit.
+- Tâches et stratégies de `languages.keepUnused` : celles d'une image.
+
+## Édition d'un Windows démarré
+
+- Client : pont WMI de la gestion des appareils (`MDM_WindowsLicensing`), par SYSTEM. La clé est un `CimMethodParameter` : ni ligne de commande, ni
+  paramètre de cmdlet (événement 4103). `UpgradeEditionWithProductKeyMethod` lance `changepk.exe` ; Windows redémarre seul deux heures après, d'où la dernière
+  place dans le plan.
+- `CheckApplicabilityMethod` d'abord. Microsoft ne dit pas ce que rend un refus : la réponse à une clé KMS publique de Windows Server, qu'aucun client
+  n'accepte, sert de témoin. Même réponse, ou erreur : rien n'est écrit.
+- `-Action System -Section edition-check -Output <fichier>`, lancé par SYSTEM, ne fait que ce contrôle (`Test-Host.ps1`).
+- Même édition, clé donnée : `InstallProductKey` (`SoftwareLicensingService`), relue par ses cinq derniers caractères.
+- Serveur : la classe n'existe pas, et `DISM /Online /Set-Edition` veut la clé sur sa ligne de commande. NTLike donne la commande, sans la clé.
+- `InstalledConfirmation.EditionChange` : phrase de la confirmation, dans la page et dans `host apply`.
 
 ## Retirer de nouveau
 
@@ -68,5 +95,13 @@ applique le preset. Résultat : codes de Setup, `SetupDiagResults.xml`, `CompatD
 | `NTL-HOST-008` | Parties qu'une mise à niveau ne lit pas |
 | `NTL-HOST-009` | Support de mise à niveau absent |
 | `NTL-HOST-010` | Contrôle fait avant une mise à niveau |
+| `NTL-HOST-011` | Changement d'édition sans retour, avec les deux éditions |
+| `NTL-HOST-012` | Édition sans clé connue : rien n'est changé |
+| `NTL-HOST-013` | Changement d'édition à faire à la main (Windows Server démarré, évaluation éteinte) |
+| `NTL-HOST-014` | Clé KMS publique : elle n'active pas Windows |
+| `NTL-HOST-015` | Clé d'une autre édition |
+| `NTL-HOST-016` | Langues prises dans Windows Update |
+| `NTL-HOST-017` | Langues sans source |
+| `NTL-HOST-018` | Les comptes existants gardent leur langue |
 
 Les codes `NTL-HOST-1xx` du validateur sont dans `docs/presets.md`.

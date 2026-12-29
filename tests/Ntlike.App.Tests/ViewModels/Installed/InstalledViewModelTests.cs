@@ -140,6 +140,18 @@ public sealed class InstalledViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Apply_NamesBothEditions_BeforeAChangeWithoutReturn()
+    {
+        await OpenAsync();
+        _host.Session.Preset.Settings.Edition = "Education";
+        _host.Dialogs.ConfirmAnswer = false;
+        await Page.Preset.ApplyCommand.ExecuteAsync(null);
+
+        Assert.EndsWith("\nPC-COMPTA-12 passe de Professional à Education, sans retour : Windows redémarre seul dans les deux heures.", _host.Dialogs.Messages[^1].Message, StringComparison.Ordinal);
+        Assert.Null(Page.Context.Run);
+    }
+
+    [Fact]
     public async Task Simulate_AsksNothing()
     {
         await OpenAsync();

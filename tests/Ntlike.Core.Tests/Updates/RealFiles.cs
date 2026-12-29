@@ -199,3 +199,15 @@ public sealed class CabinetFactAttribute : FactAttribute
         }
     }
 }
+
+/// <inheritdoc cref="CabinetFactAttribute"/>
+public sealed class CabinetTheoryAttribute : TheoryAttribute
+{
+    public CabinetTheoryAttribute()
+    {
+        if (!RealFiles.CanExtract)
+        {
+            Skip = "cabextract est introuvable.";
+        }
+    }
+}

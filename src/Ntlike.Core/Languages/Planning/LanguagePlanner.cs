@@ -325,7 +325,7 @@ internal static class LanguagePlanner
 
                 settings.Add($"/Set-UserLocale:{tag}");
                 settings.Add($"/Set-InputLocale:{tag}");
-                if (!UnicodeOnly.Contains(tag.Split('-')[0]))
+                if (!IsUnicodeOnly(tag))
                 {
                     settings.Add($"/Set-SysLocale:{tag}");
                 }
@@ -343,6 +343,9 @@ internal static class LanguagePlanner
 
         return settings;
     }
+
+    /// <summary>Windows refuse cette langue pour les programmes non Unicode.</summary>
+    internal static bool IsUnicodeOnly(string tag) => UnicodeOnly.Contains(tag.Split('-')[0]);
 
     /// <summary>Langues sans page de codes : <c>/Set-SysLocale</c> les refuse.</summary>
     private static readonly HashSet<string> UnicodeOnly = new(

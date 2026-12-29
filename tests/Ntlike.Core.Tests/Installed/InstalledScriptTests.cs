@@ -392,7 +392,7 @@ public sealed class InstalledScriptTests
 
         PowerShellRun Apply()
         {
-            var secrets = pc.Write("secrets.json", $$"""{"v0":"{{Convert.ToHexStringLower(System.Text.Encoding.Unicode.GetBytes("MotDePasse!42\0"))}}"}""");
+            var secrets = pc.Write("valeurs.secrets", $"v0={Convert.ToHexStringLower(System.Text.Encoding.Unicode.GetBytes("MotDePasse!42\0"))}\r\n");
             return pc.Run(preset, "Apply", $"-Section registry -Report -SecretFile '{secrets}'");
         }
 

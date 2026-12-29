@@ -108,8 +108,7 @@ public sealed class LanguageNeeds
         var missing = new List<(LanguageMediaContent Content, WimImageInfo Image)>();
         foreach (var image in images.DistinctBy(i => (i.Build, i.IsServer, i.Architecture, string.Join(',', i.Languages))))
         {
-            // Un Windows installé ne reçoit pas de langue, et Windows Update lui donne les capacités que les sources n'ont pas.
-            missing.AddRange(installed is not null ? [] : Missing(preset, image, sources).Select(c => (c, image)));
+            missing.AddRange(Missing(preset, image, sources, installed is not null).Where(c => installed is null || !UpdateGives(preset, installed, sources, c)).Select(c => (c, image)));
             foreach (var source in sources.Where(s => !s.IsUnusable && !s.Suits(image)))
             {
                 issues.Add(new ValidationIssue(IssueSeverity.Warning, LanguageIssueCodes.SourceVersion, $"{ShortText.Cut(WinPath.GetFileName(source.Path), 60)} : pour la build {source.Content!.Build}, l'image est en {image.Build}.")
@@ -144,6 +143,14 @@ public sealed class LanguageNeeds
         var folder = Folder(context);
         var downloads = chosen.Select(m => LanguageFileStore.PathOf(folder, m) is var path ? new PlannedLanguageDownload(m, path, context.Inputs.FileExists(path)) : null!).ToList();
         var canDownload = options?.Download == true;
+        if (installed is not null && canDownload)
+        {
+            // Un ISO déjà téléchargé passe avant Windows Update ; il n'est pas téléchargé pour ce que Windows Update donne.
+            downloads.AddRange(Missing(preset, installed.ToImageInfo(), sources, isInstalled: true).Where(c => UpdateGives(preset, installed, sources, c))
+                .SelectMany(c => LanguageCatalog.MediaFor(installed.Build, installed.IsServer, installed.Architecture).Where(m => m.Content.Contains(c)).Take(1)).Distinct().Except(chosen)
+                .Select(m => new PlannedLanguageDownload(m, LanguageFileStore.PathOf(folder, m), IsPresent: true)).Where(d => context.Inputs.FileExists(d.Path)));
+        }
+
         Report(context, downloads, toProvide, canDownload, sources.Exists(s => !s.IsUnusable), issues);
         return new LanguageNeeds
         {
@@ -163,6 +170,14 @@ public sealed class LanguageNeeds
             Issues = issues,
         };
     }
+
+    /// <summary>Windows Update donne ce contenu à ce Windows : les langues à Windows client seulement, et rien à un Windows éteint.</summary>
+    private static bool UpdateGives(Preset preset, Installed.InstalledWindows windows, List<PlannedLanguageSource> sources, LanguageMediaContent content) =>
+        UsesWindowsUpdate(preset, windows, sources) && (content == LanguageMediaContent.Features || (content == LanguageMediaContent.Languages && !windows.IsServer));
+
+    /// <summary><c>features.limitAccess</c> réserve les ajouts aux sources ; sans source, un Windows démarré les prend dans Windows Update.</summary>
+    internal static bool UsesWindowsUpdate(Preset preset, Installed.InstalledWindows windows, IReadOnlyList<PlannedLanguageSource> sources) =>
+        windows.Online && (preset.Features?.LimitAccess == false || sources.All(s => s.IsUnusable));
 
     /// <summary>Hors de Windows, le plan écrit les chemins à la façon de Windows ; les fichiers téléchargés gardent le leur.</summary>
     private static string Folder(PlanContext context) =>
@@ -206,7 +221,7 @@ public sealed class LanguageNeeds
     }
 
     /// <summary>Contenus qu'aucune source lue ne donne pour cette image.</summary>
-    private static IEnumerable<LanguageMediaContent> Missing(Preset preset, WimImageInfo image, List<PlannedLanguageSource> sources)
+    private static IEnumerable<LanguageMediaContent> Missing(Preset preset, WimImageInfo image, List<PlannedLanguageSource> sources, bool isInstalled)
     {
         var request = LanguageRequest.Of(preset.Languages, image.Languages, image.Build, image.IsServer);
         var known = sources.Where(s => s.Suits(image)).Select(s => s.Content).OfType<LanguageSource>().ToList();
@@ -229,9 +244,15 @@ public sealed class LanguageNeeds
         }
 
         if (request.Features.Any(c => !known.Exists(s => s.Find(c, image.Architecture) is not null))
-            || ComponentPlanner.RequestedCapabilities(preset).Any(c => FeatureOnDemandCatalog.Find(c) is not { OnMedia: false } && !known.Exists(s => s.Holds(c, image.Architecture))))
+            || (!isInstalled && ComponentPlanner.RequestedCapabilities(preset).Any(c => FeatureOnDemandCatalog.Find(c) is not { OnMedia: false } && !known.Exists(s => s.Holds(c, image.Architecture)))))
         {
             yield return LanguageMediaContent.Features;
+        }
+
+        if (isInstalled)
+        {
+            // Windows Update lui donne les autres capacités ; WinRE, le programme d'installation et .NET Framework 3.5 ne passent pas par ici.
+            yield break;
         }
 
         if (preset.Languages is { } options && (options.Recovery || options.Setup) && request.Packages.Any(t => !known.Exists(s => s.FindWinPE(t, image.Architecture) is not null)))

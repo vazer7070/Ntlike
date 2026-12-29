@@ -7,7 +7,7 @@
       <Button Content="Simuler" Margin="0,0,8,8" Command="{Binding SimulateCommand}" />
       <Button Content="Appliquer…" Style="{StaticResource DangerButton}" Margin="0,0,16,8" Command="{Binding ApplyCommand}" />
       <CheckBox Content="Comptes existants" Margin="0,0,16,8" VerticalAlignment="Center" IsChecked="{Binding Users}" IsEnabled="{Binding CanUseUsers}"
-                ToolTip="Réglages personnels de chaque compte, pas seulement des nouveaux" ToolTipService.ShowOnDisabled="True" />
+                ToolTip="Réglages personnels et langue de chaque compte, pas seulement des nouveaux" ToolTipService.ShowOnDisabled="True" />
       <CheckBox Content="Point de restauration" Margin="0,0,16,8" VerticalAlignment="Center" IsChecked="{Binding RestorePoint}" IsEnabled="{Binding CanUseRestorePoint}"
                 ToolTip="Créé avant de corriger (Windows client)" ToolTipService.ShowOnDisabled="True" />
       <Button Content="Script…" Margin="0,0,8,8" Command="{Binding ExportScriptCommand}" ToolTip="Script qui compare ou corrige un poste sans NTLike" />

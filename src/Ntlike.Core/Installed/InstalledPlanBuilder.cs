@@ -1,5 +1,3 @@
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Dism;
@@ -8,6 +6,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Languages;
+using Ntlike.Core.Languages.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
@@ -42,25 +41,29 @@ public sealed record InstalledRequest
 /// <remarks>
 /// Un seul script, écrit au début, fait les retraits, les fonctionnalités, les services et le registre : c'est celui de la comparaison
 /// (<see cref="InstalledScript"/>). Les ajouts qui lisent des fichiers (mises à jour, pilotes, applications, logiciels) reprennent les
-/// étapes d'une image, avec <c>/Online</c> pour le Windows démarré.
+/// étapes d'une image, avec <c>/Online</c> pour le Windows démarré. Langues et édition d'un Windows éteint : les étapes d'une image, car DISM
+/// les règle ; d'un Windows démarré : le script (<see cref="InstalledLanguages"/>, <see cref="InstalledEdition"/>).
 /// </remarks>
 public static class InstalledPlanBuilder
 {
     private const string ScriptName = "ntlike-installe.ps1";
 
-    private const string SecretName = "ntlike-installe.json";
+    private const string SecretName = "ntlike-installe.secrets";
+
+    private const string MarkerName = "ajouts-de-fichiers";
 
     /// <summary>pnputil : 259, aucun périphérique à mettre à jour ; le pilote est tout de même dans le magasin.</summary>
     private static readonly int[] PnpUtilSuccess = [0, 259, 3010];
 
     private static readonly string[] SpecializedPrefixes =
     [
-        "unattend", "domain", "bootImage", "media", "output", "deployment", "additions", "commands", "build", "languages", "settings", "postSetup.scripts",
+        "unattend", "domain", "bootImage", "media", "output", "deployment", "additions", "commands", "build", "languages.layout", "languages.setup", "languages.recovery", "settings", "postSetup.scripts",
         "components.trimComponentStore", "components.cleanApps", "components.unhidePackages", "drivers.removeInboxDrivers",
         "updates.startComponentCleanup", "updates.resetBase", "updates.resetBaseAtFirstStart", "updates.defender", "updates.components",
     ];
 
-    private const string OemPrefix = "settings.oem";
+    /// <summary>Parties de <c>settings</c> qui valent pour un Windows installé.</summary>
+    private static readonly string[] AppliedSettings = ["settings.oem", "settings.edition", "settings.productKey"];
 
     /// <summary>Contexte d'un Windows installé ; <paramref name="windows"/> null : un ordinateur dont on ne sait rien (tâche, snapin).</summary>
     internal static PlanContext CreateContext(Preset preset, BuildRequest request, InstalledWindows? windows, ISecretResolver secrets, IToolLocator? tools, IPlanInputs? inputs)
@@ -107,11 +110,19 @@ public static class InstalledPlanBuilder
             AddRestorePoint(context, windows, steps);
         }
 
+        var changesEdition = reference.Edition is { } wanted && (windows.Online ? InstalledEdition.Check(context, windows, wanted) : InstalledEdition.CheckOffline(context, windows, wanted));
+        if (changesEdition && !windows.Online)
+        {
+            steps.AddRange(ImagePlanner.SetEdition(context).Select(s => ToInstalled(s, windows)));
+        }
+
         AddRemovals(context, reference, steps);
         if (reference.AddCapabilities.Count > 0)
         {
-            context.Issues.AddRange(context.LanguageNeeds.Issues.Where(i => i.Code is LanguageIssueCodes.SourceUnusable or LanguageIssueCodes.SourceVersion).Select(ShortText.Fit));
+            PlanningSupport.AddIssuesOnce(context, context.LanguageNeeds.Issues.Where(i => i.Code is LanguageIssueCodes.SourceUnusable or LanguageIssueCodes.SourceVersion).Select(ShortText.Fit));
         }
+
+        var fromFiles = windows.Online && reference.Languages is not null && InstalledLanguages.Check(context, options);
 
         // Avant les mises à jour, qui mettent ces fichiers à jour.
         if (Has(reference, "capabilities"))
@@ -125,7 +136,12 @@ public static class InstalledPlanBuilder
             steps.Add(SectionStep(context, options, "Fonctionnalités", "features", PlanPhase.EnableFeatures));
         }
 
-        var updates = Updates(context, windows);
+        if (windows.Online && reference.Languages is not null)
+        {
+            steps.Add(SectionStep(context, options, "Langues", "languages", PlanPhase.EnableFeatures));
+        }
+
+        var updates = Updates(context, windows, fromFiles, out var verification);
         steps.AddRange(updates);
         if (updates.Count > 0)
         {
@@ -157,7 +173,7 @@ public static class InstalledPlanBuilder
         steps.AddRange(FilesPlanner.OemLogo(context).Select(s => ToInstalled(s, windows)));
         if (reference.Registry.Count > 0)
         {
-            steps.Add(SectionStep(context, options, "Réglages", "registry", PlanPhase.Registry, reference.Secrets));
+            steps.Add(SectionStep(context, options, "Réglages", "registry", PlanPhase.Registry, Pick(reference.Secrets, id => id != InstalledEdition.SecretId)));
         }
 
         if (windows.Online)
@@ -166,7 +182,14 @@ public static class InstalledPlanBuilder
             steps.AddRange(Software(context));
             SecureBootPreparation.Warn(context);
             steps.AddRange(SecureBootPreparation.OnlineSteps(context));
+            if (changesEdition)
+            {
+                // En dernier : Windows redémarre ensuite de lui-même.
+                steps.Add(SectionStep(context, options, "Édition et clé de produit", "edition", PlanPhase.Settings, Pick(reference.Secrets, id => id == InstalledEdition.SecretId)));
+            }
         }
+
+        steps.AddRange(verification);
 
         if (steps.Count == 0)
         {
@@ -174,6 +197,13 @@ public static class InstalledPlanBuilder
         }
 
         Complete(context, plan, windows, steps, ScriptPath(context), "Écrit le script de correction du preset", InstalledScript.Generate(context, reference));
+        if (steps.Exists(HasMarker))
+        {
+            // Une exécution interrompue l'a peut-être laissé.
+            steps[0].Actions.Add(new DeletePathAction(MarkerPath(context)) { IgnoreMissing = true, Description = "Oublie les ajouts précédents" });
+            steps[^1].Actions.Add(new DeletePathAction(MarkerPath(context)) { IgnoreMissing = true, Description = "Oublie les ajouts" });
+        }
+
         plan.Contents = plan.Contents! with { WritesReport = preset.Build.Report };
         return plan;
     }
@@ -268,6 +298,13 @@ public static class InstalledPlanBuilder
         _ => reference.Remove.ContainsKey(section),
     };
 
+    private static Dictionary<string, string> Pick(IReadOnlyDictionary<string, string> secrets, Func<string, bool> filter) => secrets.Where(s => filter(s.Key)).ToDictionary(s => s.Key, s => s.Value);
+
+    private static bool HasMarker(PlanStep step) => step.Actions.Exists(a => a is RunProcessAction { Arguments: { } arguments } && arguments.Contains(" -Marker ", StringComparison.Ordinal));
+
+    /// <summary>Écrit par le script si une langue ou une capacité vient d'un fichier : la mise à jour cumulative est alors ajoutée de nouveau.</summary>
+    private static string MarkerPath(PlanContext context) => WinPath.Combine(context.Layout.TempDirectory, "Installed", MarkerName);
+
     private static string ScriptPath(PlanContext context) => WinPath.Combine(context.Layout.TempDirectory, "Installed", ScriptName);
 
     private static string SecretPath(PlanContext context) => WinPath.Combine(context.Layout.TempDirectory, "Installed", SecretName);
@@ -283,13 +320,14 @@ public static class InstalledPlanBuilder
             + (windows.Online ? string.Empty : " -Mount " + CommandLine.QuoteAlways(windows.Root))
             + (options.Users && windows.Online ? " -Users" : string.Empty)
             + (secret ? " -SecretFile " + CommandLine.QuoteAlways(SecretPath(context)) : string.Empty)
+            + (windows.Online && section is "capabilities" or "languages" && context.Preset.Updates.Packages.Exists(p => p is { Enabled: true }) ? " -Marker " + CommandLine.QuoteAlways(MarkerPath(context)) : string.Empty)
             + " -Report";
         var step = new PlanStep
         {
             Id = context.StepId("installed-" + section),
             Title = title,
             Phase = phase,
-            IsLongRunning = section is "apps" or "packages" or "capabilities" or "features",
+            IsLongRunning = section is "apps" or "packages" or "capabilities" or "features" or "languages" or "edition",
             OnFailure = FailurePolicy.Continue,
             Actions =
             [
@@ -302,13 +340,13 @@ public static class InstalledPlanBuilder
         };
         if (secret)
         {
-            step.Actions.Insert(0, new WriteTextFileAction(SecretPath(context), JsonSerializer.Serialize(secrets, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+            step.Actions.Insert(0, new WriteTextFileAction(SecretPath(context), string.Concat(secrets!.Select(s => $"{s.Key}={s.Value}\r\n")))
             {
-                Description = "Valeurs secrètes du registre",
+                Description = section == "edition" ? "Clé de produit" : "Valeurs secrètes du registre",
                 Encoding = TextFileEncoding.Utf8,
                 Sensitive = true,
             });
-            step.Finally.Add(new DeletePathAction(SecretPath(context)) { IgnoreMissing = true, Description = "Supprime les valeurs secrètes" });
+            step.Finally.Add(new DeletePathAction(SecretPath(context)) { IgnoreMissing = true, Description = section == "edition" ? "Supprime la clé" : "Supprime les valeurs secrètes" });
         }
 
         return step;
@@ -316,7 +354,7 @@ public static class InstalledPlanBuilder
 
     private static void AddRestorePoint(PlanContext context, InstalledWindows windows, List<PlanStep> steps)
     {
-        if (!windows.Online || windows.InstallationType.StartsWith("Server", StringComparison.OrdinalIgnoreCase))
+        if (!windows.Online || windows.IsServer)
         {
             context.AddIssue(IssueSeverity.Warning, InstalledIssueCodes.NoRestorePoint, "Pas de point de restauration : Windows n'en fait pas ici.", detail: "Windows Server et un Windows éteint n'ont pas la restauration du système.");
             return;
@@ -423,17 +461,51 @@ public static class InstalledPlanBuilder
 
     /// <summary>
     /// Fichiers de mises à jour. Le script ajoute les capacités et les fonctionnalités avant eux, et le nettoyage du magasin attend un
-    /// redémarrage : le calendrier d'une image n'en sait rien.
+    /// redémarrage : le calendrier d'une image n'en sait rien. Un Windows éteint reçoit ses langues entre ces fichiers, comme une image.
     /// </summary>
-    private static List<PlanStep> Updates(PlanContext context, InstalledWindows windows)
+    /// <param name="context">Plan en cours.</param>
+    /// <param name="windows">Windows à modifier.</param>
+    /// <param name="addsFiles">Le script ajoute des langues prises dans un support, sans les derniers correctifs.</param>
+    /// <param name="verification">Relecture des langues, à faire à la fin.</param>
+    private static List<PlanStep> Updates(PlanContext context, InstalledWindows windows, bool addsFiles, out List<PlanStep> verification)
     {
         var updates = context.Preset.Updates;
-        var copy = CreateContext(
-            new Preset { Name = context.Preset.Name, Updates = new UpdateOptions { Packages = updates.Packages, AutoOrder = updates.AutoOrder } }, context.Request, windows, context.Secrets, context.Tools, context.Inputs);
-        var steps = UpdatePlanner.IntegrateUpdates(copy).Select(s => ToInstalled(s, windows)).ToList();
-        context.Issues.AddRange(copy.Issues);
-        return steps;
+        var preset = new Preset { Name = context.Preset.Name, Updates = new UpdateOptions { Packages = updates.Packages, AutoOrder = updates.AutoOrder } };
+        var addsLanguages = !windows.Online && context.Preset.Languages is not null;
+        if (addsLanguages)
+        {
+            preset.Languages = InstalledLanguages.ForOffline(context.Preset.Languages!);
+            preset.Features = new FeatureOptions { CapabilitySource = context.Preset.Features?.CapabilitySource, LimitAccess = context.Preset.Features?.LimitAccess != false };
+        }
+
+        var copy = CreateContext(preset, context.Request, windows, context.Secrets, context.Tools, context.Inputs);
+        var steps = new List<PlanStep>();
+        verification = [];
+        if (addsLanguages)
+        {
+            steps.AddRange(LanguagePlanner.BeforeUpdates(copy));
+        }
+
+        steps.AddRange(UpdatePlanner.IntegrateUpdates(copy));
+        if (addsLanguages)
+        {
+            steps.AddRange(LanguagePlanner.Remaining(copy));
+            steps.AddRange(UpdatePlanner.ReapplyCumulative(copy));
+            steps.AddRange(LanguagePlanner.Apps(copy));
+            verification.AddRange(LanguagePlanner.Finish(copy).Select(s => ToInstalled(s, windows)));
+        }
+        else if (addsFiles && UpdateScheduler.Reapplication(copy, "les langues") is null)
+        {
+            PlanningSupport.AddIssuesOnce(copy, UpdateScheduler.MissingCumulative(copy, "les langues") is { } issue ? [issue] : []);
+        }
+
+        PlanningSupport.AddIssuesOnce(context, copy.Issues);
+        return [.. steps.Select(s => Reapplied(ToInstalled(s, windows), MarkerPath(context)))];
     }
+
+    /// <summary>Les étapes d'un Windows démarré ajoutent de nouveau une mise à jour cumulative après une langue ou une capacité prise dans un support.</summary>
+    private static PlanStep Reapplied(PlanStep step, string marker) =>
+        With(step, [.. step.Actions.Select(a => a.Guard is UpdatePackageGuard guard ? a with { Guard = guard with { AddedMarker = marker } } : a)], step.Report);
 
     /// <summary>
     /// Pilotes, choisis comme pour une image. DISM n'en ajoute pas à un Windows démarré : pnputil les installe sur les périphériques présents.
@@ -620,7 +692,7 @@ public static class InstalledPlanBuilder
         return steps;
     }
 
-    private static bool IsIgnored(string? path) => path is not null && !IsUnder(path, OemPrefix) && SpecializedPrefixes.Any(p => IsUnder(path, p));
+    private static bool IsIgnored(string? path) => path is not null && !AppliedSettings.Any(p => IsUnder(path, p)) && SpecializedPrefixes.Any(p => IsUnder(path, p));
 
     private static bool IsUnder(string path, string option) =>
         path.StartsWith(option, StringComparison.OrdinalIgnoreCase) && (path.Length == option.Length || path[option.Length] is '.' or '[');
@@ -628,7 +700,7 @@ public static class InstalledPlanBuilder
     /// <summary>Ce que le preset demande et qu'un Windows installé ne reçoit pas, dit une seule fois.</summary>
     private static void AddIgnored(PlanContext context, Preset preset, InstalledWindows windows)
     {
-        var ignored = IgnoredParts(preset).ToList();
+        var ignored = IgnoredParts(preset, windows.Online).ToList();
         if (HasPacks(preset, context.Request.WorkspaceRoot))
         {
             ignored.Add("packs de pilotes");
@@ -663,6 +735,11 @@ public static class InstalledPlanBuilder
                 online.Add("tâches désactivées");
             }
 
+            if (preset.Languages?.KeepUnused == true)
+            {
+                online.Add("tâches qui retirent les langues inutilisées");
+            }
+
             if (online.Count > 0)
             {
                 context.AddIssue(IssueSeverity.Warning, InstalledIssueCodes.OnlineOnly, $"Seulement sur un Windows démarré : {string.Join(", ", online)}.");
@@ -671,7 +748,7 @@ public static class InstalledPlanBuilder
     }
 
     /// <summary>Noms des parties remplies du preset qui ne concernent qu'une image.</summary>
-    internal static IReadOnlyList<string> IgnoredParts(Preset preset)
+    internal static IReadOnlyList<string> IgnoredParts(Preset preset, bool online)
     {
         var blank = new Preset();
         bool Filled(Func<Preset, object?> part) => !Serialization.NtlikeJson.Serialize(part(preset), indented: false).Equals(Serialization.NtlikeJson.Serialize(part(blank), indented: false), StringComparison.Ordinal);
@@ -685,13 +762,7 @@ public static class InstalledPlanBuilder
         }
 
         Add("ajouts", p => p.Additions);
-        Add("langues", p =>
-        {
-            // Les capacités ajoutées viennent aussi de ces sources.
-            var languages = Serialization.NtlikeJson.Clone(p.Languages);
-            (languages.Sources, languages.Download) = ([], false);
-            return languages;
-        });
+        parts.AddRange(InstalledLanguages.IgnoredParts(preset.Languages, online));
         Add("commandes de construction", p => p.Commands);
         Add("fichier de réponses", p => p.Unattend);
         Add("domaine", p => p.Domain);
@@ -699,10 +770,10 @@ public static class InstalledPlanBuilder
         Add("images de démarrage", p => p.BootImage);
         Add("support et image produits", p => new object[] { p.Media, p.Output });
         Add("déploiement", p => p.Deployment);
-        Add("langue, édition, fichiers et apparence", p =>
+        Add("réglages régionaux, fichiers et apparence", p =>
         {
             var settings = Serialization.NtlikeJson.Clone(p.Settings);
-            settings.Oem = null;
+            (settings.Oem, settings.Edition, settings.ProductKey) = (null, null, null);
             return settings;
         });
         Add("pilotes fournis avec Windows", p => p.Drivers.RemoveInboxDrivers);

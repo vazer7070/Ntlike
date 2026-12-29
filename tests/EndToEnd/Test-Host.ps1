@@ -8,9 +8,12 @@
   3. « host keep » met en place la tâche. Une fausse mise à jour ramène les éléments : la tâche les retire de nouveau, puis elle est supprimée.
   4. « host repair --check » pour chaque étape ; WMI et Windows Update sont ensuite réparés. Avec -Full : magasin de composants et fichiers système.
   5. « host updates --history » est comparé avec l'agent Windows Update.
-  6. Avec -Image : une édition est appliquée sur un disque virtuel ; contrôle, correction et réparation hors ligne, preset repris d'après
+  6. Une langue de quelques mégaoctets (composants de base du français de Belgique) est ajoutée puis retirée ; la langue du système ne change pas.
+     Le changement d'édition est seulement contrôlé : la clé publique de la version Éducation est présentée à Windows, l'édition reste la même. Un
+     serveur doit recevoir la commande à lancer.
+  7. Avec -Image : une édition est appliquée sur un disque virtuel ; contrôle, correction et réparation hors ligne, preset repris d'après
      l'image d'origine, puis contrôle du support de mise à niveau (rien n'est installé).
-  Dix minutes ; avec -Full, trente de plus ; avec -Image, vingt de plus et 25 Go. Machine jetable, console administrateur.
+  Quinze minutes ; avec -Full, trente de plus ; avec -Image, vingt de plus et 25 Go. Machine jetable, console administrateur.
   Code de sortie : 0, ou 1 après un échec.
 .PARAMETER Image
   ISO de Windows.
@@ -205,6 +208,66 @@ try {
     $available = Invoke-Program (@('host', 'updates', '--json') + $common)
     if ($available.Code -eq 0) { Add-Check 'Recherche Windows Update' 'OK' ('{0} proposée(s)' -f @(Read-Json $available | ForEach-Object { $_ }).Count) }
     else { Add-Check 'Recherche Windows Update' 'IGNORE' $available.Errors }
+
+    Write-Section 'Langue ajoutée puis retirée'
+    $capability = 'Language.Basic~~~fr-BE~0.0.1.0'
+    $languagePreset = Join-Path $WorkDirectory 'langue.ntlike.json'
+    function Write-LanguagePreset([hashtable] $Languages) {
+        [IO.File]::WriteAllText($languagePreset, (ConvertTo-Json -InputObject ([ordered]@{ schemaVersion = 1; name = 'Essai langue'; languages = $Languages; features = @{ limitAccess = $false } }) -Depth 6), $utf8)
+    }
+    $state = "$((Get-WindowsCapability -Online -Name $capability -ErrorAction SilentlyContinue).State)"
+    if ($state -ne 'NotPresent') { Add-Check 'Langue d''essai' 'IGNORE' "$capability : $(if ($state) { $state } else { 'inconnu de ce Windows' })" }
+    else {
+        $systemLanguage = (Get-Culture).Name
+        Write-LanguagePreset @{ add = @('fr-BE'); features = @('basic') }
+        $run = Invoke-Program (@('host', 'check', $languagePreset, '--json') + $common)
+        Confirm-That 'Langue absente : une différence' { $run.Code -eq 10 -and @((Read-Json $run).differences).Count -eq 1 } "code $($run.Code) ; $((Read-Json $run).differences | ForEach-Object name)"
+        $run = Invoke-Program (@('host', 'apply', $languagePreset, '--yes') + $common)
+        $present = "$((Get-WindowsCapability -Online -Name $capability).State)" -in 'Installed', 'InstallPending'
+        # Sans Windows Update, la commande de Microsoft échoue aussi : ce n'est pas un défaut de NTLike.
+        $native = $null
+        if (-not $present) { try { $null = Add-WindowsCapability -Online -Name $capability -ErrorAction Stop } catch { $native = $_.Exception.Message } }
+        if ($native) { Add-Check 'Langue ajoutée' 'IGNORE' "Windows la refuse aussi : $native" }
+        else {
+            Confirm-That 'Langue ajoutée' { $present -and $run.Code -in 0, 11 } "code $($run.Code) $($run.Errors)"
+            Confirm-Equal 'Langue ajoutée : conforme' 0 (Invoke-Program (@('host', 'check', $languagePreset) + $common)).Code
+            Write-LanguagePreset @{ remove = @('fr-BE') }
+            Confirm-Equal 'Langue en trop : code 10' 10 (Invoke-Program (@('host', 'check', $languagePreset) + $common)).Code
+            $run = Invoke-Program (@('host', 'apply', $languagePreset, '--yes') + $common)
+            Confirm-That 'Langue retirée' { $run.Code -in 0, 11 -and "$((Get-WindowsCapability -Online -Name $capability).State)" -notin 'Installed', 'InstallPending' } "code $($run.Code) $($run.Errors)"
+        }
+        Confirm-Equal 'Langue de la session inchangée' $systemLanguage (Get-Culture).Name
+    }
+
+    Write-Section 'Édition : contrôle seulement'
+    $server = $nt.InstallationType -like 'Server*'
+    $wanted = $(if ($server) { 'ServerDatacenter' } else { 'Education' })
+    if ($nt.EditionID -like "$wanted*") { $wanted = $(if ($server) { 'ServerStandard' } else { 'Professional' }) }
+    $editionPreset = Join-Path $WorkDirectory 'edition.ntlike.json'
+    [IO.File]::WriteAllText($editionPreset, (ConvertTo-Json -InputObject ([ordered]@{ schemaVersion = 1; name = 'Essai édition'; settings = @{ edition = $wanted } }) -Depth 4), $utf8)
+    $run = Invoke-Program (@('host', 'check', $editionPreset, '--json') + $common)
+    Confirm-That 'Édition différente : trouvée' { $run.Code -eq 10 -and (Read-Json $run).differences[0].expected -eq $wanted } "code $($run.Code)"
+    $run = Invoke-Program (@('host', 'apply', $editionPreset, '--what-if') + $common)
+    if ($server) {
+        Confirm-That 'Serveur : commande donnée' { "$($run.Text) $($run.Errors)" -replace '\s+', ' ' -match "/Set-Edition:$wanted" } "code $($run.Code)"
+        Add-Check 'Clé présentée à Windows' 'IGNORE' 'Windows Server n''a pas MDM_WindowsLicensing.'
+    }
+    else {
+        Confirm-That 'Confirmation : les deux éditions' { "$($run.Text) $($run.Errors)" -replace '\s+', ' ' -match "passe de $($nt.EditionID) à $wanted" } "code $($run.Code)"
+        # Comme NTLike : le script du preset, lancé par SYSTEM. « edition-check » n'appelle que CheckApplicabilityMethod.
+        $editionScript = Join-Path $WorkDirectory 'edition.ps1'
+        $answer = Join-Path $WorkDirectory 'edition.json'
+        Remove-Item -LiteralPath $answer -Force -ErrorAction SilentlyContinue
+        $null = Invoke-Program @('host', 'script', $editionPreset, '-o', $editionScript, '--force')
+        $action = New-ScheduledTaskAction -Execute $powershell -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$editionScript`" -Action System -Section edition-check -Output `"$answer`""
+        Register-ScheduledTask -TaskPath '\NTLikeEssai\' -TaskName 'Edition' -Action $action -User 'S-1-5-18' -RunLevel Highest -Force | Out-Null
+        Start-ScheduledTask -TaskPath '\NTLikeEssai\' -TaskName 'Edition'
+        for ($wait = 0; $wait -lt 60 -and -not (Test-Path -LiteralPath $answer); $wait++) { Start-Sleep -Seconds 2 }
+        Unregister-ScheduledTask -TaskPath '\NTLikeEssai\' -TaskName 'Edition' -Confirm:$false
+        $text = $(if (Test-Path -LiteralPath $answer) { [IO.File]::ReadAllText($answer) } else { 'aucune réponse' })
+        Confirm-That 'Clé acceptée par Windows, celle d''un serveur refusée' { (ConvertFrom-Json -InputObject $text).applicable -eq $true } $text
+    }
+    Confirm-Equal 'Édition inchangée' $nt.EditionID (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').EditionID
 
     if ($Image) {
         Write-Section 'Windows éteint, sur un disque virtuel'

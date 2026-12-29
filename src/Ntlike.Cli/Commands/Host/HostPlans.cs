@@ -113,7 +113,8 @@ internal sealed class HostPlans(IAnsiConsole console, ErrorConsole errors, IHost
         if (!settings.WhatIf)
         {
             Confirmation.EnsurePossible(console, settings.Yes, "Ajoutez --yes pour modifier sans confirmation, ou --what-if pour simuler.");
-            if (!settings.Yes && !await Confirmation.AskAsync(console, $"Modifier {computer} ({plan.Steps.Count} étapes) ?", cancellationToken).ConfigureAwait(false))
+            var edition = InstalledConfirmation.EditionChange(plan) is { } change ? change + " " : string.Empty;
+            if (!settings.Yes && !await Confirmation.AskAsync(console, $"{edition}Modifier {computer} ({plan.Steps.Count} étapes) ?", cancellationToken).ConfigureAwait(false))
             {
                 errors.Console.WriteWarning($"abandon : {computer} n'a pas été modifié.");
                 return ExitCodes.Cancelled;

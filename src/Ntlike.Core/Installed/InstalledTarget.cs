@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
+using Ntlike.Core.Languages;
 using Ntlike.Core.Registry;
 
 namespace Ntlike.Core.Installed;
@@ -32,6 +33,11 @@ public sealed record InstalledWindows
     /// <summary>« fr-FR » ; vide si le registre ne la donne pas.</summary>
     public string Language { get; init; } = string.Empty;
 
+    /// <summary>Langues dont l'interface est installée ; vide si elles n'ont pas été lues.</summary>
+    public IReadOnlyList<string> Languages { get; init; } = [];
+
+    public bool IsServer => InstallationType.StartsWith("Server", StringComparison.OrdinalIgnoreCase);
+
     public ImageArchitecture Architecture { get; init; } = ImageArchitecture.Amd64;
 
     public string Version => $"{Build.ToString(CultureInfo.InvariantCulture)}.{Revision.ToString(CultureInfo.InvariantCulture)}";
@@ -50,8 +56,8 @@ public sealed record InstalledWindows
         Version = $"10.0.{Version}",
         EditionId = EditionId,
         InstallationType = InstallationType,
-        ProductType = InstallationType.StartsWith("Server", StringComparison.OrdinalIgnoreCase) ? "ServerNT" : "WinNT",
-        Languages = Language.Length == 0 ? [] : [Language],
+        ProductType = IsServer ? "ServerNT" : "WinNT",
+        Languages = [.. new[] { Language }.Concat(Languages).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)],
         DefaultLanguage = Language.Length == 0 ? null : Language,
     };
 }
@@ -63,6 +69,7 @@ public static class InstalledWindowsReader
     private const string NameKey = @"HKLM\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName";
     private const string EnvironmentKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
     private const string LanguageKey = @"HKLM\SYSTEM\CurrentControlSet\Control\Nls\Language";
+    private const string InterfaceKey = @"HKLM\SYSTEM\CurrentControlSet\Control\MUI\UILanguages";
 
     /// <summary>Le Windows démarré.</summary>
     /// <exception cref="PlatformNotSupportedException">NTLike ne fonctionne pas sous Windows.</exception>
@@ -75,7 +82,7 @@ public static class InstalledWindowsReader
         }
 
         var root = Path.GetPathRoot(Environment.SystemDirectory);
-        return Create(string.IsNullOrEmpty(root) ? @"C:\" : root, online: true, (key, name) => registry.ReadString(key, name) ?? registry.ReadDword(key, name)?.ToString(CultureInfo.InvariantCulture));
+        return Create(string.IsNullOrEmpty(root) ? @"C:\" : root, online: true, (key, name) => registry.ReadString(key, name) ?? registry.ReadDword(key, name)?.ToString(CultureInfo.InvariantCulture), registry.GetSubKeyNames(InterfaceKey));
     }
 
     /// <summary>Un Windows éteint, sur un autre volume.</summary>
@@ -85,7 +92,7 @@ public static class InstalledWindowsReader
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         ArgumentNullException.ThrowIfNull(inventory);
         var keys = new Dictionary<string, OfflineRegistryKey?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var key in new[] { VersionKey, NameKey, EnvironmentKey, LanguageKey })
+        foreach (var key in new[] { VersionKey, NameKey, EnvironmentKey, LanguageKey, InterfaceKey })
         {
             keys[key] = await inventory.ReadRegistryKeyAsync(root, key, cancellationToken).ConfigureAwait(false);
         }
@@ -95,10 +102,10 @@ public static class InstalledWindowsReader
             throw new FileNotFoundException($"Pas de Windows dans {root}");
         }
 
-        return Create(root, online: false, (key, name) => keys[key]?.Values.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase))?.Data);
+        return Create(root, online: false, (key, name) => keys[key]?.Values.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase))?.Data, keys[InterfaceKey]?.SubKeys ?? []);
     }
 
-    private static InstalledWindows Create(string root, bool online, Func<string, string, string?> read)
+    private static InstalledWindows Create(string root, bool online, Func<string, string, string?> read, IReadOnlyList<string> languages)
     {
         int Number(string name)
         {
@@ -118,6 +125,7 @@ public static class InstalledWindowsReader
             Revision = Number("UBR"),
             InstallationType = read(VersionKey, "InstallationType")?.Trim() ?? string.Empty,
             Language = LanguageOf(read(LanguageKey, "InstallLanguage")),
+            Languages = [.. languages.Select(LanguageCatalog.Normalize)],
             Architecture = read(EnvironmentKey, "PROCESSOR_ARCHITECTURE")?.Trim().ToUpperInvariant() switch
             {
                 "X86" => ImageArchitecture.X86,

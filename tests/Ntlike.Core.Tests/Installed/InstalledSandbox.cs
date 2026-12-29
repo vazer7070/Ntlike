@@ -160,6 +160,15 @@ internal sealed class InstalledSandbox : IDisposable
                 }
             }
         }
+
+        namespace Ntlike.Installed
+        {
+            // Langue du système : GetSystemPreferredUILanguages n'existe que sous Windows.
+            public static class Languages
+            {
+                public static string System() { return (string)Ntlike.Offline.Registry.Read("ESSAI", "Interface"); }
+            }
+        }
         '@
 
         """;
@@ -185,7 +194,17 @@ internal sealed class InstalledSandbox : IDisposable
         function Enable-WindowsOptionalFeature { param([switch]$Online, [string]$Path, [string]$FeatureName, [switch]$All, [string]$Source, [switch]$LimitAccess, [switch]$NoRestart) foreach ($f in $TestState.features) { if ($f.FeatureName -eq $FeatureName) { $f.State = 'Enabled' } }; Write-TestCall ('active ' + $FeatureName + ' ' + $Source) }
         function Remove-WindowsPackage { param([switch]$Online, [string]$Path, [string]$PackageName, [switch]$NoRestart) [Ntlike.Offline.Registry]::Write($NtlHost.Software + '\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages\' + $PackageName, 'CurrentState', [int]0) }
         function Get-WindowsDriver { param([switch]$Online, [string]$Path) $TestState.drivers }
-        function Get-CimInstance { [CmdletBinding()] param([string]$ClassName, [string]$Filter) $entry = $TestState.cim.PSObject.Properties[$ClassName]; if ($entry) { $entry.Value } }
+        function Get-CimInstance { [CmdletBinding()] param([string]$Namespace, [string]$ClassName, [string]$Filter)
+            if ($Namespace -like '*dmmap') {
+                # Le pont WMI n'existe pas sous Windows Server, et ne répond qu'à SYSTEM.
+                if (-not $TestState.licensing -or $TestState.licensing -is [array]) { throw 'Espace de noms non valide' }
+                if (-not (Test-NtlSystem)) { throw 'Accès refusé' }
+                if ($ClassName -ne 'MDM_WindowsLicensing' -or $Filter -ne "ParentID='./Vendor/MSFT' and InstanceID='WindowsLicensing'") { throw 'Requête non valide' }
+                if (@($TestState.licensing.next).Count -gt 0) { $TestState.licensing.status = $TestState.licensing.next[0]; $TestState.licensing.next = @($TestState.licensing.next | Select-Object -Skip 1) }
+                return [pscustomobject]@{ Class = $ClassName; Status = $TestState.licensing.status }
+            }
+            if ($ClassName -eq 'SoftwareLicensingService') { return [pscustomobject]@{ Class = $ClassName } }
+            $entry = $TestState.cim.PSObject.Properties[$ClassName]; if ($entry) { $entry.Value } }
         function Get-Service { [CmdletBinding()] param([string]$Name) if ([Ntlike.Offline.Registry]::Exists('SYSTEM\ControlSet001\Services\' + $Name)) { [pscustomobject]@{ Name = $Name } } }
         function Stop-Service { [CmdletBinding()] param([string]$Name, [switch]$Force) Write-TestCall ('arrête ' + $Name) }
         function Get-NtlScheduledTasks { $TestState.tasks }
@@ -205,6 +224,100 @@ internal sealed class InstalledSandbox : IDisposable
         function Register-NtlKeepTask { Write-TestCall 'enregistre la tâche' }
         function Unregister-NtlKeepTask { Write-TestCall 'retire la tâche' }
         function Test-NtlServicing { return $false }
+
+        # ----- Langues : les refus sont ceux de Windows.
+        $TestPackages = $NtlHost.Software + '\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages\'
+        function Get-TestLanguages { foreach ($n in [Ntlike.Offline.Registry]::SubKeys($TestPackages.TrimEnd('\'))) { if ($n -like '*Language*Pack*' -and [Ntlike.Offline.Registry]::Read($TestPackages + $n, 'CurrentState') -eq 112) { ($n -split '~')[3] } } }
+        function Add-TestLanguage { param([string]$Tag, [string]$Kind = 'Client') [Ntlike.Offline.Registry]::Write($TestPackages + 'Microsoft-Windows-' + $Kind + '-LanguagePack-Package~31bf3856ad364e35~amd64~' + $Tag + '~10.0.26100.1', 'CurrentState', [int]112) }
+        function Get-Command { [CmdletBinding()] param([string]$Name) if (@($TestState.without) -notcontains $Name) { Microsoft.PowerShell.Core\Get-Command -Name $Name -ErrorAction SilentlyContinue } }
+        function Add-WindowsPackage { param([switch]$Online, [string]$Path, [string]$PackagePath, [switch]$NoRestart)
+            if (-not (Test-Path -LiteralPath $PackagePath -PathType Leaf)) { throw 'Le fichier est introuvable (0x80070002)' }
+            if ($Online -and -not $NoRestart) { throw 'question posée : redémarrer maintenant ?' }
+            $name = [System.IO.Path]::GetFileNameWithoutExtension($PackagePath) -split '_'
+            Add-TestLanguage -Tag $name[2] -Kind ($name[0] -split '-')[2]
+            Write-TestCall ('ajoute le paquet ' + $name[2]); return [pscustomobject]@{ RestartNeeded = $true } }
+        function Add-AppxProvisionedPackage { param([switch]$Online, [string]$Path, [string]$PackagePath, [string]$LicensePath, [switch]$SkipLicense)
+            if (-not $LicensePath -and -not $SkipLicense) { throw 'licence absente' }
+            $tag = ([System.IO.Path]::GetFileName($PackagePath) -split '\.')[1]
+            $TestState.provisioned = @($TestState.provisioned) + @('Microsoft.LanguageExperiencePack' + $tag + '_1.0_neutral__8wekyb3d8bbwe'); Write-TestCall ('ajoute l''application ' + $tag + $(if ($LicensePath) { ' avec sa licence' })) }
+        function Install-Language { param([string]$Language, [switch]$ExcludeFeatures, [switch]$CopyToSettings)
+            if (@($TestState.update) -notcontains $Language) { throw ('langue inconnue de Windows Update : ' + $Language) }
+            Add-TestLanguage -Tag $Language; Write-TestCall ('Install-Language ' + $Language + $(if ($ExcludeFeatures) { ' sans composants' })) }
+        function Get-InstalledLanguage { param([string]$Language) foreach ($t in @(Get-TestLanguages)) { if ($t -eq $Language) { [pscustomobject]@{ LanguageId = $t; LanguagePacks = 'LpCab' } } } }
+        function Set-SystemPreferredUILanguage { param([string]$Language)
+            if (@(Get-TestLanguages) -notcontains $Language) { throw 'langue non installée' }
+            [Ntlike.Offline.Registry]::Write('ESSAI', 'Interface', $Language); Write-TestCall ('langue du système ' + $Language) }
+        function Set-WinSystemLocale { param([string]$SystemLocale) [Ntlike.Offline.Registry]::Write('SYSTEM\CurrentControlSet\Control\Nls\Language', 'Default', [System.Globalization.CultureInfo]::GetCultureInfo($SystemLocale).LCID.ToString('x4')); Write-TestCall ('non Unicode ' + $SystemLocale) }
+        function New-WinUserLanguageList { param([string]$Language) $l = New-Object 'System.Collections.Generic.List[object]'; $l.Add([pscustomobject]@{ LanguageTag = $Language }); return , $l }
+        function Get-WinUserLanguageList { [pscustomobject]@{ LanguageTag = 'fr-FR' }; [pscustomobject]@{ LanguageTag = 'en-US' } }
+        function Set-WinUserLanguageList { param($LanguageList, [switch]$Force) if (-not $Force) { throw 'question posée' }; Write-TestCall ('langues du compte ' + (@($LanguageList | ForEach-Object { $_.LanguageTag }) -join ', ')) }
+        function Set-WinUILanguageOverride { param([string]$Language) [Ntlike.Offline.Registry]::Write('HKU\.DEFAULT\Control Panel\Desktop', 'PreferredUILanguagesPending', [string[]]@($Language)) }
+        function Set-Culture { param([string]$CultureInfo) [Ntlike.Offline.Registry]::Write('HKU\.DEFAULT\Control Panel\International', 'LocaleName', $CultureInfo) }
+        function Get-WinHomeLocation { [pscustomobject]@{ GeoId = 84 } }
+        function Set-WinHomeLocation { param([int]$GeoId) Write-TestCall ('pays ' + $GeoId) }
+        function Copy-TestAccount { param([string]$Locale) [Ntlike.Offline.Registry]::Write('NTLIKE_INSTALLED_USER\Control Panel\International', 'LocaleName', $Locale) }
+        function Copy-UserInternationalSettingsToSystem { param([bool]$WelcomeScreen, [bool]$NewUser)
+            if (-not (Test-NtlSystem)) { throw 'mauvais compte' }
+            if ($WelcomeScreen -and $NewUser) { Copy-TestAccount -Locale ([Ntlike.Offline.Registry]::Read('HKU\.DEFAULT\Control Panel\International', 'LocaleName')) } }
+        function Start-Process { param([string]$FilePath, [string]$ArgumentList, [switch]$Wait)
+            if (-not (Test-NtlSystem) -or -not $ArgumentList.StartsWith('intl.cpl,,/f:"')) { throw 'appel imprévu' }
+            $xml = [xml][System.IO.File]::ReadAllText($ArgumentList.Substring(14).TrimEnd('"'))
+            $root = $xml.DocumentElement
+            if ($root.NamespaceURI -ne 'urn:longhornGlobalizationUnattend' -or $root.UserList.User.UserID -ne 'Current' -or $root.UserList.User.CopySettingsToDefaultUserAcct -ne 'true') { return }
+            $locale = $root.UserLocale.Locale.Name
+            [Ntlike.Offline.Registry]::Write('HKU\.DEFAULT\Control Panel\International', 'LocaleName', $locale)
+            Copy-TestAccount -Locale $locale
+            Write-TestCall ('intl.cpl ' + $root.MUILanguagePreferences.MUILanguage.Value + ' ' + $root.MUILanguagePreferences.MUIFallback.Value + ' ' + $root.InputPreferences.InputLanguageID.ID) }
+
+        # ----- Compte SYSTEM : la tâche est un vrai processus, qui partage l'état simulé.
+        function Test-NtlSystem { return [bool]($env:NTL_TEST_SYSTEM -or ($TestState.isSystem -eq $true)) }
+        function Get-NtlSystemAccount { return 'SYSTEM' }
+        function Protect-NtlPrivateFolder { param([string]$Path) if (@(Get-ChildItem -LiteralPath $Path).Count) { throw 'dossier déjà rempli' }; Write-TestCall 'protège le dossier' }
+        function New-ScheduledTaskAction { param([string]$Execute, [string]$Argument) @{ Execute = $Execute; Argument = $Argument } }
+        function New-ScheduledTaskPrincipal { param([string]$UserId, [string]$LogonType, [string]$RunLevel) @{ UserId = $UserId } }
+        function New-ScheduledTaskSettingsSet { param([switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, [timespan]$ExecutionTimeLimit) @{} }
+        function Register-ScheduledTask { param([string]$TaskName, $Action, $Principal, $Settings, [switch]$Force) $script:TestTask = $Action; Write-TestCall ('tâche ' + ($Action.Argument -replace '^.*-Action', '-Action' -replace [regex]::Escape($TestRoot), '' -replace '[0-9a-f]{32}', '#' -replace '\\', '/')) }
+        function Start-ScheduledTask { param([string]$TaskName)
+            if ($TestState.taskFails) { return }
+            [Ntlike.Offline.Registry]::Save((Join-Path $TestRoot 'registre.txt'))
+            [System.IO.File]::WriteAllText($TestStatePath, (ConvertTo-Json -InputObject $TestState -Depth 6))
+            $arguments = [regex]::Matches(($script:TestTask.Argument -replace '^.*?-File', '-File'), '"([^"]*)"|(\S+)') | ForEach-Object { if ($_.Groups[1].Success) { $_.Groups[1].Value } else { $_.Value } }
+            $env:NTL_TEST_SYSTEM = '1'
+            try { $null = & ([System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName) -NoLogo -NoProfile -NonInteractive @arguments } finally { $env:NTL_TEST_SYSTEM = $null }
+            [Ntlike.Offline.Registry]::Load((Join-Path $TestRoot 'registre.txt'))
+            $script:TestState = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($TestStatePath)) }
+        function Get-ScheduledTask { [CmdletBinding()] param([string]$TaskName, [string]$TaskPath) [pscustomobject]@{ State = 'Ready' } }
+        function Get-ScheduledTaskInfo { param([string]$TaskName) [pscustomobject]@{ LastTaskResult = 267011 } }
+        function Unregister-ScheduledTask { [CmdletBinding()] param([string]$TaskName, [string]$TaskPath, [bool]$Confirm) Write-TestCall 'supprime la tâche SYSTEM' }
+
+        # ----- Édition et clé : la clé n'arrive que par InvokeMethod.
+        $NtlEditionPause = 1
+        $NtlEditionGrace = 1
+        function New-NtlCimKey { param([string]$Name) return , @(@{ Name = $Name; Value = $script:NtlKey }) }
+        function New-CimSession {
+            $session = [pscustomobject]@{}
+            $session | Add-Member -MemberType ScriptMethod -Name Dispose -Value { }
+            $session | Add-Member -MemberType ScriptMethod -Name InvokeMethod -Value {
+                param($space, $instance, $method, $list)
+                $key = [string]$list[0].Value
+                if ($key -cnotmatch '^[0-9A-Z]{5}(-[0-9A-Z]{5}){4}$') { throw 'paramètre non valide' }
+                Write-TestCall ($method + ' ' + $key.Substring(24))
+                $result = { param($v) [pscustomobject]@{ ReturnValue = [pscustomobject]@{ Value = $v } } }
+                if ($instance.Class -eq 'SoftwareLicensingService') {
+                    if ($method -ne 'InstallProductKey' -or $list[0].Name -ne 'ProductKey') { throw 'méthode non valide' }
+                    if (@($TestState.refused) -contains $key) { return (& $result 3221549122) }
+                    $TestState.cim | Add-Member -NotePropertyName SoftwareLicensingProduct -NotePropertyValue ([pscustomobject]@{ PartialProductKey = $key.Substring(24) }) -Force
+                    return (& $result 0)
+                }
+                if ($list[0].Name -ne 'param') { throw 'paramètre non valide' }
+                $fits = @($TestState.licensing.keys) -contains $key
+                if ($method -eq 'CheckApplicabilityMethod') { if (-not $fits -and $TestState.licensing.throws) { throw 'La clé ne convient pas' }; return (& $result ([int]$fits)) }
+                if ($method -ne 'UpgradeEditionWithProductKeyMethod' -or -not $fits) { throw 'méthode non valide' }
+                $TestState.licensing.next = $TestState.licensing.after
+                return (& $result 0)
+            }
+            return $session
+        }
         """;
 
     private readonly PowerShellHarness _ps = new();
@@ -230,6 +343,9 @@ internal sealed class InstalledSandbox : IDisposable
     /// <summary>Code 3010 ; Linux n'en garde que l'octet bas.</summary>
     public static int Restart => OperatingSystem.IsWindows() ? 3010 : 3010 & 0xFF;
 
+    /// <summary>Ordinateur pour lequel le script est fait.</summary>
+    public InstalledWindows Windows { get; set; } = new() { Root = @"C:\", Online = true, Computer = "PC-12", Build = 26200, Revision = 6584, EditionId = "Professional" };
+
     public static bool Available => PowerShellHarness.Available;
 
     /// <summary>Racine du volume simulé.</summary>
@@ -247,6 +363,8 @@ internal sealed class InstalledSandbox : IDisposable
         ["refused"] = new JsonArray(),
         ["locked"] = new JsonArray(),
         ["cim"] = new JsonObject(),
+        ["without"] = new JsonArray(),
+        ["update"] = new JsonArray(),
     };
 
     public string Calls => File.Exists(_ps.PathOf("appels.txt")) ? File.ReadAllText(_ps.PathOf("appels.txt")) : string.Empty;
@@ -295,7 +413,7 @@ internal sealed class InstalledSandbox : IDisposable
     /// <summary>Exécute le script du preset ; l'état simulé est gardé pour la suivante.</summary>
     public PowerShellRun Run(Preset preset, string action = "Check", string arguments = "", IPlanInputs? inputs = null)
     {
-        var script = InstalledScript.Generate(preset, inputs, new InstalledWindows { Root = @"C:\", Online = true, Computer = "PC-12", Build = 26200, Revision = 6584, EditionId = "Professional" });
+        var script = InstalledScript.Generate(preset, inputs, Windows);
         return RunScript(script, action, arguments);
     }
 
@@ -352,6 +470,9 @@ internal sealed class InstalledSandbox : IDisposable
 
     public static IReadOnlyList<ReportEntry> ReportOf(PowerShellRun run) =>
         [.. run.Output.Split('\n').Where(l => l.StartsWith(ReportEntry.LinePrefix, StringComparison.Ordinal)).Select(l => ReportEntry.TryParse(l.TrimEnd('\r'))).OfType<ReportEntry>()];
+
+    /// <summary>Dossier ou fichier du bac à sable.</summary>
+    public string PathOf(params string[] parts) => _ps.PathOf(parts);
 
     public string Write(string name, string content) => _ps.CreateFile(content, name);
 

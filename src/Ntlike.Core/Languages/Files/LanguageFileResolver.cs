@@ -37,8 +37,7 @@ public sealed class LanguageFileResolver(LanguageFileStore store) : ILanguageFil
     public async Task<IReadOnlyList<ValidationIssue>> ResolveAsync(
         Preset preset, BuildRequest request, IPlanInputs inputs, OnlineUpdateMode mode, IProgress<OnlineUpdateProgress>? progress = null, CancellationToken cancellationToken = default)
     {
-        // Un Windows installé ne reçoit pas de langue, et prend dans Windows Update les capacités que les sources n'ont pas.
-        if (mode != OnlineUpdateMode.Download || !IsRequested(preset) || request.Installed is not null)
+        if (mode != OnlineUpdateMode.Download || !IsRequested(preset))
         {
             return [];
         }

@@ -33,6 +33,30 @@ public static class InstalledIssueCodes
     /// <summary>Contrôle fait avant une mise à niveau.</summary>
     public const string UpgradeCheck = "NTL-HOST-010";
 
+    /// <summary>Changement d'édition : sans retour.</summary>
+    public const string EditionChange = "NTL-HOST-011";
+
+    /// <summary>Changement d'édition sans clé connue pour l'édition voulue.</summary>
+    public const string EditionKeyMissing = "NTL-HOST-012";
+
+    /// <summary>Changement d'édition à faire à la main : la clé serait sur une ligne de commande.</summary>
+    public const string EditionByHand = "NTL-HOST-013";
+
+    /// <summary>L'édition vient d'une clé KMS publique, qui n'active pas Windows.</summary>
+    public const string EditionPublicKey = "NTL-HOST-014";
+
+    /// <summary>La clé est celle d'une autre édition que celle du preset ou de Windows.</summary>
+    public const string EditionOtherKey = "NTL-HOST-015";
+
+    /// <summary>Langues que Windows Update donnera.</summary>
+    public const string LanguagesFromUpdate = "NTL-HOST-016";
+
+    /// <summary>Langues qu'aucune source permise ne donne.</summary>
+    public const string LanguagesNotFound = "NTL-HOST-017";
+
+    /// <summary>Les comptes existants gardent leur langue.</summary>
+    public const string LanguageOfAccounts = "NTL-HOST-018";
+
     /// <summary>Retraits à refaire après une mise à jour, sans aucun retrait.</summary>
     public const string NothingToRemoveAgain = "NTL-HOST-101";
 
