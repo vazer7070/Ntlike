@@ -81,9 +81,10 @@ un dossier de mises à jour, l'image montée ou cet ordinateur. Un fichier dépo
 d'être pris ; ceux d'un fichier de réponses sans équivalent vont dans son onglet **Autres**. Un preset vide prend le système, Windows ou Linux, de ce
 qu'il reçoit. Les fichiers d'un preset repris dans un autre dossier restent les siens : `{preset}` et les chemins relatifs deviennent le chemin de son dossier.
 
-- **Comparer…** montre les différences entre deux presets.
-- **Versions…** liste les 50 derniers enregistrements, un an au plus. Les champs de mot de passe y sont chiffrés ; un secret écrit dans un script ou une
-  valeur de registre y reste tel quel. Un travail interrompu est proposé au démarrage suivant.
+- **Comparer…** montre les différences entre deux presets, avec les noms et l'ordre des pages. La recherche trouve un réglage par son nom, sa valeur ou son
+  chemin dans le fichier, montré dans l'infobulle.
+- **Versions…** liste les 50 derniers enregistrements, un an au plus, avec la date de leur dernière construction. Les champs de mot de passe y sont
+  chiffrés ; un secret écrit dans un script ou une valeur de registre y reste tel quel. Un travail interrompu est proposé au démarrage suivant.
 - **Copie anonyme…** remplace mots de passe, clés, noms, adresses et chemins, et en montre la liste : la relire avant de partager le fichier.
 
 ## Alléger

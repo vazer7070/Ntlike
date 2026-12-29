@@ -192,7 +192,7 @@ Essais du 22 au 29 décembre 2026.
 | Correction d'un Windows installé | Pas de retour arrière : garder un point de restauration ou une sauvegarde. Windows Server n'a pas de point de restauration. |
 | Mise à niveau avec une image personnalisée | Microsoft ne prend en charge que les mises à jour, langues et fonctionnalités à la demande ajoutées, pas les applications, réglages ou pilotes modifiés. |
 | Preset repris d'un Windows installé | Demande son image d'origine en `.wim`. Pilotes, logiciels, comptes et fichiers ne sont pas repris. |
-| Import | Les commentaires d'un fichier de réponses ne sont pas repris ; de `CustomSettings.ini`, seule la section `[Default]` l'est ; de NTLite, seulement ce que Windows nomme lui-même. Les applications du Microsoft Store et, sur cet ordinateur, les logiciels hors catalogue sont listés, pas repris. |
+| Import | Les commentaires d'un fichier de réponses ne sont pas repris ; de `CustomSettings.ini`, seule la section `[Default]` l'est ; de NTLite, seulement ce que Windows nomme lui-même. Les applications du Microsoft Store et, sur cet ordinateur, les logiciels hors catalogue sont listés, pas repris. **Non repris** garde les noms du fichier d'origine. |
 
 ## Retraits risqués
 
