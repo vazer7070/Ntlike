@@ -94,6 +94,15 @@ public sealed class FogReportCommandTests : IDisposable
         Assert.Contains("PC-02 : demandé", result.Output);
         Assert.Contains("PC-03 : ", result.Errors);
         Assert.Equal(["POST host/2/task", "POST host/3/task"], _server.Calls.Where(c => c.StartsWith("POST", StringComparison.Ordinal)));
+
+        // Seulement ceux dont le rapport attend une étape : aucun d'abord, puis PC-01.
+        _server.On("GET snapintask", List(Task(1, Report() with { Verdict = ComputerVerdict.Review, Waiting = ["Première session attendue"] }), Task(2, Report("PC-02", ComputerVerdict.Failed))))
+            .On("POST host/1/task", """{"tasks":[{"id":9}]}""", HttpStatusCode.Created);
+        Assert.Contains("Aucun ordinateur à interroger.", Run("request", "--waiting").Output);
+        var waiting = Run("request", "--waiting");
+        Assert.Equal(ExitCodes.Success, waiting.ExitCode);
+        Assert.Contains("PC-01 : demandé", waiting.Output);
+        Assert.DoesNotContain("PC-02", waiting.Output);
         Assert.Equal(ExitCodes.InvalidArguments, _host.Run("fog", "report", "request", "--folder", _directory.Path).ExitCode);
     }
 
@@ -110,6 +119,13 @@ public sealed class FogReportCommandTests : IDisposable
         Assert.Equal(ExitCodes.InvalidArguments, _host.Run("fog", "report", "list", "--folder", Path.Combine(_directory.Path, "absent")).ExitCode);
         Assert.Equal(ExitCodes.InvalidArguments, _host.Run("fog", "report", "list", "--folder", _directory.Path, "--only-preset").ExitCode);
         Assert.Empty(_server.Requests);
+
+        // Un nouveau matériel sous le nom d'un ancien : les deux sont dans la page.
+        File.WriteAllText(Path.Combine(_directory.Path, "PC-01-NEUF01.json"), (Report(verdict: ComputerVerdict.Failed) with { Key = "neuf", Reasons = ["VLC : échec"] }).ToJson());
+        var page = Path.Combine(_directory.Path, "pc.html");
+        Assert.Contains("2 ordinateurs", _host.Run("fog", "report", "export", page, "--computer", "PC-01", "--folder", _directory.Path).Output);
+        Assert.Contains("VLC : échec", File.ReadAllText(page));
+        Assert.Contains("Conforme", File.ReadAllText(page));
     }
 
     private CliResult Run(string command, params string[] arguments)

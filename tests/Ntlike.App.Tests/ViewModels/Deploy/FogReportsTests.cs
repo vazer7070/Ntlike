@@ -36,6 +36,11 @@ public class FogReportsTests
         Assert.Equal("PC-02", Assert.Single(reports.Rows).Name);
         Assert.Equal("1 sur 3 ordinateurs", reports.CountText);
 
+        // Le rapport de PC-02 n'attend rien : un nouveau dirait la même chose.
+        reports.OnlyWaiting = true;
+        Assert.Empty(reports.Rows);
+        reports.OnlyWaiting = false;
+
         // La liste garde la sélection et les cases ; une connexion fermée la vide.
         reports.Search = string.Empty;
         reports.Rows[1].IsChecked = true;

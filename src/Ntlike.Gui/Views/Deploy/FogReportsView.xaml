@@ -30,7 +30,8 @@
       </DockPanel>
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
         <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" Visibility="{Binding IsLoaded, Converter={StaticResource BoolToVisibility}}" />
-        <CheckBox Content="À vérifier seulement" IsChecked="{Binding OnlyProblems}" HorizontalAlignment="Left" />
+        <CheckBox DockPanel.Dock="Left" Content="À vérifier seulement" IsChecked="{Binding OnlyProblems}" Margin="0,0,16,0" />
+        <CheckBox Content="En attente seulement" IsChecked="{Binding OnlyWaiting}" HorizontalAlignment="Left" />
       </DockPanel>
       <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
         <WrapPanel DockPanel.Dock="Right">

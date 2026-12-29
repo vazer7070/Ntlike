@@ -276,7 +276,7 @@ internal sealed class FogReportExportCommand(IAnsiConsole console, ErrorConsole 
         {
             ".csv" => ComputerReportExport.Csv(chosen),
             ".json" => Core.Serialization.NtlikeJson.Serialize(chosen.Select(ComputerJson.Of).ToList()),
-            _ when settings.Computer is not null => ComputerReportExport.Html(chosen[0]),
+            _ when settings.Computer is not null && chosen.Count == 1 => ComputerReportExport.Html(chosen[0]),
             _ => ComputerReportExport.Html(chosen),
         };
         var written = OutputFiles.WriteText(HostPaths.ToAbsolute(settings.File), text, settings.Extension == ".csv" ? new UTF8Encoding(encoderShouldEmitUTF8Identifier: true) : null);
@@ -302,12 +302,21 @@ internal sealed class FogReportRequestCommand(IAnsiConsole console, ErrorConsole
         [Description("Noms ou numéros de série. Par défaut : tous ceux qui sont à vérifier, en échec ou sans rapport.")]
         public string[] Computers { get; set; } = [];
 
+        [CommandOption("--waiting")]
+        [Description("Seulement les ordinateurs dont le dernier rapport attend encore une étape.")]
+        public bool Waiting { get; set; }
+
         public override ValidationResult Validate() => string.IsNullOrWhiteSpace(Folder) ? base.Validate() : ValidationResult.Error("La demande passe par FOG : --folder ne convient pas.");
     }
 
     protected override async Task<int> UseAsync(FogConnection? connection, IReadOnlyList<ComputerReportEntry> entries, Settings settings, CancellationToken cancellationToken)
     {
-        var chosen = settings.Computers.Length > 0 ? Find(entries, settings.Computers) : [.. entries.Where(e => e.NeedsAttention)];
+        IEnumerable<ComputerReportEntry> chosen = settings.Computers.Length > 0 ? Find(entries, settings.Computers) : entries.Where(e => e.NeedsAttention);
+        if (settings.Waiting)
+        {
+            chosen = chosen.Where(e => e.IsWaiting);
+        }
+
         var requests = await FogReportSource.RequestAsync(connection!.Client, chosen, cancellationToken).ConfigureAwait(false);
         if (settings.Json)
         {
