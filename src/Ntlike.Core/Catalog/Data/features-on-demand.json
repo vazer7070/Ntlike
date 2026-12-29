@@ -7,6 +7,7 @@
     {
       "name": "OpenSSH.Client",
       "identity": "OpenSSH.Client~~~~0.0.1.0",
+      "package": "OpenSSH-Client-Package",
       "label": "Client OpenSSH",
       "category": "Administration",
       "sizeKB": 5407,
@@ -16,6 +17,7 @@
     {
       "name": "OpenSSH.Server",
       "identity": "OpenSSH.Server~~~~0.0.1.0",
+      "package": "OpenSSH-Server-Package",
       "label": "Serveur OpenSSH",
       "category": "Administration",
       "sizeKB": 5745,
@@ -24,6 +26,7 @@
     {
       "name": "NetFX3",
       "identity": "NetFX3~~~~",
+      "package": "Microsoft-Windows-NetFx3-OnDemand-Package",
       "label": ".NET Framework 3.5",
       "category": "Développement",
       "sizeKB": 308224,
@@ -32,6 +35,7 @@
     {
       "name": "Microsoft.Windows.PowerShell.ISE",
       "identity": "Microsoft.Windows.PowerShell.ISE~~~~0.0.1.0",
+      "package": "Microsoft-Windows-PowerShell-ISE-FOD-Package",
       "label": "Windows PowerShell ISE",
       "category": "Administration",
       "sizeKB": 3666,
@@ -42,6 +46,7 @@
     {
       "name": "WMIC",
       "identity": "WMIC~~~~",
+      "package": "Microsoft-Windows-WMIC-FoD-Package",
       "label": "WMIC",
       "category": "Administration",
       "sizeKB": 611,
@@ -52,6 +57,7 @@
     {
       "name": "VBSCRIPT",
       "identity": "VBSCRIPT~~~~",
+      "package": "Microsoft-Windows-VBSCRIPT-FoD-Package",
       "label": "VBScript",
       "category": "Administration",
       "minBuild": 26100,
@@ -60,6 +66,7 @@
     {
       "name": "Print.Management.Console",
       "identity": "Print.Management.Console~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Printing-PMCPPC-FoD-Package",
       "label": "Gestion de l'impression",
       "category": "Impression et numérisation",
       "sizeKB": 2560,
@@ -70,6 +77,7 @@
     {
       "name": "Print.Fax.Scan",
       "identity": "Print.Fax.Scan~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Printing-WFS-FoD-Package",
       "label": "Télécopie et numérisation Windows",
       "category": "Impression et numérisation",
       "sizeKB": 19210,
@@ -79,6 +87,7 @@
     {
       "name": "Print.EnterpriseCloudPrint",
       "identity": "Print.EnterpriseCloudPrint~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Printing-EnterpriseCloudPrint-Package",
       "label": "Impression cloud d'entreprise",
       "category": "Impression et numérisation",
       "sizeKB": 3359,
@@ -88,6 +97,7 @@
     {
       "name": "Print.MopriaCloudService",
       "identity": "Print.MopriaCloudService~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Printing-MopriaCloudService-Package",
       "label": "Service cloud Mopria",
       "category": "Impression et numérisation",
       "sizeKB": 11397,
@@ -97,6 +107,7 @@
     {
       "name": "XPS.Viewer",
       "identity": "XPS.Viewer~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Xps-Xps-Viewer-Opt-Package",
       "label": "Visionneuse XPS",
       "category": "Impression et numérisation",
       "sizeKB": 17316,
@@ -105,6 +116,7 @@
     {
       "name": "SNMP.Client",
       "identity": "SNMP.Client~~~~0.0.1.0",
+      "package": "Microsoft-Windows-SNMP-Client-Package",
       "label": "Protocole SNMP",
       "category": "Réseau",
       "sizeKB": 1137,
@@ -114,6 +126,7 @@
     {
       "name": "WMI-SNMP-Provider.Client",
       "identity": "WMI-SNMP-Provider.Client~~~~0.0.1.0",
+      "package": "Microsoft-Windows-WMI-SNMP-Provider-Client-Package",
       "label": "Fournisseur WMI SNMP",
       "category": "Réseau",
       "sizeKB": 1618,
@@ -126,6 +139,7 @@
     {
       "name": "RIP.Listener",
       "identity": "RIP.Listener~~~~0.0.1.0",
+      "package": "Microsoft-Windows-RasRip-Package",
       "label": "Écouteur RIP",
       "category": "Réseau",
       "sizeKB": 45,
@@ -135,6 +149,7 @@
     {
       "name": "RasCMAK.Client",
       "identity": "RasCMAK.Client~~~~0.0.1.0",
+      "package": "Microsoft-Windows-RasCMAK-Client-Package",
       "label": "Kit d'administration du gestionnaire des connexions",
       "category": "Réseau",
       "sizeKB": 703,
@@ -144,6 +159,7 @@
     {
       "name": "Network.Irda",
       "identity": "Network.Irda~~~~0.0.1.0",
+      "package": "Microsoft-Windows-IRDA-Package",
       "label": "Infrarouge IrDA",
       "category": "Réseau",
       "sizeKB": 1270,
@@ -153,6 +169,7 @@
     {
       "name": "App.WirelessDisplay.Connect",
       "identity": "App.WirelessDisplay.Connect~~~~0.0.1.0",
+      "package": "Microsoft-Windows-WirelessDisplay-FOD-Package",
       "label": "Affichage sans fil",
       "category": "Réseau",
       "sizeKB": 1137,
@@ -162,6 +179,7 @@
     {
       "name": "Microsoft.Windows.StorageManagement",
       "identity": "Microsoft.Windows.StorageManagement~~~~0.0.1.0",
+      "package": "Microsoft-Windows-StorageManagement-FoD-Package",
       "label": "Gestion du stockage Windows",
       "category": "Administration",
       "sizeKB": 15749,
@@ -174,6 +192,7 @@
     {
       "name": "Microsoft.OneCore.StorageManagement",
       "identity": "Microsoft.OneCore.StorageManagement~~~~0.0.1.0",
+      "package": "Microsoft-OneCore-StorageManagement-FoD-Package",
       "label": "Gestion du stockage (base)",
       "category": "Administration",
       "sizeKB": 10035,
@@ -183,6 +202,7 @@
     {
       "name": "Tpm.TpmDiagnostics",
       "identity": "Tpm.TpmDiagnostics~~~~0.0.1.0",
+      "package": "Microsoft-Windows-TPM-Diagnostics-FOD-Package",
       "label": "Diagnostics du TPM",
       "category": "Sécurité",
       "sizeKB": 1024,
@@ -192,6 +212,7 @@
     {
       "name": "Microsoft.Windows.Sense.Client",
       "identity": "Microsoft.Windows.Sense.Client~~~~",
+      "package": "Microsoft-Windows-SenseClient-FoD-Package",
       "label": "Microsoft Defender pour point de terminaison",
       "category": "Sécurité",
       "sizeKB": 48333,
@@ -209,6 +230,7 @@
     {
       "name": "Windows.Desktop.EMS-SAC.Tools",
       "identity": "Windows.Desktop.EMS-SAC.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-EMS-SAC-Desktop-Tools-FoD-Package",
       "label": "Console série EMS et SAC",
       "category": "Administration",
       "sizeKB": 375,
@@ -218,6 +240,7 @@
     {
       "name": "Accessibility.Braille",
       "identity": "Accessibility.Braille~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Accessibility-Braille-Package",
       "label": "Prise en charge du braille",
       "category": "Accessoires",
       "sizeKB": 13793,
@@ -226,6 +249,7 @@
     {
       "name": "Analog.Holographic.Desktop",
       "identity": "Analog.Holographic.Desktop~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Holographic-Desktop-FOD-Package",
       "label": "Windows Mixed Reality",
       "category": "Accessoires",
       "sizeKB": 2023752,
@@ -235,6 +259,7 @@
     {
       "name": "App.StepsRecorder",
       "identity": "App.StepsRecorder~~~~0.0.1.0",
+      "package": "Microsoft-Windows-StepsRecorder-Package",
       "label": "Enregistreur d'actions utilisateur",
       "category": "Accessoires",
       "sizeKB": 1280,
@@ -256,6 +281,7 @@
     {
       "name": "Browser.InternetExplorer",
       "identity": "Browser.InternetExplorer~~~~0.0.11.0",
+      "package": "Microsoft-Windows-InternetExplorer-Optional-Package",
       "label": "Internet Explorer 11",
       "category": "Accessoires",
       "sizeKB": 1700,
@@ -265,6 +291,7 @@
     {
       "name": "MathRecognizer",
       "identity": "MathRecognizer~~~~0.0.1.0",
+      "package": "Microsoft-Windows-TabletPCMath-Package",
       "label": "Panneau de saisie mathématique",
       "category": "Accessoires",
       "sizeKB": 32768,
@@ -274,6 +301,7 @@
     {
       "name": "Media.WindowsMediaPlayer",
       "identity": "Media.WindowsMediaPlayer~~~~0.0.12.0",
+      "package": "Microsoft-Windows-MediaPlayer-Package",
       "label": "Lecteur Windows Media (hérité)",
       "category": "Accessoires",
       "minBuild": 17763,
@@ -282,6 +310,7 @@
     {
       "name": "Microsoft.Wallpapers.Extended",
       "identity": "Microsoft.Wallpapers.Extended~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Wallpaper-Content-Extended-FoD-Package",
       "label": "Fonds d'écran supplémentaires",
       "category": "Accessoires",
       "sizeKB": 0,
@@ -298,6 +327,7 @@
     {
       "name": "Microsoft.Windows.MSPaint",
       "identity": "Microsoft.Windows.MSPaint~~~~0.0.1.0",
+      "package": "Microsoft-Windows-MSPaint-FoD-Package",
       "label": "Paint classique (Windows 10)",
       "category": "Accessoires",
       "sizeKB": 6973,
@@ -309,6 +339,7 @@
     {
       "name": "Microsoft.Windows.Notepad",
       "identity": "Microsoft.Windows.Notepad~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Notepad-FoD-Package",
       "label": "Bloc-notes classique (Windows 10)",
       "category": "Accessoires",
       "sizeKB": 722,
@@ -320,6 +351,7 @@
     {
       "name": "Microsoft.Windows.Notepad.System",
       "identity": "Microsoft.Windows.Notepad.System~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Notepad-System-FoD-Package",
       "label": "Bloc-notes classique (Windows 11)",
       "category": "Accessoires",
       "sizeKB": 717,
@@ -330,6 +362,7 @@
     {
       "name": "Microsoft.Windows.SnippingTool",
       "identity": "Microsoft.Windows.SnippingTool~~~~0.0.1.0",
+      "package": "Microsoft-Windows-SnippingTool-FoD-Package",
       "label": "Outil Capture d'écran hérité",
       "category": "Accessoires",
       "sizeKB": 6953,
@@ -339,6 +372,7 @@
     {
       "name": "Microsoft.Windows.WordPad",
       "identity": "Microsoft.Windows.WordPad~~~~0.0.1.0",
+      "package": "Microsoft-Windows-WordPad-FoD-Package",
       "label": "WordPad",
       "category": "Accessoires",
       "sizeKB": 6728,
@@ -350,6 +384,7 @@
     {
       "name": "OneCoreUAP.OneSync",
       "identity": "OneCoreUAP.OneSync~~~~0.0.1.0",
+      "package": "Microsoft-OneCore-ApplicationModel-Sync-Desktop-FOD-Package",
       "label": "Synchronisation du courrier, du calendrier et des contacts",
       "category": "Accessoires",
       "sizeKB": 13138,
@@ -359,6 +394,7 @@
     {
       "name": "DirectX.Configuration.Database",
       "identity": "DirectX.Configuration.Database~~~~0.0.1.0",
+      "package": "Microsoft-OneCore-DirectX-Database-FOD-Package",
       "label": "Base de configuration DirectX",
       "category": "Système",
       "sizeKB": 2847,
@@ -368,6 +404,7 @@
     {
       "name": "Hello.Face.20134",
       "identity": "Hello.Face.20134~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Hello-Face-Package",
       "label": "Reconnaissance faciale Windows Hello",
       "category": "Système",
       "minBuild": 22000,
@@ -376,6 +413,7 @@
     {
       "name": "Windows.Client.ShellComponents",
       "identity": "Windows.Client.ShellComponents~~~~0.0.1.0",
+      "package": "Microsoft-Windows-UserExperience-Desktop-Package",
       "label": "Composants du shell client",
       "category": "Système",
       "sizeKB": 45210,
@@ -386,6 +424,7 @@
     {
       "name": "Windows.Kernel.LA57",
       "identity": "Windows.Kernel.LA57~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Kernel-LA57-FoD-Package",
       "label": "Noyau à adressage étendu (LA57)",
       "category": "Système",
       "minBuild": 26100,
@@ -394,6 +433,7 @@
     {
       "name": "Tools.DeveloperMode.Core",
       "identity": "Tools.DeveloperMode.Core~~~~0.0.1.0",
+      "package": "Microsoft-OneCore-DeveloperMode-Desktop-Package",
       "label": "Mode développeur",
       "category": "Développement",
       "sizeKB": 13517,
@@ -402,6 +442,7 @@
     {
       "name": "Tools.Graphics.DirectX",
       "identity": "Tools.Graphics.DirectX~~~~0.0.1.0",
+      "package": "Microsoft-OneCore-Graphics-Tools-Package",
       "label": "Outils graphiques DirectX",
       "category": "Développement",
       "sizeKB": 70666,
@@ -410,6 +451,7 @@
     {
       "name": "Microsoft.WebDriver",
       "identity": "Microsoft.WebDriver~~~~0.0.1.0",
+      "package": "Microsoft-WebDriver-Package",
       "label": "Microsoft WebDriver",
       "category": "Développement",
       "sizeKB": 909,
@@ -418,6 +460,7 @@
     {
       "name": "Msix.PackagingTool.Driver",
       "identity": "Msix.PackagingTool.Driver~~~~0.0.1.0",
+      "package": "Msix-PackagingTool-Driver-Package",
       "label": "Pilote de l'outil de création de packages MSIX",
       "category": "Développement",
       "sizeKB": 38,
@@ -434,6 +477,7 @@
     {
       "name": "Rsat.ActiveDirectory.DS-LDS.Tools",
       "identity": "Rsat.ActiveDirectory.DS-LDS.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-ActiveDirectory-DS-LDS-Tools-FoD-Package",
       "label": "Active Directory (AD DS et AD LDS)",
       "category": "Outils RSAT",
       "sizeKB": 17418,
@@ -447,6 +491,7 @@
     {
       "name": "Rsat.AzureStack.HCI.Management.Tools",
       "identity": "Rsat.AzureStack.HCI.Management.Tools~~~~0.0.1.0",
+      "package": "Microsoft-AzureStack-HCI-Management-Tools-FOD-Package",
       "label": "Azure Stack HCI",
       "category": "Outils RSAT",
       "sizeKB": 1024,
@@ -457,6 +502,7 @@
     {
       "name": "Rsat.BitLocker.Recovery.Tools",
       "identity": "Rsat.BitLocker.Recovery.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-BitLocker-Recovery-Tools-FoD-Package",
       "label": "Récupération BitLocker",
       "category": "Outils RSAT",
       "sizeKB": 52,
@@ -470,6 +516,7 @@
     {
       "name": "Rsat.CertificateServices.Tools",
       "identity": "Rsat.CertificateServices.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-CertificateServices-Tools-FoD-Package",
       "label": "Services de certificats (AD CS)",
       "category": "Outils RSAT",
       "sizeKB": 5478,
@@ -480,6 +527,7 @@
     {
       "name": "Rsat.DHCP.Tools",
       "identity": "Rsat.DHCP.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-DHCP-Tools-FoD-Package",
       "label": "Serveur DHCP",
       "category": "Outils RSAT",
       "sizeKB": 7260,
@@ -490,6 +538,7 @@
     {
       "name": "Rsat.Dns.Tools",
       "identity": "Rsat.Dns.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-DNS-Tools-FoD-Package",
       "label": "Serveur DNS",
       "category": "Outils RSAT",
       "sizeKB": 6298,
@@ -500,6 +549,7 @@
     {
       "name": "Rsat.FailoverCluster.Management.Tools",
       "identity": "Rsat.FailoverCluster.Management.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-FailoverCluster-Management-Tools-FOD-Package",
       "label": "Clusters de basculement",
       "category": "Outils RSAT",
       "sizeKB": 35174,
@@ -513,6 +563,7 @@
     {
       "name": "Rsat.FileServices.Tools",
       "identity": "Rsat.FileServices.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-FileServices-Tools-FoD-Package",
       "label": "Services de fichiers",
       "category": "Outils RSAT",
       "sizeKB": 17551,
@@ -526,6 +577,7 @@
     {
       "name": "Rsat.GroupPolicy.Management.Tools",
       "identity": "Rsat.GroupPolicy.Management.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-GroupPolicy-Management-Tools-FoD-Package",
       "label": "Stratégies de groupe",
       "category": "Outils RSAT",
       "sizeKB": 18985,
@@ -536,6 +588,7 @@
     {
       "name": "Rsat.IPAM.Client.Tools",
       "identity": "Rsat.IPAM.Client.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-IPAM-Client-FoD-Package",
       "label": "Gestion des adresses IP (IPAM)",
       "category": "Outils RSAT",
       "sizeKB": 873,
@@ -549,6 +602,7 @@
     {
       "name": "Rsat.LLDP.Tools",
       "identity": "Rsat.LLDP.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-LLDP-Tools-FoD-Package",
       "label": "Data Center Bridging (LLDP)",
       "category": "Outils RSAT",
       "sizeKB": 19,
@@ -558,6 +612,7 @@
     {
       "name": "Rsat.NetworkController.Tools",
       "identity": "Rsat.NetworkController.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-NetworkController-Tools-FoD-Package",
       "label": "Contrôleur de réseau",
       "category": "Outils RSAT",
       "sizeKB": 767,
@@ -568,6 +623,7 @@
     {
       "name": "Rsat.NetworkLoadBalancing.Tools",
       "identity": "Rsat.NetworkLoadBalancing.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-NetworkLoadBalancing-Tools-FoD-Package",
       "label": "Équilibrage de la charge réseau",
       "category": "Outils RSAT",
       "sizeKB": 859,
@@ -578,6 +634,7 @@
     {
       "name": "Rsat.RemoteAccess.Management.Tools",
       "identity": "Rsat.RemoteAccess.Management.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-RemoteAccess-Management-Tools-FoD-Package",
       "label": "Accès à distance",
       "category": "Outils RSAT",
       "sizeKB": 28365,
@@ -592,6 +649,7 @@
     {
       "name": "Rsat.RemoteDesktop.Services.Tools",
       "identity": "Rsat.RemoteDesktop.Services.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-RemoteDesktop-Services-Tools-FoD-Package",
       "label": "Services Bureau à distance",
       "category": "Outils RSAT",
       "sizeKB": 3686,
@@ -602,6 +660,7 @@
     {
       "name": "Rsat.ServerManager.Tools",
       "identity": "Rsat.ServerManager.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-ServerManager-Tools-FoD-Package",
       "label": "Gestionnaire de serveur",
       "category": "Outils RSAT",
       "sizeKB": 33249,
@@ -612,6 +671,7 @@
     {
       "name": "Rsat.Shielded.VM.Tools",
       "identity": "Rsat.Shielded.VM.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-Shielded-VM-Tools-FoD-Package",
       "label": "Machines virtuelles protégées",
       "category": "Outils RSAT",
       "sizeKB": 20572,
@@ -626,6 +686,7 @@
     {
       "name": "Rsat.StorageMigrationService.Management.Tools",
       "identity": "Rsat.StorageMigrationService.Management.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-StorageMigrationService-Management-Tools-FOD-Package",
       "label": "Migration du stockage",
       "category": "Outils RSAT",
       "sizeKB": 304,
@@ -636,6 +697,7 @@
     {
       "name": "Rsat.StorageReplica.Tools",
       "identity": "Rsat.StorageReplica.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-StorageReplica-Tools-FoD-Package",
       "label": "Réplica de stockage",
       "category": "Outils RSAT",
       "sizeKB": 1618,
@@ -646,6 +708,7 @@
     {
       "name": "Rsat.SystemInsights.Management.Tools",
       "identity": "Rsat.SystemInsights.Management.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-SystemInsights-Management-Tools-FOD-Package",
       "label": "System Insights",
       "category": "Outils RSAT",
       "sizeKB": 123,
@@ -656,6 +719,7 @@
     {
       "name": "Rsat.VolumeActivation.Tools",
       "identity": "Rsat.VolumeActivation.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-VolumeActivation-Tools-FoD-Package",
       "label": "Activation en volume",
       "category": "Outils RSAT",
       "sizeKB": 556,
@@ -666,6 +730,7 @@
     {
       "name": "Rsat.WSUS.Tools",
       "identity": "Rsat.WSUS.Tools~~~~0.0.1.0",
+      "package": "Microsoft-Windows-WSUS-Tools-FoD-Package",
       "label": "Windows Server Update Services",
       "category": "Outils RSAT",
       "sizeKB": 8468,

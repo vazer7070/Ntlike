@@ -13,6 +13,9 @@ public sealed class FeatureOnDemand
     /// <summary>Identité pour DISM, ex. <c>OpenSSH.Server~~~~0.0.1.0</c>.</summary>
     public string Identity { get; init; } = string.Empty;
 
+    /// <summary>Nom de son paquet, ex. <c>OpenSSH-Server-Package</c> ; null si aucune source ne le donne.</summary>
+    public string? Package { get; init; }
+
     /// <summary>Nom en français.</summary>
     public string Label { get; init; } = string.Empty;
 

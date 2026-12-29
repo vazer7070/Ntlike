@@ -6,6 +6,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Languages;
 using Ntlike.Core.Languages.Planning;
+using Ntlike.Core.Languages.Sources;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -307,9 +308,26 @@ public static class ComponentPlanner
             return [];
         }
 
-        if (LanguagePlanner.NeedsScript(context))
+        var script = LanguagePlanner.NeedsScript(context);
+        ReportSource(
+            context,
+            source,
+            mediaUnavailable,
+            "features.capabilitySource",
+            "capacités",
+            missingSourceSeverity: script ? null : IssueSeverity.Warning,
+            missingSourceCode: ComponentIssueCodes.CapabilityWithoutSource,
+            missingSourceMessage: "Les capacités à ajouter n'ont pas de dossier source.",
+            missingSourceDetail: "Hors ligne, DISM les prend sur le support « Languages and Optional Features » ; sans lui, l'ajout échoue généralement (0x800F081F).",
+            acceptsImage: true);
+        if (script)
         {
             return [LanguagePlanner.Capabilities(context, names, phase)];
+        }
+
+        if (source is not null)
+        {
+            LanguagePlanner.Report(context);
         }
 
         var actions = names.Select(name => DismCommand.Create(
@@ -317,18 +335,6 @@ public static class ComponentPlanner
             DismArgs.AddCapability(image, name, source, options.LimitAccess),
             $"Ajoute la capacité {name}",
             servicing: true)).ToList<PlanAction>();
-
-        ReportSource(
-            context,
-            source,
-            mediaUnavailable,
-            "features.capabilitySource",
-            "capacités",
-            missingSourceSeverity: IssueSeverity.Warning,
-            missingSourceCode: ComponentIssueCodes.CapabilityWithoutSource,
-            missingSourceMessage: "Les capacités à ajouter n'ont pas de dossier source.",
-            missingSourceDetail: "Hors ligne, DISM les prend sur le support « Languages and Optional Features » ; sans lui, l'ajout échoue généralement (0x800F081F).");
-
         return
         [
             new PlanStep
@@ -726,7 +732,8 @@ public static class ComponentPlanner
         IssueSeverity? missingSourceSeverity,
         string? missingSourceCode,
         string? missingSourceMessage,
-        string? missingSourceDetail = null)
+        string? missingSourceDetail = null,
+        bool acceptsImage = false)
     {
         if (mediaUnavailable)
         {
@@ -750,7 +757,8 @@ public static class ComponentPlanner
             return;
         }
 
-        if (PlanningSupport.CanVerify(context, source) && !context.Inputs.DirectoryExists(source))
+        if (PlanningSupport.CanVerify(context, source) && !context.Inputs.DirectoryExists(source)
+            && !(acceptsImage && LanguageSource.IsImagePath(source) && context.Inputs.FileExists(source)))
         {
             PlanningSupport.AddIssueOnce(
                 context,

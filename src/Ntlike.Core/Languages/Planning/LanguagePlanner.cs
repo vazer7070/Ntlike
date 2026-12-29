@@ -406,7 +406,7 @@ internal static class LanguagePlanner
             ? PlanningSupport.ExpandPath(context, context.Preset.Features?.NetFx3Installer, out _) ?? context.LanguageNeeds.NetFx3Installer
             : null;
 
-    private static void Report(PlanContext context) => PlanningSupport.AddIssuesOnce(context, context.LanguageNeeds.Issues.Select(ShortText.Fit));
+    internal static void Report(PlanContext context) => PlanningSupport.AddIssuesOnce(context, context.LanguageNeeds.Issues.Select(ShortText.Fit));
 
     /// <summary>Remarques sur les langues demandées pour cette édition.</summary>
     private static void Check(PlanContext context)

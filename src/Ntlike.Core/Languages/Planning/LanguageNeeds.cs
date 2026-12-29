@@ -214,7 +214,7 @@ public sealed class LanguageNeeds
         }
 
         if (request.Features.Any(c => !known.Exists(s => s.Find(c, image.Architecture) is not null))
-            || (ComponentPlanner.RequestedCapabilities(preset).Count > 0 && !known.Exists(s => s.HasFeatures) && string.IsNullOrWhiteSpace(preset.Features?.CapabilitySource)))
+            || ComponentPlanner.RequestedCapabilities(preset).Any(c => FeatureOnDemandCatalog.Find(c) is not { OnMedia: false } && !known.Exists(s => s.Holds(c, image.Architecture))))
         {
             yield return LanguageMediaContent.Features;
         }
@@ -307,10 +307,7 @@ public sealed class LanguageNeeds
         }
 
         var architecture = image?.Architecture ?? ImageArchitecture.Unknown;
-        return Origin(
-            LanguageCapability.Parse(identity) is { } capability ? s => s.Find(capability, architecture) is not null : s => s.OtherFeatures > 0,
-            LanguageMediaContent.Features,
-            image);
+        return Origin(s => s.Holds(identity, architecture), LanguageMediaContent.Features, image);
     }
 
     private LanguageOrigin Origin(Func<LanguageSource, bool> has, LanguageMediaContent content, WimImageInfo? image)

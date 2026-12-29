@@ -214,7 +214,7 @@ internal sealed class LanguageSourcesCommand(IAnsiConsole console, ErrorConsole 
         {
             console.WriteJson(result.Select(s => new LanguageSourceJson(
                 s.Path, s.Build, s.Size, s.Languages, [.. s.WinPE.Select(f => f.Tag).Distinct(StringComparer.OrdinalIgnoreCase)], s.Setup,
-                [.. s.Features.SelectMany(f => f.Value.Select(x => new LanguageCapability(f.Key, x.Tag).Identity)).Distinct(StringComparer.OrdinalIgnoreCase)], s.OtherFeatures)));
+                [.. s.Features.SelectMany(f => f.Value.Select(x => new LanguageCapability(f.Key, x.Tag).Identity)).Distinct(StringComparer.OrdinalIgnoreCase)], s.OtherFeatures.Count)));
         }
         else if (result.Count > 0)
         {

@@ -1,3 +1,4 @@
+using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Languages;
@@ -24,6 +25,10 @@ public class LanguagePlanTests
         .AddFile(Cumulative, 700L << 20)
         .AddFile(DotNet, 70L << 20)
         .AddImage(Iso, LanguageFiles.Media(languages.Length == 0 ? ["de-DE", "es-ES"] : languages));
+
+    /// <summary>Support de Windows 11 25H2 avec son dossier <c>sources\sxs</c> réel.</summary>
+    private static InMemoryPlanInputs WithMedia() => Inputs().AddImage(TestContexts.IsoRequest().SourcePath,
+        [@"sources\install.wim", @"sources\sxs\Microsoft-Windows-NetFx3-OnDemand-Package" + LanguageFiles.Token, @"sources\sxs\Microsoft-Windows-InternetExplorer-Optional-Package" + LanguageFiles.Token]);
 
     private static Preset Preset(Action<Preset> edit)
     {
@@ -383,6 +388,64 @@ public class LanguagePlanTests
 
         Assert.Contains(plan.Steps.CommandLines(), c => c.Contains("/Add-Capability /CapabilityName:\"" + Rsat, StringComparison.Ordinal) && c.Contains(Folder, StringComparison.Ordinal));
         Assert.False(plan.HasErrors);
+    }
+
+    /// <summary>Tout support de Windows a <c>sources\sxs</c> (.NET Framework 3.5 et Internet Explorer) : il ne dit rien d'OpenSSH ni de RSAT.</summary>
+    [Theory]
+    [InlineData("OpenSSH.Server~~~~0.0.1.0", true)]
+    [InlineData(Rsat, true)]
+    [InlineData("Microsoft.Windows.Console.Legacy~~~~0.0.1.0", true)]
+    [InlineData("NetFX3~~~~", false)]
+    [InlineData("App.Support.QuickAssist~~~~0.0.1.0", false)]
+    public void TheMedia_GivesOnlyTheFeaturesItHolds(string identity, bool isMissing)
+    {
+        void Wanted(Preset p)
+        {
+            p.Languages.Sources = [];
+            p.Features.AddCapabilities = [identity];
+        }
+
+        var asked = Build(Wanted, WithMedia());
+        Assert.Equal(isMissing, asked.Issues.Any(i => i.Code == LanguageIssueCodes.NoSource));
+
+        var allowed = Build(p =>
+        {
+            Wanted(p);
+            p.Languages.Download = true;
+        }, WithMedia());
+        Assert.Equal(isMissing, allowed.Issues.Any(i => i.Code == LanguageIssueCodes.ToDownload));
+    }
+
+    /// <summary>Le nom du paquet décide : une source qui a RSAT n'a pas pour autant OpenSSH.</summary>
+    [Fact]
+    public void ASourceWithoutTheRequestedFeature_IsTold()
+    {
+        var inputs = WithMedia().AddFile(Folder + @"\Microsoft-Windows-DNS-Tools-FoD-Package" + LanguageFiles.Token, 10);
+        BuildPlan Plan(params string[] identities) => Build(p =>
+        {
+            p.Languages.Sources = [];
+            p.Features.CapabilitySource = Folder;
+            p.Features.AddCapabilities = [.. identities];
+        }, inputs);
+
+        Assert.DoesNotContain(Plan(Rsat).Issues, i => i.Code == LanguageIssueCodes.NoSource);
+        Assert.Contains(Plan(Rsat, "OpenSSH.Server~~~~0.0.1.0").Issues, i => i.Code == LanguageIssueCodes.NoSource);
+    }
+
+    [Theory]
+    [InlineData(@"D:\Absent", true)]
+    [InlineData(@"D:\Absent.iso", true)]
+    [InlineData(Iso, false)]
+    public void AnAbsentCapabilitySource_IsToldWithARealMedia(string source, bool expected)
+    {
+        var plan = Build(p =>
+        {
+            p.Languages.Sources = [];
+            p.Features.CapabilitySource = source;
+            p.Features.AddCapabilities = [Rsat];
+        }, WithMedia());
+
+        Assert.Equal(expected, plan.Issues.Any(i => i.Code == ComponentIssueCodes.SourceNotFound && i.Severity == IssueSeverity.Warning));
     }
 
     [Theory]
