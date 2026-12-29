@@ -19,8 +19,16 @@ public sealed record FirmwareTrust
     /// <summary>PC qui a reçu les certificats de 2023.</summary>
     public static FirmwareTrust Both { get; } = new() { Name = "2011 et 2023", Trusted = [.. Authorities2011, .. Authorities2023] };
 
-    /// <summary>PC où Windows Production PCA 2011 est révoqué ; l'autorité des tiers de 2011 ne l'est pas.</summary>
-    public static FirmwareTrust Revoked2011 { get; } = Both with { Name = "2011 révoqué", Revoked = [BootAuthority.WindowsPca2011] };
+    /// <summary>
+    /// PC où Windows Production PCA 2011 est révoqué ; l'autorité des tiers de 2011 ne l'est pas. Un Windows à jour d'avril 2026 ou après impose en même
+    /// temps le SVN 5.0 (KB5025885).
+    /// </summary>
+    public static FirmwareTrust Revoked2011 { get; } = Both with
+    {
+        Name = "2011 révoqué",
+        Revoked = [BootAuthority.WindowsPca2011],
+        MinimumVersions = [new(BootManagerKind.BootManager, new SecurityVersion(5, 0))],
+    };
 
     /// <summary>Les trois familles, de la plus ancienne à la plus récente.</summary>
     public static IReadOnlyList<FirmwareTrust> Families { get; } = [Only2011, Both, Revoked2011];

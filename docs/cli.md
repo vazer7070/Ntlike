@@ -3007,7 +3007,7 @@ clé, ou un serveur PXE (`tftp://`, `http://`). Rien n'est monté ni modifié. U
 | `--json` | Sortie JSON. |
 
 Les trois dernières colonnes sont trois sortes de PC : ceux qui ne font confiance qu'aux certificats de 2011, ceux qui ont aussi ceux de 2023, et ceux qui
-ont révoqué « Windows Production PCA 2011 ».
+ont révoqué « Windows Production PCA 2011 », dont le gestionnaire de démarrage doit alors avoir le SVN 5.0.
 
 ```powershell
 ntlike secureboot check D:\ISO\Win11.iso

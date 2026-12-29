@@ -79,6 +79,13 @@ public class BootFileTests
         Assert.Equal(expected, Verdicts(TestBoot.Read(year == 0 ? file : file.SignedBy(TestBoot.Windows2023))));
     }
 
+    [Theory]
+    [InlineData(3, "bootx64.efi", "non")]
+    [InlineData(5, "bootx64.efi", "noo")]
+    [InlineData(3, "cdboot.efi", "noo")]
+    public void Revocation_AsksForAMinimumVersion(ushort major, string name, string expected) =>
+        Assert.Equal(expected, Verdicts(TestBoot.Read(new TestBootFile().SecurityVersion(major, 0).SignedBy(TestBoot.Windows2023), name)));
+
     [Fact]
     public void SeveralSignatures_OneIsEnough_ButARevokedOneBlocks()
     {

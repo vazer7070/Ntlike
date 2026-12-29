@@ -18,7 +18,9 @@ dans `SecureBootViewModel`. Tests : `tests/Ntlike.Core.Tests/SecureBoot/`, `Secu
 `FirmwareTrust.Check` suit UEFI 32.5.3.3 : une empreinte ou une autorité refusée arrête tout, même si une autre signature conviendrait ; sinon une signature
 acceptée suffit. Un fichier ouvert par shim est aussi accepté par le certificat de celui-ci. Quinze démarrages de QEMU avec OVMF donnent les mêmes résultats.
 
-`FirmwareTrust.Families` : les trois sortes de PC des tableaux (2011 seul, 2011 et 2023, 2011 révoqué). `ComputerSecureBoot.Family` y place un PC lu.
+`FirmwareTrust.Families` : les trois sortes de PC des tableaux (2011 seul, 2011 et 2023, 2011 révoqué). La troisième
+exige aussi le SVN 5.0 du gestionnaire de démarrage : KB5025885 l'applique avec la révocation depuis avril 2026. Le SVN de `cdboot.efi`, dans `efisys.bin`,
+et celui de `wdsmgfw.efi` sont à part (`BootFile.Kind`). `ComputerSecureBoot.Family` place un PC lu.
 
 ## Contrôle d'une source
 
@@ -54,7 +56,7 @@ acceptée suffit. Un fichier ouvert par shim est aussi accepté par le certifica
 | Code du plan | Gravité | Sens |
 |---|---|---|
 | `NTL-SB-001` | Information | Support à deux chargeurs : l'ISO démarre avec celui de 2023, celui de 2011 sert à une clé. |
-| `NTL-SB-002` | Avertissement | Révoquer 2011 ne se défait pas : les supports et serveurs PXE signés en 2011 ne démarreront plus ces ordinateurs. |
+| `NTL-SB-002` | Avertissement | Révoquer 2011 ne se défait pas : les supports et serveurs PXE signés en 2011 ou trop anciens ne démarreront plus ces ordinateurs. |
 | `NTL-SB-003` | Avertissement | Le SVN ne se défait pas : les gestionnaires de démarrage plus anciens ne démarreront plus ces ordinateurs. |
 
 Les codes `NTL-SB-1xx` du validateur sont dans `docs/presets.md`.

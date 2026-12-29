@@ -171,9 +171,9 @@ public static class SecureBootPreparation
             context.AddIssue(
                 IssueSeverity.Warning,
                 SecureBootIssues.Revocation,
-                "Révoquer 2011 ne se défait pas : les supports et serveurs PXE signés en 2011 ne démarreront plus ces PC.",
+                "Révoquer 2011 ne se défait pas : supports et serveurs PXE signés en 2011 ou trop anciens ne démarreront plus ces PC.",
                 "secureBoot.revoke2011",
-                "Réinstaller Windows n'y change rien ; désactiver Secure Boot permet encore de démarrer un ancien support. Avant : clés BitLocker sauvegardées, support de récupération et chargeurs PXE de 2023 prêts.");
+                "Réinstaller Windows n'y change rien ; désactiver Secure Boot permet encore de démarrer un ancien support. Un Windows à jour d'avril 2026 ou après refuse aussi les gestionnaires de démarrage de SVN inférieur à 5.0. Avant : clés BitLocker sauvegardées, support de récupération et chargeurs PXE de 2023 prêts.");
         }
 
         if (steps.Contains(SecureBootStep.Svn))
