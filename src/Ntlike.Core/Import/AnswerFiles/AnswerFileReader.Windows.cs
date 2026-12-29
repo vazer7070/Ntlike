@@ -1,0 +1,252 @@
+using System.Globalization;
+using System.Xml.Linq;
+using Ntlike.Core.Additions;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
+using Ntlike.Core.Domain;
+using Ntlike.Core.PostSetup;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
+using Ntlike.Core.Unattend;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Import;
+
+/// <summary>Passes generalize, specialize et oobeSystem.</summary>
+public static partial class AnswerFileReader
+{
+    private sealed partial class Reading
+    {
+        private void ReadOtherPasses()
+        {
+            var pnp = original.Component(Generalize, "Microsoft-Windows-PnpSysprep");
+            if (_scenario == UnattendScenario.Sysprep)
+            {
+                _options.PersistAllDeviceInstalls = IsTrue(Value(pnp, "PersistAllDeviceInstalls"));
+                _options.DoNotCleanUpNonPresentDevices = IsTrue(Value(pnp, "DoNotCleanUpNonPresentDevices"));
+                _options.SkipRearm = Value(original.Component(Generalize, "Microsoft-Windows-Security-SPP"), "SkipRearm") == "1";
+            }
+        }
+
+        private void ReadSpecialize()
+        {
+            var shell = original.Component(Specialize, Shell);
+            switch (Value(shell, "ComputerName"))
+            {
+                case null:
+                    _options.ComputerNameMode = ComputerNameMode.Prompt;
+                    break;
+                case "*":
+                    _options.ComputerNameMode = ComputerNameMode.Random;
+                    break;
+                case var name when ComputerNameRules.Check(name) is null:
+                    _options.ComputerNameMode = ComputerNameMode.Fixed;
+                    _options.ComputerName = name;
+                    break;
+            }
+
+            _options.CopyProfile = _scenario == UnattendScenario.Sysprep && IsTrue(Value(shell, "CopyProfile"));
+            if (_scenario is UnattendScenario.ImageEmbedded or UnattendScenario.Sysprep && Value(shell, "ProductKey") is { } key && UnattendValidation.CheckProductKey(key) is null)
+            {
+                _options.ProductKey = key;
+            }
+
+            var user = At(original.Component(WindowsPE, Setup), "UserData");
+            var oobe = original.Component(OobeSystem, Shell);
+            string? Name(string setupName, string shellName) =>
+                (Value(oobe, shellName) ?? Value(shell, shellName) ?? Value(user, setupName)) is { Length: <= 256 } value ? value : null;
+            _options.RegisteredOwner = Name("FullName", "RegisteredOwner");
+            _options.RegisteredOrganization = Name("Organization", "RegisteredOrganization");
+            _options.SkipAutoActivation = IsTrue(Value(original.Component(Specialize, "Microsoft-Windows-Security-SPP-UX"), "SkipAutoActivation"));
+            _options.DisableCeip = Value(original.Component(Specialize, "Microsoft-Windows-SQMApi"), "CEIPEnabled") == "0";
+            ReadRemoteDesktop();
+            ReadDomain(At(original.Component(Specialize, "Microsoft-Windows-UnattendedJoin"), "Identification"));
+            ReadSpecializeCommands();
+        }
+
+        private void ReadRemoteDesktop()
+        {
+            var level = Value(original.Component(Specialize, "Microsoft-Windows-TerminalServices-RDP-WinStationExtensions"), "UserAuthentication");
+            var groups = At(original.Component(Specialize, "Networking-MPSSVC-Svc"), "FirewallGroups")?.Elements().ToList() ?? [];
+            _options.EnableRemoteDesktop = Value(original.Component(Specialize, "Microsoft-Windows-TerminalServices-LocalSessionManager"), "fDenyTSConnections") is { } denied && !IsTrue(denied)
+                && level is "0" or "1"
+                && groups.Any(g => Value(g, "Group") is "Remote Desktop" or "@FirewallAPI.dll,-28752" && IsTrue(Value(g, "Active")) && "all".Equals(Value(g, "Profile"), StringComparison.OrdinalIgnoreCase));
+            _options.RemoteDesktopRequireNla = !_options.EnableRemoteDesktop || level == "1";
+        }
+
+        private void ReadDomain(XElement? identification)
+        {
+            if (Value(identification, "JoinWorkgroup") is { } workgroup && UnattendValidation.CheckWorkgroupName(workgroup) is null)
+            {
+                _hasDomain = true;
+                _domain.Mode = DomainJoinMode.Workgroup;
+                _domain.Workgroup = workgroup;
+                return;
+            }
+
+            if (Value(identification, "JoinDomain") is not { } name || UnattendValidation.CheckDomainName(name) is not null)
+            {
+                return;
+            }
+
+            _hasDomain = true;
+            _domain.Mode = DomainJoinMode.Unattend;
+            _domain.Domain = name;
+            if (Value(identification, "MachineObjectOU") is { } unit && UnattendValidation.CheckOrganizationalUnit(unit) is null)
+            {
+                _domain.OrganizationalUnit = unit;
+            }
+
+            if (IsTrue(Value(identification, "UnsecureJoin")))
+            {
+                _domain.UnsecureJoin = true;
+                _domain.MachinePassword = Value(identification, "MachinePassword") is { } machine ? SecretValue.FromPlain(machine) : null;
+            }
+            else if (At(identification, "Credentials") is { } credentials && Value(credentials, "Username") is { } user && UnattendValidation.CheckJoinUsername(user) is null
+                && At(credentials, "Password") is { HasElements: false, Value.Length: > 0 } password)
+            {
+                _domain.Username = user;
+                _domain.Password = SecretValue.FromPlain(password.Value);
+                _domain.CredentialDomain = Value(credentials, "Domain") is { } domain && !domain.Equals(name, StringComparison.OrdinalIgnoreCase) ? domain : null;
+            }
+
+            foreach (var list in At(original.Component(OobeSystem, Shell), "UserAccounts", "DomainAccounts")?.Elements(UnattendXml.Ns + "DomainAccountList") ?? [])
+            {
+                foreach (var account in list.Elements(UnattendXml.Ns + "DomainAccount").Where(a => Value(a, "Group") == "Administrators" && Value(a, "Name") is not null))
+                {
+                    if (Value(list, "Domain") is { } domain)
+                    {
+                        _domain.LocalAdministrators.Add($@"{domain}\{Value(account, "Name")}");
+                    }
+                }
+            }
+        }
+
+        private void ReadSpecializeCommands()
+        {
+            if (Commands(At(original.Component(Specialize, "Microsoft-Windows-Deployment"), "RunSynchronous"), "RunSynchronousCommand", "Path") is not { } commands)
+            {
+                return;
+            }
+
+            // Commandes que NTLike écrit en tête pour certains réglages, dans cet ordre.
+            bool TakeFirst(string line)
+            {
+                if (commands.Count == 0 || AnswerFileCanon.Command(commands[0].CommandLine) != AnswerFileCanon.Command(line))
+                {
+                    return false;
+                }
+
+                commands.RemoveAt(0);
+                return true;
+            }
+
+            _options.EnableBuiltInAdministrator = TakeFirst(UnattendGenerator.EnableAdministratorCommand);
+            _options.BypassNetworkRequirement = TakeFirst(UnattendGenerator.BypassNroCommand);
+            if (_scenario == UnattendScenario.MediaInstall && !_hasRule
+                && original.Component(WindowsPE, Setup)?.Descendants(UnattendXml.Ns + "TypeID").Any(t => t.Value.Trim().Equals(UnattendDiskLayout.RecoveryGptTypeId, StringComparison.OrdinalIgnoreCase)) == true)
+            {
+                TakeFirst(UnattendGenerator.RecoveryAttributesCommand);
+            }
+
+            if (_scenario != UnattendScenario.MediaInstall)
+            {
+                _options.DisableUac = TakeFirst(UnattendGenerator.DisableLuaCommand);
+            }
+
+            TakeOwn(commands, _ownSpecialize, PostSetupTriggers.SpecializeCommandLine, NetworkAdapters.Command, FogModelDriversPlanner.AnswerFileCommand);
+            _options.SpecializeCommands = commands;
+        }
+
+        /// <summary>Commandes ajoutées par d'autres parties du preset : elles y sont remises à la construction.</summary>
+        private static void TakeOwn(List<UnattendCommand> commands, List<UnattendCommand> own, params string[] lines)
+        {
+            // Elles suivent toutes les autres : à une autre place, ce sont des commandes comme les autres.
+            while (commands.Count > 0 && lines.Contains(commands[^1].CommandLine))
+            {
+                commands[^1].Order = 0;
+                own.Insert(0, commands[^1]);
+                commands.RemoveAt(commands.Count - 1);
+            }
+        }
+
+        private void ReadOobe()
+        {
+            var shell = original.Component(OobeSystem, Shell);
+            var accounts = At(shell, "UserAccounts");
+            var administrator = At(accounts, "AdministratorPassword");
+            if (administrator is not null && Password(administrator) is { Length: > 0 } password)
+            {
+                _options.AdministratorPassword = SecretValue.FromPlain(password);
+            }
+
+            foreach (var item in At(accounts, "LocalAccounts")?.Elements(UnattendXml.Ns + "LocalAccount") ?? [])
+            {
+                if (Value(item, "Name") is { } name && UnattendValidation.CheckAccountName(name) is null && Password(At(item, "Password")) is { } secret
+                    && _options.LocalAccounts.All(a => !a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _options.LocalAccounts.Add(new LocalAccount
+                    {
+                        Name = name,
+                        DisplayName = Value(item, "DisplayName"),
+                        Description = Value(item, "Description"),
+                        IsAdministrator = Value(item, "Group")?.Split(';', StringSplitOptions.TrimEntries).Contains("Administrators", StringComparer.OrdinalIgnoreCase) == true,
+                        Password = secret.Length == 0 ? null : SecretValue.FromPlain(secret),
+                    });
+                }
+            }
+
+            var first = Commands(At(shell, "FirstLogonCommands"), "SynchronousCommand", "CommandLine");
+            ReadAutoLogon(At(shell, "AutoLogon"), first);
+            if (first is not null)
+            {
+                TakeOwn(first, _ownFirstLogon, PostSetupPlanner.FirstLogonCommandLine);
+                _options.FirstLogonCommands = first;
+            }
+
+            _options.HidePasswords = _hidden > 0 || _plain == 0;
+            var pages = At(shell, "OOBE");
+            var provided = UnattendAccounts.AreProvided(_options, _domain, isServer: false);
+            _options.HideEulaPage = IsTrue(Value(pages, "HideEULAPage"));
+            _options.HideOemRegistration = IsTrue(Value(pages, "HideOEMRegistrationScreen"));
+            _options.HideOnlineAccountScreens = IsTrue(Value(pages, "HideOnlineAccountScreens"));
+
+            // Sans compte, NTLike laisse de lui-même la page de création : le choix par défaut dit la même chose.
+            _options.HideLocalAccountScreen = IsTrue(Value(pages, "HideLocalAccountScreen")) || !provided;
+            var wireless = IsTrue(Value(pages, "HideWirelessSetupInOOBE"));
+            _options.HideWirelessSetup = wireless == provided ? null : wireless;
+            if (int.TryParse(Value(pages, "ProtectYourPC"), NumberStyles.None, CultureInfo.InvariantCulture, out var protect) && protect is >= 1 and <= 3)
+            {
+                _options.ProtectYourPc = (ProtectYourPcLevel)protect;
+            }
+        }
+
+        private void ReadAutoLogon(XElement? element, List<UnattendCommand>? first)
+        {
+            if (!IsTrue(Value(element, "Enabled")) || Value(element, "Username") is not { } user || Password(At(element, "Password")) is not { } password)
+            {
+                return;
+            }
+
+            var logon = _options.AutoLogon;
+            logon.Enabled = true;
+            logon.Username = user;
+            logon.Domain = Value(element, "Domain");
+
+            // Windows ouvre une session de plus que ce nombre ; pour une seule, NTLike remet le compteur à zéro à la première.
+            var count = int.TryParse(Value(element, "LogonCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number : 1;
+            var isOnce = count == 1 && first is [{ CommandLine: var line }, ..] && AnswerFileCanon.Command(line) == AnswerFileCanon.Command(UnattendGenerator.ResetAutoLogonCountCommand);
+            if (isOnce)
+            {
+                first!.RemoveAt(0);
+            }
+
+            logon.LogonCount = isOnce ? 1 : (int)Math.Min(int.MaxValue, count + 1L);
+
+            // Le mot de passe du compte sert déjà à la connexion automatique.
+            var known = logon.Domain is not null ? null
+                : _options.LocalAccounts.FirstOrDefault(a => a.Name.Equals(user, StringComparison.OrdinalIgnoreCase)) is { } account ? account.Password?.Data
+                : user.Equals(UnattendAccounts.BuiltInAdministrator, StringComparison.OrdinalIgnoreCase) ? _options.AdministratorPassword?.Data : null;
+            logon.Password = password.Length == 0 || password == known ? null : SecretValue.FromPlain(password);
+        }
+    }
+}

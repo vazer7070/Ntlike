@@ -203,7 +203,7 @@ public static partial class PresetValidator
                 {
                     ErrorDetailed("NTL-UNATT-152", path + ".xml", $"{name} : {error}.", detail);
                 }
-                else if (!windowsPeRead && components.All(c => c.Pass is "windowsPE" or "offlineServicing"))
+                else if (!windowsPeRead && components.Count > 0 && components.All(c => c.Pass is "windowsPE" or "offlineServicing"))
                 {
                     WarningDetailed("NTL-UNATT-153", path + ".pass", $"{name} sans effet : cette passe n'est lue que depuis le support.");
                 }

@@ -78,6 +78,13 @@ public static class FragmentXml
 
         foreach (var element in parent.Elements())
         {
+            // Bloc d'un autre outil ou « servicing », gardé tel quel.
+            if (parent.Name.LocalName == "unattend" && (element.Name.LocalName == "servicing" || element.Name.NamespaceName is not (Namespace or "")))
+            {
+                count++;
+                continue;
+            }
+
             switch (element.Name.LocalName)
             {
                 case "component" when string.IsNullOrWhiteSpace((string?)element.Attribute("name")):
