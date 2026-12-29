@@ -33,6 +33,7 @@ public sealed class ImageDependenciesCommandTests : IDisposable
         Assert.True(text.ExitCode == ExitCodes.Success, text.All);
         Assert.All(["Nécessaire à", "Impression", "Fax", "Dépend de", "HTTP", "DependOnService"], s => Assert.Contains(s, text.Output));
         Assert.Contains("3 manifestes de paquets illisibles", text.Errors);
+        Assert.Contains("2 manifestes d'applications illisibles", text.Errors);
         using var document = JsonDocument.Parse(json.Output);
         var item = document.RootElement[0];
         Assert.Equal("service", item.GetProperty("kind").GetString());
@@ -85,6 +86,7 @@ public sealed class ImageDependenciesCommandTests : IDisposable
         public Task<ImageDependencyFacts> ReadDependenciesAsync(string imageRoot, CancellationToken cancellationToken = default) => Task.FromResult(new ImageDependencyFacts
         {
             UnreadPackages = 3,
+            UnreadApps = 2,
             Services = [new("Spooler") { Dependencies = ["HTTP"] }, new("HTTP") { IsDriver = true, Dependencies = ["Contoso"] }, new("Contoso"), new("Fax") { Dependencies = ["Spooler"] }],
         });
 

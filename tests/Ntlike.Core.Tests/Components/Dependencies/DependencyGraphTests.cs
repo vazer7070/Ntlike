@@ -31,7 +31,7 @@ public sealed class DependencyGraphTests : IDisposable
         var facts = await ReadAsync();
         var graph = DependencyGraph.From(facts, Functions);
 
-        Assert.Equal(1, facts.UnreadPackages);
+        Assert.Equal((1, 1), (facts.UnreadPackages, facts.UnreadApps));
         Assert.Equal(["HTTP", "RpcSs", @"Windows\System32\spoolsv.exe"], Needs(graph, DependencyKind.Service, "spooler"));
         Assert.Equal([@"Windows\System32\drivers\HTTP.sys", "net.inf"], Needs(graph, DependencyKind.Service, "HTTP").Reverse());
         Assert.Equal(["TdiA", "TdiB"], Assert.Single(graph.DependsOn(graph.Find(DependencyKind.Service, "Groupe")), l => l.Reason.StartsWith("DependOnGroup", StringComparison.Ordinal)).Needs.Select(n => n.Name));
@@ -188,6 +188,10 @@ public sealed class DependencyGraphTests : IDisposable
         App(@"Program Files\WindowsApps\Contoso.Store_2.0.0.0_neutral_split.language-fr_abc", "Contoso.Store", "2.0.0.0", string.Empty, "<ResourcePackage>true</ResourcePackage>");
         App(@"Program Files\WindowsApps\Contoso.Lib_3.1.0.0_x64__abc", "Contoso.Lib", "3.1.0.0", string.Empty, "<Framework>true</Framework>");
         App(@"Windows\SystemApps\Contoso.Shell_xyz", "Contoso.Shell", "1.0.0.0", """<PackageDependency Name="Contoso.Lib" MinVersion="1.0"/><PackageDependency Name="Contoso.Missing" MinVersion="1.0"/>""");
+
+        // Un manifeste abîmé, puis un ensemble, qui n'en a pas.
+        Write(@"Program Files\WindowsApps\Contoso.Damaged_1.0.0.0_x64__abc\AppxManifest.xml", "<Package");
+        Write(@"Program Files\WindowsApps\Contoso.Store_2.0.0.0_neutral_~_abc\AppxMetadata\AppxBundleManifest.xml", "<Bundle/>");
 
         Package($"Foundation~{Token}~10.0.1", """
             <update name="Web"><selectable disposition="staged"/></update>

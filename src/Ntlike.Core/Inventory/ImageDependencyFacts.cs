@@ -16,6 +16,9 @@ public sealed record ImageDependencyFacts
 
     /// <summary>Manifestes de paquets présents mais illisibles (compressés ou endommagés).</summary>
     public int UnreadPackages { get; init; }
+
+    /// <summary>Manifestes d'applications présents mais illisibles (droits insuffisants ou endommagés).</summary>
+    public int UnreadApps { get; init; }
 }
 
 /// <summary>Ce qu'une tâche planifiée lance.</summary>
