@@ -1846,8 +1846,8 @@ ntlike compose set Bureautique --updates 26100.4349
 ntlike compose list
 ```
 
-JSON, par composition : `name`, `system`, `definition`, `image`, `version`, `built`, `build`, `updates`, `trial`, `checked` (dernière recherche)
-et `error` (dernier échec).
+JSON, par composition : `name`, `system`, `definition`, `image`, `version`, `built`, `build`, `updates`, `trial` (`right`, `review`, `failed`,
+`skipped`), `checked` (dernière recherche) et `error` (dernier échec).
 
 ### `ntlike compose show`
 
