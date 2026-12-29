@@ -94,7 +94,9 @@ public sealed class FakeUpdateCatalog : HttpMessageHandler, IUpdateCatalog
         return new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request, Content = new ByteArrayContent(Content(name)) };
     }
 
-    private byte[] Content(string name) => Contents.TryGetValue(name, out var content) ? content : Encoding.UTF8.GetBytes("contenu de " + name);
+    /// <summary>Un cabinet commence par sa signature : NTLike refuse de développer autre chose.</summary>
+    private byte[] Content(string name) =>
+        Contents.TryGetValue(name, out var content) ? content : Encoding.UTF8.GetBytes((name.EndsWith(".cab", StringComparison.Ordinal) ? "MSCF " : string.Empty) + "contenu de " + name);
 
     private static bool Contains(CatalogUpdate update, string word) =>
         (update.Id + " " + update.Title).Contains(word, StringComparison.OrdinalIgnoreCase);
