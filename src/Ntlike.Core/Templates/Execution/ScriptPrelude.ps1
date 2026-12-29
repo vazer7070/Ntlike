@@ -569,6 +569,25 @@ function Start-NtlProcessCore {
     return $run
 }
 
+# Pilotes que DISM refuse : un avertissement chacun, et vrai s'il a traité tous
+# les autres. Une réponse interrompue reste un échec.
+function Test-NtlRefusedDrivers {
+    param([hashtable]$Run)
+    $drivers = @($Run['Lines'] | ForEach-Object { [regex]::Match($_.Trim(), '^Installing (\d{1,6}) of (\d{1,6}) - (.+?\.inf)\s*:\s*(.+)$', 'IgnoreCase') } | Where-Object { $_.Success })
+    $refused = @($drivers | Where-Object { $_.Groups[4].Value -notmatch 'successfully installed' })
+    if ($refused.Count -eq 0 -or $drivers.Count -ne [int]$drivers[0].Groups[2].Value) {
+        return $false
+    }
+    $code = ''
+    if ($refused.Count -eq 1 -and $null -ne $Run['DismError']) {
+        $code = ' (' + $Run['DismError'] + ')'
+    }
+    foreach ($driver in $refused) {
+        Add-NtlWarning -Message ('Pilote refusé par DISM : ' + $driver.Groups[3].Value + $code)
+    }
+    return $true
+}
+
 # Exécute un programme ; résultat dans $script:NtlLastProcessOk (faux si
 # l'échec est toléré), sortie dans $script:NtlLastOutput. Lève une exception
 # en cas d'échec non toléré.
@@ -628,6 +647,10 @@ function Invoke-NtlProcess {
                 Write-NtlLog -Message ('Code ' + $run['ExitCode'] + ' : un redémarrage est requis pour finaliser l''opération.')
             }
             Write-NtlLog -Message ('Terminé : code ' + $run['ExitCode'] + ' en ' + (Format-NtlDuration -Duration $run['Duration']) + '.') -NoConsole
+            $script:NtlLastProcessOk = $true
+            return
+        }
+        elseif ($OutputKind -eq 'Dism' -and (Test-NtlRefusedDrivers -Run $run)) {
             $script:NtlLastProcessOk = $true
             return
         }

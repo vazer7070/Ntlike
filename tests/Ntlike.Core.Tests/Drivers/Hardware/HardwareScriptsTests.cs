@@ -95,14 +95,6 @@ public sealed class HardwareScriptsTests
         }
     }
 
-    [PowerShellFact]
-    public void MissingDrivers_AreListedWithTheirIdentifiers()
-    {
-        var result = PwshRunner.Run(HardwareScripts.Devices() + "\n" + FakeComputer + "\n[Console]::OutputEncoding = [Text.Encoding]::UTF8\nGet-NtlikeMissingDriver | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.Name, $_.Id, ($_.HardwareIds -join ','), ($_.CompatibleIds -join ',') }");
-        Assert.True(result.Succeeded, result.Output);
-        Assert.Equal(@"Contrôleur « é »|PCI\VEN_1234&DEV_0001|PCI\VEN_1234&DEV_0001&REV_01,PCI\VEN_1234&DEV_0001|PCI\CC_0780", result.Output.Trim());
-    }
-
     [Fact]
     public void WinPEScript_IsAscii_AndReadsTheDisksLikeTheRule()
     {

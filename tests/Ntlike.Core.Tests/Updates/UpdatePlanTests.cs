@@ -153,10 +153,12 @@ public class UpdatePlanTests
             p.Updates.KeepServicedImage = true;
             p.Updates.Packages = [new() { Path = Pro, Kind = UpdateKind.Cumulative }];
             p.Drivers.Sources = [new() { Path = @"D:\Pilotes" }];
+            p.Drivers.Hardware = [@"D:\pc.materiel.json"];
             p.Updates.Components = [WindowsComponent.Terminal];
         }
 
-        InMemoryPlanInputs Inputs(params string[] more) => Files([Pro, @"D:\Pilotes\a.inf", .. more]);
+        static string Hardware(string id) => new Ntlike.Core.Drivers.Hardware.HardwareList { Computers = [new() { Name = "PC", Devices = [new() { Name = "Carte", HardwareIds = [id] }] }] }.ToJson();
+        InMemoryPlanInputs Inputs(params string[] more) => Files([Pro, @"D:\Pilotes\a.inf", .. more]).AddText(@"D:\pc.materiel.json", Hardware(@"PCI\VEN_1234&DEV_0001"));
         string File(BuildPlan plan) => plan.Steps.Single(s => s.Id.Contains("serviced-image.keep", StringComparison.Ordinal))
             .Actions.OfType<PowerShellAction>().Select(a => System.Text.RegularExpressions.Regex.Match(a.Script, @"poste-6-[0-9a-f]{32}")).First(m => m.Success).Value;
 
@@ -177,7 +179,10 @@ public class UpdatePlanTests
         var restore = steps.FindIndex(s => s.Id.Contains("install.serviced", StringComparison.Ordinal));
         Assert.True(restore >= 0 && restore < steps.FindIndex(s => s.OpensScope is not null));
         Assert.Contains(name, Assert.Single(steps[restore].Actions.OfType<RunProcessAction>()).Arguments);
-        Assert.DoesNotContain(steps, s => s.Phase == PlanPhase.Drivers);
+
+        // Le contrôle du matériel se fait quand même, et un autre PC dans la liste ne refait pas l'image.
+        Assert.IsType<Ntlike.Core.Drivers.VerifyDriversAction>(Assert.Single(Assert.Single(steps, s => s.Phase == PlanPhase.Drivers).Actions));
+        Assert.Equal(name, File(Build(Edit, Inputs().AddText(@"D:\pc.materiel.json", Hardware(@"PCI\VEN_1234&DEV_0002")))));
         Assert.Contains(steps, s => s.Actions.OfType<ProvisionComponentAction>().Any());
         Assert.True(steps.Count < first.Steps.Count);
         Assert.Empty(PlanAssertIds(second));

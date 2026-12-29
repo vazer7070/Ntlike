@@ -95,18 +95,21 @@ internal sealed partial class DriverStoreReader(ImageFileTree files, ImageHives 
 
         roots.ForEach(ids => Visit(ids, string.Empty));
         var drivers = Read(cancellationToken);
+        var version = hives.TryOpen(OfflineHiveKind.Software)?.OpenKey(@"Microsoft\Windows NT\CurrentVersion");
+        int? build = int.TryParse(version?.GetString("CurrentBuildNumber"), CultureInfo.InvariantCulture, out var number) ? number : null;
+        var isServer = version?.GetString("InstallationType")?.StartsWith("Server", StringComparison.OrdinalIgnoreCase) == true;
         var known = matches.Select(m => m.Item2.InfName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var driver in drivers.Where(d => d is { IsInbox: false, PackageFolder: not null } && !known.Contains(d.PublishedName!)))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            matches.AddRange(MatchesOfInf(driver));
+            matches.AddRange(MatchesOfInf(driver, build, isServer));
         }
 
         return new DriverDatabase(drivers, matches);
     }
 
     /// <summary>Identifiants d'un pilote tiers que la base ne donne pas encore : lus dans son .inf, dans le magasin de l'image.</summary>
-    private IEnumerable<(string, DriverDatabaseMatch)> MatchesOfInf(ImageDriverInfo driver)
+    private IEnumerable<(string, DriverDatabaseMatch)> MatchesOfInf(ImageDriverInfo driver, int? build, bool isServer)
     {
         if (files.TryRead($@"{Repository}\{driver.PackageFolder}\{driver.InfName}") is not { } content)
         {
@@ -114,7 +117,7 @@ internal sealed partial class DriverStoreReader(ImageFileTree files, ImageHives 
         }
 
         var platform = DriverPlatform.Of(
-            driver.Architecture?.ToLowerInvariant() switch { "x86" => ImageArchitecture.X86, "arm64" => ImageArchitecture.Arm64, _ => ImageArchitecture.Amd64 }, build: null);
+            driver.Architecture?.ToLowerInvariant() switch { "x86" => ImageArchitecture.X86, "arm64" => ImageArchitecture.Arm64, _ => ImageArchitecture.Amd64 }, build, isServer);
         foreach (var model in InfModels.Read(InfParser.Parse(InfParser.Decode(content)), platform))
         {
             if (model.HardwareId.Length > 0)

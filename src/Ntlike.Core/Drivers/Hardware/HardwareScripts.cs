@@ -16,8 +16,8 @@ public static class HardwareScripts
     /// <summary>Dossier du partage où le kit réseau écrit un fichier par poste.</summary>
     public const string ShareFolder = "Materiel";
 
-    /// <summary>Fonctions PowerShell 5.1 communes : <c>Get-NtlikeDevice</c>, <c>Get-NtlikeMissingDriver</c>, <c>Get-NtlikeDisk</c>.</summary>
-    public static string Devices() => EmbeddedTemplates.ReadText("Drivers/Devices.ps1").ReplaceLineEndings("\r\n").TrimEnd();
+    /// <summary>Fonctions PowerShell 5.1 communes : <c>Get-NtlikeDevice</c>, <c>Get-NtlikeDisk</c>.</summary>
+    internal static string Devices() => EmbeddedTemplates.ReadText("Drivers/Devices.ps1").ReplaceLineEndings("\r\n").TrimEnd();
 
     /// <summary>Contenu d'<see cref="ExportFileName"/> (à écrire en UTF-8 avec BOM) : <c>-Path</c> choisit le fichier écrit, dont le chemin est affiché.</summary>
     public static string Export() => Fill("Drivers/" + ExportFileName).Replace("@@DEVICES@@", Devices(), StringComparison.Ordinal);

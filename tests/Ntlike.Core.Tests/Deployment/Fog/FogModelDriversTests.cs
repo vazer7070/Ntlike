@@ -85,8 +85,23 @@ public sealed class FogModelDriversTests : IDisposable
         var kit = FogModelDriversPlanner.CreateKit(context);
 
         Assert.Equal([Dell + @"\net\x86", Dell + @"\old"], kit.Models[0].Excluded);
-        Assert.Equal(["NTL-FOG-031"], context.Codes());
+        Assert.Equal(["NTL-DRV-032", "NTL-FOG-031"], context.Codes());
         Assert.Contains(@"/XD D:\Pilotes\Dell\net\x86 D:\Pilotes\Dell\old", FogModelDriversPlanner.CreateArtifacts(context).ActionsOf<RunProcessAction>().First().Arguments);
+    }
+
+    /// <summary>pnputil n'a pas d'équivalent de <c>/ForceUnsigned</c> : l'option du preset ne change rien pour ces dossiers.</summary>
+    [Fact]
+    public void Unsigned_drivers_are_told_whatever_the_dism_option()
+    {
+        var inputs = new InMemoryPlanInputs();
+        inputs.AddText(Dell + @"\a.inf", Ntlike.Core.Tests.Drivers.Hardware.HardwareSamples.Inf([@"PCI\VEN_8086&DEV_15FB"]));
+        inputs.AddText(@"D:\Pilotes\Lenovo\a.inf", Inf("NTarm64"));
+        var context = Deploy.Global(Preset(p => p.Drivers.ForceUnsigned = true), inputs: inputs);
+
+        _ = FogModelDriversPlanner.CreateKit(context);
+
+        var issue = Assert.Single(context.Issues, i => i.Code == "NTL-DRV-032");
+        Assert.Equal((IssueSeverity.Warning, "« Latitude 5450 » : 1 pilote sans signature valide, que Windows refusera."), (issue.Severity, issue.Message));
     }
 
     [Fact]

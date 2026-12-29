@@ -113,11 +113,14 @@ public class PresetCoverageTests
     public void ComputerWhereTheImageCannotBeInstalled_IsLeftAside()
     {
         var surface = Computer(Storage) with { Manufacturer = "Microsoft Corporation", Model = "Surface Pro 11", SerialNumber = "S1234", Architecture = ImageArchitecture.Arm64 };
-        var request = Request(new Preset(), Computer(Network), surface) with { Images = [ImageTargets.Install] };
+        var request = Request(new Preset(), Computer(Network) with { Architecture = ImageArchitecture.Amd64 }, surface) with { Images = [ImageTargets.Install] };
 
         Assert.Equal(["Dell Latitude 5450"], PresetCoverage.Of(request with { ImageArchitecture = ImageArchitecture.Amd64 }, Files).Models.Select(m => m.Model.Name));
-        Assert.Equal(["Microsoft Surface Pro 11"], PresetCoverage.Of(request with { ImageArchitecture = ImageArchitecture.Arm64 }, Files).Models.Select(m => m.Model.Name));
+        Assert.Equal(["Microsoft Corporation Surface Pro 11"], PresetCoverage.Of(request with { ImageArchitecture = ImageArchitecture.Arm64 }, Files).Models.Select(m => m.Model.Name));
         Assert.Equal(2, PresetCoverage.Of(request, Files).Models.Count);
+
+        // Dans le doute, l'ordinateur reste.
+        Assert.Single(PresetCoverage.Of(Request(new Preset(), Computer(Network)) with { Images = [ImageTargets.Install], ImageArchitecture = ImageArchitecture.Arm64 }, Files).Models);
     }
 
     [Theory]

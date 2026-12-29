@@ -244,6 +244,37 @@ public sealed class OfflineImageInventoryTests : IDisposable
         Assert.Equal(("e1d.inf", false), (found.DriverOf("OEM0.inf")!.InfName, found.DriverOf("oem0.inf")!.IsInbox));
     }
 
+    /// <summary>Un .inf que la base ne connaît pas encore : seules comptent ses sections pour ce Windows, son build et son type.</summary>
+    [Theory]
+    [InlineData("19045", "Client", "PCI\\VEN_1")]
+    [InlineData("26200", "Client", "PCI\\VEN_2")]
+    [InlineData("20348", "Server Core", "PCI\\VEN_3")]
+    [InlineData("26200", "WindowsPE", "PCI\\VEN_2")]
+    public async Task DriverDatabase_ReadsTheSectionsOfThisWindows(string build, string type, string expected)
+    {
+        _system.Key("DriverDatabase").Key(@"DeviceIds\PCI\CC_010802").Raw("stornvme.inf", 3, [1, 0xFF, 0, 0]);
+        _software.Key(@"Microsoft\Windows NT\CurrentVersion").Set("CurrentBuildNumber", build).Set("InstallationType", type);
+        const string Inf = """
+            [Version]
+            Signature="$Windows NT$"
+            [Manufacturer]
+            "C" = C, NTamd64.10.0, NTamd64.10.0...22000, NTamd64.10.0.3
+            [C.NTamd64.10.0]
+            "1" = I, PCI\VEN_1
+            [C.NTamd64.10.0...22000]
+            "2" = I, PCI\VEN_2
+            [C.NTamd64.10.0.3]
+            "3" = I, PCI\VEN_3
+            """;
+        _image.Write(@"Windows\System32\DriverStore\FileRepository\c.inf_amd64_3333333333333333\c.inf", Inf);
+        _image.Write(@"Windows\INF\oem1.inf", Inf);
+        Save();
+
+        var found = await _inventory.ReadDriverDatabaseAsync(_image.Path);
+
+        Assert.Equal([expected], new[] { @"PCI\VEN_1", @"PCI\VEN_2", @"PCI\VEN_3" }.Where(i => found!.Find(i).Count > 0));
+    }
+
     /// <summary>Windows 11 : les pilotes du démarrage sont dans SYSTEM, les autres dans DRIVERS (ruches réelles d'une image 25H2 : 266 et 448).</summary>
     [Fact]
     public async Task DriverDatabase_JoinsTheTwoHives()

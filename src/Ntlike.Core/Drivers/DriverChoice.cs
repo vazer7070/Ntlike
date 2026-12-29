@@ -44,9 +44,11 @@ internal sealed class DriverChoice
     }
 
     /// <summary>Pilotes d'une source, lus pour l'image courante.</summary>
-    public IReadOnlyList<DriverFile> Read(string path, bool recurse, string label, ImageTarget target)
+    public IReadOnlyList<DriverFile> Read(string path, bool recurse, string label, ImageTarget target) => Read(path, recurse, label, PlatformOf(_context, target));
+
+    /// <summary>Pilotes d'une source, lus pour un Windows.</summary>
+    public IReadOnlyList<DriverFile> Read(string path, bool recurse, string label, DriverPlatform platform)
     {
-        var platform = PlatformOf(_context, target);
         var key = $"{path}|{recurse}|{platform}";
         if (!_files.TryGetValue(key, out var files))
         {

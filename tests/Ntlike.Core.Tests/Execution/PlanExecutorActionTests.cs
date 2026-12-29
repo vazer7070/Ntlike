@@ -104,14 +104,15 @@ public sealed class PlanExecutorActionTests
     }
 
     [Fact]
-    public async Task Step_fails_when_none_of_its_drivers_is_accepted()
+    public async Task Refused_drivers_never_stop_the_build_even_when_none_is_accepted()
     {
         _runner.On("a.inf", FakeProcessRunner.Exit(50, @"Installing 1 of 1 - D:\a.inf: Error - An error occurred."));
         _runner.On("b.inf", FakeProcessRunner.Exit(50, @"Installing 1 of 1 - D:\b.inf: Error - An error occurred."));
 
         var step = Assert.Single((await Execute(AddDriver(@"D:\a.inf"), AddDriver(@"D:\b.inf"))).Steps);
 
-        Assert.Equal(StepOutcome.Failed, step.Outcome);
+        Assert.Equal(StepOutcome.SucceededWithWarnings, step.Outcome);
+        Assert.Equal([@"Pilote refusé par DISM : D:\a.inf", @"Pilote refusé par DISM : D:\b.inf"], step.Warnings);
         Assert.Equal([ReportStatus.Refused, ReportStatus.Refused], step.Report.Select(e => e.Status));
     }
 

@@ -324,15 +324,7 @@ public static class DriverPlanner
         if (target.Architecture != ImageArchitecture.X86
             && files.Where(f => kept.Exists(d => d.Path == f.Path) && f.HasModels && f.Signature is { IsValid: false }).ToList() is { Count: > 0 } unsigned)
         {
-            PlanningSupport.AddIssueOnce(
-                context,
-                IssueSeverity.Warning,
-                DriverIssueCodes.SignatureInvalid,
-                $"{PlanningSupport.QuotePath(label)} : {unsigned.Count} pilote{(unsigned.Count > 1 ? "s" : string.Empty)} sans signature valide{(forceUnsigned ? "." : ", que DISM refusera.")}",
-                optionPath,
-                string.Join("\n", unsigned.Take(ListedSkippedDrivers).Select(f => $"{f.FileName} : {f.Signature!.Reason}")
-                    .Concat(unsigned.Count > ListedSkippedDrivers ? [$"… et {unsigned.Count - ListedSkippedDrivers} autres"] : Array.Empty<string>())
-                    .Append(unsigned[0].Signature!.SecureBootEffect!)));
+            TellUnsigned(context, label, unsigned, forceUnsigned ? "." : ", que DISM refusera.", optionPath);
         }
 
         if (!scan.IsDirectory)
@@ -391,6 +383,22 @@ public static class DriverPlanner
 
         return false;
     }
+
+    /// <summary>Dit les pilotes sans signature valide d'une source.</summary>
+    /// <param name="context">Plan en cours.</param>
+    /// <param name="label">Source.</param>
+    /// <param name="unsigned">Pilotes, un au moins.</param>
+    /// <param name="end">Fin de la phrase : leur sort.</param>
+    /// <param name="optionPath">Option du preset.</param>
+    internal static void TellUnsigned(PlanContext context, string label, IReadOnlyList<DriverFile> unsigned, string end, string optionPath) => PlanningSupport.AddIssueOnce(
+        context,
+        IssueSeverity.Warning,
+        DriverIssueCodes.SignatureInvalid,
+        $"{PlanningSupport.QuotePath(label)} : {unsigned.Count} pilote{(unsigned.Count > 1 ? "s" : string.Empty)} sans signature valide{end}",
+        optionPath,
+        string.Join("\n", unsigned.Take(ListedSkippedDrivers).Select(f => $"{f.FileName} : {f.Signature!.Reason}")
+            .Concat(unsigned.Count > ListedSkippedDrivers ? [$"… et {unsigned.Count - ListedSkippedDrivers} autres"] : Array.Empty<string>())
+            .Append(unsigned[0].Signature!.SecureBootEffect!)));
 
     /// <summary>
     /// Contrôle, une fois les pilotes de l'image courante ajoutés et retirés, que chaque périphérique des listes de matériel
