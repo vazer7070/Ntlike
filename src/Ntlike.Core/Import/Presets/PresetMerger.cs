@@ -212,17 +212,19 @@ public static class PresetMerger
         private JsonNode? Choose(JsonPropertyInfo property, JsonNode? current, JsonNode? other, string path, string? item, string? otherPath = null)
         {
             var takeOther = options.TakeOther(path) || options.TakeOtherAt?.Contains(otherPath ?? path) == true;
-            Conflicts.Add(new PresetConflict(PresetParts.Of(path), path, item, PresetComparison.Show(property, current), PresetComparison.Show(property, other), takeOther) { OtherPath = otherPath ?? path });
+            Conflicts.Add(new PresetConflict(PresetParts.Of(path), path, item, PresetComparison.Show(property, current, other), PresetComparison.Show(property, other, current), takeOther) { OtherPath = otherPath ?? path });
             return (takeOther ? other : current)?.DeepClone();
         }
 
-        /// <summary>Celui des deux qui contient tout ce que dit l'autre, ou null s'ils se contredisent.</summary>
+        /// <summary>
+        /// Celui des deux qui contient tout ce que dit l'autre, ou null s'ils se contredisent. Seul un champ vide ne dit rien : un mode, un
+        /// oui ou non et un nombre sont des choix, même à leur valeur de départ.
+        /// </summary>
         private static JsonObject? Superset(Type type, JsonObject left, JsonObject right)
         {
-            var defaults = PresetTree.DefaultsOf(type);
             var different = PresetTree.Properties(PresetContract.TypeInfo(type)).Where(p => !PresetTree.Same(left[p.Name], right[p.Name])).ToList();
-            return different.All(p => PresetTree.Same(right[p.Name], defaults[p.Name])) ? (JsonObject)left.DeepClone()
-                : different.All(p => PresetTree.Same(left[p.Name], defaults[p.Name])) ? (JsonObject)right.DeepClone()
+            return different.All(p => PresetTree.IsBlank(right[p.Name])) ? (JsonObject)left.DeepClone()
+                : different.All(p => PresetTree.IsBlank(left[p.Name])) ? (JsonObject)right.DeepClone()
                 : null;
         }
 

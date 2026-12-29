@@ -133,6 +133,35 @@ public sealed class PresetMergerTests
         Assert.Equal(("services.changes[1]", "Spooler"), (conflict.Path, conflict.Item));
     }
 
+    /// <summary>« Désactivé » est un choix comme un autre, même si c'est le mode de départ d'un service.</summary>
+    [Fact]
+    public void ChoiceEqualToADefault_IsAConflict()
+    {
+        static Preset Service(ServiceStartMode mode) => new() { Services = { Changes = [new() { Name = "Spooler", StartMode = mode }] } };
+        static Preset Software(bool enabled) => new() { PostSetup = { Software = [new() { Name = "Outil", PackageId = "Exemple.Outil", Enabled = enabled }] } };
+        foreach (var (left, right) in new[] { (ServiceStartMode.Manual, ServiceStartMode.Disabled), (ServiceStartMode.Disabled, ServiceStartMode.Manual) })
+        {
+            var kept = PresetMerger.Merge(Service(left), Service(right));
+            Assert.Equal(left, Assert.Single(kept.Preset.Services.Changes).StartMode);
+            var conflict = Assert.Single(kept.Conflicts);
+            Assert.Contains("startMode", conflict.Current, StringComparison.Ordinal);
+            Assert.Contains("startMode", conflict.Other, StringComparison.Ordinal);
+            Assert.Equal(right, Assert.Single(PresetMerger.Merge(Service(left), Service(right), new PresetMergeOptions { TakeOther = _ => true }).Preset.Services.Changes).StartMode);
+        }
+
+        var software = PresetMerger.Merge(Software(false), Software(true));
+        Assert.False(Assert.Single(software.Preset.PostSetup.Software).Enabled);
+        Assert.Contains("enabled = oui", Assert.Single(software.Conflicts).Other, StringComparison.Ordinal);
+        Assert.Contains("startMode = disabled", Assert.Single(PresetComparison.Compare(new Preset(), Service(ServiceStartMode.Disabled))).After, StringComparison.Ordinal);
+
+        // Un champ vide n'est pas un choix : l'élément le plus complet l'emporte.
+        var complete = Software(true);
+        complete.PostSetup.Software[0].Version = "1.2";
+        var merged = PresetMerger.Merge(Software(true), complete);
+        Assert.Empty(merged.Conflicts);
+        Assert.Equal("1.2", Assert.Single(merged.Preset.PostSetup.Software).Version);
+    }
+
     [Fact]
     public void PasswordOfAnotherAccount_IsNeverMixedIn()
     {

@@ -137,24 +137,28 @@ public static class PresetComparison
         differences.Add(new PresetDifference(PresetParts.Of(path), kind, path, item, before, after));
 
     /// <summary>Valeur montrée : texte tel quel, oui ou non, secrets et clés de produit masqués.</summary>
-    internal static string? Show(JsonPropertyInfo property, JsonNode? value) => value switch
+    /// <param name="property">Réglage, ou liste dont <paramref name="value"/> est un élément.</param>
+    /// <param name="value">Valeur.</param>
+    /// <param name="against">Valeur à laquelle on la compare : ce qui les sépare est montré, même à sa valeur de départ.</param>
+    internal static string? Show(JsonPropertyInfo property, JsonNode? value, JsonNode? against = null) => value switch
     {
         null => null,
         JsonObject secret when property.PropertyType == typeof(SecretValue) => ShowSecret(secret),
         JsonValue text when text.TryGetValue(out string? s) => IsSecretName(property.Name) || HasSecret(s) ? Hidden : s,
         JsonValue flag when flag.TryGetValue(out bool b) => b ? "oui" : "non",
         JsonArray array => string.Join(", ", array.Select(e => Show(property, e))),
-        JsonObject item => ShowObject(property, item),
+        JsonObject item => ShowObject(property, item, against as JsonObject),
         _ => value.ToJsonString(),
     };
 
-    private static string ShowObject(JsonPropertyInfo property, JsonObject item)
+    private static string ShowObject(JsonPropertyInfo property, JsonObject item, JsonObject? against)
     {
         var info = PresetContract.TypeInfo(property.PropertyType);
         var type = info.Kind == JsonTypeInfoKind.Enumerable ? info.ElementType! : property.PropertyType;
         var defaults = PresetTree.DefaultsOf(type);
         return string.Join(" ; ", PresetTree.Properties(PresetContract.TypeInfo(type))
-            .Where(p => item[p.Name] is { } value && !PresetTree.Same(value, defaults[p.Name]))
+            .Where(p => item[p.Name] is { } value
+                && (!PresetTree.Same(value, defaults[p.Name]) || (against is not null && !PresetTree.Same(value, against[p.Name])) || (type == typeof(ServiceChange) && p.Name == "startMode")))
             .Select(p => $"{p.Name} = {Show(p, item[p.Name])}"));
     }
 

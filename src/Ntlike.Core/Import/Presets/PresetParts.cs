@@ -165,6 +165,9 @@ internal static class PresetTree
 
     public static bool Same(JsonNode? left, JsonNode? right) => JsonNode.DeepEquals(left, right);
 
+    /// <summary>Rien n'est rempli : ni valeur, ni texte, ni élément.</summary>
+    public static bool IsBlank(JsonNode? value) => value is null or JsonArray { Count: 0 } || (value is JsonValue text && text.TryGetValue(out string? s) && s.Length == 0);
+
     public static bool IsObjectList(Type type) =>
         PresetContract.TypeInfo(type) is { Kind: JsonTypeInfoKind.Enumerable, ElementType: { } element } && PresetContract.TypeInfo(element).Kind == JsonTypeInfoKind.Object;
 

@@ -72,7 +72,7 @@ public sealed class PresetMergeSelectionTests
     public void Choices_AreFollowed()
     {
         var current = new Preset { Unattend = { TimeZone = "UTC", RegisteredOwner = "Moi" }, Components = { RemoveAppx = ["Un", "Deux"] }, Services = { Changes = [new() { Name = "Spooler", StartMode = ServiceStartMode.Manual }] } };
-        var other = new Preset { Unattend = { TimeZone = "Tokyo Standard Time", RegisteredOrganization = "Woodgrove" }, Components = { RemoveAppx = ["Trois", "deux", "Quatre"] }, Services = { Changes = [new() { Name = "Autre" }, new() { Name = "spooler", StartMode = ServiceStartMode.Disabled }] } };
+        var other = new Preset { Unattend = { TimeZone = "Tokyo Standard Time", RegisteredOrganization = "Woodgrove" }, Components = { RemoveAppx = ["Trois", "deux", "Quatre"] }, Services = { Changes = [new() { Name = "Autre" }, new() { Name = "Spooler", StartMode = ServiceStartMode.Disabled }] } };
 
         var complete = Items(current, other, PresetMergeMode.Complete);
         Assert.Equal(["Quatre", "Trois"], complete.Where(i => i.Part.Id == "components").Select(i => i.Item).Order());

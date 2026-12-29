@@ -38,7 +38,7 @@ public static class PresetMergeSelection
             // Un réglage actuel resté à sa valeur d'origine n'est pas un choix.
             var chosen = leaf.IsElement ? isKnown : !PresetTree.Same(value, leaf.Initial);
             var isConflict = mode == PresetMergeMode.Complete ? conflicts.Contains(leaf.Path) : chosen;
-            items.Add(new PresetMergeItem(PresetParts.Of(leaf.Path), leaf.Path, leaf.Label, PresetComparison.Show(leaf.Property, value), PresetComparison.Show(leaf.Property, leaf.Value), isConflict, IsRemoval: false));
+            items.Add(new PresetMergeItem(PresetParts.Of(leaf.Path), leaf.Path, leaf.Label, PresetComparison.Show(leaf.Property, value, leaf.Value), PresetComparison.Show(leaf.Property, leaf.Value, value), isConflict, IsRemoval: false));
         }
 
         if (mode == PresetMergeMode.Replace)
