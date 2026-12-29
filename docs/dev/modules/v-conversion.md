@@ -1,0 +1,82 @@
+# Module V : conversion d'images et constructions à la suite
+
+Fichiers d'image traités sans preset, plusieurs sources dans un support, liste de constructions. Le code est dans `src/Ntlike.Core/Conversion/`, les scripts
+dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewModels}/Conversion` et `Views/Conversion`, les commandes dans
+`src/Ntlike.Cli/Commands/{Conversion,Queue}/`.
+
+## Une demande, un plan
+
+| Type | Rôle |
+|---|---|
+| `ConversionSourceReader.Read(chemin)` | Lit ISO, dossier de support, WIM, ESD, SWM (n'importe quelle partie), VHD et VHDX, sans DISM ni droits d'administrateur |
+| `ConversionRequest` | Sources, éditions du résultat dans l'ordre (`ConversionEdition(Source, Index)` et ses nouveaux textes), résultat, format, options |
+| `ConversionPlanner.BuildPlan` | Plan ordinaire : exécuté par `IPlanExecutor`, exporté par `PowerShellScriptExporter` |
+| `ConversionNames` | Extension et résultat, nom proposé, noms rendus uniques |
+| `LinuxConversion` | Une image Linux : un preset sans changement, construit par le moteur Linux |
+
+- Convertir, changer des éditions et réunir des sources sont la même demande. Une source et toutes ses éditions : conversion. Destination égale à la source :
+  changement sur place. Plusieurs sources : réunion.
+- Dans un texte de `ConversionEdition`, null garde la valeur de la source et une chaîne vide la retire.
+- `ConversionPlanner.IsConversion` reconnaît le plan dans le suivi commun.
+
+## Étapes
+
+| Étape | Script | Rôle |
+|---|---|---|
+| `convert:sources` | `OpenSources.ps1` | Monte en lecture seule, retrouve l'image lue (identifiant et nombre d'éditions), lit l'état de sysprep d'un disque ; ouvre la portée |
+| `convert:media` | `CopyMedia.ps1` | Copie le support choisi sans son image, puis `ei.cfg` et `PID.txt` |
+| `convert:copy`, `convert:edition-N`, `convert:capture-N` | `CopyImage.ps1`, `Export.ps1`, `Capture.ps1` | Copie telle quelle, `/Export-Image` ou `/Capture-Image` |
+| `convert:information` | `Information.ps1` | Noms, descriptions et identifiants, dans le XML de l'image |
+| `convert:split` | `Split.ps1` | `/Split-Image` |
+| `convert:verify` | `Verify.ps1` | Relit nombre, noms, numéros, architecture, build, tailles, puis la table d'intégrité |
+| `convert:disk` | celui du disque virtuel d'une construction | VHDX qui démarre |
+| `convert:finish` | `Replace.ps1` ou `ReplaceFolder.ps1` | Ferme les sources et met le résultat à sa place |
+
+- **Rien d'incomplet ne reste** : le résultat naît dans `<destination>.ntlike`, sur le même volume, et prend sa place par un changement de nom. Ce qu'il remplace
+  est mis de côté puis remis si la mise en place échoue. Un reste d'une exécution tuée est retiré au début de la suivante.
+- **Une image n'est jamais modifiée sur place** : supprimer une édition est exporter les autres, dans l'ordre voulu.
+- **Noms** : `/Export-Image` refuse (code 183) un nom déjà pris ; l'édition reçoit un nom provisoire, puis le bon. DISM ne sait changer ni le nom montré, ni la
+  description montrée, ni l'identifiant : `WimContainer.cs` réécrit le XML à la fin du fichier provisoire. Il est compilé par `Add-Type`, donc en C# 5.
+- **Table d'intégrité** : `WimContainer` la recalcule par blocs de 10 Mio, et c'est lui qui la relit.
+- **Source changée** depuis la lecture : refusée avant toute écriture.
+- **Copie plutôt qu'export** quand rien ne change ; un WIM se découpe sans copie intermédiaire. Un ESD repasse par la compression `recovery`.
+- **Place** : `DiskSpaceNeed` de chaque étape, contrôlé comme pour une construction. Aucune durée n'est annoncée : elle dépend de la machine.
+
+## Support réuni
+
+- `boot.wim` et `sources` viennent du support dont `sources\setup.exe` a la plus haute version (`ChooseMedia`), ou de celui qui est choisi.
+- `ei.cfg` : `EditionID` est vidé, comme sur un support en volume ; `PID.txt` est retiré. Un fichier de réponses les emporte sur les deux : il est copié tel
+  quel et signalé (`NTL-IMG-104`).
+- Un Setup x86 installe x86 et x64 ; un Setup x64 n'installe pas x86 (`NTL-IMG-101`).
+- Microsoft décrit plusieurs éditions et plusieurs architectures dans une image, pas plusieurs versions : rien trouvé, d'où `NTL-IMG-106`. WDS importe
+  chaque édition d'un WIM comme une image à part ; FOG prend une édition par le kit de capture.
+
+## Liste de constructions (`BuildQueue`)
+
+- Un fichier JSON par utilisateur, `%APPDATA%\NTLike\constructions.json`, commun à la fenêtre et à `ntlike queue`. `.verrou` protège une écriture ;
+  `.encours` réserve l'exécution à un seul programme.
+- Chaque construction a son espace de travail : `<espace>\Liste\<preset>`. Elle a donc son montage, son journal et son rapport.
+- Les éditions sont retenues par nom et identifiant : `FindIndexes` les retrouve si la source a été renumérotée.
+- `BuildQueue.FindShared` trouve les fichiers que plusieurs constructions écriraient.
+- Une construction laissée en cours par un programme tué est notée annulée ; son journal interrompu est abandonné avant de recommencer.
+
+## Codes
+
+`NTL-IMG-001` à `110`, dans `docs/presets.md`, section « Conversion d'images ».
+
+## Essais
+
+- `ConversionTestKit` : images réelles de `TestData/Conversion` (faites par wimtools, sur la machine de développement seulement) et un faux DISM qui se conduit comme le
+  vrai : ajout à la fin, nom déjà pris, ESD, découpage. Les scripts exportés s'exécutent avec `pwsh`.
+- `tests/EndToEnd/Test-Convert.ps1`, mode `convertir` de l'essai complet : tout avec le vrai DISM. Jamais lancé à ce jour.
+
+## Limites
+
+- Une image .wim ou .esd seule est modifiée sur place par une construction : deux constructions de la liste sur le même fichier s'enchaînent.
+- Un disque chiffré par BitLocker ou un disque vide est refusé : son Windows ne se lit pas.
+- Une source n'est pas gardée ouverte : un ISO déjà monté par l'utilisateur sert tel quel et reste monté.
+
+## Sources
+
+- Windows Setup Supported Platforms and Cross-Platform Deployments ; Create a WIM for multiple architecture types using DISM ; Append, apply, and export volume images
+  with a WIM file ; Windows Setup Edition Configuration and Product ID Files (learn.microsoft.com).

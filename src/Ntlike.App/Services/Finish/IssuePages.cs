@@ -100,6 +100,7 @@ public static class IssuePages
         ["IMP"] = Home,
         ["MEDIA"] = Source,
         ["DISM"] = Source,
+        ["IMG"] = Source,
         ["COMP"] = Components,
         ["ADD"] = Network,
         ["CMD"] = Commands,

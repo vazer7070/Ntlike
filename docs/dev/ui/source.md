@@ -12,6 +12,14 @@
 - L'export d'une image montée n'est confirmé que si la place risque de manquer.
 - La relance en administrateur (`ElevatedRestart`) rouvre le preset enregistré, pas la source choisie.
 
+## Éditions et conversion
+
+- La fenêtre « Convertir » (`IConversionDialog.Show(ConversionStart)`) sert au bouton, aux menus d'une édition, au montage d'une ESD et à la page
+  « Télécharger ». Elle passe par `PlanRunService` : la fermer n'arrête pas la conversion, qui reste sur « Appliquer ».
+- Une conversion n'est pas un changement du preset : ni annuler, ni noms du preset, ni index de recherche. Une question avant de remplacer un fichier.
+- Une image réécrite est relue par la page (`ImageReplacedMessage`). Les éditions gardées, retirées ou renommées par le preset la suivent : par leur
+  ancien numéro quand NTLike vient de les changer, sinon par leur nom.
+
 ## Images Linux
 
 - `LinuxSource.ReadAsync` reconnaît l'image (tout sauf `.wim`, `.esd` et `.swm`) sans rien changer ; `OpenAsync` en fait la source.

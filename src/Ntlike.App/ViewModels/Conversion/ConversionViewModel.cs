@@ -531,10 +531,9 @@ public sealed partial class ConversionViewModel : ObservableObject
             return;
         }
 
-        _finished = new Finished(destination, OpenablePath(destination));
         var replacement = replaced is null ? null : Renumbered(destination);
         var run = _runs.RunAsync(plan, new PlanRunOptions());
-        Observe(_runs.Current);
+        Follow(_runs.Current, destination);
         var done = await run;
         if (replacement is not null && done.State is PlanRunState.Succeeded or PlanRunState.SucceededWithWarnings)
         {
@@ -586,7 +585,8 @@ public sealed partial class ConversionViewModel : ObservableObject
         return _build.CreateConversionPlanAsync(CreateRequest(destination));
     }
 
-    internal ConversionRequest CreateRequest(string destination)
+    /// <summary>Demande telle que la fenêtre la montre.</summary>
+    public ConversionRequest CreateRequest(string destination)
     {
         var sources = Sources.Select(s => s.Windows!).ToList();
         return new ConversionRequest
@@ -743,9 +743,6 @@ public sealed partial class ConversionViewModel : ObservableObject
         return new ImageReplacedMessage(destination, numbers);
     }
 
-    /// <summary>Chemin que la page « Source » sait ouvrir, ou null (un disque virtuel de Windows n'en est pas un).</summary>
-    private string? OpenablePath(string destination) => IsDisk ? null : destination;
-
     private string? Folder => Sources.Count == 0 ? SourceClassifier.LastDirectory(_session.Settings) : WinPath.GetDirectoryName(Sources[0].Path);
 
     private string CleanDestination => SourceClassifier.CleanPath(Destination);
@@ -883,6 +880,14 @@ public sealed partial class ConversionViewModel : ObservableObject
         {
             (Issues, ReplacesText) = (issues, replaces);
         }
+    }
+
+    /// <summary>Suit une conversion et propose son résultat quand elle a réussi.</summary>
+    public void Follow(PlanRun? run, string destination)
+    {
+        // Un disque virtuel de Windows ne s'ouvre pas dans la page « Source ».
+        _finished = new Finished(destination, IsDisk ? null : destination);
+        Observe(run);
     }
 
     private void Observe(PlanRun? run)
