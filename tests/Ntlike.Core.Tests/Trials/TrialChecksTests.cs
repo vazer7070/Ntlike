@@ -1,3 +1,5 @@
+using Ntlike.Core.Components;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux;
 using Ntlike.Core.Linux.Identity;
@@ -6,7 +8,9 @@ using Ntlike.Core.Linux.Services;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Platform;
+using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Trials;
+using Ntlike.Core.Utilities;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Trials;
@@ -120,6 +124,62 @@ public sealed class TrialChecksTests
         Assert.Empty(facts.Events);
         Assert.Single(facts.Services);
         Assert.Throws<TrialHostException>(() => TrialFacts.Parse("abc"));
+    }
+
+    [Fact]
+    public void ProtectedFunction_IsComparedWithTheSourceImage()
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Components.Protect = ["printing", "store", "winget"];
+        var facts = Facts() with { Services = [new("Spooler", "Auto", true, false, 0)], ServiceNames = ["Spooler", "InstallService"], Applications = ["Microsoft.StorePurchaseApp"] };
+        ProtectedItem Item(RemovalList list, string name, bool active = true) => new(list, name, name, active);
+        var source = new ProtectedImageContent
+        {
+            Functions = new Dictionary<string, IReadOnlyList<ProtectedItem>>
+            {
+                ["printing"] = [Item(RemovalList.Services, "Spooler"), Item(RemovalList.Services, "PrintNotify"), Item(RemovalList.Services, "ancien", active: false)],
+                ["store"] = [Item(RemovalList.Appx, "Microsoft.WindowsStore"), Item(RemovalList.Appx, "Microsoft.StorePurchaseApp"), Item(RemovalList.Services, "InstallService")],
+                ["winget"] = [],
+            },
+        };
+        IEnumerable<string> Kept(ProtectedImageContent? image) => TrialChecks.Windows(Plan(preset), TrialScenario.Normal, facts, null, image).Where(c => c.Section == "Fonctions gardées").Select(c => $"{c.State} {c.Actual}");
+
+        Assert.Equal(["Failed absent : PrintNotify", "Failed absent : Microsoft.WindowsStore", "Skipped absente de l'image d'origine"], Kept(source));
+
+        // Sans la liste d'origine, ce qui n'est pas trouvé est dit, jamais tu.
+        Assert.Equal(["Right 1 service", "Review non trouvé : Microsoft.WindowsStore, ses services", "Review non trouvé : Microsoft.DesktopAppInstaller, Microsoft.Winget.Platform.Source, ses services"], Kept(null));
+
+        // La construction a gardé la liste ; de deux éditions, seul ce qu'elles ont en commun compte.
+        var files = new InMemoryFileSystem();
+        var plan = Plan(preset, build: "B1");
+        Assert.Null(TrialChecks.SourceOf(plan, files));
+        var folder = BuildJournals.FolderOf(@"D:\NTLike", "B1");
+        files.CreateDirectory(folder);
+        ProtectionReport.WriteJson(files, WinPath.Combine(folder, "protections-1.json"), source);
+        ProtectionReport.WriteJson(files, WinPath.Combine(folder, "protections-2.json"), new ProtectedImageContent { Functions = new Dictionary<string, IReadOnlyList<ProtectedItem>> { ["printing"] = [Item(RemovalList.Services, "Spooler")] } });
+        var read = TrialChecks.SourceOf(plan, files)!;
+        Assert.Equal(["printing"], read.Functions.Keys);
+        Assert.Equal("Spooler", Assert.Single(read.Functions["printing"]).Name);
+    }
+
+    [Fact]
+    public void TrialThatStopped_OrDidNotCheck_IsNeverEquivalent()
+    {
+        var before = Trial(("Comptes", "admin", TrialCheckState.Right), ("Logiciels", "VLC", TrialCheckState.Right));
+        var stopped = Trial(("Comptes", "admin", TrialCheckState.Right), ("Logiciels", "VLC", TrialCheckState.Right)) with { Stopped = "Essai arrêté avant la fin" };
+        Assert.Equal(("Moins bien : Essai arrêté avant la fin", true), Compare(before, stopped));
+        Assert.Equal(("Mieux : Conforme", false), Compare(stopped, before));
+
+        // Non contrôlé ou absent : moins bien que conforme, et l'inverse.
+        Assert.Equal(("1 moins bien", true), Compare(before, Trial(("Comptes", "admin", TrialCheckState.Right), ("Logiciels", "VLC", TrialCheckState.Skipped))));
+        Assert.Equal(("1 moins bien", true), Compare(before, Trial(("Comptes", "admin", TrialCheckState.Right))));
+        Assert.Equal(("1 mieux", false), Compare(Trial(("Comptes", "admin", TrialCheckState.Right)), before));
+
+        // Un scénario que le second essai n'avait pas à faire ne compte pas.
+        var more = before with { Results = [.. before.Results, new TrialResult { Scenario = TrialScenario.TwoDisks, Checks = [new TrialCheck("Disques", "Second disque intact", TrialCheckState.Right)] }] };
+        Assert.Equal(("Résultats équivalents", false), Compare(more, before));
+
+        static (string Verdict, bool IsWorse) Compare(TrialReport a, TrialReport b) => TrialComparison.Compare(a, b) is var c ? (c.Verdict, c.IsWorse) : default;
     }
 
     [Fact]

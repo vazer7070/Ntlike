@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Components;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Domain;
@@ -32,7 +33,8 @@ internal static partial class TrialChecks
     /// <param name="scenario">Scénario de cette machine.</param>
     /// <param name="facts">Ce que la machine a dit.</param>
     /// <param name="inputs">Fichiers du preset, pour savoir ce qui est attendu.</param>
-    public static IReadOnlyList<TrialCheck> Windows(TrialPlan plan, TrialScenario scenario, TrialFacts facts, IPlanInputs? inputs = null)
+    /// <param name="source">Ce que l'image d'origine avait des fonctions protégées (<see cref="SourceOf"/>).</param>
+    public static IReadOnlyList<TrialCheck> Windows(TrialPlan plan, TrialScenario scenario, TrialFacts facts, IPlanInputs? inputs = null, ProtectedImageContent? source = null)
     {
         var checks = new List<TrialCheck>();
         var preset = plan.Request.Preset;
@@ -47,7 +49,7 @@ internal static partial class TrialChecks
         }
 
         checks.AddRange(ComparisonOf(plan, InstalledComparison.Parse(facts.Comparison), inputs));
-        checks.AddRange(KeptOf(preset, facts));
+        checks.AddRange(KeptOf(preset, facts, source));
         checks.AddRange(SoftwareOf(plan, report));
         checks.AddRange(ServicesOf(facts));
         checks.AddRange(DriversOf(report));
@@ -67,7 +69,7 @@ internal static partial class TrialChecks
     [
         .. ImageOf(plan, new TrialFacts { BuildId = buildId ?? string.Empty }),
         .. ComparisonOf(plan, comparison, inputs),
-        .. new[] { Setup, Accounts, SoftwareSection, Drivers, Security, SystemSection }.Select(s => new TrialCheck(s, "Contrôle en marche", TrialCheckState.Skipped) { Actual = reason }),
+        .. new[] { Setup, Accounts, Kept, SoftwareSection, Drivers, Security, SystemSection }.Where(s => s != Kept || plan.Request.Preset.Components?.Protect is { Count: > 0 }).Select(s => new TrialCheck(s, "Contrôle en marche", TrialCheckState.Skipped) { Actual = reason }),
     ];
 
     /// <summary>Le disque de données est-il resté tel quel ?</summary>
@@ -305,40 +307,82 @@ internal static partial class TrialChecks
         return counts;
     }
 
-    /// <summary>Une fonction protégée marche si ses services peuvent démarrer et si ses applications sont là.</summary>
-    private static IEnumerable<TrialCheck> KeptOf(Preset preset, TrialFacts facts)
+    /// <summary>
+    /// Une fonction protégée marche si rien de ce que l'image d'origine avait ne manque, et si ses services peuvent démarrer. Sans connaître
+    /// l'image d'origine, ce qui n'est pas trouvé est à regarder : Windows n'a peut-être jamais eu cet élément.
+    /// </summary>
+    private static IEnumerable<TrialCheck> KeptOf(Preset preset, TrialFacts facts, ProtectedImageContent? source)
     {
         foreach (var function in ProtectionCatalog.Default.Resolve(preset.Components?.Protect))
         {
             var services = facts.Services.Where(s => Wildcard.IsMatchAny(s.Name, function.Services)).ToList();
-            var missing = function.Appx.Where(p => !facts.Applications.Any(a => Wildcard.IsMatch(a, p))).ToList();
-            var disabled = services.Where(s => s.Start.Equals("Disabled", StringComparison.OrdinalIgnoreCase)).Select(s => s.Name).ToList();
-            var stopped = services.Where(IsBroken).Select(s => s.Name).ToList();
-            if (services.Count == 0 && missing.Count == function.Appx.Count)
+            var applications = facts.Applications.Where(a => Wildcard.IsMatchAny(a, function.Appx)).ToList();
+            if (function.Services.Count == 0 && function.Appx.Count == 0)
             {
                 yield return new TrialCheck(Kept, function.Name, TrialCheckState.Skipped) { Actual = "aucun service ni application à contrôler" };
                 continue;
             }
 
-            var problems = new List<string>();
-            if (disabled.Count > 0)
+            var before = source?.Unread.Any(l => l is RemovalList.Appx or RemovalList.Services) == false && source.Functions.GetValueOrDefault(function.Id) is { } items
+                ? items.Where(i => i.Active && i.List is RemovalList.Appx or RemovalList.Services).ToList() : null;
+            if (before is { Count: 0 })
             {
-                problems.Add("désactivé : " + string.Join(", ", disabled));
+                yield return new TrialCheck(Kept, function.Name, TrialCheckState.Skipped) { Actual = "absente de l'image d'origine" };
+                continue;
             }
 
-            if (stopped.Count > 0)
+            var gone = (before ?? []).Where(i => i.List == RemovalList.Services
+                    ? facts.ServiceNames.Count > 0 && !facts.ServiceNames.Contains(i.Name, StringComparer.OrdinalIgnoreCase)
+                    : !facts.Applications.Contains(i.Name, StringComparer.OrdinalIgnoreCase))
+                .Select(i => i.Name).ToList();
+            var unknown = before is not null ? [] : NotFound(function, applications);
+            if (before is null && services.Count == 0 && function.Services.Count > 0)
             {
-                problems.Add("arrêté : " + string.Join(", ", stopped));
+                unknown.Add("ses services");
             }
 
-            yield return new TrialCheck(Kept, function.Name, disabled.Count > 0 || stopped.Count > 0 ? TrialCheckState.Review : TrialCheckState.Right)
+            var disabled = services.Where(s => s.Start.Equals("Disabled", StringComparison.OrdinalIgnoreCase)).Select(s => s.Name).ToList();
+            var stopped = services.Where(IsBroken).Select(s => s.Name).ToList();
+            var problems = new[] { ("absent", gone), ("non trouvé", unknown), ("désactivé", disabled), ("arrêté", stopped) }.Where(p => p.Item2.Count > 0).Select(p => $"{p.Item1} : {string.Join(", ", p.Item2)}").ToList();
+            yield return new TrialCheck(Kept, function.Name, gone.Count > 0 ? TrialCheckState.Failed : problems.Count > 0 ? TrialCheckState.Review : TrialCheckState.Right)
             {
                 Actual = problems.Count > 0 ? string.Join(" ; ", problems)
-                    : string.Join(", ", new[] { Count(services.Count, "service"), Count(function.Appx.Count - missing.Count, "application") }.Where(t => t.Length > 0)),
+                    : string.Join(", ", new[] { Count(services.Count, "service"), Count(applications.Count, "application") }.Where(t => t.Length > 0)),
             };
         }
 
+        // Les composants communs à d'autres fonctions existent sous plusieurs noms : Windows ne les a jamais tous.
+        static List<string> NotFound(ProtectedFunction function, List<string> applications)
+        {
+            var catalog = ProtectionCatalog.Default;
+            var own = catalog.Find(function.Id)?.Appx ?? [];
+            var missing = own.Where(p => !applications.Exists(a => Wildcard.IsMatch(a, p))).Select(p => p.TrimEnd('*', '.')).ToList();
+            return missing.Count < own.Count && catalog.Entries.Any(f => f.Requires.Contains(function.Id, StringComparer.OrdinalIgnoreCase)) ? [] : missing;
+        }
+
         static string Count(int count, string name) => count == 0 ? string.Empty : $"{count} {name}{(count > 1 ? "s" : string.Empty)}";
+    }
+
+    /// <summary>
+    /// Contenu des fonctions protégées avant les retraits, que la construction a gardé ; null s'il n'y en a pas. De plusieurs éditions, seul ce
+    /// qu'elles ont toutes compte : laquelle est installée ne se sait pas toujours.
+    /// </summary>
+    public static ProtectedImageContent? SourceOf(TrialPlan plan, Execution.IFileSystem files)
+    {
+        var folder = Execution.BuildJournals.FolderOf(plan.Request.Layout.Root, plan.Image.BuildId);
+        if (plan.Image.BuildId.Length == 0 || !files.DirectoryExists(folder))
+        {
+            return null;
+        }
+
+        var contents = files.EnumerateFiles(folder, "protections-*.json", recurse: false).Select(f => ProtectionReport.ReadJson<ProtectedImageContent>(files, f)).OfType<ProtectedImageContent>().ToList();
+        return contents.Count == 0 ? null : contents[0] with
+        {
+            Functions = contents[0].Functions.Where(f => contents.TrueForAll(c => c.Functions.ContainsKey(f.Key))).ToDictionary(
+                f => f.Key,
+                f => (IReadOnlyList<ProtectedItem>)[.. f.Value.Where(i => contents.TrueForAll(c => c.Functions[f.Key].Any(o => o.List == i.List && Same(o.Key, i.Key) && o.Active == i.Active)))],
+                StringComparer.OrdinalIgnoreCase),
+        };
     }
 
     private static IEnumerable<TrialCheck> SoftwareOf(TrialPlan plan, ComputerReport? report)

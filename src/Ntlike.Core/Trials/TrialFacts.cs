@@ -37,6 +37,9 @@ internal sealed record TrialFacts
 
     public IReadOnlyList<TrialServiceFact> Services { get; init; } = [];
 
+    /// <summary>Tous les services du registre, pilotes compris.</summary>
+    public IReadOnlyList<string> ServiceNames { get; init; } = [];
+
     public TrialLicenseFact? License { get; init; }
 
     public IReadOnlyList<TrialEventFact> Events { get; init; } = [];
@@ -76,6 +79,7 @@ internal sealed record TrialFacts
                 Languages = Clean(facts.Languages),
                 Accounts = Clean(facts.Accounts),
                 Services = Clean(facts.Services),
+                ServiceNames = Clean(facts.ServiceNames),
                 Events = Clean(facts.Events),
                 AnswerFiles = Clean(facts.AnswerFiles),
                 Applications = Clean(facts.Applications),

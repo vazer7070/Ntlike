@@ -554,7 +554,7 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
             _system = $"{facts.System} {facts.Version}".Trim();
             _reading = "dans la machine";
             _computer = ComputerReport.Parse(facts.Report);
-            _checks.AddRange(TrialChecks.Windows(plan, item.Scenario, facts, inputs));
+            _checks.AddRange(TrialChecks.Windows(plan, item.Scenario, facts, inputs, TrialChecks.SourceOf(plan, runner.Files)));
         }
 
         /// <summary>Personne ne peut entrer dans la machine : elle est éteinte, et son disque est lu. Rend ce que l'installation est devenue.</summary>
