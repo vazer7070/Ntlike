@@ -21,7 +21,7 @@ internal sealed record ToolParameter(string Name, JsonObject Schema, bool IsRequ
 
     public static ToolParameter Part { get; } = Text("part", "Partie de la réponse à lire, telle que « part » la nomme.");
 
-    public static ToolParameter Cursor { get; } = Text("cursor", "Valeur de « next » : suite de la liste.");
+    public static ToolParameter Cursor { get; } = Text("cursor", "Valeur de « next » : suite de la liste ou du texte.");
 }
 
 /// <summary>Appel d'un outil.</summary>
