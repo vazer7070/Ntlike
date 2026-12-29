@@ -133,7 +133,7 @@ jobs:
     name: Images Linux avec WSL 2
     if: inputs.mode == 'linux'
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -143,19 +143,21 @@ jobs:
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
       - name: Essai
         shell: pwsh
+        timeout-minutes: 55
         env:
           VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           ./tests/EndToEnd/linux/Test-Wsl.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-wsl -ReportDirectory D:\ntlike\rapport -Force -Quick:($env:VARIANTE -eq 'leger')
           exit $LASTEXITCODE
+      # Après WSL : WDS prendrait le port 67, dont le réseau de WSL peut avoir besoin.
       - name: iPXE par WDS
-        if: always()
+        if: ${{ !cancelled() }}
         shell: pwsh
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          ./tests/EndToEnd/linux/Test-Wds.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-wds -ReportDirectory D:\ntlike\rapport
+          ./tests/EndToEnd/linux/Test-Wds.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-wds -ReportDirectory D:\ntlike\rapport -Keep
           exit $LASTEXITCODE
       - name: Upload report
         if: always()
