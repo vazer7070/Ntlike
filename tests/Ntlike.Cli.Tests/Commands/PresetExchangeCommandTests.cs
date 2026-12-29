@@ -261,4 +261,38 @@ public sealed class PresetExchangeCommandTests : IDisposable
         Assert.DoesNotContain("Woodgrove", copy, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Mot-tres-prive", copy, StringComparison.Ordinal);
     }
+
+    /// <summary>Un réglage mal écrit n'est lu par aucune commande : chacune le dit, sans gêner la sortie JSON ni refuser.</summary>
+    [Fact]
+    public void UnknownSetting_IsReportedByEveryCommand()
+    {
+        var good = _directory.Save(new Preset { Name = "Bon", Unattend = { TimeZone = "UTC" } }, "bon.ntlike.json");
+        var bad = _directory.Write("mauvais.ntlike.json", File.ReadAllText(good).Replace("\"timeZone\"", "\"timeZoen\"", StringComparison.Ordinal));
+        string[][] commands =
+        [
+            ["diff", good, bad], ["diff", bad, good, "--json"], ["merge", good, bad], ["export", bad, "--anonymous"], ["export", bad, "--anonymous", "--json"],
+            ["import", good, "--into", bad, "--what-if"], ["import", good, "--into", bad, "--what-if", "--json"], ["history", bad, "--diff", "1"],
+        ];
+        _host.Run("preset", "merge", good, good, "-o", bad, "--force");
+        File.WriteAllText(bad, File.ReadAllText(good).Replace("\"timeZone\"", "\"timeZoen\"", StringComparison.Ordinal));
+        foreach (var command in commands)
+        {
+            var result = _host.Run(["preset", .. command]);
+            Assert.True(result.ExitCode == ExitCodes.Success, $"{string.Join(' ', command)} : {result.All}");
+            Assert.Contains("mauvais.ntlike.json", result.Errors, StringComparison.Ordinal);
+            Assert.Contains("NTL-PRESET-010", result.Errors, StringComparison.Ordinal);
+            Assert.Contains("timeZoen", result.Errors, StringComparison.Ordinal);
+            Assert.DoesNotContain("bon.ntlike.json", result.Errors, StringComparison.Ordinal);
+            if (command[^1] == "--json")
+            {
+                using var output = JsonDocument.Parse(result.Output);
+            }
+        }
+
+        var merged = _host.Run("preset", "merge", good, bad, "--json");
+        Assert.Equal(string.Empty, merged.Errors);
+        using var json = JsonDocument.Parse(merged.Output);
+        var issue = Assert.Single(json.RootElement.GetProperty("issues").EnumerateArray());
+        Assert.Equal(("NTL-PRESET-010", "unattend.timeZoen"), (issue.GetProperty("code").GetString(), issue.GetProperty("path").GetString()));
+    }
 }

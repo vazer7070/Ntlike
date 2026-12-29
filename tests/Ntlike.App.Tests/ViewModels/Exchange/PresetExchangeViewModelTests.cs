@@ -305,7 +305,19 @@ public sealed class PresetExchangeViewModelTests : IDisposable
         var window = Assert.IsType<PresetComparisonViewModel>(Assert.Single(_windows.Shown));
         Assert.Equal(2, window.Differences.Parts.Count);
         Assert.Contains(window.Differences.Parts.SelectMany(p => p.Rows), r => r is { Name: "Fuseau horaire", Before: "UTC", After: "Tokyo Standard Time" });
+        Assert.Empty(window.Issues);
         Assert.False(_host.Session.IsDirty);
+    }
+
+    /// <summary>Un réglage mal écrit dans l'autre fichier ne figure pas dans la comparaison : la fenêtre le dit.</summary>
+    [Fact]
+    public void Comparison_ShowsWhatCouldNotBeRead()
+    {
+        var text = PresetSerializer.Save(new Preset { Unattend = { TimeZone = "Tokyo Standard Time" } }).Replace("\"timeZone\"", "\"timeZoen\"", StringComparison.Ordinal);
+        _host.Dialogs.FilesToOpen.Enqueue(Write("autre.ntlike.json", text));
+        Exchange.CompareCommand.Execute(null);
+        var issue = Assert.Single(Assert.IsType<PresetComparisonViewModel>(Assert.Single(_windows.Shown)).Issues);
+        Assert.Equal(("NTL-PRESET-010", "unattend.timeZoen"), (issue.Code, issue.Path));
     }
 
     [Fact]

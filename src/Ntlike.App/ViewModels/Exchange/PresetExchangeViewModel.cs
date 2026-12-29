@@ -121,7 +121,8 @@ public sealed partial class PresetExchangeViewModel : ObservableObject
 
         try
         {
-            _windows.Show(new PresetComparisonViewModel(_session.Preset, PresetSerializer.LoadFile(path).Preset, path));
+            var other = PresetSerializer.LoadFile(path);
+            _windows.Show(new PresetComparisonViewModel(_session.Preset, other.Preset, path, other.Issues));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PresetFormatException)
         {

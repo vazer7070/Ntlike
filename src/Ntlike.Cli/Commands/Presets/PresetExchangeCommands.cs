@@ -5,6 +5,7 @@ using Ntlike.Cli.Reports;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -79,8 +80,8 @@ internal sealed class PresetMergeCommand(IAnsiConsole console, ErrorConsole erro
             OutputFiles.EnsureCanWrite(output, settings.Force);
         }
 
-        var first = PresetFiles.Load(settings.First).Preset;
-        var second = PresetFiles.Load(settings.Second).Preset;
+        var issues = new List<ValidationIssue>();
+        var (first, second) = (PresetFiles.Load(settings.First, issues), PresetFiles.Load(settings.Second, issues));
         var folder = output is null ? null : PresetFiles.DirectoryOf(output);
         var merged = PresetMerger.Merge(Keep(first, settings.First), Keep(second, settings.Second), new PresetMergeOptions
         {
@@ -88,6 +89,7 @@ internal sealed class PresetMergeCommand(IAnsiConsole console, ErrorConsole erro
             Mode = _ => settings.Replace ? PresetMergeMode.Replace : PresetMergeMode.Complete,
             TakeOther = _ => settings.PreferSecond,
         });
+        issues.AddRange(merged.Issues);
         var changes = PresetComparison.Compare(first, merged.Preset);
         if (output is not null)
         {
@@ -97,13 +99,13 @@ internal sealed class PresetMergeCommand(IAnsiConsole console, ErrorConsole erro
 
         if (settings.Json)
         {
-            console.WriteJson(new PresetMergeJson(output, PresetDifferenceJson.From(changes), PresetConflictJson.From(merged.Conflicts), IssueReport.ToJson(merged.Issues, SecretMasker.Default)));
+            console.WriteJson(new PresetMergeJson(output, PresetDifferenceJson.From(changes), PresetConflictJson.From(merged.Conflicts), IssueReport.ToJson(issues, SecretMasker.Default)));
             return ExitCodes.Success;
         }
 
         PresetExchangeReport.Write(console, changes);
         PresetExchangeReport.Write(errors.Console, merged.Conflicts);
-        IssueReport.Write(errors.Console, merged.Issues, SecretMasker.Default);
+        IssueReport.Write(errors.Console, issues, SecretMasker.Default);
         console.WriteMarkupLine(output is null ? $"Rien n'est écrit sans -o." : (FormattableString)$"Preset enregistré : [bold]{output}[/]");
         return ExitCodes.Success;
 
@@ -113,7 +115,7 @@ internal sealed class PresetMergeCommand(IAnsiConsole console, ErrorConsole erro
 }
 
 /// <summary>Compare deux presets.</summary>
-internal sealed class PresetDiffCommand(IAnsiConsole console) : Command<PresetDiffCommand.Settings>
+internal sealed class PresetDiffCommand(IAnsiConsole console, ErrorConsole errors) : Command<PresetDiffCommand.Settings>
 {
     internal sealed class Settings : PresetPartsSettings
     {
@@ -129,7 +131,9 @@ internal sealed class PresetDiffCommand(IAnsiConsole console) : Command<PresetDi
     public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var parts = settings.ResolveParts();
-        Write(console, PresetComparison.Compare(PresetFiles.Load(settings.First).Preset, PresetFiles.Load(settings.Second).Preset), parts, settings.Json);
+        var issues = new List<ValidationIssue>();
+        Write(console, PresetComparison.Compare(PresetFiles.Load(settings.First, issues), PresetFiles.Load(settings.Second, issues)), parts, settings.Json);
+        IssueReport.Write(errors.Console, issues, SecretMasker.Default);
         return ExitCodes.Success;
     }
 
@@ -156,7 +160,7 @@ internal sealed class PresetDiffCommand(IAnsiConsole console) : Command<PresetDi
 internal sealed record PresetVersionJson(int Number, DateTimeOffset Date, IReadOnlyList<string> Builds);
 
 /// <summary>Versions précédentes d'un preset.</summary>
-internal sealed class PresetHistoryCommand(IAnsiConsole console, PresetHistory history, PresetWriter writer) : Command<PresetHistoryCommand.Settings>
+internal sealed class PresetHistoryCommand(IAnsiConsole console, ErrorConsole errors, PresetHistory history, PresetWriter writer) : Command<PresetHistoryCommand.Settings>
 {
     internal sealed class Settings : CommandSettings
     {
@@ -207,7 +211,9 @@ internal sealed class PresetHistoryCommand(IAnsiConsole console, PresetHistory h
 
         if (settings.Diff is { } compared)
         {
-            PresetDiffCommand.Write(console, PresetComparison.Compare(PresetHistory.Load(Find(versions, compared)), PresetFiles.Load(path).Preset), null, settings.Json);
+            var issues = new List<ValidationIssue>();
+            PresetDiffCommand.Write(console, PresetComparison.Compare(PresetHistory.Load(Find(versions, compared)), PresetFiles.Load(path, issues)), null, settings.Json);
+            IssueReport.Write(errors.Console, issues, SecretMasker.Default);
             return ExitCodes.Success;
         }
 
@@ -299,7 +305,9 @@ internal sealed class PresetExportCommand(IAnsiConsole console, ErrorConsole err
             OutputFiles.EnsureCanWrite(output, settings.Force);
         }
 
-        var copy = PresetAnonymizer.Anonymize(PresetFiles.Load(settings.PresetPath).Preset);
+        var issues = new List<ValidationIssue>();
+        var copy = PresetAnonymizer.Anonymize(PresetFiles.Load(settings.PresetPath, issues));
+        IssueReport.Write(errors.Console, issues, SecretMasker.Default);
         output = output is null ? null : writer.Save(output, copy.Preset);
         if (settings.Json)
         {

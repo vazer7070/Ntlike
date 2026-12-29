@@ -92,9 +92,11 @@ internal sealed class PresetImportCommand(
             OutputFiles.EnsureCanWrite(output, settings.Force);
         }
 
+        var loading = new List<ValidationIssue>();
         var preset = string.IsNullOrWhiteSpace(settings.Into)
             ? new Preset { Name = output is null ? "Import" : PresetNewCommand.NameFromFile(output), CreatedAt = host.Now }
-            : PresetFiles.Load(settings.Into).Preset;
+            : PresetFiles.Load(settings.Into, loading);
+        IssueReport.Write(errors.Console, loading, SecretMasker.Default);
         var sources = await ReadAsync(settings, cancellationToken).ConfigureAwait(false);
         var before = preset;
         if ((settings.Output ?? settings.Into) is { } target && !string.IsNullOrWhiteSpace(target))

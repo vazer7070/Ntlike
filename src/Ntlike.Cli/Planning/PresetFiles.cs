@@ -1,4 +1,5 @@
 using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Cli.Planning;
 
@@ -18,6 +19,16 @@ internal static class PresetFiles
         {
             throw new CliException(ExitCodes.InvalidArguments, ex.Message, "Modèles disponibles : ntlike preset templates. Nouveau preset : ntlike preset new --template <NOM> -o <FICHIER>.", ex);
         }
+    }
+
+    /// <summary>Charge un des presets d'une commande qui en lit plusieurs : chaque problème de lecture nomme son fichier.</summary>
+    /// <param name="path">Fichier.</param>
+    /// <param name="issues">Reçoit les réglages que NTLike n'a pas lus.</param>
+    public static Preset Load(string path, List<ValidationIssue> issues)
+    {
+        var result = Load(path);
+        issues.AddRange(result.Issues.Select(i => i with { Message = $"{Path.GetFileName(path)} : {i.Message}" }));
+        return result.Preset;
     }
 
     /// <summary>Refuse un preset Linux dans une commande qui ne sert que Windows.</summary>

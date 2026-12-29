@@ -67,7 +67,7 @@ public class ExchangeWindowTests
 
     private static readonly Size Minimum = new(780, 480);
 
-    public static TheoryData<string> States => ["import", "import-remplacer", "import-non-repris", "import-remarques", "import-rien", "comparer", "comparer-rien", "versions", "versions-aucune", "copie", "copie-relire",
+    public static TheoryData<string> States => ["import", "import-remplacer", "import-non-repris", "import-remarques", "import-rien", "comparer", "comparer-remarques", "comparer-rien", "versions", "versions-aucune", "copie", "copie-relire",
         "windows-import", "windows-comparer", "windows-chercher", "windows-versions", "windows-copie", "windows-copie-relire", "linux-import", "linux-comparer", "linux-versions", "linux-copie", "linux-copie-relire", "import-introuvable"];
 
     [Theory]
@@ -213,6 +213,10 @@ public class ExchangeWindowTests
         {
             case "comparer":
                 return new PresetComparisonViewModel(current, Read(AnswerFile, @"D:\Atelier\autounattend.xml").Preset, @"D:\Presets\salle-204.ntlike.json");
+            case "comparer-remarques":
+                var text = PresetSerializer.Save(Read(AnswerFile, @"D:\Atelier\autounattend.xml").Preset).Replace("\"timeZone\"", "\"timeZoen\"", StringComparison.Ordinal);
+                var loaded = PresetSerializer.Load(text);
+                return new PresetComparisonViewModel(current, loaded.Preset, @"D:\Presets\salle-204.ntlike.json", loaded.Issues);
             case "comparer-rien":
                 return new PresetComparisonViewModel(current, Current(), @"D:\Presets\salle-204.ntlike.json");
             case "versions" or "versions-aucune":
