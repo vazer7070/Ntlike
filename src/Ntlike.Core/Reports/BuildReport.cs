@@ -4,6 +4,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Serialization;
+using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Reports;
@@ -120,11 +121,25 @@ public sealed partial record BuildReport
             Editions = journal.Editions,
             Outputs = [.. journal.Outputs.Select(o => new ReportFile(Name(o.Path), o.Bytes, o.Sha256) { Label = o.Label })],
             Error = Anonymous(journal.Error),
-            Sections = [.. entries.GroupBy(e => e.Section, StringComparer.OrdinalIgnoreCase).OrderBy(g => ReportSections.Order(g.Key)).Select(g => new ReportSection(g.Key, ReportSections.Title(g.Key), [.. g.Distinct()]))],
+            Sections = [.. entries.GroupBy(e => e.Section, StringComparer.OrdinalIgnoreCase).OrderBy(g => ReportSections.Order(g.Key)).Select(g => new ReportSection(g.Key, ReportSections.Title(g.Key), [.. OnePerImage(g)]))],
             Images = images,
             Steps = [.. journal.Steps.Select((s, i) => new ReportStep(i + 1, Anonymous(s.Title)!, s.Target, s.State, s.Seconds) { Error = Anonymous(s.Error), Warnings = [.. s.Warnings.Select(w => Anonymous(w)!)] })],
             Logs = LogsFrom(journal, journal.Folder),
         };
+    }
+
+    /// <summary>Une mise à jour ajoutée en plusieurs passes n'a qu'une ligne par image ; ce qui vient d'être ajouté n'est pas « déjà présent ».</summary>
+    private static IEnumerable<ReportEntry> OnePerImage(IGrouping<string, ReportEntry> section)
+    {
+        if (!section.Key.Equals(ReportSections.Updates, StringComparison.OrdinalIgnoreCase))
+        {
+            return section.Distinct();
+        }
+
+        var added = section.Where(e => e.Status == ReportStatus.Added).Select(e => (e.Image, e.Name)).ToHashSet();
+        return section
+            .Where(e => e.Status != ReportStatus.Info || e.Detail?.StartsWith(UpdatePackageGuard.AlreadyPresent, StringComparison.Ordinal) != true || !added.Contains((e.Image, e.Name)))
+            .DistinctBy(e => (e.Image, e.Name, e.Status, e.Detail));
     }
 
     /// <summary>Lit le JSON d'un rapport ; null si ce n'en est pas un.</summary>

@@ -22,6 +22,9 @@ internal sealed record PackageCall(UpdateFileInfo File, string Arguments)
 /// </summary>
 internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<PackageCall> Calls) : ActionGuard
 {
+    /// <summary>Début de la précision donnée au rapport pour un paquet que l'image a déjà.</summary>
+    internal const string AlreadyPresent = "Déjà présent";
+
     /// <summary>
     /// Faux quand le paquet doit être ajouté de nouveau : une langue ou une fonctionnalité vient d'être ajoutée, et ses fichiers ne sont pas à jour.
     /// </summary>
@@ -57,7 +60,7 @@ internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<P
                 if (!IsPreparation)
                 {
                     context.Report($"{Name(call.File)} : déjà présent ({present.Version}).");
-                    context.Contribute(new ReportEntry(ReportSections.Updates, ReportStatus.Info, Name(call.File)) { Detail = $"Déjà présent, {present.StateText} : {present.Display} {present.Version}".TrimEnd() });
+                    context.Contribute(new ReportEntry(ReportSections.Updates, ReportStatus.Info, Name(call.File)) { Detail = $"{AlreadyPresent}, {present.StateText} : {present.Display} {present.Version}".TrimEnd() });
                 }
 
                 continue;

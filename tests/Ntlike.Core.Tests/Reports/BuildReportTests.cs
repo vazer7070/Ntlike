@@ -116,6 +116,22 @@ public sealed partial class BuildReportTests
     [InlineData(@"C:\Users\Public\Desktop\a.lnk", @"C:\Users\Public\Desktop\a.lnk")]
     public void An_account_with_a_space_is_hidden_whole(string text, string expected) => Assert.Equal(expected, BuildReport.Anonymous(text));
 
+    /// <summary>Une mise à jour cumulative ajoutée en deux passes, ou trouvée déjà là par la seconde, n'a qu'une ligne par image.</summary>
+    [Fact]
+    public void An_update_has_one_line_per_image()
+    {
+        static ReportEntry Entry(ReportStatus status, string step, string image = "Pro", string? detail = null) => new("updates", status, "KB5072033") { StepId = step, Image = image, Detail = detail };
+        var journal = Journal(
+            Step("un", Entry(ReportStatus.Added, "un")),
+            Step("deux", Entry(ReportStatus.Added, "deux"), Entry(ReportStatus.Info, "deux", detail: "Déjà présent, installé : KB5072033")),
+            Step("trois", Entry(ReportStatus.Info, "trois", "Famille", "Déjà présent, installé : KB5072033")),
+            Step("quatre", Entry(ReportStatus.Info, "quatre", "Famille", "Déjà présent, installé : KB5072033")));
+
+        var entries = BuildReport.From(journal).Sections[0].Entries;
+
+        Assert.Equal([("Pro", ReportStatus.Added), ("Famille", ReportStatus.Info)], entries.Select(e => (e.Image!, e.Status)));
+    }
+
     /// <summary>L'image finale a une autre version que celle qui a été retirée : c'est la sienne qui est dite.</summary>
     [Fact]
     public void A_returned_app_has_the_version_of_the_final_image()
@@ -304,7 +320,7 @@ public sealed partial class BuildReportTests
         Fingerprint = "x",
         State = JournalStepState.Succeeded,
         Seconds = 12,
-        Report = [.. entries.Select(e => e with { Image = "Pro", StepId = id })],
+        Report = [.. entries.Select(e => e with { Image = e.Image ?? "Pro", StepId = id })],
     };
 
     private static ImageSnapshot Snapshot(long bytes, params string[] apps)

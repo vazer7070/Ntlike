@@ -189,8 +189,8 @@ Pendant la construction :
 
 - Un paquet que l'image contient déjà, ou qu'un plus récent y remplace, n'est pas ajouté : le rapport dit « Déjà présent ».
 - WinRE reçoit les mises à jour de l'édition d'où il vient. boot.wim et le programme d'installation n'ont qu'une version,
-  la plus récente des éditions traitées ; `editions` ne les concerne pas. Une mise à jour du programme d'installation ne
-  remplace que les fichiers plus anciens du support.
+  la plus récente des éditions traitées : ils ne reçoivent pas ce que `editions` réserve à une autre version. Une mise à
+  jour du programme d'installation ne remplace que les fichiers plus anciens du support.
 - Après l'ajout d'une langue, d'une capacité ou de .NET 3.5, la mise à jour cumulative est ajoutée une seconde fois.
 - À la fin, chaque image est relue : le rapport liste les mises à jour installées et nomme celles qui manquent.
 - Les fichiers extraits sont gardés pour tous les presets. À chaque nouvelle extraction, ceux qui n'ont pas servi depuis

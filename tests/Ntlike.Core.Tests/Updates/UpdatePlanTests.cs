@@ -79,6 +79,48 @@ public class UpdatePlanTests
             > plan.Steps.ToList().FindIndex(s => s.Id.StartsWith("install#6:mount", StringComparison.Ordinal)));
     }
 
+    /// <summary>Un support qui réunit deux versions n'a qu'un boot.wim, de la plus récente : il ne reçoit pas les mises à jour de l'autre.</summary>
+    [Fact]
+    public void TheBootImage_OnlyGetsTheUpdatesOfItsVersion()
+    {
+        const string older = @"D:\MAJ\windows11.0-kb5079999-x64_o.msu", setup = @"D:\MAJ\windows11.0-kb5079998-x64_s.cab";
+        BuildPlan Plan(int first) => Build(
+            p =>
+            {
+                p.BootImage.Enabled = p.BootImage.ProcessSetup = p.BootImage.ProcessWinPE = true;
+                p.Updates.Packages =
+                [
+                    new() { Path = older, Kind = UpdateKind.Cumulative, Targets = ImageTargets.Install | ImageTargets.Boot, Editions = ["3"] },
+                    new() { Path = Pro, Kind = UpdateKind.Cumulative, Targets = ImageTargets.Install | ImageTargets.Boot, Editions = ["6"] },
+                    new() { Path = setup, Kind = UpdateKind.SetupDynamicUpdate, Editions = ["3"] },
+                ];
+            },
+            Files(older, Pro, setup),
+            null,
+            Info(3, first, _ => { }),
+            Info(6, 28000, _ => { }));
+
+        var plan = Plan(26200);
+        Assert.False(plan.HasErrors, string.Join('\n', plan.Issues.Select(i => i.Message)));
+        Assert.Equal(["KB5072033"], Added(plan, "boot#1").Distinct());
+        Assert.Equal(["KB5072033"], Added(plan, "boot#2").Distinct());
+        Assert.DoesNotContain(plan.Steps, s => s.Title.Contains("point de contrôle", StringComparison.Ordinal) && s.Id.StartsWith("boot", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Steps, s => s.Id.Contains("setup-du", StringComparison.Ordinal));
+        Assert.Contains(plan.Issues, i => i.Code == UpdateIssueCodes.NotApplicable && i.Severity == IssueSeverity.Info && i.Message.Contains("autre version", StringComparison.Ordinal));
+
+        // Une seule version : le choix d'une édition ne concerne pas boot.wim.
+        Assert.Contains("KB5079999", Added(Plan(28000), "boot#2"));
+    }
+
+    [Fact]
+    public void AComponentThatEnablesAFeature_IsAddedAfterTheCleanup()
+    {
+        var plan = Build(p => { p.Updates.StartComponentCleanup = true; p.Updates.Components = [WindowsComponent.Wsl]; }, Files());
+        var cleanup = plan.Steps.FindIndex(s => s.Id.Contains("updates-cleanup", StringComparison.Ordinal));
+        Assert.True(cleanup >= 0 && cleanup < plan.Steps.FindIndex(s => s.Id.Contains("feature-enable", StringComparison.Ordinal)));
+        Assert.Contains(plan.Issues, i => i.Code == UpdateIssueCodes.EarlyCleanup);
+    }
+
     [Fact]
     public void AnEditionThatIsNotBuilt_IsTold()
     {

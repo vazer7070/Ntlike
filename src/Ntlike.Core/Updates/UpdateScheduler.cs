@@ -1,5 +1,6 @@
 using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -132,6 +133,11 @@ internal static class UpdateScheduler
         }
 
         var files = SeparateSmallPackages(context, Resolve(context, options, schedule.Issues), schedule.Issues);
+        if (target.IsBootImage)
+        {
+            files = ForMedia(context, files, target.AsTargetFlag, ImageLabel(target.Kind), schedule.Issues);
+        }
+
         var candidates = ForEdition(context, target, files
             .Where(f => f.Kind is not (UpdateKind.SetupDynamicUpdate or UpdateKind.WindowsSecurity) && (f.Targets & target.AsTargetFlag) != ImageTargets.None));
         var applicable = FilterForTarget(context, target, candidates, schedule.Issues);
@@ -362,7 +368,7 @@ internal static class UpdateScheduler
 
     /// <summary>
     /// Fichiers de l'édition en cours, sans doublon. WinRE suit l'édition d'où il vient (<see cref="WinREGroup"/>) ; boot.wim n'a qu'une
-    /// version, que le choix des éditions ne concerne pas.
+    /// version (<see cref="ForMedia"/>).
     /// </summary>
     private static List<UpdateFileInfo> ForEdition(PlanContext context, ImageTarget target, IEnumerable<UpdateFileInfo> files)
     {
@@ -375,6 +381,35 @@ internal static class UpdateScheduler
         }
 
         return [.. files.DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>
+    /// boot.wim et le programme d'installation n'ont qu'une version : dans une source qui en réunit plusieurs, ce qui est réservé aux éditions
+    /// d'une autre ne va pas avec eux.
+    /// </summary>
+    private static List<UpdateFileInfo> ForMedia(PlanContext context, List<UpdateFileInfo> files, ImageTargets concerned, string image, List<ValidationIssue>? issues)
+    {
+        var groups = UpdateGroup.Of(context.Request).Groups;
+        if (groups.Count < 2)
+        {
+            return files;
+        }
+
+        var media = groups.First(g => g.ServesMedia);
+        bool Serves(UpdateGroup group, UpdateFileInfo file) =>
+            context.Request.KnownImages.Any(i => group.Indexes.Contains(i.Index) && EditionSelector.Matches(file.Editions, i.Index, i));
+        var others = files.Where(f => f.Editions.Count > 0 && !Serves(media, f) && groups.Any(g => Serves(g, f))).ToList();
+        if (others.Where(f => (f.Targets & concerned) != ImageTargets.None).Select(f => f.FileName).ToList() is { Count: > 0 } names)
+        {
+            issues?.Add(Issue(
+                IssueSeverity.Info,
+                UpdateIssueCodes.NotApplicable,
+                $"{image} : {Count(names.Count, "mise à jour d'une autre version de Windows, ignorée", "mises à jour d'une autre version de Windows, ignorées")}.",
+                "updates.packages",
+                $"{image} : {media.Target.Name}.\n" + string.Join('\n', names)));
+        }
+
+        return [.. files.Where(f => !others.Contains(f))];
     }
 
     private static List<UpdateFileInfo> FilterForTarget(PlanContext context, ImageTarget target, List<UpdateFileInfo> candidates, List<ValidationIssue> issues)
@@ -542,6 +577,7 @@ internal static class UpdateScheduler
         if (options.StartComponentCleanup)
         {
             var addsLater = CatalogMatcher.NormalizePatterns(context.Preset.Features?.EnableFeatures).Count > 0
+                || ComponentUpdates.Features(context.Preset).Count > 0
                 || (capabilitiesRequested && !schedule.HandlesCapabilities)
                 || deferDotNet;
             ops.Add(CleanupOperation(options, addsLater ? UpdateTiming.Integrate : UpdateTiming.Final));
@@ -1074,7 +1110,7 @@ internal static class UpdateScheduler
         var several = context.Request.KnownImages.Select(i => i.Architecture).Where(a => a != ImageArchitecture.Unknown).Distinct().Count() > 1;
         var architecture = several ? ImageArchitecture.Unknown : PlanningSupport.KnownArchitecture(context);
         var kept = new List<UpdateFileInfo>();
-        foreach (var file in files.Where(f => f.Kind == UpdateKind.SetupDynamicUpdate))
+        foreach (var file in ForMedia(context, [.. files.Where(f => f.Kind == UpdateKind.SetupDynamicUpdate)], (ImageTargets)~0, "Programme d'installation", issues))
         {
             if (IsOtherArchitecture(file, architecture))
             {
