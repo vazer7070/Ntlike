@@ -21,6 +21,27 @@ function Protect-NtlikeSecrets {
     }
 }
 
+function Write-NtlikeSoftwareReport {
+    # Ce que le logiciel est devenu, sur une ligne que NTLike lit.
+    param([Parameter(Mandatory = $true)][string]$Name)
+
+    $step = @($script:NtlikeSteps.ToArray())[-1]
+    if (-not $step) { return }
+    $line = [ordered]@{ section = 'software'; status = 'failed'; name = $Name }
+    switch ($step.Status) {
+        'Succeeded' { $line.status = 'added' }
+        'Skipped' { $line.status = 'info' }
+        'Deferred' { $line.status = 'notRun' }
+    }
+
+    if ($step.Message) {
+        $text = ([string]$step.Message -replace '\s+', ' ').Trim()
+        $line.detail = $text.Substring(0, 1).ToUpper() + $text.Substring(1)
+    }
+
+    [Console]::Out.WriteLine('##ntlike report ' + (ConvertTo-Json -InputObject $line -Compress))
+}
+
 function Get-NtlikeSnapinExitCode {
     # Code donné au serveur FOG d'après celui de la session.
     param(

@@ -47,6 +47,9 @@ internal abstract class HostChangeSettings : HostSettings
 /// <summary>Ouvre un Windows installé, puis fait un plan sur lui : confirmation qui nomme l'ordinateur, exécution, compte rendu.</summary>
 internal sealed class HostPlans(IAnsiConsole console, ErrorConsole errors, IHostEnvironment host, InstalledHost installed, PlanRunner runner)
 {
+    /// <summary>Disque virtuel de la commande en cours, ouvert en lecture jusqu'à l'exécution d'un plan.</summary>
+    private OpenedDisk? _disk;
+
     /// <summary>Ouvre la cible, la passe à <paramref name="work"/>, puis détache le disque que NTLike avait attaché.</summary>
     /// <exception cref="CliException">Pas de Windows, ou compte sans élévation.</exception>
     public async Task<int> WithTargetAsync(HostSettings settings, string operation, Func<InstalledWindows, Task<int>> work, CancellationToken cancellationToken)
@@ -55,14 +58,16 @@ internal sealed class HostPlans(IAnsiConsole console, ErrorConsole errors, IHost
         try
         {
             var opened = await installed.OpenAsync(settings.Target is { } target ? HostPaths.ToAbsolute(target) : null, settings.Layout, cancellationToken).ConfigureAwait(false);
+            _disk = opened.Disk;
             try
             {
                 return await work(opened.Windows).ConfigureAwait(false);
             }
             finally
             {
-                if (opened.Disk is { } disk)
+                if (_disk is { } disk)
                 {
+                    _disk = null;
                     await installed.CloseAsync(disk, settings.Layout).ConfigureAwait(false);
                 }
             }
@@ -100,6 +105,11 @@ internal sealed class HostPlans(IAnsiConsole console, ErrorConsole errors, IHost
             console.WriteMarkupLine($"  {masker.Apply(step.Title)}");
         }
 
+        if (_disk?.Warning is { } warning)
+        {
+            errors.Console.WriteWarning(warning);
+        }
+
         if (!settings.WhatIf)
         {
             Confirmation.EnsurePossible(console, settings.Yes, "Ajoutez --yes pour modifier sans confirmation, ou --what-if pour simuler.");
@@ -108,6 +118,11 @@ internal sealed class HostPlans(IAnsiConsole console, ErrorConsole errors, IHost
                 errors.Console.WriteWarning($"abandon : {computer} n'a pas été modifié.");
                 return ExitCodes.Cancelled;
             }
+        }
+
+        if (!settings.WhatIf && _disk is { } disk)
+        {
+            _disk = await installed.ReopenAsync(disk, write: true, settings.Layout, cancellationToken).ConfigureAwait(false);
         }
 
         var logFile = runner.ResolveLogFile(settings.LogFile, plan, settings.WhatIf);

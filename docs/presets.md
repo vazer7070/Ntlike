@@ -689,7 +689,7 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `wds.runImport` | `false` | Exécute l'import depuis NTLike (sinon seuls les scripts sont produits) ; un autre serveur est atteint par PowerShell à distance. |
 | `upgrade.enabled`, `upgrade.media` | `false`, — | Snapin FOG « NTLike - Mise à niveau - *preset* », jamais associé à un groupe : à lancer sur les ordinateurs choisis. Il garde applications et fichiers. Support : partage, dossier ou `.iso`, vu de l'ordinateur et lisible par son compte. Sert aussi à [`ntlike host upgrade`](cli.md#ntlike-host-upgrade). |
 | `upgrade.downloads`, `upgrade.bitLocker` | `enable`, `tryKeepActive` | Ce que Setup télécharge (`enable`, `disable`, `noDrivers`, `noLcu`, `noDriversNoLcu`) et protection BitLocker pendant la mise à niveau (`tryKeepActive`, `alwaysSuspend`, `forceKeepActive`). |
-| `upgrade.applyPreset` | `true` | Applique le preset au nouveau Windows, avant l'ouverture de session. |
+| `upgrade.applyPreset`, `upgrade.applyToUsers` | `true`, `false` | Applique le preset au nouveau Windows, avant l'ouverture de session ; avec les réglages personnels des comptes existants. Les logiciels, les mises à jour, les pilotes et les applications ajoutées n'en font pas partie. |
 | `upgrade.ignoreWarnings`, `upgrade.allowUnsupportedHardware` | `false` | Passe les avertissements de compatibilité de Setup ; accepte un ordinateur sans TPM 2.0, Secure Boot ou processeur pris en charge. |
 | `upgrade.arguments` | — | Arguments de plus pour `setup.exe` (`/InstallDrivers \\serveur\pilotes`). |
 | `network.enabled`, `network.sharePath` | `false`, `\\serveur\NTLikeDeploy$` | Kit de déploiement réseau et partage qui contient les images. |
@@ -1135,7 +1135,10 @@ l'utilisateur, et ce qui n'est pas repris est toujours listé.
 | Cet ordinateur, ou une image montée | Langues, clavier, fuseau, organisation, édition, imprimantes réseau, lecteurs réseau, logiciels du catalogue, services et réglages différents de ceux d'origine ; Wi-Fi de cet ordinateur, clés sur demande. |
 
 Une fusion **complète** ou **remplace** chaque partie du preset. Compléter réunit les listes et ne remplit que ce qui est encore à sa
-valeur d'origine ; deux valeurs différentes sont un conflit, montré, où celle du preset l'emporte sauf choix contraire.
+valeur d'origine ; deux valeurs différentes sont un conflit, montré, où celle du preset l'emporte sauf choix contraire. Un réglage
+écrit dans la source compte même s'il vaut celui d'un preset neuf. Un preset encore vide prend le système, Windows ou Linux, de ce
+qu'il reçoit. Les fichiers d'un preset repris dans un autre dossier restent les siens : `{preset}` et les chemins relatifs
+deviennent le chemin de son dossier.
 
 ## Modèles fournis
 
@@ -1588,6 +1591,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-IMP-005` | Avertissement | Un mot de passe reste en clair dans un réglage gardé en XML. |
 | `NTL-IMP-006` | Avertissement | Fichier déjà employé par Windows, qui en a effacé les mots de passe : ils sont à saisir. |
 | `NTL-IMP-007` | Information | Commande ajoutée par NTLike lui-même : il la remettra, elle n'est pas reprise. |
+| `NTL-IMP-008` | Avertissement | Réglages Linux repris dans un preset Windows, ou l'inverse : ils sont sans effet. |
 
 ### Fichier de réponses
 

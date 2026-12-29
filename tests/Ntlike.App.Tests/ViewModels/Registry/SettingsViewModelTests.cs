@@ -357,6 +357,18 @@ public class SettingsViewModelTests
     });
 
     [Fact]
+    public void TheEditionsOfTheStartedWindowsAreReadOnline() => UiThread.Run(async () =>
+    {
+        var dism = new FakeDismService { RunOutput = "Target Edition : Enterprise\r\n" };
+        using var host = CreateHost(dism: dism);
+        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro()) with { MountDirectory = @"C:\", Installed = new() { Root = @"C:\", Online = true } };
+        var page = await ShowAsync(host, new SystemSettingsOptions());
+
+        Assert.Equal(["Enterprise"], page.Edition.Choices.Select(c => c.Value));
+        Assert.StartsWith("Run /Online ", Assert.Single(dism.Calls, c => c.Contains("Get-TargetEditions", StringComparison.Ordinal)), StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void WithoutAnAnswerFromDismTheCatalogIsProposed() => UiThread.Run(async () =>
     {
         using var host = CreateHost(dism: new FakeDismService { FailNext = new DismException("Échec.", 50, "50", string.Empty) });

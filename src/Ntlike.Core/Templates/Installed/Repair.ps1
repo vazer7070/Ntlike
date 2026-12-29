@@ -2,6 +2,7 @@
 # Réparations d'un Windows installé (Windows PowerShell 5.1), une par exécution.
 #
 # $NtlRepair : store, files, update, apps, recovery, boot ou wmi. $NtlFix : répare ; sinon ne fait que regarder.
+# $NtlIfNeeded : Windows Update et démarrage laissés tels quels si leur vérification est saine.
 # $NtlOnline, $NtlRoot (« C:\ »), $NtlBuild, $NtlEdition : ce Windows. $NtlSource, $NtlLimit : image d'origine, sans Windows Update.
 # État rendu : healthy (rien à réparer), damaged, repaired, failed ou skipped.
 # =============================================================================
@@ -297,13 +298,16 @@ function Repair-NtlRecovery {
 function Test-NtlFile { param([string]$Path) return [System.IO.File]::Exists($Path) }
 
 function Repair-NtlBoot {
-    <# Fichiers de démarrage de la partition système du disque de ce Windows, comparés à ceux de Windows\Boot. #>
-    $partition = Get-Partition -DriveLetter $NtlRoot.Substring(0, 1)
-    $all = @(Get-Partition -DiskNumber $partition.DiskNumber)
-    $system = $all | Where-Object { [string]$_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}' } | Select-Object -First 1
-    $firmware = 'UEFI'
-    if (-not $system) { $system = $all | Where-Object { $_.IsActive } | Select-Object -First 1; $firmware = 'BIOS' }
-    if (-not $system -and $NtlOnline) { $system = Get-Partition | Where-Object { $_.IsSystem } | Select-Object -First 1; if ($system -and [string]$system.GptType) { $firmware = 'UEFI' } }
+    <# Fichiers de démarrage de la partition système : celle qui a démarré ce Windows ; éteint, celle de son disque. #>
+    $system = $null
+    if ($NtlOnline) { $system = Get-Partition | Where-Object { $_.IsSystem } | Select-Object -First 1 }
+    if (-not $system) {
+        $partition = Get-Partition -DriveLetter $NtlRoot.Substring(0, 1)
+        $all = @(Get-Partition -DiskNumber $partition.DiskNumber)
+        $system = $all | Where-Object { [string]$_.GptType -eq '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}' } | Select-Object -First 1
+        if (-not $system) { $system = $all | Where-Object { $_.IsActive } | Select-Object -First 1 }
+    }
+    $firmware = $(if ($system -and [string]$system.GptType) { 'UEFI' } else { 'BIOS' })
     if (-not $system) { return (New-NtlState 'failed' 'Partition de démarrage introuvable') }
     $letter = [string]$system.DriveLetter
     $given = $false
@@ -346,18 +350,29 @@ function Repair-NtlWmi {
 
 # ----- Exécution -------------------------------------------------------------
 
+function Select-NtlRepair {
+    switch ($NtlRepair) {
+        'store' { Repair-NtlStore }
+        'files' { Repair-NtlFiles }
+        'update' { Repair-NtlUpdate }
+        'apps' { Repair-NtlApps }
+        'recovery' { Repair-NtlRecovery }
+        'boot' { Repair-NtlBoot }
+        'wmi' { Repair-NtlWmi }
+        default { throw ('Réparation inconnue : ' + $NtlRepair) }
+    }
+}
+
+function Test-NtlHealthy { $NtlFix = $false; $seen = Select-NtlRepair; if ($seen.state -eq 'healthy') { return $seen } }
+
 function Invoke-NtlRepair {
     try {
-        $result = switch ($NtlRepair) {
-            'store' { Repair-NtlStore }
-            'files' { Repair-NtlFiles }
-            'update' { Repair-NtlUpdate }
-            'apps' { Repair-NtlApps }
-            'recovery' { Repair-NtlRecovery }
-            'boot' { Repair-NtlBoot }
-            'wmi' { Repair-NtlWmi }
-            default { throw ('Réparation inconnue : ' + $NtlRepair) }
+        $result = $null
+        if ($NtlFix -and $NtlIfNeeded -and $NtlRepair -in @('update', 'boot')) {
+            $result = Test-NtlHealthy
+            if (-not $result) { $script:NtlDetails.Clear() }
         }
+        if (-not $result) { $result = Select-NtlRepair }
     }
     catch {
         if ($_.Exception.Message -eq 'hors ligne') { $result = New-NtlState 'skipped' 'Seulement sur un Windows démarré' }

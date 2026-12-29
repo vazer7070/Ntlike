@@ -43,7 +43,9 @@ public sealed class AnswerFileRoundTripTests
             }
 
             Check(import.Scenario == scenario || (scenario == UnattendScenario.Sysprep && first.Passes.All(p => p != "generalize")), $"scénario {import.Scenario}");
-            Check(import.Differences.Count == 0, string.Join(" ; ", import.Differences));
+            // NTLike n'écrit le compte du client WDS que si le preset l'accepte : un import ne l'accepte pas à la place de l'utilisateur.
+            var differences = import.Differences.Where(d => scenario != UnattendScenario.WdsClient || !d.Path.Contains("/WindowsDeploymentServices/Login", StringComparison.Ordinal)).ToList();
+            Check(differences.Count == 0, string.Join(" ; ", differences));
             var fragments = string.Join(" ; ", import.Options.Fragments.Select(f => f.Name + " " + f.Xml));
             Check(options.Fragments.Count > 0 || import.Options.Fragments.Count == 0, "fragments : " + fragments);
             Check(options.Fragments.Count > 0 || Sorted(first.Text) == Sorted(second.Text), "texte différent : " + FirstDifference(first.Text, second.Text));

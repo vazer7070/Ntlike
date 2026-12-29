@@ -32,6 +32,9 @@ internal sealed class HostRepairCommand(IAnsiConsole console, HostPlans plans, I
         [Description("Sortie JSON, avec --check.")]
         public bool Json { get; set; }
 
+        /// <summary>Aucune étape nommée : ce qui est sain est laissé tel quel.</summary>
+        internal bool Everything => Steps.Length == 0;
+
         internal IReadOnlyList<RepairKind> Kinds => Steps.Length == 0 ? InstalledRepair.All : [.. Steps.Select(s => InstalledRepair.All.First(k => InstalledRepair.Id(k).Equals(s, StringComparison.OrdinalIgnoreCase))).Distinct().Order()];
 
         public override ValidationResult Validate() =>
@@ -48,13 +51,13 @@ internal sealed class HostRepairCommand(IAnsiConsole console, HostPlans plans, I
                 return await CheckAsync(settings, windows, cancellationToken).ConfigureAwait(false);
             }
 
-            foreach (var consequence in settings.Kinds.Where(k => InstalledRepair.AppliesTo(k, windows)).Select(InstalledRepair.Consequence).OfType<string>())
+            foreach (var consequence in settings.Kinds.Where(k => InstalledRepair.AppliesTo(k, windows)).Select(k => InstalledRepair.Consequence(k, settings.Everything)).OfType<string>())
             {
                 console.WriteNote(consequence);
             }
 
             var source = settings.Source is { } path ? HostPaths.ToAbsolute(path) : null;
-            var plan = InstalledRepair.Plan(windows, settings.Kinds, new RepairOptions { Source = source, LimitAccess = settings.LimitAccess }, new BuildRequest { WorkspaceRoot = settings.Layout.Root }, tools);
+            var plan = InstalledRepair.Plan(windows, settings.Kinds, new RepairOptions { Source = source, LimitAccess = settings.LimitAccess, IfNeeded = settings.Everything }, new BuildRequest { WorkspaceRoot = settings.Layout.Root }, tools);
             return await plans.RunAsync(plan, settings, windows.Computer, "Réparation", new SecretMasker([]), [], cancellationToken).ConfigureAwait(false);
         }, cancellationToken);
 

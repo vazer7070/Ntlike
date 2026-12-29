@@ -119,14 +119,6 @@ internal static class PresetNamesText
     /// <summary>Texte d'une valeur sur une ligne : « vide » si elle n'en a pas.</summary>
     public static string OrEmpty(string? text) => string.IsNullOrEmpty(text) ? "vide" : text;
 
-    /// <summary>Vrai si un autre réglage de l'objet déclare celui-ci secret.</summary>
-    public static bool IsHiddenBy(JsonNode? owner, string property) => owner is JsonObject item && property switch
-    {
-        "data" => IsTrue(item["sensitive"]),
-        "content" or "arguments" => IsTrue(item["containsSecret"]),
-        _ => false,
-    };
-
     private static string? Text(string template, JsonPropertyInfo property, JsonNode? value, bool hidden)
     {
         switch (value)
@@ -198,10 +190,11 @@ internal static class PresetNamesText
         var parts = isElement ? Key(type, item, template) : [];
         var keys = isElement ? PresetElementKey.Fields(type, item) : [];
         var defaults = PresetTree.DefaultsOf(type);
+        var secrets = PresetComparison.SecretsOf(type, item);
         foreach (var property in PresetTree.Properties(PresetContract.TypeInfo(type)).OrderBy(p => PresetNames.Find($"{template}.{p.Name}")?.Order ?? int.MaxValue))
         {
             var value = item[property.Name];
-            if (keys.Contains(property.Name) || (only is null ? property.Name == "order" || PresetTree.Same(value, defaults[property.Name]) : only.All(p => p.Name != property.Name)))
+            if (keys.Contains(property.Name) || (only is null ? property.Name == "order" || (PresetTree.Same(value, defaults[property.Name]) && !PresetComparison.IsAlwaysShown(type, property.Name)) : only.All(p => p.Name != property.Name)))
             {
                 continue;
             }
@@ -218,7 +211,7 @@ internal static class PresetNamesText
             }
 
             var name = PresetNames.Lower(PresetNames.Of($"{template}.{property.Name}"));
-            var hidden = IsHiddenBy(item, property.Name);
+            var hidden = secrets.Contains(property.Name);
             var text = !hidden && value is JsonValue written && written.TryGetValue(out string? raw) && Lines(raw.Trim()) is { Length: > 1 } lines
                 ? $"{lines.Length.ToString(CultureInfo.InvariantCulture)} lignes"
                 : Text($"{template}.{property.Name}", property, value, hidden);
@@ -235,10 +228,11 @@ internal static class PresetNamesText
     private static List<string> Key(Type type, JsonObject item, string template)
     {
         var info = PresetContract.TypeInfo(type);
+        var secrets = PresetComparison.SecretsOf(type, item);
         var parts = new List<string>();
         foreach (var field in PresetElementKey.Fields(type, item))
         {
-            if (PresetContract.FindProperty(info, field) is { } property && Text($"{template}.{property.Name}", property, item[property.Name], IsHiddenBy(item, property.Name)) is { Length: > 0 } text)
+            if (PresetContract.FindProperty(info, field) is { } property && Text($"{template}.{property.Name}", property, item[property.Name], secrets.Contains(property.Name)) is { Length: > 0 } text)
             {
                 parts.Add(parts.Count > 0 && (Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType).IsEnum ? $"{PresetNames.Lower(PresetNames.Of($"{template}.{property.Name}"))} {text}" : text);
             }
@@ -261,8 +255,6 @@ internal static class PresetNamesText
     }
 
     private static Type TypeOf(JsonPropertyInfo property) => PresetContract.TypeInfo(property.PropertyType) is { Kind: JsonTypeInfoKind.Enumerable, ElementType: { } element } ? element : property.PropertyType;
-
-    private static bool IsTrue(JsonNode? node) => node is JsonValue value && value.TryGetValue(out bool flag) && flag;
 
     private static string[] Lines(string text) => text.ReplaceLineEndings("\n").Split('\n');
 

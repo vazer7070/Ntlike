@@ -87,13 +87,16 @@ public static class PresetParts
         return All.FirstOrDefault(p => IsWithin(path, p.Id)) ?? new PresetPart(HeaderId, Titles[HeaderId]);
     }
 
-    /// <summary>Parties qui portent au moins un réglage différent des valeurs de départ.</summary>
-    public static IReadOnlyList<PresetPart> Filled(Preset preset)
+    /// <summary>Parties qui portent au moins un réglage différent des valeurs de départ, ou donné (voir <see cref="PresetImport.Given"/>).</summary>
+    public static IReadOnlyList<PresetPart> Filled(Preset preset, IReadOnlyCollection<string>? given = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
         var document = PresetTree.ToJson(preset);
-        return All.Where(p => !PresetTree.Same(PresetContract.FindNode(document, p.Id), PresetContract.FindNode(DefaultDocument.Value, p.Id))).ToList();
+        return All.Where(p => HasGiven(given, p.Id) || !PresetTree.Same(PresetContract.FindNode(document, p.Id), PresetContract.FindNode(DefaultDocument.Value, p.Id))).ToList();
     }
+
+    /// <summary>Un des réglages donnés est <paramref name="path"/>, ou se trouve à l'intérieur.</summary>
+    internal static bool HasGiven(IReadOnlyCollection<string>? given, string path) => given?.Any(g => IsWithin(g, path)) == true;
 
     /// <summary>
     /// Chemins désignés par l'utilisateur : une partie, un groupe (<c>deployment</c>, <c>linux</c>) ou un réglage précis
@@ -126,8 +129,13 @@ public static class PresetParts
 
     internal static bool IsHeader(string property) => HeaderProperties.Contains(property, StringComparer.Ordinal);
 
-    internal static bool IsWithin(string path, string parent) =>
-        path.StartsWith(parent, StringComparison.Ordinal) && (path.Length == parent.Length || path[parent.Length] is '.' or '[');
+    /// <summary>Vrai si <paramref name="path"/> est <paramref name="parent"/> ou un réglage à l'intérieur.</summary>
+    public static bool IsWithin(string path, string parent)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(parent);
+        return path.StartsWith(parent, StringComparison.Ordinal) && (path.Length == parent.Length || path[parent.Length] is '.' or '[');
+    }
 
     internal static IEnumerable<PresetPart> Build(JsonTypeInfo preset)
     {
@@ -160,6 +168,9 @@ internal static class PresetTree
     public static Preset FromJson(JsonObject document) => document.Deserialize<Preset>(PresetContract.Options)!;
 
     public static bool Same(JsonNode? left, JsonNode? right) => JsonNode.DeepEquals(left, right);
+
+    /// <summary>Rien n'est rempli : ni valeur, ni texte, ni élément.</summary>
+    public static bool IsBlank(JsonNode? value) => value is null or JsonArray { Count: 0 } || (value is JsonValue text && text.TryGetValue(out string? s) && s.Length == 0);
 
     public static bool IsObjectList(Type type) =>
         PresetContract.TypeInfo(type) is { Kind: JsonTypeInfoKind.Enumerable, ElementType: { } element } && PresetContract.TypeInfo(element).Kind == JsonTypeInfoKind.Object;

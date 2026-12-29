@@ -795,6 +795,7 @@ linux.machines[].kernelParameters = Paramètres du noyau | Paramètre du noyau
 [deployment.upgrade]
 media = Support d'installation
 applyPreset = Appliquer le preset au nouveau Windows
+applyToUsers = Comptes existants
 allowUnsupportedHardware = Ordinateurs non pris en charge
 ignoreWarnings = Ignorer les avertissements de Setup
 enabled = Snapin FOG

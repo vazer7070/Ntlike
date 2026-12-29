@@ -3,6 +3,7 @@ using Ntlike.Core.Catalog;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Components.Protections;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -21,7 +22,12 @@ public sealed record ReferenceApp(string Name, string? Match);
 public sealed record ReferenceService(string Name, int Start, bool Delayed);
 
 /// <summary>Mise à jour que le preset installe.</summary>
-public sealed record ReferenceUpdate(string Name, int? Kb, bool Cumulative);
+/// <param name="Name">Numéro KB et type.</param>
+/// <param name="Kb">Numéro KB.</param>
+/// <param name="Cumulative">Une plus récente la remplace.</param>
+/// <param name="Revision">Révision de Windows qu'elle apporte, si elle est connue.</param>
+/// <param name="Editions">Éditions qui la reçoivent, si l'ordinateur n'est pas connu ; null = toutes.</param>
+public sealed record ReferenceUpdate(string Name, int? Kb, bool Cumulative, int? Revision = null, IReadOnlyList<string>? Editions = null);
 
 /// <summary>Valeur ou clé voulue, avec le réglage dont elle vient. La donnée d'un secret n'y est jamais (<see cref="Hidden"/>).</summary>
 public sealed record ReferenceOperation
@@ -50,6 +56,9 @@ public sealed record ReferenceOperation
     public string? Text { get; init; }
 
     public bool IfKey { get; init; }
+
+    /// <summary>Fichier, relatif à la racine, que la valeur désigne : sans lui, elle n'est pas écrite.</summary>
+    public string? File { get; init; }
 
     public bool Hidden { get; init; }
 }
@@ -86,7 +95,13 @@ public sealed record InstalledReference
 
     public IReadOnlyList<ReferenceOperation> Registry { get; init; } = [];
 
+    /// <summary>Écrit les réglages <c>HKCU\Software\Classes</c> à la première session d'un nouveau compte ; null s'il n'y en a pas.</summary>
+    public string? ClassesScript { get; init; }
+
     public IReadOnlyList<ReferenceUpdate> Updates { get; init; } = [];
+
+    /// <summary>Le preset demande aussi les mises à jour du catalogue Microsoft : une comparaison ne les cherche pas.</summary>
+    public bool CatalogUpdates { get; init; }
 
     /// <summary>Les périphériques sans pilote sont des différences.</summary>
     public bool CheckDevices { get; init; }
@@ -118,7 +133,7 @@ public sealed record InstalledReference
         ArgumentNullException.ThrowIfNull(context);
         var preset = context.Preset;
         var features = preset.Features ?? new FeatureOptions();
-        var (registry, secrets) = Operations(context);
+        var (registry, secrets, classes) = Operations(context);
         return new InstalledReference
         {
             Preset = string.IsNullOrWhiteSpace(preset.Name) ? "NTLike" : preset.Name.Trim(),
@@ -134,7 +149,12 @@ public sealed record InstalledReference
             Services = ServiceModes(preset),
             Registry = registry,
             Secrets = secrets,
-            Updates = [.. (preset.Updates?.Packages ?? []).Where(p => p is { Enabled: true } && p.Targets.HasFlag(ImageTargets.Install) && !string.IsNullOrWhiteSpace(p.Path)).SelectMany(p => UpdatesOf(context, p))],
+            ClassesScript = classes.Count == 0 ? null : UserClassesHookBuilder.BuildScript(classes),
+            Updates = [.. (preset.Updates?.Packages ?? [])
+                .Where(p => p is { Enabled: true } && p.Targets.HasFlag(ImageTargets.Install) && !string.IsNullOrWhiteSpace(p.Path))
+                .Where(p => context.Target?.Info is not { } info || EditionSelector.Matches(p.Editions, context.Target.Index, info))
+                .SelectMany(p => UpdatesOf(context, p))],
+            CatalogUpdates = preset.Updates?.Online is { Enabled: true },
             CheckDevices = preset.Drivers is { } drivers && (drivers.Sources.Any(s => s is { Enabled: true }) || drivers.Packs.Any(p => p is { Enabled: true })),
         };
     }
@@ -142,6 +162,12 @@ public sealed record InstalledReference
     /// <summary>Chemins relatifs, puis le reste : les retraits que rien ne désigne sur un Windows sont écartés par le script.</summary>
     private static IReadOnlyList<string> Patterns(Preset preset, RemovalList list)
     {
+        if (list == RemovalList.Drivers && preset.Drivers?.RemoveDriverTargets.HasFlag(ImageTargets.Install) == false)
+        {
+            // Retraits réservés à WinPE ou à WinRE.
+            return [];
+        }
+
         var patterns = RemovalPatterns.Normalize(RemovalLists.Of(preset, list));
         if (list == RemovalList.Paths)
         {
@@ -194,7 +220,8 @@ public sealed record InstalledReference
             var info = UpdateClassifier.Classify(file, package.Kind);
             if (UpdateClassifier.AppliesTo(info.Kind, ImageTargetKind.Install) && !UpdateClassifier.IgnoredFileNames.Contains(info.FileName, StringComparer.OrdinalIgnoreCase))
             {
-                yield return new ReferenceUpdate(info.Display, info.KbNumber, info.Kind == UpdateKind.Cumulative);
+                string[] editions = context.Target?.Info is null ? [.. (package.Editions ?? []).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => e.Trim())] : [];
+                yield return new ReferenceUpdate(info.Display, info.KbNumber, info.Kind == UpdateKind.Cumulative, UpdateStore.RevisionOf(file) ?? UpdateStore.RevisionOf(package.Path.Trim()), editions.Length == 0 ? null : editions);
             }
         }
     }
@@ -203,13 +230,14 @@ public sealed record InstalledReference
     /// Opérations de registre du preset ; pour une même valeur, la dernière écriture compte, et la suppression d'une clé remplie ensuite ne
     /// se compare pas.
     /// </summary>
-    private static (IReadOnlyList<ReferenceOperation> Operations, IReadOnlyDictionary<string, string> Secrets) Operations(PlanContext context)
+    private static (IReadOnlyList<ReferenceOperation> Operations, IReadOnlyDictionary<string, string> Secrets, IReadOnlyList<RegistryOperation> Classes) Operations(PlanContext context)
     {
         var all = RegistryPlanner.OnlineOperations(context)
             .Select(o => (o.Path, o.Operation, Key: OfflineRegistryTranslator.NormalizeKey(o.Operation.Key) ?? o.Operation.Key.Trim('\\')))
             .ToList();
         var operations = new List<ReferenceOperation>();
         var secrets = new Dictionary<string, string>();
+        var classes = new List<RegistryOperation>();
         for (var i = 0; i < all.Count; i++)
         {
             var (path, operation, key) = all[i];
@@ -218,8 +246,14 @@ public sealed record InstalledReference
                 continue;
             }
 
+            var isLogo = path == "settings.oem" && operation.Name == "Logo";
             var id = "v" + operations.Count.ToString(CultureInfo.InvariantCulture);
             var isValue = operation.Kind == RegistryOperationKind.SetValue;
+            if (!operation.HidesData && OfflineRegistryTranslator.TranslateKey(key, forwardSlashIsSeparator: false).Destination == RegistryKeyDestination.UserClassesAtFirstLogon)
+            {
+                classes.Add(operation.CopyWithKey(key));
+            }
+
             var bytes = isValue ? Convert.ToHexStringLower(RegistryValueEncoder.Encode(operation.Type, operation.Data)) : null;
             if (operation.HidesData && bytes is not null)
             {
@@ -229,7 +263,7 @@ public sealed record InstalledReference
             operations.Add(new ReferenceOperation
             {
                 Id = id,
-                Setting = Setting(context.Preset, path, operation, key),
+                Setting = isLogo ? "Logo OEM" : Setting(context.Preset, path, operation, key),
                 Kind = operation.Kind switch
                 {
                     RegistryOperationKind.DeleteKey => "deleteKey",
@@ -243,11 +277,12 @@ public sealed record InstalledReference
                 Bytes = operation.HidesData ? null : bytes,
                 Text = !isValue || operation.HidesData ? null : Text(operation, bytes!),
                 IfKey = operation.OnlyIfKeyExists,
+                File = isLogo ? RegistryPlanner.OemLogoImagePath : null,
                 Hidden = isValue && operation.HidesData,
             });
         }
 
-        return (operations, secrets);
+        return (operations, secrets, classes);
     }
 
     private static bool Replaces(RegistryOperation later, string laterKey, RegistryOperation earlier, string key)

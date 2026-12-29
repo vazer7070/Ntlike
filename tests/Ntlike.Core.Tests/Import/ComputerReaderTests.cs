@@ -80,7 +80,24 @@ public sealed class ComputerReaderTests
         Assert.Equal("Atelier", Assert.Single(preset.Additions.WifiProfiles).Ssid);
         Assert.Equal(["Imprimante Bureau", "Logiciel Logiciel maison"], import.NotImported.Select(i => i.Path));
         Assert.Contains(import.Parts, p => p.Id == "unattend");
+        Assert.True(preset.Unattend.Enabled);
         Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Severity == IssueSeverity.Error);
+    }
+
+    /// <summary>Un ordinateur français, comme un preset neuf : ses langues et son fuseau se proposent quand même.</summary>
+    [Fact]
+    public async Task FrenchComputer_OffersItsLanguageAndTimeZone()
+    {
+        var registry = Computer().Set(@"HKCU\Control Panel\International", "LocaleName", "fr-FR");
+        var import = await ComputerReader.ReadAsync(registry.Read, PresetImportKind.ThisComputer, "PC-1");
+        Assert.Equal(["unattend.inputLocale", "unattend.systemLocale", "unattend.timeZone", "unattend.uiLanguage", "unattend.userLocale"], import.Given.Order(StringComparer.Ordinal));
+        var current = new Preset { Unattend = { TimeZone = "UTC", UserLocale = "en-US", UILanguage = "en-US", SystemLocale = "en-US" } };
+        Assert.Equal(
+            ["unattend.systemLocale", "unattend.timeZone", "unattend.uiLanguage", "unattend.userLocale"],
+            PresetMergeSelection.Items(current, import.Preset, "unattend", PresetMergeMode.Complete, import.Given).Where(i => i.IsConflict).Select(i => i.Path).Order(StringComparer.Ordinal));
+        var empty = await ComputerReader.ReadAsync((_, _) => Task.FromResult<OfflineRegistryKey?>(null), PresetImportKind.MountedImage, "image");
+        Assert.Empty(empty.Given);
+        Assert.Empty(empty.Parts);
     }
 
     /// <summary>Chaque réglage et chaque service du catalogue est retrouvé quand il est en place, et seulement lui.</summary>

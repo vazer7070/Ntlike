@@ -2,7 +2,8 @@
 # Mise à niveau sur place d'un Windows démarré : applications et fichiers gardés (Windows PowerShell 5.1).
 #
 # $NtlMedia : support d'installation (dossier, partage, .iso). $NtlArguments : ligne de commande de Setup. $NtlBypass : matériel non pris
-# en charge accepté. $NtlApply : script du preset à lancer après la mise à niveau. $NtlForce : même si la version est déjà là.
+# en charge accepté. $NtlApply : script du preset à lancer après la mise à niveau, $NtlUsers : aussi pour les comptes existants.
+# $NtlForce : même si la version est déjà là.
 # =============================================================================
 
 # Gardé par Setup, contrairement au dossier de Windows, remplacé.
@@ -65,13 +66,32 @@ function Open-NtlMedia {
     return @{ setup = $setup; images = @($images) }
 }
 
+function Get-NtlEditionFamily {
+    # Setup garde les applications dans une même famille : client, client N, LTSC ou serveur.
+    param([string]$Edition)
+    $name = $(if ($Edition -like 'Server*') { 'serveur' } elseif ($Edition -match '^(IoT)?EnterpriseS') { 'LTSC' } else { 'client' })
+    return $name + $(if ($Edition -cmatch 'N$') { ' N' })
+}
+
+function Get-NtlEditionRank {
+    param([string]$Edition)
+    switch -Regex ($Edition) { 'Enterprise|Datacenter' { return 5 } '^Education' { return 4 } '^Professional.' { return 3 } '^Professional|Standard' { return 2 } default { return 1 } }
+}
+
 function Select-NtlTarget {
-    # L'édition de l'ordinateur, sinon la première : Setup garde les applications seulement dans la même famille d'éditions.
+    # L'édition de l'ordinateur ; sinon une édition de la même famille, la plus proche au-dessus ; sinon la première.
     $media = Open-NtlMedia
-    $image = $media.images | Where-Object { $_.edition -eq $script:NtlCurrent.edition } | Sort-Object -Property @{ Expression = { $_.build } }, @{ Expression = { $_.revision } } -Descending | Select-Object -First 1
-    $found = [bool]$image
-    if (-not $image) { $image = $media.images | Select-Object -First 1 }
-    $script:NtlTarget = @{ setup = $media.setup; image = $image; count = $media.images.Count; matches = $found; editions = @($media.images | ForEach-Object { $_.edition } | Select-Object -Unique) }
+    $mine = $script:NtlCurrent.edition
+    $image = $media.images | Where-Object { $_.edition -eq $mine } | Sort-Object -Property @{ Expression = { $_.build } }, @{ Expression = { $_.revision } } -Descending | Select-Object -First 1
+    $match = 'edition'
+    if (-not $image) {
+        $match = 'family'
+        $rank = Get-NtlEditionRank $mine
+        $image = $media.images | Where-Object { (Get-NtlEditionFamily $_.edition) -eq (Get-NtlEditionFamily $mine) } |
+            Sort-Object -Property @{ Expression = { $far = (Get-NtlEditionRank $_.edition) - $rank; if ($far -ge 0) { $far } else { 10 - $far } } }, index | Select-Object -First 1
+    }
+    if (-not $image) { $match = 'none'; $image = $media.images | Select-Object -First 1 }
+    $script:NtlTarget = @{ setup = $media.setup; image = $image; count = $media.images.Count; match = $match; editions = @($media.images | ForEach-Object { $_.edition } | Select-Object -Unique) }
 }
 
 # ----- Vérifications ---------------------------------------------------------
@@ -83,7 +103,9 @@ function Test-NtlUpgrade {
     Select-NtlTarget
     $image = $script:NtlTarget.image
     if ($image.architecture -ne $now.architecture) { Add-NtlFinding 'error' ('Support ' + $image.architecture + ', Windows ' + $now.architecture) }
-    if (-not $script:NtlTarget.matches) { Add-NtlFinding 'error' ('Édition ' + $now.edition + ' absente du support') ('Le support contient : ' + ($script:NtlTarget.editions -join ', ')) }
+    if ($script:NtlTarget.match -ne 'edition') {
+        Add-NtlFinding 'warning' ('Support ' + $image.edition + ', Windows ' + $now.edition) ($(if ($script:NtlTarget.match -eq 'family') { 'Setup décide ; Windows peut changer d''édition.' } else { 'Setup peut ne pas garder les applications.' }) + "`nLe support contient : " + ($script:NtlTarget.editions -join ', '))
+    }
     if ($now.language -and $image.languages.Count -gt 0 -and $image.languages -notcontains $now.language) {
         Add-NtlFinding 'error' ('Support ' + ($image.languages -join ', ') + ', Windows ' + $now.language) 'Depuis Windows 11 22H2, Setup ne garde les applications que dans la même langue.'
     }
@@ -226,12 +248,55 @@ function Protect-NtlFolder {
 
 function Set-NtlBypass {
     # MoSetup : TPM 1.2 et processeur, valeur de Microsoft. HwReqChk : réponses que Setup lit au lieu de mesurer l'ordinateur.
-    $null = New-Item -Path 'HKLM:\SYSTEM\Setup\MoSetup' -Force -ErrorAction SilentlyContinue
-    Set-ItemProperty -LiteralPath 'HKLM:\SYSTEM\Setup\MoSetup' -Name 'AllowUpgradesWithUnsupportedTPMOrCPU' -Value 1 -Type DWord
-    $flags = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags'
-    foreach ($name in @('CompatMarkers', 'Shared', 'TargetVersionUpgradeExperienceIndicators')) { Remove-Item -LiteralPath (Join-Path $flags $name) -Recurse -Force -ErrorAction SilentlyContinue }
-    if (-not (Test-Path -LiteralPath ($flags + '\HwReqChk'))) { $null = New-Item -Path ($flags + '\HwReqChk') -Force }
-    Set-ItemProperty -LiteralPath ($flags + '\HwReqChk') -Name 'HwReqChkVars' -Type MultiString -Value ([string[]]@('SQ_SecureBootCapable=TRUE', 'SQ_SecureBootEnabled=TRUE', 'SQ_TpmVersion=2', 'SQ_RamMB=8192'))
+    foreach ($value in $NtlBypassValues) {
+        # New-Item -Force viderait une clé qui existe déjà.
+        if (-not (Test-Path -LiteralPath $value.key)) { $null = New-Item -Path $value.key -Force }
+        Set-ItemProperty -LiteralPath $value.key -Name $value.name -Type $value.type -Value $value.data
+    }
+    foreach ($key in $NtlCompatCaches) { Remove-Item -LiteralPath $key -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
+$NtlAppCompat = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags'
+$NtlBypassValues = @(
+    @{ key = 'HKLM:\SYSTEM\Setup\MoSetup'; name = 'AllowUpgradesWithUnsupportedTPMOrCPU'; type = 'DWord'; data = 1 }
+    @{ key = $NtlAppCompat + '\HwReqChk'; name = 'HwReqChkVars'; type = 'MultiString'; data = [string[]]@('SQ_SecureBootCapable=TRUE', 'SQ_SecureBootEnabled=TRUE', 'SQ_TpmVersion=2', 'SQ_RamMB=8192') }
+)
+
+# Résultats gardés d'une analyse précédente : Setup les refait.
+$NtlCompatCaches = @('CompatMarkers', 'Shared', 'TargetVersionUpgradeExperienceIndicators') | ForEach-Object { $NtlAppCompat + '\' + $_ }
+
+function Invoke-NtlReg {
+    param([string[]]$Arguments)
+    $ErrorActionPreference = 'Continue'
+    $null = & (Join-Path $env:SystemRoot 'System32\reg.exe') $Arguments 2>&1
+    if ($LASTEXITCODE -ne 0) { throw ('Registre : ' + $Arguments[0] + ' ' + $Arguments[1] + ' refusé') }
+}
+
+function Save-NtlBypass {
+    # Ce que Set-NtlBypass va changer, pour le remettre après une analyse.
+    $folder = Join-Path ([System.IO.Path]::GetTempPath()) ('ntlike-' + [Guid]::NewGuid().ToString('N'))
+    $null = New-Item -ItemType Directory -Path $folder
+    $caches = @(foreach ($key in $NtlCompatCaches) {
+        $file = Join-Path $folder ((Split-Path -Path $key -Leaf) + '.reg')
+        if (Test-Path -LiteralPath $key) { Invoke-NtlReg @('export', ($key -replace '^HKLM:', 'HKLM'), $file, '/y'); @{ key = $key; file = $file } } else { @{ key = $key; file = $null } }
+    })
+    $values = @(foreach ($value in $NtlBypassValues) { @{ key = $value.key; name = $value.name; type = $value.type; exists = (Test-Path -LiteralPath $value.key); data = (Get-NtlValue $value.key $value.name) } })
+    return @{ folder = $folder; caches = $caches; values = $values }
+}
+
+function Restore-NtlBypass {
+    param([hashtable]$Saved)
+    foreach ($value in $Saved.values) {
+        if ($null -ne $value.data) { Set-ItemProperty -LiteralPath $value.key -Name $value.name -Type $value.type -Value $value.data }
+        elseif (Test-Path -LiteralPath $value.key) { Remove-ItemProperty -LiteralPath $value.key -Name $value.name -ErrorAction SilentlyContinue }
+        # Une clé créée par l'analyse, et où Setup n'a rien mis.
+        if (-not $value.exists -and (Test-Path -LiteralPath $value.key) -and @(Get-ChildItem -LiteralPath $value.key).Count -eq 0 -and @((Get-Item -LiteralPath $value.key).Property | Where-Object { $_ }).Count -eq 0) { Remove-Item -LiteralPath $value.key }
+    }
+    foreach ($cache in $Saved.caches) {
+        Remove-Item -LiteralPath $cache.key -Recurse -Force -ErrorAction SilentlyContinue
+        if ($cache.file) { Invoke-NtlReg @('import', $cache.file) }
+    }
+    Remove-Item -LiteralPath $Saved.folder -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 function Save-NtlUpgradeState {
@@ -242,9 +307,14 @@ function Save-NtlUpgradeState {
 }
 
 function Invoke-NtlScan {
+    # Une analyse ne laisse rien derrière elle.
     $since = (Get-Date).AddMinutes(-1)
-    if ($NtlBypass) { Set-NtlBypass }
-    $code = Format-NtlCode (Start-NtlSetup (Get-NtlSetupArguments -Scan))
+    $saved = $(if ($NtlBypass) { Save-NtlBypass })
+    try {
+        if ($NtlBypass) { Set-NtlBypass }
+        $code = Format-NtlCode (Start-NtlSetup (Get-NtlSetupArguments -Scan))
+    }
+    finally { if ($saved) { Restore-NtlBypass $saved } }
     $meaning = Get-NtlSetupMeaning $code
     if ($code -eq '0xC1900210') { Add-NtlFinding 'info' $meaning[0]; return }
     $names = @(Get-NtlBlockers -Since $since | Select-Object -Unique -First 10)
@@ -260,6 +330,7 @@ function Invoke-NtlUpgrade {
     if (-not $NtlForce -and $image.build -eq $now.build -and $image.revision -le $now.revision) { return @(0, ('Windows est déjà en ' + $now.build + '.' + $now.revision)) }
     if (-not $NtlForce -and $last.state -eq 'succeeded' -and $image.build -eq $now.build) { return @(0, 'Mise à niveau déjà faite') }
     if ($last.state -eq 'failed') { Write-NtlLine ('Dernier essai : ' + $last.text) }
+    if ($NtlApply -and -not (Test-Path -LiteralPath $NtlApply -PathType Leaf)) { return @(7, ('Script du preset introuvable : ' + $NtlApply)) }
     $script:NtlStarted = [DateTime]::Now
     Protect-NtlFolder $NtlUpgradeHome
     foreach ($name in @('setupcomplete.cmd', 'Installed.ps1', 'state.json')) { Remove-Item -LiteralPath (Join-Path $NtlUpgradeHome $name) -Force -ErrorAction SilentlyContinue }
@@ -268,7 +339,7 @@ function Invoke-NtlUpgrade {
     if (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'Setup\NTLike')) { $cmd += '"%SystemRoot%\System32\robocopy.exe" "%SystemDrive%\Windows.old\Windows\Setup\NTLike" "%SystemRoot%\Setup\NTLike" /E /XC /XN /XO /R:1 /W:1' }
     if ($NtlApply) {
         Copy-Item -LiteralPath $NtlApply -Destination (Join-Path $NtlUpgradeHome 'Installed.ps1')
-        $cmd += '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%ProgramData%\NTLike\Upgrade\Installed.ps1" -Action Apply -Users'
+        $cmd += '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%ProgramData%\NTLike\Upgrade\Installed.ps1" -Action Apply' + $(if ($NtlUsers) { ' -Users' })
     }
     if ($cmd.Count -gt 0) { [System.IO.File]::WriteAllText((Join-Path $NtlUpgradeHome 'setupcomplete.cmd'), ((@('@echo off') + $cmd + @('exit /b 0', '')) -join "`r`n"), [System.Text.Encoding]::ASCII) }
     if ($NtlBypass) { Set-NtlBypass }

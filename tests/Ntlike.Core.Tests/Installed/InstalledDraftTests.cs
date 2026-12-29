@@ -95,6 +95,7 @@ public sealed class InstalledDraftTests
         _files.AddFile(@"D:\Support\sources\install.wim").AddDirectory(@"D:\Support");
         Assert.Equal((@"D:\Support\sources\install.wim", 2), await Draft.FindOriginalAsync(Windows, @"D:\Support"));
         await Assert.ThrowsAsync<InstalledHostException>(() => Draft.FindOriginalAsync(Windows with { EditionId = "Education" }, @"D:\Support"));
+        Assert.Equal((@"D:\Support\sources\install.wim", 1), await Draft.FindOriginalAsync(Windows with { EditionId = "Education" }, @"D:\Support", index: 1));
         await Assert.ThrowsAsync<InstalledHostException>(() => Draft.FindOriginalAsync(Windows, @"D:\install.esd"));
     }
 

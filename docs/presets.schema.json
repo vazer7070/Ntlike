@@ -4698,6 +4698,10 @@
               "type": "boolean",
               "default": true
             },
+            "applyToUsers": {
+              "type": "boolean",
+              "default": false
+            },
             "arguments": {
               "type": [
                 "string",

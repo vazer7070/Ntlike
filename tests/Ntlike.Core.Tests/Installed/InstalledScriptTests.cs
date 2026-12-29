@@ -1,10 +1,15 @@
 using System.Text.Json.Nodes;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Reports;
+using Ntlike.Core.Serialization;
+using Ntlike.Core.Tests.Dism.Planning;
+using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Media.Usb;
 using Ntlike.Core.Tests.TestSupport;
 
 namespace Ntlike.Core.Tests.Installed;
@@ -88,6 +93,7 @@ public sealed class InstalledScriptTests
             ],
             result.Differences.Select(d => $"{d.Kind.ToString().ToLowerInvariant()} {d.Name.Replace('/', '\\')}"));
         Assert.Equal("automatique au lieu de désactivé", result.Differences.Single(d => d.Name == "Spooler").State);
+        Assert.Equal("désactivée au lieu d'activée", result.Differences.Single(d => d.Name == "TelnetClient").State);
         Assert.Equal("11 différences", result.Verdict);
         Assert.Equal(string.Empty, pc.Calls);
         Assert.Equal(JsonNode.Parse(before)!.ToJsonString(), pc.State.ToJsonString());
@@ -170,12 +176,20 @@ public sealed class InstalledScriptTests
         Assert.Equal(0, pc.Run(preset, "Register").ExitCode);
         Assert.Contains("26200.6584", pc.KeepState, StringComparison.Ordinal);
 
+        // Sans mise à jour, la tâche laisse ce qu'une personne a réinstallé.
+        pc.Add("installed", App("Clipchamp.Clipchamp_4.0_x64__yxz26nhyzhsrt"));
+        var idle = pc.Run(preset, "Again", "-IfUpdated");
+        Assert.Equal(0, idle.ExitCode);
+        Assert.Contains("Windows n'a pas été mis à jour.", idle.Output, StringComparison.Ordinal);
+        Assert.Contains("Clipchamp", pc.State["installed"]!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains("-Action Again -IfUpdated'", InstalledScript.Generate(preset), StringComparison.Ordinal);
+
         // Mise à jour : une application et un dossier reviennent, la version change ; un réglage aussi, qui n'est pas un retrait.
         pc.Add("provisioned", "Clipchamp.Clipchamp_5.0_neutral_~_yxz26nhyzhsrt");
         pc.CreateFile(@"Program Files\Jeu\jeu.exe");
         pc.Number(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "UBR", 7000);
         pc.Number(@"SOFTWARE\Policies\Essai", "A", 0);
-        var run = pc.Run(preset, "Again");
+        var run = pc.Run(preset, "Again", "-IfUpdated");
 
         Assert.True(run.ExitCode == 0, run.Output + run.Error);
         Assert.Contains("Windows est passé de 26200.6584 à 26200.7000.", run.Output, StringComparison.Ordinal);
@@ -187,6 +201,198 @@ public sealed class InstalledScriptTests
         Assert.Equal(0, pc.Run(preset, "Unregister").ExitCode);
         Assert.False(pc.KeepExists);
         Assert.EndsWith("retire la tâche\n", pc.Calls, StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
+    public void Keep_TriesAgainAfterAFailure_EvenWithoutAnUpdate()
+    {
+        using var pc = new InstalledSandbox();
+        var preset = Fill(pc);
+        pc.Run(preset, "Register");
+        pc.Add("refused", "Clipchamp.Clipchamp_4.0_x64__yxz26nhyzhsrt");
+
+        Assert.Equal(7, pc.Run(preset, "Again").ExitCode);
+        Assert.Contains("\"failed\":1", pc.KeepState, StringComparison.Ordinal);
+
+        pc.State["refused"] = new JsonArray();
+        Assert.Contains("Retiré : Clipchamp.Clipchamp", pc.Run(preset, "Again", "-IfUpdated").Output, StringComparison.Ordinal);
+        Assert.Contains("\"failed\":0", pc.KeepState, StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
+    public void Apply_SaysWhatThisScriptDoesNotInstall()
+    {
+        using var pc = new InstalledSandbox();
+        var preset = new Preset
+        {
+            Name = "Poste",
+            Features = new FeatureOptions { AddAppx = [new AppxProvisioning { PackagePath = @"D:\Apps\Outil_1.0_x64__abc.msix" }] },
+            Updates = new UpdateOptions { Packages = [new UpdatePackage { Path = @"D:\MAJ\windows11.0-kb5079999-x64.msu", Kind = UpdateKind.Cumulative }], Online = new OnlineUpdateOptions { Enabled = true } },
+            Settings = new SystemSettingsOptions { Oem = new OemInformation { LogoPath = @"D:\logo.bmp" } },
+            PostSetup = new PostSetupOptions { Software = [new SoftwareItem { Name = "7-Zip", Kind = SoftwareKind.Msi, Source = @"\\srv\7z.msi", Detection = new SoftwareDetection { Kind = DetectionKind.Msi, ProductCode = "{1}" } }] },
+        };
+
+        var run = pc.Run(preset, "Apply");
+
+        Assert.True(run.ExitCode == 10, run.Output + run.Error);
+        Assert.Matches("Non fait par ce script : Logo OEM, Outil, 7-Zip, .*KB5079999.*\\.", run.Output);
+        Assert.Contains("Mises à jour du catalogue non vérifiées.", run.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Déjà conforme", run.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain(pc.Registry, l => l.Contains("oemlogo", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("Logo OEM", pc.Compare(preset).Differences.Select(d => d.Name));
+
+        // Une section seule ne parle que d'elle.
+        Assert.DoesNotContain("Non fait", pc.Run(preset, "Apply", "-Section registry").Output, StringComparison.Ordinal);
+        pc.CreateFile(@"Windows\System32\oemlogo.bmp");
+        pc.Run(preset, "Apply", "-Section registry");
+        Assert.Contains(pc.Registry, l => l.Contains("oemlogo", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [UnixPowerShellFact]
+    public void Check_WithAnUnreadableSection_IsIncomplete_NotCompliant()
+    {
+        using var pc = new InstalledSandbox();
+        pc.CreateFile(@"Users\Default\NTUSER.DAT");
+        pc.Add("locked", @"HKLM\NTLIKE_INSTALLED_COPY");
+        pc.Add("locked", @"HKLM\NTLIKE_INSTALLED_USER");
+        var preset = Personal(@"HKCU\Software\Essai");
+
+        var result = pc.Compare(preset);
+        Assert.True(result.Incomplete);
+        Assert.False(result.IsCompliant);
+        Assert.Equal("Lecture incomplète", result.Verdict);
+        var check = pc.Run(preset);
+        Assert.Equal(10, check.ExitCode);
+        Assert.Contains("PC-12 : lecture incomplète, conformité à Poste inconnue.", check.Output, StringComparison.Ordinal);
+
+        // Une correction qui n'a rien pu écrire n'est pas « déjà conforme ».
+        var apply = pc.Run(preset, "Apply");
+        Assert.Equal(7, apply.ExitCode);
+        Assert.Contains("Réglages des nouveaux comptes : fichier verrouillé", apply.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Déjà conforme", apply.Output, StringComparison.Ordinal);
+        Assert.Contains(InstalledSandbox.ReportOf(pc.Run(preset, "Apply", "-Report")), e => e.Status == ReportStatus.Refused);
+    }
+
+    [UnixPowerShellFact]
+    public void Hives_LeftByAnInterruptedRun_AreUnloadedFirst()
+    {
+        using var pc = new InstalledSandbox();
+        pc.CreateFile(@"Users\Default\NTUSER.DAT");
+        pc.Key(@"NTLIKE_INSTALLED_USER\Software");
+
+        var run = pc.Run(Personal(@"HKCU\Software\Essai"), "Apply");
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.StartsWith("reg.exe unload HKLM\\NTLIKE_INSTALLED_USER\nreg.exe load HKLM\\NTLIKE_INSTALLED_USER", pc.Calls, StringComparison.Ordinal);
+    }
+
+    private static Preset Personal(string key) => new()
+    {
+        Name = "Poste",
+        Registry = new RegistryOptions { Operations = [new RegistryOperation { Key = key, Name = "B", Type = RegistryValueType.String, Data = "oui" }] },
+    };
+
+    [UnixPowerShellFact]
+    public void ClassesOfAccounts_AreWrittenInTheirOwnHive_AndByNewAccountsThemselves()
+    {
+        using var pc = new InstalledSandbox();
+        pc.CreateFile(@"Users\Default\NTUSER.DAT");
+        const string profiles = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\";
+        pc.Text(profiles + "S-1-5-21-1-2-3-1001", "ProfileImagePath", @"C:\Users\alice");
+        pc.Key(@"HKU\S-1-5-21-1-2-3-1001\Software");
+        var closed = Path.Combine(pc.Mount, "Users", "bob");
+        pc.Text(profiles + "S-1-5-21-1-2-3-1002", "ProfileImagePath", closed);
+        pc.CreateFile(@"Users\bob\NTUSER.DAT");
+        pc.CreateFile(@"Users\bob\AppData\Local\Microsoft\Windows\UsrClass.dat");
+        var preset = Personal(@"HKCU\Software\Classes\.essai");
+
+        Assert.Equal([@"HKCU\Software\Classes (Nouveaux comptes)"], pc.Compare(preset).Differences.Select(d => d.Name));
+        var run = pc.Run(preset, "Apply", "-Users");
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Contains("HKU\\S-1-5-21-1-2-3-1001_Classes\\.essai\tB\ts\toui", pc.Registry);
+        Assert.Contains("NTLIKE_USER_1002_Classes\\.essai\tB\ts\toui", pc.Registry);
+        Assert.Contains("reg.exe unload HKLM\\NTLIKE_USER_1002_Classes", pc.Calls, StringComparison.Ordinal);
+        Assert.Contains(pc.Registry, l => l.StartsWith("NTLIKE_INSTALLED_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce\tNTLikeClasses\tx\t", StringComparison.Ordinal));
+        Assert.Contains(@"Software\Classes\.essai", File.ReadAllText(Path.Combine(pc.Mount, "Windows", "Setup", "NTLike", "Classes.ps1")), StringComparison.Ordinal);
+        Assert.True(pc.Compare(preset).IsCompliant);
+    }
+
+    [UnixPowerShellFact]
+    public void ClassesOfNewAccounts_AreAlreadyDoneByTheImage()
+    {
+        using var pc = new InstalledSandbox();
+        pc.CreateFile(@"Users\Default\NTUSER.DAT");
+        File.WriteAllText(pc.CreateFile(@"Windows\Setup\NTLike\Scripts\UserFirstLogon.ps1"), @"$k = 'Software\Classes\.essai'");
+
+        Assert.True(pc.Compare(Personal(@"HKCU\Software\Classes\.essai")).IsCompliant);
+        Assert.False(pc.Compare(Personal(@"HKCU\Software\Classes\.autre")).IsCompliant);
+    }
+
+    [UnixPowerShellFact]
+    public void ASecretThatChanged_IsWritten_AndNeverShown()
+    {
+        using var pc = new InstalledSandbox();
+        pc.Text(@"SOFTWARE\Essai", "Jeton", "ancien");
+        var preset = new Preset
+        {
+            Name = "Poste",
+            Registry = new RegistryOptions { Operations = [new RegistryOperation { Key = @"HKLM\SOFTWARE\Essai", Name = "Jeton", Type = RegistryValueType.String, Data = "MotDePasse!42", Sensitive = true }] },
+        };
+
+        var check = pc.Compare(preset);
+        Assert.True(check.IsCompliant);
+        Assert.Equal([@"Valeur secrète non vérifiée : HKLM\SOFTWARE\Essai : Jeton"], check.Notes);
+
+        PowerShellRun Apply()
+        {
+            var secrets = pc.Write("secrets.json", $$"""{"v0":"{{Convert.ToHexStringLower(System.Text.Encoding.Unicode.GetBytes("MotDePasse!42\0"))}}"}""");
+            return pc.Run(preset, "Apply", $"-Section registry -Report -SecretFile '{secrets}'");
+        }
+
+        var run = Apply();
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Contains("SOFTWARE\\Essai\tJeton\ts\tMotDePasse!42", pc.Registry);
+        Assert.Single(InstalledSandbox.ReportOf(run));
+        Assert.DoesNotContain("MotDePasse", run.Output + run.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("ancien", run.Output + run.Error, StringComparison.Ordinal);
+        Assert.Empty(InstalledSandbox.ReportOf(Apply()));
+    }
+
+    [UnixPowerShellFact]
+    public void AValueOfAnotherType_IsADifference_AndIsFixed()
+    {
+        using var pc = new InstalledSandbox();
+        pc.Text(@"SOFTWARE\Essai", "A", "1");
+        var preset = new Preset
+        {
+            Name = "Poste",
+            Registry = new RegistryOptions { Operations = [new RegistryOperation { Key = @"HKLM\SOFTWARE\Essai", Name = "A", Type = RegistryValueType.DWord, Data = "1" }] },
+        };
+
+        Assert.Equal("1 (REG_SZ)", Assert.Single(pc.Compare(preset).Differences).Actual);
+        Assert.Equal(0, pc.Run(preset, "Apply").ExitCode);
+        Assert.Contains("SOFTWARE\\Essai\tA\td\t1", pc.Registry);
+        Assert.True(pc.Compare(preset).IsCompliant);
+    }
+
+    [UnixPowerShellFact]
+    public void AWriteThatWindowsIgnores_IsNotAnnouncedAsDone()
+    {
+        using var pc = new InstalledSandbox();
+        pc.Number(@"SOFTWARE\Essai", "A", 0);
+        pc.Text(@"SOFTWARE\Essai", "MUET", "");
+        var preset = new Preset
+        {
+            Name = "Poste",
+            Registry = new RegistryOptions { Operations = [new RegistryOperation { Key = @"HKLM\SOFTWARE\Essai", Name = "A", Type = RegistryValueType.DWord, Data = "1" }] },
+        };
+
+        var run = pc.Run(preset, "Apply");
+
+        Assert.Equal(7, run.ExitCode);
+        Assert.Contains("écriture refusée par Windows", run.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Modifié", run.Output, StringComparison.Ordinal);
     }
 
     [UnixPowerShellFact]
@@ -238,7 +444,7 @@ public sealed class InstalledScriptTests
     }
 
     [UnixPowerShellFact]
-    public void Updates_AcceptANewerCumulative()
+    public void Updates_OfAnUnknownRevision_AreNotAssumedInstalled()
     {
         using var pc = new InstalledSandbox();
         pc.State["cim"] = new JsonObject { ["Win32_QuickFixEngineering"] = new JsonArray(new JsonObject { ["HotFixID"] = "KB5070000" }) };
@@ -248,7 +454,65 @@ public sealed class InstalledScriptTests
             Updates = new UpdateOptions { Packages = [new UpdatePackage { Path = @"D:\MAJ\windows11.0-kb5065426-x64.msu", Kind = UpdateKind.Cumulative }, new UpdatePackage { Path = @"D:\MAJ\windows11.0-kb5079999-x64.msu", Kind = UpdateKind.Cumulative }] },
         };
 
-        Assert.Contains("KB5079999", Assert.Single(pc.Compare(preset).Differences).Name, StringComparison.Ordinal);
+        var result = pc.Compare(preset);
+
+        Assert.Contains("KB5079999", Assert.Single(result.Differences).Name, StringComparison.Ordinal);
+        Assert.Matches("^Mise à jour non vérifiable : .*KB5065426", Assert.Single(result.Notes));
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData(6584, true)]
+    [InlineData(7000, true)]
+    [InlineData(6000, false)]
+    public void Updates_CompareTheRevisionOfACumulative(int installed, bool present)
+    {
+        using var directory = new TempDirectory();
+        using var pc = new InstalledSandbox();
+        pc.Number(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "UBR", installed);
+
+        // Une mise à jour .NET, plus récente, a un numéro plus grand.
+        pc.State["cim"] = new JsonObject { ["Win32_QuickFixEngineering"] = new JsonArray(new JsonObject { ["HotFixID"] = "KB5070000" }) };
+        var file = Downloaded(directory, "2025-09 Cumulative Update for Windows 11 Version 25H2 for x64-based Systems (KB5065426) (26200.6584)", "windows11.0-kb5065426-x64.msu");
+        var preset = new Preset { Name = "Poste", Updates = new UpdateOptions { Packages = [new UpdatePackage { Path = file, Kind = UpdateKind.Cumulative }] } };
+
+        var result = pc.Compare(preset);
+
+        Assert.Empty(result.Notes);
+        Assert.Equal(present ? 0 : 1, result.Differences.Count);
+    }
+
+    /// <summary>Fichier d'une mise à jour téléchargée, avec la liste qui donne son titre.</summary>
+    private static string Downloaded(TempDirectory directory, string title, string name)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(directory.FullName, "KB")).FullName;
+        var file = Path.Combine(folder, name);
+        File.WriteAllText(file, "x");
+        File.WriteAllText(Path.Combine(directory.FullName, UpdateStore.ManifestName), NtlikeJson.Serialize(new[] { new StoredUpdate { Id = "1", Folder = "KB", Title = title } }));
+        return file;
+    }
+
+    [UnixPowerShellFact]
+    public void Updates_OfAnotherEdition_AreNotMissing()
+    {
+        using var pc = new InstalledSandbox();
+        UpdatePackage Package(string kb, params string[] editions) => new() { Path = $@"D:\MAJ\windows11.0-kb{kb}-x64.msu", Kind = UpdateKind.Other, Editions = [.. editions] };
+        var preset = new Preset { Name = "Poste", Updates = new UpdateOptions { Packages = [Package("5000001", "Enterprise*"), Package("5000002", "Prof*"), Package("5000003")] } };
+
+        Assert.Equal(2, pc.Compare(preset).Differences.Count);
+
+        // Sans ordinateur connu (snapin, tâche), le script lit l'édition lui-même.
+        var run = pc.RunScript(InstalledScript.Generate(preset), "Check", string.Empty);
+        Assert.Contains("PC-12 : 2 différence(s)", run.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("5000001", run.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DriversRemovedFromOtherImages_StayOnTheComputer()
+    {
+        var preset = new Preset { Name = "Poste", Drivers = new DriverOptions { RemoveDrivers = ["oem1.inf"], RemoveDriverTargets = ImageTargets.WinRE } };
+        Assert.DoesNotContain("oem1.inf", InstalledScript.Generate(preset), StringComparison.Ordinal);
+        preset.Drivers.RemoveDriverTargets = ImageTargets.All;
+        Assert.Contains("oem1.inf", InstalledScript.Generate(preset), StringComparison.Ordinal);
     }
 
     [Fact]

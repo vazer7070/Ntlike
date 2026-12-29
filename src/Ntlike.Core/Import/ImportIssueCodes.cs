@@ -23,4 +23,7 @@ public static class ImportIssueCodes
 
     /// <summary>Commande ajoutée par NTLike, qui la remettra : elle n'est pas reprise.</summary>
     public const string OwnCommand = "NTL-IMP-007";
+
+    /// <summary>Les deux presets ne préparent pas le même système.</summary>
+    public const string OtherSystem = "NTL-IMP-008";
 }

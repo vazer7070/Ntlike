@@ -16,17 +16,17 @@ internal static class UpdateFolderReader
         var preset = new Preset();
         var missing = new List<NotImportedItem>();
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-        foreach (var file in Directory.EnumerateFiles(folder, "*", options).Order(StringComparer.OrdinalIgnoreCase).Take(Maximum))
+        var files = Directory.EnumerateFiles(folder, "*", options)
+            .Where(f => Path.GetExtension(f) is var e && (IsPackage(e) || IsProgram(e)))
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var file in files.Take(Maximum))
         {
             var name = Path.GetFileName(file);
             var relative = Path.GetRelativePath(folder, file);
-            var extension = Path.GetExtension(name);
-            if (!UpdateClassifier.PackageExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+            if (IsProgram(Path.GetExtension(name)))
             {
-                if (extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) || extension.Equals(".msi", StringComparison.OrdinalIgnoreCase))
-                {
-                    missing.Add(new NotImportedItem(relative, null, "Programme : à ajouter comme logiciel."));
-                }
+                missing.Add(new NotImportedItem(relative, null, "Programme : à ajouter comme logiciel."));
             }
             else if (Lists.Contains(name, StringComparer.OrdinalIgnoreCase))
             {
@@ -42,8 +42,18 @@ internal static class UpdateFolderReader
             }
         }
 
+        if (files.Count > Maximum)
+        {
+            var left = files.Count - Maximum;
+            missing.Add(new NotImportedItem(left == 1 ? "1 fichier" : $"{left} fichiers", null, $"Un import lit {Maximum} fichiers au plus : choisissez un sous-dossier."));
+        }
+
         return preset.Updates.Packages.Count == 0 && missing.Count == 0
             ? throw new ImportException("Aucune mise à jour (.msu, .cab) dans ce dossier.")
             : new PresetImport(PresetImportKind.UpdateFolder, folder, preset) { NotImported = missing };
     }
+
+    private static bool IsPackage(string extension) => UpdateClassifier.PackageExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsProgram(string extension) => extension.Equals(".exe", StringComparison.OrdinalIgnoreCase) || extension.Equals(".msi", StringComparison.OrdinalIgnoreCase);
 }

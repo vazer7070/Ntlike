@@ -60,13 +60,21 @@ internal static class PresetElementKey
             return (item.ToJsonString(), "(sans nom)");
         }
 
-        // Supprimer une clé entière et écrire sa valeur par défaut sont deux opérations.
-        if (type == typeof(RegistryOperation) && Text(item["kind"]).EndsWith("Key", StringComparison.Ordinal))
+        var label = string.Join(", ", parts.Where(p => p.Length > 0));
+        if (type == typeof(RegistryOperation))
         {
-            parts.Add("*");
+            // HKLM et HKEY_LOCAL_MACHINE sont la même racine.
+            parts[0] = OfflineRegistryTranslator.NormalizeKey(parts[0]) ?? parts[0];
+
+            // Supprimer une clé entière et écrire sa valeur par défaut sont deux opérations.
+            if (Text(item["kind"]).EndsWith("Key", StringComparison.Ordinal))
+            {
+                parts.Add("*");
+                label += ", *";
+            }
         }
 
-        return (string.Join('\u001f', parts), string.Join(", ", parts.Where(p => p.Length > 0)));
+        return (string.Join('\u001f', parts), label);
     }
 
     /// <summary>Champs dont la clé est faite, dans son ordre.</summary>
@@ -120,6 +128,22 @@ internal static class PresetLists
 
         pairs.AddRange(keys.Where(k => !taken.Contains(k.Index)).Select(k => new Pair(PresetElementKey.Of(elementType, right[k.Index]).Label, -1, k.Index)));
         return pairs;
+    }
+
+    /// <summary>
+    /// Élément de droite, écrit comme son vis-à-vis de gauche quand seule la racine d'une clé de registre est écrite autrement
+    /// (<c>HKLM</c>, <c>HKEY_LOCAL_MACHINE</c>).
+    /// </summary>
+    public static JsonNode? Align(Type elementType, JsonNode? left, JsonNode? right)
+    {
+        if (elementType != typeof(RegistryOperation) || left is not JsonObject || right is not JsonObject operation || PresetTree.Same(left["key"], right["key"]))
+        {
+            return right;
+        }
+
+        var aligned = (JsonObject)operation.DeepClone();
+        aligned["key"] = left["key"]?.DeepClone();
+        return aligned;
     }
 
     /// <summary>Linux distingue les majuscules ; les noms de Windows non.</summary>

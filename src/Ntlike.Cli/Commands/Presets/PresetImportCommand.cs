@@ -6,6 +6,7 @@ using Ntlike.Core.Import;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Validation;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -96,7 +97,15 @@ internal sealed class PresetImportCommand(
             : PresetFiles.Load(settings.Into).Preset;
         var sources = await ReadAsync(settings, cancellationToken).ConfigureAwait(false);
         var before = preset;
+        if ((settings.Output ?? settings.Into) is { } target && !string.IsNullOrWhiteSpace(target))
+        {
+            // Les fichiers désignés à partir d'un autre dossier restent les mêmes.
+            var folder = PresetFiles.DirectoryOf(target.Trim());
+            sources = sources.ConvertAll(s => s.Into(folder));
+            preset = string.IsNullOrWhiteSpace(settings.Into) ? preset : PresetFolder.Keep(preset, PresetFiles.DirectoryOf(settings.Into), folder);
+        }
         var conflicts = new List<PresetConflict>();
+        var issues = new Dictionary<PresetImport, IReadOnlyList<ValidationIssue>>();
         foreach (var source in sources)
         {
             var merged = PresetMerger.Merge(preset, source.Preset, new PresetMergeOptions
@@ -104,9 +113,11 @@ internal sealed class PresetImportCommand(
                 Parts = parts,
                 Mode = part => settings.Replace ? PresetMergeMode.Replace : source.DefaultMode(part),
                 TakeOther = _ => settings.PreferImport,
+                Given = source.Given,
             });
             preset = merged.Preset;
             conflicts.AddRange(merged.Conflicts);
+            issues[source] = [.. merged.Issues, .. source.Issues];
         }
 
         var changes = PresetComparison.Compare(before, preset);
@@ -126,7 +137,7 @@ internal sealed class PresetImportCommand(
             console.WriteJson(new PresetImportJson(
                 output,
                 sources.Select(s => new PresetImportSourceJson(
-                    s.Source, s.Kind, s.Parts.Select(p => p.Id).ToList(), s.NotImported.Select(i => new NotImportedJson(i.Path, i.Value, i.Reason)).ToList(), IssueReport.ToJson(s.Issues, SecretMasker.Default))).ToList(),
+                    s.Source, s.Kind, s.Parts.Select(p => p.Id).ToList(), s.NotImported.Select(i => new NotImportedJson(i.Path, i.Value, i.Reason)).ToList(), IssueReport.ToJson(issues[s], SecretMasker.Default))).ToList(),
                 PresetDifferenceJson.From(changes),
                 PresetConflictJson.From(conflicts)));
             return ExitCodes.Success;
@@ -150,7 +161,7 @@ internal sealed class PresetImportCommand(
                 }
             }
 
-            IssueReport.Write(errors.Console, source.Issues, SecretMasker.Default);
+            IssueReport.Write(errors.Console, issues[source], SecretMasker.Default);
         }
 
         console.WriteMarkupLine(output is null ? $"Rien n'est écrit sans --into ni -o." : (FormattableString)$"Preset enregistré : [bold]{output}[/]");

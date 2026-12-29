@@ -1,7 +1,9 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Import;
 
@@ -50,6 +52,9 @@ public sealed class PresetMergeOptions
     /// <summary>En cas de conflit, retient la valeur de l'autre preset ; sans précision, l'existant est gardé.</summary>
     public Func<string, bool> TakeOther { get; init; } = _ => false;
 
+    /// <summary>Réglages que l'autre preset donne, même à leur valeur de départ (voir <see cref="PresetImport.Given"/>).</summary>
+    public IReadOnlyCollection<string>? Given { get; init; }
+
     /// <summary>Conflits réglés pour l'autre preset, nommés par leur chemin chez lui.</summary>
     internal IReadOnlySet<string>? TakeOtherAt { get; init; }
 
@@ -61,7 +66,11 @@ public sealed class PresetMergeOptions
 /// <param name="Preset">Preset obtenu.</param>
 /// <param name="Changes">Ce qui change dans le preset d'arrivée.</param>
 /// <param name="Conflicts">Réglages remplis des deux côtés.</param>
-public sealed record PresetMergeResult(Preset Preset, IReadOnlyList<PresetDifference> Changes, IReadOnlyList<PresetConflict> Conflicts);
+public sealed record PresetMergeResult(Preset Preset, IReadOnlyList<PresetDifference> Changes, IReadOnlyList<PresetConflict> Conflicts)
+{
+    /// <summary>Remarques sur la fusion entière (codes <c>NTL-IMP-*</c>).</summary>
+    public IReadOnlyList<ValidationIssue> Issues { get; init; } = [];
+}
 
 /// <summary>
 /// Reprend tout ou partie d'un preset dans un autre, d'après la description JSON : aucun réglage n'a besoin d'être connu ici.
@@ -78,7 +87,7 @@ public static class PresetMerger
         var result = PresetTree.ToJson(current);
         var source = PresetTree.ToJson(other);
         var run = new Run(options, before);
-        foreach (var path in options.Parts ?? PresetParts.Filled(other).Select(p => p.Id).ToList())
+        foreach (var path in options.Parts ?? PresetParts.Filled(other, options.Given).Select(p => p.Id).ToList())
         {
             // Un réglage précis suit le mode donné à sa partie.
             var mode = options.Mode(path);
@@ -94,8 +103,42 @@ public static class PresetMerger
             PresetTree.Put(result, path, merged);
         }
 
-        return new PresetMergeResult(PresetTree.FromJson(result), PresetComparison.Compare(before, result, includeHeader: false), run.Conflicts);
+        var preset = PresetTree.FromJson(result);
+        var changes = PresetComparison.Compare(before, result, includeHeader: false);
+        preset.System = SystemOf(current, other, changes);
+        return new PresetMergeResult(preset, changes, run.Conflicts) { Issues = Check(current, other, options.Parts) };
     }
+
+    /// <summary>Remarques à montrer avant de reprendre un preset : des réglages d'un autre système n'auraient aucun effet.</summary>
+    /// <param name="current">Preset d'arrivée.</param>
+    /// <param name="other">Preset repris.</param>
+    /// <param name="parts">Parties reprises ; null = toutes.</param>
+    public static IReadOnlyList<ValidationIssue> Check(Preset current, Preset other, IReadOnlyCollection<string>? parts = null)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        ArgumentNullException.ThrowIfNull(other);
+        if (current.System == other.System || IsEmpty(current))
+        {
+            return [];
+        }
+
+        var moved = PresetTree.FromJson(PresetTree.ToJson(other));
+        moved.System = current.System;
+        var unused = PresetSections.FilledButUnused(moved).Where(s => parts is null || parts.Any(p => PresetParts.IsWithin(p, s) || PresetParts.IsWithin(s, p))).ToList();
+        return unused.Count == 0 ? [] :
+        [
+            new ValidationIssue(IssueSeverity.Warning, ImportIssueCodes.OtherSystem, $"Réglages {other.System} sans effet dans un preset {current.System}.")
+            {
+                Path = "system",
+                Detail = $"Sections : {string.Join(", ", unused)}. Repris dans un preset vide, ils en feraient un preset {other.System}.",
+            },
+        ];
+    }
+
+    /// <summary>Un preset encore vide prend le système de ce qu'il reçoit.</summary>
+    internal static PresetSystem SystemOf(Preset current, Preset other, IReadOnlyList<PresetDifference> changes) => changes.Count > 0 && IsEmpty(current) ? other.System : current.System;
+
+    private static bool IsEmpty(Preset preset) => PresetParts.Filled(preset).Count == 0;
 
     private static JsonPropertyInfo PropertyOf(string path)
     {
@@ -116,7 +159,7 @@ public static class PresetMerger
 
         public JsonNode? Value(JsonPropertyInfo property, JsonNode? current, JsonNode? other, JsonNode? initial, string path, string? item)
         {
-            if (PresetTree.Same(current, other) || PresetTree.Same(other, initial))
+            if (PresetTree.Same(current, other) || (PresetTree.Same(other, initial) && !PresetParts.HasGiven(options.Given, path)))
             {
                 return current?.DeepClone();
             }
@@ -195,34 +238,40 @@ public static class PresetMerger
                 return (JsonArray)other.DeepClone();
             }
 
-            var result = (JsonArray)current.DeepClone();
-            var added = new List<JsonNode?>();
-            foreach (var pair in PresetLists.Match(elementType, current, other, PresetLists.ComparerOf(path)).Where(p => p.Right >= 0))
+            var kept = current.Select(e => e?.DeepClone()).ToList();
+            var pairs = PresetLists.Match(elementType, current, other, PresetLists.ComparerOf(path)).Where(p => p.Right >= 0).ToList();
+            foreach (var pair in pairs.Where(p => p.Left >= 0))
             {
-                if (pair.Left < 0)
+                if (current[pair.Left] is JsonObject left && PresetLists.Align(elementType, left, other[pair.Right]) is JsonObject right && !PresetTree.Same(left, right))
                 {
-                    added.Add(other[pair.Right]?.DeepClone());
-                    continue;
+                    kept[pair.Left] = (options.AlwaysChoose ? null : Superset(elementType, left, right)) ?? Choose(property, left, right, PresetPath.Index(path, pair.Left), pair.Label, PresetPath.Index(path, pair.Right));
                 }
-
-                if (current[pair.Left] is not JsonObject left || other[pair.Right] is not JsonObject right || PresetTree.Same(left, right))
-                {
-                    continue;
-                }
-
-                result[pair.Left] = (options.AlwaysChoose ? null : Superset(elementType, left, right)) ?? Choose(property, left, right, PresetPath.Index(path, pair.Left), pair.Label, PresetPath.Index(path, pair.Right));
             }
 
+            // Une clé supprimée par l'autre preset l'est après ce qui était là : ce qu'il y écrit ensuite passe derrière la suppression.
+            var moved = elementType == typeof(RegistryOperation) ? pairs.Where(p => p.Left >= 0 && IsErased(p, pairs, other)).ToList() : [];
+            var added = pairs.Where(p => p.Left < 0).Concat(moved).OrderBy(p => p.Right).Select(p => p.Left < 0 ? other[p.Right]?.DeepClone() : kept[p.Left]).ToList();
+            var result = new JsonArray([.. kept.Where((_, i) => moved.All(m => m.Left != i))]);
             Renumber(result, added);
             added.ForEach(result.Add);
             return result;
+        }
+
+        /// <summary>Une suppression ajoutée par l'autre preset, avant cet élément chez lui, porte sur sa clé ou une clé qui la contient.</summary>
+        private static bool IsErased(PresetLists.Pair pair, List<PresetLists.Pair> pairs, JsonArray other)
+        {
+            var key = Key(other[pair.Right]);
+            return pairs.Any(p => p.Left < 0 && p.Right < pair.Right && (string?)other[p.Right]?["kind"] == "deleteKey"
+                && key.StartsWith(Key(other[p.Right]), StringComparison.OrdinalIgnoreCase));
+
+            static string Key(JsonNode? operation) => (string?)operation?["key"] is { } text ? (OfflineRegistryTranslator.NormalizeKey(text) ?? text) + '\\' : string.Empty;
         }
 
         private JsonNode? Choose(JsonPropertyInfo property, JsonNode? current, JsonNode? other, string path, string? item, string? otherPath = null)
         {
             var takeOther = options.TakeOther(path) || options.TakeOtherAt?.Contains(otherPath ?? path) == true;
             var (currentText, otherText) = PresetNamesText.Pair(path, property, current, other);
-            Conflicts.Add(new PresetConflict(PresetParts.Of(path), path, item, PresetComparison.Show(property, current), PresetComparison.Show(property, other), takeOther)
+            Conflicts.Add(new PresetConflict(PresetParts.Of(path), path, item, PresetComparison.Show(property, current, other), PresetComparison.Show(property, other, current), takeOther)
             {
                 OtherPath = otherPath ?? path,
                 Name = PresetNamesText.Name(root, path),
@@ -232,13 +281,15 @@ public static class PresetMerger
             return (takeOther ? other : current)?.DeepClone();
         }
 
-        /// <summary>Celui des deux qui contient tout ce que dit l'autre, ou null s'ils se contredisent.</summary>
+        /// <summary>
+        /// Celui des deux qui contient tout ce que dit l'autre, ou null s'ils se contredisent. Seul un champ vide ne dit rien : un mode, un
+        /// oui ou non et un nombre sont des choix, même à leur valeur de départ.
+        /// </summary>
         private static JsonObject? Superset(Type type, JsonObject left, JsonObject right)
         {
-            var defaults = PresetTree.DefaultsOf(type);
             var different = PresetTree.Properties(PresetContract.TypeInfo(type)).Where(p => !PresetTree.Same(left[p.Name], right[p.Name])).ToList();
-            return different.All(p => PresetTree.Same(right[p.Name], defaults[p.Name])) ? (JsonObject)left.DeepClone()
-                : different.All(p => PresetTree.Same(left[p.Name], defaults[p.Name])) ? (JsonObject)right.DeepClone()
+            return different.All(p => PresetTree.IsBlank(right[p.Name])) ? (JsonObject)left.DeepClone()
+                : different.All(p => PresetTree.IsBlank(left[p.Name])) ? (JsonObject)right.DeepClone()
                 : null;
         }
 

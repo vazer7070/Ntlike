@@ -3,7 +3,11 @@
 # Windows mis à jour remet ce qui a été retiré : version de Windows à la dernière exécution, puis comparaison.
 function Get-NtlKeepState {
     $path = Join-Path $NtlHome 'state.json'
-    try { return [string](ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))).version } catch { return '' }
+    try {
+        $state = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))
+        return @{ Version = [string]$state.version; Failed = [int]$state.failed }
+    }
+    catch { return @{ Version = ''; Failed = 0 } }
 }
 
 function Save-NtlKeepState {
@@ -20,7 +24,7 @@ function Test-NtlServicing {
 function Register-NtlKeepTask {
     $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $file = Join-Path $NtlHome 'Installed.ps1'
-    $task = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Action Again' -f $file)
+    $task = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Action Again -IfUpdated' -f $file)
     $startup = New-ScheduledTaskTrigger -AtStartup
     $startup.Delay = 'PT5M'
     # Journal « Installation », pile de maintenance : 2 = paquet passé dans un nouvel état ; client Windows Update : 19 = mise à jour installée.
@@ -59,15 +63,18 @@ function Uninstall-NtlKeep {
 }
 
 function Invoke-NtlAgain {
-    # Refait les seuls retraits du preset, quand la version de Windows ou l'un d'eux a changé.
+    # Refait les seuls retraits du preset. La tâche ne le fait que pour un Windows mis à jour, ou après un échec : ce qu'une personne a
+    # réinstallé entre-temps reste.
     for ($wait = 0; $wait -lt 60 -and (Test-NtlServicing); $wait++) { Start-Sleep -Seconds 60 }
     $version = (Get-NtlComputer).version
-    $before = Get-NtlKeepState
+    $state = Get-NtlKeepState
+    $before = $state.Version
+    if ($IfUpdated -and $before -eq $version -and $state.Failed -eq 0) { Write-NtlLine 'Windows n''a pas été mis à jour.'; return }
     foreach ($list in @('addApps', 'addCapabilities', 'enableFeatures', 'services', 'registry', 'updates')) { $NtlReference.$list = @() }
     $NtlReference.checkDevices = $false
     if ($before -and $before -ne $version) { Write-NtlLine ('Windows est passé de ' + $before + ' à ' + $version + '.') }
     Invoke-NtlSections -Names $NtlRemovals -Apply $true
-    if ($script:NtlFailures -eq 0) { Save-NtlKeepState -Version $version }
+    Save-NtlKeepState -Version $version
     if ($script:NtlChanges -eq 0 -and $script:NtlFailures -eq 0) { Write-NtlLine 'Rien n''est revenu.' }
 }
 
@@ -108,19 +115,28 @@ function Write-NtlComparison {
         Write-NtlLine ('  ' + $item.name + ' : ' + $text)
     }
     foreach ($note in $Comparison.notes) { Write-NtlLine ('  ' + $note) }
-    if ($Comparison.differences.Count -eq 0) { Write-NtlLine ($Comparison.computer.name + ' : conforme à ' + $Comparison.preset + '.') }
-    else { Write-NtlLine ($Comparison.computer.name + ' : ' + $Comparison.differences.Count + ' différence(s) avec ' + $Comparison.preset + '.') }
+    $incomplete = $(if ($Comparison.incomplete) { ', lecture incomplète' } else { '' })
+    if ($Comparison.differences.Count -gt 0) { Write-NtlLine ($Comparison.computer.name + ' : ' + $Comparison.differences.Count + ' différence(s) avec ' + $Comparison.preset + $incomplete + '.') }
+    elseif ($incomplete) { Write-NtlLine ($Comparison.computer.name + ' : lecture incomplète, conformité à ' + $Comparison.preset + ' inconnue.') }
+    else { Write-NtlLine ($Comparison.computer.name + ' : conforme à ' + $Comparison.preset + '.') }
 }
 
 function Invoke-NtlMain {
     $script:NtlHives = New-Object System.Collections.ArrayList
     $mutex = $null
+    $left = @()
     try {
         if ($Action -in @('Apply', 'Again')) {
             $mutex = New-Object System.Threading.Mutex($false, $NtlMutex)
             try { $free = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $free = $true }
             if (-not $free) { $mutex = $null; Write-NtlLine 'Une autre correction est en cours.'; return 9 }
             if (-not $Report -and $NtlHost.Online) { try { Start-NtlLog } catch { Write-NtlWarning ('Journal impossible : ' + (Get-NtlMessage $_)) } }
+        }
+        elseif ($Action -eq 'Check') {
+            # Deux comparaisons chargeraient les mêmes copies de ruches.
+            $mutex = New-Object System.Threading.Mutex($false, ($NtlMutex + '-Check'))
+            try { $free = $mutex.WaitOne([TimeSpan]::FromMinutes(5)) } catch [System.Threading.AbandonedMutexException] { $free = $true }
+            if (-not $free) { $mutex = $null; Write-NtlLine 'Une autre comparaison est en cours.'; return 9 }
         }
         if ($Action -eq 'Unregister') { Uninstall-NtlKeep; return 0 }
         Open-NtlHives
@@ -135,19 +151,23 @@ function Invoke-NtlMain {
                 $names = @($NtlSections.Keys)
                 if ($Section) { $names = @($Section -split ',' | Where-Object { $_ }) }
                 Invoke-NtlSections -Names $names -Apply $true
-                if ($script:NtlChanges -eq 0 -and $script:NtlFailures -eq 0) { Write-NtlLine 'Déjà conforme.' }
+                $left = @()
+                if (-not $Section) { $left = @(Get-NtlLeft) }
+                if ($left.Count -gt 0) { Write-NtlLine ('Non fait par ce script : ' + ($left -join ', ') + '.') }
+                elseif ($script:NtlChanges -eq 0 -and $script:NtlFailures -eq 0 -and -not $script:NtlErrors) { Write-NtlLine 'Déjà conforme.' }
             }
             default {
                 $comparison = Get-NtlComparison
                 if ($Output) { [System.IO.File]::WriteAllText($Output, (ConvertTo-Json -InputObject $comparison -Depth 5), (New-Object System.Text.UTF8Encoding($false))) }
                 else { Write-NtlComparison $comparison }
-                if ($comparison.differences.Count -gt 0) { return 10 }
+                if ($comparison.differences.Count -gt 0 -or $comparison.incomplete) { return 10 }
                 return 0
             }
         }
         foreach ($note in $script:NtlNotes) { Write-NtlLine $note }
         if ($script:NtlFailures -gt 0 -and -not $Report) { return 7 }
         if ($script:NtlRestart) { return 3010 }
+        if (-not $Report -and ($left.Count -gt 0 -or $script:NtlErrors)) { return 10 }
         return 0
     }
     catch {

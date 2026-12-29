@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 using Ntlike.Core.Unattend;
 
@@ -92,7 +94,7 @@ public static class PresetComparison
         {
             foreach (var child in PresetTree.Properties(info))
             {
-                Property(child, left[child.Name], right[child.Name], path + "." + child.Name, item, PresetNamesText.IsHiddenBy(left, child.Name) || PresetNamesText.IsHiddenBy(right, child.Name), differences);
+                Property(child, left[child.Name], right[child.Name], path + "." + child.Name, item, hidden: false, differences);
             }
 
             return;
@@ -123,11 +125,12 @@ public static class PresetComparison
             {
                 Add(differences, PresetDifferenceKind.Removed, PresetPath.Index(path, pair.Left), label, property, before[pair.Left], null);
             }
-            else if (info.Kind == JsonTypeInfoKind.Object && before[pair.Left] is JsonObject left && after[pair.Right] is JsonObject right)
+            else if (info.Kind == JsonTypeInfoKind.Object && before[pair.Left] is JsonObject left && PresetLists.Align(elementType, left, after[pair.Right]) is JsonObject right)
             {
+                var secrets = SecretsOf(elementType, left).Union(SecretsOf(elementType, right)).ToList();
                 foreach (var child in PresetTree.Properties(info))
                 {
-                    Property(child, left[child.Name], right[child.Name], PresetPath.Index(path, pair.Right) + "." + child.Name, label, PresetNamesText.IsHiddenBy(left, child.Name) || PresetNamesText.IsHiddenBy(right, child.Name), differences);
+                    Property(child, left[child.Name], right[child.Name], PresetPath.Index(path, pair.Right) + "." + child.Name, label, secrets.Contains(child.Name), differences);
                 }
             }
             else if (!PresetTree.Same(before[pair.Left], after[pair.Right]))
@@ -138,7 +141,7 @@ public static class PresetComparison
         }
 
         var common = pairs.Where(p => p is { Left: >= 0, Right: >= 0 }).Select(p => p.Right).ToList();
-        if (!common.SequenceEqual(common.Order()) || (differences.Count == count && !PresetTree.Same(before, after)))
+        if (!common.SequenceEqual(common.Order()) || (differences.Count == count && pairs.Any(p => p.Left != p.Right || !PresetTree.Same(before[p.Left], PresetLists.Align(elementType, before[p.Left], after[p.Right])))))
         {
             Add(differences, PresetDifferenceKind.Reordered, path, parent, property, null, null);
         }
@@ -147,14 +150,14 @@ public static class PresetComparison
     private static void Add(Differences differences, PresetDifferenceKind kind, string path, string? item, JsonPropertyInfo property, JsonNode? before, JsonNode? after, bool hidden = false)
     {
         var (beforeText, afterText) = PresetNamesText.Pair(path, property, before, after, hidden);
-        differences.Add(new PresetDifference(PresetParts.Of(path), kind, path, item, Raw(before), Raw(after))
+        differences.Add(new PresetDifference(PresetParts.Of(path), kind, path, item, Raw(before, after), Raw(after, before))
         {
             Name = PresetNamesText.Name(kind == PresetDifferenceKind.Removed ? differences.Before : differences.After, path),
             BeforeText = beforeText,
             AfterText = afterText,
         });
 
-        string? Raw(JsonNode? value) => value is not null && hidden ? Hidden : Show(property, value);
+        string? Raw(JsonNode? value, JsonNode? against) => value is not null && hidden ? Hidden : Show(property, value, against);
     }
 
     /// <summary>Différences trouvées, et les deux presets où lire le nom des éléments.</summary>
@@ -166,26 +169,41 @@ public static class PresetComparison
     }
 
     /// <summary>Valeur telle que le fichier l'écrit : texte tel quel, oui ou non, secrets et clés de produit masqués.</summary>
-    internal static string? Show(JsonPropertyInfo property, JsonNode? value) => value switch
+    /// <param name="property">Réglage, ou liste dont <paramref name="value"/> est un élément.</param>
+    /// <param name="value">Valeur.</param>
+    /// <param name="against">Valeur à laquelle on la compare : ce qui les sépare est montré, même à sa valeur de départ.</param>
+    internal static string? Show(JsonPropertyInfo property, JsonNode? value, JsonNode? against = null) => value switch
     {
         null => null,
         JsonObject secret when property.PropertyType == typeof(SecretValue) => ShowSecret(secret),
         JsonValue text when text.TryGetValue(out string? s) => IsHidden(property, s) ? Hidden : s,
         JsonValue flag when flag.TryGetValue(out bool b) => b ? "oui" : "non",
         JsonArray array => string.Join(", ", array.Select(e => Show(property, e))),
-        JsonObject item => ShowObject(property, item),
+        JsonObject item => ShowObject(property, item, against as JsonObject),
         _ => value.ToJsonString(),
     };
 
-    private static string ShowObject(JsonPropertyInfo property, JsonObject item)
+    private static string ShowObject(JsonPropertyInfo property, JsonObject item, JsonObject? against)
     {
         var info = PresetContract.TypeInfo(property.PropertyType);
         var type = info.Kind == JsonTypeInfoKind.Enumerable ? info.ElementType! : property.PropertyType;
         var defaults = PresetTree.DefaultsOf(type);
+        var secrets = SecretsOf(type, item);
         return string.Join(" ; ", PresetTree.Properties(PresetContract.TypeInfo(type))
-            .Where(p => item[p.Name] is { } value && !PresetTree.Same(value, defaults[p.Name]))
-            .Select(p => $"{p.Name} = {(PresetNamesText.IsHiddenBy(item, p.Name) ? Hidden : Show(p, item[p.Name]))}"));
+            .Where(p => item[p.Name] is { } value
+                && (!PresetTree.Same(value, defaults[p.Name]) || (against is not null && !PresetTree.Same(value, against[p.Name])) || IsAlwaysShown(type, p.Name)))
+            .Select(p => $"{p.Name} = {(secrets.Contains(p.Name) ? Hidden : Show(p, item[p.Name]))}"));
     }
+
+    /// <summary>Réglage écrit même à sa valeur de départ : elle ne se devine pas.</summary>
+    internal static bool IsAlwaysShown(Type type, string property) => type == typeof(ServiceChange) && property == "startMode";
+
+    /// <summary>Propriétés d'un élément de liste qu'il dit secrètes, ou que son nom annonce.</summary>
+    internal static string[] SecretsOf(Type type, JsonObject item) =>
+        type == typeof(RegistryOperation) && ((bool?)item["sensitive"] == true || SecretMasker.IsSensitiveName((string?)item["name"])) ? ["data"]
+        : type == typeof(EnvironmentVariableAddition) && SecretMasker.IsSensitiveName((string?)item["name"]) ? ["value"]
+        : type == typeof(ScriptItem) && (bool?)item["containsSecret"] == true ? ["content", "arguments"]
+        : [];
 
     private static string ShowSecret(JsonObject secret) => (string?)secret["storage"] switch
     {

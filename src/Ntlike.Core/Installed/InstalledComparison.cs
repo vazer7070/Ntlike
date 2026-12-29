@@ -32,14 +32,17 @@ public sealed record InstalledDifference
 
     public string Actual { get; init; } = string.Empty;
 
-    /// <summary>« présent », « absent », « activée au lieu de désactivée ».</summary>
+    /// <summary>« présent », « absent », « activée au lieu de désactivée », « désactivée au lieu d'activée ».</summary>
     [JsonIgnore]
     public string State => Kind switch
     {
         DifferenceKind.Present => "présent",
         DifferenceKind.Missing => Actual.Length == 0 ? "absent" : Actual,
-        _ => $"{Actual} au lieu de {Expected}",
+        _ => $"{Actual} au lieu {(Expected.Length > 0 && Vowels.Contains(Expected[0], StringComparison.Ordinal) && !Expected.Contains('=', StringComparison.Ordinal) ? "d'" : "de ")}{Expected}",
     };
+
+    /// <summary>Devant lesquelles « de » s'élide ; une valeur du registre (« nom = donnée ») garde « de ».</summary>
+    private const string Vowels = "aeiouyàâéèêëîïôùûœæ";
 }
 
 public sealed record ComparedComputer
@@ -81,11 +84,11 @@ public sealed record InstalledComparison
 
     /// <summary>« Conforme », ou le nombre de différences.</summary>
     [JsonIgnore]
-    public string Verdict => Differences.Count switch
+    public string Verdict => (Differences.Count, Incomplete) switch
     {
-        0 => Incomplete ? "Lecture incomplète" : "Conforme",
-        1 => "1 différence",
-        var count => $"{count.ToString(CultureInfo.InvariantCulture)} différences",
+        (0, true) => "Lecture incomplète",
+        (0, false) => "Conforme",
+        var (count, incomplete) => $"{count.ToString(CultureInfo.InvariantCulture)} différence{(count > 1 ? "s" : string.Empty)}{(incomplete ? ", lecture incomplète" : string.Empty)}",
     };
 
     /// <summary>Différences par section, dans l'ordre du rapport de construction.</summary>

@@ -1,3 +1,4 @@
+using Ntlike.Core.Execution;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
@@ -44,7 +45,18 @@ public enum PresetImportKind
 /// <param name="Reason">Pourquoi, en une phrase.</param>
 public sealed record NotImportedItem(string Path, string? Value, string Reason)
 {
+    /// <summary>Un nom qui finit ainsi porte un secret, comme ceux de <see cref="SecretMasker.IsSensitiveName"/>.</summary>
+    private static readonly string[] SecretEndings = ["PIN", "Key"];
+
     public override string ToString() => $"{Path}{(string.IsNullOrEmpty(Value) ? string.Empty : $" = {Value}")} : {Reason}";
+
+    /// <summary>Même élément, sans les secrets que sa valeur contient ou que son nom annonce.</summary>
+    internal NotImportedItem Masked() => string.IsNullOrEmpty(Value) ? this : this with
+    {
+        Value = Path.Split(['/', '[', ']', ' ']).Any(n => SecretMasker.IsSensitiveName(n) || SecretEndings.Any(e => n.EndsWith(e, StringComparison.OrdinalIgnoreCase)))
+            ? PresetComparison.Hidden
+            : SecretMasker.Default.Apply(Value),
+    };
 }
 
 /// <summary>
@@ -58,7 +70,6 @@ public sealed class PresetImport
         Kind = kind;
         Source = source;
         Preset = preset;
-        Parts = PresetParts.Filled(preset);
     }
 
     public PresetImportKind Kind { get; }
@@ -69,10 +80,21 @@ public sealed class PresetImport
     /// <summary>Réglages lus, sur un preset vide.</summary>
     public Preset Preset { get; }
 
-    /// <summary>Parties du preset que le fichier remplit.</summary>
-    public IReadOnlyList<PresetPart> Parts { get; }
+    /// <summary>
+    /// Réglages que la source donne elle-même : ils comptent, même égaux à ceux d'un preset neuf. Les autres valeurs égales à celles
+    /// d'un preset neuf ne disent rien.
+    /// </summary>
+    public IReadOnlyCollection<string> Given { get; internal init; } = [];
 
-    public IReadOnlyList<NotImportedItem> NotImported { get; internal init; } = [];
+    /// <summary>Parties du preset que le fichier remplit.</summary>
+    public IReadOnlyList<PresetPart> Parts => field ??= PresetParts.Filled(Preset, Given);
+
+    /// <summary>Ce qui n'a pas d'équivalent ; aucun secret n'y est lisible.</summary>
+    public IReadOnlyList<NotImportedItem> NotImported
+    {
+        get;
+        internal init => field = value.Select(i => i.Masked()).ToList();
+    } = [];
 
     /// <summary>Remarques, à montrer avant de reprendre quoi que ce soit.</summary>
     public IReadOnlyList<ValidationIssue> Issues { get; internal init; } = [];
@@ -88,7 +110,19 @@ public sealed class PresetImport
 
     /// <summary>Même import, avec d'autres éléments non repris.</summary>
     public PresetImport With(IReadOnlyList<NotImportedItem> notImported) =>
-        new(Kind, Source, Preset) { NotImported = [.. NotImported, .. notImported], Issues = Issues, AnswerFile = AnswerFile };
+        new(Kind, Source, Preset) { Given = Given, NotImported = [.. NotImported, .. notImported], Issues = Issues, AnswerFile = AnswerFile };
+
+    /// <summary>Même import, dont les fichiers restent ceux du preset lu quand il est repris dans un autre dossier.</summary>
+    /// <param name="folder">Dossier du preset d'arrivée ; null s'il n'est pas encore connu.</param>
+    public PresetImport Into(string? folder)
+    {
+        if (Kind != PresetImportKind.Preset || Path.GetDirectoryName(Source) is not { Length: > 0 } from || PresetFolder.Keep(Preset, from, folder) is var preset && ReferenceEquals(preset, Preset))
+        {
+            return this;
+        }
+
+        return new(Kind, Source, preset) { Given = Given, NotImported = NotImported, Issues = Issues, AnswerFile = AnswerFile };
+    }
 
     /// <summary>Nom affiché d'une nature.</summary>
     public static string Label(PresetImportKind kind) => kind switch

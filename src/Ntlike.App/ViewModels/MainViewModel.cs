@@ -7,6 +7,7 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Exchange;
 using Ntlike.App.Services.Linux;
+using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Source;
 using Ntlike.App.ViewModels.Exchange;
 using Ntlike.App.ViewModels.Pages;
@@ -185,11 +186,16 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Fichier du preset, pour l'infobulle du nom.</summary>
     public string PresetToolTip => Session.PresetPath ?? "Non enregistré";
 
-    /// <summary>Source et éditions à traiter, pour la barre d'état.</summary>
+    /// <summary>Windows installé ouvert, sinon source et éditions à traiter, pour la barre d'état.</summary>
     public string SourceText
     {
         get
         {
+            if (Session.Mounted?.Installed is { } windows)
+            {
+                return $"{(windows.Computer.Length == 0 ? windows.Root : windows.Computer)} — {EditionChoices.ProductName(windows.EditionId, windows.Build)}";
+            }
+
             if (Session.SourcePath is not { Length: > 0 } source)
             {
                 return "Aucune source";
@@ -211,6 +217,11 @@ public sealed partial class MainViewModel : ObservableObject
     {
         get
         {
+            if (Session.Mounted?.Installed is { } windows)
+            {
+                return $"{EditionChoices.ProductName(windows.EditionId, windows.Build)} {windows.Release} ({windows.Version})\n{windows.Root}";
+            }
+
             if (Session.SourcePath is not { Length: > 0 } source)
             {
                 return "Choisir une image";
@@ -496,6 +507,7 @@ public sealed partial class MainViewModel : ObservableObject
                 break;
             case nameof(ProjectSession.SourcePath):
             case nameof(ProjectSession.SelectedEdition):
+            case nameof(ProjectSession.Mounted):
                 RefreshSource();
                 break;
         }

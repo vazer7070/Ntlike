@@ -78,6 +78,9 @@ public sealed record RepairOptions
 
     /// <summary>Ne prend rien dans Windows Update.</summary>
     public bool LimitAccess { get; init; }
+
+    /// <summary>Windows Update et démarrage : seulement si leur vérification trouve quelque chose. Pour « tout réparer ».</summary>
+    public bool IfNeeded { get; init; }
 }
 
 /// <summary>Réparations d'un Windows installé : ce qu'elles sont, et leur plan.</summary>
@@ -103,10 +106,12 @@ public static class InstalledRepair
     public static string Id(RepairKind kind) => kind.ToString().ToLowerInvariant();
 
     /// <summary>Ce que la réparation change en plus de réparer ; null s'il n'y a rien à en dire.</summary>
-    public static string? Consequence(RepairKind kind) => kind switch
+    /// <param name="kind">Réparation.</param>
+    /// <param name="ifNeeded">Faite seulement s'il y a quelque chose à réparer.</param>
+    public static string? Consequence(RepairKind kind, bool ifNeeded = false) => kind switch
     {
-        RepairKind.Update => "L'historique affiché par Windows Update repart de zéro.",
-        RepairKind.Boot => "Ce Windows devient celui qui démarre par défaut.",
+        RepairKind.Update => ifNeeded ? "Si Windows Update est réparé, son historique affiché repart de zéro." : "L'historique affiché par Windows Update repart de zéro.",
+        RepairKind.Boot => ifNeeded ? "Si le démarrage est réparé, ce Windows devient celui par défaut." : "Ce Windows devient celui qui démarre par défaut.",
         _ => null,
     };
 
@@ -148,7 +153,7 @@ public static class InstalledRepair
             OnFailure = FailurePolicy.Continue,
             Actions =
             [
-                new RunProcessAction(context.Tools.PowerShellPath, $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {CommandLine.QuoteAlways(script)} -Repair {Id(kind)} -Fix")
+                new RunProcessAction(context.Tools.PowerShellPath, $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File {CommandLine.QuoteAlways(script)} -Repair {Id(kind)} -Fix{(options.IfNeeded && kind is RepairKind.Update or RepairKind.Boot ? " -IfNeeded" : string.Empty)}")
                 {
                     Description = $"{Title(kind)} : vérifie et répare {InstalledPlanBuilder.Name(windows)}",
                     SuccessExitCodes = [0, 3010],
@@ -160,7 +165,7 @@ public static class InstalledRepair
     }
 
     /// <summary>
-    /// Script autonome des réparations : <c>-Repair store,files</c> et <c>-Fix</c>. Sans argument, il vérifie tout sans rien modifier.
+    /// Script autonome des réparations : <c>-Repair store,files</c>, <c>-Fix</c> et <c>-IfNeeded</c>. Sans argument, il vérifie tout sans rien modifier.
     /// </summary>
     public static string Script(InstalledWindows windows, RepairOptions options, string scratch)
     {
@@ -171,7 +176,7 @@ public static class InstalledRepair
         Line("#Requires -Version 5.1");
         Line("# " + PowerShellLiteral.SingleLine(Catalog.EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300));
         Line("# Réparations de Windows. Sans argument : vérifie tout, sans rien modifier ; -Fix répare. Codes : 0, 3010 redémarrage, 7 échec, 10 à réparer.");
-        Line("param([string]$Repair = '" + string.Join(',', All.Select(Id)) + "', [switch]$Fix)");
+        Line("param([string]$Repair = '" + string.Join(',', All.Select(Id)) + "', [switch]$Fix, [switch]$IfNeeded)");
         Line("$ErrorActionPreference = 'Stop'");
         Line("$ProgressPreference = 'SilentlyContinue'");
         Line("try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }");
@@ -184,6 +189,7 @@ public static class InstalledRepair
         s.Append(PowerShellLiteral.NormalizeNewLines("""
 
             $NtlFix = [bool]$Fix
+            $NtlIfNeeded = [bool]$IfNeeded
             $NtlCode = 0
             foreach ($NtlRepair in @($Repair -split ',' | Where-Object { $_ })) {
                 $script:NtlDetails.Clear()

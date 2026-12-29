@@ -24,7 +24,21 @@ public sealed class InstalledHostException(string message, string? detail = null
 /// <summary>Windows ouvert par <see cref="InstalledHost.OpenAsync"/>.</summary>
 /// <param name="Windows">Ce Windows.</param>
 /// <param name="Disk">Disque virtuel que NTLike a attaché, à détacher ensuite ; null sinon.</param>
-public sealed record OpenedWindows(InstalledWindows Windows, string? Disk);
+public sealed record OpenedWindows(InstalledWindows Windows, OpenedDisk? Disk);
+
+/// <summary>Disque virtuel attaché par NTLike.</summary>
+/// <param name="Path">Fichier .vhd ou .vhdx choisi.</param>
+/// <param name="Root">Racine de son Windows.</param>
+/// <param name="Copy">Disque enfant temporaire attaché à sa place pour lire ; null quand le disque lui-même est ouvert en écriture.</param>
+public sealed record OpenedDisk(string Path, string Root, string? Copy)
+{
+    /// <summary>Points de contrôle et disques enfants trouvés à côté.</summary>
+    public IReadOnlyList<string> Children { get; init; } = [];
+
+    /// <summary>Ce qu'une modification casserait ; null si rien ne dépend de ce disque.</summary>
+    public string? Warning => Children.Count == 0 ? null
+        : $"Modifier {ShortText.Cut(WinPath.GetFileName(Path), 40)} rend inutilisable : {ShortText.Cut(Children[0], 40)}{(Children.Count > 1 ? $" et {Children.Count - 1} autre(s)" : string.Empty)}.";
+}
 
 /// <summary>Opérations sur un Windows installé, vues des pages et des commandes.</summary>
 public interface IInstalledHost
@@ -35,7 +49,9 @@ public interface IInstalledHost
 
     Task<OpenedWindows> OpenAsync(string? target, WorkspaceLayout layout, CancellationToken cancellationToken = default);
 
-    Task CloseAsync(string disk, WorkspaceLayout layout);
+    Task CloseAsync(OpenedDisk disk, WorkspaceLayout layout);
+
+    Task<OpenedDisk> ReopenAsync(OpenedDisk disk, bool write, WorkspaceLayout layout, CancellationToken cancellationToken = default);
 
     Task<InstalledComparison> CompareAsync(Preset preset, InstalledRequest options, WorkspaceLayout layout, IPlanInputs? inputs = null, CancellationToken cancellationToken = default);
 
@@ -81,7 +97,10 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
             .Where(r => files.FileExists(WinPath.Combine(r, SoftwareHive)))];
     }
 
-    /// <summary>Ouvre un Windows. <paramref name="target"/> vide : cet ordinateur ; sinon un volume, un dossier ou un .vhd/.vhdx.</summary>
+    /// <summary>
+    /// Ouvre un Windows pour le lire. <paramref name="target"/> vide : cet ordinateur ; sinon un volume, un dossier ou un .vhd/.vhdx, qui n'est
+    /// pas modifié : <see cref="ReopenAsync"/> l'ouvre en écriture.
+    /// </summary>
     /// <exception cref="InstalledHostException">Pas de Windows, ou disque refusé.</exception>
     public async Task<OpenedWindows> OpenAsync(string? target, WorkspaceLayout layout, CancellationToken cancellationToken = default)
     {
@@ -92,13 +111,10 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
         }
 
         var path = target.Trim();
-        string? disk = null;
+        OpenedDisk? disk = null;
         if (IsDiskFile(path))
         {
-            disk = path;
-            var attached = await RunAsync<DiskResult>(layout, "Disk", new Dictionary<string, object?> { ["NtlDisk"] = path, ["NtlAttach"] = true }, cancellationToken: cancellationToken).ConfigureAwait(false);
-            path = attached.Root ?? throw new InstalledHostException("Pas de Windows sur ce disque.", target);
-            disk = attached.Attached ? disk : null;
+            (disk, path) = await AttachAsync(path, write: false, letter: null, layout, cancellationToken).ConfigureAwait(false);
         }
         else if (path.Length == 2 && path[1] == ':')
         {
@@ -135,9 +151,40 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
         }
     }
 
-    /// <summary>Détache un disque que <see cref="OpenAsync"/> avait attaché.</summary>
-    public Task CloseAsync(string disk, WorkspaceLayout layout) =>
-        RunAsync<DiskResult>(layout, "Disk", new Dictionary<string, object?> { ["NtlDisk"] = disk, ["NtlAttach"] = false });
+    /// <summary>Détache un disque que <see cref="OpenAsync"/> ou <see cref="ReopenAsync"/> avait attaché.</summary>
+    public Task CloseAsync(OpenedDisk disk, WorkspaceLayout layout)
+    {
+        ArgumentNullException.ThrowIfNull(disk);
+        return RunAsync<DiskResult>(layout, "Disk", DiskVariables(disk.Path, disk.Copy, null, attach: false));
+    }
+
+    /// <summary>Attache de nouveau un disque, à la même lettre : en écriture le temps de le modifier, puis en lecture.</summary>
+    /// <exception cref="InstalledHostException">Disque ou lettre pris entre-temps ; le disque est alors détaché.</exception>
+    public async Task<OpenedDisk> ReopenAsync(OpenedDisk disk, bool write, WorkspaceLayout layout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(disk);
+        ArgumentNullException.ThrowIfNull(layout);
+        await CloseAsync(disk, layout).ConfigureAwait(false);
+        var (opened, root) = await AttachAsync(disk.Path, write, disk.Root[..1], layout, cancellationToken).ConfigureAwait(false);
+        return opened ?? new OpenedDisk(disk.Path, root, null);
+    }
+
+    private async Task<(OpenedDisk? Disk, string Root)> AttachAsync(string path, bool write, string? letter, WorkspaceLayout layout, CancellationToken cancellationToken)
+    {
+        // Même extension : elle donne le format.
+        var copy = write ? null : WinPath.Combine(Folder(layout), $"lecture-{Guid.NewGuid():N}{WinPath.GetExtension(path)}");
+        var attached = await RunAsync<DiskResult>(layout, "Disk", DiskVariables(path, copy, letter, attach: true), cancellationToken: cancellationToken).ConfigureAwait(false);
+        var root = attached.Root ?? throw new InstalledHostException("Pas de Windows sur ce disque.", path);
+        return (attached.Attached ? new OpenedDisk(path, root, copy) { Children = attached.Children ?? [] } : null, root);
+    }
+
+    internal static Dictionary<string, object?> DiskVariables(string path, string? copy, string? letter, bool attach) => new()
+    {
+        ["NtlDisk"] = path,
+        ["NtlCopy"] = copy,
+        ["NtlLetter"] = letter,
+        ["NtlAttach"] = attach,
+    };
 
     /// <summary>Compare un Windows à un preset.</summary>
     /// <exception cref="InstalledHostException">Le script n'a pas rendu de résultat.</exception>
@@ -335,7 +382,7 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
         return lines.Count == 0 ? null : string.Join('\n', lines);
     }
 
-    private sealed record DiskResult(string? Root, bool Attached);
+    private sealed record DiskResult(string? Root, bool Attached, IReadOnlyList<string>? Children);
 
     private sealed record UpdateList<T>(IReadOnlyList<T> Items);
 }

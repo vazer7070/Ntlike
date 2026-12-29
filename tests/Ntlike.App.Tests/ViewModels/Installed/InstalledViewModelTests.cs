@@ -52,7 +52,7 @@ public sealed class InstalledViewModelTests : IDisposable
         Assert.True(mounted.ReadOnly);
         Assert.Equal("Windows installé", mounted.StatusText);
         Assert.Equal("PC-COMPTA-12", mounted.DisplayName);
-        Assert.Equal(@"Professional 25H2 (26200.6584) · fr-FR · x64 · C:\", Page.Description);
+        Assert.Equal(@"Windows 11 Professionnel 25H2 (26200.6584) · fr-FR · x64 · C:\", Page.Description);
 
         await Page.CloseCommand.ExecuteAsync(null);
         Assert.Null(_host.Session.Mounted);
@@ -71,6 +71,32 @@ public sealed class InstalledViewModelTests : IDisposable
         Assert.False(Page.Preset.CanUseUsers);
         await Page.CloseCommand.ExecuteAsync(null);
         Assert.Equal([@"open D:\VM\poste.vhdx", @"close D:\VM\poste.vhdx"], _host.Host.Installed.Calls);
+    }
+
+    /// <summary>Le disque n'est ouvert en écriture que le temps de l'exécution ; ses points de contrôle sont annoncés avant.</summary>
+    [Fact]
+    public async Task VirtualDisk_IsWritableOnlyWhileAPlanRuns()
+    {
+        var computer = _host.Host.Installed;
+        computer.Children = ["poste_1.avhdx", "poste_2.avhdx"];
+        await Page.OnActivatedAsync();
+        Page.Target = @"D:\VM\poste.vhdx";
+        await Page.OpenCommand.ExecuteAsync(null);
+        computer.Calls.Clear();
+
+        await Page.Repair.SimulateCommand.ExecuteAsync(null);
+        Assert.Empty(computer.Calls);
+        await Page.Repair.RepairCommand.ExecuteAsync(null);
+        Assert.Equal([@"write D:\VM\poste.vhdx", @"read D:\VM\poste.vhdx"], computer.Calls);
+        Assert.EndsWith("\nModifier poste.vhdx rend inutilisable : poste_1.avhdx et 1 autre(s).", _host.Dialogs.Messages[^1].Message, StringComparison.Ordinal);
+        Assert.NotNull(_host.Session.Mounted);
+
+        // Le disque pris entre-temps : rien n'est lancé.
+        computer.Error = new InstalledHostException("Disque utilisé.");
+        var runs = _host.Runner.Commands.Count;
+        await Page.Repair.RepairCommand.ExecuteAsync(null);
+        Assert.Equal(("error", "Disque utilisé.", runs), (_host.Dialogs.Messages[^1].Kind, _host.Dialogs.Messages[^1].Message, _host.Runner.Commands.Count));
+        Assert.Null(_host.Session.Mounted);
     }
 
     [Fact]
@@ -201,6 +227,22 @@ public sealed class InstalledViewModelTests : IDisposable
         _host.Host.Installed.LastUpgrade = new UpgradeResult { State = UpgradeState.Failed, Text = "Échec 0xC1900208", Advice = "Application incompatible", Details = ["Ancien antivirus"] };
         await Page.Upgrade.ReadResultCommand.ExecuteAsync(null);
         Assert.Equal(("Échec 0xC1900208", "Application incompatible\nAncien antivirus"), (Page.Upgrade.ResultText, Page.Upgrade.ResultDetails));
+
+        var folder = Directory.CreateTempSubdirectory("ntlike-niveau-").FullName;
+        try
+        {
+            var script = Path.Combine(folder, "niveau.ps1");
+            _host.Dialogs.FilesToSave.Enqueue(script);
+            Page.Upgrade.ApplyToUsers = true;
+            Page.Upgrade.ExportScriptCommand.Execute(null);
+            Assert.Contains("$NtlApply = 'niveau.preset.ps1'", File.ReadAllText(script), StringComparison.Ordinal);
+            Assert.Contains("$NtlUsers = $true", File.ReadAllText(script), StringComparison.Ordinal);
+            Assert.True(File.Exists(Path.Combine(folder, "niveau.preset.ps1")));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
 
         // Un autre preset remplace les champs.
         _host.Session.LoadPreset(CreatePreset(), null);

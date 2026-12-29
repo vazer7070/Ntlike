@@ -29,16 +29,22 @@ public sealed class FakeInstalledHost : IInstalledHost
 
     public Task<OpenedWindows> OpenAsync(string? target, WorkspaceLayout layout, CancellationToken cancellationToken = default) => Answer("open " + target, () =>
         target is null ? new OpenedWindows(Computer, null)
-            : new OpenedWindows(Computer with { Root = InstalledHost.IsDiskFile(target) ? @"F:\" : target, Online = false, Computer = "PC-EXTERNE" }, InstalledHost.IsDiskFile(target) ? target : null));
+            : new OpenedWindows(Computer with { Root = InstalledHost.IsDiskFile(target) ? @"F:\" : target, Online = false, Computer = "PC-EXTERNE" }, InstalledHost.IsDiskFile(target) ? new OpenedDisk(target, @"F:\", @"C:\NTLike\Temp\lecture.vhdx") { Children = Children } : null));
 
-    public Task CloseAsync(string disk, WorkspaceLayout layout) => Answer("close " + disk, () => true);
+    /// <summary>Points de contrôle du disque virtuel.</summary>
+    public IReadOnlyList<string> Children { get; set; } = [];
+
+    public Task CloseAsync(OpenedDisk disk, WorkspaceLayout layout) => Answer("close " + disk.Path, () => true);
+
+    public Task<OpenedDisk> ReopenAsync(OpenedDisk disk, bool write, WorkspaceLayout layout, CancellationToken cancellationToken = default) =>
+        Answer((write ? "write " : "read ") + disk.Path, () => disk with { Copy = write ? null : @"C:\NTLike\Temp\lecture.vhdx" });
 
     public Task<InstalledComparison> CompareAsync(Preset preset, InstalledRequest options, WorkspaceLayout layout, IPlanInputs? inputs = null, CancellationToken cancellationToken = default) =>
         Answer("compare" + (options.Users ? " users" : string.Empty), () => Comparison ?? new InstalledComparison { Kind = "ntlike-installed", Preset = preset.Name, Computer = new ComparedComputer { Name = options.Windows.Computer } });
 
     public Dictionary<RepairKind, RepairResult> Repairs { get; } = [];
 
-    public UpgradeCheck Upgrade { get; set; } = new() { Edition = "Windows 11 Professionnel", Version = "26200.7462", From = "26200.6584", Languages = ["fr-FR"], Architecture = "x64" };
+    public UpgradeCheck Upgrade { get; set; } = new() { Edition = "Professional", Version = "26200.7462", From = "26200.6584", Languages = ["fr-FR"], Architecture = "x64" };
 
     public UpgradeResult LastUpgrade { get; set; } = new() { Text = "Aucune mise à niveau" };
 

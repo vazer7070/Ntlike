@@ -16,6 +16,7 @@ public sealed partial class InstalledContext : ObservableObject
 {
     private readonly IShellService _shell;
     private readonly IProcessRunner _runner;
+    private readonly ImageBrowseService _browse;
     private PlanRun? _observed;
 
     public InstalledContext(
@@ -27,8 +28,10 @@ public sealed partial class InstalledContext : ObservableObject
         IDialogService dialogs,
         ActivityLog log,
         IShellService shell,
-        IProcessRunner runner)
+        IProcessRunner runner,
+        ImageBrowseService browse)
     {
+        _browse = browse;
         Session = session;
         Host = host;
         Build = build;
@@ -114,7 +117,15 @@ public sealed partial class InstalledContext : ObservableObject
             return false;
         }
 
-        if (!whatIf && !Dialogs.Confirm(title, $"Modifier {computer} ?\n{consequence ?? Steps(plan)}", isDanger: true))
+        var disk = _browse.InstalledDisk;
+        if (!whatIf && !Dialogs.Confirm(title, string.Join('\n', new[] { $"Modifier {computer} ?", consequence ?? Steps(plan), disk?.Warning }.Where(t => t is not null)), isDanger: true))
+        {
+            return false;
+        }
+
+        // Un disque virtuel n'est ouvert en écriture que le temps de le modifier.
+        var write = !whatIf && disk is not null;
+        if (write && !await Operation.RunAsync("Ouverture du disque…", title, (_, token) => _browse.ReopenInstalledAsync(write: true, token)).ConfigureAwait(true))
         {
             return false;
         }
@@ -123,6 +134,11 @@ public sealed partial class InstalledContext : ObservableObject
         var running = Runs.RunAsync(plan, new PlanRunOptions { WhatIf = whatIf });
         Observe(Runs.Current);
         var run = await running.ConfigureAwait(true);
+        if (write)
+        {
+            await Operation.RunAsync("Fermeture du disque…", title, (_, token) => _browse.ReopenInstalledAsync(write: false, token)).ConfigureAwait(true);
+        }
+
         OnPropertyChanged(nameof(NeedsRestart));
         OnPropertyChanged(nameof(RestartText));
         OnPropertyChanged(nameof(ReportFile));

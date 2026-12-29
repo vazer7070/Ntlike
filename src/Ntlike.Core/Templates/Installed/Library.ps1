@@ -12,6 +12,7 @@ $script:NtlRestart = $false
 $script:NtlFailures = 0
 $script:NtlChanges = 0
 $script:NtlErrors = $null
+$script:NtlLeft = New-Object System.Collections.ArrayList
 [Ntlike.Offline.Registry]::Online = [bool]$NtlHost.Online
 
 # Même ligne qu'une image, gardée aussi dans le journal de l'ordinateur quand il est ouvert.
@@ -41,6 +42,21 @@ function Add-NtlNote {
 function Get-NtlMessage {
     param($ErrorRecord)
     return (($ErrorRecord.Exception.GetBaseException().Message) -replace '\s+', ' ').Trim()
+}
+
+# Ce qui n'a pas pu être lu : un échec en correction ; en comparaison, le résultat est incomplet.
+function Add-NtlUnread {
+    param([string]$Area, [string]$Name, $ErrorRecord)
+    $message = Get-NtlMessage $ErrorRecord
+    if ($script:NtlApply) {
+        $script:NtlFailures++
+        Write-NtlWarning ($Name + ' : ' + $message)
+        $NtlSection = 'settings'
+        if ($Area -ne $Name) { Write-NtlReport -Status 'refused' -Name $Name -Detail $message }
+    }
+    else { Add-NtlNote ('Non lu, ' + $Name + ' : ' + $message) }
+    if (-not $script:NtlErrors) { $script:NtlErrors = New-Object System.Collections.ArrayList }
+    [void]$script:NtlErrors.Add($Area)
 }
 
 # Fait une correction et l'écrit au rapport ; un échec n'arrête pas les autres.
@@ -213,10 +229,13 @@ function Sync-NtlApps {
         }
         Invoke-NtlSystemApps -patterns @(Get-NtlPatterns 'systemApps') -protected @(Get-NtlProtected 'systemApps') -software $NtlHost.Software -mount $NtlHost.Mount
     }
+    if (-not $script:NtlApply) { Compare-NtlAddedApps }
+}
+
+function Compare-NtlAddedApps {
     foreach ($entry in @($NtlReference.addApps)) {
         if (-not $entry) { continue }
         if (-not $entry.match) { Add-NtlNote ('Présence non vérifiable : ' + $entry.name); continue }
-        if ($script:NtlApply) { continue }
         $like = ConvertTo-NtlLikePattern -Pattern $entry.match
         if (@(Get-NtlHostPackages | Where-Object { $_.Name -like $like -or $_.Package -like ($like + '_*') }).Count -eq 0) {
             Add-NtlDifference -Section 'components' -Kind 'missing' -Name $entry.name
@@ -491,12 +510,16 @@ function Get-NtlUsers {
         $name = ($folder -replace '^.*\\', '')
         if ([Ntlike.Offline.Registry]::Exists('HKU\' + $sid + '\Software')) { @{ Name = $name; Root = 'HKU\' + $sid; Classes = 'HKU\' + $sid + '_Classes' }; continue }
         $file = Join-Path $folder 'NTUSER.DAT'
-        if (Test-Path -LiteralPath $file) { @{ Name = $name; Root = 'NTLIKE_USER_' + ($sid -replace '^.*-', ''); File = $file } }
+        # Une comparaison ne décharge pas la ruche d'une correction en cours : elle a ses propres noms.
+        $root = $(if ($script:NtlApply) { 'NTLIKE_USER_' } else { 'NTLIKE_READ_' }) + ($sid -replace '^.*-', '')
+        if (Test-Path -LiteralPath $file) { @{ Name = $name; Root = $root; File = $file; ClassesFile = (Join-Path $folder 'AppData\Local\Microsoft\Windows\UsrClass.dat') } }
     }
 }
 
 function Mount-NtlUserHive {
     param([string]$Name, [string]$File)
+    # Une exécution interrompue l'a laissée chargée.
+    if ([Ntlike.Offline.Registry]::Exists($Name)) { Dismount-NtlUserHive -Name $Name }
     Invoke-NtlTool -File 'reg.exe' -Arguments @('load', ('HKLM\' + $Name), $File)
 }
 
@@ -515,29 +538,46 @@ function Open-NtlDefaultUser {
     if ($NtlHost.User -or -not (Test-Path -LiteralPath (Join-Path $NtlHost.Mount 'Users\Default\NTUSER.DAT'))) { return $null }
     $file = Join-Path $NtlHost.Mount 'Users\Default\NTUSER.DAT'
     $folder = $null
+    $name = 'NTLIKE_INSTALLED_USER'
     if (-not $Write) {
+        $name = 'NTLIKE_INSTALLED_COPY'
         $folder = Join-Path ([System.IO.Path]::GetTempPath()) ('ntlike-profil-' + [Guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $folder
         $copy = Join-Path $folder 'NTUSER.DAT'
         Copy-Item -LiteralPath $file -Destination $copy
         $file = $copy
     }
-    try { Mount-NtlUserHive -Name 'NTLIKE_INSTALLED_USER' -File $file }
+    try { Mount-NtlUserHive -Name $name -File $file }
     catch {
-        Add-NtlNote ('Réglages des nouveaux comptes non lus : ' + (Get-NtlMessage $_))
+        Add-NtlUnread -Area 'registry' -Name 'Réglages des nouveaux comptes' -ErrorRecord $_
         if ($folder) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
         return $null
     }
-    $NtlHost.User = 'NTLIKE_INSTALLED_USER'
-    return @{ Folder = $folder }
+    $NtlHost.User = $name
+    return @{ Folder = $folder; Name = $name }
 }
 
 function Close-NtlDefaultUser {
     param($Opened)
     if (-not $Opened) { return }
     $NtlHost.User = ''
-    try { Dismount-NtlUserHive -Name 'NTLIKE_INSTALLED_USER' }
+    try { Dismount-NtlUserHive -Name $Opened.Name }
     finally { if ($Opened.Folder) { Remove-Item -LiteralPath $Opened.Folder -Recurse -Force -ErrorAction SilentlyContinue } }
+}
+
+# Donnée et type d'une valeur ; $null si elle est absente.
+function Get-NtlRawValue {
+    param([string]$Key, [string]$Name)
+    $type = 0
+    $data = [Ntlike.Offline.Registry]::ReadBytes($Key, $Name, [ref]$type)
+    if ($null -ne $data) { return @{ Type = $type; Hex = ([BitConverter]::ToString($data) -replace '-', '').ToLowerInvariant() } }
+}
+
+function Get-NtlTypeName {
+    param([int]$Type)
+    $names = @{ 0 = 'REG_NONE'; 1 = 'REG_SZ'; 2 = 'REG_EXPAND_SZ'; 3 = 'REG_BINARY'; 4 = 'REG_DWORD'; 7 = 'REG_MULTI_SZ'; 11 = 'REG_QWORD' }
+    if ($names.ContainsKey($Type)) { return $names[$Type] }
+    return 'type ' + $Type
 }
 
 # Compare une opération à une clé ; renvoie $null si elle est déjà faite, sinon la donnée actuelle (« absent »).
@@ -550,9 +590,16 @@ function Get-NtlOperationState {
         'deleteValue' { if ($exists -and $null -ne ([Ntlike.Offline.Registry]::Read($Key, [string]$Operation.name))) { return 'présente' } else { return $null } }
     }
     if ($Operation.ifKey -and -not $exists) { return $null }
+    $raw = Get-NtlRawValue -Key $Key -Name ([string]$Operation.name)
+    if ($null -eq $raw) { return 'absente' }
+    if ($Operation.hidden) {
+        $secret = $NtlSecrets.PSObject.Properties[[string]$Operation.id]
+        if (-not $secret) { Add-NtlNote ('Valeur secrète non vérifiée : ' + $Operation.setting); return $null }
+        if ($raw.Type -eq [int]$Operation.type -and $raw.Hex -eq [string]$secret.Value) { return $null }
+        return 'autre valeur'
+    }
     $actual = ConvertTo-NtlValueText ([Ntlike.Offline.Registry]::Read($Key, [string]$Operation.name))
-    if ($null -eq $actual) { return 'absente' }
-    if ($Operation.hidden) { return $null }
+    if ($raw.Type -ne [int]$Operation.type) { return ($actual + ' (' + (Get-NtlTypeName $raw.Type) + ')') }
     if ($actual -ceq [string]$Operation.text) { return $null }
     return $actual
 }
@@ -574,8 +621,8 @@ function Set-NtlOperation {
             $data = ConvertFrom-NtlHex $bytes
             [Ntlike.Offline.Registry]::WriteBytes($Key, [string]$Operation.name, [int]$Operation.type, $data)
             # UCPD laisse croire à une écriture réussie.
-            $read = [Ntlike.Offline.Registry]::Read($Key, [string]$Operation.name)
-            if ($null -eq $read) { throw 'écriture refusée par Windows' }
+            $raw = Get-NtlRawValue -Key $Key -Name ([string]$Operation.name)
+            if ($null -eq $raw -or $raw.Type -ne [int]$Operation.type -or $raw.Hex -ne $bytes) { throw 'écriture refusée par Windows' }
         }
     }
 }
@@ -584,22 +631,63 @@ function Sync-NtlRegistry {
     $operations = @($NtlReference.registry | Where-Object { $_ })
     if ($operations.Count -eq 0) { return }
     $personal = @($operations | Where-Object { $_.key -like 'HKCU\*' })
+    $classes = @($personal | Where-Object { $_.key -match '^HKCU\\Software\\Classes(\\|$)' })
     $opened = $null
     if ($personal.Count -gt 0) { $opened = Open-NtlDefaultUser -Write:$script:NtlApply }
     try {
         $accounts = @()
         if ($personal.Count -gt 0) { $accounts = @(Get-NtlUsers) }
         foreach ($account in @(@{ Name = ''; Root = '' }) + $accounts) {
-            $mounted = $false
-            if ($account.File) {
-                try { Mount-NtlUserHive -Name $account.Root -File $account.File; $mounted = $true }
-                catch { Add-NtlNote ('Compte non lu : ' + $account.Name); continue }
+            $mounted = @()
+            try {
+                if ($account.File) {
+                    try {
+                        Mount-NtlUserHive -Name $account.Root -File $account.File
+                        $mounted += $account.Root
+                        if ($classes.Count -gt 0) {
+                            Mount-NtlUserHive -Name ($account.Root + '_Classes') -File $account.ClassesFile
+                            $account.Classes = $account.Root + '_Classes'
+                            $mounted += $account.Classes
+                        }
+                    }
+                    catch { Add-NtlUnread -Area 'registry' -Name ('Compte ' + $account.Name) -ErrorRecord $_ }
+                    if ($mounted.Count -eq 0) { continue }
+                }
+                Sync-NtlRegistryRoot -Operations $operations -Account $account
+                if ($account.Root -and $account.Root -eq $NtlHost.User -and $classes.Count -gt 0) { Sync-NtlFirstLogon -Operations $classes }
             }
-            try { Sync-NtlRegistryRoot -Operations $operations -Account $account }
-            finally { if ($mounted) { Dismount-NtlUserHive -Name $account.Root } }
+            finally { foreach ($name in $mounted) { Dismount-NtlUserHive -Name $name } }
         }
     }
     finally { Close-NtlDefaultUser $opened }
+}
+
+# HKCU\Software\Classes n'existe qu'après la première session : un nouveau compte l'écrit lui-même, une fois.
+function Sync-NtlFirstLogon {
+    param($Operations)
+    foreach ($operation in @($Operations | Where-Object { $_.hidden })) { Add-NtlNote ('Valeur secrète absente des nouveaux comptes : ' + $operation.setting) }
+    $content = [string]$NtlReference.classesScript
+    if (-not $content) { return }
+    $folder = Join-Path $NtlHost.Mount 'Windows\Setup\NTLike'
+    # L'image le fait déjà.
+    $image = Join-Path $folder 'Scripts\UserFirstLogon.ps1'
+    if (Test-Path -LiteralPath $image -PathType Leaf) {
+        $text = [System.IO.File]::ReadAllText($image)
+        if (@($Operations | Where-Object { -not $_.hidden -and $text.IndexOf(([string]$_.key).Substring(5), [System.StringComparison]::OrdinalIgnoreCase) -lt 0 }).Count -eq 0) { return }
+    }
+    $file = Join-Path $folder 'Classes.ps1'
+    $key = $NtlHost.User + '\Software\Microsoft\Windows\CurrentVersion\RunOnce'
+    $command = '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "%SystemRoot%\Setup\NTLike\Classes.ps1"'
+    $current = $null
+    if (Test-Path -LiteralPath $file -PathType Leaf) { $current = [System.IO.File]::ReadAllText($file) }
+    if ($current -ceq $content -and [string][Ntlike.Offline.Registry]::Read($key, 'NTLikeClasses') -ceq $command) { return }
+    $name = 'HKCU\Software\Classes (Nouveaux comptes)'
+    if (-not $script:NtlApply) { Add-NtlDifference -Section 'settings' -Kind 'missing' -Name $name; return }
+    Invoke-NtlChange -NtlArea 'settings' -NtlStatus 'changed' -NtlName $name -NtlDetail 'à la première session' -NtlChange {
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        [System.IO.File]::WriteAllText($file, $content, (New-Object System.Text.UTF8Encoding($true)))
+        [Ntlike.Offline.Registry]::WriteBytes($key, 'NTLikeClasses', 2, [System.Text.Encoding]::Unicode.GetBytes($command + "`0"))
+    }
 }
 
 function Sync-NtlRegistryRoot {
@@ -612,10 +700,17 @@ function Sync-NtlRegistryRoot {
         if ($personal -ne [bool]$user) { continue }
         $key = Get-NtlKey -Key $operation.key -User $user
         if ($personal -and $operation.key -match '^HKCU\\Software\\Classes(\\|$)') {
+            # Compte non lu, déjà signalé ; nouveau compte : Sync-NtlFirstLogon.
             if (-not $Account.Classes) { continue }
             $key = $Account.Classes + ($operation.key -replace '^HKCU\\Software\\Classes', '')
         }
         if (-not $key) { Add-NtlNote ('Ruche non lue : ' + $operation.key); continue }
+        if ($operation.file -and -not (Test-Path -LiteralPath (Join-Path $NtlHost.Mount $operation.file) -PathType Leaf)) {
+            # Le registre ne désigne jamais un fichier absent.
+            if ($script:NtlApply) { [void]$script:NtlLeft.Add([string]$operation.setting) }
+            else { Add-NtlDifference -Section $operation.section -Kind 'missing' -Name $operation.setting }
+            continue
+        }
         $actual = Get-NtlOperationState -Operation $operation -Key $key
         if ($null -eq $actual) { continue }
         $label = [string]$operation.setting
@@ -651,8 +746,8 @@ function Get-NtlInstalledNames {
     }
 }
 
-function Sync-NtlSoftware {
-    if ($NtlSoftware.Count -eq 0 -or $script:NtlApply) { return }
+function Compare-NtlSoftware {
+    if ($NtlSoftware.Count -eq 0) { return }
     if (-not $NtlHost.Online) { Add-NtlNote 'Logiciels : seulement sur un Windows démarré.'; return }
     $names = $null
     foreach ($item in $NtlSoftware) {
@@ -679,21 +774,42 @@ function Get-NtlInstalledUpdates {
     }
 }
 
-function Sync-NtlUpdates {
+function Compare-NtlUpdates {
     $updates = @($NtlReference.updates | Where-Object { $_ })
-    if ($updates.Count -eq 0 -or $script:NtlApply) { return }
+    if ($NtlReference.catalogUpdates) { Add-NtlNote 'Mises à jour du catalogue non vérifiées.' }
+    if ($updates.Count -eq 0) { return }
     if (-not $NtlHost.Online) { Add-NtlNote 'Mises à jour : voir la page « Mises à jour ».'; return }
     $installed = @(Get-NtlInstalledUpdates)
+    $computer = Get-NtlComputer
+    $revision = [int](([string]$computer.version) -split '\.')[1]
     $packages = $null
     foreach ($update in $updates) {
+        $editions = @($update.editions | Where-Object { $_ })
+        if ($editions.Count -gt 0 -and @($editions | Where-Object { $computer.edition -like $_ }).Count -eq 0) {
+            # Un index désigne une image, pas un Windows installé.
+            if (@($editions | Where-Object { $_ -match '^\d+$' }).Count -gt 0) { Add-NtlNote ('Mise à jour non vérifiable : ' + $update.name) }
+            continue
+        }
         if (-not $update.kb) { Add-NtlNote ('Mise à jour non vérifiable : ' + $update.name); continue }
         if ($installed -contains [int]$update.kb) { continue }
-        # Une cumulative plus récente remplace les précédentes, qui disparaissent de la liste.
-        if ($update.cumulative -and @($installed | Where-Object { $_ -gt [int]$update.kb }).Count -gt 0) { continue }
         if ($null -eq $packages) { $packages = @(Get-NtlHostCbsPackages) }
         if (@($packages | Where-Object { $_ -like ('*KB' + $update.kb + '*') }).Count -gt 0) { continue }
+        if ($update.cumulative) {
+            # Une cumulative plus récente remplace les précédentes, qui disparaissent de la liste ; une autre mise à jour a aussi un numéro plus grand.
+            if ($update.revision) { if ($revision -ge [int]$update.revision) { continue } }
+            elseif (@($installed | Where-Object { $_ -gt [int]$update.kb }).Count -gt 0) { Add-NtlNote ('Mise à jour non vérifiable : ' + $update.name); continue }
+        }
         Add-NtlDifference -Section 'updates' -Kind 'missing' -Name $update.name
     }
+}
+
+# Ce que le preset demande et que ce script seul n'installe pas : noms de ce qui manque à cet ordinateur.
+function Get-NtlLeft {
+    $script:NtlApply = $false
+    foreach ($check in @({ Compare-NtlAddedApps }, { Compare-NtlSoftware }, { Compare-NtlUpdates })) {
+        try { & $check } catch { Add-NtlUnread -Area 'left' -Name 'éléments ajoutés' -ErrorRecord $_ }
+    }
+    foreach ($item in @($script:NtlLeft) + @($script:NtlDifferences | ForEach-Object { $_.name })) { if ($item) { $item } }
 }
 
 # ----- Enchaînement ----------------------------------------------------------
@@ -708,8 +824,8 @@ $NtlSections = [ordered]@{
     services = { Sync-NtlServices }
     drivers = { Sync-NtlDrivers }
     registry = { Sync-NtlRegistry }
-    software = { Sync-NtlSoftware }
-    updates = { Sync-NtlUpdates }
+    software = { if (-not $script:NtlApply) { Compare-NtlSoftware } }
+    updates = { if (-not $script:NtlApply) { Compare-NtlUpdates } }
 }
 
 # Une section illisible n'empêche pas les autres.
@@ -717,14 +833,7 @@ function Invoke-NtlSections {
     param([string[]]$Names, [bool]$Apply)
     $script:NtlApply = $Apply
     foreach ($name in $Names) {
-        try { & $NtlSections[$name] }
-        catch {
-            $message = Get-NtlMessage $_
-            if ($Apply) { $script:NtlFailures++; Write-NtlWarning ($name + ' : ' + $message) }
-            else { Add-NtlNote ('Non lu, ' + $name + ' : ' + $message) }
-            if (-not $script:NtlErrors) { $script:NtlErrors = New-Object System.Collections.ArrayList }
-            [void]$script:NtlErrors.Add($name)
-        }
+        try { & $NtlSections[$name] } catch { Add-NtlUnread -Area $name -Name $name -ErrorRecord $_ }
     }
 }
 

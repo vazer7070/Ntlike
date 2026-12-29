@@ -4,6 +4,7 @@ using Ntlike.App.Services.Exchange;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Services.Unattend;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Registry;
 using Ntlike.App.ViewModels.Exchange;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Unattend;
@@ -115,6 +116,55 @@ public sealed class PresetExchangeViewModelTests : IDisposable
         Assert.True(_host.Session.IsDirty);
     }
 
+    /// <summary>Un réglage écrit dans la source se propose, même s'il vaut celui d'un preset neuf.</summary>
+    [Theory]
+    [InlineData(PresetMergeMode.Complete)]
+    [InlineData(PresetMergeMode.Replace)]
+    public async Task ValuesEqualToTheDefaults_AreProposed(PresetMergeMode mode)
+    {
+        Preset.Unattend.TimeZone = "UTC";
+        Preset.Unattend.UserLocale = "en-US";
+        var rules = Write("regles.ini", "[Settings]\nPriority=Default\n[Default]\nTimeZoneName=Romance Standard Time\nUserLocale=fr-FR\n");
+        _windows.Actions.Enqueue(w =>
+        {
+            var part = Assert.Single(((PresetImportViewModel)w).Parts);
+            part.Mode = mode;
+            var zone = Assert.Single(part.Rows, r => r.Name == "Fuseau horaire");
+            Assert.True(zone.IsConflict);
+            Assert.Single(part.Rows, r => r.Name == "Formats régionaux").IsChecked = false;
+            zone.IsChecked = true;
+            ((PresetImportViewModel)w).ImportCommand.Execute(null);
+        });
+        await Exchange.ImportAsync(rules);
+        Assert.Equal(("Romance Standard Time", "en-US", true), (Preset.Unattend.TimeZone, Preset.Unattend.UserLocale, Preset.Unattend.Enabled));
+    }
+
+    [Fact]
+    public async Task ImportedSystem_IsTakenByAnEmptyPreset()
+    {
+        var linux = Write("linux.ntlike.json", PresetSerializer.Save(new Preset { Name = "Serveur", System = PresetSystem.Linux, Linux = { Packages = { Install = ["nginx"] }, Services = { Enable = ["ssh"] } } }));
+        _windows.Actions.Enqueue(w =>
+        {
+            Assert.Empty(((PresetImportViewModel)w).Issues);
+            ((PresetImportViewModel)w).ImportCommand.Execute(null);
+        });
+        await Exchange.ImportAsync(linux);
+        Assert.Equal(PresetSystem.Linux, Preset.System);
+
+        Preset.System = PresetSystem.Windows;
+        _windows.Actions.Enqueue(w => Assert.Equal("NTL-IMP-008", Assert.Single(((PresetImportViewModel)w).Issues).Code));
+        await Exchange.ImportAsync(linux);
+    }
+
+    [Fact]
+    public async Task ImportedPreset_KeepsItsFiles()
+    {
+        var file = Write("parc.ntlike.json", PresetSerializer.Save(new Preset { Name = "Parc", Drivers = { Sources = [new() { Path = @"{preset}\Pilotes" }] } }));
+        _windows.Actions.Enqueue(w => ((PresetImportViewModel)w).ImportCommand.Execute(null));
+        await Exchange.ImportAsync(file);
+        Assert.Equal(Path.GetDirectoryName(file) + @"\Pilotes", Assert.Single(Preset.Drivers.Sources).Path);
+    }
+
     [Fact]
     public async Task ClosedWindow_ChangesNothing()
     {
@@ -204,6 +254,45 @@ public sealed class PresetExchangeViewModelTests : IDisposable
         Assert.Equal("Romance Standard Time", PresetSerializer.LoadFile(path).Preset.Unattend.TimeZone);
         Assert.True(_host.Get<PresetDocumentService>().Save());
         Assert.Equal(2, _host.Get<PresetHistory>().List(path).Count);
+    }
+
+    [Fact]
+    public void EarlierVersion_DoesNotDiscardUnsavedChangesWithoutAsking()
+    {
+        _host.Dialogs.FilesToSave.Enqueue(Combine("poste.ntlike.json"));
+        Assert.True(_host.Get<PresetDocumentService>().Save());
+        Preset.Unattend.TimeZone = "UTC";
+        _host.Session.MarkDirty();
+        Assert.True(_host.Get<PresetDocumentService>().Save());
+
+        Preset.Unattend.ComputerName = "PC-01";
+        _host.Session.MarkDirty();
+        _host.Dialogs.ConfirmAnswer = false;
+        _windows.Actions.Enqueue(w => ((PresetHistoryViewModel)w).RestoreCommand.Execute(null));
+        Exchange.ShowHistoryCommand.Execute(null);
+        Assert.Equal(("PC-01", "UTC"), (Preset.Unattend.ComputerName, Preset.Unattend.TimeZone));
+        Assert.Contains(_host.Dialogs.Messages, m => m.Kind == "confirm");
+
+        _host.Dialogs.ConfirmAnswer = true;
+        _windows.Actions.Enqueue(w => ((PresetHistoryViewModel)w).RestoreCommand.Execute(null));
+        Exchange.ShowHistoryCommand.Execute(null);
+        Assert.Null(Preset.Unattend.ComputerName);
+    }
+
+    /// <summary>Image montée dont une ruche est abîmée.</summary>
+    [Fact]
+    public async Task DamagedHive_IsExplained()
+    {
+        var inventory = new FakeImageInventory { FailNext = new InvalidDataException("Ruche illisible : SOFTWARE") };
+        using var host = new TestHost(services =>
+        {
+            services.AddSingleton<IExchangeWindows>(_windows);
+            services.AddSingleton<IImageInventory>(inventory);
+        });
+        host.Session.Mounted = RegistryTestData.Mounted(RegistryTestData.Windows11Pro());
+        await host.Main.Exchange.ImportImageCommand.ExecuteAsync(null);
+        Assert.Empty(_windows.Shown);
+        Assert.Contains(host.Dialogs.Messages, m => m.Kind == "error" && m.Message.Contains("SOFTWARE", StringComparison.Ordinal));
     }
 
     [Fact]

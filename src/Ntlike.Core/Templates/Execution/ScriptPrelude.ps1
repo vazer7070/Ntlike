@@ -829,7 +829,7 @@ function Invoke-NtlPowerShellScript {
     $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' + (ConvertTo-NtlArgument -Value $path)
     $script:NtlLastProcessOk = $false
     try {
-        Invoke-NtlProcess -FileName $script:NtlPowerShell -Arguments $arguments -Description $Description -TimeoutSeconds $TimeoutSeconds -OutputKind $OutputKind -AllowFailure:$AllowFailure
+        Invoke-NtlProcess -FileName $script:NtlPowerShell -Arguments $arguments -Description $Description -SuccessExitCodes @(0, 3010) -TimeoutSeconds $TimeoutSeconds -OutputKind $OutputKind -AllowFailure:$AllowFailure
     }
     finally {
         $held.Dispose()

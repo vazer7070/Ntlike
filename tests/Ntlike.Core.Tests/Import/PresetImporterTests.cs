@@ -80,6 +80,17 @@ public sealed class PresetImporterTests
         Assert.Equal(PresetMergeMode.Complete, import.DefaultMode("domain"));
     }
 
+    /// <summary>Les réglages du fichier de réponses ne servent que s'il est produit ; un serveur de mises à jour n'en demande pas.</summary>
+    [Fact]
+    public void DeploymentToolkitRules_TurnTheAnswerFileOn()
+    {
+        var import = Read(Rules);
+        Assert.True(import.Preset.Unattend.Enabled);
+        Assert.DoesNotContain(PresetValidator.Validate(import.Preset), i => i.Code == "NTL-DOM-109");
+        Assert.True(Read("[Settings]\nPriority=Default\n[Default]\nJoinDomain=woodgrove.example\n").Preset.Unattend.Enabled);
+        Assert.False(Read("[Settings]\nPriority=Default\n[Default]\nWSUSServer=http://wsus.woodgrove.example\n").Preset.Unattend.Enabled);
+    }
+
     [Fact]
     public void ComputedRules_AreListedAndNotGuessed()
     {
@@ -87,6 +98,17 @@ public sealed class PresetImporterTests
         Assert.Null(import.Preset.Unattend.ComputerName);
         Assert.Equal(2, import.NotImported.Count);
         Assert.Empty(import.Parts);
+    }
+
+    /// <summary>MDT calcule ce qui est entre deux <c>#</c> et ce qui est entre deux <c>%</c>, dans toute propriété.</summary>
+    [Fact]
+    public void ComputedValues_AreRecognisedEverywhere()
+    {
+        var import = Read("[Settings]\nPriority=Default\n[Default]\nAdminPassword=Mot#passe\nJoinWorkgroup=%Atelier%\nAdministrators1=%UserDomain%\\%UserID%\nAdministrators2=WOODGROVE\\Support\n");
+        Assert.Equal("Mot#passe", import.Preset.Unattend.AdministratorPassword?.Data);
+        Assert.Equal([@"WOODGROVE\Support"], import.Preset.Domain.LocalAdministrators);
+        Assert.Equal(DomainJoinMode.None, import.Preset.Domain.Mode);
+        Assert.Equal(["[Default] JoinWorkgroup", "[Default] Administrators1"], import.NotImported.Select(i => i.Path));
     }
 
     [Fact]
@@ -135,6 +157,38 @@ public sealed class PresetImporterTests
         Assert.Equal(["ancien/optionInconnue", "package"], import.NotImported.Select(i => i.Path));
     }
 
+    /// <summary>Le même nom écrit deux fois avec une autre casse : le fichier est refusé avec une explication.</summary>
+    [Theory]
+    [InlineData("""<packages><package id="7zip" ID="git" /></packages>""")]
+    [InlineData("""{ "Sources": [], "sources": [] }""")]
+    [InlineData("""{ "Sources": [], "Sources": [] }""")]
+    [InlineData("""{ "schemaVersion": 1, "schemaVersion": 1 }""")]
+    [InlineData("""{ "Sources": [ { "Packages": [], "packages": [] } ] }""")]
+    public void NamesGivenTwice_AreExplained(string text) => Assert.Contains("illisible", Assert.Throws<ImportException>(() => Read(text)).Message, StringComparison.Ordinal);
+
+    [Fact]
+    public void Secrets_AreNotListed()
+    {
+        var ntlite = Read("""
+            <Preset xmlns="urn:schemas-nliteos-com:pn.v1">
+              <Unattended><Comptes><AdminPassword>TopSecret1</AdminPassword><Password><Value>TopSecret2</Value></Password></Comptes></Unattended>
+              <Commandes><Item>cmd /c outil.exe /password:TopSecret3 /quiet</Item><Item Password="TopSecret4" /></Commandes>
+              <Jetons><Item name="ApiToken">TopSecret5</Item><Item name="UserPIN">2468</Item><Item name="ProductKey">AAAAA-BBBBB</Item></Jetons>
+              <Tweaks><Item name="KeyboardDelay">31</Item></Tweaks>
+            </Preset>
+            """);
+        var text = string.Join('\n', ntlite.NotImported);
+        Assert.DoesNotContain("TopSecret", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("2468", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("AAAAA", text, StringComparison.Ordinal);
+        Assert.Contains("/quiet", text, StringComparison.Ordinal);
+        Assert.Contains("KeyboardDelay] = 31", text, StringComparison.Ordinal);
+
+        var chocolatey = Read("""<packages><package id="git" password="ChocoPw1" /><package password="ChocoPw2" /></packages>""");
+        Assert.DoesNotContain("ChocoPw", string.Join('\n', chocolatey.NotImported), StringComparison.Ordinal);
+        Assert.Equal(["git/password", "package"], chocolatey.NotImported.Select(i => i.Path));
+    }
+
     [Fact]
     public void RegistryFile_BecomesOperations()
     {
@@ -163,7 +217,7 @@ public sealed class PresetImporterTests
               <AppInfo><Version>2.3.5</Version></AppInfo>
               <Compatibility protectHidden="true"><ComponentFeatures><Feature enabled="no">Netflix</Feature></ComponentFeatures><MachineDrivers /></Compatibility>
               <Components><c>langime 'Input Method Editor (IME)'</c><c>Microsoft.BingNews 'News'</c></Components>
-              <Features><Feature name="NetFx3">true</Feature><Feature name="FonctionInventee">true</Feature></Features>
+              <Features><Feature name="NetFx3">true</Feature><Feature name="Fonction inventée">true</Feature></Features>
               <Packages><File>D:\WinUpdates\Windows11.0-KB5043080-x64.msu</File><File>D:\Outils\agent.exe</File></Packages>
               <Drivers><File>D:\Pilotes\net\e1d.inf</File></Drivers>
               <Tweaks><Settings><TweakGroup name="Compte"><Tweak name="System\\EnableLUA">1</Tweak></TweakGroup></Settings></Tweaks>
@@ -178,10 +232,36 @@ public sealed class PresetImporterTests
         Assert.Equal("PC-1", preset.Unattend.ComputerName);
         Assert.Equal(
             [
-                "Preset/Compatibility/ComponentFeatures/Feature", "Preset/Components/c", "Preset/Features/Feature[FonctionInventee]", "Preset/Packages/File",
+                "Preset/Compatibility/ComponentFeatures/Feature", "Preset/Components/c", "Preset/Features/Feature[Fonction inventée]", "Preset/Packages/File",
                 @"Preset/Tweaks/Settings/TweakGroup[Compte]/Tweak[System\\EnableLUA]",
             ],
             import.NotImported.Select(i => i.Path));
+    }
+
+    /// <summary>Un nom complet de capacité suffit à la reconnaître ; une fonctionnalité que le catalogue n'a pas garde son nom.</summary>
+    [Fact]
+    public void NtlitePreset_TakesWindowsNamesOutsideTheCatalog()
+    {
+        var preset = Read("""
+            <Preset xmlns="urn:schemas-nliteos-com:pn.v1">
+              <Components><c>App.StepsRecorder~~~~0.0.1.0 'Enregistreur'</c><c>OpenSSH.Client~~~~0.0.1.0</c><c>Language.Basic~~~fr-FR~0.0.1.0</c><c>telemetrie~interne</c><c>Microsoft-Windows-Foundation-Package~31bf3856ad364e35~amd64~~10.0.26100.1</c></Components>
+              <Features><Feature name="TelnetClient">true</Feature><Feature name="WorkFolders-Client">false</Feature><Feature name="Nom avec espaces">true</Feature></Features>
+            </Preset>
+            """);
+        Assert.Equal(["App.StepsRecorder~~~~0.0.1.0", "OpenSSH.Client~~~~0.0.1.0", "Language.Basic~~~fr-FR~0.0.1.0"], preset.Preset.Components.RemoveCapabilities);
+        Assert.Equal(["TelnetClient"], preset.Preset.Features.EnableFeatures);
+        Assert.Equal(["WorkFolders-Client"], preset.Preset.Components.DisableFeatures);
+        Assert.Equal(["Preset/Components/c", "Preset/Components/c", "Preset/Features/Feature[Nom avec espaces]"], preset.NotImported.Select(i => i.Path));
+    }
+
+    /// <summary>Le fichier de réponses d'un preset NTLite a les mêmes remarques qu'un fichier de réponses seul.</summary>
+    [Fact]
+    public void NtlitePreset_GivesTheRemarksOfItsAnswerFile()
+    {
+        const string file = """<unattend xmlns="urn:schemas-microsoft-com:unattend"><!-- Parc --><settings pass="specialize"><component name="Microsoft-Windows-Fictif"><Reglage>1</Reglage></component></settings></unattend>""";
+        var expected = Read(file).Issues;
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected.Select(i => i.Code), Read($"""<Preset xmlns="urn:schemas-nliteos-com:pn.v1"><Unattended>{file}</Unattended></Preset>""").Issues.Select(i => i.Code));
     }
 
     [Fact]
@@ -209,6 +289,37 @@ public sealed class PresetImporterTests
     }
 
     [Fact]
+    public void UpdateFolder_CountsOnlyUpdates()
+    {
+        var root = Directory.CreateTempSubdirectory("ntlike-maj-").FullName;
+        try
+        {
+            void Write(string prefix, string extension)
+            {
+                for (var i = 0; i < 5003; i++)
+                {
+                    File.WriteAllText(Path.Combine(root, $"{prefix}{i:D4}{extension}"), string.Empty);
+                }
+            }
+
+            Write("a", ".txt");
+            File.WriteAllText(Path.Combine(root, "windows11.0-kb5043080-x64.msu"), string.Empty);
+            var import = PresetImporter.Read(root);
+            Assert.Single(import.Preset.Updates.Packages);
+            Assert.Empty(import.NotImported);
+
+            Write("b", ".msu");
+            import = PresetImporter.Read(root);
+            Assert.Equal(5000, import.Preset.Updates.Packages.Count);
+            Assert.Contains("4 fichiers", Assert.Single(import.NotImported).ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void AnswerFile_ReplacesItsPartsOfThePreset()
     {
         var import = Read(AnswerFileReaderTests.Wsim);
@@ -218,6 +329,29 @@ public sealed class PresetImporterTests
         Assert.Equal(("Atelier", "PC-42", null), (merged.Name, merged.Unattend.ComputerName, merged.Unattend.RegisteredOwner));
         Assert.Equal(["A"], merged.Components.RemoveAppx);
         Assert.NotNull(import.AnswerFile);
+    }
+
+    /// <summary>Ce qu'un fichier écrit compte même s'il vaut le réglage d'un preset neuf ; ce qu'il n'écrit pas ne dit rien.</summary>
+    [Fact]
+    public void GivenSettings_ComeFromTheFile()
+    {
+        const string file = """
+            <unattend xmlns="urn:schemas-microsoft-com:unattend">
+              <settings pass="oobeSystem">
+                <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+                  <TimeZone>Romance Standard Time</TimeZone>
+                  <OOBE><HideEULAPage>true</HideEULAPage></OOBE>
+                </component>
+              </settings>
+            </unattend>
+            """;
+        var import = Read(file);
+        Assert.Equal(["unattend.timeZone", "unattend.hideEulaPage"], import.Given);
+        Assert.Equal(import.Given, Read($"""<Preset xmlns="urn:schemas-nliteos-com:pn.v1"><Unattended>{file}</Unattended></Preset>""").Given);
+        Assert.Equal(import.Given, import.With([new NotImportedItem("a", null, "b")]).Given);
+        var current = new Preset { Unattend = { TimeZone = "UTC", HideEulaPage = false, HideOemRegistration = false } };
+        Assert.Contains("unattend.hideEulaPage", PresetMerger.Merge(current, import.Preset, new PresetMergeOptions { Given = import.Given }).Conflicts.Select(c => c.Path));
+        Assert.DoesNotContain("unattend.hideEulaPage", PresetMerger.Merge(current, import.Preset).Conflicts.Select(c => c.Path));
     }
 
     /// <summary>Un fichier qui laisse Windows choisir la langue ou le fuseau donne un preset sans erreur.</summary>

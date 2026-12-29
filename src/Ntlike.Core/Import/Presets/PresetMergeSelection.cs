@@ -29,18 +29,24 @@ public sealed record PresetMergeItem(PresetPart Part, string Path, string? Item,
 public static class PresetMergeSelection
 {
     /// <summary>Ce que l'autre preset change dans une partie. Rien n'est appliqué.</summary>
-    public static IReadOnlyList<PresetMergeItem> Items(Preset current, Preset other, string part, PresetMergeMode mode)
+    /// <param name="current">Preset actuel.</param>
+    /// <param name="other">Autre preset.</param>
+    /// <param name="part">Partie.</param>
+    /// <param name="mode">Mode de la partie.</param>
+    /// <param name="given">Réglages que l'autre preset donne, même à leur valeur de départ (voir <see cref="PresetImport.Given"/>).</param>
+    public static IReadOnlyList<PresetMergeItem> Items(Preset current, Preset other, string part, PresetMergeMode mode, IReadOnlyCollection<string>? given = null)
     {
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(other);
         var (left, right) = (PresetTree.ToJson(current), PresetTree.ToJson(other));
         var items = new List<PresetMergeItem>();
-        var conflicts = mode == PresetMergeMode.Replace ? [] : PresetMerger.Merge(current, other, new PresetMergeOptions { Parts = [part] }).Conflicts.Select(c => c.OtherPath).ToHashSet(StringComparer.Ordinal);
-        foreach (var leaf in Leaves(right, part))
+        var conflicts = mode == PresetMergeMode.Replace ? [] : PresetMerger.Merge(current, other, new PresetMergeOptions { Parts = [part], Given = given }).Conflicts.Select(c => c.OtherPath).ToHashSet(StringComparer.Ordinal);
+        foreach (var leaf in Leaves(right, part, given))
         {
             var (value, isKnown) = Counterpart(left, leaf);
             // Même élément écrit avec une autre casse : rien à choisir.
-            if (isKnown && (PresetTree.Same(value, leaf.Value) || (leaf.IsElement && value is JsonValue)))
+            var wanted = leaf.IsElement && isKnown ? PresetLists.Align(PresetContract.TypeInfo(leaf.Property.PropertyType).ElementType!, value, leaf.Value) : leaf.Value;
+            if (isKnown && (PresetTree.Same(value, wanted) || (leaf.IsElement && value is JsonValue)))
             {
                 continue;
             }
@@ -54,7 +60,7 @@ public static class PresetMergeSelection
         if (mode == PresetMergeMode.Replace)
         {
             items.AddRange(Leaves(left, part)
-                .Where(leaf => leaf.IsElement ? !Counterpart(right, leaf).IsKnown : PresetTree.Same(Counterpart(right, leaf).Value, leaf.Initial))
+                .Where(leaf => leaf.IsElement ? !Counterpart(right, leaf).IsKnown : PresetTree.Same(Counterpart(right, leaf).Value, leaf.Initial) && !PresetParts.HasGiven(given, leaf.Path))
                 .Select(leaf => Item(left, leaf, leaf.Value, leaf.Initial, isConflict: false, isRemoval: true)));
         }
 
@@ -65,7 +71,7 @@ public static class PresetMergeSelection
     private static PresetMergeItem Item(JsonObject root, Leaf leaf, JsonNode? current, JsonNode? other, bool isConflict, bool isRemoval)
     {
         var (currentText, otherText) = PresetNamesText.Pair(leaf.Path, leaf.Property, current, other);
-        return new PresetMergeItem(PresetParts.Of(leaf.Path), leaf.Path, leaf.Label, PresetComparison.Show(leaf.Property, current), PresetComparison.Show(leaf.Property, other), isConflict, isRemoval)
+        return new PresetMergeItem(PresetParts.Of(leaf.Path), leaf.Path, leaf.Label, PresetComparison.Show(leaf.Property, current, other), PresetComparison.Show(leaf.Property, other, current), isConflict, isRemoval)
         {
             Name = PresetNamesText.Name(root, leaf.Path),
             CurrentText = currentText,
@@ -78,7 +84,8 @@ public static class PresetMergeSelection
     /// <param name="other">Autre preset.</param>
     /// <param name="mode">Mode de chaque partie, celui donné à <see cref="Items"/>.</param>
     /// <param name="chosen">Éléments pris.</param>
-    public static PresetMergeResult Merge(Preset current, Preset other, Func<string, PresetMergeMode> mode, IEnumerable<PresetMergeItem> chosen)
+    /// <param name="given">Réglages donnés, ceux indiqués à <see cref="Items"/>.</param>
+    public static PresetMergeResult Merge(Preset current, Preset other, Func<string, PresetMergeMode> mode, IEnumerable<PresetMergeItem> chosen, IReadOnlyCollection<string>? given = null)
     {
         ArgumentNullException.ThrowIfNull(mode);
         ArgumentNullException.ThrowIfNull(chosen);
@@ -86,27 +93,33 @@ public static class PresetMergeSelection
         var conflicts = new List<PresetConflict>();
         foreach (var part in chosen.GroupBy(i => i.Part.Id))
         {
-            var merged = MergePart(result, other, part.Key, mode(part.Key), part.ToList());
+            var merged = MergePart(result, other, part.Key, mode(part.Key), part.ToList(), given);
             result = merged.Preset;
             conflicts.AddRange(merged.Conflicts);
         }
 
-        return new PresetMergeResult(ReferenceEquals(result, current) ? PresetTree.FromJson(PresetTree.ToJson(current)) : result, PresetComparison.Compare(current, result, includeHeader: false), conflicts);
+        result = ReferenceEquals(result, current) ? PresetTree.FromJson(PresetTree.ToJson(current)) : result;
+        var changes = PresetComparison.Compare(current, result, includeHeader: false);
+        result.System = PresetMerger.SystemOf(current, other, changes);
+        return new PresetMergeResult(result, changes, conflicts) { Issues = PresetMerger.Check(current, other) };
     }
 
-    private static PresetMergeResult MergePart(Preset current, Preset other, string part, PresetMergeMode mode, List<PresetMergeItem> chosen)
+    private static PresetMergeResult MergePart(Preset current, Preset other, string part, PresetMergeMode mode, List<PresetMergeItem> chosen, IReadOnlyCollection<string>? given)
     {
-        if (mode == PresetMergeMode.Replace && Items(current, other, part, mode).All(chosen.Contains))
+        var offered = Items(current, other, part, mode, given);
+        if (mode == PresetMergeMode.Replace && offered.All(chosen.Contains))
         {
             return PresetMerger.Merge(current, other, new PresetMergeOptions { Parts = [part], Mode = _ => PresetMergeMode.Replace });
         }
 
         var (left, right) = (PresetTree.ToJson(current), PresetTree.ToJson(other));
         Remove(left, Leaves(left, part).Where(leaf => chosen.Any(c => c.IsRemoval && c.Path == leaf.Path)));
-        Remove(right, Leaves(right, part).Where(leaf => !chosen.Any(c => !c.IsRemoval && c.Path == leaf.Path)), out var moved);
+        // Ce que les deux presets ont déjà n'est pas proposé, mais peut suivre un élément pris.
+        Remove(right, Leaves(right, part).Where(leaf => offered.Any(o => !o.IsRemoval && o.Path == leaf.Path) && !chosen.Any(c => !c.IsRemoval && c.Path == leaf.Path)), out var moved);
         return PresetMerger.Merge(PresetTree.FromJson(left), PresetTree.FromJson(right), new PresetMergeOptions
         {
             Parts = [part],
+            Given = given?.Where(g => chosen.Any(c => !c.IsRemoval && PresetParts.IsWithin(g, c.Path))).ToList(),
             AlwaysChoose = mode == PresetMergeMode.Replace,
             TakeOtherAt = chosen.Where(c => !c.IsRemoval && (c.IsConflict || mode == PresetMergeMode.Replace)).Select(c => moved(c.Path)).ToHashSet(StringComparer.Ordinal),
         });
@@ -119,7 +132,7 @@ public static class PresetMergeSelection
     }
 
     /// <summary>Réglages choisis d'une partie : élément d'une liste, objet facultatif ou valeur.</summary>
-    private static List<Leaf> Leaves(JsonObject root, string part)
+    private static List<Leaf> Leaves(JsonObject root, string part, IReadOnlyCollection<string>? given = null)
     {
         var leaves = new List<Leaf>();
         var type = typeof(Preset);
@@ -135,7 +148,7 @@ public static class PresetMergeSelection
 
         void Visit(JsonPropertyInfo current, JsonNode? value, JsonNode? initial, string path)
         {
-            if (PresetTree.Same(value, initial))
+            if (PresetTree.Same(value, initial) && !PresetParts.HasGiven(given, path))
             {
                 return;
             }

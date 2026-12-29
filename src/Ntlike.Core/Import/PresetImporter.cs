@@ -4,6 +4,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Import;
 
@@ -64,7 +65,7 @@ public static class PresetImporter
                 _ => SoftwareListReader.ReadChocolatey(text, source),
             };
         }
-        catch (Exception ex) when (ex is XmlException or JsonException or PresetFormatException or InvalidOperationException)
+        catch (Exception ex) when (ex is XmlException or JsonException or PresetFormatException or InvalidOperationException or ArgumentException)
         {
             throw new ImportException($"{PresetImport.Label(kind)} illisible : {ex.Message}", ex);
         }
@@ -136,10 +137,15 @@ public static class PresetImporter
         try
         {
             root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject;
+
+            // Un nom écrit deux fois ne se voit qu'à la première lecture des propriétés.
+            _ = root?.Count;
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
-            return text.Contains("\"schemaVersion\"", StringComparison.Ordinal) ? PresetImportKind.Preset : null;
+            return text.Contains("\"schemaVersion\"", StringComparison.Ordinal) ? PresetImportKind.Preset
+                : text.Contains("\"Sources\"", StringComparison.OrdinalIgnoreCase) ? PresetImportKind.WingetExport
+                : null;
         }
 
         if (root is null)
@@ -166,7 +172,7 @@ public static class PresetImporter
         var read = AnswerFileReader.Read(text, new AnswerFileImportOptions { Secret = options.Secret });
         var preset = new Preset();
         read.ApplyTo(preset);
-        return new PresetImport(PresetImportKind.AnswerFile, source, preset) { AnswerFile = read, Issues = read.Issues };
+        return new PresetImport(PresetImportKind.AnswerFile, source, preset) { AnswerFile = read, Given = read.Given, Issues = read.Issues };
     }
 
     /// <summary>Un fichier <c>.reg</c> devient des opérations, modifiables une à une ; il n'est plus nécessaire ensuite.</summary>
@@ -205,9 +211,18 @@ internal static class ImportXml
 {
     public static XmlReaderSettings Settings => new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
 
-    public static XDocument Load(string text)
+    /// <exception cref="XmlException">XML mal formé.</exception>
+    /// <exception cref="ImportException">Éléments trop emboîtés.</exception>
+    public static XDocument Load(string text, XmlReaderSettings? settings = null)
     {
-        using var reader = XmlReader.Create(new StringReader(text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n')), Settings);
+        settings ??= Settings;
+        text = text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+        if (!XmlDepth.IsAccepted(text, settings))
+        {
+            throw new ImportException($"XML trop emboîté : plus de {XmlDepth.Maximum} niveaux.");
+        }
+
+        using var reader = XmlReader.Create(new StringReader(text), settings);
         return XDocument.Load(reader);
     }
 }
