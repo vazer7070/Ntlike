@@ -86,6 +86,7 @@ internal sealed class LinuxInstallRuleCases : IRuleCaseSource
         ["LINS-161 sans paquets"] = LinuxRuleCase.Of("NTL-LINS-161", Warning, "install.offline", l => Enable(l).Offline = true, LinuxSamples.Arch()),
         ["LINS-119 partition"] = LinuxRuleCase.Of("NTL-LINS-119", Warning, "install.bootloader", l => Enable(l).Bootloader = "/dev/nvme0n1p2", LinuxSamples.Leap16()),
         ["LINS-124 UEFI"] = LinuxRuleCase.Of("NTL-LINS-124", Warning, "install.bootloader", l => Enable(l).Bootloader = "/dev/sdb", LinuxSamples.Leap15()),
+        ["LINS-127 un seul disque"] = LinuxRuleCase.Of("NTL-LINS-127", Warning, "install.bootloader", l => { Enable(l).Raid = LinuxRaid.Raid1; l.Install.MoreDisks.Add("smallest"); l.Install.Bootloader = "/dev/sdb"; }, LinuxSamples.AlmaLinux()),
         ["LINS-154 enregistrement"] = LinuxRuleCase.Of("NTL-LINS-154", Warning, "install.updates", l => Enable(l).Updates = true, LinuxSamples.Leap15() with { Distribution = "sles" }),
         ["LINS-155 micrologiciel"] = LinuxRuleCase.Of("NTL-LINS-155", Warning, "install.firmware", l => Enable(l).Firmware = Ntlike.Core.Linux.Install.LinuxFirmware.Bios, LinuxSamples.Leap16()),
         ["LINS-156 paquets, YaST"] = LinuxRuleCase.Of("NTL-LINS-156", Warning, "install.mirror", l => Enable(l), LinuxSamples.Leap15() with { Distribution = "sles", Edition = "netinst" }),

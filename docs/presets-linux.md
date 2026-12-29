@@ -777,6 +777,7 @@ Les paquets nécessaires sont ajoutés, et un serveur absent ne retient jamais l
 | `NTL-LINS-124` | Avertissement | Disque du chargeur de démarrage sans effet en UEFI (AutoYaST, archinstall). |
 | `NTL-LINS-125` | Erreur | Compte dont le nom n'a que des chiffres : Fedora, openSUSE, SUSE et Arch le refusent. |
 | `NTL-LINS-126` | Avertissement | Étiquette trop longue pour son système de fichiers : elle sera coupée. |
+| `NTL-LINS-127` | Avertissement | Chargeur de démarrage demandé sur un seul disque d'un RAID : le poste ne démarrera plus sans lui. |
 | `NTL-LINS-130` | Avertissement | L'installeur d'Ubuntu ne remplit pas le disque de données aléatoires. |
 | `NTL-LINS-131` | Avertissement | Compte au premier démarrage demandé à un installeur sans assistant. |
 | `NTL-LINS-132` | Avertissement | L'installeur d'Ubuntu pose toujours le chargeur de démarrage. |
