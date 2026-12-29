@@ -486,7 +486,7 @@ que depuis le support : ils demandent `writeToMedia`.
 | `postSetup.wingetUseClientModule` | `false` | Installe les paquets winget avec le module PowerShell `Microsoft.WinGet.Client`, la méthode que Microsoft prend en charge sous le compte SYSTEM (demande l'accès à PSGallery), avant d'essayer `winget.exe`. |
 | `postSetup.chocolateyBootstrapUrl` | `https://community.chocolatey.org/install.ps1` | Script d'installation de Chocolatey, téléchargé si `choco.exe` est absent du poste. |
 | `postSetup.maximumRestarts` | `10` | Redémarrages intermédiaires permis (`restartAfter`) dans chaque phase ; au-delà, la suite continue et le redémarrage a lieu à la fin. |
-| `postSetup.report.enabled` | `false` | Écrit dans le dossier des journaux le rapport de l'ordinateur (`Report.json`) à la fin du premier démarrage, même après un échec, et le refait tant qu'une étape attend (jonction, nom, logiciel). |
+| `postSetup.report.enabled` | `false` | Écrit dans le dossier des journaux le rapport de l'ordinateur (`Report.json`) à la fin du premier démarrage, même après un échec, et le refait tant qu'une étape attend (jonction, nom, logiciel, première session). |
 | `postSetup.report.sendToFog` | `true` | Rend ce rapport à FOG par un snapin à part, « NTLike - Rapport - *preset* », produit avec `generateSnapins` et envoyé par la publication, même sans `uploadSnapins`. Sans effet si `deployment.fog.enabled` est faux. |
 | `postSetup.report.folder` | — | Dossier partagé (`\\serveur\partage\dossier`) où l'ordinateur dépose son rapport avec son propre compte ; nouvel essai tous les quarts d'heure. |
 | `postSetup.report.everyStartup` | `false` | Refait le rapport à chaque démarrage, même quand plus rien n'attend. |

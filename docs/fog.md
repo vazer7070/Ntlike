@@ -262,11 +262,13 @@ administrateurs du serveur FOG.
 
 **Post-installation**, **Options**, **Rapport de chaque ordinateur** : à la fin du premier démarrage, même après un échec, l'ordinateur note
 l'image reçue, son nom, son domaine, le client FOG, les pilotes manquants, chaque logiciel, les durées et les erreurs, avec un verdict : conforme,
-à vérifier ou échec. Le rapport ne contient aucun secret. Il est refait tant qu'une étape attend (jonction, nom, logiciel, redémarrage).
+à vérifier ou échec. Le rapport ne contient aucun secret. L'ordinateur le refait pendant un mois tant qu'une étape attend (jonction, nom, logiciel, première session,
+redémarrage), et pendant une semaine tant qu'une raison peut disparaître seule (pilote, client FOG arrêté, canal du domaine). Un logiciel installé
+pour chaque utilisateur est dit à partir de la première session ; ensuite, à la demande.
 
 | Destination | Ce qu'il faut |
 |---|---|
-| **Envoyer à FOG** | Le client FOG dans l'image et l'image publiée : NTLike ajoute le snapin « NTLike - Rapport - *preset* », à donner aux hôtes ou aux groupes comme les autres. FOG garde la fin de sa sortie, où tient un rapport court. |
+| **Envoyer à FOG** | Le client FOG dans l'image et l'image publiée : NTLike ajoute le snapin « NTLike - Rapport - *preset* », à donner aux hôtes ou aux groupes comme les autres. FOG garde la fin de sa sortie, où tient un rapport court. Le snapin passe une fois : le rapport refait ensuite sur l'ordinateur arrive par **Demander un rapport**. |
 | **Dossier partagé** | Un partage où les ordinateurs du domaine écrivent. Un fichier complet par ordinateur ; s'il est injoignable, nouvel essai tous les quarts d'heure pendant un mois. |
 | Aucune | `C:\Windows\Logs\NTLike\Report.json` seulement. |
 
@@ -275,8 +277,8 @@ Droits du dossier partagé, en plus de ceux de vos administrateurs : **Ordinateu
 
 L'onglet **Rapports** lit FOG ou le dossier : une ligne par ordinateur, comparée au preset et à l'hôte de FOG. Double clic : tout le détail, et le
 rapport de la construction de son image si elle a été faite sur ce poste. Un ordinateur que FOG a déployé et qui n'a rien rendu depuis est « Sans
-rapport ». **Demander un rapport** relance le snapin. En ligne de commande : `ntlike fog report` ; code de sortie 10 si un ordinateur n'est pas
-conforme.
+rapport ». **Demander un rapport** relance le snapin ; **En attente seulement** montre les ordinateurs dont le dernier rapport attendait encore une étape. En ligne
+de commande : `ntlike fog report` ; code de sortie 10 si un ordinateur n'est pas conforme.
 
 Sur l'ordinateur, en administrateur, pour le refaire :
 

@@ -327,7 +327,16 @@ dans `snapinfile`) :
 
 Déclenchements de `Report.ps1` : `Register` (début de la phase système : la tâche existe même si la phase est coupée), `PostSetup` (sa fin), `Task`
 (démarrage, session, puis tous les quarts d'heure ; la tâche se retire quand plus rien n'attend, ou après 31 jours), `Snapin`, `Request` (par défaut)
-et `Prepare` (avant sysprep : les clones ne prennent pas les étapes de la machine de référence pour les leurs).
+et `Prepare` (avant sysprep, même avec `-SkipSysprep` : les clones ne prennent pas les étapes, les journaux ni les secrets de la machine de référence
+pour les leurs). Après `Prepare`, la tâche attend un autre démarrage de Windows ; au premier rapport du clone, elle est refaite pour que le mois
+commence au déploiement.
+
+Le rapport n'est pas définitif : une semaine tant qu'une raison peut disparaître sans laisser de trace (client FOG arrêté, canal sécurisé,
+périphérique, secret), un jour quand FOG peut encore donner un nom, et tant qu'aucun utilisateur n'a rendu le résultat de sa phase
+(`UserFirstLogon.result.json` de son profil, dont seuls les noms du preset et leur état sont lus).
+
+`Deferred.ps1` garde dans `Deferred.result.json` le résultat des logiciels repris lors de ses passages précédents. Deux logiciels du même nom : le
+pire résultat de la phase compte.
 
 Le rapport dans FOG 1.8.1 :
 
@@ -336,7 +345,9 @@ Le rapport dans FOG 1.8.1 :
   messages, logiciels installés, phases (`cut` dit jusqu'où) ;
 - le client historique n'envoie que le code de sortie : le script poste lui-même `exitdesc` à `service/snapins.checkin.php` avec les variables
   `FOG_URL`, `FOG_SNAPIN_TASK_ID` et `FOG_MAC_ADDRESSES` que ce client lui donne ;
-- code 1618 (75 sous Linux) = `retry` : le premier démarrage n'est pas fini, FOG garde la sortie et relance ;
+- code 1618 (75 sous Linux) = `retry` : la phase système n'est pas finie, FOG garde la sortie et relance. Pas pour une attente plus longue (session,
+  domaine, nom) : l'agent arrête la file des snapins de l'ordinateur jusqu'à son prochain passage ;
+- `RequestAsync` lance le snapin du preset du rapport, sinon celui associé à l'hôte, sinon celui qui porte le nom de l'image, sinon le seul du serveur ;
 - un snapin ne part pas tant que la tâche de déploiement est active ;
 - la liste des hôtes ne donne ni `useAD`, ni `ADDomain`, ni `ADOU` : ils sont lus hôte par hôte, seulement si l'image n'attendait pas de domaine.
 
