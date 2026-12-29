@@ -54,23 +54,25 @@ public static class PresetMergeSelection
             // Un réglage actuel resté à sa valeur d'origine n'est pas un choix.
             var chosen = leaf.IsElement ? isKnown : !PresetTree.Same(value, leaf.Initial);
             var isConflict = mode == PresetMergeMode.Complete ? conflicts.Contains(leaf.Path) : chosen;
-            items.Add(Item(right, leaf, value, leaf.Value, isConflict, isRemoval: false));
+            items.Add(Item(right, (left, right), leaf, value, leaf.Value, isConflict, isRemoval: false));
         }
 
         if (mode == PresetMergeMode.Replace)
         {
             items.AddRange(Leaves(left, part)
                 .Where(leaf => leaf.IsElement ? !Counterpart(right, leaf).IsKnown : PresetTree.Same(Counterpart(right, leaf).Value, leaf.Initial) && !PresetParts.HasGiven(given, leaf.Path))
-                .Select(leaf => Item(left, leaf, leaf.Value, leaf.Initial, isConflict: false, isRemoval: true)));
+                .Select(leaf => Item(left, (left, right), leaf, leaf.Value, leaf.Initial, isConflict: false, isRemoval: true)));
         }
 
         return items;
     }
 
     /// <param name="root">Preset où l'élément se trouve.</param>
-    private static PresetMergeItem Item(JsonObject root, Leaf leaf, JsonNode? current, JsonNode? other, bool isConflict, bool isRemoval)
+    /// <param name="roots">Preset actuel et autre preset.</param>
+    /// <param name="leaf">Réglage.</param>
+    private static PresetMergeItem Item(JsonObject root, (JsonObject Current, JsonObject Other) roots, Leaf leaf, JsonNode? current, JsonNode? other, bool isConflict, bool isRemoval)
     {
-        var (currentText, otherText) = PresetNamesText.Pair(leaf.Path, leaf.Property, current, other);
+        var (currentText, otherText) = PresetNamesText.Pair(leaf.Path, leaf.Property, current, other, first: roots.Current, second: roots.Other);
         return new PresetMergeItem(PresetParts.Of(leaf.Path), leaf.Path, leaf.Label, PresetComparison.Show(leaf.Property, current, other), PresetComparison.Show(leaf.Property, other, current), isConflict, isRemoval)
         {
             Name = PresetNamesText.Name(root, leaf.Path),

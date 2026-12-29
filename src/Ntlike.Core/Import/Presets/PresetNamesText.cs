@@ -7,6 +7,7 @@ using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Files;
 using Ntlike.Core.Languages;
+using Ntlike.Core.Linux.Domain;
 using Ntlike.Core.Linux.Settings;
 using Ntlike.Core.Linux.Software;
 using Ntlike.Core.PostSetup;
@@ -20,6 +21,12 @@ namespace Ntlike.Core.Import;
 internal static class PresetNamesText
 {
     private const int LongestKey = 60, LongestValue = 300, LongestList = 3;
+
+    /// <summary>Ce qui reste d'un texte avant l'endroit où il diffère d'un autre.</summary>
+    private const int Context = 40;
+
+    /// <summary>Valeur de fichier de configuration absente : la clé est retirée.</summary>
+    private const string KeyRemoved = "retirée";
 
     /// <summary>Listes d'identifiants dont la page montre le titre.</summary>
     private static readonly Dictionary<string, Func<string, string?>> Titles = new(StringComparer.Ordinal)
@@ -41,9 +48,14 @@ internal static class PresetNamesText
 
     /// <summary>
     /// Nom d'un réglage dans un preset donné : <c>unattend.localAccounts[0].password</c> donne « Compte Atelier : mot de passe »,
-    /// <c>unattend.winPECommands[1]</c> « Commande 2 de Windows PE ».
+    /// <c>linux.install.commandsAfter[1]</c> « Commande 2 à la fin ».
     /// </summary>
-    public static string Name(JsonObject root, string path)
+    public static string Name(JsonObject root, string path) => Join(Names(root, path));
+
+    public static string Join(IReadOnlyList<string> names) => string.Join(" : ", names.Select((n, i) => i == 0 ? n : PresetNames.Lower(n)));
+
+    /// <summary>Éléments de liste qui contiennent le réglage, du plus grand au plus petit, puis le réglage.</summary>
+    public static IReadOnlyList<string> Names(JsonObject root, string path)
     {
         var type = typeof(Preset);
         JsonNode? node = root;
@@ -55,7 +67,7 @@ internal static class PresetNamesText
             {
                 if (info.Kind != JsonTypeInfoKind.Object || PresetContract.FindProperty(info, name) is not { } property)
                 {
-                    return path;
+                    return [path];
                 }
 
                 (walked, type, node) = (PresetPath.Property(walked, property.Name), property.PropertyType, (node as JsonObject)?[property.Name]);
@@ -64,14 +76,14 @@ internal static class PresetNamesText
 
             if (info.ElementType is not { } element || PresetNames.Find(walked) is not { } list)
             {
-                return path;
+                return [path];
             }
 
             node = node is JsonArray array && index < array.Count ? array[index] : null;
             walked = PresetPath.Index(walked, index);
             if (walked.Length < path.Length)
             {
-                var key = list.IsNumbered || node is not JsonObject item ? string.Empty : ShortText.Cut(string.Join(", ", Key(element, item, PresetNames.Template(walked))), LongestKey);
+                var key = list.IsNumbered || node is not JsonObject item ? string.Empty : ShortText.Cut(string.Join(", ", Key(element, item, PresetNames.Template(walked), PresetComparison.SecretsOf(element, item))), LongestKey);
                 names.Add(key.Length == 0 ? list.ElementName(index) : $"{list.ElementName(index)} {key}");
             }
 
@@ -79,7 +91,7 @@ internal static class PresetNamesText
         }
 
         names.Add(PresetNames.Of(path));
-        return string.Join(" : ", names.Select((n, i) => i == 0 ? n : PresetNames.Lower(n)));
+        return names;
     }
 
     /// <summary>Valeur seule ; null si le réglage n'en a pas.</summary>
@@ -90,31 +102,160 @@ internal static class PresetNamesText
     public static string? Value(string path, JsonPropertyInfo property, JsonNode? value, bool hidden = false) =>
         Text(PresetNames.Template(path), property, value, hidden) is { } text ? ShortText.Cut(text, LongestValue) : null;
 
-    /// <summary>Deux valeurs face à face : un objet se réduit à ce qui l'identifie et à ce qui diffère, un texte à sa première ligne différente.</summary>
-    public static (string? Before, string? After) Pair(string path, JsonPropertyInfo property, JsonNode? before, JsonNode? after, bool hidden = false)
+    /// <summary>
+    /// Deux valeurs face à face : un objet se réduit à ce qui l'identifie et à ce qui diffère, une longue liste aux éléments qu'un seul
+    /// côté a, un texte à sa première ligne différente. Deux valeurs différentes ne s'écrivent pareil que si un secret les sépare.
+    /// </summary>
+    /// <param name="path">Chemin du réglage, ou de l'élément de liste.</param>
+    /// <param name="property">Propriété qui le porte : la liste, pour un élément.</param>
+    /// <param name="before">Première valeur.</param>
+    /// <param name="after">Seconde valeur.</param>
+    /// <param name="hidden">Un réglage voisin la déclare secrète.</param>
+    /// <param name="first">Preset de la première valeur : un choix peut porter un autre texte selon ses voisins.</param>
+    /// <param name="second">Preset de la seconde.</param>
+    public static (string? Before, string? After) Pair(string path, JsonPropertyInfo property, JsonNode? before, JsonNode? after, bool hidden = false, JsonObject? first = null, JsonObject? second = null)
     {
-        var template = PresetNames.Template(path);
-        if (before is JsonObject left && after is JsonObject right && property.PropertyType != typeof(SecretValue))
-        {
-            var type = TypeOf(property);
-            var changed = PresetTree.Properties(PresetContract.TypeInfo(type)).Where(p => !PresetTree.Same(left[p.Name], right[p.Name])).ToList();
-            return (Side(left), Side(right));
-
-            string Side(JsonObject item) => ShortText.Cut(Element(type, item, template, changed), LongestValue);
-        }
-
-        if (before is JsonValue first && after is JsonValue second && !hidden && first.TryGetValue(out string? old) && second.TryGetValue(out string? current) && !PresetComparison.IsHidden(property, old) && !PresetComparison.IsHidden(property, current)
-            && (old.Trim().Contains('\n', StringComparison.Ordinal) || current.Trim().Contains('\n', StringComparison.Ordinal)))
-        {
-            var (a, b) = (Lines(old), Lines(current));
-            var line = Enumerable.Range(0, Math.Max(a.Length, b.Length)).FirstOrDefault(i => a.ElementAtOrDefault(i) != b.ElementAtOrDefault(i));
-            return (Line(a, line), Line(b, line));
-        }
-
-        return (Value(path, property, before, hidden), Value(path, property, after, hidden));
-
-        static string? Line(string[] lines, int index) => index < lines.Length ? ShortText.Cut($"ligne {(index + 1).ToString(CultureInfo.InvariantCulture)} : {lines[index].Trim()}", LongestValue) : null;
+        var (left, right) = Around(Pair(PresetNames.Template(path), property, before, after, hidden));
+        return (InContext(path, before, first) ?? left, InContext(path, after, second) ?? right);
     }
+
+    private static (string? Before, string? After) Pair(string template, JsonPropertyInfo property, JsonNode? before, JsonNode? after, bool hidden)
+    {
+        if (before is JsonObject left && after is JsonObject right)
+        {
+            if (property.PropertyType != typeof(SecretValue))
+            {
+                return Elements(TypeOf(property), left, right, template);
+            }
+
+            var (one, other) = (Secret(left), Secret(right));
+            return one == other && (string?)left["storage"] == "prompt" ? (Question(one, left), Question(other, right)) : (one, other);
+        }
+
+        if (before is JsonArray some && after is JsonArray others)
+        {
+            return Lists(template, property, some, others, hidden);
+        }
+
+        var (a, b) = (Text(template, property, before, hidden), Text(template, property, after, hidden));
+        if (hidden || before is not JsonValue || after is not JsonValue || TypeOf(property) != typeof(string)
+            || (string?)before is not { } old || (string?)after is not { } current || PresetComparison.IsHidden(property, old) || PresetComparison.IsHidden(property, current))
+        {
+            return (a, b);
+        }
+
+        var (oldText, currentText) = (PresetComparison.Masked(old), PresetComparison.Masked(current));
+        if (old.Trim().Contains('\n', StringComparison.Ordinal) || current.Trim().Contains('\n', StringComparison.Ordinal))
+        {
+            var (oldLines, currentLines) = (Lines(oldText), Lines(currentText));
+
+            // Seul un secret masqué diffère : sa ligne est montrée quand même.
+            var line = FirstDifference(oldLines, currentLines) ?? FirstDifference(Lines(old), Lines(current)) ?? 0;
+            (a, b) = (Line(oldLines, line), Line(currentLines, line));
+        }
+
+        // Des espaces ou des fins de ligne ne se voient pas : leur nombre, si.
+        return a == b && oldText != currentText ? ($"{a} ({old.Length} signes)", $"{b} ({current.Length} signes)") : (a, b);
+
+        static string? Line(string[] lines, int index) => index < lines.Length ? $"ligne {Number(index + 1)} : {lines[index].Trim()}" : null;
+
+        static string Question(string text, JsonObject secret) => secret["data"] is { } data ? $"{text} : {data}" : text;
+    }
+
+    private static int? FirstDifference(string[] left, string[] right)
+    {
+        for (var i = 0; i < Math.Max(left.Length, right.Length); i++)
+        {
+            if (left.ElementAtOrDefault(i) != right.ElementAtOrDefault(i))
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Deux objets : leur clé, puis chaque réglage qui diffère, tel qu'il se lit face à l'autre.</summary>
+    private static (string Before, string After) Elements(Type type, JsonObject left, JsonObject right, string template)
+    {
+        var secrets = PresetComparison.SecretsOf(type, left, right);
+        var isElement = template.EndsWith("[]", StringComparison.Ordinal);
+        var (before, after) = isElement ? (Key(type, left, template, secrets), Key(type, right, template, secrets)) : ([], []);
+        var (leftKeys, rightKeys) = isElement ? (PresetElementKey.Shown(type, left), PresetElementKey.Shown(type, right)) : ([], []);
+        foreach (var property in Ordered(type, template).Where(p => !PresetTree.Same(left[p.Name], right[p.Name])))
+        {
+            var child = $"{template}.{property.Name}";
+            var name = PresetNames.Lower(PresetNames.Of(child));
+            var isObject = property.PropertyType != typeof(SecretValue) && PresetContract.TypeInfo(property.PropertyType).Kind == JsonTypeInfoKind.Object;
+            var (one, other) = Pair(child, property, left[property.Name], right[property.Name], secrets.Contains(property.Name));
+            Add(before, one, left[property.Name], leftKeys);
+            Add(after, other, right[property.Name], rightKeys);
+
+            void Add(List<string> parts, string? text, JsonNode? value, IReadOnlyList<string> keys)
+            {
+                if (!keys.Contains(property.Name) && text is not null)
+                {
+                    parts.Add(value is null ? text : isObject ? (text.Length > 0 ? text : name) : Named(name, OrEmpty(text)));
+                }
+            }
+        }
+
+        return (string.Join(", ", before), string.Join(", ", after));
+    }
+
+    /// <summary>Deux listes : entières si elles sont courtes, sinon leur longueur et les éléments qu'un seul côté a ou qui diffèrent.</summary>
+    private static (string? Before, string? After) Lists(string template, JsonPropertyInfo property, JsonArray left, JsonArray right, bool hidden)
+    {
+        var element = PresetContract.TypeInfo(property.PropertyType).ElementType!;
+        var isObject = element != typeof(SecretValue) && PresetContract.TypeInfo(element).Kind == JsonTypeInfoKind.Object;
+        if (!isObject && left.Count <= LongestList && right.Count <= LongestList)
+        {
+            return (All(left), All(right));
+        }
+
+        var (before, after) = (new List<string>(), new List<string>());
+        foreach (var pair in PresetLists.Match(element, left, right, PresetLists.ComparerOf(template)))
+        {
+            var (one, other) = (pair.Left < 0 ? null : left[pair.Left], pair.Right < 0 ? null : right[pair.Right]);
+            if (!PresetTree.Same(one, other))
+            {
+                var (a, b) = Pair(template + "[]", property, one, other, hidden);
+                before.AddRange(a is null ? [] : [a]);
+                after.AddRange(b is null ? [] : [b]);
+            }
+        }
+
+        // Mêmes éléments, dans un autre ordre.
+        return before.Count + after.Count == 0 ? (All(left), All(right)) : (Side(before, left.Count), Side(after, right.Count));
+
+        string? All(JsonArray list) => list.Count == 0 ? null : string.Join(", ", list.Select(e => Text(template + "[]", property, e, hidden)));
+
+        static string? Side(List<string> own, int count) =>
+            own.Count == 0 ? (count == 0 ? null : Count(count))
+            : (count > LongestList ? Count(count) + ", dont " : string.Empty) + string.Join(", ", own.Take(LongestList)) + (own.Count > LongestList ? "…" : string.Empty);
+    }
+
+    /// <summary>Deux textes trop longs sont coupés autour de l'endroit où ils se séparent.</summary>
+    private static (string? Before, string? After) Around((string? Before, string? After) pair)
+    {
+        var (before, after) = (pair.Before?.Trim(), pair.After?.Trim());
+        if (before is null || after is null || (before.Length <= LongestValue && after.Length <= LongestValue))
+        {
+            return (Cut(before), Cut(after));
+        }
+
+        var same = before.AsSpan().CommonPrefixLength(after);
+        return same < LongestValue - Context ? (Cut(before), Cut(after)) : (Window(before), Window(after));
+
+        string? Window(string text) => Cut($"{text[..LongestKey].TrimEnd()} … {text[(same - Context)..].TrimStart()}");
+
+        static string? Cut(string? text) => text is null ? null : ShortText.Cut(text, LongestValue);
+    }
+
+    /// <summary>La page d'un annuaire FreeIPA a ses propres mots pour une jonction avec un fichier.</summary>
+    private static string? InContext(string path, JsonNode? value, JsonObject? root) =>
+        path == "linux.domain.method" && value is not null && root is not null && PresetContract.FindNode(root, "linux.domain.directory")?.Deserialize<LinuxDirectory>(PresetContract.Options) == LinuxDirectory.FreeIpa
+            ? PresetNames.Of(value.Deserialize<LinuxDomainMethod>(PresetContract.Options)) : null;
 
     /// <summary>Texte d'une valeur sur une ligne : « vide » si elle n'en a pas.</summary>
     public static string OrEmpty(string? text) => string.IsNullOrEmpty(text) ? "vide" : text;
@@ -124,14 +265,14 @@ internal static class PresetNamesText
         switch (value)
         {
             case null:
-                return null;
+                return template == "linux.settings.values[].value" ? KeyRemoved : null;
             case JsonObject secret when property.PropertyType == typeof(SecretValue):
                 return Secret(secret);
             case JsonObject item:
-                return Element(TypeOf(property), item, template, null);
+                return Element(TypeOf(property), item, template);
             case JsonArray array:
                 return array.Count == 0 ? null
-                    : array.Count > LongestList ? array.Count.ToString(CultureInfo.InvariantCulture) + " éléments"
+                    : array.Count > LongestList ? Count(array.Count)
                     : string.Join(", ", array.Select(e => Text(template + "[]", property, e, hidden)));
         }
 
@@ -158,7 +299,7 @@ internal static class PresetNamesText
             return hidden || PresetComparison.IsHidden(property, text) ? PresetComparison.Hidden
                 : type == typeof(DateTimeOffset) && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, out var date) ? date.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)
                 : Titles.TryGetValue(list, out var title) && title(text) is { } known ? known
-                : OneLine(text);
+                : OneLine(PresetComparison.Masked(text));
         }
 
         return PresetNames.Find(list)?.Unit is { } unit ? $"{single.ToJsonString()} {unit}" : single.ToJsonString();
@@ -183,25 +324,25 @@ internal static class PresetNamesText
     };
 
     /// <summary>« Atelier, administrateur, nom complet : Poste d'atelier » : la clé, puis ce qui n'est pas la valeur de départ.</summary>
-    /// <param name="only">Propriétés montrées après la clé ; null = celles qui ont changé.</param>
-    private static string Element(Type type, JsonObject item, string template, IReadOnlyCollection<JsonPropertyInfo>? only)
+    private static string Element(Type type, JsonObject item, string template)
     {
         var isElement = template.EndsWith("[]", StringComparison.Ordinal);
-        var parts = isElement ? Key(type, item, template) : [];
-        var keys = isElement ? PresetElementKey.Fields(type, item) : [];
-        var defaults = PresetTree.DefaultsOf(type);
         var secrets = PresetComparison.SecretsOf(type, item);
-        foreach (var property in PresetTree.Properties(PresetContract.TypeInfo(type)).OrderBy(p => PresetNames.Find($"{template}.{p.Name}")?.Order ?? int.MaxValue))
+        var parts = isElement ? Key(type, item, template, secrets) : [];
+        var keys = isElement ? PresetElementKey.Shown(type, item) : [];
+        var defaults = PresetTree.DefaultsOf(type);
+        foreach (var property in Ordered(type, template))
         {
             var value = item[property.Name];
-            if (keys.Contains(property.Name) || (only is null ? property.Name == "order" || (PresetTree.Same(value, defaults[property.Name]) && !PresetComparison.IsAlwaysShown(type, property.Name)) : only.All(p => p.Name != property.Name)))
+            var isAlwaysShown = PresetComparison.IsAlwaysShown(type, property.Name);
+            if (keys.Contains(property.Name) || property.Name == "order" || (PresetTree.Same(value, defaults[property.Name]) && !isAlwaysShown))
             {
                 continue;
             }
 
             if (value is JsonObject inner && property.PropertyType != typeof(SecretValue))
             {
-                var nested = Element(property.PropertyType, inner, $"{template}.{property.Name}", null);
+                var nested = Element(property.PropertyType, inner, $"{template}.{property.Name}");
                 if (nested.Length > 0)
                 {
                     parts.Add(nested);
@@ -210,27 +351,32 @@ internal static class PresetNamesText
                 continue;
             }
 
-            var name = PresetNames.Lower(PresetNames.Of($"{template}.{property.Name}"));
             var hidden = secrets.Contains(property.Name);
             var text = !hidden && value is JsonValue written && written.TryGetValue(out string? raw) && Lines(raw.Trim()) is { Length: > 1 } lines
-                ? $"{lines.Length.ToString(CultureInfo.InvariantCulture)} lignes"
+                ? $"{Number(lines.Length)} lignes"
                 : Text($"{template}.{property.Name}", property, value, hidden);
+            text = isAlwaysShown ? OrEmpty(text) : text;
             if (text is not (null or "") && !parts.Contains(text))
             {
-                parts.Add(text == "Oui" ? name : $"{name} : {(text == "Non" ? "non" : text)}");
+                parts.Add(value is null ? text : Named(PresetNames.Lower(PresetNames.Of($"{template}.{property.Name}")), text));
             }
         }
 
         return string.Join(", ", parts);
     }
 
+    private static string Named(string name, string text) => text == "Oui" ? name : $"{name} : {(text == "Non" ? "non" : text)}";
+
+    /// <summary>Propriétés d'un élément, dans l'ordre de la page.</summary>
+    private static IEnumerable<JsonPropertyInfo> Ordered(Type type, string template) =>
+        PresetTree.Properties(PresetContract.TypeInfo(type)).OrderBy(p => PresetNames.Find($"{template}.{p.Name}")?.Order ?? int.MaxValue);
+
     /// <summary>Ce qui désigne un élément : « Setup », « passe windowsPE ».</summary>
-    private static List<string> Key(Type type, JsonObject item, string template)
+    private static List<string> Key(Type type, JsonObject item, string template, IReadOnlyList<string> secrets)
     {
         var info = PresetContract.TypeInfo(type);
-        var secrets = PresetComparison.SecretsOf(type, item);
         var parts = new List<string>();
-        foreach (var field in PresetElementKey.Fields(type, item))
+        foreach (var field in PresetElementKey.Shown(type, item))
         {
             if (PresetContract.FindProperty(info, field) is { } property && Text($"{template}.{property.Name}", property, item[property.Name], secrets.Contains(property.Name)) is { Length: > 0 } text)
             {
@@ -256,12 +402,16 @@ internal static class PresetNamesText
 
     private static Type TypeOf(JsonPropertyInfo property) => PresetContract.TypeInfo(property.PropertyType) is { Kind: JsonTypeInfoKind.Enumerable, ElementType: { } element } ? element : property.PropertyType;
 
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private static string Count(int elements) => $"{Number(elements)} {(elements > 1 ? "éléments" : "élément")}";
+
     private static string[] Lines(string text) => text.ReplaceLineEndings("\n").Split('\n');
 
     /// <summary>Première ligne écrite d'un texte qui en a plusieurs, avec leur nombre.</summary>
     private static string OneLine(string text)
     {
         var lines = Lines(text.Trim());
-        return lines.Length == 1 ? lines[0] : $"{lines[0].TrimEnd()} … ({lines.Length.ToString(CultureInfo.InvariantCulture)} lignes)";
+        return lines.Length == 1 ? lines[0] : $"{lines[0].TrimEnd()} … ({Number(lines.Length)} lignes)";
     }
 }

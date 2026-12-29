@@ -51,7 +51,7 @@ internal static class PresetElementKey
         if (element is not JsonObject item)
         {
             var text = element is JsonValue value ? Text(value) : string.Empty;
-            return (text, text);
+            return (text, PresetComparison.Masked(text));
         }
 
         var parts = Fields(type, item).Select(n => Text(item[n])).ToList();
@@ -60,7 +60,7 @@ internal static class PresetElementKey
             return (item.ToJsonString(), "(sans nom)");
         }
 
-        var label = string.Join(", ", parts.Where(p => p.Length > 0));
+        var label = PresetComparison.Masked(string.Join(", ", parts.Where(p => p.Length > 0)));
         if (type == typeof(RegistryOperation))
         {
             // HKLM et HKEY_LOCAL_MACHINE sont la même racine.
@@ -87,8 +87,12 @@ internal static class PresetElementKey
 
         return HasText(type, "source") && (HasText(type, "destination") || HasText(type, "path"))
             ? ["source", item["destination"] is null ? "path" : "destination"]
-            : [Usual.FirstOrDefault(n => Text(item[n]).Length > 0) ?? Usual[0]];
+            // La clé d'un réseau Wi-Fi est un secret, pas un nom.
+            : [Usual.FirstOrDefault(n => item[n] is not JsonObject && Text(item[n]).Length > 0) ?? Usual[0]];
     }
+
+    /// <summary>Champs qui nomment un élément sur sa page : ceux de sa clé, ou la description d'une commande qui en a une.</summary>
+    public static IReadOnlyList<string> Shown(Type type, JsonObject item) => type == typeof(UnattendCommand) && Text(item["description"]).Length > 0 ? ["description"] : Fields(type, item);
 
     private static bool HasText(Type type, string name) => PresetContract.FindProperty(PresetContract.TypeInfo(type), name) is { } property && property.PropertyType == typeof(string);
 

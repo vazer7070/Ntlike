@@ -1,6 +1,9 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Desktop;
+using Ntlike.Core.Linux.Settings;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
@@ -41,10 +44,14 @@ public sealed record PresetDifference(PresetPart Part, PresetDifferenceKind Kind
     /// <summary><see cref="After"/> comme la page l'écrit.</summary>
     public string? AfterText { get; init; } = After;
 
+    /// <summary>Élément de liste à l'intérieur duquel se trouve le réglage : « Compte Atelier » ; null s'il n'est pas dans un élément.</summary>
+    internal string? Owner { get; init; }
+
     public override string ToString() => Kind switch
     {
-        PresetDifferenceKind.Added => $"+ {Name}{Text(AfterText)}",
-        PresetDifferenceKind.Removed => $"- {Name}{Text(BeforeText)}",
+        // Une valeur absente peut avoir un sens, que son texte dit.
+        PresetDifferenceKind.Added when BeforeText is null => $"+ {Name}{Text(AfterText)}",
+        PresetDifferenceKind.Removed when AfterText is null => $"- {Name}{Text(BeforeText)}",
         PresetDifferenceKind.Reordered => $"{Name} : ordre changé",
         _ => $"{Name} : {PresetNamesText.OrEmpty(BeforeText)} → {PresetNamesText.OrEmpty(AfterText)}",
     };
@@ -53,7 +60,7 @@ public sealed record PresetDifference(PresetPart Part, PresetDifferenceKind Kind
 }
 
 /// <summary>Compare deux presets d'après leur description JSON : aucun réglage n'a besoin d'être connu ici.</summary>
-public static class PresetComparison
+public static partial class PresetComparison
 {
     internal const string Hidden = "•••";
 
@@ -127,7 +134,7 @@ public static class PresetComparison
             }
             else if (info.Kind == JsonTypeInfoKind.Object && before[pair.Left] is JsonObject left && PresetLists.Align(elementType, left, after[pair.Right]) is JsonObject right)
             {
-                var secrets = SecretsOf(elementType, left).Union(SecretsOf(elementType, right)).ToList();
+                var secrets = SecretsOf(elementType, left, right);
                 foreach (var child in PresetTree.Properties(info))
                 {
                     Property(child, left[child.Name], right[child.Name], PresetPath.Index(path, pair.Right) + "." + child.Name, label, secrets.Contains(child.Name), differences);
@@ -149,10 +156,14 @@ public static class PresetComparison
 
     private static void Add(Differences differences, PresetDifferenceKind kind, string path, string? item, JsonPropertyInfo property, JsonNode? before, JsonNode? after, bool hidden = false)
     {
-        var (beforeText, afterText) = PresetNamesText.Pair(path, property, before, after, hidden);
+        var (beforeText, afterText) = PresetNamesText.Pair(path, property, before, after, hidden, differences.Before, differences.After);
+
+        // Le chemin d'un réglage suit le second preset ; de l'élément retiré lui-même, seul le nom de sa liste compte.
+        var names = PresetNamesText.Names(differences.After, path);
         differences.Add(new PresetDifference(PresetParts.Of(path), kind, path, item, Raw(before, after), Raw(after, before))
         {
-            Name = PresetNamesText.Name(kind == PresetDifferenceKind.Removed ? differences.Before : differences.After, path),
+            Name = PresetNamesText.Join(names),
+            Owner = names.Count > 1 ? names[0] : null,
             BeforeText = beforeText,
             AfterText = afterText,
         });
@@ -176,7 +187,7 @@ public static class PresetComparison
     {
         null => null,
         JsonObject secret when property.PropertyType == typeof(SecretValue) => ShowSecret(secret),
-        JsonValue text when text.TryGetValue(out string? s) => IsHidden(property, s) ? Hidden : s,
+        JsonValue text when text.TryGetValue(out string? s) => IsHidden(property, s) ? Hidden : Masked(s),
         JsonValue flag when flag.TryGetValue(out bool b) => b ? "oui" : "non",
         JsonArray array => string.Join(", ", array.Select(e => Show(property, e))),
         JsonObject item => ShowObject(property, item, against as JsonObject),
@@ -188,7 +199,7 @@ public static class PresetComparison
         var info = PresetContract.TypeInfo(property.PropertyType);
         var type = info.Kind == JsonTypeInfoKind.Enumerable ? info.ElementType! : property.PropertyType;
         var defaults = PresetTree.DefaultsOf(type);
-        var secrets = SecretsOf(type, item);
+        var secrets = SecretsOf(type, item, against);
         return string.Join(" ; ", PresetTree.Properties(PresetContract.TypeInfo(type))
             .Where(p => item[p.Name] is { } value
                 && (!PresetTree.Same(value, defaults[p.Name]) || (against is not null && !PresetTree.Same(value, against[p.Name])) || IsAlwaysShown(type, p.Name)))
@@ -196,14 +207,24 @@ public static class PresetComparison
     }
 
     /// <summary>Réglage écrit même à sa valeur de départ : elle ne se devine pas.</summary>
-    internal static bool IsAlwaysShown(Type type, string property) => type == typeof(ServiceChange) && property == "startMode";
+    internal static bool IsAlwaysShown(Type type, string property) => (type == typeof(ServiceChange) && property == "startMode") || HasMeaningWhenAbsent(type, property);
+
+    /// <summary>L'absence de valeur est un choix : dans un fichier de configuration, elle retire la clé.</summary>
+    internal static bool HasMeaningWhenAbsent(Type type, string property) => type == typeof(LinuxConfigValue) && property == "value";
 
     /// <summary>Propriétés d'un élément de liste qu'il dit secrètes, ou que son nom annonce.</summary>
     internal static string[] SecretsOf(Type type, JsonObject item) =>
-        type == typeof(RegistryOperation) && ((bool?)item["sensitive"] == true || SecretMasker.IsSensitiveName((string?)item["name"])) ? ["data"]
-        : type == typeof(EnvironmentVariableAddition) && SecretMasker.IsSensitiveName((string?)item["name"]) ? ["value"]
+        type == typeof(RegistryOperation) && ((bool?)item["sensitive"] == true || (SecretMasker.IsSensitiveName((string?)item["name"]) && !IsNumber((string?)item["type"]))) ? ["data"]
+        : (type == typeof(EnvironmentVariableAddition) || type == typeof(LinuxVariable)) && SecretMasker.IsSensitiveValue((string?)item["name"], (string?)item["value"]) ? ["value"]
+        : (type == typeof(LinuxConfigValue) || type == typeof(LinuxDconfValue)) && SecretMasker.IsSensitiveValue((string?)item["key"], (string?)item["value"]) ? ["value"]
         : type == typeof(ScriptItem) && (bool?)item["containsSecret"] == true ? ["content", "arguments"]
         : [];
+
+    /// <summary>Propriétés secrètes d'un élément ou de son vis-à-vis : un seul des deux peut le dire.</summary>
+    internal static IReadOnlyList<string> SecretsOf(Type type, JsonObject item, JsonObject? other) => other is null ? SecretsOf(type, item) : SecretsOf(type, item).Union(SecretsOf(type, other)).ToList();
+
+    /// <summary>« DisablePasswordReveal = 1 » n'est pas un mot de passe.</summary>
+    private static bool IsNumber(string? registryType) => Enum.TryParse<RegistryValueType>(registryType, ignoreCase: true, out var type) && type is RegistryValueType.DWord or RegistryValueType.QWord;
 
     private static string ShowSecret(JsonObject secret) => (string?)secret["storage"] switch
     {
@@ -215,6 +236,18 @@ public static class PresetComparison
 
     /// <summary>Clé de produit, ou texte qui porte un mot de passe.</summary>
     internal static bool IsHidden(JsonPropertyInfo property, string text) => IsSecretName(property.Name) || HasSecret(text);
+
+    /// <summary>Texte sans les mots de passe qui s'y reconnaissent : <c>/password:…</c>, <c>--token …</c>, <c>net user nom …</c>, <c>http://compte:…@serveur</c>.</summary>
+    internal static string Masked(string text)
+    {
+        text = text.Contains('@') ? AddressUser().Replace(text, Hidden) : text;
+        text = SecretMasker.IsSensitiveName(text) || text.Contains("SecureString", StringComparison.OrdinalIgnoreCase) ? SecretMasker.Default.Apply(text) : text;
+        return text.AsSpan().ContainsAny(" :=<") ? AnonymousNames.WithoutCommandSecrets(text) : text;
+    }
+
+    /// <summary>Compte d'une adresse web ; sans <c>http://</c>, seulement avec son mot de passe.</summary>
+    [GeneratedRegex(@"(?:(?<=://)(?:[^/?#\s""'<>]+|[^/?#\s""'<>:]+:[^\s""'<>]+)|^[^/\\?#\s""'<>:@]+:[^/\\\s""'<>]+)(?=@)", RegexOptions.CultureInvariant)]
+    private static partial Regex AddressUser();
 
     private static bool IsSecretName(string name) => name.EndsWith("productKey", StringComparison.OrdinalIgnoreCase);
 
