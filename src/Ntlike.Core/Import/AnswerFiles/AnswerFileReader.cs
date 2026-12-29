@@ -116,12 +116,35 @@ public static partial class AnswerFileReader
             var differences = AnswerFileComparer.Compare(original, Generate());
             if (differences.Count > 0)
             {
+                differences = CompleteFragments(differences);
+            }
+
+            if (differences.Count > 0)
+            {
                 differences = ReplaceComponents(differences);
             }
 
             Report(differences);
             ProtectSecrets();
             return new AnswerFileImport(_scenario, _options, _hasDomain ? _domain : null, _wds, _media, differences, _issues);
+        }
+
+        /// <summary>
+        /// Un fragment peut faire écrire autre chose à NTLike (attributs d'une partition de récupération) : ce qui en vient est
+        /// retiré par un second calcul.
+        /// </summary>
+        private IReadOnlyList<AnswerFileDifference> CompleteFragments(IReadOnlyList<AnswerFileDifference> differences)
+        {
+            var kept = _options.Fragments;
+            _options.Fragments = [.. kept, .. AnswerFileResidual.Compute(original, Generate())];
+            var result = AnswerFileComparer.Compare(original, Generate());
+            if (result.Count < differences.Count)
+            {
+                return result;
+            }
+
+            _options.Fragments = kept;
+            return differences;
         }
 
         /// <summary>Un composant encore différent est repris en entier, à la place de celui que NTLike écrirait.</summary>

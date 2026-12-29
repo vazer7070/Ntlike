@@ -187,6 +187,42 @@ public sealed class AnswerFileReaderTests
         Assert.All(import.Issues.Where(i => i.Code == ImportIssueCodes.NotReadByWindows), i => Assert.Equal(IssueSeverity.Warning, i.Severity));
     }
 
+    /// <summary>Des partitions gardées en XML font ajouter à NTLike la commande des attributs de récupération : elle n'est pas dans le fichier lu.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("""<settings pass="specialize"><component name="Microsoft-Windows-Deployment" processorArchitecture="amd64"><RunSynchronous><RunSynchronousCommand><Order>1</Order><Path>cmd.exe /c ver</Path></RunSynchronousCommand></RunSynchronous></component></settings>""")]
+    public void RecoveryPartition_DoesNotBringACommand(string specialize)
+    {
+        var import = AnswerFileReader.Read($"""
+            <unattend xmlns="urn:schemas-microsoft-com:unattend">
+              <settings pass="windowsPE">
+                <component name="Microsoft-Windows-Setup" processorArchitecture="amd64">
+                  <DiskConfiguration>
+                    <Disk>
+                      <DiskID>0</DiskID>
+                      <WillWipeDisk>true</WillWipeDisk>
+                      <CreatePartitions>
+                        <CreatePartition><Order>1</Order><Type>EFI</Type><Size>200</Size></CreatePartition>
+                        <CreatePartition><Order>2</Order><Type>Primary</Type><Size>90000</Size></CreatePartition>
+                        <CreatePartition><Order>3</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
+                      </CreatePartitions>
+                      <ModifyPartitions>
+                        <ModifyPartition><Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format></ModifyPartition>
+                        <ModifyPartition><Order>2</Order><PartitionID>2</PartitionID><Format>NTFS</Format></ModifyPartition>
+                        <ModifyPartition><Order>3</Order><PartitionID>3</PartitionID><Format>NTFS</Format><TypeID>{UnattendDiskLayout.RecoveryGptTypeId.ToLowerInvariant()}</TypeID></ModifyPartition>
+                      </ModifyPartitions>
+                    </Disk>
+                  </DiskConfiguration>
+                  <ImageInstall><OSImage><InstallTo><DiskID>0</DiskID><PartitionID>2</PartitionID></InstallTo></OSImage></ImageInstall>
+                </component>
+              </settings>
+              {specialize}
+            </unattend>
+            """);
+        Assert.Empty(import.Differences);
+        Assert.DoesNotContain("gpt attributes", AnswerFileRoundTripTests.Rewrite(import).Text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("<a/>")]
     [InlineData("pas du xml")]

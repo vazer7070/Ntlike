@@ -12,7 +12,7 @@ dans `src/Ntlike.Cli/Commands/Presets/`, les fenêtres dans `src/Ntlike.App/View
 - Une différence qui reste est `NTL-IMP-001`. Les blocs et scripts écrits par NTLike sont reconnus mot pour mot ; ceux d'un autre outil restent des commandes.
 - `AnswerFileRoundTripTests` : pour chaque scénario, 250 presets tirés au hasard parmi des valeurs de chaque propriété de `unattend` et `domain`, et tous les
   modèles : aller et retour identiques.
-- Essayé avec 34 fichiers publics d'autres outils (dockur/windows, tiny11builder, windows-deployment-services-vagrant) : aucune différence.
+- Essayé avec 36 fichiers publics (dockur/windows, tiny11builder, windows-deployment-services-vagrant, documentation de Microsoft) : aucune différence.
 - Un réglage de fichier de réponses sans équivalent s'ajoute au lecteur en écrivant d'abord l'option et sa génération : la lecture suit.
 
 ## Moteurs communs (`Presets/`, `History/`, `Anonymous/`)
