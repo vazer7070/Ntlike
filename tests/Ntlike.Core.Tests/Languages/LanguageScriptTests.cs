@@ -3,6 +3,7 @@ using Ntlike.Core.Languages.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Media.Usb;
 using Ntlike.Core.Tests.TestSupport;
 
 namespace Ntlike.Core.Tests.Languages;
@@ -55,6 +56,7 @@ public sealed class LanguageScriptTests : IDisposable
             verb="$1"; shift
             echo "$verb $1 $2" | sed 's# /LogPath.*##; s# /English.*##; s# *$##' >> "$S/appels"
             name="${1#*:}"
+            [ -f "$S/refus" ] && case "$verb" in *"$(cat "$S/refus")"*) exit 87;; esac
             case "$*" in *refus*) exit 87;; *manque*) exit 1;; esac
             case "$verb" in
               /Add-Capability) echo "$name" >> "$S/capacites";;
@@ -124,6 +126,40 @@ public sealed class LanguageScriptTests : IDisposable
         Assert.False(result.Succeeded);
         Assert.Contains("Espagnol (Espagne) (es-ES) : module linguistique introuvable", result.Output.ReplaceLineEndings(" "), StringComparison.Ordinal);
         Assert.Single(Calls, c => c.Contains("de-de", StringComparison.Ordinal));
+    }
+
+    /// <summary>Langue par défaut refusée ou absente : celle de l'image reste, les autres retraits se font.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("module")]
+    [InlineData("réglage")]
+    [InlineData("source")]
+    [InlineData("rien")]
+    public void Install_KeepsTheLanguageOfTheImage_WhenItsReplacementFails(string failure)
+    {
+        if (failure != "source")
+        {
+            AddSource(LanguageFiles.Media("de-DE"));
+        }
+
+        File.WriteAllText(State("refus"), failure switch { "module" => "Add-Package", "réglage" => "Set-AllIntl", _ => "aucun" });
+        File.WriteAllLines(State("paquets"),
+        [
+            "Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584",
+            "Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~es-ES~10.0.26100.6584",
+        ]);
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.Add, p =>
+        {
+            p.Languages.Add = ["de-DE"];
+            p.Languages.Features = [];
+            p.Languages.Default = "de-DE";
+            p.Languages.Remove = ["fr-FR", "es-ES"];
+        });
+
+        Assert.Equal(failure == "rien", result.Succeeded);
+        Assert.Contains(Calls, c => c.StartsWith("/Remove-Package", StringComparison.Ordinal) && c.Contains("~es-ES~", StringComparison.Ordinal));
+        Assert.Equal(failure == "rien", Calls.Any(c => c.StartsWith("/Remove-Package", StringComparison.Ordinal) && c.Contains("~fr-FR~", StringComparison.Ordinal)));
+        Assert.Equal(failure != "rien", result.Output.Contains("\"status\":\"info\",\"name\":\"fr-FR\"", StringComparison.Ordinal));
     }
 
     /// <summary>Un motif garde la langue d'interface de l'image ; les composants partent dans l'ordre inverse de leur ajout.</summary>

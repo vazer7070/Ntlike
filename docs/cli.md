@@ -3061,9 +3061,9 @@ seule fois. Un retrait définitif est annoncé avant la confirmation. Une étape
 arrêtée se relance : ce qui est fait n'est pas refait.
 
 - Langues : prises dans `languages.sources`, dans le support de Microsoft déjà téléchargé, sinon dans Windows Update (Windows client ;
-  avec des sources, seulement si `features.limitAccess` vaut `false`). La mise à jour cumulative du preset est ajoutée de nouveau après une langue prise dans un fichier.
-- Édition : la confirmation nomme les deux éditions, car le changement est sans retour. Windows vérifie d'abord la clé, puis redémarre seul dans les deux
-  heures. Windows Server démarré : NTLike affiche la commande DISM à lancer, qui contient la clé.
+  avec des sources, même introuvables, seulement si `features.limitAccess` vaut `false`). La mise à jour cumulative du preset est ajoutée de nouveau après une langue prise dans un fichier.
+- Édition : la confirmation nomme les deux éditions, et dit quand le changement est sans retour. Une clé publique d'une autre édition la change aussi.
+  Windows vérifie d'abord la clé, puis redémarre seul dans les deux heures ; ne le redémarrez pas pendant le changement. Windows Server démarré : NTLike affiche la commande DISM à lancer, qui contient la clé.
 
 Options `--target`, `-w`, `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
 
@@ -3159,7 +3159,7 @@ ntlike host repair boot --target E:\ --yes
 Met à niveau cet ordinateur sur place, ou répare Windows avec `--force`, en gardant applications et fichiers : le Setup d'un support, personnalisé ou non.
 La commande contrôle d'abord langue, architecture, édition, version, place, BitLocker et redémarrage en attente. Une autre édition est seulement annoncée :
 Setup décide, et ne garde les applications que dans la même famille. Une mise à niveau n'a pas de fichier de
-réponses. Avec `--preset`, le preset est appliqué au nouveau Windows avant l'ouverture de session. `--target` est refusée. Options `-w`, `--workspace`, `--what-if`, `-y`, `--yes`,
+réponses. Avec `--preset`, le preset est appliqué au nouveau Windows avant l'ouverture de session ; s'il en change l'édition, la confirmation nomme les deux. `--target` est refusée. Options `-w`, `--workspace`, `--what-if`, `-y`, `--yes`,
 `--verbose` et `--log` [plus haut](#windows-installé) ; les autres réglages sont ceux de
 [`deployment.upgrade`](presets.md#deployment--fog-wds-et-kit-réseau).
 

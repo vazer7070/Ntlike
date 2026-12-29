@@ -205,15 +205,23 @@ public sealed record InstalledReference
     private static IReadOnlyList<string> Names(IEnumerable<string?>? names) =>
         [.. (names ?? []).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
 
-    /// <summary>Une source que NTLike ne peut pas lire d'ici contient peut-être les capacités.</summary>
-    private static IReadOnlyList<string> LanguageSourcesOf(PlanContext context) =>
-        ComponentPlanner.RequestedCapabilities(context.Preset) is not { Count: > 0 } added ? [] :
-        [
-            .. context.LanguageNeeds.Sources
-                .Where(s => s.Option?.StartsWith("languages.sources", StringComparison.Ordinal) == true && s.Suits(context.Target?.Info)
-                    && (s.Content is not { } content || added.Any(c => content.Holds(c, context.Target?.Architecture ?? ImageArchitecture.Unknown))))
-                .Select(s => s.Path),
-        ];
+    /// <summary>
+    /// Une source que NTLike ne peut pas lire d'ici contient peut-être les capacités. Sans aucune autre, les introuvables restent : l'ordinateur les
+    /// signale, et Windows Update ne les remplace pas.
+    /// </summary>
+    private static IReadOnlyList<string> LanguageSourcesOf(PlanContext context)
+    {
+        if (ComponentPlanner.RequestedCapabilities(context.Preset) is not { Count: > 0 } added)
+        {
+            return [];
+        }
+
+        var sources = context.LanguageNeeds.Sources.Where(s => s.Option?.StartsWith("languages.sources", StringComparison.Ordinal) == true).ToList();
+        var usable = sources
+            .Where(s => s.Suits(context.Target?.Info) && (s.Content is not { } content || added.Any(c => content.Holds(c, context.Target?.Architecture ?? ImageArchitecture.Unknown))))
+            .Select(s => s.Path).ToList();
+        return usable.Count > 0 ? usable : [.. sources.Where(s => s.IsUnusable).Select(s => s.Path)];
+    }
 
     /// <summary>Dossier source ; null s'il est dans un support que cet ordinateur n'a pas.</summary>
     private static string? Source(PlanContext context, string? path) =>

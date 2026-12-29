@@ -70,7 +70,7 @@ internal static partial class PostSetupAnalyzer
             ChocolateyBootstrapUrl = (options.ChocolateyBootstrapUrl ?? string.Empty).Trim(),
             Report = ComputerReportScript.IsRequested(context.Preset) ? ComputerReportScript.Generate(context.Preset) : null,
             Installed = InstalledScript.IsRequested(context.Preset) ? InstalledScript.ForImage(context.Preset, context.Inputs) : null,
-            RemovesAgain = InstalledScript.RemovesAgain(context.Preset),
+            RemovesAgain = InstalledScript.ImageRemovesAgain(context.Preset),
             SecureBoot = SecureBootPreparation.Steps(context.Preset).Count > 0 ? SecureBootPreparation.Script() : null,
             HasCandidates = hasCandidates,
         };

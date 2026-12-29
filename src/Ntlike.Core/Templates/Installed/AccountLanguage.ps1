@@ -6,5 +6,6 @@ foreach ($ntlKnown in @(Get-WinUserLanguageList)) {
     if ($ntlKnown.LanguageTag -ne $ntlLanguages[0].LanguageTag) { $ntlLanguages.Add($ntlKnown) }
 }
 Set-WinUserLanguageList -LanguageList $ntlLanguages -Force
-Set-WinUILanguageOverride -Language $ntlInterface
+# Une région (fr-BE) n'a pas d'interface : l'affichage reste celui du compte.
+if ($ntlInterface) { Set-WinUILanguageOverride -Language $ntlInterface }
 Set-Culture -CultureInfo $ntlLocale

@@ -33,7 +33,7 @@ public static class InstalledIssueCodes
     /// <summary>Contrôle fait avant une mise à niveau.</summary>
     public const string UpgradeCheck = "NTL-HOST-010";
 
-    /// <summary>Changement d'édition : sans retour.</summary>
+    /// <summary>Changement d'édition, avec les deux éditions.</summary>
     public const string EditionChange = "NTL-HOST-011";
 
     /// <summary>Changement d'édition sans clé connue pour l'édition voulue.</summary>

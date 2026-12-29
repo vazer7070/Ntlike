@@ -46,14 +46,17 @@ public static class InstalledScript
     };
 
     /// <summary>L'image porte le script : son rapport compare, ou la tâche refait les retraits.</summary>
-    internal static bool IsRequested(Preset preset) => RemovesAgain(preset) || (ComputerReportScript.IsRequested(preset) && preset.PostSetup.Report.Compare);
+    internal static bool IsRequested(Preset preset) => ImageRemovesAgain(preset) || (ComputerReportScript.IsRequested(preset) && preset.PostSetup.Report.Compare);
 
     /// <summary>Le preset demande que ses retraits soient refaits, et il en a.</summary>
     internal static bool RemovesAgain(Preset preset) =>
         preset is { System: PresetSystem.Windows, Components.RemoveAgain: true } && InstalledReference.Of(InstalledPlanBuilder.CreateContext(preset, new BuildRequest(), null, Security.SecretResolver.Basic, null, null)).RemovesAnything;
 
+    /// <summary>L'image porte la tâche : <see cref="ForImage"/> a des retraits à refaire.</summary>
+    internal static bool ImageRemovesAgain(Preset preset) => RemovesAgain(InstalledLanguages.ForImage(preset));
+
     /// <summary>Script porté par une image : ce que le preset règle ailleurs dans l'image n'y est pas une différence.</summary>
-    internal static string ForImage(Preset preset, IPlanInputs? inputs = null) => Generate(InstalledLanguages.ForImage(preset), inputs);
+    internal static string ForImage(Preset preset, IPlanInputs? inputs = null) => Generate(InstalledEdition.ForImage(InstalledLanguages.ForImage(preset)), inputs);
 
     /// <summary>Script d'un preset, pour tout ordinateur dont la version est celle de <paramref name="windows"/> (null : inconnue).</summary>
     public static string Generate(Preset preset, IPlanInputs? inputs = null, InstalledWindows? windows = null)

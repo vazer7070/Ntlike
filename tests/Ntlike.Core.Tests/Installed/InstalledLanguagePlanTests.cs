@@ -17,6 +17,7 @@ namespace Ntlike.Core.Tests.Installed;
 public sealed class InstalledLanguagePlanTests
 {
     private const string Private = "ABCDE-FGHJK-MNPQR-TVWXY-23467";
+    private static readonly string Education = ProductKeyCatalog.FindGvlk("Education", 26200)!.Key;
     private const string Iso = @"D:\Langues.iso";
 
     private static readonly InstalledWindows Pc = InstalledPlanTests.Pc with { Languages = ["fr-FR"] };
@@ -137,6 +138,32 @@ public sealed class InstalledLanguagePlanTests
         Assert.Contains(LanguageIssueCodes.DefaultRemoved, Codes(Build(preset)));
     }
 
+    /// <summary>Une région n'est jamais une langue à ajouter ; et la langue du système se retire avec la même remarque que celle d'installation.</summary>
+    [Fact]
+    public void ARegionByDefault_IsNeverMissing_AndTheLanguageOfTheSystemIsTold()
+    {
+        var preset = new Preset { Name = "Langues" };
+        preset.Languages.Default = "fr-BE";
+        Assert.DoesNotContain(LanguageIssueCodes.DefaultMissing, Codes(Build(preset)));
+
+        preset.Languages.Remove = ["fr-FR"];
+        preset.Languages.Default = null;
+        var english = Pc with { Language = "en-US", DisplayLanguage = "fr-FR", Languages = ["en-US", "fr-FR"] };
+        Assert.Equal("fr-FR est retiré alors que c'est la langue du système.", Build(preset, english).Issues.Single(i => i.Code == LanguageIssueCodes.DefaultRemoved).Message);
+        Assert.Single(Build(preset, Pc with { DisplayLanguage = "fr-FR" }).Issues, i => i.Code == LanguageIssueCodes.DefaultRemoved);
+        Assert.DoesNotContain(LanguageIssueCodes.DefaultRemoved, Codes(Build(preset, english with { DisplayLanguage = "en-US" })));
+    }
+
+    /// <summary>Une source introuvable ne laisse pas la place à Windows Update tant que le preset réserve ses ajouts à ses sources.</summary>
+    [Fact]
+    public void Started_ASourceThatIsMissing_IsNotReplacedByWindowsUpdate()
+    {
+        var preset = German(source: true);
+        Assert.Contains(InstalledIssueCodes.LanguagesNotFound, Codes(Build(preset, inputs: new InMemoryPlanInputs())));
+        preset.Features.LimitAccess = false;
+        Assert.Contains(InstalledIssueCodes.LanguagesFromUpdate, Codes(Build(preset, inputs: new InMemoryPlanInputs())));
+    }
+
     [Fact]
     public void TurnedOff_TheStepsAreThoseOfAnImage()
     {
@@ -178,7 +205,7 @@ public sealed class InstalledLanguagePlanTests
 
         Assert.Equal(["prepare", "installed-languages", "installed-edition", "cleanup"], Ids(plan));
         var change = plan.Issues.Single(i => i.Code == InstalledIssueCodes.EditionChange);
-        Assert.Equal((IssueSeverity.Warning, "PC-12 passe de Professional à Education, sans retour : Windows redémarre seul dans les deux heures."), (change.Severity, change.Message));
+        Assert.Equal((IssueSeverity.Warning, "PC-12 passe de Windows 11 Professionnel à Windows 11 Éducation : Windows redémarre seul dans les deux heures."), (change.Severity, change.Message));
         Assert.Equal(change.Message, InstalledConfirmation.EditionChange(plan));
         Assert.Contains(InstalledIssueCodes.EditionPublicKey, Codes(plan));
         Assert.All(plan.Steps.CommandLines(), c => Assert.DoesNotContain(ProductKeyCatalog.FindGvlk("Education", 26200)!.Key, c, StringComparison.Ordinal));
@@ -227,9 +254,43 @@ public sealed class InstalledLanguagePlanTests
         Assert.Contains(InstalledIssueCodes.EditionKeyMissing, Codes(unknown));
         Assert.Empty(unknown.Steps);
 
-        var other = Build(Edition(null, ProductKeyCatalog.FindGvlk("Education", 26200)!.Key));
-        Assert.Equal("La clé est celle de Education, pas de Professional.", other.Issues.Single(i => i.Code == InstalledIssueCodes.EditionOtherKey).Message);
+        // La clé décide : l'édition que le preset écrit à côté est celle que Windows n'aura pas.
+        var other = Build(Edition("Professional", Education));
+        Assert.Equal("La clé est celle de Windows 11 Éducation, pas de Windows 11 Professionnel.", other.Issues.Single(i => i.Code == InstalledIssueCodes.EditionOtherKey).Message);
+        Assert.NotNull(InstalledConfirmation.EditionChange(other));
         Assert.Contains("installed-edition", Ids(other));
+    }
+
+    [Fact]
+    public void APublicKeyAlone_IsAChangeOfEdition_ThatIsConfirmed()
+    {
+        var plan = Build(Edition(null, Education));
+        Assert.Equal("PC-12 passe de Windows 11 Professionnel à Windows 11 Éducation : Windows redémarre seul dans les deux heures.", InstalledConfirmation.EditionChange(plan));
+        Assert.Equal([InstalledIssueCodes.EditionChange], Codes(plan));
+
+        // La même clé sur la bonne édition, ou une clé que NTLike ne connaît pas : seulement une clé.
+        Assert.Empty(Build(Edition(null, Education), Pc with { EditionId = "Education" }).Issues);
+        Assert.Empty(Build(Edition(null, Private)).Issues);
+
+        // Un serveur démarré est laissé à l'administrateur ; éteint, DISM ne change pas d'édition avec une clé seule.
+        var datacenter = ProductKeyCatalog.FindGvlk("ServerDatacenter", 26100)!.Key;
+        var server = Build(Edition(null, datacenter), Server);
+        Assert.Empty(server.Steps);
+        Assert.Contains(InstalledIssueCodes.EditionByHand, Codes(server));
+        var off = Build(Edition(null, Education), Off);
+        Assert.Null(InstalledConfirmation.EditionChange(off));
+        Assert.Contains("Éducation", off.Issues.Single(i => i.Code == InstalledIssueCodes.EditionOtherKey).Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Core", "Professional", "PC-12 passe de Windows 11 Famille à Windows 11 Professionnel, sans retour : Windows redémarre seul dans les deux heures.")]
+    [InlineData("Enterprise", "Professional", "PC-12 passe de Windows 11 Entreprise à Windows 11 Professionnel : Windows redémarre seul dans les deux heures.")]
+    [InlineData("ProfessionalWorkstation", "ProfessionalEducation", "PC-12 passe de Professionnel pour les stations de travail à Professionnel Éducation, sans retour.")]
+    public void OnlyAChangeWithoutReturn_IsToldSo(string from, string to, string message)
+    {
+        var change = Build(Edition(to), Pc with { EditionId = from }).Issues.Single(i => i.Code == InstalledIssueCodes.EditionChange);
+        Assert.Equal(message, change.Message);
+        Assert.Equal(message.Contains("sans retour", StringComparison.Ordinal), change.Detail!.Contains("réinstallation", StringComparison.Ordinal));
     }
 
     [Fact]

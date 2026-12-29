@@ -320,6 +320,9 @@ public class NativeRegistryEditorTests
         Assert.Null(NativeRegistryEditor.DecodeDword(RegistryValueEncoder.RegQword, [1, 0, 0, 0, 0, 0, 0, 0]));
         Assert.Null(NativeRegistryEditor.DecodeDword(RegistryValueEncoder.RegBinary, [1, 0, 0, 0]));
 
+        Assert.Equal(["fr-FR", "en-US"], NativeRegistryEditor.DecodeStrings(RegistryValueEncoder.RegMultiSz, Encoding.Unicode.GetBytes("fr-FR\0en-US\0\0")));
+        Assert.Equal(["Contoso"], NativeRegistryEditor.DecodeStrings(RegistryValueEncoder.RegSz, Encoding.Unicode.GetBytes("Contoso\0")));
+        Assert.Empty(NativeRegistryEditor.DecodeStrings(RegistryValueEncoder.RegDword, [1, 0, 0, 0]));
         Assert.Equal("Contoso", NativeRegistryEditor.DecodeString(RegistryValueEncoder.RegSz, Encoding.Unicode.GetBytes("Contoso\0")));
         Assert.Equal(@"%SystemRoot%\oem.bmp", NativeRegistryEditor.DecodeString(RegistryValueEncoder.RegExpandSz, Encoding.Unicode.GetBytes("%SystemRoot%\\oem.bmp\0")));
         Assert.Equal("été", NativeRegistryEditor.DecodeString(RegistryValueEncoder.RegSz, Encoding.Unicode.GetBytes("été")));

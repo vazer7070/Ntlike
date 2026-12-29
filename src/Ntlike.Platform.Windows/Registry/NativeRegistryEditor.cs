@@ -83,6 +83,24 @@ public sealed class NativeRegistryEditor : IRegistryEditor
     }
 
     /// <inheritdoc />
+    /// <exception cref="ArgumentException">Clé hors de HKLM ou mal formée.</exception>
+    /// <exception cref="PlatformNotSupportedException">Système autre que Windows.</exception>
+    public IReadOnlyList<string> ReadStrings(string key, string name)
+    {
+        var subKey = NativeRegistryOperation.ToMachineSubKey(key, requireOfflineMount: false);
+        if (!OperatingSystem.IsWindows())
+        {
+            throw NotSupported();
+        }
+
+        lock (Gate)
+        {
+            using var session = new Win32RegistrySession(requirePrivileges: false);
+            return session.TryReadValue(subKey, name, out var type, out var data) ? DecodeStrings(type, data) : [];
+        }
+    }
+
+    /// <inheritdoc />
     /// <exception cref="ArgumentException">Opération invalide ou hors des montages NTLike (aucune écriture effectuée).</exception>
     /// <exception cref="InvalidOperationException">Privilèges indisponibles ou échec d'une écriture (code Win32 dans le message).</exception>
     /// <exception cref="PlatformNotSupportedException">Système autre que Windows.</exception>
@@ -176,6 +194,10 @@ public sealed class NativeRegistryEditor : IRegistryEditor
     /// <summary>Texte d'une donnée brute REG_SZ ou REG_EXPAND_SZ (non développée), ou null.</summary>
     internal static string? DecodeString(int type, byte[] data) =>
         type is RegistryValueEncoder.RegSz or RegistryValueEncoder.RegExpandSz ? RegistryValueEncoder.DecodeString(data) : null;
+
+    /// <summary>Éléments d'une donnée brute REG_MULTI_SZ, ou texte seul ; vide pour un autre type.</summary>
+    internal static IReadOnlyList<string> DecodeStrings(int type, byte[] data) =>
+        type == RegistryValueEncoder.RegMultiSz ? RegistryValueEncoder.SplitMultiString(RegistryValueEncoder.DecodeMultiString(data)) : DecodeString(type, data) is { } text ? [text] : [];
 
     private static PlatformNotSupportedException NotSupported() =>
         new("L'écriture native du registre (NativeRegistryEditor) n'est disponible que sous Windows.");
