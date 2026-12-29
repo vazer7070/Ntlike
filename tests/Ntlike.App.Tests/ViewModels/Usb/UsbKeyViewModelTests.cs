@@ -39,6 +39,22 @@ public class UsbKeyViewModelTests
     });
 
     [Fact]
+    public void Loader_IsOfferedForWindowsOnly_AndGoesToThePlan() => UiThread.Run(async () =>
+    {
+        using var bench = new UsbBench(UsbDisks.Windows, UsbDisks.Key);
+        var box = await bench.OpenAsync();
+        Assert.True(box.CanChooseLoader);
+        Assert.Null(box.Loader);
+        box.Loader = Ntlike.Core.Presets.IsoBootCertificate.Both;
+
+        await box.CreateCommand.ExecuteAsync(null);
+
+        Assert.Contains(box.Run!.Plan.Steps.SelectMany(s => s.Actions), a => a is Ntlike.Core.SecureBoot.SwitchBootLoaderAction { Choice: Ntlike.Core.Presets.IsoBootCertificate.Both });
+        box.Layout = UsbKeyLayout.Raw;
+        Assert.False(box.CanChooseLoader);
+    });
+
+    [Fact]
     public void OtherDisks_AppearOnRequest_AndTheOnesInUseCannotBeChosen() => UiThread.Run(async () =>
     {
         using var bench = new UsbBench(UsbDisks.Windows, UsbDisks.Key, UsbDisks.Internal);

@@ -38,6 +38,7 @@ public static class PresetParts
         ["unattend"] = "Fichier de réponses",
         ["domain"] = "Domaine",
         ["postSetup"] = "Logiciels et post-installation",
+        ["secureBoot"] = "Secure Boot des ordinateurs",
         ["bootImage"] = "Images de démarrage",
         ["media"] = "Support",
         ["output"] = "Sortie",

@@ -51,6 +51,7 @@ public partial class PresetDocumentationTests
     private static IEnumerable<string> LoaderCodes() =>
         typeof(PresetIssueCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
             .Concat(typeof(Ntlike.Core.Import.ImportIssueCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
+            .Concat(typeof(Ntlike.Core.SecureBoot.SecureBootIssues).GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => f.Name is not ("BothLoaders" or "Revocation" or "MinimumVersion")))
             .Where(f => f.IsLiteral && f.FieldType == typeof(string))
             .Select(f => (string)f.GetRawConstantValue()!);
 

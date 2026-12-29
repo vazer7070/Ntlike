@@ -201,6 +201,9 @@ internal sealed class PostSetupModel
     /// <summary>Script qui compare Windows au preset et refait ses retraits ; null si rien ne l'utilise.</summary>
     public string? Installed { get; init; }
 
+    /// <summary>Script des étapes Secure Boot ; null si le preset n'en demande pas.</summary>
+    public string? SecureBoot { get; init; }
+
     /// <summary>La phase système enregistre la tâche qui refait les retraits après une mise à jour de Windows.</summary>
     public bool RemovesAgain { get; init; }
 

@@ -609,6 +609,7 @@ function New-Report {
                 [ordered]@{ name = $phase.Name; started = $phase.Started.ToString('yyyy-MM-ddTHH:mm:sszzz'); seconds = [int]($phase.Ended - $phase.Started).TotalSeconds; exitCode = $phase.ExitCode; restarts = $phase.Restarts; reference = $phase.Reference }
             })
         start = Get-ReportSecurity
+        secureBoot = $(try { Get-NtlikeSecureBoot } catch { $null })
         disk = $disk
         journal = @($journal)
     }
@@ -622,7 +623,7 @@ function Get-ReportCode {
     $cuts = @(
         { },
         { $short.journal = @($short.journal | Select-Object -Last 5 | ForEach-Object { Get-ReportText -Value $_ -Length 160 }) },
-        { $short.journal = @() },
+        { $short.journal = @(); if ($short.secureBoot) { $short.secureBoot.events = @($short.secureBoot.events | Select-Object -First 3) } },
         { $short.differences = @($short.differences | Select-Object -First 20 | ForEach-Object { $_.expected = Get-ReportText -Value $_.expected -Length 40; $_.actual = Get-ReportText -Value $_.actual -Length 40; $_ }); foreach ($item in $short.software) { if ($item.state -eq 'Succeeded') { $item.message = '' } else { $item.message = Get-ReportText -Value $item.message -Length 80 } } },
         { $short.reasons = @($short.reasons | Select-Object -First 8 | ForEach-Object { Get-ReportText -Value $_ -Length 120 }); $short.devices = @($short.devices | Select-Object -First 10) },
         { $short.software = @($short.software | Where-Object { $_.state -ne 'Succeeded' } | Select-Object -First 10); $short.phases = @(); $short.differences = @($short.differences | Select-Object -First 8) },

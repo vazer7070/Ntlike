@@ -190,6 +190,10 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`host upgrade`](#ntlike-host-upgrade) | Met à niveau ou répare sur place, en gardant applications et fichiers. | Windows, administrateur ; tous avec `--script` |
 | [`host updates`](#ntlike-host-updates) | Cherche et installe les mises à jour de l'ordinateur, ou lit leur historique. | Windows, administrateur |
 | [`host draft`](#ntlike-host-draft) | Écrit un preset d'après un Windows installé et son image d'origine. | Windows, administrateur |
+| [`secureboot check`](#ntlike-secureboot-check) | Dit qui a signé les fichiers de démarrage d'une source, et sur quels PC elle démarre. | tous |
+| [`secureboot loader`](#ntlike-secureboot-loader) | Change le chargeur UEFI d'une clé ou d'un support : 2011, 2023 ou les deux. | tous |
+| [`secureboot host`](#ntlike-secureboot-host) | Affiche Secure Boot de cet ordinateur. | Windows, administrateur |
+| [`secureboot prepare`](#ntlike-secureboot-prepare) | Fait une étape vers 2023 sur cet ordinateur. | Windows, administrateur |
 | [`iso create`](#ntlike-iso-create) | Crée un ISO Windows amorçable. | Windows, administrateur ; tous avec `--what-if` |
 | [`usb list`](#ntlike-usb-list) | Liste les clés USB et les cartes SD. | Windows |
 | [`usb create`](#ntlike-usb-create) | Crée une clé USB amorçable. | Windows, administrateur |
@@ -271,7 +275,7 @@ peut rester montée. `ntlike build … --resume` continue la construction, `ntli
 | 7 | Terminé, avec des étapes ou des éléments en échec. |
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
-| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature. |
+| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément ; `secureboot check --require` : un chargeur est refusé ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature. |
 | 11 | Windows doit redémarrer : après `host apply`, `keep`, `repair`, `upgrade` ou `updates`, c'est fait ; après l'installation de WSL, relancez la commande. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
@@ -1978,7 +1982,7 @@ ntlike fog report list --folder \\serveur\rapports --json
 Code de sortie 10 si un ordinateur n'est pas conforme, même quand il n'est pas montré.
 
 JSON : `name`, `verdict` (`right`, `review`, `failed` ou `missing`), `reasons`, `model`, `serial`, `image`, `domain`, `deployed`,
-`agentSeen`, `hostId`, `file` et `report` (le rapport complet : image, nom, domaine, client FOG, périphériques, logiciels, durées,
+`secureBoot`, `agentSeen`, `hostId`, `file` et `report` (le rapport complet : image, nom, domaine, client FOG, périphériques, logiciels, durées,
 démarrage, disque, journal).
 
 ### `ntlike fog report show`
@@ -2987,17 +2991,107 @@ même build : sinon des différences viennent de la version. Logiciels, pilotes,
 ntlike host draft D:\Win11\sources\install.wim -o poste.ntlike.json
 ```
 
+## Secure Boot
+
+### `ntlike secureboot check`
+
+Lit les fichiers de démarrage d'une source et vérifie leur signature comme le micrologiciel. Une source est un fichier EFI, une ISO, un WIM, un dossier, une
+clé, ou un serveur PXE (`tftp://`, `http://`). Rien n'est monté ni modifié. Un `install.esd` ou un jeu de `.swm` n'est pas lu.
+
+| Option | Description |
+|---|---|
+| `--cert <FICHIER>` | Certificat du site, que ses PC acceptent (.cer, .pem, .esl) ; répétable. |
+| `--dbx <FICHIER>` | Base des révocations à appliquer en plus (`DBXUpdate.bin`, `.esl`). |
+| `--require <PC>` | Code de sortie 10 si ces PC refusent la source : 2011, 2023 (les deux) ou revoked. |
+| `-p`, `--preset <FICHIER>` | Prévoit aussi les chargeurs que ce preset produira à partir de la source. |
+| `--json` | Sortie JSON. |
+
+Les trois dernières colonnes sont trois sortes de PC : ceux qui ne font confiance qu'aux certificats de 2011, ceux qui ont aussi ceux de 2023, et ceux qui
+ont révoqué « Windows Production PCA 2011 ».
+
+```powershell
+ntlike secureboot check D:\ISO\Win11.iso
+ntlike secureboot check D:\ISO\Win11.iso --preset poste.ntlike.json
+ntlike secureboot check E:\ --require revoked
+ntlike secureboot check tftp://192.168.1.10 --cert site.cer --json
+```
+
+JSON : une entrée par source, avec `source`, `files` et `problems`.
+
+| Propriété de `files` | Description |
+|---|---|
+| `place`, `file`, `isEntry` | Emplacement, chemin du fichier, et s'il est le premier que le micrologiciel ouvre. |
+| `architecture`, `version`, `hash` | Architecture, version de Windows et empreinte Authenticode. |
+| `signatures` | Pour chaque signature, `authority`, `signer` et `problem` : autorité, signataire, et raison d'un refus. |
+| `svn`, `sbat` | Numéros de version de sécurité de Windows et de shim. |
+| `shim` | Chargeur shim qui ouvre ce fichier. |
+| `pc` | Pour `2011`, `2023` et `revoked`, `starts` et `reason` : s'il démarre, et pourquoi. |
+
+### `ntlike secureboot loader`
+
+Change le chargeur UEFI d'une clé ou d'un dossier de support avec les fichiers de son propre `boot.wim`.
+
+| Option | Description |
+|---|---|
+| `--use <CHOIX>` | auto (2023 si `boot.wim` l'a), 2011, 2023, ou both : 2023, et 2011 dans `efi\boot2011`. Obligatoire. |
+
+```powershell
+ntlike secureboot loader E:\ --use both
+```
+
+Avec `both`, un PC qui ne connaît que 2011 démarre par « Boot from file » de son menu UEFI, sur `efi\boot2011\bootx64.efi`.
+
+### `ntlike secureboot host`
+
+Affiche les certificats, les révocations et l'avancement vers 2023 de cet ordinateur. Les ordinateurs déployés rendent le même état dans leur
+[rapport](#ntlike-fog-report-list).
+
+| Option | Description |
+|---|---|
+| `--json` | Sortie JSON. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
+
+```powershell
+ntlike secureboot host --json
+```
+
+### `ntlike secureboot prepare`
+
+Fait une étape de Microsoft sur cet ordinateur ; relancée après un redémarrage, elle reprend où elle en est. Voir
+[`secureBoot`](presets.md#secureboot--certificats-des-ordinateurs-installés) pour les contrôles faits avant.
+
+| Étape | Effet |
+|---|---|
+| `deploy` | Certificats et gestionnaire de démarrage de 2023. |
+| `revoke` | Révoque « Windows Production PCA 2011 ». Ne se défait pas. |
+| `svn` | Numéro de version minimal du gestionnaire de démarrage. Ne se défait pas. |
+| `stop` | Annule ce que Windows n'a pas encore fait. |
+
+| Option | Description |
+|---|---|
+| `--target <CIBLE>` | Refusée : une étape se fait sur l'ordinateur démarré. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`. |
+| `--what-if` | Simule : aucune action n'est exécutée. |
+| `-y`, `--yes` | Sans confirmation. |
+| `--verbose` | Affiche les actions et la sortie des programmes. |
+| `--log <FICHIER>` | Journal ; par défaut dans le dossier `Logs` de l'espace de travail. |
+
+```powershell
+ntlike secureboot prepare deploy
+ntlike secureboot prepare revoke --what-if
+```
+
 ## ISO
 
 ### `ntlike iso create`
 
 Crée un ISO amorçable à partir d'un dossier de support, avec `oscdimg` (ADK) ou IMAPI2 (Windows). Sauf avec `pca2011`, les
-fichiers de démarrage de 2023 sont copiés dans ce dossier.
+fichiers de démarrage choisis sont copiés dans ce dossier.
 
 | Option | Description |
 |---|---|
 | `--boot <MODE>` | Démarrage : bios-uefi (BIOS et UEFI) ou uefi (UEFI seul). |
-| `--certificate <CHOIX>` | Démarrage UEFI : auto (2023 si le support le permet), pca2011 ou uefica2023. |
+| `--certificate <CHOIX>` | Démarrage UEFI : auto (2023 si le support le permet), pca2011, uefica2023 ou both. |
 | `--label <ETIQUETTE>` | Étiquette du volume (32 caractères au plus, 15 sans l'ADK). |
 | `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
 | `--no-prompt` | Démarre sans attendre l'appui sur une touche (UEFI). |
@@ -3011,6 +3105,7 @@ fichiers de démarrage de 2023 sont copiés dans ce dossier.
 | `auto` | Fichiers signés « Windows UEFI CA 2023 » si `boot.wim` les fournit, sinon fichiers d'origine. |
 | `pca2011` | Fichiers d'origine ; refusés si le Secure Boot a révoqué le certificat de 2011. |
 | `uefica2023` | Fichiers de 2023 imposés ; refusés si le Secure Boot ne connaît pas ce certificat. |
+| `both` | Fichiers de 2023, et chargeur de 2011 dans `efi\boot2011` : l'ISO démarre avec 2023, une clé donne le choix. |
 
 ```powershell
 ntlike iso create D:\Support -o D:\ISO\Win11-perso.iso --label WIN11_PERSO
@@ -3053,6 +3148,7 @@ contenu d'un ISO d'installation, ou `NetworkKit\Media` pour le WinPE du kit rés
 | `--disk <NUMERO>` | Disque à effacer (`ntlike usb list`). Obligatoire. |
 | `--label <ETIQUETTE>` | Étiquette du volume, `WINDOWS` par défaut : 11 caractères au plus. |
 | `--layout <PARTITIONS>` | Partitions : voir ci-dessous. |
+| `--loader <CHOIX>` | Chargeur UEFI d'une clé Windows : auto, 2011, 2023 ou both (2023, et 2011 dans `efi\boot2011`). Par défaut : celui de l'image. |
 | `--persistent` | La session live d'Ubuntu garde ses changements sur la clé. |
 | `-w`, `--workspace <DOSSIER>` | Espace de travail (fichiers temporaires, journaux). Par défaut : `C:\NTLike`. |
 | `-y`, `--yes` | Efface le disque sans confirmation. |

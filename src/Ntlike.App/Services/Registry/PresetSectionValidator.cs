@@ -20,6 +20,13 @@ public sealed class PresetSectionValidator
     /// <summary>Problèmes dont le chemin commence par <paramref name="pathPrefix"/> (ex. <c>registry.operations[2]</c>).</summary>
     public IReadOnlyList<ValidationIssue> Validate(string pathPrefix) => Validate(_session.Preset, pathPrefix);
 
+    /// <summary>Problèmes du preset courant dont le code commence par <paramref name="codePrefix"/> (ex. <c>NTL-SB-</c>).</summary>
+    public IReadOnlyList<ValidationIssue> ValidateCodes(string codePrefix)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(codePrefix);
+        return [.. PresetValidator.Validate(_session.Preset, PresetValidationContexts.FromCatalogs(TargetEdition.Of(_session))).Where(i => i.Code.StartsWith(codePrefix, StringComparison.Ordinal))];
+    }
+
     /// <summary>Même validation pour un autre preset (ex. un réglage étudié isolément).</summary>
     public IReadOnlyList<ValidationIssue> Validate(Preset preset, string pathPrefix)
     {

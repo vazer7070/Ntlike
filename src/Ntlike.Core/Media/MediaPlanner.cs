@@ -3,6 +3,7 @@ using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -76,7 +77,11 @@ public static class MediaPlanner
     /// Microsoft) ou, sans ADK, par IMAPI2. Les fichiers d'amorçage sont choisis à l'exécution parmi des candidats
     /// calculés ici (<see cref="IsoBootFiles.Candidates"/>).
     /// </summary>
-    public static IEnumerable<PlanStep> CreateIso(PlanContext context)
+    public static IEnumerable<PlanStep> CreateIso(PlanContext context) => CreateIso(context, refresh: true);
+
+    /// <param name="context">Contexte.</param>
+    /// <param name="refresh">Avec le certificat 2011, reprendre aussi dans boot.wim le chargeur que les mises à jour y ont apporté (montage, donc administrateur).</param>
+    private static IEnumerable<PlanStep> CreateIso(PlanContext context, bool refresh)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (context.Target is not null)
@@ -155,13 +160,20 @@ public static class MediaPlanner
         CheckFat32(context);
 
         var steps = new List<PlanStep>();
-        if (settings.Certificate != IsoBootCertificate.Pca2011)
+        if (refresh || settings.Certificate != IsoBootCertificate.Pca2011)
         {
             steps.Add(VerifyBootMountStep(context));
-            steps.Add(BootFiles2023Step(context, mediaRoot, settings.Certificate == IsoBootCertificate.UefiCa2023));
+            steps.Add(BootFiles2023Step(context, mediaRoot, settings.Certificate));
         }
 
         steps.Add(CreateIsoStep(context, mediaRoot, isoPath, label, imapiLabel, settings, oscdimg));
+        steps.Add(new PlanStep
+        {
+            Id = context.StepId("iso.secureboot"),
+            Title = "Signature des fichiers de démarrage de l'ISO",
+            Phase = PlanPhase.Iso,
+            Actions = [new VerifyBootFilesAction(isoPath, WinPath.GetFileName(isoPath), settings.Certificate)],
+        });
         return steps;
     }
 
@@ -203,7 +215,7 @@ public static class MediaPlanner
             CreatedAt = context.Timestamp,
         };
         plan.Steps.AddRange(PrepareSource(context));
-        plan.Steps.AddRange(CreateIso(context));
+        plan.Steps.AddRange(CreateIso(context, refresh: false));
         plan.Issues.AddRange(context.Issues);
         return plan;
     }
@@ -427,6 +439,12 @@ public static class MediaPlanner
                     "output.isoBootCertificate",
                     detail: "Un appareil sans ce certificat refuse un ISO 2023 en Secure Boot : choisissez alors PCA 2011.");
                 break;
+            case IsoBootCertificate.Both:
+                context.AddIssue(IssueSeverity.Info, SecureBootIssues.BothLoaders,
+                    "L'ISO démarre avec le chargeur 2023 ; celui de 2011 y est aussi, pour une clé USB.",
+                    "output.isoBootCertificate",
+                    detail: @"Une ISO n'a qu'un chargeur UEFI. Sur la clé faite avec elle, le micrologiciel peut ouvrir efi\boot2011\bootx64.efi.");
+                break;
             case IsoBootCertificate.UefiCa2023:
                 context.Warn(MediaIssues.Uefi2023Forced,
                     "Sans les fichiers « Windows UEFI CA 2023 » dans boot.wim, la création de l'ISO échouera.",
@@ -484,14 +502,15 @@ public static class MediaPlanner
         };
     }
 
-    private static PlanStep BootFiles2023Step(PlanContext context, string mediaRoot, bool required)
+    private static PlanStep BootFiles2023Step(PlanContext context, string mediaRoot, IsoBootCertificate choice)
     {
+        var required = choice == IsoBootCertificate.UefiCa2023;
         var bootWim = WinPath.Combine(mediaRoot, "sources", "boot.wim");
         var mount = context.Layout.MountDirectoryFor(ImageTargetKind.BootWinPE);
         return new PlanStep
         {
             Id = context.StepId("iso.bootfiles"),
-            Title = "Fichiers de démarrage « Windows UEFI CA 2023 » (depuis boot.wim)",
+            Title = choice == IsoBootCertificate.Pca2011 ? "Fichiers de démarrage 2011 (depuis boot.wim)" : "Fichiers de démarrage « Windows UEFI CA 2023 » (depuis boot.wim)",
             Phase = PlanPhase.Iso,
             IsLongRunning = true,
             Actions =
@@ -501,14 +520,16 @@ public static class MediaPlanner
                         "Montage de boot.wim (index 1) en lecture seule")
                     with { AllowFailure = !required },
                 MediaScripts.Create(
-                    required
+                    choice == IsoBootCertificate.Pca2011
+                        ? "Copie du gestionnaire de démarrage 2011 de boot.wim dans le support"
+                        : required
                         ? "Copie des fichiers de démarrage « Windows UEFI CA 2023 » de boot.wim dans le support (obligatoire)"
                         : "Copie des fichiers de démarrage « Windows UEFI CA 2023 » de boot.wim dans le support, s'ils existent",
-                    "fichiers de démarrage Windows UEFI CA 2023",
+                    "fichiers de démarrage UEFI",
                     "UpdateBootFiles2023.ps1",
                     ("NtlMedia", mediaRoot),
                     ("NtlBootMount", mount),
-                    ("NtlRequired", required),
+                    ("NtlChoice", choice.ToString()),
                     ("NtlLoaderName", DefaultLoaderName(KnownArchitecture(context)))),
             ],
             Finally =

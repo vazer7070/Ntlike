@@ -173,6 +173,7 @@ public static partial class PresetValidator
             CheckWds();
             CheckNetworkKit();
             CheckUpgrade();
+            CheckSecureBoot();
         }
 
         /// <summary>Sections de l'autre système qui portent des réglages.</summary>

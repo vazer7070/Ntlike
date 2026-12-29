@@ -85,7 +85,14 @@
                 <TextBlock Text="s" Style="{StaticResource UnitText}" />
               </DockPanel>
             </deploy:WdsField>
-            <CheckBox IsChecked="{Binding UseBootEx}" Content="Fichiers de démarrage signés en 2023" Style="{StaticResource FieldCheckBox}" />
+            <deploy:WdsField Header="Chargeur du kit">
+              <ComboBox ItemsSource="{Binding KitLoaders}" SelectedValue="{Binding BootCertificate}" Style="{StaticResource ChoiceBox}"
+                        ToolTip="Démarrage UEFI, pris dans boot.wim" />
+            </deploy:WdsField>
+            <deploy:WdsField Header="Chargeur des PC">
+              <ComboBox ItemsSource="{Binding DiskLoaders}" SelectedValue="{Binding BootFiles}" Style="{StaticResource ChoiceBox}"
+                        ToolTip="Écrit sur le disque par bcdboot" />
+            </deploy:WdsField>
             <deploy:WdsField Header="Composants de l'ADK">
               <ItemsControl ItemsSource="{Binding Components}" Focusable="False" Margin="0,6,0,0">
                 <ItemsControl.ItemsPanel>

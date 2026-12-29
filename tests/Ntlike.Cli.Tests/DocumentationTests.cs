@@ -16,6 +16,7 @@ using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Report;
 using Ntlike.Cli.Commands.Secret;
+using Ntlike.Cli.Commands.SecureBoot;
 using Ntlike.Cli.Reports;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Imaging;
@@ -74,6 +75,8 @@ public partial class DocumentationTests
         [typeof(DismToolJson)] = "tools",
         [typeof(AdkJson)] = "tools",
         [typeof(CatalogItemJson)] = "catalog list, catalog show",
+        [typeof(BootAuditJson)] = "secureboot check",
+        [typeof(BootAuditJson.Line)] = "secureboot check",
         [typeof(PresetTemplateJson)] = "preset templates",
         [typeof(PresetSummaryJson)] = "preset show",
         [typeof(PresetImportJson)] = "preset import",

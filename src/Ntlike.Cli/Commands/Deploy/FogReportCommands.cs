@@ -5,6 +5,7 @@ using Ntlike.Cli.Commands.Report;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Presets;
+using Ntlike.Core.SecureBoot;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -51,6 +52,9 @@ internal sealed record ComputerJson
 
     public required string Domain { get; init; }
 
+    /// <summary>« actif, 2011 et 2023 ».</summary>
+    public required string SecureBoot { get; init; }
+
     public DateTimeOffset? Deployed { get; init; }
 
     public DateTimeOffset? AgentSeen { get; init; }
@@ -70,6 +74,7 @@ internal sealed record ComputerJson
         Serial = entry.Serial,
         Image = entry.Image,
         Domain = entry.Domain,
+        SecureBoot = entry.SecureBoot,
         Deployed = entry.Deployed,
         AgentSeen = entry.AgentSeen,
         HostId = entry.HostId,
@@ -175,6 +180,11 @@ internal sealed class FogReportListCommand(IAnsiConsole console, ErrorConsole er
         }
 
         Console.WriteFull(table);
+        if (SecureBootFleet.Of(entries).Text is { Length: > 0 } fleet)
+        {
+            Console.WriteRawLine("Secure Boot : " + fleet);
+        }
+
         foreach (var e in shown.Where(e => e.NeedsAttention))
         {
             Console.WriteRawLine($"{e.Name} : {string.Join(" ; ", e.Reasons)}");

@@ -4,11 +4,13 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Services.Linux;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -90,6 +92,14 @@ public sealed partial class UsbKeyViewModel : ObservableObject
         new(UsbKeyLayout.Raw, "Copie brute (Linux, UEFI et BIOS)"),
     ];
 
+    public IReadOnlyList<Choice<IsoBootCertificate?>> Loaders { get; } =
+    [
+        new(null, "Celui de l'image"),
+        new(IsoBootCertificate.Pca2011, "2011"),
+        new(IsoBootCertificate.UefiCa2023, "2023"),
+        new(IsoBootCertificate.Both, "2023, et 2011 dans efi\\boot2011"),
+    ];
+
     /// <summary>Images connues : support et ISO de l'espace de travail, WinPE du kit réseau.</summary>
     [ObservableProperty]
     private IReadOnlyList<string> _sources = [];
@@ -104,11 +114,20 @@ public sealed partial class UsbKeyViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLabel))]
+    [NotifyPropertyChangedFor(nameof(CanChooseLoader))]
     private UsbKeyLayout _layout = UsbKeyLayout.MbrFat32;
+
+    /// <summary>Chargeur UEFI d'une clé Windows ; null : celui de l'image.</summary>
+    [ObservableProperty]
+    private IsoBootCertificate? _loader;
+
+    /// <summary>Le chargeur vient du boot.wim : une image Linux ou une copie brute garde le sien.</summary>
+    public bool CanChooseLoader => Image is null && Layout != UsbKeyLayout.Raw;
 
     /// <summary>Image Linux de la source ; null pour Windows.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanPersist))]
+    [NotifyPropertyChangedFor(nameof(CanChooseLoader))]
     private LinuxImageInfo? _image;
 
     /// <summary>La session live garde ses changements sur la clé.</summary>
@@ -321,6 +340,8 @@ public sealed partial class UsbKeyViewModel : ObservableObject
 
     partial void OnIsPersistentChanged(bool value) => Check();
 
+    partial void OnLoaderChanged(IsoBootCertificate? value) => Check();
+
     partial void OnShowAllDisksChanged(bool value) => ShowDisks();
 
     partial void OnSelectedDiskChanged(UsbDiskRow? value)
@@ -339,6 +360,7 @@ public sealed partial class UsbKeyViewModel : ObservableObject
         Layout = Layout,
         Linux = Image,
         Persistent = IsPersistent && CanPersist,
+        Loader = CanChooseLoader ? Loader : null,
         WorkspaceRoot = _build.Layout.Root,
     };
 

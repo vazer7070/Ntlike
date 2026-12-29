@@ -172,10 +172,10 @@ public sealed class MediaScriptBehaviorTests : IDisposable
         return (media, mount);
     }
 
-    private static PwshResult RunBootFilesUpdate(string media, string mount, bool required, string loaderName = "bootx64.efi")
+    private static PwshResult RunBootFilesUpdate(string media, string mount, bool required, string loaderName = "bootx64.efi", string? choice = null)
     {
         var action = MediaScripts.Create("test", "test", "UpdateBootFiles2023.ps1",
-            ("NtlMedia", media), ("NtlBootMount", mount), ("NtlRequired", required), ("NtlLoaderName", loaderName));
+            ("NtlMedia", media), ("NtlBootMount", mount), ("NtlChoice", choice ?? (required ? "UefiCa2023" : "Auto")), ("NtlLoaderName", loaderName));
         return PwshRunner.Run(action.Script);
     }
 
@@ -197,6 +197,38 @@ public sealed class MediaScriptBehaviorTests : IDisposable
         Assert.Equal("EFISYS-NOPROMPT-2023", Read("efi", "microsoft", "boot", "efisys_noprompt_EX.bin"));
         Assert.Equal("PCA2011", Read("efi", "microsoft", "boot", "efisys.bin"));
         Assert.False(File.Exists(Path.Combine(media, "efi", "microsoft", "boot", "fonts", "segoe_slboot_EX.ttf")));
+    }
+
+    [PowerShellFact]
+    public void BootFiles_BothLoadersStayOnTheMedia()
+    {
+        var (media, mount) = CreateBootWimFiles(FakePe(0x8664));
+        File.WriteAllBytes(PathOf("mount", "Windows", "Boot", "EFI", "bootmgfw.efi"), [.. FakePe(0x8664), 11]);
+
+        var result = RunBootFilesUpdate(media, mount, required: false, choice: "Both");
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal(FakePe(0x8664), File.ReadAllBytes(Path.Combine(media, "efi", "boot", "bootx64.efi")));
+        Assert.Equal([.. FakePe(0x8664), 11], File.ReadAllBytes(Path.Combine(media, "efi", "boot2011", "bootx64.efi")));
+        Assert.Contains("##ntlike report {\"section\":\"secureBoot\",\"status\":\"changed\",\"name\":\"efi", result.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un support déjà passé à 2023 revient à 2011 avec les fichiers de boot.wim ; ses images El Torito aussi.</summary>
+    [PowerShellFact]
+    public void BootFiles2011_ReplaceThoseOfA2023Media()
+    {
+        var (media, mount) = CreateBootWimFiles(FakePe(0x8664));
+        File.WriteAllBytes(PathOf("mount", "Windows", "Boot", "EFI", "bootmgfw.efi"), [.. FakePe(0x8664), 11]);
+        CreateFile("mount/Windows/Boot/EFI/bootmgr.efi", "BOOTMGR-2011");
+        CreateFile("mount/Windows/Boot/DVD/EFI/en-US/efisys.bin", "EFISYS-2011");
+
+        var result = RunBootFilesUpdate(media, mount, required: false, choice: "Pca2011");
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal([.. FakePe(0x8664), 11], File.ReadAllBytes(Path.Combine(media, "efi", "boot", "bootx64.efi")));
+        Assert.Equal("BOOTMGR-2011", File.ReadAllText(Path.Combine(media, "bootmgr.efi")));
+        Assert.Equal("EFISYS-2011", File.ReadAllText(Path.Combine(media, "efi", "microsoft", "boot", "efisys.bin")));
+        Assert.False(File.Exists(Path.Combine(media, "efi", "microsoft", "boot", "efisys_EX.bin")));
     }
 
     [PowerShellFact]
@@ -603,7 +635,7 @@ public sealed class MediaScriptBehaviorTests : IDisposable
             new WorkspaceLayout(PathOf("ws")),
             Security.SecretResolver.Basic,
             new FakeTools { OscdimgPath = oscdimg });
-        var script = Assert.Single(MediaPlanner.CreateIso(context)).Actions.OfType<PowerShellAction>().Single().Script;
+        var script = MediaPlanner.CreateIso(context).Single(s => s.Id.StartsWith("global:iso.create", StringComparison.Ordinal)).Actions.OfType<PowerShellAction>().Single().Script;
 
         var result = PwshRunner.Run(script, new Dictionary<string, string> { ["NTL_FAKE_ARGS"] = PathOf("oscdimg-args.txt") });
 

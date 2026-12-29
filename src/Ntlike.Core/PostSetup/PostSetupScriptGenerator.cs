@@ -6,6 +6,7 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.PostSetup;
@@ -85,6 +86,11 @@ internal static partial class PostSetupScriptGenerator
         if (model.Installed is { } installed)
         {
             files.Add(new PostSetupGeneratedFile(PayloadConventions.InImage(InstalledScript.RelativePath), installed, TextFileEncoding.Utf8Bom, Sensitive: false, "Comparaison avec le preset et retraits à refaire"));
+        }
+
+        if (model.SecureBoot is { } secureBoot)
+        {
+            files.Add(new PostSetupGeneratedFile(PayloadConventions.InImage(SecureBootPreparation.RelativePath), secureBoot, TextFileEncoding.Utf8Bom, Sensitive: false, "Certificats Secure Boot de l'ordinateur"));
         }
 
         foreach (var script in model.Scripts.Where(s => s.Content is not null))
@@ -830,6 +836,11 @@ internal static partial class PostSetupScriptGenerator
         {
             sb.Append(level).Append("Invoke-NtlikeStep -Name ").Append(PowerShellLiteral.Quote(hook.DisplayName))
                 .Append(" -ContinueOnError ").Append(PowerShellLiteral.Bool(hook.Hook.ContinueOnError)).Append(" -Replay");
+            if (hook.Hook.RestartAfter != RestartBehavior.AtEnd)
+            {
+                sb.Append(" -RestartAfter ").Append(hook.Hook.RestartAfter);
+            }
+
             if (hook.RelativeFile is not null)
             {
                 sb.Append(" -Sensitive");

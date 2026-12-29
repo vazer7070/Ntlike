@@ -38,6 +38,12 @@ public enum IsoBootCertificate
 
     /// <summary>Fichiers « Windows UEFI CA 2023 » obligatoires : la création échoue si boot.wim ne les contient pas.</summary>
     UefiCa2023,
+
+    /// <summary>
+    /// L'ISO démarre avec les fichiers de 2023, et garde le chargeur de 2011 dans <c>efi\boot2011</c> : une clé faite avec elle a les deux, le
+    /// second se choisit dans le micrologiciel.
+    /// </summary>
+    Both,
 }
 
 /// <summary>Finalisation : reconstruction, compression, éditions, découpage et ISO.</summary>

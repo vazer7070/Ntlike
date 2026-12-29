@@ -371,6 +371,12 @@ public sealed class NetworkDeployOptions
     /// </summary>
     public bool UseBootEx { get; set; }
 
+    /// <summary>Avec <see cref="UseBootEx"/> : fichiers de 2023 sur tout PC, sans lire la base db de son micrologiciel.</summary>
+    public bool ForceBootEx { get; set; }
+
+    /// <summary>Chargeur UEFI du support et de l'ISO du kit ; <see cref="IsoBootCertificate.Auto"/> garde ceux de l'ADK ou du support d'origine.</summary>
+    public IsoBootCertificate BootCertificate { get; set; }
+
     /// <summary>Disposition du clavier dans WinPE (<c>wpeutil SetKeyboardLayout</c>, ex. <c>040c:0000040c</c>) ; null = celle du fichier de réponses.</summary>
     public string? KeyboardLayout { get; set; }
 

@@ -55,9 +55,9 @@ public class CreateIsoTests
     {
         var (context, steps) = Plan(IsoPreset());
 
-        Assert.Equal(new[] { "global:iso.bootfiles.verify:001", "global:iso.bootfiles:002", "global:iso.create:003" }, steps.Select(s => s.Id));
+        Assert.Equal(new[] { "global:iso.bootfiles.verify:001", "global:iso.bootfiles:002", "global:iso.create:003", "global:iso.secureboot:004" }, steps.Select(s => s.Id));
         Assert.All(steps, s => Assert.Equal(PlanPhase.Iso, s.Phase));
-        Assert.Equal(new[] { false, true, true }, steps.Select(s => s.IsLongRunning));
+        Assert.Equal(new[] { false, true, true, false }, steps.Select(s => s.IsLongRunning));
         Assert.Equal(new[] { MediaIssues.Uefi2023Auto }, context.Issues.Select(i => i.Code));
         Assert.Equal(IssueSeverity.Info, context.Issues[0].Severity);
 
@@ -76,7 +76,7 @@ public class CreateIsoTests
         Assert.Equal(BootWimUnmount.TrimEnd(), unmount.FileName + " " + unmount.Arguments);
         Assert.True(unmount.AllowFailure);
         var update = Assert.Single(bootFiles.Actions.OfType<PowerShellAction>()).Script;
-        Assert.Equal("$false", MediaTestData.Variable(update, "NtlRequired"));
+        Assert.Equal("'Auto'", MediaTestData.Variable(update, "NtlChoice"));
         Assert.Equal("'bootx64.efi'", MediaTestData.Variable(update, "NtlLoaderName"));
         Assert.Equal(@"'C:\NTLike\Mount\Boot'", MediaTestData.Variable(update, "NtlBootMount"));
         Assert.Equal(@"'C:\NTLike\Media'", MediaTestData.Variable(update, "NtlMedia"));
@@ -107,7 +107,7 @@ public class CreateIsoTests
     }
 
     [Fact]
-    public void Pca2011_SkipsTheBootFileUpdate()
+    public void Pca2011_TakesTheUpdated2011LoaderFromBootWim()
     {
         var (context, steps) = Plan(IsoPreset(o =>
         {
@@ -115,8 +115,10 @@ public class CreateIsoTests
             o.IsoNoPrompt = true;
         }));
 
-        var step = Assert.Single(steps);
-        Assert.Equal("global:iso.create:001", step.Id);
+        var step = steps[2];
+        Assert.Equal("global:iso.create:003", step.Id);
+        Assert.Equal("'Pca2011'", MediaTestData.Variable(steps[1].Actions.OfType<PowerShellAction>().Single().Script, "NtlChoice"));
+        Assert.True(steps[1].Actions.OfType<RunProcessAction>().Single().AllowFailure);
         Assert.EndsWith(".iso.partial.iso", Assert.IsType<DeletePathAction>(Assert.Single(step.Finally)).Path, StringComparison.Ordinal);
         Assert.Empty(context.Issues);
         Assert.Empty(step.Actions.OfType<RunProcessAction>());
@@ -135,7 +137,7 @@ public class CreateIsoTests
         Assert.Equal(MediaIssues.Uefi2023Forced, issue.Code);
         Assert.Equal(IssueSeverity.Warning, issue.Severity);
         Assert.False(steps[1].Actions.OfType<RunProcessAction>().Single().AllowFailure);
-        Assert.Equal("$true", MediaTestData.Variable(steps[1].Actions.OfType<PowerShellAction>().Single().Script, "NtlRequired"));
+        Assert.Equal("'UefiCa2023'", MediaTestData.Variable(steps[1].Actions.OfType<PowerShellAction>().Single().Script, "NtlChoice"));
         Assert.All(CandidateLines(CreateScript(steps)), c => Assert.Contains("Certificate = 'UefiCa2023'", c, StringComparison.Ordinal));
     }
 
@@ -200,7 +202,7 @@ public class CreateIsoTests
         var (_, steps) = Plan(new Preset { Name = "Test" }, request);
 
         Assert.Equal(@"'E:\Sortie\Windows.iso'", MediaTestData.Variable(CreateScript(steps), "NtlIsoPath"));
-        Assert.Equal(@"E:\Sortie", Assert.IsType<CreateDirectoryAction>(steps.Last().Actions[0]).Path);
+        Assert.Equal(@"E:\Sortie", steps.SelectMany(s => s.Actions).OfType<CreateDirectoryAction>().Last().Path);
     }
 
     [Theory]
@@ -382,7 +384,7 @@ public class CreateIsoTests
         var plan = MediaPlanner.BuildIsoPlan(preset, @"D:\Support\Win11", tools: FakeTools.WithAdk);
 
         Assert.Equal(
-            new[] { "global:workspace:001", "global:media.verify:002", "global:iso.bootfiles.verify:003", "global:iso.bootfiles:004", "global:iso.create:005" },
+            new[] { "global:workspace:001", "global:media.verify:002", "global:iso.bootfiles.verify:003", "global:iso.bootfiles:004", "global:iso.create:005", "global:iso.secureboot:006" },
             plan.Steps.Select(s => s.Id));
         Assert.Contains(plan.Issues, i => i.Code == MediaIssues.MediaFolderInPlace);
         Assert.False(plan.HasErrors);

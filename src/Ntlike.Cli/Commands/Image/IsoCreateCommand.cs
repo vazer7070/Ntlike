@@ -42,7 +42,7 @@ internal sealed class IsoCreateCommand(
         public string Boot { get; set; } = "bios-uefi";
 
         [CommandOption("--certificate <CHOIX>")]
-        [Description("Démarrage UEFI : auto (2023 si le support le permet), pca2011 ou uefica2023.")]
+        [Description("Démarrage UEFI : auto (2023 si le support le permet), pca2011, uefica2023 ou both.")]
         [DefaultValue("auto")]
         public string Certificate { get; set; } = "auto";
 
@@ -79,6 +79,7 @@ internal sealed class IsoCreateCommand(
             "auto" => IsoBootCertificate.Auto,
             "pca2011" => IsoBootCertificate.Pca2011,
             "uefica2023" => IsoBootCertificate.UefiCa2023,
+            "both" => IsoBootCertificate.Both,
             _ => null,
         };
 
@@ -106,7 +107,7 @@ internal sealed class IsoCreateCommand(
 
             if (BootCertificate is null)
             {
-                return ValidationResult.Error($"Certificat inconnu : « {Certificate} ». Valeurs : auto, pca2011, uefica2023.");
+                return ValidationResult.Error($"Certificat inconnu : « {Certificate} ». Valeurs : auto, pca2011, uefica2023, both.");
             }
 
             return string.IsNullOrWhiteSpace(Workspace)
@@ -129,7 +130,7 @@ internal sealed class IsoCreateCommand(
             else
             {
                 // Les fichiers de démarrage 2023 sont lus dans boot.wim, que DISM ne monte qu'avec les droits d'administrateur.
-                host.RequireElevatedWindows(operation + " avec les fichiers de démarrage 2023 (--certificate auto ou uefica2023)", advice);
+                host.RequireElevatedWindows(operation + " avec les fichiers de démarrage 2023 (--certificate auto, uefica2023 ou both)", advice);
             }
         }
 

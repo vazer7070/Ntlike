@@ -187,7 +187,8 @@ public sealed class DriverCatalog
         }
     }
 
-    private static (X509Certificate2? Signer, string? Problem) Verify(AsnReader info, ReadOnlyMemory<byte> list, List<X509Certificate2> certificates)
+    /// <summary>Contrôle la signature d'un message PKCS#7 sur son contenu.</summary>
+    internal static (X509Certificate2? Signer, string? Problem) Verify(AsnReader info, ReadOnlyMemory<byte> list, List<X509Certificate2> certificates)
     {
         info.ReadInteger();
         X509Certificate2? signer;
@@ -265,7 +266,7 @@ public sealed class DriverCatalog
         return null;
     }
 
-    private static HashAlgorithmName? Algorithm(string oid) => oid switch
+    internal static HashAlgorithmName? Algorithm(string oid) => oid switch
     {
         "1.3.14.3.2.26" => HashAlgorithmName.SHA1,
         "2.16.840.1.101.3.4.2.1" => HashAlgorithmName.SHA256,

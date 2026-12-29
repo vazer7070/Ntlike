@@ -71,6 +71,9 @@ public sealed class Preset
     /// <summary>Logiciels et scripts exécutés après l'installation.</summary>
     public PostSetupOptions PostSetup { get; set; } = new();
 
+    /// <summary>Certificats Secure Boot des ordinateurs installés.</summary>
+    public SecureBootOptions SecureBoot { get; set; } = new();
+
     /// <summary>Images de démarrage (boot.wim) et de récupération (WinRE).</summary>
     public BootImageOptions BootImage { get; set; } = new();
 

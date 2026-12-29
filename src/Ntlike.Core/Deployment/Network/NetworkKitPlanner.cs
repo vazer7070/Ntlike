@@ -9,6 +9,7 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -319,6 +320,7 @@ internal static partial class NetworkKitPlanner
             Menu = Menu(context, network),
             Disk = network.TargetDisk,
             CollectHardware = network.CollectHardware,
+            ForceBootEx = network.ForceBootEx,
             RequiredGb = network.StageImage
                 ? TargetDiskScript.RequiredGb(DeploymentSupport.DeployedEdition(context, network.ImageIndex)?.SizeBytes, efi, HasRecovery(network) ? recovery : 0)
                 : 0,
@@ -495,7 +497,7 @@ internal static partial class NetworkKitPlanner
             requested.AddRange(new[] { "WinPE-WMI", "WinPE-Scripting" }.Except(requested, StringComparer.OrdinalIgnoreCase).ToList());
         }
 
-        if (settings.UseBootEx)
+        if (settings is { UseBootEx: true, ForceBootEx: false })
         {
             if (kit.Source == KitBuildSource.Adk)
             {
@@ -818,6 +820,7 @@ internal static partial class NetworkKitPlanner
                 ClosesScope = new ScopeClose(target.ScopeId),
             });
 
+            steps.Add(LoaderStep(context, kit, target));
             if (IsoStep(context, kit, target) is { } iso)
             {
                 steps.Add(iso);
@@ -926,6 +929,21 @@ internal static partial class NetworkKitPlanner
             Description = settings.EmbeddedPassword is not null ? "startnet.cmd (contient le mot de passe du partage)" : "startnet.cmd",
         };
 
+    /// <summary>Chargeur UEFI choisi, tiré du boot.wim du kit, puis signature de ceux du support.</summary>
+    private static PlanStep LoaderStep(PlanContext context, NetworkKitInfo kit, ImageTarget target)
+    {
+        var choice = context.Preset.Deployment.Network.BootCertificate;
+        return new PlanStep
+        {
+            Id = context.StepId("net-kit-secureboot"),
+            Title = "Kit réseau : chargeur UEFI",
+            Phase = PlanPhase.Artifacts,
+            TargetLabel = target.Label,
+            OnFailure = FailurePolicy.Continue,
+            Actions = [choice == IsoBootCertificate.Auto ? new VerifyBootFilesAction(kit.MediaDirectory, "Kit réseau") : new SwitchMediaLoaderAction(kit.MediaDirectory, "Kit réseau", choice)],
+        };
+    }
+
     private static PlanStep? IsoStep(PlanContext context, NetworkKitInfo kit, ImageTarget target)
     {
         if (context.Tools.OscdimgPath is not { } oscdimg)
@@ -949,6 +967,13 @@ internal static partial class NetworkKitPlanner
             var firmware = architecture == "amd64" || tools is null ? directory : WinPath.Combine(tools, architecture, "Oscdimg");
             etfsboot = WinPath.Combine(firmware, "etfsboot.com");
             efisys = WinPath.Combine(firmware, "efisys.bin");
+        }
+
+        if (context.Preset.Deployment.Network.BootCertificate is IsoBootCertificate.UefiCa2023 or IsoBootCertificate.Both)
+        {
+            // Les ADK récents ont ce fichier à côté de l'autre ; sinon l'étape précédente l'a tiré de boot.wim.
+            var newer = WinPath.Combine(WinPath.GetDirectoryName(efisys)!, "efisys_EX.bin");
+            efisys = context.Inputs.IsAvailable && context.Inputs.FileExists(newer) ? newer : WinPath.Combine(kit.MediaDirectory, "EFI", "Microsoft", "Boot", "efisys_EX.bin");
         }
 
         if (kit.Architecture == ImageArchitecture.Arm64)

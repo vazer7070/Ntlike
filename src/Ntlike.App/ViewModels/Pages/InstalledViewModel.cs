@@ -18,6 +18,9 @@ public sealed partial class InstalledViewModel : PageViewModel
 {
     public const string ThisComputer = "Cet ordinateur";
 
+    /// <summary>Rang de l'onglet « Secure Boot ».</summary>
+    internal const int SecureBootTab = 4;
+
     private readonly ImageBrowseService _browse;
     private readonly IHostEnvironment _host;
     private readonly IToolStatusProvider _toolStatus;
@@ -41,6 +44,8 @@ public sealed partial class InstalledViewModel : PageViewModel
         Repair = new InstalledRepairViewModel(context);
         Upgrade = new InstalledUpgradeViewModel(context);
         Updates = new InstalledUpdatesViewModel(context);
+        SecureBoot = new InstalledSecureBootViewModel(context);
+        context.TabRequested += (_, tab) => SelectedTab = tab;
         context.Changed += (_, _) =>
         {
             OpenCommand.NotifyCanExecuteChanged();
@@ -74,6 +79,8 @@ public sealed partial class InstalledViewModel : PageViewModel
     public InstalledUpgradeViewModel Upgrade { get; }
 
     public InstalledUpdatesViewModel Updates { get; }
+
+    public InstalledSecureBootViewModel SecureBoot { get; }
 
     public ObservableCollection<string> Targets { get; } = [ThisComputer];
 

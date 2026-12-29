@@ -65,6 +65,12 @@ public sealed class AppSettings
 
     /// <summary>Système Linux des constructions, commun avec la ligne de commande.</summary>
     public LinuxHostSettings Linux { get; set; } = new();
+
+    /// <summary>Certificats Secure Boot du site (.cer, .pem, .esl) : les fichiers qu'ils signent sont reconnus.</summary>
+    public List<string> SecureBootCertificates { get; set; } = new();
+
+    /// <summary>Révocations (dbx) appliquées en plus aux supports contrôlés.</summary>
+    public string? SecureBootRevocations { get; set; }
 }
 
 public interface IAppSettingsStore

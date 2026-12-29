@@ -7,6 +7,7 @@ using Ntlike.Core.Linux.Images.FileSystems;
 using Ntlike.Core.Linux.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
@@ -353,6 +354,17 @@ public static class UsbKeyPlanner
                     ("NtlBootsect", BootsectPaths(tools))),
             ],
         };
+
+        if (request.Loader is { } loader && !isLinux)
+        {
+            yield return new PlanStep
+            {
+                Id = "usb:secureboot",
+                Title = "Chargeur Secure Boot",
+                Phase = PlanPhase.Media,
+                Actions = [new SwitchBootLoaderAction(WinPath.Combine(temp, "etat.json"), loader)],
+            };
+        }
 
         yield return new PlanStep
         {

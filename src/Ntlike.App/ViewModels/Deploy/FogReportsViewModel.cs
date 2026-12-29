@@ -5,6 +5,7 @@ using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Reports;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 
@@ -47,6 +48,9 @@ public sealed partial class FogReportRow(ComputerReportEntry entry, Action check
 
     public string Software => ComputerReportText.SoftwareCount(Entry);
 
+    /// <summary>« 2011 et 2023 » ; l'état quand les certificats n'ont pas été lus.</summary>
+    public string SecureBoot => Entry.Report?.SecureBoot?.Family?.Name ?? Entry.SecureBoot;
+
     public DateTimeOffset? Written => Entry.Report?.Written;
 
     /// <summary>Année sur deux chiffres : la colonne tient dans une fenêtre étroite.</summary>
@@ -56,7 +60,7 @@ public sealed partial class FogReportRow(ComputerReportEntry entry, Action check
     internal bool CanAsk => Entry.HostId is not null;
 
     internal bool Matches(string text) =>
-        new[] { Name, Model, Image, Domain, Entry.Serial, VerdictText }.Concat(Entry.Reasons)
+        new[] { Name, Model, Image, Domain, Entry.Serial, Entry.SecureBoot, VerdictText }.Concat(Entry.Reasons)
             .Any(v => v.Contains(text, StringComparison.CurrentCultureIgnoreCase));
 
     partial void OnIsCheckedChanged(bool value) => checkedChanged();
@@ -133,6 +137,7 @@ public sealed partial class FogReportsViewModel : FogSectionViewModel
         Count(ComputerVerdict.Review, "à vérifier", "à vérifier"),
         Count(ComputerVerdict.Failed, "en échec", "en échec"),
         Count(ComputerVerdict.Missing, "sans rapport", "sans rapport"),
+        SecureBootFleet.Of(_all.Select(r => r.Entry)).Text is { Length: > 0 } fleet ? fleet : null,
     }.Where(t => t is not null));
 
     /// <summary>Les images de ce preset rendent un rapport.</summary>

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Deployment.Reports;
+using Ntlike.Core.SecureBoot;
 using static Ntlike.Tests.Shared.ComputerReportSamples;
 
 namespace Ntlike.Cli.Tests.Commands;
@@ -126,6 +127,17 @@ public sealed class FogReportCommandTests : IDisposable
         Assert.Contains("2 ordinateurs", _host.Run("fog", "report", "export", page, "--computer", "PC-01", "--folder", _directory.Path).Output);
         Assert.Contains("VLC : échec", File.ReadAllText(page));
         Assert.Contains("Conforme", File.ReadAllText(page));
+    }
+
+    [Fact]
+    public void List_SaysWhichModelsRefuseTheLoaders()
+    {
+        var old = new ComputerSecureBoot { Enabled = true, Read = true, Trusted = [new() { Name = "Microsoft Windows Production PCA 2011", Id = "E8E95F0733A55E8B" }] };
+        File.WriteAllText(Path.Combine(_directory.Path, "PC-01.json"), (Report() with { SecureBoot = old }).ToJson());
+
+        Assert.Contains("Secure Boot : 1 modèle sur 1 ne fait confiance qu'à 2011", _host.Run("fog", "report", "list", "--folder", _directory.Path).Output, StringComparison.Ordinal);
+        using var json = JsonDocument.Parse(_host.Run("fog", "report", "list", "--folder", _directory.Path, "--json").Output);
+        Assert.Equal("actif, 2011 seul", json.RootElement[0].GetProperty("secureBoot").GetString());
     }
 
     private CliResult Run(string command, params string[] arguments)

@@ -111,6 +111,7 @@ Les propriétés absentes prennent leur valeur par défaut : ce preset se conten
 | `unattend` | Fichier de réponses (`autounattend.xml` du support, `unattend.xml` de l'image). |
 | `domain` | Groupe de travail ou jonction au domaine. |
 | `postSetup` | Logiciels et scripts exécutés après l'installation. |
+| `secureBoot` | Certificats Secure Boot des ordinateurs installés. |
 | `bootImage` | Images de démarrage (boot.wim) et de récupération (WinRE). |
 | `media` | Contenu du support d'installation. |
 | `output` | Reconstruction, compression, éditions, découpage, création de l'ISO et du disque virtuel. |
@@ -567,6 +568,23 @@ Détection (`detection`) :
 | `minimumVersion` | Version minimale du produit MSI, du fichier ou de la valeur ; sans objet pour un script. |
 | `script` | Script PowerShell : le logiciel est présent s'il renvoie 0 et écrit autre chose que « False ». |
 
+### `secureBoot` : certificats des ordinateurs installés
+
+| Propriété | Défaut | Description |
+|---|---|---|
+| `deploy2023` | `false` | Ajoute les certificats de 2023 au micrologiciel et installe le gestionnaire de démarrage qu'ils signent. |
+| `revoke2011` | `false` | Révoque « Windows Production PCA 2011 ». **Ne se défait pas** tant que Secure Boot est actif. |
+| `applySvn` | `false` | Applique le numéro de version minimal du gestionnaire de démarrage (SVN). **Ne se défait pas** tant que Secure Boot est actif. |
+
+Ce sont les trois étapes de Microsoft ([KB5025885](https://support.microsoft.com/help/5025885)), dans cet ordre, faites par la tâche
+`Secure-Boot-Update` de Windows. Au premier démarrage, chaque étape redémarre l'ordinateur si Windows le demande, puis se vérifie. Avec FOG, chacune
+est aussi un snapin à lancer sur les ordinateurs choisis, avec un snapin « arrêt » qui annule ce que Windows n'a pas encore fait.
+
+Avant une étape qui ne se défait pas, le script relit l'ordinateur et s'arrête si le certificat de 2023 ou son gestionnaire de démarrage manque, ou
+si Windows signale un problème connu du micrologiciel. Il suspend BitLocker pour deux redémarrages. Un ordinateur sans Secure Boot actif est laissé tel
+quel. Une fois 2011 révoqué, un support ou un serveur PXE signé en 2011 ne démarre plus l'ordinateur : [`secureboot check`](cli.md#ntlike-secureboot-check)
+les montre.
+
 ### `bootImage` et `output` : images de démarrage et support
 
 | Propriété | Défaut | Description |
@@ -583,7 +601,7 @@ Détection (`detection`) :
 | `output.createIso`, `output.isoPath` | `false`, — | Crée une ISO ; chemin par défaut : `{workspace}\Output\<preset>.iso`. |
 | `output.isoLabel` | `NTLIKE_WIN` | Étiquette du volume (32 caractères au plus ; majuscules, chiffres et « _ » conseillés). |
 | `output.isoBootMode`, `output.isoNoPrompt` | `biosAndUefi`, `false` | Démarrage BIOS et UEFI ou UEFI seul (`uefiOnly`) ; démarrage sans « Press any key to boot from CD or DVD ». |
-| `output.isoBootCertificate` | `auto` | Certificat Secure Boot des fichiers de démarrage UEFI de l'ISO : « Windows UEFI CA 2023 » si boot.wim fournit ces fichiers, sinon fichiers d'origine (`auto`) ; fichiers d'origine (`pca2011`), pour des postes dont la base Secure Boot n'a pas été mise à jour ; certificat 2023 exigé (`uefiCa2023`). |
+| `output.isoBootCertificate` | `auto` | Certificat Secure Boot des fichiers de démarrage UEFI de l'ISO : « Windows UEFI CA 2023 » si boot.wim fournit ces fichiers, sinon fichiers d'origine (`auto`) ; fichiers d'origine (`pca2011`), pour des postes dont la base Secure Boot n'a pas été mise à jour ; certificat 2023 exigé (`uefiCa2023`) ; 2023, avec le chargeur de 2011 dans `efi\boot2011` (`both`) : une ISO n'en démarre qu'un, une clé donne le choix. |
 
 Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par défaut `{output}\<preset>.vhdx`), `sizeGb`
 (`64`), `fixedSize` (taille fixe), `editionIndex` (édition appliquée, dans l'image produite) et `recoveryPartition`.
@@ -704,6 +722,8 @@ Le disque virtuel (`output.virtualDisk`) se règle par `enabled`, `path` (par d�
 | `network.kitImageSource` | `auto` | Origine du WinPE : ADK s'il est installé, sinon boot.wim du support (`auto`) ; `adk`, `mediaBootImage` ou `none` (scripts et instructions seulement). |
 | `network.winPEOptionalComponents` | `[]` | Composants facultatifs de l'ADK à ajouter au WinPE (`WinPE-WMI`). NTLike ajoute de lui-même ceux dont le kit a besoin (`confirmBeforeWipe` à `false`, `useBootEx`). |
 | `network.keyboardLayout`, `network.networkTimeoutSeconds` | —, `120` | Clavier du WinPE (`040c:0000040c` ; absent : celui du fichier de réponses) et attente du réseau (10 à 3600 secondes). |
+| `network.bootCertificate` | `auto` | Chargeur UEFI du support et de l'ISO du kit, pris dans son boot.wim : ceux de l'ADK ou du support d'origine (`auto`), `pca2011`, `uefiCa2023` ou `both`, comme `output.isoBootCertificate`. |
+| `network.forceBootEx` | `false` | Avec `useBootEx` : fichiers de 2023 sur tout ordinateur, sans lire son micrologiciel. |
 | `network.useBootEx` | `false` | Écrit des fichiers de démarrage signés « Windows UEFI CA 2023 » si l'image les contient et si le micrologiciel du poste accepte ce certificat. |
 | `network.stageImage`, `network.publishToShare` | `true`, `false` | Copie l'image produite dans le contenu du partage préparé par NTLike (`Output\NetworkKit\Share`) ; copie ce contenu vers `sharePath` à la fin de la construction. |
 | `network.imageFileName`, `network.imageIndex` | `Images\install.wim`, `1` | Fichier image (relatif au partage) et index à appliquer, dans l'image **produite** (renumérotée si `output.removeOtherEditions` supprime des éditions). |
@@ -1923,6 +1943,15 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-NET-114` | Avertissement | Partition de récupération de moins de 500 Mo : Windows RE n'y tiendra sans doute pas. |
 | `NTL-NET-115` | Erreur | Tailles de `targetDisk` : minimum supérieur au maximum, ou valeur inférieure à 1 Go. |
 | `NTL-NET-116` | Avertissement | `targetDisk.allowUsb` : un disque USB laissé sur le poste peut être effacé. |
+
+### Secure Boot
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-SB-101` | Avertissement | Le preset révoque 2011 et crée une ISO signée en 2011. |
+| `NTL-SB-102` | Avertissement | Le preset révoque 2011 et le kit réseau démarre, ou écrit sur le disque, des fichiers signés en 2011. |
+| `NTL-SB-103` | Avertissement | Le fichier UEFI annoncé par le DHCP n'est pas signé : Secure Boot le refuse. |
+| `NTL-SB-104` | Avertissement | Révocation sans les certificats de 2023, ou SVN sans révocation : l'étape est refusée sur un ordinateur qui n'a pas déjà fait la précédente. |
 
 ### Windows installé
 

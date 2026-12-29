@@ -10,6 +10,14 @@ using Ntlike.Core.Security;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
+/// <summary>Fichiers de démarrage que <c>bcdboot</c> écrit sur le disque.</summary>
+public enum DiskLoader
+{
+    Old,
+    IfTrusted,
+    New,
+}
+
 /// <summary>Composant facultatif de WinPE connu de NTLike.</summary>
 public sealed class NetworkKitComponent(string name, NetworkKitSettingsViewModel owner) : ObservableObject
 {
@@ -174,10 +182,33 @@ public sealed partial class NetworkKitSettingsViewModel : WdsFormViewModel
 
     public TextFieldViewModel NetworkTimeoutSeconds { get; }
 
-    public bool UseBootEx
+    public IReadOnlyList<Choice<IsoBootCertificate>> KitLoaders { get; } =
+    [
+        new(IsoBootCertificate.Auto, "D'origine"),
+        new(IsoBootCertificate.Pca2011, "2011"),
+        new(IsoBootCertificate.UefiCa2023, "2023"),
+        new(IsoBootCertificate.Both, "2023, et 2011 dans efi\\boot2011"),
+    ];
+
+    /// <summary>Chargeur UEFI du support et de l'ISO du kit.</summary>
+    public IsoBootCertificate BootCertificate
     {
-        get => Kit.UseBootEx;
-        set => Set(Kit.UseBootEx, value, v => Kit.UseBootEx = v);
+        get => Kit.BootCertificate;
+        set => Set(Kit.BootCertificate, value, v => Kit.BootCertificate = v);
+    }
+
+    public IReadOnlyList<Choice<DiskLoader>> DiskLoaders { get; } =
+    [
+        new(DiskLoader.Old, "2011"),
+        new(DiskLoader.IfTrusted, "2023 si le PC l'accepte"),
+        new(DiskLoader.New, "2023"),
+    ];
+
+    /// <summary>Chargeur que le kit écrit sur le disque des PC.</summary>
+    public DiskLoader BootFiles
+    {
+        get => !Kit.UseBootEx ? DiskLoader.Old : Kit.ForceBootEx ? DiskLoader.New : DiskLoader.IfTrusted;
+        set => Set(BootFiles, value, v => (Kit.UseBootEx, Kit.ForceBootEx) = (v != DiskLoader.Old, v == DiskLoader.New));
     }
 
     public IReadOnlyList<NetworkKitComponent> Components { get; }

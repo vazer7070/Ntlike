@@ -17,7 +17,7 @@ internal static class PresetSections
     private static readonly string[] Windows =
     [
         "components", "features", "languages", "updates", "drivers", "registry", "services", "settings", "additions",
-        "unattend", "domain", "postSetup", "bootImage", "media", "output",
+        "unattend", "domain", "postSetup", "secureBoot", "bootImage", "media", "output",
     ];
 
     private static readonly string[] Linux = ["linux"];

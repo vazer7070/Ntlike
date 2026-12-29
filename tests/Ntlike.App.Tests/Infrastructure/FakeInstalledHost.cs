@@ -2,6 +2,7 @@ using Ntlike.Core.Imaging;
 using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.SecureBoot;
 
 namespace Ntlike.App.Tests.Infrastructure;
 
@@ -67,6 +68,10 @@ public sealed class FakeInstalledHost : IInstalledHost
     public Task<IReadOnlyList<UpdateHistoryEntry>> ReadUpdateHistoryAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default) => Answer<IReadOnlyList<UpdateHistoryEntry>>("history", () => [.. History]);
 
     public Task<KeepState> ReadKeepAsync(Preset preset, WorkspaceLayout layout, CancellationToken cancellationToken = default) => Answer("keep", () => Keep);
+
+    public ComputerSecureBoot? SecureBoot { get; set; }
+
+    public Task<ComputerSecureBoot?> ReadSecureBootAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default) => Answer("secureboot", () => SecureBoot);
 
     private Task<T> Answer<T>(string call, Func<T> result)
     {

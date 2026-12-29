@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Installed;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Serialization;
 
 namespace Ntlike.Core.Deployment.Reports;
@@ -254,6 +255,9 @@ public sealed partial record ComputerReport
 
     public ReportedStart Start { get; init; } = new();
 
+    /// <summary>Certificats et mises à jour de Secure Boot ; null sur un ordinateur sans UEFI, ou dans un rapport plus ancien.</summary>
+    public ComputerSecureBoot? SecureBoot { get; init; }
+
     public ReportedDisk Disk { get; init; } = new();
 
     /// <summary>Dernières erreurs des journaux ; vide pour un ordinateur conforme.</summary>
@@ -335,6 +339,7 @@ public sealed partial record ComputerReport
         Software = Items(Software).Select(s => s with { Name = s.Name ?? string.Empty }).ToList(),
         Phases = Items(Phases).Select(p => p with { Name = p.Name ?? string.Empty }).ToList(),
         Start = Start is null ? new() : Start with { Tpm = Start.Tpm ?? string.Empty, BitLocker = Start.BitLocker ?? string.Empty },
+        SecureBoot = SecureBoot?.Normalized(),
         Disk = Disk ?? new(),
         Journal = Texts(Journal),
     };

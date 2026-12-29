@@ -8,6 +8,7 @@ using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Serialization;
 using Ntlike.Core.Utilities;
 using PowerShellLiteral = Ntlike.Core.PostSetup.PowerShellLiteral;
@@ -66,6 +67,9 @@ public interface IInstalledHost
     Task<IReadOnlyList<UpdateHistoryEntry>> ReadUpdateHistoryAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default);
 
     Task<KeepState> ReadKeepAsync(Preset preset, WorkspaceLayout layout, CancellationToken cancellationToken = default);
+
+    /// <summary>Secure Boot de cet ordinateur ; null sans UEFI.</summary>
+    Task<ComputerSecureBoot?> ReadSecureBootAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -264,6 +268,17 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
         return RunAsync<KeepState>(layout, "Keep", null, "\r\n" + InstalledScript.LogsLine(preset, "NtlKeepLogs") + "\r\nWrite-NtlResult (Get-NtlKeep)", cancellationToken: cancellationToken);
     }
 
+    /// <inheritdoc/>
+    public async Task<ComputerSecureBoot?> ReadSecureBootAsync(WorkspaceLayout layout, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        var script = ComposeText(ComputerSecureBoot.Script, null, "\r\nWrite-NtlResult @{ state = (Get-NtlikeSecureBoot) }");
+        var result = await RunFileAsync(layout, "secureboot", script, string.Empty, null, cancellationToken, TimeSpan.FromMinutes(5)).ConfigureAwait(false);
+        return (ParseResult<SecureBootResult>(result.StandardOutput) ?? throw new InstalledHostException(FirstLine(result) ?? $"PowerShell n'a rien répondu (code {result.ExitCode}).", Tail(result))).State?.Normalized();
+    }
+
+    private sealed record SecureBootResult(ComputerSecureBoot? State);
+
     /// <summary>
     /// Lance un script de <c>Templates/Installed</c> avec ses variables et relit l'objet qu'il rend par <c>Write-NtlResult</c>.
     /// </summary>
@@ -275,7 +290,10 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
     }
 
     /// <summary>Script complet : variables, fonctions communes, modèle, et une erreur sur une seule ligne.</summary>
-    internal static string Compose(string template, IReadOnlyDictionary<string, object?>? variables = null, string tail = "")
+    internal static string Compose(string template, IReadOnlyDictionary<string, object?>? variables = null, string tail = "") =>
+        ComposeText(InstalledScript.Template(template), variables, tail);
+
+    private static string ComposeText(string text, IReadOnlyDictionary<string, object?>? variables, string tail)
     {
         var s = new StringBuilder("$ErrorActionPreference = 'Stop'\r\n$ProgressPreference = 'SilentlyContinue'\r\ntry { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }\r\n");
         foreach (var (name, value) in variables ?? new Dictionary<string, object?>())
@@ -290,7 +308,7 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
             }
             try {
 
-            """).Append(InstalledScript.Template(template).TrimStart('\uFEFF')).Append(tail).Append("""
+            """).Append(text.TrimStart('\uFEFF')).Append(tail).Append("""
 
             }
             catch {

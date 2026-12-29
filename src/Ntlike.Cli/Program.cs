@@ -16,6 +16,7 @@ using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
 using Ntlike.Cli.Commands.Report;
 using Ntlike.Cli.Commands.Secret;
+using Ntlike.Cli.Commands.SecureBoot;
 using Ntlike.Cli.Commands.Usb;
 using Spectre.Console.Cli;
 
@@ -625,6 +626,27 @@ public static class Program
             host.AddCommand<HostDraftCommand>("draft")
                 .WithDescription("Écrit un preset d'après un Windows installé et son image d'origine.")
                 .WithExample("host", "draft", @"D:\Win11\sources\install.wim", "-o", "poste.ntlike.json");
+        });
+
+        config.AddBranch("secureboot", secureBoot =>
+        {
+            secureBoot.SetDescription("Secure Boot : signature des fichiers de démarrage, et PC qui les acceptent.");
+            secureBoot.AddCommand<SecureBootCheckCommand>("check")
+                .WithDescription("Dit qui a signé les fichiers de démarrage d'une source, et sur quels PC elle démarre.")
+                .WithExample("secureboot", "check", @"D:\ISO\Win11.iso")
+                .WithExample("secureboot", "check", @"E:\", "--require", "2011")
+                .WithExample("secureboot", "check", @"D:\ISO\Win11.iso", "--preset", "poste.ntlike.json")
+                .WithExample("secureboot", "check", "tftp://192.168.1.10", "--cert", "site.cer", "--json");
+            secureBoot.AddCommand<SecureBootLoaderCommand>("loader")
+                .WithDescription("Change le chargeur UEFI d'une clé ou d'un support : 2011, 2023 ou les deux.")
+                .WithExample("secureboot", "loader", @"E:\", "--use", "both");
+            secureBoot.AddCommand<SecureBootHostCommand>("host")
+                .WithDescription("Affiche Secure Boot de cet ordinateur : certificats, révocations, avancement vers 2023.")
+                .WithExample("secureboot", "host", "--json");
+            secureBoot.AddCommand<SecureBootPrepareCommand>("prepare")
+                .WithDescription("Fait une étape vers 2023 sur cet ordinateur ; relancée, elle reprend où elle en est.")
+                .WithExample("secureboot", "prepare", "deploy")
+                .WithExample("secureboot", "prepare", "revoke", "--what-if");
         });
 
         config.AddBranch("report", report =>

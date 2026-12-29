@@ -76,6 +76,9 @@
       <TabItem Header="Mettre à jour">
         <ContentControl Content="{Binding Updates}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
       </TabItem>
+      <TabItem Header="Secure Boot">
+        <ContentControl Content="{Binding SecureBoot}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
     </TabControl>
   </DockPanel>
 </UserControl>

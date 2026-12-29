@@ -78,6 +78,11 @@ public sealed partial class InstalledContext : ObservableObject
 
     public bool IsIdle => Operation.IsIdle && !Runs.IsRunning;
 
+    /// <summary>Une autre page demande un onglet, donné par son rang.</summary>
+    public event EventHandler<int>? TabRequested;
+
+    public void ShowTab(int tab) => TabRequested?.Invoke(this, tab);
+
     /// <summary>L'état des commandes a pu changer.</summary>
     public event EventHandler? Changed;
 

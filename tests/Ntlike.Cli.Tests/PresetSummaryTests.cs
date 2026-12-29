@@ -51,7 +51,7 @@ public sealed class PresetSummaryTests
         .. In("deployment.fog", "linuxHostName"),
         .. In("deployment.fog.ssh", "enabled host port userName password keyFile hostKeyFingerprint"),
         .. In("deployment.wds", "useRemoting installImageName installImageDescription installImageIndex bootImageName allowHandsFreeOverride clientDomain clientUsername clientPassword stagingPath bootImagePath includeBiosClients"),
-        .. In("deployment.network", "shareUser sharePassword driversByModel autoReboot imageFileName imageIndex embedSharePassword autoDetectFirmware useBootEx keyboardLayout winPEOptionalComponents kitImageSource stageImage networkTimeoutSeconds"),
+        .. In("deployment.network", "shareUser sharePassword driversByModel autoReboot imageFileName imageIndex embedSharePassword autoDetectFirmware useBootEx forceBootEx bootCertificate keyboardLayout winPEOptionalComponents kitImageSource stageImage networkTimeoutSeconds"),
         .. In("deployment.pxe", "serverAddress subnet subnetMask rangeStart rangeEnd gateway dnsServers biosBootFile uefiX64BootFile uefiX86BootFile uefiArm64BootFile ipxeBootFile httpBootUrl"),
         .. In("deployment.pxe.wds", "bootFiles menuSeconds defaultEntry windowsEntry diskEntry webFolder"),
         .. In("deployment.pxe.linux", "source url nfsPath publish serverFolder folder entry menuSeconds kernelParameters removeKernelParameters bootFiles fogHostName machines"),

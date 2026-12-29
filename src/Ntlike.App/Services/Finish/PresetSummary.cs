@@ -171,6 +171,12 @@ public static class PresetSummary
         Add(IssuePages.Domain, DescribeDomain(preset.Domain));
         Add(IssuePages.PostSetup, Count(preset.PostSetup.Scripts.Count(s => s is { Enabled: true }), "script exécuté sur le poste", "scripts exécutés sur le poste"), preset.PostSetup.Report.Enabled ? "rapport de chaque ordinateur" : null);
 
+        Add(
+            IssuePages.SecureBoot,
+            preset.SecureBoot.Deploy2023 ? "certificats 2023 installés" : null,
+            preset.SecureBoot.Revoke2011 ? "2011 révoqué" : null,
+            preset.SecureBoot.ApplySvn ? "SVN appliqué" : null);
+
         Add(IssuePages.Commands, Count(preset.Commands.Count(c => c is { Enabled: true }), "commande", "commandes"));
 
         var deployment = preset.Deployment;

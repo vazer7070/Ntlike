@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
+using Ntlike.Cli.Commands.SecureBoot;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
@@ -41,6 +42,10 @@ internal sealed class UsbCreateCommand(
         [CommandOption("--persistent")]
         [Description("La session live d'Ubuntu garde ses changements sur la clé.")]
         public bool Persistent { get; set; }
+
+        [CommandOption("--loader <CHOIX>")]
+        [Description("Chargeur UEFI, pris dans boot.wim : auto (2023 s'il y est), 2011, 2023 ou both (2023, et 2011 dans efi\\boot2011). Par défaut : celui de l'image.")]
+        public string? Loader { get; set; }
 
         [CommandOption("-w|--workspace <DOSSIER>")]
         [Description("Espace de travail (fichiers temporaires, journaux).")]
@@ -95,6 +100,11 @@ internal sealed class UsbCreateCommand(
                 return ValidationResult.Error($"Partitions inconnues : « {Layout} ». Valeurs : mbr, gpt, ntfs, raw.");
             }
 
+            if (Loader is not null && LoaderChoice.Parse(Loader) is null)
+            {
+                return ValidationResult.Error(LoaderChoice.Unknown(Loader));
+            }
+
             return string.IsNullOrWhiteSpace(Workspace)
                 ? ValidationResult.Error("L'espace de travail (--workspace) ne peut pas être vide.")
                 : ValidationResult.Success();
@@ -125,6 +135,7 @@ internal sealed class UsbCreateCommand(
                 Layout = settings.KeyLayout ?? (linux is not null && isIso ? UsbKeyLayout.Raw : UsbKeyLayout.MbrFat32),
                 Linux = linux,
                 Persistent = settings.Persistent,
+                Loader = LoaderChoice.Parse(settings.Loader),
                 WorkspaceRoot = HostPaths.ToAbsolute(settings.Workspace),
                 Timestamp = host.Now,
             },

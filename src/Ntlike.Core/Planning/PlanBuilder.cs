@@ -17,6 +17,7 @@ using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Reports;
+using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Security;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Updates;
@@ -83,6 +84,8 @@ public sealed class PlanBuilder
         plan.Issues.AddRange(issues);
 
         void Add(IEnumerable<PlanStep> steps) => plan.Steps.AddRange(steps);
+
+        SecureBootPreparation.Warn(context);
 
         // 1. Source et image d'installation.
         Add(BuildCommandPlanner.At(context, BuildStage.BeforeBuild));
@@ -162,6 +165,7 @@ public sealed class PlanBuilder
             Add(DomainPlanner.ApplyOffline(context));
             Add(DeploymentPlanner.ApplyToImage(context));
             FirstStartUpdates.Contribute(context);
+            SecureBootPreparation.Contribute(context);
             Add(PostSetupPlanner.Apply(context));
             Add(UnattendPlanner.EmbedInImage(context));
             Add(BuildCommandPlanner.At(context, BuildStage.BeforeUnmount));

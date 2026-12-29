@@ -709,9 +709,8 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
   NetFx3 suit la pratique de W10UI et une remarque de cet exemple (confiance moyenne).
 - **WinRE et points de contrôle** : l'effet de points de contrôle placés à côté du paquet n'a pas été observé ; le paquet
   est isolé par précaution, au prix d'une copie possible de plusieurs gigaoctets.
-- **Gestionnaires de démarrage du support** : l'exemple Microsoft de mise à jour dynamique copie aussi `bootmgfw.efi` et
-  `bootmgr.efi` de boot.wim vers le support. Cette étape n'est connue que de mémoire (confiance moyenne) : NTLike ne la fait
-  pas et garde les fichiers d'origine, sauf avec le certificat 2023 (module H, `iso.bootfiles`).
+- **Gestionnaires de démarrage du support** : NTLike copie ceux de boot.wim vers le support, comme l'exemple Microsoft de mise à
+  jour dynamique (module H, `iso.bootfiles`).
 - **Classification par le nom** : une pile de maintenance autonome, un Safe OS ou un Setup DU nommés seulement
   `windowsXX.0-kbNNNNNNN-…` ne sont reconnus que par un dossier explicite ou `kind`. Les mises à jour Hotpatch ne doivent
   pas être intégrées hors ligne : NTLike ne peut pas les reconnaître à leur nom.

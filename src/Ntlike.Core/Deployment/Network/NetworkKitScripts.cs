@@ -65,6 +65,9 @@ internal sealed record KitSettings(
     /// <summary>Le matériel du poste est écrit sur le partage avant l'installation.</summary>
     public bool CollectHardware { get; init; }
 
+    /// <summary>Fichiers de démarrage 2023 sans lire la base db du micrologiciel.</summary>
+    public bool ForceBootEx { get; init; }
+
     /// <summary>Paramètres des partitions d'une installation de Windows : tout le reste est propre au kit.</summary>
     public static KitSettings ForPartitions(DiskLayoutKind layout, int efiSizeMb, int recoverySizeMb, int systemSizeMb, int diskId, TargetDiskOptions disk) =>
         new(string.Empty, null, null, null, 0, diskId, layout, false, false, false, false, true, string.Empty, 1, false, efiSizeMb, recoverySizeMb, systemSizeMb) { Disk = disk };
@@ -378,21 +381,19 @@ internal static class NetworkKitScripts
         {
             s.Line("if not \"%NTL_MODE%\"==\"UEFI\" goto ntl_bootex_done");
             s.Line("if not exist W:\\Windows\\Boot\\EFI_EX\\ goto ntl_bootex_missing");
-            s.Line("set \"NTL_PS=X:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"");
-            s.Line("if not exist \"%NTL_PS%\" goto ntl_bootex_nops");
-            s.Line("\"%NTL_PS%\" -NoProfile -ExecutionPolicy Bypass -Command \"try { if ([System.Text.Encoding]::ASCII.GetString((Get-SecureBootUEFI -Name db).Bytes) -match 'Windows UEFI CA 2023') { exit 0 } else { exit 1 } } catch { exit 2 }\"");
-            s.Line(Failed + "goto ntl_bootex_no");
-            s.Line("set \"NTL_BOOTEX= /bootex\"");
-            s.Line("call :ntl_log \"AC Windows UEFI CA 2023 presente dans la base db : fichiers de demarrage EFI_EX utilises.\"");
-            s.Line("goto ntl_bootex_done");
+            if (settings.ForceBootEx)
+            {
+                s.Line("set \"NTL_BOOTEX= /bootex\"");
+                s.Line("call :ntl_log \"Fichiers de demarrage EFI_EX utilises.\"");
+                s.Line("goto ntl_bootex_done");
+            }
+            else
+            {
+                AppendDatabaseCheck(s);
+            }
+
             s.Line(":ntl_bootex_missing");
             s.Line("call :ntl_log \"Dossier W:\\Windows\\Boot\\EFI_EX absent : fichiers de demarrage standard.\"");
-            s.Line("goto ntl_bootex_done");
-            s.Line(":ntl_bootex_nops");
-            s.Line("call :ntl_log \"AVERTISSEMENT : PowerShell absent du WinPE, base db non verifiee : fichiers de demarrage standard.\"");
-            s.Line("goto ntl_bootex_done");
-            s.Line(":ntl_bootex_no");
-            s.Line("call :ntl_log \"AC Windows UEFI CA 2023 absente de la base db ou non verifiable : fichiers de demarrage standard.\"");
             s.Line(":ntl_bootex_done");
         }
 
@@ -513,6 +514,24 @@ internal static class NetworkKitScripts
             s.Line("if exist S:\\Boot\\ rd /s /q S:\\Boot");
             s.Line(":ntl_boot_clean");
         }
+    }
+
+    /// <summary>Lit la base db du micrologiciel : sans l'AC de 2023, le PC garde les fichiers d'origine.</summary>
+    private static void AppendDatabaseCheck(CmdBuilder s)
+    {
+        s.Line("set \"NTL_PS=X:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\"");
+        s.Line("if not exist \"%NTL_PS%\" goto ntl_bootex_nops");
+        s.Line("\"%NTL_PS%\" -NoProfile -ExecutionPolicy Bypass -Command \"try { if ([System.Text.Encoding]::ASCII.GetString((Get-SecureBootUEFI -Name db).Bytes) -match 'Windows UEFI CA 2023') { exit 0 } else { exit 1 } } catch { exit 2 }\"");
+        s.Line(Failed + "goto ntl_bootex_no");
+        s.Line("set \"NTL_BOOTEX= /bootex\"");
+        s.Line("call :ntl_log \"AC Windows UEFI CA 2023 presente dans la base db : fichiers de demarrage EFI_EX utilises.\"");
+        s.Line("goto ntl_bootex_done");
+        s.Line(":ntl_bootex_nops");
+        s.Line("call :ntl_log \"AVERTISSEMENT : PowerShell absent du WinPE, base db non verifiee : fichiers de demarrage standard.\"");
+        s.Line("goto ntl_bootex_done");
+        s.Line(":ntl_bootex_no");
+        s.Line("call :ntl_log \"AC Windows UEFI CA 2023 absente de la base db ou non verifiable : fichiers de demarrage standard.\"");
+        s.Line("goto ntl_bootex_done");
     }
 
     /// <summary>Matériel du poste écrit sur le partage ; un échec est dit et n'arrête rien.</summary>
