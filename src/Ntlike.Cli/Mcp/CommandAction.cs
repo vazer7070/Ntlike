@@ -36,6 +36,12 @@ internal sealed record CommandAction
     /// <summary>Options toujours données.</summary>
     public string[] Fixed { get; init; } = [];
 
+    /// <summary>L'option <c>--json</c> de la commande demande un état, pas l'action : la sortie reste du texte.</summary>
+    public bool IsTextOnly { get; init; }
+
+    /// <summary>Paramètre dont la présence dispense du preset ; <c>*</c> : le preset n'est lu que s'il est donné.</summary>
+    public string? PresetUnless { get; init; }
+
     /// <summary>L'image, le serveur ou l'éditeur est hors de cet ordinateur.</summary>
     public bool IsOpenWorld { get; init; }
 
@@ -44,6 +50,9 @@ internal sealed record CommandAction
 
     /// <summary>Sans preset, la commande ne fait rien : celui ouvert dans NTLike sert.</summary>
     public bool IsPresetRequired => _parameters.Any(p => p.IsRequired && p.Tool.Name == "preset");
+
+    /// <summary>Le preset ouvert dans NTLike sert quand l'appel n'en donne pas.</summary>
+    public bool UsesOpenPreset(JsonObject call) => (IsPresetRequired || UsesSecrets) && !(PresetUnless is { } other && (other == "*" || call.ContainsKey(other)));
 
     /// <summary>Paramètres de l'outil.</summary>
     public IEnumerable<ToolParameter> ToolParameters => _parameters.Select(p => p.Tool);
@@ -99,7 +108,7 @@ internal sealed record CommandAction
         }
 
         result.AddRange(Fixed);
-        if (_hasJson)
+        if (_hasJson && !IsTextOnly)
         {
             result.Add("--json");
         }

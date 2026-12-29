@@ -118,6 +118,55 @@ public sealed class AssistantConsentTests : IDisposable
         Assert.All(session.Questions, q => Assert.Contains(@"efface tout ce que contient C:\NTLike\Media", q));
     }
 
+    /// <summary>Une fois l'accord donné, la commande s'exécute : ni option qui en demande l'état, ni preset exigé pour rien.</summary>
+    [Theory]
+    [InlineData("keep", "ntlike host keep PRESET", "preset")]
+    [InlineData("keep-stop", "ntlike host keep --remove")]
+    [InlineData("update", "ntlike host updates KB5072033 --install", "kb")]
+    [InlineData("repair", "ntlike host repair store", "etapes")]
+    [InlineData("upgrade", @"ntlike host upgrade D:\Win11", "support")]
+    [InlineData("apply", "ntlike host apply PRESET", "preset")]
+    public async Task ChangingThisWindows_RunsTheCommandThatWasShown(string action, string command, string? parameter = null)
+    {
+        var file = _directory.Save(TestPresets.Simple());
+        await using var session = await McpSession.OpenAsync(_host, allowChanges: true);
+        session.Answer = "accept";
+        var call = new JsonObject { ["action"] = action };
+        if (parameter is not null)
+        {
+            call[parameter] = parameter switch { "preset" => file, "kb" => new JsonArray("KB5072033"), "etapes" => new JsonArray("store"), _ => @"D:\Win11" };
+        }
+
+        var answer = await session.CallAsync("host_run", call);
+
+        Assert.False(answer.IsError, answer.Text);
+        Assert.EndsWith(command.Replace("PRESET", file, StringComparison.Ordinal), Assert.Single(session.Questions));
+        var state = await session.CallAsync("build", new { action = "state", wait = 30 });
+        Assert.NotEqual(ExitCodes.InvalidArguments, (int?)state.Data!["exitCode"]);
+        Assert.DoesNotContain("--json", state.Text);
+        Assert.DoesNotContain("--yes", state.Text);
+    }
+
+    [Theory]
+    [InlineData("host_run", """{"action":"upgrade","support":"D:\\Win11","downloads":"parfois"}""", "parfois")]
+    [InlineData("host_run", """{"action":"repair","etapes":["disque"]}""", "Étape inconnue : disque")]
+    [InlineData("host_run", """{"action":"update","kb":["plus"]}""", "Numéro KB attendu : plus")]
+    [InlineData("build_run", """{"action":"start","preset":"PRESET"}""", "--source")]
+    [InlineData("build_run", """{"action":"resume","preset":"PRESET"}""", "--source")]
+    [InlineData("build_run", """{"action":"start","preset":"PRESET","source":"C:\\Media\\Win11","restart":true,"startAt":"x"}""", "ne se combinent pas")]
+    [InlineData("fog_run", """{"action":"host-create","preset":"PRESET","hote":"PC-1"}""", "MAC")]
+    public async Task WhatTheCommandRefuses_IsSaidBeforeAskingThePerson(string tool, string call, string message)
+    {
+        var file = _directory.Save(TestPresets.Simple());
+        await using var session = await McpSession.OpenAsync(_host, allowChanges: true);
+
+        var answer = await session.CallAsync(tool, JsonNode.Parse(call.Replace("PRESET", file.Replace("\\", "\\\\", StringComparison.Ordinal), StringComparison.Ordinal)));
+
+        Assert.True(answer.IsError, answer.Text);
+        Assert.Contains(message, answer.Error);
+        Assert.Empty(session.Questions);
+    }
+
     [Fact]
     public async Task AnIsoWrittenToAShare_AsksFirst_ButNotANewLocalFile()
     {

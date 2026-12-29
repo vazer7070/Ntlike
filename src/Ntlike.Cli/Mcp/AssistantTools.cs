@@ -233,7 +233,7 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
         foreach (var name in PresetNames.Where(n => action.ToolParameters.Any(p => p.Name == n)))
         {
             var given = (string?)call[name];
-            if (given is null && !(name == "preset" && (action.IsPresetRequired || action.UsesSecrets)))
+            if (given is null && !(name == "preset" && action.UsesOpenPreset(call)))
             {
                 continue;
             }

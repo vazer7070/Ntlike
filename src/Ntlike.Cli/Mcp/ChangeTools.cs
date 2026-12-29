@@ -88,11 +88,11 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
     private NtlikeTool Host() => Run("host_run", "Changer ce Windows", "Change le Windows installé. La personne donne son accord à chaque action.", openWorld: false,
     [
         HostAction<HostApplyCommand>("apply", "host apply", "applique un preset", [], "target", "users", "restore-point", "no-online-updates"),
-        HostAction<HostKeepCommand>("keep", "host keep", "maintient un preset après les mises à jour de Windows", []),
-        HostAction<HostKeepCommand>("keep-stop", "host keep", "cesse de maintenir le preset", ["--remove"]),
-        HostAction<HostRepairCommand>("repair", "host repair", "répare les fichiers de Windows", [], "source", "limit-access"),
-        HostAction<HostUpgradeCommand>("upgrade", "host upgrade", "met Windows à niveau", [], "preset", "force", "downloads", "ignore-warnings", "unsupported-hardware", "users"),
-        HostAction<HostUpdatesCommand>("update", "host updates", "installe des mises à jour", ["--install"], "with-drivers"),
+        HostAction<HostKeepCommand>("keep", "host keep", "maintient un preset après les mises à jour de Windows", []).AsText(),
+        HostAction<HostKeepCommand>("keep-stop", "host keep", "cesse de maintenir le preset", ["--remove"]).AsText("*"),
+        HostAction<HostRepairCommand>("repair", "host repair", "répare les fichiers de Windows", [], "source", "limit-access").AsText(),
+        HostAction<HostUpgradeCommand>("upgrade", "host upgrade", "met Windows à niveau", [], "preset", "force", "downloads", "ignore-warnings", "unsupported-hardware", "users").AsText("support"),
+        HostAction<HostUpdatesCommand>("update", "host updates", "installe des mises à jour", ["--install"], "with-drivers").AsText(),
     ]);
 
     private NtlikeTool Download() => Run("download_get", "Télécharger", "Télécharge un fichier. Suite de l'opération : outil build, action state.", openWorld: true,
@@ -130,6 +130,10 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
     {
         /// <summary>Options ajoutées une fois l'accord donné.</summary>
         public string[] Confirmed { get; init; } = [];
+
+        /// <summary>Commande dont <c>--json</c> ne montre qu'un état.</summary>
+        /// <param name="presetUnless"><see cref="CommandAction.PresetUnless"/>.</param>
+        public Risky AsText(string? presetUnless = null) => this with { Action = Action with { IsTextOnly = true, PresetUnless = presetUnless } };
     }
 
     private NtlikeTool Run(string name, string title, string description, bool openWorld, IReadOnlyList<Risky> actions, params AssistantTools.Extra[] extras) =>
@@ -152,6 +156,9 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         }
 
         var arguments = await reading.ArgumentsAsync(action, call.Arguments, cancellationToken).ConfigureAwait(false);
+
+        // La commande refuse d'abord ce qu'elle ne sait pas faire : la personne n'est pas interrogée pour rien.
+        await host.CheckAsync(arguments, cancellationToken).ConfigureAwait(false);
         if (risky.Risk is not null && await risky.Risk(action, arguments, cancellationToken).ConfigureAwait(false) is { } question)
         {
             await consent.EnsureAsync(call.Request, question, CommandLine.Join(["ntlike", .. arguments.Where(a => a != "--json")]), Digest(arguments), cancellationToken).ConfigureAwait(false);
