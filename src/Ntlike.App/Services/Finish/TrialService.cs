@@ -32,10 +32,10 @@ public static class TrialServiceModule
 
 /// <summary>Image et compte choisis pour un essai ; ils ne sont pas dans le preset.</summary>
 /// <param name="Image">Image ; vide pour un démarrage par le réseau.</param>
-/// <param name="Index">Édition d'un .wim.</param>
+/// <param name="Index">Édition d'un .wim, ou d'une ISO sans fichier de réponses ; null = celle du preset.</param>
 /// <param name="User">Compte d'administrateur de la machine, ou null.</param>
 /// <param name="Password">Son mot de passe.</param>
-public sealed record TrialChoice(string Image, int Index = 1, string? User = null, string? Password = null)
+public sealed record TrialChoice(string Image, int? Index = null, string? User = null, string? Password = null)
 {
     public override string ToString() => Image;
 }
@@ -95,6 +95,7 @@ public sealed class TrialService
         ArgumentNullException.ThrowIfNull(choice);
         var preset = PresetSerializer.Load(PresetSerializer.Save(_session.Preset)).Preset;
         var layout = Layout;
+        var file = string.IsNullOrEmpty(_session.PresetPath) ? null : _session.PresetPath;
         var directory = _session.PresetPath is { Length: > 0 } path ? WinPath.GetDirectoryName(path) : null;
         return Task.Run(
             () => TrialPlanner.Create(
@@ -102,7 +103,7 @@ public sealed class TrialService
                 {
                     Image = choice.Image,
                     Index = choice.Index,
-                    BuildId = choice.Image.Length == 0 ? string.Empty : TrialSource.BuildOf(_build.Journals.List(layout.Root), choice.Image),
+                    Build = choice.Image.Length == 0 ? TrialSource.LastBuild(_build.Journals.List(layout.Root), preset.Name, file) : TrialSource.BuildOf(_build.Journals.List(layout.Root), choice.Image),
                     Preset = preset,
                     PresetDirectory = directory,
                     Engine = _host.Engine,

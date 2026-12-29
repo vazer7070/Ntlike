@@ -1,6 +1,6 @@
 # Faux Hyper-V des essais : l'état est gardé entre deux scripts, comme le vrai ; les commandes du module et de Windows sont remplacées.
 $FakeFile = Join-Path $env:NTL_FAKE 'etat.xml'
-$Fake = @{ Machines = @{}; Disks = @{}; Calls = @(); Switches = @('Entreprise'); Edition = 'Professional'; Feature = 'Enabled'; Memory = 8192; Service = 'Running'; Hypervisor = $true; Refused = @(); Guest = $null; Heartbeat = 'OkApplicationsHealthy' }
+$Fake = @{ Machines = @{}; Disks = @{}; Calls = @(); Switches = @('Entreprise'); Edition = 'Professional'; Feature = 'Enabled'; Memory = 8192; Service = 'Running'; Hypervisor = $true; Refused = @(); Guest = $null; Heartbeat = 'OkApplicationsHealthy'; Screens = @() }
 if (Test-Path -LiteralPath $FakeFile) { $Fake = Import-Clixml -LiteralPath $FakeFile }
 function Save-Fake { $Fake | Export-Clixml -LiteralPath $FakeFile -Depth 8 }
 function Add-FakeCall { param([string]$Text) $Fake.Calls = @($Fake.Calls) + $Text; Save-Fake }
@@ -24,6 +24,18 @@ function Get-CimAssociatedInstance {
     if ($ResultClassName -eq 'Msvm_Keyboard') { return [pscustomobject]@{ Keyboard = $true } }
     $items = foreach ($pair in @(@('OSName', 'Windows 11 Pro'), @('OSVersion', '10.0.26200'), @('FullyQualifiedDomainName', 'PC-ESSAI.exemple.lan'))) { '<INSTANCE CLASSNAME="Msvm_KvpExchangeDataItem"><PROPERTY NAME="Name"><VALUE>{0}</VALUE></PROPERTY><PROPERTY NAME="Data"><VALUE>{1}</VALUE></PROPERTY></INSTANCE>' -f $pair }
     [pscustomobject]@{ GuestIntrinsicExchangeItems = @($items) }
+}
+# Écrans successifs : « message » (une ligne en haut), « noir », « logo » (au milieu) ; le dernier reste.
+function Get-WmiObject {
+    param($Namespace, $Class, $Filter)
+    return [pscustomobject]@{ Class = $Class } | Add-Member -PassThru ScriptMethod GetVirtualSystemThumbnailImage {
+        param($system, $width, $height)
+        if (-not @($Fake.Screens).Count) { throw 'Pas d''écran.' }
+        $data = New-Object byte[] ($width * $height * 2)
+        switch (@($Fake.Screens)[0]) { 'message' { $data[$width * 2 * 4 + 20] = 255 } 'logo' { $data[$width * $height] = 255 } }
+        if (@($Fake.Screens).Count -gt 1) { $Fake.Screens = @($Fake.Screens | Select-Object -Skip 1); Save-Fake }
+        return [pscustomobject]@{ ImageData = $data }
+    }
 }
 function Invoke-CimMethod { param($InputObject, $MethodName, $Arguments) Add-FakeCall ('touche ' + $Arguments.keyCode) }
 function Get-ItemProperty { param($LiteralPath) [pscustomobject]@{ EditionID = $Fake.Edition } }
@@ -60,7 +72,7 @@ function New-VM {
 function Set-VM {
     param($VM, $Notes, $ProcessorCount, [switch]$StaticMemory, $CheckpointType, $AutomaticStartAction, $AutomaticStopAction, $AutomaticCheckpointsEnabled, $MemoryStartupBytes)
     $machine = Get-FakeVm $VM
-    if ($PSBoundParameters.ContainsKey('Notes')) { $machine.Notes = $Notes }
+    if ($PSBoundParameters.ContainsKey('Notes')) { if ($env:NTL_FAKE_FAIL -eq 'Mark') { throw 'Notes refusées.' }; $machine.Notes = $Notes }
     if ($MemoryStartupBytes) { $machine.Memory = $MemoryStartupBytes }
     if ($ProcessorCount) { Add-FakeCall "processeurs $ProcessorCount points de contrôle $CheckpointType $AutomaticCheckpointsEnabled" } else { Save-Fake }
 }
@@ -81,7 +93,7 @@ function Start-VM {
     Add-FakeCall 'démarrée'
 }
 function Stop-VM { param($VM, [switch]$Force, [switch]$TurnOff) (Get-FakeVm $VM).State = 'Off'; Add-FakeCall $(if ($TurnOff) { 'coupée' } else { 'éteinte' }) }
-function Remove-VM { param($VM, [switch]$Force) $Fake.Machines.Remove($VM.Name); Add-FakeCall ('effacée ' + $VM.Name) }
+function Remove-VM { param($VM, [switch]$Force) if ($env:NTL_FAKE_FAIL -eq 'Remove-VM') { throw 'La machine est occupée.' }; $Fake.Machines.Remove($VM.Name); Add-FakeCall ('effacée ' + $VM.Name) }
 
 function New-VHD { param($Path, $SizeBytes, [switch]$Dynamic, $ParentPath, [switch]$Differencing) Set-Content -LiteralPath $Path -Value 'disque'; Add-FakeCall ("disque $(Split-Path -Leaf $Path) " + $(if ($ParentPath) { 'enfant de ' + (Split-Path -Leaf $ParentPath) } else { "$($SizeBytes / 1GB) Go" })) }
 function Convert-VHD { param($Path, $DestinationPath, $VHDType) Set-Content -LiteralPath $DestinationPath -Value 'copie'; Add-FakeCall "copie de $(Split-Path -Leaf $Path)" }

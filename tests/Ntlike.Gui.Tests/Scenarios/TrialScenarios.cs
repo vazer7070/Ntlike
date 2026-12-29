@@ -30,6 +30,14 @@ internal sealed class TrialScenarios : IGuiScenarioSource
             var page = Open(host, preset);
             page.Image = @"D:\NTLike\Sortie\poste-comptabilite-2026-12-29.iso";
         }),
+        new("essai-edition", static (host, _) =>
+        {
+            host.Trials.Status = new TrialHostStatus { State = TrialHostState.Ready };
+            var file = Path.Combine(Path.GetTempPath(), "ntlike-essai-edition.wim");
+            File.WriteAllBytes(file, TestWim.Create(("Windows 11 Famille", "Core", "fr-FR", 1), ("Windows 11 Professionnel", "Professional", "fr-FR", 1)));
+            var page = Open(host, TrialSamples.Preset());
+            page.Image = file;
+        }),
         new("essai-sans-hyperv", static (host, _) =>
         {
             host.Trials.Status = new TrialHostStatus { State = TrialHostState.NotEnabled, Edition = "Windows 11 Professionnel" };

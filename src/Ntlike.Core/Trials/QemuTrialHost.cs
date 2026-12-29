@@ -82,6 +82,7 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
     public async Task<IReadOnlyList<string>> CreateAsync(TrialMachine machine, WorkspaceLayout layout, Action<string>? output = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(machine);
+        TrialActivity.Begin(machine);
         var notes = new List<string>();
         files.RestrictDirectory(machine.Folder, contents: false);
         files.WriteDurable(WinPath.Combine(machine.Folder, TrialMark.FileName), new TrialMark { Name = machine.Name, Folder = machine.Folder }.ToJson());
@@ -129,7 +130,7 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
                 [
                     .. Hardware(machine, memory, fromMedia && machine.Media != TrialMediaKind.Disk),
                     "-display", "none",
-                    "-serial", "file:" + Escape(Path.Combine(Local(machine.Folder), "serie.log")),
+                    "-serial", "file:" + Escape(SerialOf(machine)),
                     "-qmp", "unix:" + Escape(running.Socket) + ",server=on,wait=off",
                     "-pidfile", PidOf(machine),
                     "-daemonize",
@@ -201,6 +202,30 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
         }
     }
 
+    public bool HasLogin(TrialMachine machine)
+    {
+        ArgumentNullException.ThrowIfNull(machine);
+        try
+        {
+            // Le fichier repart de zéro à chaque démarrage.
+            using var stream = new FileStream(SerialOf(machine), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            while (reader.ReadLine() is { } line)
+            {
+                if (line.TrimEnd().EndsWith(" login:", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
     public Task<string> RunAsync(TrialMachine machine, IReadOnlyList<TrialAccount> accounts, TrialGuestJob job, WorkspaceLayout layout, CancellationToken cancellationToken = default) =>
         throw new TrialHostException("QEMU ne lance rien dans la machine.");
 
@@ -210,8 +235,8 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
     public async Task KeepAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(machine);
+        TrialActivity.End(machine);
         await StopAsync(machine, cut: false, layout, cancellationToken).ConfigureAwait(false);
-        files.WriteDurable(WinPath.Combine(machine.Folder, TrialMark.FileName), new TrialMark { Name = machine.Name, Folder = machine.Folder, Kept = true }.ToJson());
 
         // Rien ne liste une machine de QEMU : son démarrage reste avec elle.
         var script = Path.Combine(Local(machine.Folder), "demarrer.sh");
@@ -220,11 +245,14 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
         {
             File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
+
+        files.WriteDurable(WinPath.Combine(machine.Folder, TrialMark.FileName), new TrialMark { Name = machine.Name, Folder = machine.Folder, Kept = true }.ToJson());
     }
 
     public Task RemoveAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(machine);
+        TrialActivity.End(machine);
         return RemoveAsync(new TrialLeftover { Name = machine.Name, Folder = machine.Folder }, layout, cancellationToken);
     }
 
@@ -234,7 +262,7 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
             Name = m.Name,
             Folder = m.Folder,
             Kept = m.Kept,
-            Busy = !m.Kept && IsAlive(m),
+            Busy = TrialActivity.IsBusy(m, IsAlive),
             Bytes = TrialFolders.Size(files, m.Folder),
         })]);
 
@@ -290,6 +318,8 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
     private static string Local(string path) => LocalPathFileSystem.PathForThisComputer(path);
 
     private static string VariablesOf(TrialMachine machine) => Path.Combine(Local(machine.Folder), "uefi.fd");
+
+    private static string SerialOf(TrialMachine machine) => Path.Combine(Local(machine.Folder), "serie.log");
 
     private static string PidOf(TrialMachine machine) => Path.Combine(Local(machine.Folder), "qemu.pid");
 

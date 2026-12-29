@@ -42,6 +42,15 @@ public interface IPlanInputs
 
     /// <summary>Fichiers d'un ISO, lus sans le monter ; null s'il est absent ou illisible.</summary>
     IReadOnlyList<DiscFile>? ListImage(string path) => null;
+
+    /// <summary>L'ISO de Windows attend une touche au démarrage UEFI ; null si rien ne le dit.</summary>
+    bool? WaitsForKey(string path) => null;
+
+    /// <summary>Éditions d'un .wim, d'un .esd ou d'une ISO de Windows, lues sans DISM ; null si elles ne se lisent pas.</summary>
+    IReadOnlyList<Imaging.WimImageInfo>? ReadEditions(string path) => null;
+
+    /// <summary>Place libre du volume d'un chemin, qui peut ne pas exister encore ; null si elle est inconnue.</summary>
+    Execution.VolumeSpace? GetVolumeSpace(string path) => null;
 }
 
 /// <summary>Aucune entrée lisible (valeur par défaut) : <see cref="IPlanInputs.IsAvailable"/> vaut faux.</summary>
@@ -70,6 +79,8 @@ public sealed class InMemoryPlanInputs : IPlanInputs
     private readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, long> _sizes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IReadOnlyList<DiscFile>> _images = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, bool> _prompts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, IReadOnlyList<Imaging.WimImageInfo>> _editions = new(StringComparer.OrdinalIgnoreCase);
 
     public bool IsAvailable => true;
 
@@ -87,6 +98,23 @@ public sealed class InMemoryPlanInputs : IPlanInputs
         _images[WinPath.Normalize(path)] = [.. files.Select(f => new DiscFile(f, 1024))];
         return AddBytes(path, []);
     }
+
+    /// <summary>Dit si un ISO attend une touche au démarrage.</summary>
+    public InMemoryPlanInputs SetPrompt(string path, bool waits)
+    {
+        _prompts[WinPath.Normalize(path)] = waits;
+        return this;
+    }
+
+    /// <summary>Dit les éditions d'une image.</summary>
+    public InMemoryPlanInputs SetEditions(string path, params Imaging.WimImageInfo[] editions)
+    {
+        _editions[WinPath.Normalize(path)] = editions;
+        return this;
+    }
+
+    /// <summary>Place libre de tous les volumes ; null si elle est inconnue.</summary>
+    public Execution.VolumeSpace? Space { get; set; }
 
     /// <summary>Ajoute un fichier texte (UTF-8 sans BOM, ou l'encodage indiqué, BOM compris).</summary>
     public InMemoryPlanInputs AddText(string path, string content, Encoding? encoding = null)
@@ -120,6 +148,12 @@ public sealed class InMemoryPlanInputs : IPlanInputs
         _files.TryGetValue(WinPath.Normalize(path), out var bytes) ? (byte[])bytes.Clone() : null;
 
     public IReadOnlyList<DiscFile>? ListImage(string path) => _images.GetValueOrDefault(WinPath.Normalize(path));
+
+    public bool? WaitsForKey(string path) => _prompts.TryGetValue(WinPath.Normalize(path), out var waits) ? waits : null;
+
+    public IReadOnlyList<Imaging.WimImageInfo>? ReadEditions(string path) => _editions.GetValueOrDefault(WinPath.Normalize(path));
+
+    public Execution.VolumeSpace? GetVolumeSpace(string path) => Space;
 
     public long? GetFileSize(string path) =>
         _sizes.TryGetValue(WinPath.Normalize(path), out var size) ? size
@@ -162,6 +196,12 @@ public sealed class PhysicalPlanInputs : IPlanInputs
     public Execution.FileStamp? GetStamp(string path) => new Execution.PhysicalFileSystem().GetStamp(path);
 
     public IReadOnlyList<DiscFile>? ListImage(string path) => DiscImageCache.List(path);
+
+    public bool? WaitsForKey(string path) => Media.IsoBootPrompt.Waits(path);
+
+    public IReadOnlyList<Imaging.WimImageInfo>? ReadEditions(string path) => Imaging.WimEditions.Read(path);
+
+    public Execution.VolumeSpace? GetVolumeSpace(string path) => new Execution.PhysicalFileSystem().GetVolumeSpace(path);
 }
 
 /// <summary>Décodage des fichiers texte d'entrée (BOM UTF-8, UTF-16 LE/BE, UTF-32 LE ; sinon UTF-8).</summary>

@@ -106,6 +106,20 @@ public sealed class QemuTrialHostTests : IDisposable
     }
 
     [NonWindowsFact]
+    public async Task Login_IsReadOnTheSerialPort()
+    {
+        var host = Host();
+        var machine = Machine(TrialMediaKind.Iso, "a.iso");
+        await host.CreateAsync(machine, Layout);
+        Assert.False(host.HasLogin(machine));
+        var serial = Path.Combine(MachineFolder, "serie.log");
+        File.WriteAllText(serial, "GNU GRUB  version 2.12\r\n   Ubuntu\r\n");
+        Assert.False(host.HasLogin(machine));
+        File.AppendAllText(serial, "Ubuntu 24.04.5 LTS poste ttyS0\r\n\r\nposte login: ");
+        Assert.True(host.HasLogin(machine));
+    }
+
+    [NonWindowsFact]
     public async Task ReusedProcessNumber_IsLeftAlone_AndAKeptMachineStarts()
     {
         var host = Host(alive: false);

@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
@@ -19,11 +21,11 @@ public sealed record TrialRequest
     /// <summary>Preset qui a fait l'image : ce que la machine doit contenir, et les réglages de l'essai.</summary>
     public required Preset Preset { get; init; }
 
-    /// <summary>Construction qui a produit l'image, si elle est connue.</summary>
-    public string BuildId { get; init; } = string.Empty;
+    /// <summary>Construction qui a produit l'image, si elle est connue ; pour un démarrage par le réseau, la dernière de ce preset.</summary>
+    public BuildJournal? Build { get; init; }
 
-    /// <summary>Édition d'un .wim, ou d'une ISO sans fichier de réponses.</summary>
-    public int Index { get; init; } = 1;
+    /// <summary>Édition d'un .wim, ou d'une ISO sans fichier de réponses ; null = celle du preset.</summary>
+    public int? Index { get; init; }
 
     public TrialEngine Engine { get; init; } = TrialEngine.HyperV;
 
@@ -76,6 +78,11 @@ public enum TrialAnswer
 /// <param name="Machine">Sa machine.</param>
 public sealed record TrialScenarioPlan(TrialScenario Scenario, TrialMachine Machine);
 
+/// <summary>Scénario demandé que cette image ne permet pas.</summary>
+/// <param name="Scenario">Scénario.</param>
+/// <param name="Reason">Raison, montrée dans le rapport.</param>
+public sealed record TrialRefusal(TrialScenario Scenario, string Reason);
+
 /// <summary>Essai prévu : rien n'est encore créé.</summary>
 public sealed record TrialPlan
 {
@@ -91,6 +98,21 @@ public sealed record TrialPlan
     public TrialHardware Hardware { get; init; } = new();
 
     public IReadOnlyList<TrialScenarioPlan> Scenarios { get; init; } = [];
+
+    /// <summary>Numéro de l'édition que l'essai applique, ou que son fichier de réponses minimal installe.</summary>
+    public int Index { get; init; } = 1;
+
+    /// <summary>Édition que la machine doit avoir ; null si l'image ou le preset ne la disent pas.</summary>
+    public WimImageInfo? Edition { get; init; }
+
+    /// <summary>Éditions entre lesquelles l'essai choisit ; vide quand l'image choisit elle-même, ou ne se lit pas.</summary>
+    public IReadOnlyList<WimImageInfo> Editions { get; init; } = [];
+
+    /// <summary>Langue de Windows dans l'image ; à défaut, celle du fichier de réponses.</summary>
+    internal string? Language { get; init; }
+
+    /// <summary>Scénarios demandés et laissés de côté.</summary>
+    public IReadOnlyList<TrialRefusal> Refused { get; init; } = [];
 
     public TrialAnswer Answer { get; init; }
 
@@ -153,7 +175,10 @@ public sealed record TrialPlan
 
             if (unattend.AdministratorPassword is not null)
             {
-                Add(UnattendAccounts.BuiltInAdministrator, secrets.Resolve(unattend.AdministratorPassword, PresetSecrets.Describe(preset, "unattend.administratorPassword"), "unattend.administratorPassword"));
+                // Le compte porte le nom de la langue de l'image, quelle que soit celle du fichier de réponses.
+                var password = secrets.Resolve(unattend.AdministratorPassword, PresetSecrets.Describe(preset, "unattend.administratorPassword"), "unattend.administratorPassword");
+                Add(UnattendAccounts.BuiltInAdministrator, password);
+                Add(UnattendAccounts.BuiltInAdministratorIn(Language), password);
             }
         }
 
@@ -200,6 +225,15 @@ public static class TrialPlanner
     /// <summary>Disque en dessous duquel Windows ne s'installe plus.</summary>
     internal const int MinimumDiskGb = 32;
 
+    /// <summary>Mémoire que l'installation de Windows 11 exige.</summary>
+    internal const int RequiredMemoryMb = 4096;
+
+    /// <summary>Place qu'un Windows installé prend au moins, quand l'image ne dit pas la sienne.</summary>
+    private const long InstalledWindows = 12L << 30;
+
+    /// <summary>Service de PowerShell Direct, dans la machine.</summary>
+    private const string SessionService = "vmicvmsession";
+
     public static string FolderOf(WorkspaceLayout layout, string id)
     {
         ArgumentNullException.ThrowIfNull(layout);
@@ -221,12 +255,12 @@ public static class TrialPlanner
         }
 
         var id = BuildIdentity.For(preset.Name, request.Date, request.Layout.Root + "|essai").Id;
-        var kind = KindOf(request.Image);
+        var kind = KindOf(request.Image, request.Engine);
         var windows = preset.System == PresetSystem.Windows;
         var size = kind is null or TrialMediaKind.Network ? null : inputs.GetFileSize(request.Image);
         if (kind is null || (kind == TrialMediaKind.Wim && !windows))
         {
-            Report(IssueSeverity.Error, TrialIssues.Image, $"{ShortText.Path(request.Image)} ne se démarre pas dans une machine virtuelle.", detail: "Images acceptées : ISO, WIM, ESD, disque virtuel.");
+            Report(IssueSeverity.Error, TrialIssues.Image, $"{ShortText.Path(request.Image)} ne se démarre pas dans une machine virtuelle.", detail: request.Engine == TrialEngine.HyperV ? "Images acceptées par Hyper-V : ISO, WIM, ESD, VHD, VHDX." : "Images acceptées : ISO, disque virtuel.");
         }
         else if (kind != TrialMediaKind.Network && inputs.IsAvailable && size is null)
         {
@@ -247,6 +281,10 @@ public static class TrialPlanner
 
         CheckHardware(request, hardware, media, Warn);
         var (answer, isEmbedded) = AnswerOf(request, media, inputs);
+        var editions = windows && media is TrialMediaKind.Iso or TrialMediaKind.Wim ? inputs.ReadEditions(request.Image) ?? [] : [];
+        var chooses = windows && (media == TrialMediaKind.Wim || (media == TrialMediaKind.Iso && answer == TrialAnswer.Minimal));
+        var (index, edition) = EditionOf(request, chooses, editions, Report);
+        CheckSpace(request, media, size ?? 0, edition, inputs, Warn);
         if (windows)
         {
             CheckAnswer(request, media, answer, isEmbedded, hardware, Warn);
@@ -257,12 +295,14 @@ public static class TrialPlanner
         }
 
         var scenarios = new List<TrialScenarioPlan>();
+        var refused = new List<TrialRefusal>();
         var chosen = (options.Scenarios ?? []).Distinct().DefaultIfEmpty(TrialScenario.Normal);
         foreach (var scenario in chosen)
         {
             if (Refusal(scenario, request, media, hardware, inputs) is { } refusal)
             {
                 Warn(refusal.Code, refusal.Message, refusal.Path, refusal.Detail);
+                refused.Add(new TrialRefusal(scenario, refusal.Message));
                 continue;
             }
 
@@ -275,9 +315,10 @@ public static class TrialPlanner
                 System = preset.System,
                 Media = media,
                 MediaPath = request.Image,
-                MediaIndex = request.Index,
-                AsksForKey = media == TrialMediaKind.Iso && windows && AsksForKey(request, inputs),
+                MediaIndex = index,
+                AsksForKey = media == TrialMediaKind.Iso && windows && inputs.WaitsForKey(request.Image) != false,
                 Hardware = hardware,
+                LeastMemoryMb = media == TrialMediaKind.Iso && windows && answer != TrialAnswer.Minimal && !preset.Unattend.BypassHardwareRequirements ? RequiredMemoryMb : TrialMachine.LowestMemoryMb,
                 LogDirectory = TrialRunner.LogDirectory(preset),
                 DataDisk = scenario == TrialScenario.TwoDisks ? DataDisk(answer == TrialAnswer.Minimal ? new UnattendOptions() : preset.Unattend, hardware.DiskSizeGb) : null,
                 ExtraIso = scenario == TrialScenario.Maintenance ? request.FileOf(options.CapabilitySource) : null,
@@ -293,9 +334,14 @@ public static class TrialPlanner
         {
             Id = id,
             Request = request,
-            Image = new TrialImage { Kind = media, Path = request.Image, System = preset.System, BuildId = request.BuildId, Preset = preset.Name, Bytes = size ?? 0 },
+            Image = new TrialImage { Kind = media, Path = request.Image, System = preset.System, BuildId = media == TrialMediaKind.Network ? string.Empty : request.Build?.Id ?? string.Empty, Preset = preset.Name, Bytes = size ?? 0 },
             Hardware = hardware,
+            Index = index,
+            Edition = edition,
+            Editions = chooses ? editions : [],
+            Language = (edition ?? editions.FirstOrDefault()) is { } known ? known.DefaultLanguage ?? known.Languages.FirstOrDefault() : preset.Unattend?.UILanguage,
             Scenarios = scenarios,
+            Refused = refused,
             Answer = answer,
             Additions = [.. Additions(request, media, answer, scenarios)],
             Issues = issues,
@@ -303,6 +349,12 @@ public static class TrialPlanner
             Keep = options.KeepMachine,
         };
     }
+
+    /// <summary>Nature de l'image pour ce programme : Hyper-V ne sait relier que ses propres disques.</summary>
+    public static TrialMediaKind? KindOf(string? image, TrialEngine engine) =>
+        KindOf(image) is var kind && kind == TrialMediaKind.Disk && engine == TrialEngine.HyperV && !IsHyperVDisk(image!) ? null : kind;
+
+    internal static bool IsHyperVDisk(string image) => WinPath.GetExtension(image.Trim()).ToUpperInvariant() is ".VHD" or ".VHDX";
 
     /// <summary>Nature de l'image d'après son extension ; null si elle ne se démarre pas.</summary>
     public static TrialMediaKind? KindOf(string? image)
@@ -345,6 +397,19 @@ public static class TrialPlanner
     private static void CheckHardware(TrialRequest request, TrialHardware hardware, TrialMediaKind media, Action<string, string, string?, string?> warn)
     {
         var preset = request.Preset;
+        if (preset is { System: PresetSystem.Linux, Linux: { } linux })
+        {
+            if (hardware.Switch.Length == 0 && media == TrialMediaKind.Iso && linux.Install is { Enabled: true, Offline: false })
+            {
+                warn(TrialIssues.Isolated, "Réseau isolé : l'installeur ne trouvera pas le miroir où il prend ses paquets.", "trial.switch", null);
+            }
+
+            if (hardware.Switch.Length == 0 && linux.Domain is { Enabled: true })
+            {
+                warn(TrialIssues.Isolated, "Réseau isolé : la jonction au domaine ne sera pas contrôlée.", "trial.switch", null);
+            }
+        }
+
         if (preset.System != PresetSystem.Windows || request.Engine == TrialEngine.Qemu)
         {
             return;
@@ -363,6 +428,11 @@ public static class TrialPlanner
         if (media == TrialMediaKind.Iso && !preset.Unattend.BypassHardwareRequirements && (!hardware.Tpm || hardware.SecureBoot == TrialSecureBoot.Off))
         {
             warn(TrialIssues.Requirements, $"Sans {(hardware.Tpm ? "Secure Boot" : "puce TPM")}, l'installation de Windows 11 refuse cette machine.", hardware.Tpm ? "trial.secureBoot" : "trial.tpm", null);
+        }
+
+        if (media == TrialMediaKind.Iso && !preset.Unattend.BypassHardwareRequirements && hardware.MemoryMb is >= MinimumMemoryMb and < RequiredMemoryMb)
+        {
+            warn(TrialIssues.Requirements, $"Avec {hardware.MemoryMb} Mo de mémoire, l'installation de Windows 11 refuse cette machine.", "trial.memoryMb", $"Elle exige {RequiredMemoryMb} Mo.");
         }
 
         if (hardware.Switch.Length > 0)
@@ -387,6 +457,99 @@ public static class TrialPlanner
         }
     }
 
+    /// <summary>Édition que la machine aura, et son numéro quand c'est l'essai qui la choisit.</summary>
+    /// <param name="request">Demande.</param>
+    /// <param name="chooses">L'essai choisit l'édition ; sinon, le fichier de réponses du preset le fait.</param>
+    /// <param name="editions">Éditions de l'image ; vide si elles ne se lisent pas.</param>
+    /// <param name="report">Reçoit ce qu'il faut dire.</param>
+    private static (int Index, WimImageInfo? Edition) EditionOf(TrialRequest request, bool chooses, IReadOnlyList<WimImageInfo> editions, Action<IssueSeverity, string, string, string?, string?> report)
+    {
+        var unattend = request.Preset.Unattend;
+        if (!chooses)
+        {
+            return (1, unattend is { Enabled: true } && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile) ? WantedEdition(request, editions) : null);
+        }
+
+        if (request.Index is { } index)
+        {
+            var chosen = editions.FirstOrDefault(e => e.Index == index);
+            if (chosen is null && editions.Count > 0)
+            {
+                report(IssueSeverity.Error, TrialIssues.Edition, $"L'image n'a pas d'édition n° {index}.", null, Names(editions));
+            }
+
+            return (index, chosen);
+        }
+
+        if ((WantedEdition(request, editions) ?? (editions.Count == 1 ? editions[0] : null)) is { } wanted)
+        {
+            return (wanted.Index, wanted);
+        }
+
+        var first = editions.Count > 0 ? editions[0] : null;
+        if (editions.Count > 1)
+        {
+            report(IssueSeverity.Warning, TrialIssues.Edition, $"Édition n° {first!.Index} ({ShortText.Cut(first.Name)}) essayée : le preset n'en désigne aucune de cette image.", "unattend.editionName", Names(editions));
+        }
+        else if (unattend is { EditionIndex: not null and not 1 } || !string.IsNullOrWhiteSpace(unattend?.EditionName))
+        {
+            report(IssueSeverity.Warning, TrialIssues.Edition, "Édition n° 1 essayée : celles de l'image n'ont pas pu être lues.", "unattend.editionName", null);
+        }
+
+        return (first?.Index ?? 1, first);
+
+        static string Names(IReadOnlyList<WimImageInfo> editions) => "Éditions : " + string.Join(", ", editions.Select(e => $"{e.Index} {e.Name}"));
+    }
+
+    /// <summary>
+    /// Édition que le preset installe, cherchée dans l'image. Son numéro est celui de l'image d'origine : la construction renumérote les
+    /// éditions quand elle supprime les autres.
+    /// </summary>
+    private static WimImageInfo? WantedEdition(TrialRequest request, IReadOnlyList<WimImageInfo> editions)
+    {
+        var (unattend, build) = (request.Preset.Unattend, request.Build);
+        var source = unattend?.EditionIndex;
+        if (source is null && unattend?.EditionName?.Trim() is { Length: > 0 } name)
+        {
+            if (editions.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)) is { } named)
+            {
+                return named;
+            }
+
+            var place = build?.Editions.FindIndex(e => string.Equals(e, name, StringComparison.OrdinalIgnoreCase)) ?? -1;
+            if (place < 0 || place >= build!.Indexes.Count)
+            {
+                return null;
+            }
+
+            source = build.Indexes[place];
+        }
+
+        source ??= build?.Indexes is [var only] ? only : null;
+        return source is not { } index ? null
+            : !request.Preset.Output.RemoveOtherEditions ? editions.FirstOrDefault(e => e.Index == index)
+            : build?.Indexes.Order().ToList().IndexOf(index) is { } rank and >= 0 ? editions.FirstOrDefault(e => e.Index == rank + 1)
+            : null;
+    }
+
+    /// <summary>Place que l'essai prend à coup sûr. La taille maximale d'un disque dynamique n'en fait pas partie.</summary>
+    private static void CheckSpace(TrialRequest request, TrialMediaKind media, long size, WimImageInfo? edition, IPlanInputs inputs, Action<string, string, string?, string?> warn)
+    {
+        var isLinux = request.Preset.System == PresetSystem.Linux;
+        var bytes = media switch
+        {
+            // Copie entière du disque ; un .vhdx de Windows ne reçoit que ce qui change.
+            TrialMediaKind.Disk => isLinux || !WinPath.GetExtension(request.Image.Trim()).Equals(".vhdx", StringComparison.OrdinalIgnoreCase) ? size : 0,
+            TrialMediaKind.Network => isLinux ? 0 : InstalledWindows,
+            _ => isLinux ? size : edition is { SizeBytes: > 0 } ? edition.SizeBytes : InstalledWindows,
+        };
+        bytes *= request.Preset.Trial.KeepMachine ? Math.Max(1, (request.Preset.Trial.Scenarios ?? []).Distinct().Count()) : 1;
+        if (bytes > 0 && inputs.GetVolumeSpace(request.Layout.Root) is { } volume && volume.FreeBytes < bytes)
+        {
+            warn(TrialIssues.Space, $"Espace libre sur {volume.Name} : {FrenchFormat.Gigabytes(volume.FreeBytes)}, environ {FrenchFormat.Gigabytes(bytes)} nécessaires.", null, null);
+        }
+    }
+
     /// <summary>Réponses à fournir, et présence de celles de l'image.</summary>
     private static (TrialAnswer Answer, bool IsEmbedded) AnswerOf(TrialRequest request, TrialMediaKind media, IPlanInputs inputs)
     {
@@ -400,7 +563,7 @@ public static class TrialPlanner
         var isEmbedded = media switch
         {
             TrialMediaKind.Iso => Root(request, inputs, "autounattend.xml") ?? (exists && unattend.WriteToMedia),
-            TrialMediaKind.Disk => exists && (unattend.EmbedInImage || request.BuildId.Length > 0),
+            TrialMediaKind.Disk => exists && (unattend.EmbedInImage || request.Build is not null),
             _ => exists && unattend.EmbedInImage,
         };
         return isEmbedded ? (TrialAnswer.None, true) : (exists && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile) ? TrialAnswer.Preset : TrialAnswer.Minimal, false);
@@ -434,10 +597,27 @@ public static class TrialPlanner
 
         var enters = answer == TrialAnswer.Minimal || !string.IsNullOrWhiteSpace(request.User)
             || (unattend.LocalAccounts ?? []).Any(a => a is { IsAdministrator: true, Password.IsEmpty: false }) || unattend.AdministratorPassword is { IsEmpty: false };
-        if (!enters && (isEmbedded || answer == TrialAnswer.Preset))
+        if (IsClosed(request.Preset))
+        {
+            warn(TrialIssues.NoAccount, $"Service {SessionService} désactivé ou retiré : la machine sera contrôlée éteinte, sur son disque.", "services.changes", null);
+        }
+        else if (!enters && (isEmbedded || answer == TrialAnswer.Preset))
         {
             warn(TrialIssues.NoAccount, "Aucun administrateur avec mot de passe : la machine sera contrôlée éteinte, sur son disque.", "unattend.localAccounts", null);
         }
+    }
+
+    /// <summary>L'image n'a plus le service par lequel Hyper-V ouvre une session dans la machine.</summary>
+    internal static bool IsClosed(Preset preset)
+    {
+        if (preset.System != PresetSystem.Windows)
+        {
+            return false;
+        }
+
+        var removed = (preset.Services.Remove ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToList();
+        return (preset.Services.Changes ?? []).LastOrDefault(c => SessionService.Equals(c?.Name?.Trim(), StringComparison.OrdinalIgnoreCase))?.StartMode == ServiceStartMode.Disabled
+            || (Wildcard.IsMatchAny(SessionService, removed.Where(p => !p.StartsWith('!'))) && !Wildcard.IsMatchAny(SessionService, removed.Where(p => p.StartsWith('!')).Select(p => p[1..])));
     }
 
     /// <summary>Raison pour laquelle la règle du disque n'accepterait pas celui de la machine, seul ; null si elle l'accepte.</summary>
@@ -499,9 +679,6 @@ public static class TrialPlanner
         _ => new TrialDataDisk(sizeGb + 40, First: unattend.DiskId == 1),
     };
 
-    /// <summary>L'ISO d'origine de Microsoft attend une touche ; celle de NTLike, non.</summary>
-    private static bool AsksForKey(TrialRequest request, IPlanInputs inputs) => request.BuildId.Length == 0 && Root(request, inputs, "autounattend.xml") != true;
-
     private static bool? Root(TrialRequest request, IPlanInputs inputs, string name) =>
         inputs.ListImage(request.Image)?.Any(f => f.Path.TrimStart('\\', '/').Equals(name, StringComparison.OrdinalIgnoreCase));
 
@@ -538,9 +715,9 @@ public static class TrialPlanner
             SystemLocale = source.SystemLocale,
             UserLocale = source.UserLocale,
             TimeZone = source.TimeZone,
-            EditionIndex = plan.Request.Index,
+            EditionIndex = plan.Index,
             DiskLayout = DiskLayoutKind.UefiGptWithRecovery,
-            BypassHardwareRequirements = !plan.Hardware.Tpm || plan.Hardware.SecureBoot == TrialSecureBoot.Off,
+            BypassHardwareRequirements = plan.Hardware.MemoryMb < RequiredMemoryMb || !plan.Hardware.Tpm || plan.Hardware.SecureBoot == TrialSecureBoot.Off,
             DisableDynamicUpdate = plan.Isolated,
             LocalAccounts = [new LocalAccount { Name = plan.AccountName, Password = secret }],
             AutoLogon = new AutoLogonOptions { Enabled = true, Username = plan.AccountName, Password = secret, LogonCount = 1 },

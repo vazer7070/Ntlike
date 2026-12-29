@@ -15,6 +15,9 @@ internal sealed class TestIso(string label)
     /// <summary>Noms de Joliet au lieu de ceux de Rock Ridge.</summary>
     public bool IsJoliet { get; init; }
 
+    /// <summary>Fichier donné au micrologiciel UEFI (El Torito).</summary>
+    public string? UefiBoot { get; init; }
+
     public TestIso File(string path, string content = "") => File(path, Encoding.UTF8.GetBytes(content));
 
     public TestIso File(string path, byte[] content)
@@ -80,7 +83,21 @@ internal sealed class TestIso(string label)
             Descriptor(image.AsSpan(17 * Sector, Sector), 2, next, places[string.Empty]);
         }
 
-        var end = image.AsSpan((IsJoliet ? 18 : 17) * Sector, Sector);
+        var last = IsJoliet ? 18 : 17;
+        if (UefiBoot is not null)
+        {
+            // Descripteur d'amorçage, puis un catalogue d'une seule image, dans le secteur libre avant les dossiers.
+            var boot = image.AsSpan(last++ * Sector, Sector);
+            "CD001"u8.CopyTo(boot[1..]);
+            boot[6] = 1;
+            "EL TORITO SPECIFICATION"u8.CopyTo(boot[7..]);
+            BinaryPrimitives.WriteInt32LittleEndian(boot[0x47..], 19);
+            var catalog = image.AsSpan(19 * Sector, Sector);
+            (catalog[0], catalog[1], catalog[30], catalog[31], catalog[32]) = (1, 0xEF, 0x55, 0xAA, 0x88);
+            BinaryPrimitives.WriteInt32LittleEndian(catalog[40..], places[UefiBoot].Sector);
+        }
+
+        var end = image.AsSpan(last * Sector, Sector);
         end[0] = 255;
         "CD001"u8.CopyTo(end[1..]);
         end[6] = 1;
