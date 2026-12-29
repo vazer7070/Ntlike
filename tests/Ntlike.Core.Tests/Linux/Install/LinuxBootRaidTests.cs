@@ -31,10 +31,12 @@ public sealed class LinuxBootRaidTests
                 *'NAME,PARTTYPE '*) shift 2; for disk in "$@"; do printf '%s\n' "$disk" "${disk}1 c12a7328-f81f-11d2-ba4b-00a0c93ec93b" "${disk}2 a19d880f-05fc-4d3b-a006-743f0f84911e"; done ;;
                 *'PKNAME '*) echo "${!#}" | tr -d 0-9 ;;
                 *'PARTUUID '*) echo "id${!#}" | tr / - ;;
+                *'FSTYPE,UUID '*) if [ -n "${LUKS:-}" ]; then printf '%s\n' 'ext4 1' "crypto_LUKS id${!#}" 'linux_raid_member 2' '' ; fi ;;
                 *'PARTTYPE '*) echo a19d880f-05fc-4d3b-a006-743f0f84911e ;;
                 *' TYPE '*) if [ -n "${ESP:-}" ]; then echo raid1; else echo part; fi ;;
             esac
         }
+        findfs() { case $1 in UUID=echange) echo /dev/dm-9 ;; *) return 1 ;; esac; }
         findmnt() { case ${!#} in */boot/efi) echo "${ESP:-/dev/sda1}" ;; */boot | */efi) return 1 ;; *) echo "${SYSTEM:-/dev/md127}" ;; esac; }
         blkid() {
             case $* in
@@ -445,6 +447,22 @@ public sealed class LinuxBootRaidTests
         {
             Assert.Equal("hostonly_cmdline=\"no\"\nkernel_cmdline+=\" rd.auto=1 \"\n", trial.Read("/etc/dracut.conf.d/60-ntlike-raid.conf"));
         }
+    }
+
+    /// <summary>L'initramfs n'ouvre que les volumes chiffrés du système : rd.auto demanderait la phrase de passe de chaque disque chiffré du poste.</summary>
+    [Fact]
+    public void Initramfs_opens_only_the_volumes_of_the_system()
+    {
+        if (!LinuxStepTrial.IsAvailable)
+        {
+            return;
+        }
+
+        using var trial = new LinuxStepTrial().WithFile("/etc/dracut.conf", "hostonly_cmdline=\"yes\"\n").WithFile("/etc/fstab", "UUID=1 / ext4 defaults 0 1\nUUID=echange none swap sw 0 0\n/dev/sdz1 swap swap sw 0 0\n");
+        Run(trial, "ntl_raid_dracut", "HAS=dracut LUKS=1\nntl_initramfs_all() { :; }\n");
+        Assert.Equal(
+            "hostonly_cmdline=\"no\"\nkernel_cmdline+=\" rd.auto=1 rd.luks.uuid=luks-id/dev/dm-9 rd.luks.uuid=luks-id/dev/md127 \"\n",
+            trial.Read("/etc/dracut.conf.d/60-ntlike-raid.conf"));
     }
 
     /// <summary>En BIOS, le GRUB de SUSE va sur chaque disque, puis chaque mise à jour le suit.</summary>

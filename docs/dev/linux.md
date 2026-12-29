@@ -258,7 +258,7 @@ leurs fichiers inclus ; tous les menus d'un support reçoivent les mêmes change
 - RAID redondant sous Ubuntu (`LinuxStorage.IsRedundant`) : le système démarre sans un de ses disques. `raid1` et ZFS : une partition par disque, puis `zpool attach`
   (`storage.py --mirror`, en fin d'installation : curtin ne connaît pas les miroirs ZFS) ; chaque autre volume a son RAID. `/boot/efi` reçoit `nofail`. dracut (Ubuntu
   25.10 et suivants) attend sans limite tout ce qui était monté à la génération, donc la partition EFI du disque perdu : `hostonly_cmdline="no"`, et `rd.auto=1` pour
-  que les RAID s'assemblent encore. ZFS sur un RAID (`raid5`, `raid6`, `raid10`, chiffré) : `rd.md.uuid`, et `zfs-import-cache.service` après `dracut-initqueue.service`,
+  que les RAID s'assemblent encore, avec `rd.luks.uuid` pour n'ouvrir que les volumes chiffrés du système. ZFS sur un RAID (`raid5`, `raid6`, `raid10`, chiffré) : `rd.md.uuid`, et `zfs-import-cache.service` après `dracut-initqueue.service`,
   car un RAID incomplet ne démarre qu'aux deux tiers de `rd.retry`. Un échec est noté dans `/var/log/ntlike/install/mirror.log` et montré à la connexion.
 - RAID redondant avec les autres installeurs : `LinuxBootScripts`, étape « boot-raid », `common/raid.sh`. Elle trouve seule ses disques : ceux des RAID qui
   portent « / », `/boot` ou la partition EFI. Un autre RAID du poste, système ou données, n'est jamais touché ; `ntlike-efi.service` suit la même règle.

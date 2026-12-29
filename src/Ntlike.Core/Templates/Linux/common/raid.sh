@@ -1,20 +1,26 @@
 # RAID : le poste démarre avec n'importe lequel de ses disques.
 
-# ntl_raid_under VOLUME… : tout ce qui porte ces volumes, jusqu'aux disques : LVM, chiffrement, RAID, partitions.
+# ntl_raid_mounted DOSSIER… : volumes montés là, dans le système installé.
+ntl_raid_mounted() {
+    local folder
+    for folder in "$@"; do findmnt -nvro SOURCE "$NTL_TARGET$folder" || :; done | sort -u
+}
+
+# ntl_raid_under COLONNES VOLUME… : tout ce qui porte ces volumes, jusqu'aux disques : LVM, chiffrement, RAID, partitions.
 ntl_raid_under() {
-    local volume
-    for volume in "$@"; do lsblk -nrpso NAME,TYPE "$volume" 2>/dev/null || :; done
+    local columns=$1 volume
+    shift
+    for volume in "$@"; do lsblk -nrpso "$columns" "$volume" 2>/dev/null || :; done
 }
 
 # ntl_raid_disks : disques du système installé, s'il est sur des RAID qui supportent une perte. Les autres RAID du poste portent un autre système ou des
 # données : rien n'y est écrit.
 ntl_raid_disks() {
-    local folder volumes arrays
-    volumes=$(for folder in / /boot /boot/efi /efi; do findmnt -nvro SOURCE "$NTL_TARGET$folder" || :; done | sort -u)
+    local arrays
+    # shellcheck disable=SC2046
+    arrays=$(ntl_raid_under NAME,TYPE $(ntl_raid_mounted / /boot /boot/efi /efi) | awk '$2 ~ /^raid(1|4|5|6|10)$/ && !seen[$1]++ { print $1 }')
     # shellcheck disable=SC2086
-    arrays=$(ntl_raid_under $volumes | awk '$2 ~ /^raid(1|4|5|6|10)$/ && !seen[$1]++ { print $1 }')
-    # shellcheck disable=SC2086
-    ntl_raid_under $arrays | awk '$2 == "disk" && !seen[$1]++ { print $1 }'
+    ntl_raid_under NAME,TYPE $arrays | awk '$2 == "disk" && !seen[$1]++ { print $1 }'
 }
 
 # ntl_raid_parts TYPE DISQUE… : partitions de ce type GPT.
@@ -110,7 +116,7 @@ ntl_raid_keep() {
     ntl_write /usr/local/lib/ntlike/efi-mirror 0755 "#!/bin/bash
 # Écrit par NTLike : la même partition EFI sur chaque disque du RAID.
 NTL_EFI_TYPE=$NTL_EFI_TYPE NTL_TARGET=''; ntl_warn() { echo \"\$*\" >&2; }
-$(declare -f ntl_raid_under ntl_raid_disks ntl_raid_parts ntl_raid_same ntl_raid_blank ntl_raid_fill ntl_raid_move ntl_raid_efi)
+$(declare -f ntl_raid_mounted ntl_raid_under ntl_raid_disks ntl_raid_parts ntl_raid_same ntl_raid_blank ntl_raid_fill ntl_raid_move ntl_raid_efi)
 ntl_raid_efi $1 \"\${1:-}\"
 "
     # Après le montage, qu'il réussisse ou non.
@@ -160,9 +166,17 @@ ntl_raid_entries() {
     if [ -n "$mounted" ]; then umount "$variables" || :; fi
 }
 
+# ntl_raid_luks : identifiants des volumes chiffrés que l'initramfs ouvre, comme avec les réglages de dracut : système, /boot et échange.
+ntl_raid_luks() {
+    local swaps volume
+    swaps=$(awk '$1 !~ /^#/ && $3 == "swap" { print $1 }' "$NTL_TARGET/etc/fstab" 2>/dev/null | while read -r volume; do findfs "$volume" 2>/dev/null || :; done) || :
+    # shellcheck disable=SC2046,SC2086
+    ntl_raid_under FSTYPE,UUID $swaps $(ntl_raid_mounted / /usr /boot) | awk '$1 == "crypto_LUKS" && !seen[$2]++ { print $2 }'
+}
+
 # ntl_raid_dracut : l'initramfs démarre avec ce qui reste. dracut attend sinon, sans fin, chaque volume monté quand il l'a créé.
 ntl_raid_dracut() {
-    local file=/etc/dracut.conf.d/60-ntlike-raid.conf name last
+    local file=/etc/dracut.conf.d/60-ntlike-raid.conf name last words=rd.auto=1
     command -v dracut >/dev/null && [ ! -e "$NTL_TARGET$file" ] || return 0
     # Comme dracut : dracut.conf, puis les autres dans l'ordre de leurs noms.
     last=$({
@@ -170,7 +184,9 @@ ntl_raid_dracut() {
         find "$NTL_TARGET/usr/lib/dracut/dracut.conf.d" "$NTL_TARGET/etc/dracut.conf.d" -maxdepth 1 -name '*.conf' -printf '%f %p\n' | sort -s -k 1,1 | while read -r _ name; do cat "$name"; echo; done
     } 2>/dev/null | sed -n 's/^[[:space:]]*hostonly_cmdline=["'\'']*\([a-z]*\).*/\1/p' | tail -n 1) || :
     if [ "$last" = no ]; then return 0; fi
-    ntl_write "$file" 0644 $'hostonly_cmdline="no"\nkernel_cmdline+=" rd.auto=1 "\n'
+    # Sans eux, rd.auto demande aussi la phrase de passe de chaque autre disque chiffré du poste, et l'attend.
+    for name in $(ntl_raid_luks); do words+=" rd.luks.uuid=luks-$name"; done
+    ntl_write "$file" 0644 "hostonly_cmdline=\"no\""$'\n'"kernel_cmdline+=\" $words \""$'\n'
     ntl_initramfs_all || ntl_warn "Initramfs refusé."
 }
 
