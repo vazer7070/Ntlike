@@ -560,7 +560,8 @@ Sources : learn.microsoft.com, `how-windows-ranks-driver-packages`, `overview-of
 - La taille annoncée est celle des fichiers qu'aucun pilote gardé n'emploie.
 - Signature : PKCS #7 du catalogue, empreinte du `.inf`, nature d'après l'usage étendu (`1.3.6.1.4.1.311.10.3.5` WHQL, `…10.3.5.1` attestation,
   `…10.3.6` Windows). La chaîne n'est contrôlée que sous Windows.
-- `DriverExport` : `/Export-Driver` puis classement par classe ; « seulement ceux employés » compare avec une liste de matériel.
+- `DriverExport` : `/Export-Driver` puis classement par classe ; « seulement ceux employés » compare avec une liste de matériel, comme pour un poste
+  puis comme pour un serveur : la liste ne dit pas ce qu'est l'ordinateur, et des pilotes n'ont que des sections de serveur (`NTamd64.10.0.3`).
 - `VerifyDriversAction` : après la construction, couverture relue dans chaque image montée, une ligne de rapport par modèle ; seul un périphérique
   sans pilote donne un avertissement. L'étape suit l'image gardée (`updates.keepServicedImage`) : changer la liste ne refait pas l'image.
 - Rapport : `/Add-Driver` donne une ligne par pilote ajouté ou refusé. Un refus n'arrête jamais l'étape ; une réponse de DISM interrompue, si.
