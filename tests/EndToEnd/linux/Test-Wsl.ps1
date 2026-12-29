@@ -34,6 +34,7 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 $settingsFile = Join-Path $env:APPDATA 'NTLike\settings.json'
 $wslConfig = Join-Path $env:USERPROFILE '.wslconfig'
 $text = "Été à Nîmes « ça » € 'x'"
+$secret = 'Été-7$x%&é' + [Guid]::NewGuid().ToString('N')
 $Program = (Resolve-Path -LiteralPath $Program).ProviderPath
 # Espaces, accents, apostrophe et parenthèses : le dossier de travail les a tous.
 $root = Join-Path $WorkDirectory "essai d'été (1)"
@@ -114,7 +115,7 @@ function Confirm-Step([string] $StepName, [scriptblock] $StepTest) {
 function Assert-That($Condition, [string] $Otherwise) { if (-not $Condition) { throw $Otherwise } }
 function Assert-Success($Result) { Assert-That ($Result.Code -eq 0) "code $($Result.Code) : $((@($Result.Text -split '\r?\n') + @($Result.Errors -split '\r?\n') | Where-Object { $_ } | Select-Object -Last 3) -join ' ')" }
 
-function Write-Preset([string] $Path) {
+function Write-Preset([string] $Path, [switch] $WithSecret) {
     $preset = [ordered]@{
         schemaVersion = 1; name = 'Essai WSL'; system = 'linux'
         linux = [ordered]@{
@@ -122,6 +123,7 @@ function Write-Preset([string] $Path) {
             files = [ordered]@{ write = @(@{ path = '/etc/ntlike-essai'; content = "$text`n" }); remove = @('/usr/share/doc') }
         }
     }
+    if ($WithSecret) { $preset.linux.scripts = @{ items = @(@{ name = 'Secret'; content = 'printf %s "$1" > /etc/ntlike-secret'; secretArguments = @{ storage = 'environment'; data = 'NTLIKE_ESSAI_SECRET' } }) } }
     [IO.File]::WriteAllText($Path, ($preset | ConvertTo-Json -Depth 8), $utf8)
 }
 
@@ -132,12 +134,13 @@ function Get-Result([string] $Workspace) {
     $result.FullName
 }
 
-# Lit le résultat avec les outils de Linux : le fichier et le paquet demandés sont dans une couche.
-function Confirm-Result([string] $LinuxPath) {
+# Lit le résultat avec les outils de Linux : le fichier, le paquet et le secret demandés sont dans une couche.
+function Confirm-Result([string] $LinuxPath, [string] $Secret) {
     $check = Invoke-Linux @"
 set -euo pipefail
 result=$(ConvertTo-BashText $LinuxPath)
 expected=$(ConvertTo-BashText $text)
+secret=$(ConvertTo-BashText $Secret)
 layers=("`$result")
 if [[ `$result == *.iso ]]; then
     mkdir -p /run/essai-iso
@@ -149,6 +152,7 @@ fi
 for layer in "`${layers[@]}"; do
     [[ `$(unsquashfs -cat "`$layer" etc/ntlike-essai 2>/dev/null) == "`$expected" ]] || continue
     [[ `$(unsquashfs -l "`$layer" usr/bin/tree 2>/dev/null) == *usr/bin/tree* ]] || { echo "paquet tree absent de `${layer##*/}"; exit 1; }
+    [[ -z "`$secret" || `$(unsquashfs -cat "`$layer" etc/ntlike-secret 2>/dev/null) == "`$secret" ]] || { echo "secret absent de `${layer##*/}, ou changé"; exit 1; }
     echo "fichier et paquet lus dans `${layer##*/}"
     exit 0
 done
@@ -230,16 +234,21 @@ try {
         (Get-Sessions) -eq 0 -and $left.Text -eq '0'
     }
     Confirm-Step 'Script PowerShell exporté, joué sans NTLike' {
-        $workspace = Join-Path $root 'powershell'; $script = Join-Path $root 'construction.ps1'
-        Assert-Success (Invoke-Ntlike @('export-script', $presetFile, '--source', $Image, '--workspace', $workspace, '--linux-host', 'wsl', '-o', $script))
+        $workspace = Join-Path $root 'powershell'; $script = Join-Path $root 'construction.ps1'; $preset = Join-Path $root 'secret.ntlike.json'; $secrets = Join-Path $root 'secrets'
+        Write-Preset $preset -WithSecret
+        Assert-Success (Invoke-Ntlike @('export-script', $preset, '--source', $Image, '--workspace', $workspace, '--linux-host', 'wsl', '-o', $script))
         $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'; $arguments = '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script
         $steps = Invoke-Program $shell ($arguments + '-List') -TimeoutSeconds 120
         Assert-Script $steps
         Assert-That (@($steps.Text -split '\r?\n' | Where-Object { $_ -match '^\d{3}  \S' }).Count -gt 9) "étapes mal affichées par -List : $($steps.Text)"
+        Assert-That ($steps.Text -match '(?m)^\s+NTLIKE_ESSAI_SECRET\s') "secret absent de -List : $($steps.Text)"
         Assert-That (-not (Test-Path -LiteralPath $workspace)) '-List a écrit dans l''espace de travail'
-        $run = Invoke-Program $shell $arguments -TimeoutSeconds 1500
+        New-Item -ItemType Directory -Path $secrets | Out-Null
+        [IO.File]::WriteAllText((Join-Path $secrets 'NTLIKE_ESSAI_SECRET'), $secret, $utf8)
+        $run = Invoke-Program $shell ($arguments + '-Secrets' + $secrets) -TimeoutSeconds 1500
+        Assert-That (-not ($run.Text + $run.Errors).Contains($secret)) 'le secret est dans la sortie du script'
         Assert-Script $run
-        Confirm-Result (ConvertTo-LinuxPath (Get-Result $workspace)); '{0:n0} s' -f $run.Seconds
+        Confirm-Result (ConvertTo-LinuxPath (Get-Result $workspace)) $secret; '{0:n0} s' -f $run.Seconds
     }
     if (-not $Quick) { Confirm-Step 'Script bash exporté, joué dans la distribution' {
         $workspace = Join-Path $root 'script'; $script = Join-Path $root 'construction.sh'
