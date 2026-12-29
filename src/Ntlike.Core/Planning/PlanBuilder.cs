@@ -9,6 +9,7 @@ using Ntlike.Core.Domain;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages.Planning;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Media;
 using Ntlike.Core.PostSetup;
@@ -57,8 +58,11 @@ public sealed class PlanBuilder
         var removals = EffectiveRemovals.Of(preset);
         preset = removals.Preset;
 
+        var languageIssues = new List<ValidationIssue>();
+        (preset, request, var editionLanguages) = LanguageEditions.Expand(preset, request, languageIssues);
         var layout = new WorkspaceLayout(request.WorkspaceRoot);
-        var context = new PlanContext(preset, request, layout, secrets ?? SecretResolver.Basic, _tools, _inputs);
+        var context = new PlanContext(preset, request, layout, secrets ?? SecretResolver.Basic, _tools, _inputs) { EditionLanguages = editionLanguages };
+        context.Issues.AddRange(languageIssues);
         var plan = new BuildPlan
         {
             Title = $"NTLike — {preset.Name}",
@@ -77,6 +81,7 @@ public sealed class PlanBuilder
         Add(BuildCommandPlanner.At(context, BuildStage.BeforeBuild));
         Add(MediaPlanner.PrepareSource(context));
         Add(ImagePlanner.PrepareInstallImage(context));
+        Add(LanguageEditions.Duplicate(context));
         Add(BuildCommandPlanner.At(context, BuildStage.SourceReady));
 
         // 2. Éditions d'install.wim.
@@ -106,6 +111,7 @@ public sealed class PlanBuilder
             Add(BuildCommandPlanner.At(context, BuildStage.ImageMounted));
             Add(RegistryPlanner.UnhidePackages(context));
             Add(ComponentPlanner.RemoveComponents(context));
+            Add(LanguagePlanner.BeforeUpdates(context));
 
             // Un paquet ajouté peut ramener ce qui vient d'être retiré.
             var added = plan.Steps.Count;
@@ -115,6 +121,7 @@ public sealed class PlanBuilder
                 Add(ComponentPlanner.RemoveReturnedFeatures(context));
             }
 
+            Add(LanguagePlanner.Remaining(context));
             Add(ComponentPlanner.EnableFeatures(context));
             Add(UpdatePlanner.ReapplyCumulative(context));
             if (plan.Steps.Count > added)
@@ -127,6 +134,7 @@ public sealed class PlanBuilder
             Add(DriverPlanner.RemoveInboxDrivers(context));
             Add(DriverPlanner.VerifyHardware(context));
             Add(ComponentPlanner.ProvisionApps(context));
+            Add(LanguagePlanner.Apps(context));
             Add(SystemContentPlanner.CleanApps(context));
             Add(ServicedImages.Close(context, plan.Steps, mounted));
             Add(ComponentUpdates.Apply(context));
@@ -138,6 +146,7 @@ public sealed class PlanBuilder
             }
 
             Add(RegistryPlanner.ApplyRegistry(context));
+            Add(LanguagePlanner.Finish(context));
             Add(ImagePlanner.ApplySettings(context));
             Add(FilesPlanner.CopyFiles(context));
             Add(AdditionsPlanner.Apply(context));
@@ -191,6 +200,8 @@ public sealed class PlanBuilder
                 Add(ImagePlanner.Mount(context));
                 Add(DriverPlanner.AddDrivers(context));
                 Add(UpdatePlanner.IntegrateUpdates(context));
+                Add(LanguagePlanner.Remaining(context));
+                Add(LanguagePlanner.Setup(context));
                 Add(DriverPlanner.RemoveInboxDrivers(context));
                 Add(DriverPlanner.VerifyHardware(context));
                 Add(RegistryPlanner.ApplyBootImageRegistry(context));
@@ -273,6 +284,7 @@ public sealed class PlanBuilder
         add(ImagePlanner.Mount(context));
         add(DriverPlanner.AddDrivers(context));
         add(UpdatePlanner.IntegrateUpdates(context));
+        add(LanguagePlanner.Remaining(context));
         add(DriverPlanner.RemoveInboxDrivers(context));
         add(DriverPlanner.VerifyHardware(context));
         add(FilesPlanner.CopyFiles(context));

@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -669,7 +670,8 @@ public static partial class ImagePlanner
         }
 
         var language = uiLanguage.Trim();
-        if (LocaleNameRegex().IsMatch(language) && !info.Languages.Contains(language, StringComparer.OrdinalIgnoreCase))
+        if (LocaleNameRegex().IsMatch(language) && !info.Languages.Contains(language, StringComparer.OrdinalIgnoreCase)
+            && !LanguageRequest.Of(context).Final.Contains(language, StringComparer.OrdinalIgnoreCase))
         {
             AddIssueOnce(context, IssueSeverity.Warning, "NTL-DISM-015",
                 $"La langue d'affichage {language} n'est pas dans l'édition {target.Index} : ajoutez son module linguistique.",

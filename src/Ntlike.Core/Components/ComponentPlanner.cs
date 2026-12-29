@@ -4,6 +4,8 @@ using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Components.System;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages;
+using Ntlike.Core.Languages.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -21,7 +23,10 @@ namespace Ntlike.Core.Components;
 /// </summary>
 public static class ComponentPlanner
 {
-    /// <summary>Build à partir de laquelle .NET Framework 3.5 n'est plus une fonctionnalité facultative (confiance moyenne).</summary>
+    /// <summary>
+    /// Dernière build où .NET Framework 3.5 est une fonctionnalité : à partir de Windows 11 26H1 (28000), Microsoft n'en livre qu'un programme
+    /// d'installation, que DISM ne peut pas ajouter à une image.
+    /// </summary>
     public const int NetFx3LastFeatureBuild = 27964;
 
     private static readonly string[] AppxExtensions = [".appx", ".appxbundle", ".msix", ".msixbundle"];
@@ -230,7 +235,7 @@ public static class ComponentPlanner
 
         var source = PlanningSupport.ExpandPath(context, options.CapabilitySource, out var mediaUnavailable);
         var image = DismImageRef.Offline(target.MountDirectory);
-        var actions = new List<PlanAction>();
+        var names = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < requested.Count; i++)
         {
@@ -279,22 +284,38 @@ public static class ComponentPlanner
                 name = entry.Identity;
             }
 
-            if (!seen.Add(name))
+            if (FeatureOnDemandCatalog.Find(name) is { System: not null } known && !known.AppliesTo(null, target.Info?.InstallationType))
             {
-                continue;
+                PlanningSupport.AddIssueOnce(
+                    context,
+                    IssueSeverity.Warning,
+                    LanguageIssueCodes.CapabilityForOtherSystem,
+                    $"{known.Label} : prévue pour {SystemLabel(known.System)}, pas pour cette édition.",
+                    path);
             }
 
-            actions.Add(DismCommand.Create(
-                context,
-                DismArgs.AddCapability(image, name, source, options.LimitAccess),
-                $"Ajoute la capacité {name}",
-                servicing: true));
+            // Ce dont la fonctionnalité dépend passe avant elle ; DISM l'exige pour les composants d'une langue.
+            foreach (var item in FeatureOnDemandCatalog.Requirements(name).Append(name).Where(seen.Add))
+            {
+                names.Add(item);
+            }
         }
 
-        if (actions.Count == 0)
+        if (names.Count == 0)
         {
             return [];
         }
+
+        if (LanguagePlanner.NeedsScript(context))
+        {
+            return [LanguagePlanner.Capabilities(context, names, phase)];
+        }
+
+        var actions = names.Select(name => DismCommand.Create(
+            context,
+            DismArgs.AddCapability(image, name, source, options.LimitAccess),
+            $"Ajoute la capacité {name}",
+            servicing: true)).ToList<PlanAction>();
 
         ReportSource(
             context,
@@ -320,6 +341,13 @@ public static class ComponentPlanner
             },
         ];
     }
+
+    private static string SystemLabel(string system) => system switch
+    {
+        "client" => "Windows client",
+        "server" => "Windows Server",
+        _ => "Server Core",
+    };
 
     private static IReadOnlyList<ProtectedPattern> ProtectedOf(PlanContext context, RemovalList list) =>
         EffectiveRemovals.PatternsOf(context.Preset, list)
@@ -509,6 +537,11 @@ public static class ComponentPlanner
 
             var isNetFx3 = name.Equals("NetFx3", StringComparison.OrdinalIgnoreCase);
             var failure = FailurePolicy.Abort;
+            if (isNetFx3 && LanguagePlanner.NetFx3Installer(context) is not null)
+            {
+                continue;
+            }
+
             if (isNetFx3 && source is null)
             {
                 PlanningSupport.AddIssueOnce(
@@ -529,7 +562,7 @@ public static class ComponentPlanner
                     ComponentIssueCodes.NetFx3NotAFeature,
                     $".NET Framework 3.5 n'est plus une fonctionnalité de la build {build}.",
                     path,
-                    "L'activation est tentée, sans interrompre le plan si elle échoue. Il s'installe alors après le déploiement, avec un programme autonome (à confirmer).");
+                    "L'activation est tentée, sans interrompre le plan si elle échoue. Depuis Windows 11 26H1, un programme de Microsoft l'installe sur le poste : indiquez-le, ou laissez NTLike le télécharger.");
                 failure = FailurePolicy.Continue;
             }
 

@@ -79,6 +79,9 @@ public sealed class WimImageInfo
 
     public string DisplayName => $"{Index} — {Name}";
 
+    /// <summary>Index de l'édition dont celle-ci est la copie, une par langue ; null pour une édition de la source.</summary>
+    internal int? CopyOf { get; init; }
+
     public override string ToString() => DisplayName;
 }
 

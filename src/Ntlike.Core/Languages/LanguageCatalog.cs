@@ -98,6 +98,18 @@ public readonly record struct LanguageCapability(LanguageFeature Feature, string
     /// <summary>Début du nom de son paquet, ex. <c>Microsoft-Windows-LanguageFeatures-Basic-fr-fr-Package</c>.</summary>
     public string PackageName => $"Microsoft-Windows-LanguageFeatures-{Name}-{(Feature == LanguageFeature.Fonts ? Tag : Tag.ToLowerInvariant())}-Package";
 
+    /// <summary>Nom français d'un composant.</summary>
+    public static string LabelOf(LanguageFeature feature) => feature switch
+    {
+        LanguageFeature.Basic => "saisie et orthographe",
+        LanguageFeature.Fonts => "polices",
+        LanguageFeature.Ocr => "reconnaissance de caractères",
+        LanguageFeature.Handwriting => "écriture manuscrite",
+        LanguageFeature.TextToSpeech => "synthèse vocale",
+        LanguageFeature.Speech => "reconnaissance vocale",
+        _ => feature.ToString(),
+    };
+
     private string Name => Feature switch { LanguageFeature.Ocr => "OCR", var other => other.ToString() };
 
     public override string ToString() => Identity;

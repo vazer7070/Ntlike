@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
@@ -162,7 +163,9 @@ public static partial class UpdatePlanner
                 : capability.Replace("-FoD", string.Empty, StringComparison.OrdinalIgnoreCase).Replace('-', '.') + "~*");
         }
 
-        foreach (var identity in ComponentPlanner.RequestedCapabilities(context.Preset))
+        var languages = LanguageRequest.Of(context);
+        packages.AddRange(languages.Packages.Select(t => $"*Language*Pack*~{t}~*"));
+        foreach (var identity in ComponentPlanner.RequestedCapabilities(context.Preset).Concat(languages.Features.Select(f => f.Identity)))
         {
             var parts = identity.Split('~');
             capabilities.Add(parts[0] + "~*" + (parts.Length > 3 && parts[3].Length > 0 ? parts[3] + "*" : string.Empty));
@@ -187,6 +190,12 @@ public static partial class UpdatePlanner
             if (operation.Kind == UpdateOperationKind.Capabilities)
             {
                 steps.AddRange(ComponentPlanner.CapabilitySteps(context, PlanPhase.Updates));
+                continue;
+            }
+
+            if (operation.Kind == UpdateOperationKind.Languages)
+            {
+                steps.AddRange(LanguagePlanner.Add(context));
                 continue;
             }
 

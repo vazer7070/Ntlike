@@ -95,6 +95,13 @@ try {
     }
 
     if ($NtlRemove.Count -gt 0) {
+        # Un motif ne retire jamais la langue d'interface de l'image.
+        if (@($NtlRemove | Where-Object { $_ -match '[*?]' }).Count -gt 0) {
+            foreach ($NtlLine in (Read-NtlikeDism '/Get-Intl')) {
+                $NtlMatch = [regex]::Match($NtlLine, '^\s*Default system UI language\s*:\s*([A-Za-z0-9-]+)')
+                if ($NtlMatch.Success) { $NtlKeep += $NtlMatch.Groups[1].Value }
+            }
+        }
         function Test-NtlikeRemoved([string]$Tag) {
             if (-not $Tag -or $Tag -like 'und*' -or $Tag -eq 'neutral') { return $false }
             foreach ($NtlPattern in $NtlKeep) { if ($Tag -like $NtlPattern) { return $false } }

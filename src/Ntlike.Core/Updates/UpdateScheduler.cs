@@ -1,6 +1,7 @@
 using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Languages.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -22,6 +23,9 @@ internal enum UpdateOperationKind
 
     /// <summary>Capacités ajoutées avant la mise à jour cumulative (<see cref="ComponentPlanner"/>).</summary>
     Capabilities,
+
+    /// <summary>Langues et leurs composants (<see cref="LanguagePlanner"/>).</summary>
+    Languages,
 
     /// <summary><c>/Cleanup-Image /StartComponentCleanup</c>.</summary>
     Cleanup,
@@ -101,6 +105,9 @@ internal sealed class UpdateSchedule
 
     /// <summary>Les capacités du preset sont ajoutées par le calendrier (avant la mise à jour cumulative).</summary>
     public bool HandlesCapabilities { get; set; }
+
+    /// <summary>Les langues du preset sont ajoutées par le calendrier.</summary>
+    public bool HandlesLanguages { get; set; }
 }
 
 /// <summary>
@@ -451,6 +458,8 @@ internal static class UpdateScheduler
         var capabilitiesRequested = ComponentPlanner.RequestedCapabilities(context.Preset).Count > 0;
         var hasCumulative = applicable.Any(f => IsCumulative(f.Kind));
         schedule.HandlesCapabilities = capabilitiesRequested && hasCumulative;
+        var addsLanguages = LanguagePlanner.AddsPackages(context);
+        schedule.HandlesLanguages = addsLanguages && hasCumulative;
         var enablesNetFx3 = ComponentPlanner.EnablesNetFx3(context.Preset);
         var addsPayload = enablesNetFx3 || ComponentPlanner.EnablesFromSource(context.Preset);
         var deferDotNet = enablesNetFx3 && applicable.Any(f => f.Kind == UpdateKind.DotNet);
@@ -471,7 +480,7 @@ internal static class UpdateScheduler
             var cumulative = PlanCumulative(context, files.Where(f => IsCumulative(f.Kind)).ToList(), build, schedule.Issues);
             var languagePacks = Sorted(files, UpdateKind.LanguagePack);
             var featuresOnDemand = Sorted(files, UpdateKind.FeatureOnDemand);
-            var beforeCumulative = languagePacks.Count > 0 || featuresOnDemand.Count > 0 || schedule.HandlesCapabilities
+            var beforeCumulative = languagePacks.Count > 0 || featuresOnDemand.Count > 0 || schedule.HandlesCapabilities || schedule.HandlesLanguages
                 || folders.Any(f => f.Kind is UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand);
             if (cumulative is not null && beforeCumulative)
             {
@@ -484,6 +493,11 @@ internal static class UpdateScheduler
             AddFolders(ops, folders, UpdateKind.LanguagePack);
             AddPackages(ops, "updates-fod", "Fonctionnalités à la demande (.cab)", featuresOnDemand);
             AddFolders(ops, folders, UpdateKind.FeatureOnDemand);
+            if (schedule.HandlesLanguages)
+            {
+                ops.Add(LanguageOperation());
+            }
+
             if (schedule.HandlesCapabilities)
             {
                 ops.Add(new UpdateOperation { Kind = UpdateOperationKind.Capabilities, Name = "capabilities-add", Title = "Capacités" });
@@ -543,6 +557,7 @@ internal static class UpdateScheduler
         {
             var addsLater = CatalogMatcher.NormalizePatterns(context.Preset.Features?.EnableFeatures).Count > 0
                 || (capabilitiesRequested && !schedule.HandlesCapabilities)
+                || (addsLanguages && !schedule.HandlesLanguages)
                 || deferDotNet;
             ops.Add(CleanupOperation(options, addsLater ? UpdateTiming.Integrate : UpdateTiming.Final));
             if (addsLater)
@@ -571,7 +586,7 @@ internal static class UpdateScheduler
     internal static IReadOnlyList<string> WhatNeedsCumulative(Preset preset) =>
     [
         .. ComponentPlanner.EnablesNetFx3(preset) ? [".NET Framework 3.5"] : (string[])[],
-        .. (preset.Updates?.Packages ?? []).Any(p => p is { Enabled: true, Kind: UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand }) ? ["les langues"] : (string[])[],
+        .. preset.Languages is { Add.Count: > 0 } || (preset.Updates?.Packages ?? []).Any(p => p is { Enabled: true, Kind: UpdateKind.LanguagePack or UpdateKind.FeatureOnDemand }) ? ["les langues"] : (string[])[],
         .. ComponentPlanner.RequestedCapabilities(preset).Count > 0 ? ["les capacités"] : (string[])[],
     ];
 
@@ -657,6 +672,7 @@ internal static class UpdateScheduler
             }
 
             AddFolders(ops, folders, UpdateKind.Cumulative);
+            AddLanguages(context, schedule);
             AddPackages(ops, "updates-winpe", "Composants et langues Windows PE", UpdateClassifier.OrderWinPEComponents(files.Where(f => f.Kind == UpdateKind.WinPEComponent)));
             AddFolders(ops, folders, UpdateKind.WinPEComponent);
             AddPackages(ops, "updates-safeos", "Mise à jour dynamique Safe OS", Sorted(files, UpdateKind.SafeOS));
@@ -734,12 +750,13 @@ internal static class UpdateScheduler
                 ops.Add(cumulative.FullPass("updates-cu-ssu", cumulative.Describe() + " : première passe (pile de maintenance)", tolerant: true));
             }
 
+            AddLanguages(context, schedule);
             AddPackages(ops, "updates-winpe", "Composants et langues Windows PE", UpdateClassifier.OrderWinPEComponents(files.Where(f => f.Kind == UpdateKind.WinPEComponent)));
             AddFolders(ops, folders, UpdateKind.WinPEComponent);
             if (cumulative is not null)
             {
                 // Sans composant ajouté entre les deux passes, une image que la première a mise à jour n'a pas besoin de la seconde.
-                ops.Add(cumulative.TargetPass("updates-cu", cumulative.Describe() + " : seconde passe", canSkip: !applicable.Any(f => f.Kind == UpdateKind.WinPEComponent)));
+                ops.Add(cumulative.TargetPass("updates-cu", cumulative.Describe() + " : seconde passe", canSkip: !schedule.HandlesLanguages && !applicable.Any(f => f.Kind == UpdateKind.WinPEComponent)));
             }
 
             AddFolders(ops, folders, UpdateKind.Checkpoint);
@@ -764,6 +781,18 @@ internal static class UpdateScheduler
                 Title = "Programme d'installation du support : setup.exe et setuphost.exe de boot.wim",
                 Phase = PlanPhase.Media,
             });
+        }
+    }
+
+    private static UpdateOperation LanguageOperation() => new() { Kind = UpdateOperationKind.Languages, Name = "languages-add", Title = "Langues" };
+
+    /// <summary>Langues de WinRE ou de boot.wim : après la pile de maintenance, avant les autres composants et la dernière mise à jour.</summary>
+    private static void AddLanguages(PlanContext context, UpdateSchedule schedule)
+    {
+        schedule.HandlesLanguages = LanguagePlanner.AddsPackages(context);
+        if (schedule.HandlesLanguages)
+        {
+            schedule.Operations.Add(LanguageOperation());
         }
     }
 
@@ -813,6 +842,11 @@ internal static class UpdateScheduler
 
         var ops = schedule.Operations;
         var capabilitiesPending = schedule.HandlesCapabilities;
+
+        // WinRE : la mise à jour cumulative n'y pose que sa pile de maintenance, et c'est Safe OS qui met les langues à jour.
+        var languagesBefore = target.Kind == ImageTargetKind.WinRE ? UpdateKind.SafeOS : UpdateKind.Cumulative;
+        schedule.HandlesLanguages = LanguagePlanner.AddsPackages(context) && sequence.Exists(f => f.Kind == languagesBefore || (languagesBefore == UpdateKind.Cumulative && IsCumulative(f.Kind)));
+        var languagesPending = schedule.HandlesLanguages;
         var run = new List<UpdateFileInfo>();
         void Flush()
         {
@@ -839,6 +873,13 @@ internal static class UpdateScheduler
 
         foreach (var file in sequence)
         {
+            if (languagesPending && (file.Kind == languagesBefore || (languagesBefore == UpdateKind.Cumulative && IsCumulative(file.Kind))))
+            {
+                Flush();
+                ops.Add(LanguageOperation());
+                languagesPending = false;
+            }
+
             if (capabilitiesPending && IsCumulative(file.Kind))
             {
                 Flush();

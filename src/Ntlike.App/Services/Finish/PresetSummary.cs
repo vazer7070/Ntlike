@@ -105,6 +105,13 @@ public static class PresetSummary
             IssuePages.Features,
             Count(Filled(features.EnableFeatures), "fonctionnalité activée", "fonctionnalités activées"),
             Count(Filled(components.DisableFeatures), "fonctionnalité désactivée", "fonctionnalités désactivées"));
+        var languages = preset.Languages;
+        Add(
+            IssuePages.Languages,
+            Count(Filled(languages.Add), "langue ajoutée", "langues ajoutées"),
+            Filled(languages.Remove) > 0 ? "langues retirées" : null,
+            HasText(languages.Default) ? "par défaut " + languages.Default : null,
+            languages.Layout == LanguageLayout.ImagePerLanguage ? "une édition par langue" : null);
         Add(
             IssuePages.Additions,
             Count(Filled(features.AddCapabilities), "capacité ajoutée", "capacités ajoutées"),
