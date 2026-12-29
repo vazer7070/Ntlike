@@ -73,7 +73,7 @@ function New-Content($PresetUpdates, [bool] $WithRecovery) { [ordered]@{ updates
 
 # Copie de WinRE, prise dans l'édition montée.
 function Use-Recovery([scriptblock] $RecoveryReading) {
-    $copy = Join-Path $scratch 'Winre.wim'
+    $copy = Join-Path $scratch "$(Split-Path -Leaf $inner).wim"
     [IO.File]::Copy((Join-Path $mount 'Windows\System32\Recovery\Winre.wim'), $copy, $true)
     [IO.File]::SetAttributes($copy, 'Normal')
     Write-Host ('Winre.wim : {0:N0} Mo' -f ((Get-Item -LiteralPath $copy).Length / 1MB))
@@ -298,7 +298,7 @@ try {
                 Compare-Presence $edition $mount
                 Use-Recovery { Compare-Presence 'WinRE' $inner }
             }
-            Use-Image "${letter}:\sources\boot.wim" 2 $mount { Compare-Presence 'boot.wim #2' $mount }
+            Use-Image "${letter}:\sources\boot.wim" 2 "$mount-boot" { Compare-Presence 'boot.wim #2' "$mount-boot" }
         }
         finally { Dismount-DiskImage -ImagePath $Image | Out-Null }
     }
@@ -336,6 +336,9 @@ try {
     }
 
     if ($script:isBuilt) {
+        # D'autres dossiers : une image d'origine qui ne se démonte pas n'empêche pas d'examiner celle qui vient d'être construite.
+        $mount = "$mount-construit"
+        $inner = "$inner-construit"
         Invoke-Part 'Image construite, selon DISM' {
             Open-Image $built $Index $mount
             $script:after = @(Read-Package $mount)
@@ -391,7 +394,7 @@ try {
                 Confirm-None 'Paquets inchangés selon DISM' (Compare-List @($script:after | ForEach-Object { "$($_.Name) $($_.State)" }) @(Read-Package $mount | ForEach-Object { "$($_.Name) $($_.State)" }))
             }
             finally {
-                while ($script:mounts.Count) { Close-Image }
+                Close-AllImage
                 Remove-Item -LiteralPath $secondWorkspace -Recurse -Force -ErrorAction SilentlyContinue
             }
         }

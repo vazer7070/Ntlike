@@ -56,23 +56,22 @@ function Open-Image([string] $File, [int] $ImageIndex, [string] $Path, [switch] 
     $script:mounts.Push($Path)
 }
 
-# Démonte la dernière image ouverte, sans rien enregistrer. Un fichier encore ouvert un instant fait échouer un premier essai.
+# Démonte la dernière image ouverte, sans rien enregistrer. Un fichier encore ouvert un instant fait échouer un premier essai. Une image qui reste
+# montée compte pour un échec, sans arrêter la partie : ce qui y a été lu reste bon.
 function Close-Image {
     $path = $script:mounts.Pop()
-    for ($try = 1; ; $try++) {
+    for ($try = 1; $try -le 3; $try++) {
+        if ($try -gt 1) { Start-Sleep -Seconds 5 }
         [GC]::Collect()
         [GC]::WaitForPendingFinalizers()
-        try { Dismount-WindowsImage -Path $path -Discard | Out-Null; return }
-        catch {
-            if ($try -eq 3) { throw }
-            Write-Host "Démontage de $path, essai $try : $($_.Exception.Message)"
-            Start-Sleep -Seconds 5
-        }
+        try { Dismount-WindowsImage -Path $path -Discard | Out-Null; return } catch { $message = $_.Exception.Message }
+        Write-Host "Démontage de $path, essai $try : $message"
     }
+    Add-Check "Démontage de $(Split-Path -Leaf $path)" 'ECHEC' $message
+    Show-ErrorLine $dismLog
 }
 
-# Après une partie interrompue : ferme ce qui reste ouvert.
-function Close-AllImage { while ($script:mounts.Count) { try { Close-Image } catch { Add-Check 'Démontage' 'ECHEC' $_.Exception.Message } } }
+function Close-AllImage { while ($script:mounts.Count) { Close-Image } }
 
 function Use-Image([string] $File, [int] $ImageIndex, [string] $Path, [scriptblock] $Reading) {
     Open-Image $File $ImageIndex $Path -ReadOnly
