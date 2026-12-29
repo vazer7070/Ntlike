@@ -304,15 +304,15 @@ public sealed class ConversionRunTests : IDisposable
         CopySet("sauvegarde");
         var file = _root.Combine("install.swm");
 
+        // La copie se convertit aussi, l'original à côté d'elle.
+        Run(Request(ConversionSourceReader.Read(_root.Combine("sauvegarde3.swm")), _root.Combine("b.wim")));
+        Assert.Equal(["Windows Server 2025"], Names(_root.Combine("b.wim")));
+
         Run(Request(ConversionSourceReader.Read(file), file) with { Overwrite = true, Editions = [new(0, 1) { Name = "Atelier" }] });
 
         Assert.Equal(["Atelier"], Names(file));
         Assert.Equal("ok", Verify(file));
         Assert.Equal(["sauvegarde.swm", "sauvegarde2.swm", "sauvegarde3.swm", "sauvegarde4.swm"], Directory.GetFiles(_root.FullName, "sauvegarde*").Select(Path.GetFileName).Order());
-
-        // La copie se convertit aussi, l'original à côté d'elle.
-        Run(Request(ConversionSourceReader.Read(_root.Combine("sauvegarde3.swm")), _root.Combine("b.wim")));
-        Assert.Equal(["Windows Server 2025"], Names(_root.Combine("b.wim")));
     }
 
     [WimToolsFact]

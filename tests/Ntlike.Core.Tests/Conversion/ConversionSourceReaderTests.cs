@@ -48,6 +48,25 @@ public sealed class ConversionSourceReaderTests : IDisposable
     }
 
     [Fact]
+    public void Read_KeepsTheNameOfTheChosenPart_BesideACopyOfTheSet()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root.FullName, "support", "sources")).FullName;
+        foreach (var part in Directory.GetFiles(Data("swm")))
+        {
+            File.Copy(part, Path.Combine(folder, Path.GetFileName(part)));
+            File.Copy(part, Path.Combine(folder, Path.GetFileName(part).Replace("install", "avant", StringComparison.Ordinal)));
+        }
+
+        Assert.Equal(["install.swm", "install2.swm", "install3.swm", "install4.swm"], ConversionSourceReader.Read(Path.Combine(folder, "install3.swm")).Parts.Select(Path.GetFileName));
+        Assert.Equal(["avant.swm", "avant2.swm", "avant3.swm", "avant4.swm"], ConversionSourceReader.Read(Path.Combine(folder, "avant.swm")).Parts.Select(Path.GetFileName));
+        Assert.Equal(["install.swm", "install2.swm", "install3.swm", "install4.swm"], ConversionSourceReader.Read(Path.Combine(_root.FullName, "support")).Parts);
+
+        // Une partie renommée comble un numéro manquant.
+        File.Delete(Path.Combine(folder, "install2.swm"));
+        Assert.Equal(["install.swm", "avant2.swm", "install3.swm", "install4.swm"], ConversionSourceReader.Read(Path.Combine(_root.FullName, "support")).Parts);
+    }
+
+    [Fact]
     public void Read_NamesAMissingPart()
     {
         foreach (var part in new[] { "install.swm", "install2.swm", "install4.swm" })

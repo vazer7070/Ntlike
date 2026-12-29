@@ -75,18 +75,24 @@ public static class ConversionSourceReader
 
     private static InstallImageFormat FormatOf(WimContainer wim) => wim.IsSplit ? InstallImageFormat.Swm : wim.IsSolid ? InstallImageFormat.Esd : InstallImageFormat.Wim;
 
-    /// <summary>Toutes les parties du jeu, dans l'ordre : même identifiant, dans le même dossier.</summary>
+    /// <summary>
+    /// Toutes les parties du jeu, dans l'ordre : même identifiant, dans le même dossier. Une copie garde l'identifiant : les parties qui portent
+    /// le nom de <paramref name="path"/> l'emportent, les autres ne comblent que les numéros manquants.
+    /// </summary>
     private static List<string> FindParts(string path, WimContainer wim)
     {
         var parts = new SortedDictionary<int, string> { [wim.Part] = path };
+        var stem = Path.GetFileNameWithoutExtension(path);
+        var number = wim.Part.ToString(CultureInfo.InvariantCulture);
+        stem = wim.Part > 1 && stem.EndsWith(number, StringComparison.Ordinal) ? stem[..^number.Length] : stem;
         foreach (var other in Directory.EnumerateFiles(Path.GetDirectoryName(path)!).Where(f => f != path && f.EndsWith(".swm", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
         {
             try
             {
                 var part = WimContainer.Read(other);
-                if (part.Id == wim.Id && part.Parts == wim.Parts)
+                if (part.Id == wim.Id && part.Parts == wim.Parts && part.Part != wim.Part)
                 {
-                    parts.TryAdd(part.Part, other);
+                    Keep(parts, part.Part, other, stem);
                 }
             }
             catch (InvalidDataException)
@@ -96,6 +102,14 @@ public static class ConversionSourceReader
         }
 
         return CheckParts(parts, wim.Parts);
+    }
+
+    private static void Keep(SortedDictionary<int, string> parts, int number, string file, string stem)
+    {
+        if (!parts.ContainsKey(number) || Path.GetFileName(file).Equals(ConversionNames.PartName(stem, number), StringComparison.OrdinalIgnoreCase))
+        {
+            parts[number] = file;
+        }
     }
 
     private static List<string> CheckParts(SortedDictionary<int, string> parts, int count)
@@ -181,9 +195,9 @@ public static class ConversionSourceReader
             foreach (var other in files.Where(f => f.Name.StartsWith(@"sources\", StringComparison.OrdinalIgnoreCase) && !Is(f.Name, name) && f.Name.EndsWith(".swm", StringComparison.OrdinalIgnoreCase)).Select(f => f.Name[8..]))
             {
                 using var stream = open(@"sources\" + other);
-                if (stream is not null && WimContainer.Read(stream) is var part && part.Id == wim.Id)
+                if (stream is not null && WimContainer.Read(stream) is var part && part.Id == wim.Id && part.Part != 1)
                 {
-                    parts.TryAdd(part.Part, other);
+                    Keep(parts, part.Part, other, "install");
                 }
             }
         }
