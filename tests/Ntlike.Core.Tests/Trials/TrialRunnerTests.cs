@@ -159,6 +159,49 @@ public sealed class TrialRunnerTests : IDisposable
         Assert.Equal(("Conforme", "dans la machine"), (report.Verdict, report.Results[0].Reading));
     }
 
+    [Fact]
+    public async Task RequestedScenario_IsAlwaysInTheReport_WithTheRealReason()
+    {
+        // La première installation se fige : la réinstallation, la coupure et la maintenance n'ont pas eu lieu.
+        foreach (var scenario in new[] { TrialScenario.Reinstall, TrialScenario.PowerCut, TrialScenario.Maintenance })
+        {
+            var preset = Preset(scenario);
+            preset.Trial.Update = _folder.FullName + "/kb.msu";
+            _host.Reset([Booting()]);
+            _host.Screen = _ => "même écran"u8.ToArray();
+            var report = await RunAsync(preset);
+            Assert.Contains(report.Checks, c => c.Name == TrialText.Name(scenario) && c is { State: TrialCheckState.Failed, Actual: "non faite : l'installation ne s'est pas finie" });
+
+            // Personne n'entre dans la machine : la raison est celle-là, pas « déjà finie ».
+            _host.Reset([new TrialMachineState { Running = true, Heartbeat = true, Answer = TrialGuestAnswer.NoAccount, Cpu = 1, Uptime = 900 }]);
+            preset.Unattend.LocalAccounts.Clear();
+            report = await RunAsync(preset);
+            Assert.Contains(report.Checks, c => c.Name == TrialText.Name(scenario) && c is { State: TrialCheckState.Skipped, Actual: "non faite : aucun compte pour entrer dans la machine" });
+        }
+
+        // Coupée, puis jamais finie.
+        _host.Reset([Guest(g => g with { PostSetup = true, PostSetupRunning = true }), Booting()]);
+        Assert.Contains((await RunAsync(Preset(TrialScenario.PowerCut))).Checks, c => c is { Name: "Coupure de courant", State: TrialCheckState.Failed });
+
+        // Écarté par le plan : le rapport garde la raison.
+        _host.Reset([Over(), Over()]);
+        var plan = Plan(Preset(TrialScenario.Normal, TrialScenario.Maintenance));
+        var skipped = (await RunAsync(plan)).Results[^1];
+        Assert.Equal((TrialScenario.Maintenance, TrialCheckState.Skipped, plan.Issues.Single(i => i.Code == TrialIssues.Maintenance).Message), (skipped.Scenario, skipped.State, skipped.Checks[0].Actual));
+        Assert.Equal(2, new TrialStore(_files).List(Layout).First(t => t.Report.Id == plan.Id).Report.Results.Count);
+    }
+
+    [Fact]
+    public async Task FailedCreation_IsErased_EvenWhenTheMachineWasToBeKept()
+    {
+        var preset = Preset();
+        preset.Trial.KeepMachine = true;
+        _host.States = [Over()];
+        _host.OnCreate = _ => throw new TrialHostException("Disque plein");
+        Assert.False(Assert.Single((await RunAsync(preset)).Results).Kept);
+        Assert.Equal(["create", "remove"], _host.Calls);
+    }
+
     [Theory]
     [InlineData(true, 600, 900)]
     [InlineData(false, 1800, 2400)]

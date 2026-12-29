@@ -145,6 +145,13 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
             store.Save(report, layout);
         }
 
+        if (plan.Refused.Count > 0)
+        {
+            // Demandés, pas joués : le rapport le dit, pas seulement le plan.
+            report = report with { Results = [.. results, .. plan.Refused.Select(r => new TrialResult { Scenario = r.Scenario, Checks = [new TrialCheck(TrialChecks.Setup, TrialText.Name(r.Scenario), TrialCheckState.Skipped) { Actual = r.Reason }] })] };
+            store.Save(report, layout);
+        }
+
         return report;
     }
 
@@ -204,7 +211,7 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
         private byte[]? _screen;
         private long _screenAt, _screenKeptAt, _changedAt;
         private int _screens;
-        private bool _isCreated, _isCut, _isRefused;
+        private bool _isBegun, _isCreated, _isCut, _isRefused;
 
         private ITrialHost Host => runner.Machines;
 
@@ -264,10 +271,11 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
             }
 
             IReadOnlyList<string> notes;
-            _isCreated = true;
+            _isBegun = true;
             try
             {
                 notes = await Host.CreateAsync(_machine, _layout, text => Say(text), cancellationToken).ConfigureAwait(false);
+                _isCreated = true;
             }
             finally
             {
@@ -286,14 +294,9 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
             {
                 end = await ReinstallAsync(cancellationToken).ConfigureAwait(false);
             }
-            else if (item.Scenario == TrialScenario.Reinstall)
+            else if (item.Scenario is TrialScenario.Reinstall or TrialScenario.Maintenance && end != End.Over)
             {
-                _checks.Add(new TrialCheck(TrialChecks.Setup, "Réinstallation", TrialCheckState.Skipped) { Actual = "aucun compte pour voir la fin de la première installation" });
-            }
-
-            if (item.Scenario == TrialScenario.PowerCut && end != End.Failed)
-            {
-                _checks.Add(new TrialCheck(TrialChecks.Setup, "Coupure de courant", _isCut ? TrialCheckState.Right : TrialCheckState.Review) { Actual = _isCut ? "installation finie malgré elle" : "non faite : l'installation était déjà finie" });
+                NotDone(end);
             }
 
             TrialMaintenance? maintenance = null;
@@ -309,8 +312,13 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
                     await ReadInsideAsync(cancellationToken).ConfigureAwait(false);
                     break;
                 case End.Idle:
-                    await ReadDiskAsync(cancellationToken).ConfigureAwait(false);
+                    end = await ReadDiskAsync(cancellationToken).ConfigureAwait(false);
                     break;
+            }
+
+            if (item.Scenario == TrialScenario.PowerCut)
+            {
+                AddPowerCut(end);
             }
 
             if (maintenance is not null)
@@ -324,6 +332,27 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
                 await Host.StopAsync(_machine, cut: false, _layout, cancellationToken).ConfigureAwait(false);
                 _checks.Add(TrialChecks.DataDisk(before, await Host.FingerprintAsync(_machine, _layout, cancellationToken).ConfigureAwait(false)));
             }
+        }
+
+        /// <summary>Le scénario demandé n'a pas eu lieu : le rapport dit pourquoi.</summary>
+        private void NotDone(End end) => _checks.Add(new TrialCheck(TrialChecks.Setup, TrialText.Name(item.Scenario), end == End.Failed ? TrialCheckState.Failed : TrialCheckState.Skipped)
+        {
+            Actual = "non faite : " + (end == End.Failed ? "l'installation ne s'est pas finie" : _refusal),
+        });
+
+        private void AddPowerCut(End end)
+        {
+            if (!_isCut && end != End.Over)
+            {
+                NotDone(end);
+                return;
+            }
+
+            var isOver = end != End.Failed && !_checks.Exists(c => c is { Section: TrialChecks.Setup, Name: "Installation finie", State: TrialCheckState.Failed });
+            _checks.Add(new TrialCheck(TrialChecks.Setup, "Coupure de courant", !_isCut ? TrialCheckState.Review : isOver ? TrialCheckState.Right : TrialCheckState.Failed)
+            {
+                Actual = !_isCut ? "non faite : l'installation était déjà finie" : isOver ? "installation finie malgré elle" : "l'installation ne s'en est pas remise",
+            });
         }
 
         /// <summary>Suit la machine jusqu'à la fin de son installation.</summary>
@@ -356,7 +385,7 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
 
                 if (!state.Exists)
                 {
-                    _isCreated = false;
+                    (_isBegun, _isCreated) = (false, false);
                     return Fail("la machine a été effacée");
                 }
 
@@ -469,6 +498,7 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
             var end = await WaitAsync(cancellationToken).ConfigureAwait(false);
             if (end != End.Over)
             {
+                _checks.Add(new TrialCheck(TrialChecks.Setup, "Réinstallation", end == End.Failed ? TrialCheckState.Failed : TrialCheckState.Skipped) { Actual = end == End.Failed ? "la seconde installation ne s'est pas finie" : "fin non vue : " + _refusal });
                 return end;
             }
 
@@ -527,8 +557,8 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
             _checks.AddRange(TrialChecks.Windows(plan, item.Scenario, facts, inputs));
         }
 
-        /// <summary>Personne ne peut entrer dans la machine : elle est éteinte, et son disque est lu.</summary>
-        private async Task ReadDiskAsync(CancellationToken cancellationToken)
+        /// <summary>Personne ne peut entrer dans la machine : elle est éteinte, et son disque est lu. Rend ce que l'installation est devenue.</summary>
+        private async Task<End> ReadDiskAsync(CancellationToken cancellationToken)
         {
             for (var start = 1; ; start++)
             {
@@ -544,7 +574,7 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
                     if (end == End.Over)
                     {
                         await ReadInsideAsync(cancellationToken).ConfigureAwait(false);
-                        return;
+                        return End.Over;
                     }
 
                     if (end == End.Idle)
@@ -573,7 +603,7 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
 
                 // L'attente a déjà dit pourquoi l'installation n'est pas finie.
                 _checks.AddRange(reading.Checks.Where(c => c.State != TrialCheckState.Failed || !_checks.Exists(known => known.Key == c.Key)));
-                return;
+                return reading.IsUnfinished ? End.Failed : End.Idle;
             }
         }
 
@@ -651,7 +681,9 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
         /// <summary>Garde ou efface la machine, même après une annulation. Rend vrai si elle est gardée.</summary>
         private async Task<bool> EndAsync(bool keep)
         {
-            if (!_isCreated)
+            // Une création ratée laisse des disques et parfois une machine, jamais quelque chose à garder.
+            keep &= _isCreated;
+            if (!_isBegun)
             {
                 TrialFolders.Forget(runner.Files, _machine.Folder);
                 return false;

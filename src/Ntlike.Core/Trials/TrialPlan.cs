@@ -76,6 +76,11 @@ public enum TrialAnswer
 /// <param name="Machine">Sa machine.</param>
 public sealed record TrialScenarioPlan(TrialScenario Scenario, TrialMachine Machine);
 
+/// <summary>Scénario demandé que cette image ne permet pas.</summary>
+/// <param name="Scenario">Scénario.</param>
+/// <param name="Reason">Raison, montrée dans le rapport.</param>
+public sealed record TrialRefusal(TrialScenario Scenario, string Reason);
+
 /// <summary>Essai prévu : rien n'est encore créé.</summary>
 public sealed record TrialPlan
 {
@@ -91,6 +96,9 @@ public sealed record TrialPlan
     public TrialHardware Hardware { get; init; } = new();
 
     public IReadOnlyList<TrialScenarioPlan> Scenarios { get; init; } = [];
+
+    /// <summary>Scénarios demandés et laissés de côté.</summary>
+    public IReadOnlyList<TrialRefusal> Refused { get; init; } = [];
 
     public TrialAnswer Answer { get; init; }
 
@@ -260,12 +268,14 @@ public static class TrialPlanner
         }
 
         var scenarios = new List<TrialScenarioPlan>();
+        var refused = new List<TrialRefusal>();
         var chosen = (options.Scenarios ?? []).Distinct().DefaultIfEmpty(TrialScenario.Normal);
         foreach (var scenario in chosen)
         {
             if (Refusal(scenario, request, media, hardware, inputs) is { } refusal)
             {
                 Warn(refusal.Code, refusal.Message, refusal.Path, refusal.Detail);
+                refused.Add(new TrialRefusal(scenario, refusal.Message));
                 continue;
             }
 
@@ -299,6 +309,7 @@ public static class TrialPlanner
             Image = new TrialImage { Kind = media, Path = request.Image, System = preset.System, BuildId = request.BuildId, Preset = preset.Name, Bytes = size ?? 0 },
             Hardware = hardware,
             Scenarios = scenarios,
+            Refused = refused,
             Answer = answer,
             Additions = [.. Additions(request, media, answer, scenarios)],
             Issues = issues,

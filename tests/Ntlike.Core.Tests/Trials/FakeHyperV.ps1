@@ -72,7 +72,7 @@ function New-VM {
 function Set-VM {
     param($VM, $Notes, $ProcessorCount, [switch]$StaticMemory, $CheckpointType, $AutomaticStartAction, $AutomaticStopAction, $AutomaticCheckpointsEnabled, $MemoryStartupBytes)
     $machine = Get-FakeVm $VM
-    if ($PSBoundParameters.ContainsKey('Notes')) { $machine.Notes = $Notes }
+    if ($PSBoundParameters.ContainsKey('Notes')) { if ($env:NTL_FAKE_FAIL -eq 'Mark') { throw 'Notes refusées.' }; $machine.Notes = $Notes }
     if ($MemoryStartupBytes) { $machine.Memory = $MemoryStartupBytes }
     if ($ProcessorCount) { Add-FakeCall "processeurs $ProcessorCount points de contrôle $CheckpointType $AutomaticCheckpointsEnabled" } else { Save-Fake }
 }
@@ -93,7 +93,7 @@ function Start-VM {
     Add-FakeCall 'démarrée'
 }
 function Stop-VM { param($VM, [switch]$Force, [switch]$TurnOff) (Get-FakeVm $VM).State = 'Off'; Add-FakeCall $(if ($TurnOff) { 'coupée' } else { 'éteinte' }) }
-function Remove-VM { param($VM, [switch]$Force) $Fake.Machines.Remove($VM.Name); Add-FakeCall ('effacée ' + $VM.Name) }
+function Remove-VM { param($VM, [switch]$Force) if ($env:NTL_FAKE_FAIL -eq 'Remove-VM') { throw 'La machine est occupée.' }; $Fake.Machines.Remove($VM.Name); Add-FakeCall ('effacée ' + $VM.Name) }
 
 function New-VHD { param($Path, $SizeBytes, [switch]$Dynamic, $ParentPath, [switch]$Differencing) Set-Content -LiteralPath $Path -Value 'disque'; Add-FakeCall ("disque $(Split-Path -Leaf $Path) " + $(if ($ParentPath) { 'enfant de ' + (Split-Path -Leaf $ParentPath) } else { "$($SizeBytes / 1GB) Go" })) }
 function Convert-VHD { param($Path, $DestinationPath, $VHDType) Set-Content -LiteralPath $DestinationPath -Value 'copie'; Add-FakeCall "copie de $(Split-Path -Leaf $Path)" }

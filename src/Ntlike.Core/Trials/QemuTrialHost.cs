@@ -82,6 +82,7 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
     public async Task<IReadOnlyList<string>> CreateAsync(TrialMachine machine, WorkspaceLayout layout, Action<string>? output = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(machine);
+        TrialActivity.Begin(machine);
         var notes = new List<string>();
         files.RestrictDirectory(machine.Folder, contents: false);
         files.WriteDurable(WinPath.Combine(machine.Folder, TrialMark.FileName), new TrialMark { Name = machine.Name, Folder = machine.Folder }.ToJson());
@@ -234,8 +235,8 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
     public async Task KeepAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(machine);
+        TrialActivity.End(machine);
         await StopAsync(machine, cut: false, layout, cancellationToken).ConfigureAwait(false);
-        files.WriteDurable(WinPath.Combine(machine.Folder, TrialMark.FileName), new TrialMark { Name = machine.Name, Folder = machine.Folder, Kept = true }.ToJson());
 
         // Rien ne liste une machine de QEMU : son démarrage reste avec elle.
         var script = Path.Combine(Local(machine.Folder), "demarrer.sh");
@@ -244,11 +245,14 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
         {
             File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
+
+        files.WriteDurable(WinPath.Combine(machine.Folder, TrialMark.FileName), new TrialMark { Name = machine.Name, Folder = machine.Folder, Kept = true }.ToJson());
     }
 
     public Task RemoveAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(machine);
+        TrialActivity.End(machine);
         return RemoveAsync(new TrialLeftover { Name = machine.Name, Folder = machine.Folder }, layout, cancellationToken);
     }
 
@@ -258,7 +262,7 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
             Name = m.Name,
             Folder = m.Folder,
             Kept = m.Kept,
-            Busy = !m.Kept && IsAlive(m),
+            Busy = TrialActivity.IsBusy(m, IsAlive),
             Bytes = TrialFolders.Size(files, m.Folder),
         })]);
 

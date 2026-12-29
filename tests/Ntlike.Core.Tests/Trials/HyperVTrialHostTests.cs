@@ -134,6 +134,28 @@ public sealed class HyperVTrialHostTests : IDisposable
     }
 
     [UnixPowerShellFact]
+    public async Task MachineThatCouldNotBeErased_IsNoLongerAtWork_AndAFailedKeepIsNotKept()
+    {
+        var machine = Machine();
+        await Host.CreateAsync(machine, Layout);
+        Assert.True(Assert.Single(await Host.FindAsync(Layout)).Busy);
+
+        // L'effacement échoue : l'essai est fini quand même, la machine peut être effacée depuis la page.
+        _world.Fail = "Remove-VM";
+        await Assert.ThrowsAsync<TrialHostException>(() => Host.RemoveAsync(machine, Layout));
+        _world.Fail = null;
+        Assert.False(Assert.Single(await Host.FindAsync(Layout)).Busy);
+        await Host.RemoveAsync(machine, Layout);
+
+        await Host.CreateAsync(machine, Layout);
+        _world.Fail = "Mark";
+        await Assert.ThrowsAsync<TrialHostException>(() => Host.KeepAsync(machine, Layout));
+        _world.Fail = null;
+        Assert.True(Assert.Single(await Host.FindAsync(Layout)) is { Kept: false, Busy: false });
+        Assert.DoesNotContain("\"kept\":true", File.ReadAllText(_world.Local(machine.Folder + @"\essai.json")), StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
     public async Task InterruptedTrial_IsFound_AndAKeptMachineStays()
     {
         var (cut, kept) = (Machine(), Machine(2));

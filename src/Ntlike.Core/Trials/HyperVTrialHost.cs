@@ -72,6 +72,7 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
     {
         ArgumentNullException.ThrowIfNull(machine);
         ArgumentNullException.ThrowIfNull(layout);
+        TrialActivity.Begin(machine);
         files.RestrictDirectory(machine.Folder, contents: false);
         var mark = new TrialMark { Name = machine.Name, Folder = machine.Folder };
         files.WriteDurable(WinPath.Combine(machine.Folder, TrialMark.FileName), mark.ToJson());
@@ -197,14 +198,18 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
     public async Task KeepAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(machine);
+        TrialActivity.End(machine);
         var mark = (new TrialMark { Name = machine.Name, Folder = machine.Folder, Kept = true }).ToJson();
-        files.WriteDurable(WinPath.Combine(machine.Folder, TrialMark.FileName), mark);
         await RunAsync<DoneResult>(layout, "Mark", new() { ["NtlName"] = machine.Name, ["NtlMark"] = mark, ["NtlAnswerDisc"] = machine.AnswerDisc }, cancellationToken).ConfigureAwait(false);
+
+        // Le dossier n'est dit gardé qu'avec sa machine.
+        files.WriteDurable(WinPath.Combine(machine.Folder, TrialMark.FileName), mark);
     }
 
     public Task RemoveAsync(TrialMachine machine, WorkspaceLayout layout, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(machine);
+        TrialActivity.End(machine);
         return RemoveAsync(new TrialLeftover { Name = machine.Name, Folder = machine.Folder }, layout, cancellationToken);
     }
 
@@ -236,7 +241,7 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
         MachineId = id,
         Folder = mark.Folder,
         Kept = mark.Kept,
-        Busy = !mark.Kept && IsAlive(mark),
+        Busy = TrialActivity.IsBusy(mark, IsAlive),
         Bytes = TrialFolders.Size(files, mark.Folder),
     };
 
@@ -365,6 +370,23 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
     private sealed record ListResult(IReadOnlyList<ListedMachine>? Machines);
 
     private sealed record ListedMachine(string Name, string MachineId, string Mark);
+}
+
+/// <summary>Machines dont ce programme fait l'essai en ce moment.</summary>
+/// <remarks>Le programme vit plus longtemps qu'un essai : s'il n'a pas pu effacer une machine, il ne travaille plus pour autant.</remarks>
+internal static class TrialActivity
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Names = new(StringComparer.OrdinalIgnoreCase);
+
+    public static void Begin(TrialMachine machine) => Names[Key(machine.Name, machine.Folder)] = 0;
+
+    public static void End(TrialMachine machine) => Names.TryRemove(Key(machine.Name, machine.Folder), out _);
+
+    /// <summary>L'essai de cette machine tourne, ici ou dans un autre programme.</summary>
+    public static bool IsBusy(TrialMark mark, Func<TrialMark, bool> isAlive) => !mark.Kept && isAlive(mark)
+        && (mark.ProcessId != BuildJournals.ThisProcess.Id || !mark.Computer.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) || Names.ContainsKey(Key(mark.Name, mark.Folder)));
+
+    private static string Key(string name, string folder) => name + "|" + WinPath.TrimTrailingSeparator(WinPath.Normalize(folder));
 }
 
 /// <summary>Dossiers des machines d'essai dans l'espace de travail ; un dossier sans marque n'est pas à NTLike.</summary>
