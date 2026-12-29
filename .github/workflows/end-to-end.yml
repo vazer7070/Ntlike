@@ -249,8 +249,8 @@ jobs:
           VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          $kinds = if ($env:VARIANTE -eq 'leger') { @('dotNet') } else { 'dotNet', 'safeOS', 'cumulative' }
-          ./tests/EndToEnd/Test-Updates.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-maj -ReportDirectory D:\ntlike\rapport -Download $kinds -Defender
+          $extent = if ($env:VARIANTE -eq 'leger') { @{ Download = 'dotNet'; Quick = $true } } else { @{ Download = 'dotNet', 'setupDynamicUpdate', 'safeOS', 'cumulative'; RunResetBase = $true } }
+          ./tests/EndToEnd/Test-Updates.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-maj -ReportDirectory D:\ntlike\rapport -Defender @extent
           exit $LASTEXITCODE
       - name: Upload report
         if: always()
