@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:infra="clr-namespace:Ntlike.Gui.Infrastructure"
              xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup">
-  <TabControl>
+  <TabControl SelectedIndex="{Binding SelectedTab}">
     <TabItem Header="Installation">
       <DockPanel Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">

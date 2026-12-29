@@ -258,6 +258,12 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
 
     partial void OnFilterChanged(TaskFilter value) => ApplyFilter();
 
+    public override bool ShowItem(string path, string text)
+    {
+        (SelectedTab, Filter, SearchText) = (0, TaskFilter.All, text);
+        return true;
+    }
+
     partial void OnSearchTextChanged(string value) => ApplyFilter();
 
     /// <param name="removal">Modification de <c>removeTasks</c>, ou null.</param>

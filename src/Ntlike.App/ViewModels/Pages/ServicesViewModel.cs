@@ -529,6 +529,12 @@ public sealed partial class ServicesViewModel : PageViewModel
         SelectedCategory = selected is not null && Categories.Contains(selected) ? selected : AllCategories;
     }
 
+    public override bool ShowItem(string path, string text)
+    {
+        (SelectedTab, Filter, SelectedCategory, SearchText) = (0, ServiceFilter.All, AllCategories, text);
+        return true;
+    }
+
     partial void OnSearchTextChanged(string value) => Refilter();
 
     partial void OnSelectedCategoryChanged(string? value) => Refilter();

@@ -172,6 +172,13 @@ public sealed partial class ContentListViewModel : ObservableObject
 
     partial void OnIsGroupedChanged(bool value) => ApplyFilter();
 
+    /// <summary>Montre un élément, quels que soient les filtres en cours.</summary>
+    internal bool Show(string text)
+    {
+        (Filter, SelectedGroup, SearchText) = (ContentFilter.All, AllGroups, text);
+        return true;
+    }
+
     private bool IsFiltered => SearchText.Trim().Length > 0 || Filter != ContentFilter.All || SelectedGroup != AllGroups;
 
     private void FilterChanged()

@@ -281,6 +281,12 @@ public sealed partial class TweaksViewModel : PageViewModel
 
     partial void OnSelectedRowChanged(TweakRow? value) => RefreshDetails();
 
+    public override bool ShowItem(string path, string text)
+    {
+        (Filter, SelectedCategory, SelectedRisk, SearchText) = (TweakFilter.All, AllCategories, RiskChoices[0], text);
+        return true;
+    }
+
     partial void OnSearchTextChanged(string value) => Refilter();
 
     partial void OnSelectedCategoryChanged(string? value) => Refilter();

@@ -237,6 +237,8 @@ public sealed partial class FeaturesViewModel : PageViewModel
         }
     }
 
+    public override bool ShowItem(string path, string text) => List.Show(text);
+
     public override async Task OnActivatedAsync()
     {
         _isActive = true;

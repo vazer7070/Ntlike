@@ -107,6 +107,8 @@ public sealed partial class AdditionsViewModel : PageViewModel
 
     private List<AppxProvisioning> Models => Session.Preset.Features.AddAppx;
 
+    public override bool ShowItem(string path, string text) => path == "features.addCapabilities" && Capabilities.List.Show(text);
+
     public override async Task OnActivatedAsync()
     {
         _isActive = true;

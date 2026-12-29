@@ -355,6 +355,25 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         RefreshSelection();
     }
 
+    public override bool ShowItem(string path, string text)
+    {
+        if (path == "components.protect")
+        {
+            SelectedTab = _allTabs.First(t => t.IsProtections);
+            Protections.SearchText = text;
+            return true;
+        }
+
+        var group = ComponentGroups.All.FirstOrDefault(g => ComponentGroups.PropertyPath(g) == path, (ComponentGroup)(-1));
+        if (_allTabs.FirstOrDefault(t => t.IsList && t.Group == group) is not { } tab)
+        {
+            return false;
+        }
+
+        (SelectedTab, Filter, SearchText) = (Tabs.Contains(tab) ? tab : Tabs[0], ComponentFilter.All, text);
+        return true;
+    }
+
     partial void OnFilterChanged(ComponentFilter value) => ApplyFilter();
 
     partial void OnSearchTextChanged(string value) => ApplyFilter();

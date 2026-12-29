@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Ntlike.App.ViewModels;
 
 namespace Ntlike.App.Services.History;
 
@@ -11,5 +12,6 @@ public static class HistoryServices
     {
         ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton<UndoService>();
+        services.TryAddSingleton<SearchViewModel>();
     }
 }

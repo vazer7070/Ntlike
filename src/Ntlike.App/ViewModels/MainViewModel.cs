@@ -10,6 +10,7 @@ using Ntlike.App.Services.Finish;
 using Ntlike.App.Services.History;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Registry;
+using Ntlike.App.Services.Search;
 using Ntlike.App.Services.Source;
 using Ntlike.App.ViewModels.Exchange;
 using Ntlike.App.ViewModels.Pages;
@@ -84,7 +85,8 @@ public sealed partial class MainViewModel : ObservableObject
         LinuxContents linux,
         PresetExchangeViewModel exchange,
         AutosaveService autosave,
-        UndoService undo)
+        UndoService undo,
+        SearchViewModel search)
     {
         Session = session;
         Log = log;
@@ -97,6 +99,7 @@ public sealed partial class MainViewModel : ObservableObject
         _autosave = autosave;
         Exchange = exchange;
         Undo = undo;
+        Search = search;
         Activities = activities.ToList();
 
         var ordered = pages.OrderBy(p => p.Group).ThenBy(p => p.Order).ThenBy(p => p.Title, StringComparer.CurrentCulture).ToList();
@@ -120,6 +123,8 @@ public sealed partial class MainViewModel : ObservableObject
         _presets.HealthChanged += (_, _) => ShowHealth();
         _browse.LeftoversChanged += (_, _) => ShowLeftovers();
         Undo.Restored += (_, e) => ShowRestored(e.Edit.Paths);
+        Search.SetPages(VisiblePages);
+        Search.Chosen += (_, entry) => ShowFound(entry);
 
         messenger.Register<MainViewModel, OpenPresetRequest>(this, static (r, m) =>
         {
@@ -152,6 +157,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>« Annuler » et « Rétablir ».</summary>
     public UndoService Undo { get; }
+
+    /// <summary>Recherche dans toutes les pages.</summary>
+    public SearchViewModel Search { get; }
+
+    /// <summary>La vue de la page choisie doit montrer le champ dont voici le libellé, et lui donner le focus.</summary>
+    public event EventHandler<string>? FieldRequested;
 
     public ObservableCollection<PageViewModel> Pages { get; }
 
@@ -453,6 +464,19 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private void ShowFound(SearchEntry entry)
+    {
+        GoTo(entry.PageTypeName);
+        if (entry is { Item: { } item, Path: { } path })
+        {
+            SelectedPage?.ShowItem(path, item);
+        }
+        else if (entry.Label is { } label)
+        {
+            FieldRequested?.Invoke(this, label);
+        }
+    }
+
     /// <summary>Montre ce qui vient d'être annulé ou rétabli : la page reste celle qui est ouverte si elle le montre.</summary>
     private void ShowRestored(IReadOnlyList<string> paths)
     {
@@ -557,6 +581,8 @@ public sealed partial class MainViewModel : ObservableObject
                 VisiblePages.Insert(i, wanted[i]);
             }
         }
+
+        Search.SetPages(VisiblePages);
     }
 
     private void RefreshPreset()

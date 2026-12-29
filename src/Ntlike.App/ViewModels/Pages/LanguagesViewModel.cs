@@ -207,6 +207,8 @@ public sealed partial class LanguagesViewModel : PageViewModel
 
     private WimImageInfo? Edition => Session.Mounted?.Info ?? Session.SelectedEdition;
 
+    public override bool ShowItem(string path, string text) => List.Show(text);
+
     public override async Task OnActivatedAsync()
     {
         _isActive = true;

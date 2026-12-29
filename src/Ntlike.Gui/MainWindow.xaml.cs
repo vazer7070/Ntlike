@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Ntlike.App.Services;
 using Ntlike.App.ViewModels;
 using Ntlike.Gui.Infrastructure;
@@ -75,6 +76,13 @@ public partial class MainWindow : Window
         {
             e.Handled = UndoPreset(isRedo: e.Key == Key.Y || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
         }
+        else if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            CommitFocusedField();
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
         else if (InputBindings.OfType<InputBinding>().Any(b => b.Gesture.Matches(this, e)))
         {
             CommitFocusedField();
@@ -82,6 +90,61 @@ public partial class MainWindow : Window
 
         base.OnPreviewKeyDown(e);
     }
+
+    private void OnSearchKey(object sender, KeyEventArgs e)
+    {
+        if (ViewModel?.Search is not { } search)
+        {
+            return;
+        }
+
+        var command = e.Key switch
+        {
+            Key.Down => search.NextCommand,
+            Key.Up => search.PreviousCommand,
+            Key.Enter => search.OpenCommand,
+            Key.Escape => search.CloseCommand,
+            _ => null,
+        };
+        if (command is not null)
+        {
+            e.Handled = true;
+            if (command.CanExecute(null))
+            {
+                command.Execute(null);
+            }
+        }
+    }
+
+    private void OnSearchSelection(object sender, SelectionChangedEventArgs e)
+    {
+        if (SearchList.SelectedItem is { } selected)
+        {
+            SearchList.ScrollIntoView(selected);
+        }
+    }
+
+    private void OnSearchClick(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement(SearchList, (DependencyObject)e.OriginalSource) is ListBoxItem)
+        {
+            ViewModel?.Search.OpenCommand.Execute(null);
+        }
+    }
+
+    /// <summary>Un clic ailleurs ferme les résultats.</summary>
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
+    {
+        if (ViewModel is { Search.IsOpen: true } vm && !SearchBox.IsMouseOver && !SearchResults.IsMouseOver)
+        {
+            vm.Search.CloseCommand.Execute(null);
+        }
+
+        base.OnPreviewMouseDown(e);
+    }
+
+    /// <summary>Montre un champ de la page choisie, une fois celle-ci affichée ; rien ne bouge s'il n'y est pas.</summary>
+    private void OnFieldRequested(object? sender, string label) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => FieldLocator.Show(PageContent, label));
 
     /// <summary>
     /// Annule ou rétablit une modification du preset, sauf si le champ actif a encore de quoi le faire dans son texte. Un champ
@@ -145,11 +208,13 @@ public partial class MainWindow : Window
         if (e.OldValue is MainViewModel oldVm)
         {
             ((INotifyCollectionChanged)oldVm.Log.Entries).CollectionChanged -= OnLogChanged;
+            oldVm.FieldRequested -= OnFieldRequested;
         }
 
         if (e.NewValue is MainViewModel newVm)
         {
             ((INotifyCollectionChanged)newVm.Log.Entries).CollectionChanged += OnLogChanged;
+            newVm.FieldRequested += OnFieldRequested;
         }
     }
 

@@ -369,6 +369,12 @@ public sealed partial class LinuxSettingsViewModel : AdditionPageViewModel
         OnPropertyChanged(nameof(Summary));
     }
 
+    public override bool ShowItem(string path, string text)
+    {
+        (SelectedTab, Filter, SelectedCategory, SearchText) = (0, LinuxSettingFilter.All, AllCategories, text);
+        return true;
+    }
+
     partial void OnSearchTextChanged(string value) => Refilter();
 
     partial void OnSelectedCategoryChanged(string? value) => Refilter();

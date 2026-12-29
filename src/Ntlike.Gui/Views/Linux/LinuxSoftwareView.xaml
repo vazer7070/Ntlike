@@ -5,7 +5,7 @@
              xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
              xmlns:linux="clr-namespace:Ntlike.Gui.Views.Linux"
              Focusable="False">
-  <TabControl>
+  <TabControl SelectedIndex="{Binding SelectedTab}">
     <TabItem Header="Installation">
       <Grid>
       <DockPanel Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop"
