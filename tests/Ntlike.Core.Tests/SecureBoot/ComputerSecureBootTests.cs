@@ -18,10 +18,11 @@ public sealed class ComputerSecureBootTests
             if (-not [System.IO.File]::Exists($file)) { throw 'Variable absente' }
             return [pscustomobject]@{ Name = $Name; Bytes = [System.IO.File]::ReadAllBytes($file) }
         }
-        function Get-NtlikeSbValue {
-            param([string]$Key, [string]$Name)
-            $entry = $TestWindows.registry.PSObject.Properties[('SecureBoot' + $Key -replace '^.*\\', '') + '|' + $Name]
-            if ($entry) { return $entry.Value }
+        function Get-ItemProperty {
+            [CmdletBinding()] param([string]$LiteralPath, [string]$Name)
+            $entry = $TestWindows.registry.PSObject.Properties[($LiteralPath -replace '^.*\\', '') + '|' + $Name]
+            if (-not $entry) { throw 'Valeur absente' }
+            return [pscustomobject]@{ $Name = $entry.Value }
         }
         function Get-WinEvent {
             [CmdletBinding()] param($FilterHashtable, $MaxEvents)
@@ -74,6 +75,18 @@ public sealed class ComputerSecureBootTests
         Assert.Null(computer.Report().SecureBoot);
     }
 
+    [Theory]
+    [InlineData("Updated", "0", false)]
+    [InlineData("Updated", "", false)]
+    [InlineData("Updated", "2", true)]
+    [InlineData("InProgress", "0", true)]
+    public void An_error_that_Windows_has_overcome_is_not_shown(string status, string error, bool isShown)
+    {
+        var state = State(BootAuthority.WindowsUefiCa2023) with { Status = status, Error = error, Events = [new() { Id = 1808 }, new() { Id = 1796 }] };
+
+        Assert.Equal(isShown, state.Lines().Any(l => l is { Label: "Dernier blocage", Value.Length: > 0 }));
+    }
+
     [Fact]
     public void Fleet_gives_the_loader_every_model_starts()
     {
@@ -84,7 +97,12 @@ public sealed class ComputerSecureBootTests
 
         Assert.Equal((IsoBootCertificate.UefiCa2023, "1 modèle : 2011 et 2023 acceptés"), Advice(current));
         Assert.Equal((IsoBootCertificate.Pca2011, "1 modèle sur 2 ne fait confiance qu'à 2011"), Advice(old, current));
-        Assert.Equal((IsoBootCertificate.Both, "1 modèle sur 3 ne fait confiance qu'à 2011, 1 modèle sur 3 a révoqué 2011"), Advice(old, current, revoked));
+        Assert.Equal((IsoBootCertificate.Both, "1 modèle sur 3 ne fait confiance qu'à 2011, 1 modèle sur 3 refuse 2011"), Advice(old, current, revoked));
+
+        // PC livré avec les seuls certificats de 2023.
+        var recent = Entry("PC-4", "D", State(BootAuthority.WindowsUefiCa2023, BootAuthority.MicrosoftUefiCa2023));
+        Assert.Equal("actif, 2023 seul", recent.SecureBoot);
+        Assert.Equal((IsoBootCertificate.Both, "1 modèle sur 2 ne fait confiance qu'à 2011, 1 modèle sur 2 refuse 2011"), Advice(old, recent));
 
         static (IsoBootCertificate?, string) Advice(params ComputerReportEntry[] entries) => SecureBootFleet.Of(entries) is var fleet ? (fleet.Loader, fleet.Text) : default;
     }

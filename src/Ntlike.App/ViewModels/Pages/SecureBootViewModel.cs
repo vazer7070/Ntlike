@@ -169,7 +169,7 @@ public sealed partial class SecureBootViewModel : PageViewModel
     public string? FleetModels => Fleet is not { } fleet ? null : string.Join('\n', new[]
     {
         fleet.Only2011.Count == 0 ? null : "2011 seul : " + string.Join(", ", fleet.Only2011),
-        fleet.Revoked2011.Count == 0 ? null : "2011 révoqué : " + string.Join(", ", fleet.Revoked2011),
+        fleet.Refuses2011.Count == 0 ? null : "2011 refusé : " + string.Join(", ", fleet.Refuses2011),
     }.OfType<string>()) is { Length: > 0 } text ? text : null;
 
     /// <summary>« Chargeur conseillé : 2023 ».</summary>
@@ -348,7 +348,7 @@ public sealed partial class SecureBootViewModel : PageViewModel
     private void Show()
     {
         List<(string Title, BootAudit Audit)> audits = [];
-        if (IsWindows && _read.FindLast(HasWindowsImages) is { } windows && BootForecast.Of(Session.Preset, windows) is { } forecast)
+        if (IsWindows && _read.Find(a => IsProjectSource(a) && HasWindowsImages(a)) is { } windows && BootForecast.Of(Session.Preset, windows) is { } forecast)
         {
             audits.Add((ForecastTitle, forecast));
         }
@@ -369,6 +369,8 @@ public sealed partial class SecureBootViewModel : PageViewModel
         Issues = IsWindows ? _validator.ValidateCodes("NTL-SB-") : [];
         ClearCommand.NotifyCanExecuteChanged();
     }
+
+    private bool IsProjectSource(BootAudit audit) => audit.Source.Equals(Session.SourcePath?.Trim().Trim('"'), StringComparison.OrdinalIgnoreCase);
 
     private static bool HasWindowsImages(BootAudit audit) =>
         audit.Rows.Any(r => r.Place.StartsWith("boot.wim", StringComparison.OrdinalIgnoreCase) || r.Place.StartsWith("install.", StringComparison.OrdinalIgnoreCase));

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Installed;
@@ -24,19 +25,39 @@ public sealed class SecureBootPreparationTests
         function Copy-TestDatabase { param([string]$From, [string]$To) [System.IO.File]::Copy((Join-Path $TestFirmware $From), (Join-Path $TestFirmware $To), $true) }
         function Get-TestBoots { $path = Join-Path $TestRoot 'restarts.txt'; if ([System.IO.File]::Exists($path)) { return [System.IO.File]::ReadAllLines($path).Count } return 0 }
         function Start-Sleep { param($Seconds) }
-        function Read-NtlikeSbVariable {
-            param([string]$Name)
+        function Get-SecureBootUEFI {
+            [CmdletBinding()] param([string]$Name)
             $path = Join-Path $TestFirmware ($Name + '.bin')
-            if ([System.IO.File]::Exists($path)) { return , [System.IO.File]::ReadAllBytes($path) }
+            if (-not [System.IO.File]::Exists($path)) { throw 'Variable absente' }
+            return [pscustomobject]@{ Bytes = [System.IO.File]::ReadAllBytes($path) }
         }
-        function Get-NtlikeSbValue {
-            param([string]$Key, [string]$Name)
+        function Assert-TestKey {
+            param([string]$Path, [string]$Name)
+            $key = 'Registry::HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\SecureBoot' + $(switch ($Name) { 'AvailableUpdates' { '' } 'UEFISecureBootEnabled' { '\State' } default { '\Servicing' } })
+            if ($Path -ne $key) { throw ('Clé inattendue : ' + $Path) }
+        }
+        function Get-ItemProperty {
+            [CmdletBinding()] param([string]$LiteralPath, [string]$Name)
+            Assert-TestKey $LiteralPath $Name
             $text = Read-TestText $Name
-            if ($Name -in 'AvailableUpdates', 'UEFISecureBootEnabled') { return [int]$text }
-            return $text
+            if ($null -eq $text) { throw 'Valeur absente' }
+            return [pscustomobject]@{ $Name = $(if ($Name -in 'AvailableUpdates', 'UEFISecureBootEnabled') { [int]$text } else { $text }) }
         }
-        function Set-NtlikeSbPending { param([int]$Value) Write-TestText 'AvailableUpdates' $Value; [System.IO.File]::AppendAllText((Join-Path $TestFirmware 'asked'), ('0x{0:X} ' -f $Value)) }
-        function Get-NtlikeSbBootManager { return [string](Read-TestText 'manager') }
+        function Set-ItemProperty {
+            [CmdletBinding()] param([string]$LiteralPath, [string]$Name, $Value, [string]$Type)
+            Assert-TestKey $LiteralPath $Name
+            Write-TestText $Name $Value
+            [System.IO.File]::AppendAllText((Join-Path $TestFirmware 'asked'), ('0x{0:X} ' -f $Value))
+        }
+        function Get-Partition { [CmdletBinding()] param() return [pscustomobject]@{ GptType = '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'; IsSystem = $true; AccessPaths = @('\\?\Volume{0}\') } }
+        function Copy-Item { [CmdletBinding()] param([string]$LiteralPath, [string]$Destination) [System.IO.File]::WriteAllText($Destination, $LiteralPath) }
+        function Get-AuthenticodeSignature {
+            [CmdletBinding()] param([string]$LiteralPath)
+            if ([System.IO.File]::ReadAllText($LiteralPath) -ne '\\?\Volume{0}\EFI\Microsoft\Boot\bootmgfw.efi') { throw 'Fichier inattendu' }
+            $signer = [pscustomobject]@{ Issuer = [string](Read-TestText 'manager') }
+            $signer | Add-Member -MemberType ScriptMethod -Name 'GetNameInfo' -Value { param($Type, $ForIssuer) if ($ForIssuer) { $this.Issuer } }
+            return [pscustomobject]@{ SignerCertificate = $signer }
+        }
         function Get-WinEvent {
             [CmdletBinding()] param($FilterHashtable, $MaxEvents)
             $id = Read-TestText 'event'
@@ -49,6 +70,7 @@ public sealed class SecureBootPreparationTests
             [CmdletBinding()] param($TaskPath, $TaskName)
             $asked = [int](Read-TestText 'AvailableUpdates')
             $boots = Get-TestBoots
+            if ((Read-TestText 'blocks') -and (-not (Read-TestText 'suspended'))) { Write-TestText 'event' 1032; return }
             if ($asked -band 0x40) { Copy-TestDatabase 'db-2023' 'db.bin'; $asked = $asked -band (-bnot 0x1844); Write-TestText 'UEFICA2023Status' 'InProgress' }
             elseif (($asked -band 0x100) -and ($boots -gt 0)) { Write-TestText 'manager' 'Windows UEFI CA 2023'; Write-TestText 'UEFICA2023Status' 'Updated'; $asked = $asked -band (-bnot 0x100) }
             if ($asked -band 0x80) {
@@ -91,6 +113,7 @@ public sealed class SecureBootPreparationTests
         // Certificats en place, micrologiciel que Microsoft bloque.
         File.Copy(Path.Combine(computer.Root, "firmware", "db-2023"), Path.Combine(computer.Root, "firmware", "db.bin"), overwrite: true);
         Set(computer, "manager", "Windows UEFI CA 2023");
+        Set(computer, "UEFICA2023Status", "Updated");
         Set(computer, "event", "1802");
         Assert.Contains("(événement 1802)", Prepare(computer, "Revoke", expected: 1).StandardError, StringComparison.Ordinal);
         Assert.Null(Text(computer, "asked"));
@@ -108,11 +131,62 @@ public sealed class SecureBootPreparationTests
         Assert.Contains("Étapes en attente annulées.", Prepare(computer, "Stop").StandardOutput, StringComparison.Ordinal);
         Assert.Equal("0", Text(computer, "AvailableUpdates"));
         Assert.Contains("Aucune étape en attente.", Prepare(computer, "Stop").StandardOutput, StringComparison.Ordinal);
+
+        // Windows garde « InProgress » : l'étape se redemande quand même.
+        Assert.Equal("InProgress", Text(computer, "UEFICA2023Status"));
+        Assert.Contains("redémarrage nécessaire", Prepare(computer, "Deploy", expected: 3010 & 0xFF).StandardOutput, StringComparison.Ordinal);
+        Assert.Equal("0x5944 0x0 0x5944 ", Text(computer, "asked"));
         Set(computer, "notask", "x");
         Assert.Contains("Windows est trop ancien", Prepare(computer, "Deploy", expected: 1).StandardError, StringComparison.Ordinal);
 
         Set(computer, "UEFISecureBootEnabled", "0");
         Assert.Contains("rien à faire", Prepare(computer, "Revoke").StandardOutput, StringComparison.Ordinal);
+
+        // Une demande gardée serait faite dès que Secure Boot revient ; celles que NTLike n'a pas posées restent.
+        Set(computer, "AvailableUpdates", (0x4082).ToString(CultureInfo.InvariantCulture));
+        File.Delete(Path.Combine(computer.Root, "firmware", "db.bin"));
+        Assert.Contains("Étapes en attente annulées.", Prepare(computer, "Stop").StandardOutput, StringComparison.Ordinal);
+        Assert.Equal("2", Text(computer, "AvailableUpdates"));
+    }
+
+    [UnixPowerShellFact]
+    public void A_computer_with_a_part_of_the_2023_files_is_not_done_and_revokes_nothing()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+        File.Copy(Path.Combine(computer.Root, "firmware", "db-2023"), Path.Combine(computer.Root, "firmware", "db.bin"), overwrite: true);
+        Set(computer, "manager", "Windows UEFI CA 2023");
+        Set(computer, "UEFICA2023Status", "NotStarted");
+
+        Assert.Contains("Les certificats de 2023 ne sont pas tous en place.", Prepare(computer, "Revoke", expected: 1).StandardError, StringComparison.Ordinal);
+        Assert.Equal((null, null), (Text(computer, "asked"), Text(computer, "suspended")));
+        Assert.Contains("redémarrage nécessaire", Prepare(computer, "Deploy", expected: 3010 & 0xFF).StandardOutput, StringComparison.Ordinal);
+        Assert.Equal("0x5944 ", Text(computer, "asked"));
+        Assert.Contains("Les certificats de 2023 ne sont pas tous en place.", Prepare(computer, "Revoke", expected: 1).StandardError, StringComparison.Ordinal);
+
+        // Un Windows plus ancien n'écrit pas l'état : la KEK de 2023 fait foi.
+        File.Delete(Path.Combine(computer.Root, "firmware", "UEFICA2023Status"));
+        Set(computer, "AvailableUpdates", "0");
+        Assert.Contains("Les certificats de 2023 ne sont pas tous en place.", Prepare(computer, "Revoke", expected: 1).StandardError, StringComparison.Ordinal);
+        File.WriteAllBytes(Path.Combine(computer.Root, "firmware", "KEK.bin"), TestSignatureList.Certificates(BootAuthorities.Certificates[BootAuthority.MicrosoftKek2023]));
+        Assert.Contains("Certificats de 2023 : en place.", Prepare(computer, "Deploy").StandardOutput, StringComparison.Ordinal);
+        Prepare(computer, "Revoke", expected: 3010 & 0xFF);
+        Assert.Equal("0x5944 0x80 ", Text(computer, "asked"));
+    }
+
+    [UnixPowerShellFact]
+    public void BitLocker_is_suspended_for_the_certificates_only_when_Windows_refused_because_of_it()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+        Set(computer, "blocks", "x");
+
+        computer.RunWithRestarts();
+
+        Assert.All(computer.Steps(), s => Assert.Equal("Succeeded", s.Status));
+        Assert.Equal(("Updated", "2", "0x5944 "), (Text(computer, "UEFICA2023Status"), Text(computer, "suspended"), Text(computer, "asked")));
+
+        using var other = Computer(new SecureBootOptions { Deploy2023 = true });
+        other.RunWithRestarts();
+        Assert.Equal(("Updated", null), (Text(other, "UEFICA2023Status"), Text(other, "suspended")));
     }
 
     [Fact]

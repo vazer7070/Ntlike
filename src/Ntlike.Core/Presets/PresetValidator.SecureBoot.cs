@@ -26,6 +26,10 @@ public static partial class PresetValidator
                 {
                     Warning(SecureBootIssues.RevokedKit, "deployment.network.bootCertificate", "Le kit réseau signé en 2011 ne démarrera plus les PC qui ont révoqué 2011.");
                 }
+                else if (options.Revoke2011 && Network is { Enabled: true, BootCertificate: IsoBootCertificate.Auto, KitImageSource: not NetworkKitImageSource.None })
+                {
+                    Warning(SecureBootIssues.RevokedKit, "deployment.network.bootCertificate", "Le kit réseau garde le chargeur d'origine : s'il est de 2011, il ne démarrera plus les PC qui ont révoqué 2011.");
+                }
 
                 if (options.ApplySvn && !options.Revoke2011)
                 {

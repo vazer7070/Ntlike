@@ -34,7 +34,7 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
     {
         ArgumentNullException.ThrowIfNull(certificates);
         var forbidden = string.IsNullOrWhiteSpace(revocations) ? SignatureDatabase.Empty : SignatureDatabase.Read(File.ReadAllBytes(revocations));
-        return new BootAuditor(new BootFileReader([.. certificates.SelectMany(SecureBoot.SiteCertificates.Read)]), [.. FirmwareTrust.Families.Select(f => f with { Trusted = [.. f.Trusted, BootAuthority.Site], Forbidden = forbidden })]);
+        return new BootAuditor(new BootFileReader([.. certificates.SelectMany(SecureBoot.SiteCertificates.Read)]), [.. FirmwareTrust.Families.Select(f => f with { Trusted = [.. f.Trusted, BootAuthority.Site], Forbidden = f.Forbidden.With(forbidden) })]);
     }
 
     /// <summary>Lit une source.</summary>
@@ -135,6 +135,13 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
     [GeneratedRegex(@"^(efisys.*\.bin|efi(boot)?\.img|efi)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FatName();
 
+    [GeneratedRegex(@"\.(wim|esd|swm)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WimName();
+
+    /// <summary>Image de démarrage d'une ISO de Windows, dans l'ISO ou dans son dossier.</summary>
+    [GeneratedRegex(@"^(El Torito|efisys.*\.bin)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DiscImageName();
+
     /// <summary>« #1-3, 6 ».</summary>
     private static string Ranges(IEnumerable<int> indexes)
     {
@@ -198,7 +205,11 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
                     }
                     else if (head.StartsWith("MSWIM"u8))
                     {
-                        Wim(source, here, depth);
+                        // Une image en plusieurs parties se dit une fois, par la première.
+                        if (isAsked || !WimImage.IsLaterPart(source))
+                        {
+                            Wim(source, here, depth);
+                        }
                     }
                     else if (Iso9660Image.IsIso(source) || UdfImage.Open(source) is not null)
                     {
@@ -209,7 +220,7 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
                         foreach (var (inner, _, read) in fat.Files().Where(f => IsLoader(FileName(f.Path))))
                         {
                             using var content = new MemoryStream(read());
-                            Add(here, inner, content);
+                            Add(here, inner, content, isInDiscImage: DiscImageName().IsMatch(name));
                         }
                     }
                     else if (isAsked)
@@ -254,14 +265,14 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
         }
 
         /// <summary>Ajoute un exécutable ; rien si le contenu n'en est pas un.</summary>
-        public void Add(Container? container, string path, Stream content, bool isAsked = false)
+        public void Add(Container? container, string path, Stream content, bool isAsked = false, bool isInDiscImage = false)
         {
             cancellationToken.ThrowIfCancellationRequested();
             path = path.Replace('\\', '/');
             if (owner._reader.Read(content, path) is { } file && (file.IsEfi || isAsked))
             {
                 var directory = path.LastIndexOf('/') is > 0 and var slash ? path[..slash] : string.Empty;
-                _items.Add(new Item(container, directory, file, IsEntry(container, directory, file, isAsked)));
+                _items.Add(new Item(container, directory, file with { IsInDiscImage = isInDiscImage }, IsEntry(container, directory, file, isAsked)));
             }
             else if (isAsked)
             {
@@ -271,6 +282,13 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
 
         public BootAudit Result(string source)
         {
+            // Sans chargeur au nom connu (dossier d'iPXE ou de GRUB seul), chaque fichier qu'aucun shim n'ouvre est jugé comme le premier.
+            if (!_items.Exists(i => i.IsEntry))
+            {
+                var first = _items.FindAll(i => IsStarted(i.Container, i.Directory) && Shim(i) is null);
+                _items.ForEach(i => i.IsEntry = first.Contains(i));
+            }
+
             // Les éditions qui ont les mêmes fichiers font une seule ligne : « install.wim #1-6 ».
             var rows = _items
                 .Select(item =>
@@ -290,11 +308,12 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
             return new BootAudit { Source = source, Families = owner.Families, Rows = [.. rows.GroupBy(r => r.Place).SelectMany(p => p.OrderByDescending(r => r.IsEntry))], Problems = _problems };
         }
 
+        /// <summary>Un fichier désigné seul est toujours jugé comme le premier.</summary>
+        private static bool IsEntry(Container? container, string directory, BootFile file, bool isAsked) => isAsked || (IsStarted(container, directory) && IsFirst(directory, file));
+
         /// <summary>Dans une image de Windows, les fichiers de démarrage attendent d'être copiés : rien n'y démarre.</summary>
-        private static bool IsEntry(Container? container, string directory, BootFile file, bool isAsked) =>
-            isAsked
-                ? file.Sbat.Count == 0 || file.IsShim
-                : container is not { IsInImage: true } and not { IsSpare: true } && !directory.StartsWith("Windows/", StringComparison.OrdinalIgnoreCase) && IsFirst(directory, file);
+        private static bool IsStarted(Container? container, string directory) =>
+            container is not { IsInImage: true } and not { IsSpare: true } && !directory.StartsWith("Windows/", StringComparison.OrdinalIgnoreCase);
 
         private static string FileName(string path) => path[(path.LastIndexOf('/') + 1)..];
 
@@ -303,8 +322,7 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
         private void One(string root, string file)
         {
             var name = Path.GetFileName(file);
-            var isImage = name.EndsWith(".wim", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".esd", StringComparison.OrdinalIgnoreCase) || FatName().IsMatch(name);
-            if (!isImage && !IsLoader(name))
+            if (!WimName().IsMatch(name) && !FatName().IsMatch(name) && !IsLoader(name))
             {
                 return;
             }
@@ -347,7 +365,7 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
                     using var file = open();
                     Add(container, path, file.OpenRead());
                 }
-                else if (depth < MaxDepth && (name.EndsWith(".wim", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".esd", StringComparison.OrdinalIgnoreCase)))
+                else if (depth < MaxDepth && WimName().IsMatch(name))
                 {
                     File(open(), name, container, depth: depth + 1);
                 }
@@ -419,7 +437,16 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
             }
         }
 
-        private sealed record Item(Container? Container, string Directory, BootFile File, bool IsEntry);
+        private sealed class Item(Container? container, string directory, BootFile file, bool isEntry)
+        {
+            public Container? Container => container;
+
+            public string Directory => directory;
+
+            public BootFile File => file;
+
+            public bool IsEntry { get; set; } = isEntry;
+        }
     }
 
     /// <summary>Image qui contient les fichiers, elle-même dans une autre.</summary>

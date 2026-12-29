@@ -275,7 +275,7 @@ peut rester montée. `ntlike build … --resume` continue la construction, `ntli
 | 7 | Terminé, avec des étapes ou des éléments en échec. |
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
-| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément ; `secureboot check --require` : un chargeur est refusé ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature. |
+| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément ; `secureboot check --require` : un chargeur est refusé, ou il n'y en a aucun ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature. |
 | 11 | Windows doit redémarrer : après `host apply`, `keep`, `repair`, `upgrade` ou `updates`, c'est fait ; après l'installation de WSL, relancez la commande. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
@@ -2996,18 +2996,20 @@ ntlike host draft D:\Win11\sources\install.wim -o poste.ntlike.json
 ### `ntlike secureboot check`
 
 Lit les fichiers de démarrage d'une source et vérifie leur signature comme le micrologiciel. Une source est un fichier EFI, une ISO, un WIM, un dossier, une
-clé, ou un serveur PXE (`tftp://`, `http://`). Rien n'est monté ni modifié. Un `install.esd` ou un jeu de `.swm` n'est pas lu.
+clé, ou un serveur PXE (`tftp://`, `http://`). Rien n'est monté ni modifié. Un `install.esd` ou un jeu de `.swm` n'est pas
+lu, ce que le contrôle signale.
 
 | Option | Description |
 |---|---|
 | `--cert <FICHIER>` | Certificat du site, que ses PC acceptent (.cer, .pem, .esl) ; répétable. |
 | `--dbx <FICHIER>` | Base des révocations à appliquer en plus (`DBXUpdate.bin`, `.esl`). |
-| `--require <PC>` | Code de sortie 10 si ces PC refusent la source : 2011, 2023 (les deux) ou revoked. |
+| `--require <PC>` | Code de sortie 10 si ces PC refusent la source, ou si elle n'a aucun chargeur : 2011, 2023 (les deux) ou revoked. |
 | `-p`, `--preset <FICHIER>` | Prévoit aussi les chargeurs que ce preset produira à partir de la source. |
 | `--json` | Sortie JSON. |
 
 Les trois dernières colonnes sont trois sortes de PC : ceux qui ne font confiance qu'aux certificats de 2011, ceux qui ont aussi ceux de 2023, et ceux qui
-ont révoqué « Windows Production PCA 2011 ».
+ont révoqué « Windows Production PCA 2011 », dont le gestionnaire de démarrage doit alors avoir le SVN 5.0.
+Toutes refusent les fichiers x64 que Microsoft avait révoqués le 9 mai 2023 ; `--dbx` ajoute une liste plus récente.
 
 ```powershell
 ntlike secureboot check D:\ISO\Win11.iso

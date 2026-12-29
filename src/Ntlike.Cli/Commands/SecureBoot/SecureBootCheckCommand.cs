@@ -24,7 +24,7 @@ internal sealed class SecureBootCheckCommand(IAnsiConsole console) : AsyncComman
         public string? Revocations { get; set; }
 
         [CommandOption("--require <PC>")]
-        [Description("Code de sortie 10 si ces PC refusent la source : 2011, 2023 (les deux) ou revoked.")]
+        [Description("Code de sortie 10 si ces PC refusent la source, ou si elle n'a aucun chargeur : 2011, 2023 (les deux) ou revoked.")]
         public string[] Require { get; set; } = [];
 
         [CommandOption("-p|--preset <FICHIER>")]
@@ -54,6 +54,8 @@ internal sealed class SecureBootCheckCommand(IAnsiConsole console) : AsyncComman
             audits.Add(await auditor.ReadAsync(isAddress ? source : HostPaths.ToAbsolute(source), cancellationToken).ConfigureAwait(false));
         }
 
+        // Une source où rien ne démarre ne remplit aucune exigence.
+        var isEmpty = audits.Exists(a => !a.Rows.Any(r => r.IsEntry));
         if (settings.Preset is { } path)
         {
             var preset = InstalledPresetSettings.LoadWindows(path);
@@ -72,7 +74,7 @@ internal sealed class SecureBootCheckCommand(IAnsiConsole console) : AsyncComman
             }
         }
 
-        return settings.Require.Any(r => audits.Exists(a => a.Blocked(auditor.Families[Settings.Family(r)]).Count > 0)) ? ExitCodes.ChecksFailed : ExitCodes.Success;
+        return settings.Require.Any(r => isEmpty || audits.Exists(a => a.Blocked(auditor.Families[Settings.Family(r)]).Count > 0)) ? ExitCodes.ChecksFailed : ExitCodes.Success;
     }
 
     private void Write(BootAudit audit, bool named)

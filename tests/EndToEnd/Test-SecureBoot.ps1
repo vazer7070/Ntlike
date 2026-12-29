@@ -323,7 +323,10 @@ try {
         $first = @($check.files | Where-Object place -like 'El Torito*')[0]
         Confirm-Equal "ISO $certificate : chargeur El Torito" $year (Get-AuditYear $first)
         $code = (Invoke-Program @('secureboot', 'check', $iso, '--require', 'revoked')).Code
-        Confirm-That "ISO $certificate : --require revoked" { $code -eq $(if ($certificate -eq 'pca2011') { 10 } else { 0 }) } "code $code"
+        # Depuis avril 2026, la révocation impose aussi le SVN 5.0 : une image plus ancienne peut être refusée avec le certificat de 2023.
+        $svn = "$(@($check.files | Where-Object { $_.file -eq 'efi/boot/bootx64.efi' -and $_.place -notlike 'El Torito*' })[0].svn)"
+        $expected = if ($certificate -eq 'pca2011' -or ($svn -and [version]$svn -lt [version]'5.0')) { 10 } else { 0 }
+        Confirm-That "ISO $certificate : --require revoked" { $code -eq $expected } "code $code, attendu $expected, SVN $svn"
     }
 
     Write-Section 'Cet ordinateur'
@@ -366,7 +369,7 @@ try {
         }
         $state = Invoke-Command -VMName $name -Credential $credential -ScriptBlock $readState
         Confirm-State 'Machine à jour' $audit $state
-        $ready = "$($audit.status)" -eq 'Updated' -or ("$($audit.bootManager)" -like "*$new*" -and $state.Db.Contains($new))
+        $ready = "$($audit.status)" -eq 'Updated' -and "$($audit.bootManager)" -like "*$new*" -and $state.Db.Contains($new)
         $events = @($audit.events | ForEach-Object id) -join ', '
         Confirm-That 'Certificat et gestionnaire de démarrage de 2023 en place' { $ready } "avancement « $($audit.status) », gestionnaire « $($audit.bootManager) », événements $events"
         if ($state.Db.Contains($new)) { Confirm-Equal 'L''ISO de 2023 démarre' $true (Test-IsoStart $isos['uefica2023'] 'iso-2023') }

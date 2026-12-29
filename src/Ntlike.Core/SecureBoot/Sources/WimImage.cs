@@ -26,6 +26,9 @@ internal sealed class WimImage : IDisposable
     private readonly List<Resource> _metadata = [];
     private readonly Dictionary<string, Resource> _blobs = new(StringComparer.Ordinal);
 
+    /// <summary>Partie d'un jeu de .swm qui n'est pas la première.</summary>
+    public static bool IsLaterPart(ImageSource source) => source.Length >= HeaderSize && BinaryPrimitives.ReadUInt16LittleEndian(source.Read(40, 2)) > 1;
+
     /// <param name="source">Contenu ; fermé avec l'image.</param>
     /// <exception cref="InvalidDataException">Ce n'est pas un WIM, ou il est abîmé.</exception>
     /// <exception cref="NotSupportedException">Compression solide, ou fichier en plusieurs parties.</exception>

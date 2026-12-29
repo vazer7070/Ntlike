@@ -382,6 +382,7 @@ public class PresetValidatorRuleTests
         ["SB-101 ISO de 2011"] = new("NTL-SB-101", Warning, p => { p.SecureBoot.Deploy2023 = p.SecureBoot.Revoke2011 = p.Output.CreateIso = true; p.Output.IsoBootCertificate = IsoBootCertificate.Pca2011; }, "output.isoBootCertificate"),
         ["SB-102 PC du kit"] = new("NTL-SB-102", Warning, p => { p.SecureBoot.Deploy2023 = p.SecureBoot.Revoke2011 = p.Deployment.Network.Enabled = true; }, "deployment.network.useBootEx"),
         ["SB-102 support du kit"] = new("NTL-SB-102", Warning, p => { p.SecureBoot.Deploy2023 = p.SecureBoot.Revoke2011 = p.Deployment.Network.Enabled = p.Deployment.Network.UseBootEx = true; p.Deployment.Network.BootCertificate = IsoBootCertificate.Pca2011; }, "deployment.network.bootCertificate"),
+        ["SB-102 chargeur d'origine du kit"] = new("NTL-SB-102", Warning, p => p.SecureBoot.Deploy2023 = p.SecureBoot.Revoke2011 = p.Deployment.Network.Enabled = p.Deployment.Network.UseBootEx = true, "deployment.network.bootCertificate"),
         ["SB-103 PXE non signé"] = new("NTL-SB-103", Warning, p => { p.Deployment.Pxe.Enabled = true; p.Deployment.Pxe.UefiX64BootFile = "ipxe.efi"; }, "deployment.pxe.uefiX64BootFile"),
         ["SB-104 révocation seule"] = new("NTL-SB-104", Warning, p => p.SecureBoot.Revoke2011 = true, "secureBoot.revoke2011"),
         ["SB-104 SVN seul"] = new("NTL-SB-104", Warning, p => p.SecureBoot.ApplySvn = true, "secureBoot.applySvn"),

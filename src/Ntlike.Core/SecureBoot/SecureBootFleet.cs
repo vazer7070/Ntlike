@@ -12,12 +12,12 @@ public sealed record SecureBootFleet
     /// <summary>Modèles dont un ordinateur au moins ne fait confiance qu'à 2011.</summary>
     public IReadOnlyList<string> Only2011 { get; init; } = [];
 
-    /// <summary>Modèles dont un ordinateur au moins a révoqué 2011.</summary>
-    public IReadOnlyList<string> Revoked2011 { get; init; } = [];
+    /// <summary>Modèles dont un ordinateur au moins refuse 2011 : révoqué, ou jamais accepté.</summary>
+    public IReadOnlyList<string> Refuses2011 { get; init; } = [];
 
     /// <summary>Chargeur qui démarre tout le parc ; null sans rapport.</summary>
     public IsoBootCertificate? Loader => Models == 0 ? null
-        : (Only2011.Count > 0, Revoked2011.Count > 0) switch
+        : (Only2011.Count > 0, Refuses2011.Count > 0) switch
         {
             (true, true) => IsoBootCertificate.Both,
             (true, false) => IsoBootCertificate.Pca2011,
@@ -28,8 +28,8 @@ public sealed record SecureBootFleet
     public string Text => Models == 0 ? string.Empty : string.Join(", ", new[]
     {
         Only2011.Count == 0 ? null : $"{Count(Only2011.Count)} sur {Models} ne {(Only2011.Count > 1 ? "font" : "fait")} confiance qu'à 2011",
-        Revoked2011.Count == 0 ? null : $"{Count(Revoked2011.Count)} sur {Models} {(Revoked2011.Count > 1 ? "ont" : "a")} révoqué 2011",
-        Only2011.Count == 0 && Revoked2011.Count == 0 ? $"{Count(Models)} : 2011 et 2023 acceptés" : null,
+        Refuses2011.Count == 0 ? null : $"{Count(Refuses2011.Count)} sur {Models} {(Refuses2011.Count > 1 ? "refusent" : "refuse")} 2011",
+        Only2011.Count == 0 && Refuses2011.Count == 0 ? $"{Count(Models)} : 2011 et 2023 acceptés" : null,
     }.OfType<string>());
 
     /// <summary>Lit les rapports ; ceux qui n'ont pas les certificats ne comptent pas.</summary>
@@ -45,7 +45,7 @@ public sealed record SecureBootFleet
         {
             Models = models.Count,
             Only2011 = [.. models.Where(m => m.Any(e => e.Family == FirmwareTrust.Only2011)).Select(m => m.Key)],
-            Revoked2011 = [.. models.Where(m => m.Any(e => e.Family == FirmwareTrust.Revoked2011)).Select(m => m.Key)],
+            Refuses2011 = [.. models.Where(m => m.Any(e => e.Family!.Refuses2011)).Select(m => m.Key)],
         };
     }
 

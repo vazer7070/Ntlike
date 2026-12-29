@@ -53,6 +53,14 @@ public sealed class SecureBootCommandTests : IDisposable
         Assert.Equal(ExitCodes.ChecksFailed, _host.Run("secureboot", "check", Media, "--require", "revoked").ExitCode);
         Assert.Equal(ExitCodes.Success, _host.Run("secureboot", "check", Media, "--require", "revoked", "--cert", _folder.File("site.cer")).ExitCode);
 
+        // Un dossier d'iPXE non signé, un fichier désigné et un dossier vide ne sont pas de bonnes sources.
+        var network = Directory.CreateDirectory(_folder.File("tftp")).FullName;
+        Assert.Equal(ExitCodes.ChecksFailed, _host.Run("secureboot", "check", network, "--require", "revoked").ExitCode);
+        File.WriteAllBytes(Path.Combine(network, "snponly.efi"), new TestBootFile().Sbat(("ipxe", 1)).ToArray());
+        Assert.Equal(ExitCodes.ChecksFailed, _host.Run("secureboot", "check", network, "--require", "revoked").ExitCode);
+        Assert.Equal(ExitCodes.ChecksFailed, _host.Run("secureboot", "check", Path.Combine(network, "snponly.efi"), "--require", "2023").ExitCode);
+        Assert.Equal(ExitCodes.Success, _host.Run("secureboot", "check", network).ExitCode);
+
         var wrong = _host.Run("secureboot", "check", Media, "--require", "2020");
         Assert.NotEqual(ExitCodes.Success, wrong.ExitCode);
         Assert.Contains("PC inconnu : 2020", wrong.All, StringComparison.Ordinal);

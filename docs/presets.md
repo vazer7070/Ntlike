@@ -580,9 +580,11 @@ Ce sont les trois étapes de Microsoft ([KB5025885](https://support.microsoft.co
 `Secure-Boot-Update` de Windows. Au premier démarrage, chaque étape redémarre l'ordinateur si Windows le demande, puis se vérifie. Avec FOG, chacune
 est aussi un snapin à lancer sur les ordinateurs choisis, avec un snapin « arrêt » qui annule ce que Windows n'a pas encore fait.
 
-Avant une étape qui ne se défait pas, le script relit l'ordinateur et s'arrête si le certificat de 2023 ou son gestionnaire de démarrage manque, ou
-si Windows signale un problème connu du micrologiciel. Il suspend BitLocker pour deux redémarrages. Un ordinateur sans Secure Boot actif est laissé tel
-quel. Une fois 2011 révoqué, un support ou un serveur PXE signé en 2011 ne démarre plus l'ordinateur : [`secureboot check`](cli.md#ntlike-secureboot-check)
+Avant une étape qui ne se défait pas, le script relit l'ordinateur et s'arrête si les certificats de 2023 et leur gestionnaire de démarrage ne sont pas
+tous en place, ou si Windows signale un problème connu du micrologiciel. Il suspend BitLocker pour deux redémarrages ; pour les certificats, seulement
+si Windows les a refusés à cause de lui (événement 1032). Un ordinateur sans Secure Boot actif est laissé tel
+quel. Une fois 2011 révoqué, un support ou un serveur PXE signé en 2011 ne démarre plus l'ordinateur ; avec une mise à jour
+de Windows d'avril 2026 ou après, un gestionnaire de démarrage de SVN inférieur à 5.0 non plus : [`secureboot check`](cli.md#ntlike-secureboot-check)
 les montre.
 
 ### `bootImage` et `output` : images de démarrage et support
@@ -1949,7 +1951,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | Code | Gravité | Signification |
 |---|---|---|
 | `NTL-SB-101` | Avertissement | Le preset révoque 2011 et crée une ISO signée en 2011. |
-| `NTL-SB-102` | Avertissement | Le preset révoque 2011 et le kit réseau démarre, ou écrit sur le disque, des fichiers signés en 2011. |
+| `NTL-SB-102` | Avertissement | Le preset révoque 2011 et le kit réseau démarre, ou écrit sur le disque, des fichiers signés en 2011, ou garde le chargeur d'origine. |
 | `NTL-SB-103` | Avertissement | Le fichier UEFI annoncé par le DHCP n'est pas signé : Secure Boot le refuse. |
 | `NTL-SB-104` | Avertissement | Révocation sans les certificats de 2023, ou SVN sans révocation : l'étape est refusée sur un ordinateur qui n'a pas déjà fait la précédente. |
 

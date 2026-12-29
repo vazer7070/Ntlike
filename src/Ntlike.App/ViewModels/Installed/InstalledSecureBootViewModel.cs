@@ -51,7 +51,7 @@ public sealed partial class InstalledSecureBootViewModel : ObservableObject
     private Task DeployAsync() => PrepareAsync(SecureBootStep.Deploy, "Installe les certificats et le gestionnaire de démarrage de 2023.");
 
     [RelayCommand(CanExecute = nameof(CanRun))]
-    private Task RevokeAsync() => PrepareAsync(SecureBootStep.Revoke, "Ne se défait pas : les supports et serveurs PXE signés en 2011 ne le démarreront plus.");
+    private Task RevokeAsync() => PrepareAsync(SecureBootStep.Revoke, "Ne se défait pas : les supports et serveurs PXE signés en 2011 ou trop anciens ne le démarreront plus.");
 
     [RelayCommand(CanExecute = nameof(CanRun))]
     private Task ApplySvnAsync() => PrepareAsync(SecureBootStep.Svn, "Ne se défait pas : les gestionnaires de démarrage plus anciens ne le démarreront plus.");

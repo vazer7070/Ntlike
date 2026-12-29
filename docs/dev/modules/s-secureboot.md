@@ -11,6 +11,8 @@ dans `SecureBootViewModel`. Tests : `tests/Ntlike.Core.Tests/SecureBoot/`, `Secu
   valide que si l'empreinte, les attributs signés et la chaîne se vérifient ; les dates ne comptent pas, comme dans un micrologiciel.
 - Les certificats de Microsoft sont dans `Catalog/Data/secureboot-certificates.json` ; `BootFileTests` compare leurs empreintes avec celles publiées.
 - `SignatureDatabase` lit `db`, `dbx`, `PK`, `KEK` et un fichier `.esl` ou `.auth`. Un SVN de `dbx` est une fausse empreinte SHA-256 au nom d'une application.
+- `SignatureDatabase.Published` (`Catalog/Data/secureboot-revocations.json`) : les 371 empreintes de la liste x64 de Microsoft du 9 mai 2023, refusées par les
+  trois sortes de PC. Une révocation plus récente, ou Arm64, n'est vue qu'avec un fichier `dbx`.
 - `SiteCertificates` : `.cer`, `.der`, `.pem`, `.esl`, `.auth` d'un site.
 
 ## Règles du micrologiciel
@@ -18,7 +20,9 @@ dans `SecureBootViewModel`. Tests : `tests/Ntlike.Core.Tests/SecureBoot/`, `Secu
 `FirmwareTrust.Check` suit UEFI 32.5.3.3 : une empreinte ou une autorité refusée arrête tout, même si une autre signature conviendrait ; sinon une signature
 acceptée suffit. Un fichier ouvert par shim est aussi accepté par le certificat de celui-ci. Quinze démarrages de QEMU avec OVMF donnent les mêmes résultats.
 
-`FirmwareTrust.Families` : les trois sortes de PC des tableaux (2011 seul, 2011 et 2023, 2011 révoqué). `ComputerSecureBoot.Family` y place un PC lu.
+`FirmwareTrust.Families` : les trois sortes de PC des tableaux (2011 seul, 2011 et 2023, 2011 révoqué). La troisième
+exige aussi le SVN 5.0 du gestionnaire de démarrage : KB5025885 l'applique avec la révocation depuis avril 2026. Le SVN de `cdboot.efi`, dans `efisys.bin`,
+et celui de `wdsmgfw.efi` sont à part (`BootFile.Kind`). `ComputerSecureBoot.Family` place un PC lu.
 
 ## Contrôle d'une source
 
@@ -39,8 +43,12 @@ acceptée suffit. Un fichier ouvert par shim est aussi accepté par le certifica
   ordinateurs, à `secureboot host` et à la préparation.
 - `Templates/SecureBoot/Prepare.ps1` pose `AvailableUpdates` et lance la tâche `Secure-Boot-Update` de Windows : `0x5944`, puis `0x80`, puis `0x200`
   (KB5025885, KB5085046). NTLike n'écrit jamais dans `db` ou `dbx`.
-- Avant une révocation ou le SVN, le script refuse si « Windows UEFI CA 2023 » n'est pas dans `db`, si le gestionnaire de démarrage n'est pas celui de 2023,
-  ou si un événement récent dit que le micrologiciel bloque ; BitLocker est suspendu pour deux redémarrages.
+- Les certificats sont en place quand « Windows UEFI CA 2023 » est dans `db` et que `UEFICA2023Status` vaut `Updated` (KB5025885). Un Windows qui n'écrit
+  pas cette valeur : KEK et gestionnaire de démarrage de 2023, rien en attente. Rien d'attendu et pas `Updated` : la demande est refaite.
+- Avant une révocation ou le SVN, le script refuse si ces certificats ne sont pas en place, si le gestionnaire de démarrage n'est pas celui de 2023,
+  ou si un événement récent dit que le micrologiciel bloque ; BitLocker est suspendu pour deux redémarrages. Pour les certificats, il ne l'est que si
+  l'événement 1032 est plus récent que la dernière variable écrite (KB5016061).
+- L'arrêt ne lit que `AvailableUpdates` et n'efface que les bits de NTLike (`0x5BC4`).
 - Après l'installation : trois passages pour les certificats, deux pour chaque étape suivante, un redémarrage entre eux (`PostSetupHook.RestartAfter`).
 - `SecureBootFleet.Of(rapports)` : modèles à 2011 seul, modèles révoqués, chargeur que tous démarrent.
 - `secureBoot.revoke2011` et `secureBoot.applySvn` ne se défont pas : jamais dans un exemple, un modèle ou une valeur par défaut.
@@ -50,7 +58,7 @@ acceptée suffit. Un fichier ouvert par shim est aussi accepté par le certifica
 | Code du plan | Gravité | Sens |
 |---|---|---|
 | `NTL-SB-001` | Information | Support à deux chargeurs : l'ISO démarre avec celui de 2023, celui de 2011 sert à une clé. |
-| `NTL-SB-002` | Avertissement | Révoquer 2011 ne se défait pas : les supports et serveurs PXE signés en 2011 ne démarreront plus ces ordinateurs. |
+| `NTL-SB-002` | Avertissement | Révoquer 2011 ne se défait pas : les supports et serveurs PXE signés en 2011 ou trop anciens ne démarreront plus ces ordinateurs. |
 | `NTL-SB-003` | Avertissement | Le SVN ne se défait pas : les gestionnaires de démarrage plus anciens ne démarreront plus ces ordinateurs. |
 
 Les codes `NTL-SB-1xx` du validateur sont dans `docs/presets.md`.

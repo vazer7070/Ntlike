@@ -48,6 +48,17 @@ public sealed class SecureBootViewModelTests : IDisposable
         Assert.Contains("Après construction · ISO produite · bootmgfw.efi", Page.NotReady);
         Assert.Single(_host.BootAudits.Calls);
 
+        // Une clé lue ensuite n'est pas ce que le preset construit.
+        const string Key = @"E:\";
+        _host.BootAudits.Audits[Key] = FakeBootAudits.Audit(Key, ("boot", "boot.wim #1 · Windows/Boot/EFI", [FakeBootAudits.File("bootmgfw.efi")], false));
+        Page.Source = Key;
+        await Page.CheckCommand.ExecuteAsync(null);
+        Assert.Equal("Windows Production PCA 2011", Page.Rows[0].SignedBy);
+        Assert.Equal(["ISO produite", "Disque des PC"], Page.Rows.Where(r => r.Source == "Après construction").Select(r => r.Place));
+        _host.Session.SourcePath = @"D:\ISO\Autre.iso";
+        await Page.OnActivatedAsync();
+        Assert.DoesNotContain("Après construction", Page.Rows.Select(r => r.Source));
+
         Page.ClearCommand.Execute(null);
         Assert.Empty(Page.Rows);
         Assert.False(Page.ClearCommand.CanExecute(null));

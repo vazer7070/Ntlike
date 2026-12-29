@@ -40,7 +40,7 @@ internal sealed class SecureBootScenarios : IGuiScenarioSource
             page.CheckCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         }
 
-        page.Fleet = new SecureBootFleet { Models = 5, Only2011 = ["Latitude 5420", "OptiPlex 7080", "HP EliteBook 840 G7"], Revoked2011 = ["ThinkPad T14 Gen 5"] };
+        page.Fleet = new SecureBootFleet { Models = 5, Only2011 = ["Latitude 5420", "OptiPlex 7080", "HP EliteBook 840 G7"], Refuses2011 = ["ThinkPad T14 Gen 5"] };
         page.SelectedTab = tab;
     }
 }

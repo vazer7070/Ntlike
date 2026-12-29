@@ -153,8 +153,10 @@ internal sealed class PortableExecutable
             ? Bytes(section.RawOffset, section.VirtualSize > 0 ? Math.Min(section.RawSize, section.VirtualSize) : section.RawSize)
             : [];
 
-    /// <summary>Ressource nommée d'un type donné, dans sa première langue ; vide si elle est absente.</summary>
-    public ReadOnlySpan<byte> Resource(int type, string name)
+    /// <summary>Ressource d'un type donné, dans sa première langue ; vide si elle est absente.</summary>
+    /// <param name="type">Type.</param>
+    /// <param name="name">Nom ; null pour la première.</param>
+    public ReadOnlySpan<byte> Resource(int type, string? name)
     {
         var (root, size) = Directory(2);
         if (root == 0 || size == 0 || FileOffset(root) is not { } start)
@@ -163,7 +165,7 @@ internal sealed class PortableExecutable
         }
 
         if (Child(start, 0, e => (e & 0x8000_0000) == 0 && e == type) is not { IsFolder: true } types
-            || Child(start, types.Offset, e => (e & 0x8000_0000) != 0 && Text(start + (e & 0x7FFF_FFFF)) == name) is not { IsFolder: true } names
+            || Child(start, types.Offset, e => name is null || ((e & 0x8000_0000) != 0 && Text(start + (e & 0x7FFF_FFFF)) == name)) is not { IsFolder: true } names
             || Child(start, names.Offset, _ => true) is not { IsFolder: false } data)
         {
             return [];
@@ -171,6 +173,33 @@ internal sealed class PortableExecutable
 
         var entry = start + data.Offset;
         return FileOffset(UInt32(entry)) is { } at ? Bytes(at, UInt32(entry + 4)) : [];
+    }
+
+    /// <summary>Texte de la ressource de version (« OriginalFilename ») ; vide s'il est absent.</summary>
+    public string VersionText(string name)
+    {
+        const int VersionResource = 16;
+        ReadOnlySpan<byte> data;
+        try
+        {
+            data = Resource(VersionResource, null);
+        }
+        catch (InvalidDataException)
+        {
+            return string.Empty;
+        }
+
+        var key = Encoding.Unicode.GetBytes(name + "\0");
+
+        // Structure String : taille, taille de la valeur, type, clé, zéros jusqu'à un multiple de quatre, valeur.
+        if (data.IndexOf(key) is not (>= 6 and var at) || BinaryPrimitives.ReadUInt16LittleEndian(data[(at - 4)..]) == 0)
+        {
+            return string.Empty;
+        }
+
+        var value = data[Math.Min(data.Length, (at + key.Length + 3) & ~3)..];
+        var text = Encoding.Unicode.GetString(value[..(Math.Min(value.Length, 512) & ~1)]);
+        return text.IndexOf('\0', StringComparison.Ordinal) is >= 0 and var end ? text[..end] : text;
     }
 
     /// <summary>Un nom de plus de huit caractères est « /position » dans la table de noms (chargeurs de Linux).</summary>

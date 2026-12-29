@@ -111,6 +111,22 @@ public sealed class BootAuditorTests : IDisposable
     }
 
     [Fact]
+    public void Disc_image_is_judged_by_the_version_asked_of_cdboot()
+    {
+        var loader = new TestBootFile().SecurityVersion(3, 0).SignedBy(TestBoot.Windows2023).ToArray();
+        Write("efisys.bin", TestFat.Image("bootx64.efi", loader));
+        Write("cle.img", TestFat.Image("bootx64.efi", loader));
+        var pc = FirmwareTrust.Both with
+        {
+            MinimumVersions = [new(BootManagerKind.BootManager, new SecurityVersion(7, 0)), new(BootManagerKind.Media, new SecurityVersion(3, 0))],
+        };
+        var auditor = new BootAuditor(TestBoot.Reader(), [pc]);
+
+        Assert.True(auditor.ReadPath(Path.Combine(_folder, "efisys.bin")).Rows[0].Results[0].Starts);
+        Assert.Equal("SVN 3.0, minimum 7.0", auditor.ReadPath(Path.Combine(_folder, "cle.img")).Rows[0].Results[0].Reason);
+    }
+
+    [Fact]
     public void Udf_names_and_contents_are_exact()
     {
         var content = new byte[70_000];
@@ -147,6 +163,43 @@ public sealed class BootAuditorTests : IDisposable
         File.WriteAllText(path, "texte");
         Assert.Throws<IOException>(() => Auditor.ReadPath(path));
         Assert.Throws<FileNotFoundException>(() => Auditor.ReadPath(Path.Combine(_folder, "absent")));
+    }
+
+    [Fact]
+    public void Split_image_is_said_once()
+    {
+        Write("efi/boot/bootx64.efi", Boot2023);
+        Write("sources/win11.swm", Part(1));
+        Write("sources/win112.swm", Part(2));
+        var iso = new TestUdf().File("efi/boot/bootx64.efi", Boot2023).File("sources/install.swm", Part(1)).File("sources/install2.swm", Part(2)).Save(Path.Combine(_folder, "win.udf"));
+
+        Assert.Equal("win11.swm : Image en plusieurs parties (SWM) : non lue.", Assert.Single(Auditor.ReadPath(_folder).Problems));
+        Assert.Equal("install.swm : Image en plusieurs parties (SWM) : non lue.", Assert.Single(Auditor.ReadPath(iso).Problems));
+
+        static byte[] Part(byte number)
+        {
+            var content = new byte[300];
+            "MSWIM"u8.CopyTo(content);
+            content[40] = number;
+            content[42] = 2;
+            return content;
+        }
+    }
+
+    [Fact]
+    public void Network_folder_without_a_known_name_is_judged_all_the_same()
+    {
+        Write("snponly.efi", new TestBootFile().Sbat(("ipxe", 1)).ToArray());
+        Write("arm64/ipxe.efi", new TestBootFile { Machine = 0xAA64 }.ToArray());
+
+        var audit = Auditor.ReadPath(_folder);
+        Assert.All(audit.Families, f => Assert.Equal(["ipxe.efi", "snponly.efi"], audit.Blocked(f).Select(r => r.Names).Order()));
+        Assert.Single(Auditor.ReadPath(Path.Combine(_folder, "snponly.efi")).Blocked(audit.Families[1]));
+
+        // À côté d'un shim, ces fichiers non signés ne servent qu'aux PC sans Secure Boot.
+        Write("secureboot/shimx64.efi", new TestBootFile().Sbat(("shim", 4)).Vendor(TestBoot.Site.Certificate).SignedBy(TestBoot.Uefi2011, TestBoot.Uefi2023).ToArray());
+        audit = Auditor.ReadPath(_folder);
+        Assert.All(audit.Families, f => Assert.Empty(audit.Blocked(f)));
     }
 
     private static string Sample(string name) => Path.Combine(AppContext.BaseDirectory, "TestData", "SecureBoot", name);
