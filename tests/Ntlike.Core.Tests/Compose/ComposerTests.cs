@@ -846,6 +846,38 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(["Nouvelle image de départ"], (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).Look!.Reasons.Select(r => r.Split(" : ")[0]));
     }
 
+    /// <summary>Le build que le preset fige n'est pas écarté sans un mot : il vaut si la composition n'en choisit pas, sinon elle le dit.</summary>
+    [Fact]
+    public async Task The_build_frozen_in_the_preset_is_kept_or_named()
+    {
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+        var preset = new Preset { Name = "Parc figé" };
+        preset.Updates.Online.Build = ComposeWorld.Second;
+        var file = _world.At("fige.json");
+        PresetSerializer.SaveFile(file, preset);
+
+        var composition = ComposeWorld.Sample(c => c with { Name = "Parc", Preset = file });
+        var outcome = await _world.BuildAsync(composition);
+        AssertBuilt(outcome);
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Parc.iso"))).ServicePackBuild);
+        var kept = Assert.Single(outcome.Look!.Issues, i => i.Code == ComposeIssueCodes.PresetBuild);
+        Assert.Equal((IssueSeverity.Info, true), (kept.Severity, kept.Message.Contains(ComposeWorld.Second, StringComparison.Ordinal)));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+
+        // Les deux choisissent : la composition garde le sien, et une ligne nomme les deux builds.
+        var chosen = composition with { Name = "Parc suivi", Updates = CompositionUpdates.Build, Build = ComposeWorld.Third };
+        outcome = await _world.BuildAsync(chosen);
+        AssertBuilt(outcome);
+        Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Parc suivi.iso"))).ServicePackBuild);
+        var named = Assert.Single(outcome.Look!.Issues, i => i.Code == ComposeIssueCodes.PresetBuild);
+        Assert.Equal(IssueSeverity.Warning, named.Severity);
+        Assert.True(named.Message.Contains(ComposeWorld.Second, StringComparison.Ordinal) && named.Message.Contains(ComposeWorld.Third, StringComparison.Ordinal) && named.Message.Length <= 120, named.Message);
+
+        // Le même build des deux côtés, ou un preset sans build : rien à dire.
+        var same = await _world.CreateComposer().LookAsync(composition with { Updates = CompositionUpdates.Build, Build = ComposeWorld.Second });
+        Assert.DoesNotContain(same.Issues, i => i.Code == ComposeIssueCodes.PresetBuild);
+    }
+
     /// <summary>Un parc tenu à un build : un support refait plus loin par Microsoft n'est pas une nouveauté, et n'est pas pris pour commencer.</summary>
     [Theory]
     [InlineData(ComposeWorld.Second)]

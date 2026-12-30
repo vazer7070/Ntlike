@@ -341,6 +341,13 @@ public sealed class Composer(ComposeServices services, string workspace)
         }
 
         var (own, content, loaded) = LoadPreset(composition);
+        if (CompositionPlanner.PresetBuildIssue(composition, own) is { } frozen)
+        {
+            issues.Add(frozen);
+        }
+
+        // Le build du preset compte partout comme un build choisi : image de départ, recherche des nouveautés, empreinte.
+        composition = CompositionPlanner.WithPresetBuild(composition, own);
         var source = await _sources.FindAsync(composition, _root, refresh, cancellationToken).ConfigureAwait(false);
         issues.AddRange(source.Issues);
         var preset = CompositionPlanner.Adapt(composition, own, source.Images);

@@ -1,5 +1,7 @@
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Downloads.Linux;
+using Ntlike.Core.Downloads.Updates;
+using Ntlike.Core.Files;
 using Ntlike.Core.Linux.Packages;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
@@ -7,6 +9,7 @@ using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
 using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Compose;
 
@@ -28,6 +31,32 @@ public static class CompositionPlanner
 {
     internal const string CopyId = "compose:copy", CheckId = "compose:check", TrialId = "compose:trial", PlaceId = "compose:place";
 
+    /// <summary>
+    /// Le build que le preset fige (<c>updates.online.build</c>) vaut pour une composition qui n'en choisit pas : elle s'y arrête, comme si elle
+    /// l'avait demandé. Celle qui choisit (un build, ou aucune mise à jour) garde son choix.
+    /// </summary>
+    internal static Composition WithPresetBuild(Composition composition, Preset? preset) =>
+        composition is { System: PresetSystem.Windows, Updates: CompositionUpdates.Latest } && FrozenBuild(preset) is { } build
+            ? composition with { Updates = CompositionUpdates.Build, Build = build }
+            : composition;
+
+    /// <summary>Ce que devient le build du preset : gardé (information), ou écarté par le choix de la composition (avertissement) ; null sinon.</summary>
+    internal static ValidationIssue? PresetBuildIssue(Composition composition, Preset? preset)
+    {
+        if (composition.System != PresetSystem.Windows || FrozenBuild(preset) is not { } build)
+        {
+            return null;
+        }
+
+        var chosen = composition.Updates switch { CompositionUpdates.Build => composition.Build?.Trim() ?? string.Empty, CompositionUpdates.AsPublished => "aucune mise à jour", _ => null };
+        return chosen is null ? new ValidationIssue(IssueSeverity.Info, ComposeIssueCodes.PresetBuild, $"Mises à jour arrêtées au build du preset : {build}.") { Path = "updates" }
+            : chosen.Equals(build, StringComparison.OrdinalIgnoreCase) ? null
+            : new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.PresetBuild, $"Le preset demande le build {build} ; la composition garde son choix : {ShortText.Cut(chosen, 30)}.") { Path = "updates" };
+    }
+
+    private static string? FrozenBuild(Preset? preset) =>
+        preset?.Updates.Online.Build?.Trim() is { Length: > 0 } build && UpdateChoice.Parse(build) is not null ? ShortText.Cut(build, 20) : null;
+
     /// <summary>Preset de la construction : celui de la composition, ou un preset vide, avec les langues et les mises à jour demandées.</summary>
     /// <param name="composition">Composition.</param>
     /// <param name="preset">Preset de l'utilisateur, déjà lu ; null = aucun. Il n'est pas modifié.</param>
@@ -36,6 +65,7 @@ public static class CompositionPlanner
     {
         ArgumentNullException.ThrowIfNull(composition);
         ArgumentNullException.ThrowIfNull(media);
+        composition = WithPresetBuild(composition, preset);
         var result = preset is null ? new Preset { Name = composition.Name, System = composition.System } : PresetSerializer.Load(PresetSerializer.Save(preset)).Preset;
         if (composition.System == PresetSystem.Linux)
         {

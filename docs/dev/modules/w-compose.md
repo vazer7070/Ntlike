@@ -46,6 +46,9 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
   langues) : l'image d'une autre composition au même emplacement n'est jamais dite à jour. `NTL-CMP-106` nomme cette autre composition.
 - Un fichier de définition illisible n'est pas omis : `CompositionStore.ListUnreadable` et `FindUnreadable` le rendent avec l'erreur de lecture.
   `compose list` et la page l'affichent, `show`, `check` et `build` disent « Composition illisible », `build --all` finit par un code non nul.
+- Le build que le preset fige vaut pour une composition aux dernières mises à jour (`CompositionPlanner.WithPresetBuild`, appliqué dès
+  `PrepareAsync` : image de départ, recherche, empreinte) ; une composition qui choisit garde son choix. `NTL-CMP-107` dit lequel est retenu.
+  `updates.online.enabled` et `bootImage.*` du preset restent remplacés par la composition.
 - Le résultat WIM est un seul fichier : `Adapt` ôte le découpage du preset (`output.splitImage`), qui reste pour un dossier ou une ISO.
 - Un dossier produit remplace tout ce que contient sa place : `OccupiedFolder` refuse un dossier qui n'est pas l'image gardée, ou qui a changé depuis.
 - Le rapport porte le nom de la composition (`BuildContents.ReportName`) : deux compositions qui partagent un preset gardent chacune le leur.

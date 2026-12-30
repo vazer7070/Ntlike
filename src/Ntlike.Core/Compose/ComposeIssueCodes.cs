@@ -47,4 +47,7 @@ public static class ComposeIssueCodes
 
     /// <summary>Une autre composition gardée écrit au même emplacement.</summary>
     public const string SharedOutput = "NTL-CMP-106";
+
+    /// <summary>Le preset fige un build : il vaut pour la composition, ou elle garde le sien.</summary>
+    public const string PresetBuild = "NTL-CMP-107";
 }
