@@ -117,6 +117,43 @@ public sealed class ComposeCommandTests : IDisposable
         Assert.Contains(message, result.Errors);
     }
 
+    /// <summary>Une définition abîmée ne disparaît pas : elle est dite illisible, et la tâche de la nuit ne finit pas comme si tout allait bien.</summary>
+    [Fact]
+    public void A_definition_that_cannot_be_read_is_never_left_out_without_a_word()
+    {
+        var made = Run("compose", "Bureautique", "--source", _folder.File("support"), "--edition", "Professional", "--yes");
+        Assert.True(made.ExitCode == ExitCodes.Success, made.All);
+        var broken = Path.Combine(Workspace, CompositionStore.FolderName, "Parc.composition.json");
+        File.WriteAllText(broken, """{ "name": "Parc", "trial": "oui" }""");
+
+        var list = Run("compose", "list");
+        Assert.Equal(ExitCodes.Success, list.ExitCode);
+        Assert.Contains("Bureautique", list.Output);
+        Assert.Contains("Parc", list.Output);
+        Assert.Contains("Illisible", list.Output);
+        Assert.Equal(1, Json("compose", "list", "--json").GetArrayLength());
+        Assert.Contains("Composition illisible : Parc", Run("compose", "list", "--json").Errors);
+
+        foreach (var arguments in new string[][] { ["compose", "show", "Parc"], ["compose", "build", "Parc", "--if-newer"], ["compose", "check", "Parc"] })
+        {
+            var refused = Run(arguments);
+            Assert.Equal(ExitCodes.ValidationFailed, refused.ExitCode);
+            Assert.Contains("Composition illisible : Parc", refused.Errors);
+            Assert.Contains("trial", refused.Errors);
+        }
+
+        // Les autres sont faites, puis la commande dit ce qui n'a pas été tenu à jour.
+        var all = Run("compose", "build", "--all", "--if-newer");
+        Assert.Equal(ExitCodes.ValidationFailed, all.ExitCode);
+        Assert.Contains("À jour", all.Output);
+        Assert.Contains("Composition illisible : Parc", all.Errors);
+        var json = Run("compose", "build", "--all", "--if-newer", "--json");
+        Assert.Equal(["nothingToDo", "refused"], JsonDocument.Parse(json.Output).RootElement.EnumerateArray().Select(e => e.GetProperty("state").GetString()));
+
+        File.Delete(Path.Combine(Workspace, CompositionStore.FolderName, "Bureautique.composition.json"));
+        Assert.Contains("Composition illisible : Parc", Run("compose", "build", "--all", "--if-newer").Errors);
+    }
+
     [Fact]
     public void Building_needs_an_elevated_windows_but_looking_does_not()
     {

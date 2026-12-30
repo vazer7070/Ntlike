@@ -6,6 +6,29 @@ using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Tests.Compose;
 
+/// <summary>Fichiers des compositions d'un espace de travail.</summary>
+public sealed class CompositionStoreTests : IDisposable
+{
+    private readonly DownloadSandbox _folder = new();
+
+    public void Dispose() => _folder.Dispose();
+
+    [Fact]
+    public void A_file_that_cannot_be_read_is_listed_with_its_reason()
+    {
+        var store = new CompositionStore(_folder.At("travail"));
+        store.Save(new Composition { Name = "Bonne" });
+        File.WriteAllText(Path.Combine(store.Folder, "Abîmée.composition.json"), "{ \"name\": \"Abîmée\", \"trial\": \"oui\" }");
+        File.WriteAllText(Path.Combine(store.Folder, "Vide.composition.json"), "null");
+
+        Assert.Equal(["Bonne"], store.List().Select(k => k.Composition.Name));
+        Assert.Equal(["Abîmée", "Vide"], store.ListUnreadable().Select(u => u.Name));
+        Assert.Contains("trial", store.FindUnreadable("Abîmée")!.Reason, StringComparison.Ordinal);
+        Assert.Null(store.FindUnreadable("Bonne"));
+        Assert.Null(store.FindUnreadable("Absente"));
+    }
+}
+
 public sealed class CompositionTests : IDisposable
 {
     private readonly DownloadSandbox _sandbox = new();

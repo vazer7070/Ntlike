@@ -1846,6 +1846,7 @@ ntlike compose Serveur --system ubuntu --release 24.04 --edition live-server --y
 Un emplacement changé est une raison de construire : `--if-newer` y refait l'image.
 Avec `--format wim`, l'image n'est pas découpée, même si le preset le demande (`output.splitImage`).
 L'échec d'une étape facultative ne refuse pas l'image : `compose show` le garde en avertissement.
+Une définition illisible (fichier modifié à la main) est listée « Illisible » ; `--all` construit les autres, puis finit par le code 3.
 Avec `--trial required`, une image mal essayée ne remplace ni ne publie rien ; un essai « à regarder » la publie, avec un avertissement ; sans machine virtuelle sur l'ordinateur, la commande est refusée
 avant tout téléchargement. Chaque nuit :
 

@@ -178,8 +178,18 @@ internal sealed class Composers(
 
     public CompositionStore Store(string? workspace) => new(Workspace(workspace));
 
-    public KeptComposition Find(string? workspace, string name) =>
-        Store(workspace).Find(name) ?? throw new CliException(ExitCodes.InvalidArguments, $"Composition introuvable : {name}", "ntlike compose list");
+    public KeptComposition Find(string? workspace, string name)
+    {
+        var store = Store(workspace);
+        return store.Find(name) ?? throw Missing(store, name);
+    }
+
+    /// <summary>Composition absente, ou gardée dans un fichier qui ne se lit plus.</summary>
+    public static CliException Missing(CompositionStore store, string name) => store.FindUnreadable(name) is { } unread
+        ? new CliException(ExitCodes.ValidationFailed, Unread(unread), unread.Reason)
+        : new CliException(ExitCodes.InvalidArguments, $"Composition introuvable : {name}", "ntlike compose list");
+
+    public static string Unread(UnreadComposition unread) => $"Composition illisible : {unread.Name}";
 
     /// <summary>Raison et code de sortie qui empêchent de construire une image de ce système ici.</summary>
     public CliException? Blocker(PresetSystem system)
@@ -380,20 +390,26 @@ internal sealed record ComposeOutcomeJson(
 }
 
 /// <summary>Liste les compositions.</summary>
-internal sealed class ComposeListCommand(IAnsiConsole console, Composers composers) : Command<ComposeListCommand.Settings>
+internal sealed class ComposeListCommand(IAnsiConsole console, ErrorConsole errors, Composers composers) : Command<ComposeListCommand.Settings>
 {
     internal sealed class Settings : ComposeSettings;
 
     public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var all = composers.Store(settings.Workspace).List();
+        var store = composers.Store(settings.Workspace);
+        var (all, unread) = (store.List(), store.ListUnreadable());
         if (settings.Json)
         {
             console.WriteJson(all.Select(CompositionJson.Of).ToList());
+            foreach (var one in unread)
+            {
+                errors.Console.WriteWarning(Markup.Escape(Composers.Unread(one)));
+            }
+
             return ExitCodes.Success;
         }
 
-        if (all.Count == 0)
+        if (all.Count + unread.Count == 0)
         {
             console.WriteRawLine($"Aucune composition dans {composers.Workspace(settings.Workspace)}.");
             return ExitCodes.Success;
@@ -403,6 +419,11 @@ internal sealed class ComposeListCommand(IAnsiConsole console, Composers compose
         foreach (var (composition, state) in all)
         {
             table.AddTextRow(composition.Name, composition.SystemText, ComposeText.Image(state), state.Checked is { } date ? FrenchFormat.DateAndTime(date) : string.Empty, state.Error);
+        }
+
+        foreach (var one in unread)
+        {
+            table.AddTextRow(one.Name, string.Empty, "Illisible", string.Empty, one.Reason);
         }
 
         console.WriteFull(table);
@@ -516,7 +537,7 @@ internal sealed class ComposeSetCommand(IAnsiConsole console, Composers composer
         {
             throw string.IsNullOrWhiteSpace(name)
                 ? new CliException(ExitCodes.InvalidArguments, "Indiquez une composition, ou l'image à faire.", "ntlike compose list")
-                : new CliException(ExitCodes.InvalidArguments, $"Composition introuvable : {name}", "ntlike compose list");
+                : Composers.Missing(store, name);
         }
 
         var composition = settings.Apply(known?.Composition ?? new Composition());
@@ -643,7 +664,8 @@ internal sealed class ComposeBuildCommand(IAnsiConsole console, ErrorConsole err
     {
         var store = composers.Store(settings.Workspace);
         IReadOnlyList<Composition> wanted = settings.All ? [.. store.List().Select(k => k.Composition)] : [ComposeSetCommand.Resolve(store, settings, settings.Name)];
-        if (wanted.Count == 0)
+        var unread = settings.All ? store.ListUnreadable() : [];
+        if (wanted.Count + unread.Count == 0)
         {
             throw new CliException(ExitCodes.InvalidArguments, $"Aucune composition dans {composers.Workspace(settings.Workspace)}.");
         }
@@ -678,6 +700,15 @@ internal sealed class ComposeBuildCommand(IAnsiConsole console, ErrorConsole err
                 code = ExitCodes.Cancelled;
                 break;
             }
+        }
+
+        // Une définition illisible n'est plus tenue à jour : les autres sont faites, puis la commande le dit et ne finit pas à 0.
+        foreach (var one in cancellationToken.IsCancellationRequested ? [] : unread)
+        {
+            errors.Console.WriteError(Markup.Escape(Composers.Unread(one)));
+            errors.Console.WriteNote(Markup.Escape(one.Reason));
+            results.Add(ComposeOutcomeJson.Of(one.Name, new CompositionOutcome(CompositionOutcomeState.Refused) { Error = Composers.Unread(one), Detail = one.Reason }));
+            code = code == ExitCodes.Success ? ExitCodes.ValidationFailed : code;
         }
 
         if (settings.Json)

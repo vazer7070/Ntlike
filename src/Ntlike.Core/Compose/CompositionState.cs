@@ -79,6 +79,11 @@ public sealed record CompositionState
 /// <param name="State">Image gardée.</param>
 public sealed record KeptComposition(Composition Composition, CompositionState State);
 
+/// <summary>Définition qui n'a pas pu être lue : son image n'est plus tenue à jour tant que le fichier n'est pas corrigé.</summary>
+/// <param name="Name">Nom du fichier, sans son extension.</param>
+/// <param name="Reason">Erreur de lecture.</param>
+public sealed record UnreadComposition(string Name, string Reason);
+
 /// <summary>Compositions d'un espace de travail : deux fichiers chacune, sa définition et l'état de son image.</summary>
 /// <param name="workspace">Espace de travail.</param>
 public sealed class CompositionStore(string workspace)
@@ -90,13 +95,13 @@ public sealed class CompositionStore(string workspace)
 
     public string Folder { get; } = Path.Combine(LocalPathFileSystem.PathForThisComputer(workspace), FolderName);
 
-    /// <summary>Compositions, par nom ; un fichier illisible, ou qui ne porte pas un nom de NTLike, est omis.</summary>
+    /// <summary>Compositions, par nom ; un fichier illisible, ou qui ne porte pas un nom de NTLike, est dans <see cref="ListUnreadable"/>.</summary>
     public IReadOnlyList<KeptComposition> List()
     {
         try
         {
             return Directory.Exists(Folder)
-                ? [.. Directory.EnumerateFiles(Folder, "*" + DefinitionExtension).Select(Read).OfType<KeptComposition>().OrderBy(c => c.Composition.Name, StringComparer.CurrentCultureIgnoreCase)]
+                ? [.. Directory.EnumerateFiles(Folder, "*" + DefinitionExtension).Select(f => Read(f, out _)).OfType<KeptComposition>().OrderBy(c => c.Composition.Name, StringComparer.CurrentCultureIgnoreCase)]
                 : [];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -105,11 +110,33 @@ public sealed class CompositionStore(string workspace)
         }
     }
 
-    /// <summary>Composition de ce nom ; null si elle est absente ou illisible.</summary>
+    /// <summary>Définitions que <see cref="List"/> ne rend pas, avec la raison : elles ne disparaissent pas sans un mot.</summary>
+    public IReadOnlyList<UnreadComposition> ListUnreadable()
+    {
+        try
+        {
+            return Directory.Exists(Folder)
+                ? [.. Directory.EnumerateFiles(Folder, "*" + DefinitionExtension).Select(Unread).OfType<UnreadComposition>().OrderBy(u => u.Name, StringComparer.CurrentCultureIgnoreCase)]
+                : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Composition de ce nom ; null si elle est absente ou illisible (<see cref="FindUnreadable"/>).</summary>
     public KeptComposition? Find(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return Read(PathOf(name, DefinitionExtension));
+        return Read(PathOf(name, DefinitionExtension), out _);
+    }
+
+    /// <summary>Définition de ce nom qui n'a pas pu être lue ; null si elle est absente, ou lisible.</summary>
+    public UnreadComposition? FindUnreadable(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return Unread(PathOf(name, DefinitionExtension));
     }
 
     /// <summary>Garde une définition ; l'état de son image reste.</summary>
@@ -145,9 +172,14 @@ public sealed class CompositionStore(string workspace)
 
     private string PathOf(string name, string extension) => Path.Combine(Folder, Composition.FileNameOf(name) + extension);
 
-    private static KeptComposition? Read(string path)
+    private static UnreadComposition? Unread(string path) =>
+        File.Exists(path) && Read(path, out var problem) is null ? new UnreadComposition(Path.GetFileName(path)[..^DefinitionExtension.Length], problem ?? "Définition incomplète.") : null;
+
+    /// <param name="path">Fichier de la définition.</param>
+    /// <param name="problem">Erreur de lecture ; null si le fichier est absent, ou lu.</param>
+    private static KeptComposition? Read(string path, out string? problem)
     {
-        if (Load<Composition>(path) is not { Name.Length: > 0 } composition)
+        if (Load<Composition>(path, out problem) is not { Name.Length: > 0 } composition)
         {
             return null;
         }
@@ -156,19 +188,21 @@ public sealed class CompositionStore(string workspace)
         var file = Path.GetFileName(path)[..^DefinitionExtension.Length];
         var named = composition.FileName.Equals(file, StringComparison.OrdinalIgnoreCase) ? composition : composition with { Name = file };
         return named.FileName.Equals(file, StringComparison.OrdinalIgnoreCase)
-            ? new KeptComposition(named, Load<CompositionState>(path[..^DefinitionExtension.Length] + StateExtension) ?? new CompositionState())
+            ? new KeptComposition(named, Load<CompositionState>(path[..^DefinitionExtension.Length] + StateExtension, out _) ?? new CompositionState())
             : null;
     }
 
-    private static T? Load<T>(string path)
+    private static T? Load<T>(string path, out string? problem)
         where T : class
     {
+        problem = null;
         try
         {
             return File.Exists(path) ? NtlikeJson.Deserialize<T>(File.ReadAllText(path)) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
+            problem = ex.Message;
             return null;
         }
     }
