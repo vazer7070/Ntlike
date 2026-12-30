@@ -10,6 +10,10 @@ public sealed class FakeCompositions : ICompositions
 
     public List<KeptComposition> Kept { get; } = [];
 
+    public List<UnreadComposition> Unread { get; } = [];
+
+    public IReadOnlyList<UnreadComposition> ListUnreadable() => [.. Unread];
+
     /// <summary>Lecture rendue par composition ; sans réponse, l'image est à construire.</summary>
     public Dictionary<string, CompositionLook> Looks { get; } = new(StringComparer.Ordinal);
 

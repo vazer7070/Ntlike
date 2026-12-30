@@ -216,6 +216,8 @@
                 </WrapPanel>
               </DockPanel>
               <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource RowTemplate}" Focusable="False" />
+              <TextBlock Text="{Binding Unreadable}" Style="{StaticResource ItemDetails}" Foreground="{StaticResource DangerBrush}" ToolTip="{Binding UnreadableDetail}"
+                         Visibility="{Binding Unreadable, Converter={StaticResource NullToVisibility}}" />
             </StackPanel>
           </Border>
         </StackPanel>

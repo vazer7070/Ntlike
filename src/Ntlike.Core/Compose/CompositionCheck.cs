@@ -55,6 +55,12 @@ internal sealed class CompositionCheck(ComposeServices services)
             reasons.Add(state.Fingerprint is null ? "Composition jamais construite ainsi." : "La composition ou son preset a changé.");
         }
 
+        if (!CompositionPlanner.IsAt(composition, workspace, path))
+        {
+            // L'emplacement n'est pas dans l'empreinte : sans cette raison, le nouveau dossier resterait vide jusqu'à la prochaine publication.
+            reasons.Add($"Nouvel emplacement : {ShortPath(CompositionPlanner.OutputOf(composition, workspace, string.Empty))}.");
+        }
+
         if (composition.System == PresetSystem.Linux)
         {
             if (!isOurs)
@@ -79,7 +85,7 @@ internal sealed class CompositionCheck(ComposeServices services)
             return new CompositionCheckResult(["L'image gardée a été modifiée ou est illisible."], issues);
         }
 
-        if (source.Base.Id != state.Base?.Id && IsNewer(source, images, composition))
+        if (source.Base.Id != state.Base?.Id && IsNewer(source, images, composition, isOurs && state.Fingerprint == fingerprint))
         {
             reasons.Add($"Nouvelle image de départ : {source.Base.Name}.");
         }
@@ -88,12 +94,26 @@ internal sealed class CompositionCheck(ComposeServices services)
         {
             reasons.AddRange(await CompareUpdatesAsync(preset, state, path, images, isOurs, workspace, refresh, issues, cancellationToken).ConfigureAwait(false));
         }
-        else if (!isOurs)
+
+        if (!isOurs && (composition.Updates == CompositionUpdates.AsPublished || IsAnother(composition, preset, source, images)))
         {
             reasons.Add("L'image gardée a été modifiée.");
         }
 
         return new CompositionCheckResult([.. reasons.Distinct(StringComparer.Ordinal)], issues);
+    }
+
+    /// <summary>
+    /// Le fichier qui a pris la place de l'image gardée n'a pas les éditions ou les langues demandées : c'est une autre image, celle d'une
+    /// composition qui écrit au même endroit par exemple. Une édition que le preset change (<c>settings.edition</c>) n'est pas comparée.
+    /// </summary>
+    private static bool IsAnother(Composition composition, Preset preset, CompositionSource source, IReadOnlyList<WimImageInfo> kept)
+    {
+        var chosen = composition.Editions.Count == 0 || !string.IsNullOrWhiteSpace(preset.Settings?.Edition) ? [] : CompositionSources.Select(composition, source);
+        var asked = source.Images.Where(i => chosen.Contains(i.Index)).Select(i => i.EditionId).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var editions = kept.Select(i => i.EditionId).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return (asked.Count > 0 && editions.Count > 0 && !editions.SetEquals(asked))
+            || (composition.Language is { } language && composition.AddedLanguages.Prepend(language).Any(l => kept.Any(i => i.Languages.Count > 0 && !i.Languages.Contains(l, StringComparer.OrdinalIgnoreCase))));
     }
 
     private async Task<IReadOnlyList<WimImageInfo>?> ReadEditionsAsync(
@@ -127,11 +147,23 @@ internal sealed class CompositionCheck(ComposeServices services)
     /// Une autre version de Windows, ou un support qui contient plus que l'image gardée. Microsoft refait aussi ses supports avec des mises à jour
     /// que l'image a déjà : ce n'est pas une nouveauté pour elle.
     /// </summary>
-    private static bool IsNewer(CompositionSource source, IReadOnlyList<WimImageInfo> kept, Composition composition)
+    /// <param name="source">Image de départ publiée.</param>
+    /// <param name="kept">Éditions de l'image gardée.</param>
+    /// <param name="composition">Composition.</param>
+    /// <param name="isAsBuilt">L'image gardée est celle que cette définition a construite.</param>
+    private static bool IsNewer(CompositionSource source, IReadOnlyList<WimImageInfo> kept, Composition composition, bool isAsBuilt)
     {
         if (composition.Updates == CompositionUpdates.AsPublished || composition.Source is { Length: > 0 })
         {
             return true;
+        }
+
+        // Un parc tenu à un build y reste : un support refait au-delà n'apporte rien de ce qui est demandé. Un numéro KB ne se lit pas dans
+        // l'image : celle que cette définition a construite l'a atteint, le contrôle d'avant remplacement l'a vu.
+        if (composition.Updates == CompositionUpdates.Build && UpdateChoice.Parse(composition.Build) is { } chosen
+            && (chosen.Revision is { } revision ? kept.All(k => k.Build == chosen.Build && (k.ServicePackBuild ?? 0) >= revision) : isAsBuilt))
+        {
+            return false;
         }
 
         var published = source.Images.Where(i => i.Build is not null).MaxBy(i => (i.Build, i.ServicePackBuild));

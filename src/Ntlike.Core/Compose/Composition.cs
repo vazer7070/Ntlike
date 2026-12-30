@@ -74,7 +74,7 @@ public sealed record Composition
     /// <summary>Éditions de Windows : identifiants (<c>Professional</c>) ou index ; vide = toutes celles du support.</summary>
     public IReadOnlyList<string> Editions { get; init; } = [];
 
-    /// <summary>Langues de Windows, celle de l'installation d'abord ; vide = <c>fr-FR</c>.</summary>
+    /// <summary>Langues de Windows, celle de l'installation d'abord ; vide = <c>fr-FR</c> pour un téléchargement, celles de l'image du disque sinon.</summary>
     public IReadOnlyList<string> Languages { get; init; } = [];
 
     public ImageArchitecture Architecture { get; init; } = ImageArchitecture.Amd64;
@@ -106,9 +106,9 @@ public sealed record Composition
 
     public CompositionTrial Trial { get; init; }
 
-    /// <summary>Langue de l'installation.</summary>
+    /// <summary>Langue de l'installation ; null = celle de l'image du disque (<see cref="Source"/>), où rien n'est alors ajouté ni changé.</summary>
     [JsonIgnore]
-    public string Language => Languages.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l))?.Trim() ?? "fr-FR";
+    public string? Language => Languages.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l))?.Trim() ?? (string.IsNullOrWhiteSpace(Source) ? "fr-FR" : null);
 
     /// <summary>Langues ajoutées à celle de l'installation.</summary>
     [JsonIgnore]
@@ -126,7 +126,8 @@ public sealed record Composition
     public static string FileNameOf(string name) => IsoOutputPath.SanitizeFileName(name).Replace(' ', '-');
 
     /// <summary>Nom proposé : « Windows 11 Pro 26H2 fr-FR ».</summary>
-    public string SuggestName()
+    /// <param name="sourceLanguage">Langue lue dans l'image du disque, quand aucune n'est demandée.</param>
+    public string SuggestName(string? sourceLanguage = null)
     {
         if (System == PresetSystem.Linux)
         {
@@ -138,7 +139,7 @@ public sealed record Composition
             WindowsReleases.NameOf(Family),
             Editions is [var only] ? ShortEdition(only) : null,
             Version,
-            Language,
+            Language ?? sourceLanguage,
             AddedLanguages.Count == 0 ? null : string.Join(' ', AddedLanguages),
             Architecture == ImageArchitecture.Amd64 ? null : UpdateTarget.ArchitectureText(Architecture),
             Updates switch { CompositionUpdates.Build => Build?.Trim(), CompositionUpdates.AsPublished => "d'origine", _ => null },

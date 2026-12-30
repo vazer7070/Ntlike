@@ -3,6 +3,7 @@ using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Languages.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -33,6 +34,26 @@ public sealed class Composer(ComposeServices services, string workspace)
 
     /// <summary>Compositions gardées dans l'espace de travail.</summary>
     public CompositionStore Store { get; } = new(workspace);
+
+    /// <summary>Langue de l'image du disque d'une composition qui n'en demande pas ; null si elle en demande une, ou si l'image n'est pas lue.</summary>
+    public static string? SourceLanguage(Composition composition)
+    {
+        ArgumentNullException.ThrowIfNull(composition);
+        if (composition.System != PresetSystem.Windows || composition.Language is not null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var images = WindowsImageReader.ReadEditions(LocalPathFileSystem.PathForThisComputer(composition.Source!.Trim().Trim('"')));
+            return images.Select(i => i.DefaultLanguage ?? i.Languages.FirstOrDefault()).FirstOrDefault(l => !string.IsNullOrWhiteSpace(l));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Ce qui a changé chez l'éditeur, ce qu'il faut télécharger et ce que la construction demande. Rien n'est écrit, sauf le cache des catalogues.</summary>
     /// <param name="composition">Composition, gardée ou non.</param>
@@ -139,7 +160,8 @@ public sealed class Composer(ComposeServices services, string workspace)
         {
             if (!options.WhatIf)
             {
-                Store.Save(composition.Name, kept with { Checked = services.Time.GetUtcNow(), Error = null });
+                var isLeft = await LeaveStoppedAsync(composition, kept, options, cancellationToken).ConfigureAwait(false);
+                Store.Save(composition.Name, kept with { Checked = services.Time.GetUtcNow(), Error = isLeft ? null : kept.Error, Pending = isLeft ? null : kept.Pending });
             }
 
             progress.Show("Image à jour", 100);
@@ -319,6 +341,13 @@ public sealed class Composer(ComposeServices services, string workspace)
         }
 
         var (own, content, loaded) = LoadPreset(composition);
+        if (CompositionPlanner.PresetBuildIssue(composition, own) is { } frozen)
+        {
+            issues.Add(frozen);
+        }
+
+        // Le build du preset compte partout comme un build choisi : image de départ, recherche des nouveautés, empreinte.
+        composition = CompositionPlanner.WithPresetBuild(composition, own);
         var source = await _sources.FindAsync(composition, _root, refresh, cancellationToken).ConfigureAwait(false);
         issues.AddRange(source.Issues);
         var preset = CompositionPlanner.Adapt(composition, own, source.Images);
@@ -344,15 +373,23 @@ public sealed class Composer(ComposeServices services, string workspace)
             issues.AddRange(check.Issues);
         }
 
+        var stopped = StoppedOf(state, fingerprint, source, wanted);
+        IReadOnlyList<string> reasons = compares && stopped is not null && WaitsForPublication(stopped) ? [.. check.Reasons, "Publication à refaire."] : check.Reasons;
         var look = Estimate(composition, state, source, items) with
         {
-            IsNeeded = check.Reasons.Count > 0,
-            Reasons = check.Reasons,
+            IsNeeded = reasons.Count > 0,
+            Reasons = reasons,
             Base = source.Base,
             Items = items,
             Output = CompositionPlanner.OutputOf(composition, _root, ExtensionOf(composition)),
-            Resumes = CanContinue(state, fingerprint, source, wanted) && _journals.Read(_root, state.Pending!.BuildId) is { CanResume: true } journal && !_journals.IsRunning(journal),
+            Resumes = stopped is not null,
         };
+        if (Store.List().FirstOrDefault(k => !k.Composition.FileName.Equals(composition.FileName, StringComparison.OrdinalIgnoreCase)
+            && WinPath.EqualsPath(CompositionPlanner.OutputOf(k.Composition, _root, ExtensionOf(k.Composition)), look.Output)) is { } other)
+        {
+            issues.Add(new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.SharedOutput, $"Même emplacement que « {ShortText.Cut(other.Composition.Name, 40)} » : chacune remplace l'image de l'autre.") { Path = "output" });
+        }
+
         if (look is { FreeBytes: { } free } && free < look.DiskBytes)
         {
             issues.Add(new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.LowDiskSpace, $"Place libre : {DownloadText.Size(free)} ; il en faut environ {DownloadText.Size(look.DiskBytes)}."));
@@ -413,11 +450,20 @@ public sealed class Composer(ComposeServices services, string workspace)
         {
             request.SourceKind = image.Format == DownloadFormat.Esd ? SourceKind.MediaFolder : SourceKind.Iso;
         }
+        else if (request.ResolveSourceKind() == SourceKind.Wim && !WinPath.EqualsPath(WorkingCopy(request), WinPath.Normalize(source.Path)))
+        {
+            // Exporté dans l'espace de travail comme un ESD : le fichier gardé sur le disque n'est jamais écrit, et garde ses autres éditions.
+            request.SourceKind = SourceKind.Esd;
+        }
 
         request.Indexes = CompositionSources.Select(composition, source);
         request.KnownImages = [.. source.Images];
         return request;
     }
+
+    /// <summary>Fichier où le plan exporte une image du disque (.wim, .esd, .swm) avant de la modifier.</summary>
+    private static string WorkingCopy(BuildRequest request) =>
+        WinPath.Combine(new WorkspaceLayout(request.WorkspaceRoot).OutputDirectory, WinPath.GetFileNameWithoutExtension(request.SourcePath) + ".wim");
 
     /// <summary>Mises à jour, langues et pilotes à avoir, sans rien télécharger.</summary>
     /// <returns>Identifiants des mises à jour.</returns>
@@ -563,10 +609,16 @@ public sealed class Composer(ComposeServices services, string workspace)
         [
             new(ReportSections.Updates, ReportStatus.Done, "Image de départ") { Detail = source.Base.Name },
         ];
-        var outputs = plan.HasErrors ? [] : CompositionPlanner.Complete(composition, plan, staging, report, gate);
+        var outputs = plan.HasErrors ? [] : CompositionPlanner.Complete(composition, plan, staging, report, gate, [.. online.Updates.Select(u => u.Kb is { } kb ? $"KB{kb}" : u.Title)], Expect(composition, preset, request));
         if (!plan.HasErrors && outputs.Count == 0)
         {
             plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.InvalidOutput, "Aucun fichier à produire avec ce preset.") { Path = "result" });
+        }
+
+        if (request.ResolveSourceKind() is SourceKind.Esd or SourceKind.Swm && outputs.Count > 0 && WinPath.EqualsPath(outputs[0].Final, WorkingCopy(request)))
+        {
+            // L'export de l'image de départ remplacerait l'image gardée avant tout contrôle.
+            plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.InvalidOutput, "Ce nom est celui de l'image de départ : sa copie de travail remplacerait l'image gardée.") { Path = "name", Detail = outputs[0].Final });
         }
 
         // Les dossiers suivants portent le nom de l'image : à côté de la sienne, ils sont à cette composition.
@@ -604,13 +656,44 @@ public sealed class Composer(ComposeServices services, string workspace)
         }
 
         // Une image refusée par le contrôle est à refaire en entier ; après un essai ou une publication en échec, seule la fin l'est.
-        if (!options.Restart && CanContinue(kept, prepared.Fingerprint, prepared.Source, prepared.Wanted) && journal.Steps[journal.StoppedStep].Id != CompositionPlanner.CheckId)
+        if (!options.Restart && StoppedOf(kept, prepared.Fingerprint, prepared.Source, prepared.Wanted) is not null && journal.Steps[journal.StoppedStep].Id != CompositionPlanner.CheckId)
         {
             return journal;
         }
 
         await AbandonAsync(journal, options, cancellationToken).ConfigureAwait(false);
         return null;
+    }
+
+    /// <summary>
+    /// L'image est à jour : la construction arrêtée de cette composition (refaite sans besoin, puis coupée ou en échec) n'a plus d'objet. Laissée
+    /// là, elle refuserait chaque nuit les autres compositions de l'espace de travail, et son dossier resterait sur le disque.
+    /// </summary>
+    /// <returns>Faux si elle reste : l'ordinateur ne peut pas démonter ses images.</returns>
+    private async Task<bool> LeaveStoppedAsync(Composition composition, CompositionState kept, ComposeOptions options, CancellationToken cancellationToken)
+    {
+        if (kept.Pending is not { } pending)
+        {
+            return true;
+        }
+
+        if (services.Blocker(composition.System) is not null)
+        {
+            return false;
+        }
+
+        if (_journals.Read(_root, pending.BuildId) is { CanResume: true } journal)
+        {
+            if (_journals.IsRunning(journal))
+            {
+                throw new CompositionException(CompositionOutcomeState.Busy, ExecutionErrorCodes.AlreadyRunning, "Cette composition est déjà en cours de construction.");
+            }
+
+            await AbandonAsync(journal, options, cancellationToken).ConfigureAwait(false);
+        }
+
+        FileTree.Delete(LocalPathFileSystem.PathForThisComputer(CompositionPlanner.StagingOf(CompositionPlanner.OutputOf(composition, _root, ExtensionOf(composition)))));
+        return true;
     }
 
     private async Task AbandonAsync(BuildJournal journal, ComposeOptions options, CancellationToken cancellationToken)
@@ -622,6 +705,19 @@ public sealed class Composer(ComposeServices services, string workspace)
                 "La construction interrompue n'a pas pu être abandonnée.", result.Error);
         }
     }
+
+    /// <summary>
+    /// Construction arrêtée que la demande peut continuer ; null s'il n'y en a pas. Une autre construction faite depuis a remplacé le support et
+    /// les scripts de l'espace de travail : la suite porterait sur son image.
+    /// </summary>
+    private BuildJournal? StoppedOf(CompositionState state, string fingerprint, CompositionSource source, IReadOnlyList<string> wanted) =>
+        CanContinue(state, fingerprint, source, wanted) && _journals.List(_root).FirstOrDefault(j => !j.Installed) is { CanResume: true } journal
+            && journal.Id == state.Pending!.BuildId && !_journals.IsRunning(journal) ? journal : null;
+
+    /// <summary>L'image est construite et contrôlée ; il reste à la publier, puis à la mettre en place.</summary>
+    private static bool WaitsForPublication(BuildJournal journal) =>
+        journal.Steps.FindLastIndex(s => s.Id is CompositionPlanner.CheckId or CompositionPlanner.TrialId) is >= 0 and var tried && journal.Steps[tried].IsFinished
+            && journal.Steps.Find(s => s.Id == CompositionPlanner.PlaceId) is { IsFinished: false };
 
     /// <summary>Même demande, même image de départ, mêmes mises à jour qu'à l'arrêt.</summary>
     private static bool CanContinue(CompositionState state, string fingerprint, CompositionSource source, IReadOnlyList<string> wanted) =>
@@ -636,6 +732,15 @@ public sealed class Composer(ComposeServices services, string workspace)
         BuildResume? resume = null;
         if (stopped is not null)
         {
+            if (plan.Steps.Find(s => s.Id == CompositionPlanner.PlaceId)?.Actions.OfType<PlaceCompositionAction>().FirstOrDefault()?.Publication is { } publication)
+            {
+                // Facultative pour le plan, qui la dit finie : c'est elle qui reste à faire.
+                foreach (var failed in publication.FailedIn(stopped))
+                {
+                    failed.Reset();
+                }
+            }
+
             resume = await BuildResume.AnalyzeAsync(stopped, plan, services.Files, services.Dism(plan.Layout), services.Tools, masker, cancellationToken).ConfigureAwait(false);
             options.Observer?.Output(resume.IsComplete ? "Reprise : toutes les étapes étaient finies." : $"Reprise à l'étape {resume.NextStep + 1} sur {plan.Steps.Count} : {masker.Apply(plan.Steps[resume.NextStep].Title)}");
             if (resume.Reason is { } reason)
@@ -665,14 +770,16 @@ public sealed class Composer(ComposeServices services, string workspace)
         var outcome = new CompositionOutcome(CompositionOutcomeState.Built) { Plan = plan, Result = result, Issues = plan.Issues, Masker = masker };
 
         // L'image est en place dès que cette étape a fini : une commande de l'utilisateur en échec après elle n'y change rien.
-        var isPlaced = _journals.Read(_root, plan.Identity?.Id ?? string.Empty)?.Steps.Find(s => s.Id == CompositionPlanner.PlaceId) is { State: JournalStepState.Succeeded or JournalStepState.Warnings }
+        var journal = _journals.Read(_root, plan.Identity?.Id ?? string.Empty);
+        var isPlaced = journal?.Steps.Find(s => s.Id == CompositionPlanner.PlaceId) is { State: JournalStepState.Succeeded or JournalStepState.Warnings }
             || result.Steps.Any(s => s.StepId == CompositionPlanner.PlaceId && s.Outcome is StepOutcome.Succeeded or StepOutcome.SucceededWithWarnings);
         if (isPlaced)
         {
             state = await KeepAsync(prepared, planned, result, cancellationToken).ConfigureAwait(false);
         }
 
-        if (result.Success)
+        // Publiée avec les seuls échecs que le plan tolère : ce sont des avertissements, gardés avec l'image.
+        if (result.Success || (isPlaced && result.Completed && journal?.Steps.Count(s => s.State == JournalStepState.Failed) == state.Warnings.Count))
         {
             progress.Show("Terminé", 100);
             return outcome;
@@ -684,6 +791,27 @@ public sealed class Composer(ComposeServices services, string workspace)
             Error = result.Error ?? (result.Cancelled ? "Construction annulée." : "Construction en échec."),
         };
     }
+
+    /// <summary>Ce que la nouvelle image doit être. Une édition que le preset change (<c>settings.edition</c>) n'est pas comparée.</summary>
+    private static CompositionExpectation? Expect(Composition composition, Preset preset, BuildRequest request)
+    {
+        if (composition.System != PresetSystem.Windows)
+        {
+            return null;
+        }
+
+        var chosen = request.KnownImages.Where(i => request.Indexes.Count == 0 || request.Indexes.Contains(i.Index)).ToList();
+        var lowest = chosen.Where(i => i.Build is not null).MinBy(i => (i.Build, i.ServicePackBuild ?? 0));
+        return new CompositionExpectation(
+            composition.Editions.Count == 0 || !string.IsNullOrWhiteSpace(preset.Settings?.Edition) ? [] : [.. chosen.Select(i => i.EditionId).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)],
+            composition.Language is { } language ? [language, .. composition.AddedLanguages] : [],
+            chosen.FirstOrDefault()?.Architecture ?? ImageArchitecture.Unknown,
+            lowest?.Build,
+            lowest?.ServicePackBuild);
+    }
+
+    private static IReadOnlyList<string> Tolerated(BuildPlan plan) =>
+        plan.Steps.Find(s => s.Id == CompositionPlanner.CheckId)?.Actions.OfType<CheckCompositionAction>().FirstOrDefault()?.Tolerated ?? [];
 
     /// <summary>Garde ce que contient la nouvelle image.</summary>
     private async Task<CompositionState> KeepAsync(Prepared prepared, Planned planned, ExecutionResult result, CancellationToken cancellationToken)
@@ -728,7 +856,8 @@ public sealed class Composer(ComposeServices services, string workspace)
             Built = services.Time.GetUtcNow(),
             BuildId = planned.Plan.Identity?.Id,
             Seconds = journal?.Seconds > 0 ? journal.Seconds : result.Duration.TotalSeconds,
-            Trial = planned.Trial?.Report?.State,
+            Trial = planned.Trial?.Report?.State ?? (journal is null ? null : CompositionTrialGate.VerdictOf(journal)),
+            Warnings = journal is null ? [] : CheckCompositionAction.AcceptedIn(journal, Tolerated(planned.Plan)),
             Checked = services.Time.GetUtcNow(),
         };
         Store.Save(composition.Name, state);

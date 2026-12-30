@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Linux;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
@@ -190,14 +191,22 @@ internal sealed class CompositionSources(ComposeServices services)
                 "Éditions proposées :\n" + string.Join('\n', published.Select(i => string.Join(", ", i.Editions)).Distinct()), "editions");
         }
 
-        var newest = DownloadCatalog.Newest(suited).OrderBy(i => i.EditionFamily).ToList();
-        var image = newest.Find(i => i.Language.Equals(composition.Language, StringComparison.OrdinalIgnoreCase))
-            ?? newest.Find(i => i.Language.Equals(EnglishMedia, StringComparison.OrdinalIgnoreCase))
-            ?? throw NotPublished($"{composition.SystemText} n'est pas proposé en {composition.Language}.", "Langues : " + string.Join(", ", newest.Select(i => i.Language).Distinct().Order(StringComparer.Ordinal)), "languages");
-        var issues = new List<ValidationIssue>();
-        if (!image.Language.Equals(composition.Language, StringComparison.OrdinalIgnoreCase))
+        // Un build choisi ne s'atteint que d'un support qui ne l'a pas dépassé : le plus récent de ceux-là, tant que le catalogue en propose.
+        if (composition.Updates == CompositionUpdates.Build && UpdateChoice.Parse(composition.Build) is { Build: { } build, Revision: { } revision }
+            && suited.Where(i => i.Build is not null && MediaCatalogParser.BuildKey(i.Build).CompareTo((build, revision)) <= 0).ToList() is { Count: > 0 } within)
         {
-            issues.Add(new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.LanguageAdded, $"Support publié en {image.Language} seulement : {composition.Language} y sera ajouté.") { Path = "languages" });
+            suited = within;
+        }
+
+        var newest = DownloadCatalog.Newest(suited).OrderBy(i => i.EditionFamily).ToList();
+        var language = composition.Language!;
+        var image = newest.Find(i => i.Language.Equals(language, StringComparison.OrdinalIgnoreCase))
+            ?? newest.Find(i => i.Language.Equals(EnglishMedia, StringComparison.OrdinalIgnoreCase))
+            ?? throw NotPublished($"{composition.SystemText} n'est pas proposé en {language}.", "Langues : " + string.Join(", ", newest.Select(i => i.Language).Distinct().Order(StringComparer.Ordinal)), "languages");
+        var issues = new List<ValidationIssue>();
+        if (!image.Language.Equals(language, StringComparison.OrdinalIgnoreCase))
+        {
+            issues.Add(new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.LanguageAdded, $"Support publié en {image.Language} seulement : {language} y sera ajouté.") { Path = "languages" });
         }
 
         if (errors.Count > 0)

@@ -1,5 +1,7 @@
+using Ntlike.Core.Downloads;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
@@ -9,15 +11,39 @@ using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Compose;
 
+/// <summary>Ce que la nouvelle image Windows doit être, d'après la demande et l'image de départ.</summary>
+/// <param name="Editions">Éditions demandées (<c>Professional</c>) ; vide = non comparées.</param>
+/// <param name="Languages">Langues demandées ; vide = celles de l'image de départ.</param>
+/// <param name="Architecture">Architecture de l'image de départ.</param>
+/// <param name="Build">Build de l'image de départ.</param>
+/// <param name="Revision">Sa révision.</param>
+public sealed record CompositionExpectation(IReadOnlyList<string> Editions, IReadOnlyList<string> Languages, ImageArchitecture Architecture, int? Build, int? Revision)
+{
+    /// <summary>Image à relire : fichier ou dossier construit.</summary>
+    public string Image { get; init; } = string.Empty;
+}
+
 /// <summary>
-/// Arrête la construction, avant toute publication, si une étape facultative a échoué ou si une mise à jour manque : une image incomplète ne
-/// remplace pas celle qui marche.
+/// Arrête la construction, avant toute publication, si une étape que le plan ne tolère pas a échoué ou si une mise à jour manque : une image
+/// incomplète ne remplace pas celle qui marche. L'échec d'une étape facultative reste un avertissement, comme dans toute construction.
 /// </summary>
 /// <param name="Workspace">Espace de travail.</param>
 /// <param name="BuildId">Construction en cours.</param>
 /// <param name="Files">Fichiers qui doivent exister.</param>
 public sealed record CheckCompositionAction(string Workspace, string BuildId, IReadOnlyList<string> Files) : HostedAction
 {
+    /// <summary>Étapes dont le plan tolère l'échec (<see cref="FailurePolicy.Continue"/>).</summary>
+    public IReadOnlyList<string> Tolerated { get; init; } = [];
+
+    /// <summary>
+    /// Mises à jour que la composition a choisies (<c>KB5072033</c>) : elles seules doivent être dans l'image. Un paquet du preset que l'image
+    /// refuse, déjà remplacé par exemple, reste une ligne du rapport comme dans toute construction.
+    /// </summary>
+    public IReadOnlyList<string> Updates { get; init; } = [];
+
+    /// <summary>Ce que la nouvelle image doit être ; null = elle n'est pas relue.</summary>
+    public CompositionExpectation? Expected { get; init; }
+
     public override string Summary => "Étapes réussies, mises à jour présentes, fichiers écrits";
 
     public override IReadOnlyList<string> Details => [.. Files];
@@ -35,7 +61,12 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
         ArgumentNullException.ThrowIfNull(context);
         if (new BuildJournals(context.Files).Read(Workspace, BuildId) is { } journal)
         {
-            var problems = ProblemsOf(journal);
+            foreach (var accepted in AcceptedIn(journal, Tolerated))
+            {
+                context.Warn(accepted);
+            }
+
+            var problems = ProblemsOf(journal, Tolerated, Updates);
             if (problems.Count > 0)
             {
                 foreach (var problem in problems.Skip(1))
@@ -52,15 +83,74 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
             context.Fail($"{WinPath.GetFileName(missing)} n'a pas été écrit. L'image précédente reste en place.");
         }
 
+        if (Expected is { } expected)
+        {
+            Compare(expected, context);
+        }
+
         return Task.CompletedTask;
     }
 
+    /// <summary>
+    /// Relit l'image construite : le journal dit ce qui a été fait, pas ce qu'une commande du preset ou un autre programme a mis à sa place.
+    /// Une autre édition, une autre architecture ou un build d'avant l'image de départ font une autre image que celle demandée.
+    /// </summary>
+    private static void Compare(CompositionExpectation expected, IHostedActionContext context)
+    {
+        IReadOnlyList<WimImageInfo> images;
+        try
+        {
+            images = WindowsImageReader.ReadEditions(LocalPathFileSystem.PathForThisComputer(expected.Image));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
+        {
+            context.Warn($"Nouvelle image non relue : {ShortText.Cut(ex.Message, 100)}");
+            return;
+        }
+
+        foreach (var language in expected.Languages.Where(l => images.Any(i => i.Languages.Count > 0 && !i.Languages.Contains(l, StringComparer.OrdinalIgnoreCase))))
+        {
+            context.Warn($"Langue demandée absente de la nouvelle image : {language}.");
+        }
+
+        var editions = images.Select(i => i.EditionId).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        string? problem = null;
+        if (expected.Editions.Count > 0 && editions.Count > 0 && !editions.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(expected.Editions))
+        {
+            problem = $"Éditions de la nouvelle image : {ShortText.Cut(string.Join(", ", editions), 30)}, au lieu de {ShortText.Cut(string.Join(", ", expected.Editions), 30)}.";
+        }
+        else if (images.FirstOrDefault(i => i.Architecture != ImageArchitecture.Unknown && expected.Architecture != ImageArchitecture.Unknown && i.Architecture != expected.Architecture) is { } other)
+        {
+            problem = $"Architecture de la nouvelle image : {ImageArchitectures.Tag(other.Architecture)}, au lieu de {ImageArchitectures.Tag(expected.Architecture)}.";
+        }
+        else if (expected.Build is { } build && images.Where(i => i.Build is not null).MinBy(i => (i.Build, i.ServicePackBuild ?? 0)) is { } lowest
+            && (lowest.Build!.Value, lowest.ServicePackBuild ?? 0).CompareTo((build, expected.Revision ?? 0)) < 0)
+        {
+            problem = $"Build de la nouvelle image : {CompositionSources.VersionOf([lowest])}, en deçà de l'image de départ ({build}.{expected.Revision ?? 0}).";
+        }
+
+        if (problem is not null)
+        {
+            context.Fail($"{problem} L'image précédente reste en place.");
+        }
+    }
+
+    /// <summary>Échecs que le plan tolère, avant la mise en place : l'image est publiée avec eux.</summary>
+    internal static IReadOnlyList<string> AcceptedIn(BuildJournal journal, IReadOnlyList<string> tolerated) =>
+        [.. journal.Steps.TakeWhile(s => s.Id != CompositionPlanner.PlaceId).Where(s => s.State == JournalStepState.Failed && tolerated.Contains(s.Id, StringComparer.Ordinal)).Select(Describe)];
+
+    private static string Describe(JournalStep step) => $"Étape en échec : {ShortText.Cut(step.Title, 80)}.";
+
+    /// <summary>« KB5072033 (mise à jour cumulative) » est la mise à jour « KB5072033 ».</summary>
+    private static bool IsAmong(IReadOnlyList<string> updates, string name) =>
+        updates.Any(u => name.Equals(u, StringComparison.OrdinalIgnoreCase) || name.StartsWith(u + " ", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Ce qui rend l'image incomplète, une phrase chacun.</summary>
-    internal static IReadOnlyList<string> ProblemsOf(BuildJournal journal) =>
+    internal static IReadOnlyList<string> ProblemsOf(BuildJournal journal, IReadOnlyList<string> tolerated, IReadOnlyList<string> updates) =>
     [
-        .. journal.Steps.Where(s => s.State == JournalStepState.Failed).Select(s => $"Étape en échec : {ShortText.Cut(s.Title, 80)}."),
+        .. journal.Steps.Where(s => s.State == JournalStepState.Failed && !tolerated.Contains(s.Id, StringComparer.Ordinal)).Select(Describe),
         .. journal.Steps.SelectMany(s => s.Report)
-            .Where(e => e.Section == ReportSections.Updates && e.Status is ReportStatus.NotFound or ReportStatus.Failed or ReportStatus.Refused)
+            .Where(e => e.Section == ReportSections.Updates && e.Status is ReportStatus.NotFound or ReportStatus.Failed or ReportStatus.Refused && IsAmong(updates, e.Name))
             .Select(e => $"Mise à jour absente de l'image : {ShortText.Cut(e.Name, 80)}.")
             .Distinct(StringComparer.Ordinal),
     ];
@@ -78,6 +168,16 @@ public sealed class CompositionTrialGate(TrialRunner runner, ITrialHost host, Tr
 {
     /// <summary>Verdict du dernier essai.</summary>
     internal TrialReport? Report { get; private set; }
+
+    private const string ReportName = "Essai avant publication";
+
+    /// <summary>Verdict d'un essai fait avant une reprise, qui ne le refait pas ; null sans essai.</summary>
+    internal static TrialCheckState? VerdictOf(BuildJournal journal) => journal.Steps.Find(s => s.Id == CompositionPlanner.TrialId)?.Report.Find(e => e.Name == ReportName)?.Status switch
+    {
+        ReportStatus.Done => TrialCheckState.Right,
+        ReportStatus.Info => TrialCheckState.Review,
+        _ => null,
+    };
 
     /// <summary>Programme qui fait tourner la machine.</summary>
     internal TrialEngine Engine => host.Engine;
@@ -125,7 +225,7 @@ public sealed class CompositionTrialGate(TrialRunner runner, ITrialHost host, Tr
             }
 
             context.Warn($"Image publiée sans essai : {problem}");
-            context.Contribute(new ReportEntry(ReportSections.Deployment, ReportStatus.NotRun, "Essai avant publication") { Detail = problem });
+            context.Contribute(new ReportEntry(ReportSections.Deployment, ReportStatus.NotRun, ReportName) { Detail = problem });
             return;
         }
 
@@ -138,14 +238,21 @@ public sealed class CompositionTrialGate(TrialRunner runner, ITrialHost host, Tr
         Report = await runner.RunAsync(plan, secrets, inputs, progress => Show(progress, plan, context), cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var first = Report.Checks.FirstOrDefault(c => c.State == Report.State && c.State != TrialCheckState.Right);
-        context.Contribute(new ReportEntry(ReportSections.Deployment, Report.State == TrialCheckState.Right ? ReportStatus.Done : ReportStatus.Failed, "Essai avant publication")
+        // « À regarder » n'est pas un échec (une erreur d'un service au journal, un périphérique sans pilote) : l'image est publiée, avec ce verdict.
+        var isRefused = Report.State == TrialCheckState.Failed || (isRequired && Report.State == TrialCheckState.Skipped);
+        context.Contribute(new ReportEntry(ReportSections.Deployment, isRefused ? ReportStatus.Failed : Report.State == TrialCheckState.Right ? ReportStatus.Done : ReportStatus.Info, ReportName)
         {
             Detail = $"{Report.Verdict}\n{plan.Folder}",
         });
+        var reason = first is null ? Report.Verdict : $"{first.Name}, {first.Actual}".TrimEnd(' ', ',');
+        if (isRefused)
+        {
+            context.Fail($"L'essai n'est pas bon : {ShortText.Cut(reason, 120)}. L'image précédente reste en place.");
+        }
+
         if (Report.State != TrialCheckState.Right)
         {
-            var reason = first is null ? Report.Verdict : $"{first.Name}, {first.Actual}".TrimEnd(' ', ',');
-            context.Fail($"L'essai n'est pas bon : {ShortText.Cut(reason, 120)}. L'image précédente reste en place.");
+            context.Warn($"Essai à regarder : {ShortText.Cut(reason, 120)}.");
         }
     }
 
@@ -189,11 +296,24 @@ public sealed record TryCompositionAction : HostedAction
     public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken) => _gate.RunAsync(Image, context, cancellationToken);
 }
 
+/// <summary>Étapes qui envoient l'image ailleurs : serveur, partage. Chacune est tentée, même si une autre a échoué.</summary>
+/// <param name="Workspace">Espace de travail.</param>
+/// <param name="BuildId">Construction en cours.</param>
+/// <param name="Steps">Identifiants des étapes.</param>
+public sealed record CompositionPublication(string Workspace, string BuildId, IReadOnlyList<string> Steps)
+{
+    /// <summary>Celles qui ont échoué.</summary>
+    internal IReadOnlyList<JournalStep> FailedIn(BuildJournal journal) => [.. journal.Steps.Where(s => s.State == JournalStepState.Failed && Steps.Contains(s.Id, StringComparer.Ordinal))];
+}
+
 /// <summary>Donne aux fichiers construits la place de ceux de l'image précédente, par un renommage.</summary>
 /// <param name="Outputs">Fichiers et dossiers.</param>
 /// <param name="Staging">Dossier où ils ont été construits ; il disparaît.</param>
 public sealed record PlaceCompositionAction(IReadOnlyList<StagedOutput> Outputs, string Staging) : HostedAction
 {
+    /// <summary>Publication : tant qu'elle a échoué quelque part, l'image précédente reste en place et la reprise la refait.</summary>
+    public CompositionPublication? Publication { get; init; }
+
     public override string Summary => "Remplacement en une fois";
 
     public override IReadOnlyList<string> Details => [.. Outputs.Select(o => o.Final)];
@@ -211,6 +331,16 @@ public sealed record PlaceCompositionAction(IReadOnlyList<StagedOutput> Outputs,
     public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
+        if (Publication is { } publication && new BuildJournals(context.Files).Read(publication.Workspace, publication.BuildId) is { } journal && publication.FailedIn(journal) is { Count: > 0 } failed)
+        {
+            foreach (var other in failed.Skip(1))
+            {
+                context.Warn(Describe(other));
+            }
+
+            context.Fail($"Publication en échec : {Describe(failed[0])} L'image précédente reste en place.");
+        }
+
         foreach (var output in Outputs)
         {
             Place(LocalPathFileSystem.PathForThisComputer(output.Staged), LocalPathFileSystem.PathForThisComputer(output.Final));
@@ -220,6 +350,8 @@ public sealed record PlaceCompositionAction(IReadOnlyList<StagedOutput> Outputs,
         return Task.CompletedTask;
     }
 
+    private static string Describe(JournalStep step) => $"{ShortText.Cut(step.Title, 80)}{(string.IsNullOrWhiteSpace(step.Error) ? string.Empty : $" ({ShortText.Cut(step.Error.TrimEnd('.', ' '), 120)})")}.";
+
     private static void Place(string staged, string final)
     {
         if (File.Exists(staged))
@@ -227,6 +359,12 @@ public sealed record PlaceCompositionAction(IReadOnlyList<StagedOutput> Outputs,
             if (Directory.Exists(final))
             {
                 throw new IOException($"Un dossier porte déjà ce nom : {final}");
+            }
+
+            // L'ISO ou le disque virtuel d'un preset peut avoir un dossier à lui, pas encore créé.
+            if (Path.GetDirectoryName(final) is { Length: > 0 } folder)
+            {
+                Directory.CreateDirectory(folder);
             }
 
             FileTree.Replace(staged, final);

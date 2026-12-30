@@ -32,6 +32,7 @@ Onglet **Image à jour**, ou [`ntlike compose`](cli.md#ntlike-compose-build) : l
 
 **Mises à jour** : les dernières, aucune, ou jusqu'à un build (`26100.4349`, `KB5060842`). **Essai avant remplacement** installe la nouvelle image dans une
 machine virtuelle ; un essai en échec ne remplace et ne publie rien. Une langue que l'éditeur ne publie pas est ajoutée au support d'une autre.
+Une image du disque garde ses langues tant qu'aucune n'est choisie ; son fichier n'est jamais modifié.
 
 Une construction arrêtée reprend avec **Reprendre**. Chaque nuit, sans personne : l'icône **Copier la commande** donne celle à mettre dans le planificateur de
 tâches ; elle ne fait rien quand rien n'est nouveau.

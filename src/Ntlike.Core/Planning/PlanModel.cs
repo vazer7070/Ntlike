@@ -107,6 +107,9 @@ public sealed record BuildContents
 
     /// <summary>Nom du rapport à côté du fichier produit ; null = celui du preset.</summary>
     public string? ReportName { get; init; }
+
+    /// <summary>Composition qui a fait ce plan (<c>ntlike compose</c>) ; null pour une construction ordinaire.</summary>
+    public string? Composition { get; init; }
 }
 
 /// <summary>Place occupée sur le volume d'un chemin.</summary>

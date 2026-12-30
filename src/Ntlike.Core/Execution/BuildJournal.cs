@@ -129,6 +129,13 @@ public sealed class BuildJournal
 
     public PresetSystem System { get; init; }
 
+    /// <summary>
+    /// Composition qui construit ; null pour une construction ordinaire. Sa reprise passe par elle : refait depuis le preset seul, le plan
+    /// n'aurait ni ses mises à jour, ni son contrôle, ni son essai.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Composition { get; init; }
+
     /// <summary>Travail sur un Windows installé (<see cref="BuildContents.Installed"/>) : il se relance, il ne se reprend pas.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Installed { get; init; }
@@ -348,6 +355,7 @@ public sealed class BuildJournal
             Preset = plan.PresetName,
             PresetFile = plan.PresetFile,
             System = plan.System,
+            Composition = contents.Composition,
             Installed = contents.Installed,
             Machine = Environment.MachineName,
             Workspace = plan.Layout.Root,

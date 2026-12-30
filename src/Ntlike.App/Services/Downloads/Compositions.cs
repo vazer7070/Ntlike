@@ -23,6 +23,9 @@ public interface ICompositions
 {
     IReadOnlyList<KeptComposition> List();
 
+    /// <summary>Définitions qui ne se lisent plus : absentes de <see cref="List"/>, leur image n'est plus tenue à jour.</summary>
+    IReadOnlyList<UnreadComposition> ListUnreadable();
+
     /// <summary>Garde une définition ; celle qu'elle remplace peut porter un autre nom, son image la suit.</summary>
     void Save(Composition composition, string? previousName);
 
@@ -66,6 +69,8 @@ internal sealed class Compositions(
     IServiceProvider provider) : ICompositions
 {
     public IReadOnlyList<KeptComposition> List() => Create().Store.List();
+
+    public IReadOnlyList<UnreadComposition> ListUnreadable() => Create().Store.ListUnreadable();
 
     public void Save(Composition composition, string? previousName)
     {

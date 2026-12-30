@@ -44,6 +44,41 @@ public sealed class ComposeViewModelTests : IDisposable
         Assert.Empty(Kept.Requests);
     }
 
+    /// <summary>Une définition abîmée reste visible : son image n'est plus tenue à jour.</summary>
+    [Fact]
+    public async Task A_definition_that_cannot_be_read_is_shown()
+    {
+        Kept.Unread.Add(new UnreadComposition("Parc", "$.trial : valeur inconnue"));
+        await OpenAsync();
+        Assert.Equal(("Illisible : Parc", "Parc : $.trial : valeur inconnue", true), (Page.Unreadable, Page.UnreadableDetail, Page.IsListVisible));
+
+        Kept.Unread.Clear();
+        await Page.RefreshAsync();
+        Assert.Equal((null, null, false), (Page.Unreadable, Page.UnreadableDetail, Page.IsListVisible));
+    }
+
+    /// <summary>La langue proposée d'office n'est pas ajoutée à une image du disque, qui garde les siennes.</summary>
+    [Fact]
+    public async Task An_image_of_the_disk_keeps_its_languages_unless_one_is_chosen()
+    {
+        await OpenAsync();
+        Page.Source = @"D:\ISO\Win11_English.iso";
+        Assert.Equal((null, "Windows 11"), (Page.Language, Page.SuggestedName));
+
+        await Page.SaveCommand.ExecuteAsync(null);
+        Assert.Empty(Assert.Single(Kept.Kept).Composition.Languages);
+
+        // Choisie, elle est ajoutée ; sans image du disque, la langue proposée revient.
+        Page.NewCommand.Execute(null);
+        Page.Source = @"D:\ISO\Win11_English.iso";
+        Page.Source = string.Empty;
+        Assert.Equal("fr-FR", Page.Language);
+        Page.Source = @"D:\ISO\Win11_English.iso";
+        Page.Language = "fr-FR";
+        Page.AddedLanguages = "de-DE";
+        Assert.Equal("Windows 11 fr-FR de-DE", Page.SuggestedName);
+    }
+
     [Fact]
     public async Task A_description_is_kept_then_its_needs_are_read()
     {

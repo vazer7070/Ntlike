@@ -1,9 +1,11 @@
 using Ntlike.Core.Compose;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
 using Ntlike.Core.Security;
 using Ntlike.Core.Trials;
 using Ntlike.Core.Updates;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
 
@@ -233,6 +235,99 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.DoesNotContain(Directory.GetFileSystemEntries(Path.GetDirectoryName(path)!), p => p.EndsWith(".nouveau", StringComparison.Ordinal) || p.EndsWith(".ancien", StringComparison.Ordinal));
     }
 
+    /// <summary>Un échec que le plan tolère (étape facultative) reste un avertissement : il ne refuse pas l'image nuit après nuit.</summary>
+    [Fact]
+    public async Task A_failure_the_plan_tolerates_is_a_kept_warning_and_the_image_is_published()
+    {
+        var preset = new Preset { Name = "Poste" };
+        preset.Output.Renames.Add(new EditionRename { Index = 2, Name = "Poste de bureau" });
+        var file = _world.At("poste.json");
+        PresetSerializer.SaveFile(file, preset);
+        var composition = ComposeWorld.Sample(c => c with { Preset = file });
+        _world.Tools.Fails = c => c.Contains("renommage des éditions", StringComparison.Ordinal) ? 5 : null;
+
+        var outcome = await _world.BuildAsync(composition);
+        AssertBuilt(outcome);
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+        Assert.Equal(["Étape en échec : Renommage des éditions (nom affiché par le programme d'installation)."], outcome.Kept.Warnings);
+        Assert.Null(outcome.Kept.Error);
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+        Assert.Single(_world.CreateComposer().Store.Find(composition.Name)!.State.Warnings);
+    }
+
+    /// <summary>Seules les mises à jour que la composition a choisies comptent : un paquet du preset « non applicable » ne refuse pas l'image.</summary>
+    [Fact]
+    public async Task A_package_of_the_preset_that_does_not_apply_never_refuses_the_image()
+    {
+        var refused = new ReportEntry(ReportSections.Updates, ReportStatus.Refused, "KB5005260 (mise à jour Safe OS)") { Detail = "Non applicable à cette image (0x800F081E)" };
+        _world.Tools.Says = c => c.Contains("remplacement de l'image par l'export", StringComparison.Ordinal) ? [refused.ToLine()] : [];
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample());
+        AssertBuilt(outcome);
+        Assert.Contains(outcome.Result!.Steps.SelectMany(s => s.Report), e => (e.Status, e.Name) == (ReportStatus.Refused, refused.Name));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true })).State);
+    }
+
+    /// <summary>Le contrôle relit la nouvelle image : une autre édition, ou un build d'avant l'image de départ, ne remplace rien.</summary>
+    [Theory]
+    [InlineData("Core", "26200.8000", "Éditions de la nouvelle image : Core, au lieu de Professional.")]
+    [InlineData("Professional", "26200.7000", "Build de la nouvelle image : 26200.7000, en deçà de l'image de départ (26200.8000).")]
+    public async Task The_check_reads_the_new_image_itself(string edition, string build, string problem)
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        var before = File.ReadAllBytes(_world.Kept);
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+
+        // Une commande du preset, un autre programme : quelque chose remplace l'image juste avant l'ISO.
+        _world.Tools.Before = c =>
+        {
+            if (c.Contains("création de l'ISO", StringComparison.Ordinal))
+            {
+                FakeWindowsTools.Install(build, "de-DE", edition).Save(Path.Combine(_world.Workspace, "Media", "sources", "install.wim"));
+            }
+        };
+
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true });
+        Assert.Equal(CompositionOutcomeState.Failed, outcome.State);
+        Assert.Contains(problem + " L'image précédente reste en place.", outcome.Error, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(_world.Kept));
+        Assert.Contains(outcome.Result!.Warnings, w => w.Contains("Langue demandée absente de la nouvelle image : fr-FR.", StringComparison.Ordinal));
+    }
+
+    /// <summary>L'ISO et le disque virtuel du preset attendent aussi le contrôle, puis prennent la place que dit le preset.</summary>
+    [Theory]
+    [InlineData(CompositionResult.Folder)]
+    [InlineData(CompositionResult.Wim)]
+    public async Task The_other_files_of_the_preset_wait_for_the_check_and_keep_their_place(CompositionResult result)
+    {
+        var preset = new Preset { Name = "Poste" };
+        (preset.Output.CreateIso, preset.Output.IsoPath) = (true, @"{output}\iso\poste.iso");
+        var file = _world.At("poste.json");
+        PresetSerializer.SaveFile(file, preset);
+        var composition = ComposeWorld.Sample(c => c with { Result = result, Preset = file });
+        AssertBuilt(await _world.BuildAsync(composition));
+        var iso = _world.Output(Path.Combine("iso", "poste.iso"));
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(iso)).ServicePackBuild);
+        var before = File.ReadAllBytes(iso);
+        _world.Site.Updates.Add(new Downloads.Updates.SiteUpdate(Downloads.Updates.CatalogSite.Id(5), $"2026-12 Cumulative Update for Windows 11, version 25H2 for x64-based Systems (KB5100005) ({ComposeWorld.Third})", "12/8/2026")
+        {
+            Files = [("windows11.0-kb5100005-x64_x.msu", "Package_for_ServicingStack_8117~31bf3856ad364e35~amd64~~26200.8117.1.1"u8.ToArray())],
+        });
+
+        var outcome = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true });
+        Assert.Equal(CompositionOutcomeState.Failed, outcome.State);
+        Assert.Contains("L'image précédente reste en place.", outcome.Error, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(iso));
+
+        (preset.Output.VirtualDisk.Enabled, preset.Output.VirtualDisk.Path) = (true, @"{output}\disques\poste.vhdx");
+        PresetSerializer.SaveFile(file, preset);
+        var draft = await _world.BuildAsync(composition, new ComposeOptions { WhatIf = true });
+        Assert.NotNull(draft.Plan?.Contents);
+        var folder = new WorkspaceLayout(_world.Workspace).OutputDirectory;
+        Assert.Equal(
+            [WinPath.Combine(folder, "iso", "poste.iso"), WinPath.Combine(folder, "disques", "poste.vhdx")],
+            draft.Plan!.Contents!.Outputs.Where(o => o.Label is "ISO" or "Disque virtuel").Select(o => o.Path));
+    }
+
     /// <summary>Un dossier produit remplace tout ce que contient sa place : les fichiers de quelqu'un n'y passent jamais.</summary>
     [Fact]
     public async Task A_folder_with_other_files_is_never_replaced()
@@ -372,6 +467,39 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
     }
 
+    /// <summary>« À regarder » n'est pas un échec : même avec un essai obligatoire, l'image est publiée et le verdict gardé.</summary>
+    [Fact]
+    public async Task A_trial_to_look_at_does_not_block_the_publication()
+    {
+        var composition = Tried(CompositionTrial.Required);
+        _world.Trials.Free = 1L << 30;
+        _world.Trials.OnCreate = _ => _world.Trials.BuildId = _world.CreateComposer().Store.Find(composition.Name)!.State.Pending!.BuildId;
+
+        var outcome = await _world.BuildAsync(composition);
+        AssertBuilt(outcome);
+        Assert.Equal(TrialCheckState.Review, outcome.Kept.Trial);
+        Assert.Contains(outcome.Result!.Warnings, w => w.StartsWith("Essai à regarder : Espace libre", StringComparison.Ordinal));
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+    }
+
+    /// <summary>Le résultat WIM est un seul fichier : l'image découpée d'un preset n'y laisserait que son premier morceau.</summary>
+    [Theory]
+    [InlineData(CompositionResult.Wim, false)]
+    [InlineData(CompositionResult.Folder, true)]
+    public async Task A_wim_result_is_never_split(CompositionResult result, bool split)
+    {
+        var preset = new Preset { Name = "Clé FAT32" };
+        preset.Output.SplitImage = true;
+        var file = _world.At("fat32.json");
+        PresetSerializer.SaveFile(file, preset);
+
+        var draft = await _world.BuildAsync(ComposeWorld.Sample(c => c with { Result = result, Preset = file }), new ComposeOptions { WhatIf = true });
+        Assert.True(draft.State == CompositionOutcomeState.Planned, string.Join('\n', draft.Issues));
+        Assert.Equal(split, draft.Plan!.Steps.Exists(s => s.Id.Contains("install.split", StringComparison.Ordinal)));
+        Assert.Equal(result == CompositionResult.Wim ? ".wim" : string.Empty, Path.GetExtension(draft.Plan.Contents!.Outputs[0].Path));
+    }
+
     [Fact]
     public async Task A_password_to_type_is_asked_before_the_download()
     {
@@ -444,6 +572,118 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.DoesNotContain("jeton-9876", outcome.Masker.Apply(Core.Execution.PlanTextRenderer.Render(outcome.Plan)), StringComparison.Ordinal);
     }
 
+    /// <summary>WDS en panne une nuit : l'image d'avant reste partout, et la nuit suivante refait la publication seule.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_failed_publication_is_done_again_before_the_image_is_called_up_to_date(bool updated)
+    {
+        var composition = Published();
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.Equal(["Import-NtlikeBootImage.ps1", "Import-NtlikeInstallImage.ps1"], Imports());
+        var before = File.ReadAllBytes(_world.Kept);
+        if (updated)
+        {
+            _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+        }
+
+        _world.Tools.Commands.Clear();
+        _world.Tools.Fails = c => c.Contains("Import-NtlikeInstallImage", StringComparison.Ordinal) ? 1 : null;
+        var outcome = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = updated });
+        Assert.Equal((CompositionOutcomeState.Failed, "compose:place"), (outcome.State, outcome.Result!.Steps.Last(s => s.Outcome == Core.Execution.StepOutcome.Failed).StepId));
+        Assert.Contains("Publication en échec : WDS", outcome.Error, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(_world.Kept));
+        Assert.Equal((outcome.Error, ComposeWorld.Second), (outcome.Kept.Error, outcome.Kept.Version));
+
+        // Les autres destinations ont reçu l'image ; seule celle qui manque est refaite.
+        Assert.Equal(["Import-NtlikeBootImage.ps1", "Import-NtlikeInstallImage.ps1"], Imports());
+        var look = await _world.CreateComposer().LookAsync(composition);
+        Assert.True(look is { IsNeeded: true, Resumes: true }, string.Join('\n', look.Reasons));
+        Assert.Contains("Publication à refaire.", look.Reasons);
+        _world.Tools.Commands.Clear();
+        _world.Tools.Fails = null;
+        outcome = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true });
+        AssertBuilt(outcome);
+        Assert.Single(_world.Tools.Commands);
+        Assert.Equal(["Import-NtlikeInstallImage.ps1"], Imports());
+        Assert.Equal(updated ? 8117 : 8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+        Assert.Equal((null, null), (outcome.Kept.Pending, outcome.Kept.Error));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+    }
+
+    /// <summary>L'espace de travail a servi à une autre image depuis : ses fichiers ne sont pas publiés sous le nom de celle-ci.</summary>
+    [Fact]
+    public async Task A_publication_never_sends_the_image_of_another_composition()
+    {
+        var composition = Published();
+        _world.Tools.Fails = c => c.Contains("Import-NtlikeInstallImage", StringComparison.Ordinal) ? 1 : null;
+        Assert.Equal(CompositionOutcomeState.Failed, (await _world.BuildAsync(composition)).State);
+        _world.Tools.Fails = null;
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample(c => c with { Name = "Autre", Editions = ["Core"] })));
+
+        string? sent = null;
+        _world.Tools.Before = c =>
+        {
+            if (c.Contains("Import-NtlikeInstallImage", StringComparison.Ordinal))
+            {
+                sent = Assert.Single(WindowsImageReader.ReadEditions(Path.Combine(_world.Workspace, "Media"))).EditionId;
+            }
+        };
+        AssertBuilt(await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true }));
+        Assert.Equal("Professional", sent);
+        Assert.Equal("Professional", Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).EditionId);
+    }
+
+    /// <summary>Preset qui importe l'image dans un serveur WDS.</summary>
+    private Composition Published(Action<Preset>? change = null)
+    {
+        var preset = TrialSamples.Preset();
+        (preset.Deployment.Wds.Enabled, preset.Deployment.Wds.Server, preset.Deployment.Wds.UseRemoting, preset.Deployment.Wds.RunImport, preset.Deployment.Wds.ImportBootImage) = (true, "srv-wds", true, true, true);
+        change?.Invoke(preset);
+        var file = _world.At("wds.json");
+        PresetSerializer.SaveFile(file, preset);
+        return ComposeWorld.Sample(c => c with { Preset = file });
+    }
+
+    /// <summary>Scripts WDS lancés.</summary>
+    private IReadOnlyList<string> Imports() => 
+    [
+        .. new[] { "Import-NtlikeBootImage.ps1", "Import-NtlikeInstallImage.ps1" }.Where(s => _world.Tools.Commands.Exists(c => c.Contains(s, StringComparison.Ordinal))),
+    ];
+
+    /// <summary>
+    /// Une reconstruction que rien ne demandait, coupée ou en échec, ne reste pas en travers : « à jour » abandonne ce qui est à cette composition,
+    /// et les autres construisent la même nuit.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_up_to_date_image_leaves_no_stopped_build_of_its_own(bool cut)
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        var before = File.ReadAllBytes(_world.Kept);
+        _world.Tools.Fails = c => c.Contains("création de l'ISO", StringComparison.Ordinal) ? 5 : null;
+        Assert.Equal(CompositionOutcomeState.Failed, (await _world.BuildAsync(ComposeWorld.Sample())).State);
+        _world.Tools.Fails = null;
+        var journals = new Core.Execution.BuildJournals(Core.Execution.LocalPathFileSystem.ForThisComputer());
+        if (cut)
+        {
+            var journal = journals.List(_world.Workspace)[0];
+            (journal.State, journal.ProcessId, journal.ProcessStarted) = (Core.Execution.BuildState.Running, int.MaxValue, DateTimeOffset.UnixEpoch);
+            journals.Save(journal);
+        }
+
+        Assert.True(Directory.Exists(_world.Kept + ".nouveau"));
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true });
+        Assert.Equal(CompositionOutcomeState.NothingToDo, outcome.State);
+        Assert.Equal((null, null), (outcome.Kept.Pending, outcome.Kept.Error));
+        Assert.Equal(Core.Execution.BuildState.Abandoned, journals.List(_world.Workspace)[0].State);
+        Assert.False(Directory.Exists(_world.Kept + ".nouveau"));
+        Assert.Empty(await _world.Tools.GetMountedImagesAsync());
+        Assert.Equal(before, File.ReadAllBytes(_world.Kept));
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample(c => c with { Name = "Autre", Editions = ["Core"] }), new ComposeOptions { IfNewer = true }));
+    }
+
     [Fact]
     public async Task Another_build_of_the_workspace_is_never_lost_silently()
     {
@@ -456,6 +696,7 @@ public sealed class ComposerTests : IAsyncLifetime
         // Coupée par une panne, l'autre construction est à reprendre ou à abandonner par la personne.
         var journals = new Core.Execution.BuildJournals(Core.Execution.LocalPathFileSystem.ForThisComputer());
         var journal = Assert.Single(journals.List(_world.Workspace));
+        Assert.Equal(other.Name, journal.Composition);
         var (state, process) = (journal.State, journal.ProcessId);
         (journal.State, journal.ProcessId, journal.ProcessStarted) = (Core.Execution.BuildState.Running, int.MaxValue, DateTimeOffset.UnixEpoch);
         journals.Save(journal);
@@ -491,6 +732,106 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
     }
 
+    /// <summary>L'emplacement changé, « à jour » laisserait le nouveau dossier vide jusqu'à la prochaine publication de Microsoft.</summary>
+    [Fact]
+    public async Task A_new_place_is_filled_without_waiting_for_an_update()
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        var moved = ComposeWorld.Sample(c => c with { Output = _world.At("partage") + Path.DirectorySeparatorChar });
+        var look = await _world.CreateComposer().LookAsync(moved);
+        Assert.StartsWith("Nouvel emplacement : ", Assert.Single(look.Reasons), StringComparison.Ordinal);
+
+        AssertBuilt(await _world.BuildAsync(moved, new ComposeOptions { IfNewer = true }));
+        Assert.True(File.Exists(Path.Combine(_world.At("partage"), Path.GetFileName(_world.Kept))));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(moved, new ComposeOptions { IfNewer = true })).State);
+    }
+
+    /// <summary>L'image gardée est à sa place même si le plan lui a donné une autre extension : sinon elle serait refaite chaque nuit.</summary>
+    [Theory]
+    [InlineData(CompositionResult.Wim, PresetSystem.Windows, null, "Parc.esd", true)]
+    [InlineData(CompositionResult.Wim, PresetSystem.Windows, null, "Parc.swm", true)]
+    [InlineData(CompositionResult.Wim, PresetSystem.Windows, null, "Parc2.wim", false)]
+    [InlineData(CompositionResult.Folder, PresetSystem.Windows, null, "Parc", true)]
+    [InlineData(CompositionResult.Iso, PresetSystem.Windows, null, "Parc.wim", false)]
+    [InlineData(CompositionResult.Iso, PresetSystem.Linux, null, "Parc.qcow2", true)]
+    [InlineData(CompositionResult.Iso, PresetSystem.Linux, null, "Parc-contenu", true)]
+    [InlineData(CompositionResult.Iso, PresetSystem.Linux, "Parc.iso", "Parc.tar.gz", true)]
+    [InlineData(CompositionResult.Iso, PresetSystem.Linux, "ailleurs/", "Parc.iso", false)]
+    public void The_kept_image_is_at_its_place_whatever_its_extension(CompositionResult result, PresetSystem system, string? output, string kept, bool expected)
+    {
+        var composition = new Composition { Name = "Parc", Result = result, System = system, Output = output };
+        Assert.Equal(expected, CompositionPlanner.IsAt(composition, @"C:\NTLike", @"C:\NTLike\Output\" + kept));
+    }
+
+    /// <summary>Deux compositions au même emplacement : aucune ne se dit à jour avec l'image de l'autre, et chacune le signale.</summary>
+    [Fact]
+    public async Task Two_compositions_at_the_same_place_are_never_up_to_date_with_the_image_of_the_other()
+    {
+        var a = ComposeWorld.Sample(c => c with { Name = "A", Output = "{output}/parc.iso" });
+        var b = ComposeWorld.Sample(c => c with { Name = "B", Editions = ["Core"], Output = "{output}/parc.iso" });
+        AssertBuilt(await _world.BuildAsync(a));
+
+        // Le même fichier, seulement recopié : ses éditions sont celles demandées, rien n'est refait.
+        File.SetLastWriteTimeUtc(_world.Output("parc.iso"), File.GetLastWriteTimeUtc(_world.Output("parc.iso")).AddHours(-1));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(a, new ComposeOptions { IfNewer = true })).State);
+        Assert.DoesNotContain((await _world.CreateComposer().LookAsync(a)).Issues, i => i.Code == ComposeIssueCodes.SharedOutput);
+
+        AssertBuilt(await _world.BuildAsync(b));
+        Assert.Equal("Core", Assert.Single(WindowsImageReader.ReadEditions(_world.Output("parc.iso"))).EditionId);
+
+        // Taille et date à la seconde disent si un fichier est celui de NTLike : ces deux images, de même taille, sont faites dans la même seconde.
+        File.SetLastWriteTimeUtc(_world.Output("parc.iso"), File.GetLastWriteTimeUtc(_world.Output("parc.iso")).AddHours(1));
+        var look = await _world.CreateComposer().LookAsync(a);
+        Assert.Equal(["L'image gardée a été modifiée."], look.Reasons);
+        var shared = Assert.Single(look.Issues, i => i.Code == ComposeIssueCodes.SharedOutput);
+        Assert.Equal((IssueSeverity.Warning, true, true), (shared.Severity, shared.Message.Contains("« B »", StringComparison.Ordinal), shared.Message.Length <= 120));
+        AssertBuilt(await _world.BuildAsync(a, new ComposeOptions { IfNewer = true }));
+        Assert.Equal("Professional", Assert.Single(WindowsImageReader.ReadEditions(_world.Output("parc.iso"))).EditionId);
+    }
+
+    /// <summary>Le fichier .wim gardé sur le disque n'est jamais écrit : il garde ses éditions, et la nuit suivante ne refait rien.</summary>
+    [Fact]
+    public async Task A_wim_of_the_disk_is_never_written()
+    {
+        var source = FakeWindowsTools.Install(ComposeWorld.First, "fr-FR", "Core", "Professional").Save(_world.At("gardee/install.wim"));
+        var before = File.ReadAllBytes(source);
+        var composition = ComposeWorld.Sample(c => c with { Name = "Du fichier", Source = source, Version = null, Editions = ["Professional"], Result = CompositionResult.Wim });
+
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.Equal(before, File.ReadAllBytes(source));
+        var edition = Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Du fichier.wim")));
+        Assert.Equal(("Professional", 8037), (edition.EditionId, edition.ServicePackBuild!.Value));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+
+        // Du nom de l'image de départ, le résultat serait remplacé par la copie de travail avant tout contrôle.
+        var named = await _world.BuildAsync(composition with { Name = "install" }, new ComposeOptions { WhatIf = true });
+        Assert.Contains(named.Issues, i => i.Code == ComposeIssueCodes.InvalidOutput && i.Severity == IssueSeverity.Error && i.Message.Length <= 120);
+    }
+
+    /// <summary>Sans langue demandée, une image du disque garde les siennes : le français n'est celle par défaut que d'un téléchargement.</summary>
+    [Fact]
+    public async Task An_image_of_the_disk_keeps_its_language_unless_one_is_asked()
+    {
+        var folder = _world.At("english");
+        FakeWindowsTools.Install(ComposeWorld.First, "en-US", "Professional").Save(Path.Combine(folder, "sources", "install.wim"));
+        FakeWindowsTools.Boot(ComposeWorld.First, "en-US").Save(Path.Combine(folder, "sources", "boot.wim"));
+        File.WriteAllText(Path.Combine(folder, "setup.exe"), "setup");
+        var composition = new Composition { Source = folder };
+        composition = composition with { Name = composition.SuggestName(Composer.SourceLanguage(composition)) };
+        Assert.Equal((null, "Windows 11 en-US", "fr-FR"), (composition.Language, composition.Name, new Composition().Language));
+
+        var look = await _world.CreateComposer().LookAsync(composition);
+        Assert.DoesNotContain(look.Items, i => i.Kind == CompositionItemKind.Language);
+        var draft = await _world.BuildAsync(composition, new ComposeOptions { WhatIf = true });
+        Assert.True(draft.State == CompositionOutcomeState.Planned, string.Join('\n', draft.Issues));
+        Assert.DoesNotContain(draft.Plan!.Steps, s => s.Id.Contains("language", StringComparison.OrdinalIgnoreCase));
+
+        look = await _world.CreateComposer().LookAsync(composition with { Languages = ["fr-FR"] });
+        Assert.Single(look.Items, i => i.Kind == CompositionItemKind.Language);
+        draft = await _world.BuildAsync(composition with { Languages = ["fr-FR"] }, new ComposeOptions { WhatIf = true });
+        Assert.Contains(draft.Plan!.Steps, s => s.Id.Contains("language", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public async Task As_published_and_a_chosen_build_are_kept()
     {
@@ -506,6 +847,63 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
         _world.PublishMedia(ComposeWorld.Second);
         Assert.Equal(["Nouvelle image de départ"], (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).Look!.Reasons.Select(r => r.Split(" : ")[0]));
+    }
+
+    /// <summary>Le build que le preset fige n'est pas écarté sans un mot : il vaut si la composition n'en choisit pas, sinon elle le dit.</summary>
+    [Fact]
+    public async Task The_build_frozen_in_the_preset_is_kept_or_named()
+    {
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+        var preset = new Preset { Name = "Parc figé" };
+        preset.Updates.Online.Build = ComposeWorld.Second;
+        var file = _world.At("fige.json");
+        PresetSerializer.SaveFile(file, preset);
+
+        var composition = ComposeWorld.Sample(c => c with { Name = "Parc", Preset = file });
+        var outcome = await _world.BuildAsync(composition);
+        AssertBuilt(outcome);
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Parc.iso"))).ServicePackBuild);
+        var kept = Assert.Single(outcome.Look!.Issues, i => i.Code == ComposeIssueCodes.PresetBuild);
+        Assert.Equal((IssueSeverity.Info, true), (kept.Severity, kept.Message.Contains(ComposeWorld.Second, StringComparison.Ordinal)));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+
+        // Les deux choisissent : la composition garde le sien, et une ligne nomme les deux builds.
+        var chosen = composition with { Name = "Parc suivi", Updates = CompositionUpdates.Build, Build = ComposeWorld.Third };
+        outcome = await _world.BuildAsync(chosen);
+        AssertBuilt(outcome);
+        Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Parc suivi.iso"))).ServicePackBuild);
+        var named = Assert.Single(outcome.Look!.Issues, i => i.Code == ComposeIssueCodes.PresetBuild);
+        Assert.Equal(IssueSeverity.Warning, named.Severity);
+        Assert.True(named.Message.Contains(ComposeWorld.Second, StringComparison.Ordinal) && named.Message.Contains(ComposeWorld.Third, StringComparison.Ordinal) && named.Message.Length <= 120, named.Message);
+
+        // Le même build des deux côtés, ou un preset sans build : rien à dire.
+        var same = await _world.CreateComposer().LookAsync(composition with { Updates = CompositionUpdates.Build, Build = ComposeWorld.Second });
+        Assert.DoesNotContain(same.Issues, i => i.Code == ComposeIssueCodes.PresetBuild);
+    }
+
+    /// <summary>Un parc tenu à un build : un support refait plus loin par Microsoft n'est pas une nouveauté, et n'est pas pris pour commencer.</summary>
+    [Theory]
+    [InlineData(ComposeWorld.Second)]
+    [InlineData("KB5100001")]
+    public async Task A_chosen_build_is_never_passed_because_the_media_was_published_again(string build)
+    {
+        var composition = ComposeWorld.Sample(c => c with { Name = "Parc", Updates = CompositionUpdates.Build, Build = build });
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Parc.iso"))).ServicePackBuild);
+        var before = File.ReadAllBytes(_world.Output("Parc.iso"));
+
+        _world.PublishMedia(ComposeWorld.Third);
+        var outcome = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true });
+        Assert.True(outcome.State == CompositionOutcomeState.NothingToDo, string.Join('\n', outcome.Look?.Reasons ?? []));
+        Assert.Equal(before, File.ReadAllBytes(_world.Output("Parc.iso")));
+
+        // Une première construction part du support le plus récent qui ne dépasse pas le build choisi, tant que le catalogue le propose.
+        _world.PublishMedia(ComposeWorld.First, alone: false);
+        var first = ComposeWorld.Sample(c => c with { Name = "Parc neuf", Updates = CompositionUpdates.Build, Build = ComposeWorld.Second });
+        outcome = await _world.BuildAsync(first);
+        AssertBuilt(outcome);
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Parc neuf.iso"))).ServicePackBuild);
+        Assert.DoesNotContain(outcome.Issues, i => i.Code == UpdateIssueCodes.OnlineBuildPassed);
     }
 
     private Composition Tried(CompositionTrial trial)
