@@ -474,15 +474,25 @@ try {
         $opened = $null                                      # minute de la première session PowerShell
         $heard = $moved = $picture = 0.0                     # minutes de la dernière session, du dernier changement, de la dernière image
         $lastState = $lastLogon = $lastRefusal = $activity = ''
+        $refusals = 0                                        # refus de Hyper-V de suite
         $unplugged = [bool]$LateNetwork -and -not $WithoutNetwork
         $closed = New-Object System.Collections.Generic.List[string]
         while ($script:Minutes -lt $TimeoutMinutes) {
             Start-Sleep -Seconds 15
             $script:Minutes = ((Get-Date) - $script:Begun).TotalMinutes
-            $vm = Get-VM -Name $vmName
-            $state = '{0}, {1}' -f $vm.State, $vm.Heartbeat
-            if ($state -ne $lastState) { Write-Step $state; $lastState = $state }
-            if ("$($vm.State)" -eq 'Off') { Start-TestMachine $vmName $script:Memory; continue }
+            # Un refus passager de Hyper-V ne fait pas perdre l'essai : le tour suivant recommence.
+            try {
+                $vm = Get-VM -Name $vmName
+                $state = '{0}, {1}' -f $vm.State, $vm.Heartbeat
+                if ($state -ne $lastState) { Write-Step $state; $lastState = $state }
+                if ("$($vm.State)" -eq 'Off') { Start-TestMachine $vmName $script:Memory; continue }
+                $refusals = 0
+            }
+            catch {
+                Write-Step "refus de Hyper-V ($($_.Exception.Message))"
+                if (++$refusals -ge 8) { throw }
+                continue
+            }
             if ($script:Minutes - $picture -ge 2.5) { Show-Screen ('{0:000}-min' -f [int]$script:Minutes); $picture = $script:Minutes }
             $guest = $null
             if ("$($vm.Heartbeat)" -like 'Ok*') {
@@ -516,11 +526,12 @@ try {
                 # La seconde fois, l'étape finit aussitôt : elle n'est presque jamais vue en cours.
                 if ($guest.Starts -gt 1) { $script:Cut = 'Windows'; Write-Step 'étape déjà interrompue par Windows : le courant reste' }
                 elseif ($guest.Starts -and -not $guest.Ends -and $guest.StepAge -ge 10) {
-                    Stop-VM -Name $vmName -TurnOff -Force
+                    # Le tour suivant remet le courant.
+                    try { Stop-VM -Name $vmName -TurnOff -Force }
+                    catch { Write-Step "coupure refusée ($($_.Exception.Message))"; continue }
                     $script:Cut = 'essai'
                     Write-Step ("courant coupé {0:N0} s après le début de l'étape" -f $guest.StepAge)
                     Remove-Media
-                    Start-TestMachine $vmName $script:Memory
                     continue
                 }
             }
