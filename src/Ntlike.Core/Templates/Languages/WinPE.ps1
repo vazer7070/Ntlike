@@ -42,7 +42,7 @@ try {
             if ((Split-Path -Leaf $NtlFile) -eq 'lp.cab') { break }
         }
         if ($NtlDone -gt 0) { Write-NtlikeEntry -Status 'added' -Name $NtlLanguage.Name -Detail ('{0} paquet(s), {1}' -f $NtlDone, $NtlFolder) }
-        else { Write-NtlikeEntry -Status 'refused' -Name $NtlLanguage.Name }
+        else { Write-NtlikeEntry -Status 'refused' -Name $NtlLanguage.Name -Detail ('DISM : {0}' -f (Format-NtlikeCode $NtlCode)) }
     }
 
     foreach ($NtlSetting in $NtlSettings) {

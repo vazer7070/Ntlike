@@ -232,6 +232,22 @@ public sealed class LanguageScriptTests : IDisposable
     }
 
     [UnixPowerShellFact]
+    public void WinPE_RefusedByDism_SaysTheCodeInTheReport()
+    {
+        AddSource(LanguageFiles.Media("de-DE"));
+        File.WriteAllText(State("refus"), "Add-Package");
+
+        var result = Run(ImageTargetKind.WinRE, LanguagePlanner.Add, p =>
+        {
+            p.Languages.Add = ["de-DE"];
+            p.Languages.Recovery = true;
+        });
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Contains("\"status\":\"refused\",\"name\":\"Allemand (Allemagne) (de-DE)\",\"detail\":\"DISM : 87\"", result.Output, StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
     public void Setup_CopiesTheTextsOfTheImage_AndTheSameLangIni()
     {
         foreach (var (folder, file) in new[] { ("de-DE", "setup.exe.mui"), ("fr-FR", "setup.exe.mui") })
