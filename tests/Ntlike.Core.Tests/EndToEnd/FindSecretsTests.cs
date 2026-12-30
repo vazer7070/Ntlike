@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Security;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 
@@ -18,6 +19,24 @@ public sealed class FindSecretsTests : IDisposable
 
     [Fact]
     public void Script_RunsUnderWindowsPowerShell51() => ScriptChecks.AssertPowerShell51(File.ReadAllText(ScriptPath()));
+
+    /// <summary>Le code C# du script est compilé sur le poste examiné, par le compilateur de Windows PowerShell 5.1.</summary>
+    [Fact]
+    public void Code_CompilesWithCSharp5()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var code = Regex.Match(File.ReadAllText(ScriptPath()), @"@'\r?\n(using .*?)\r?\n'@", RegexOptions.Singleline).Groups[1].Value;
+        Assert.NotEmpty(code);
+
+        var run = PowerShellRunner.Run($"Add-Type -CompilerOptions '-langversion:5' -TypeDefinition @'\n{code}\n'@\n[NtlikeSearch.Scanner].FullName");
+
+        Assert.True(run.ExitCode == 0, run.StandardError);
+        Assert.Contains("NtlikeSearch.Scanner", run.StandardOutput);
+    }
 
     public static TheoryData<string, string> Forms()
     {
@@ -81,6 +100,27 @@ public sealed class FindSecretsTests : IDisposable
         Write("Temp/grand.bin", content);
 
         Assert.Equal(5, Assert.Single(Find().Hits).Count);
+    }
+
+    /// <summary>Avec une date, les fichiers d'origine sont laissés de côté, sauf là où une date ne prouve rien.</summary>
+    [Fact]
+    public void Since_LeavesTheOriginalFilesAside()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var secret = Encoding.UTF8.GetBytes(Secret);
+        Write("Windows/System32/origine.dll", secret, 2001);
+        Write("Windows/System32/ecrit.dll", secret);
+        Write("Windows/System32/winevt/Logs/System.evtx", secret, 2001);
+        Write("Users/Testeur/copie.txt", secret, 2001);
+
+        var (output, hits) = Find(arguments: "-Since '2010-01-01'");
+
+        Assert.Equal(["Users/Testeur/copie.txt", "Windows/System32/ecrit.dll", "Windows/System32/winevt/Logs/System.evtx"], hits.Select(h => h.Place).Order(StringComparer.Ordinal));
+        Assert.Contains("1 antérieurs non lus", output);
     }
 
     [Fact]
@@ -171,11 +211,17 @@ public sealed class FindSecretsTests : IDisposable
             .ToList());
     }
 
-    private void Write(string path, byte[] content)
+    private void Write(string path, byte[] content, int? year = null)
     {
         var file = Path.Combine(_windows.FullName, path);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllBytes(file, content);
+        if (year is { } value)
+        {
+            var date = new DateTime(value, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            File.SetCreationTimeUtc(file, date);
+            File.SetLastWriteTimeUtc(file, date);
+        }
     }
 
     private static string ScriptPath([CallerFilePath] string path = "") =>

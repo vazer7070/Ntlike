@@ -14,6 +14,9 @@ internal sealed record CommandInfo(
     IReadOnlyList<OptionModel> Options,
     IReadOnlyList<IReadOnlyList<string>> Examples)
 {
+    /// <summary>Le dernier argument en accepte plusieurs (tableau).</summary>
+    public bool TakesManyArguments { get; init; }
+
     public override string ToString() => Path;
 }
 
@@ -57,7 +60,10 @@ internal static class CommandModel
                     NullIfEmpty(o.Attribute("Short")?.Value),
                     o.Attribute("Value")?.Value is "NULL" ? null : o.Attribute("Value")?.Value,
                     Text(o))).ToList(),
-                SplitExamples(path, (element.Element("Examples")?.Elements("Example") ?? []).Select(e => e.Attribute("commandLine")!.Value).ToList())));
+                SplitExamples(path, (element.Element("Examples")?.Elements("Example") ?? []).Select(e => e.Attribute("commandLine")!.Value).ToList()))
+            {
+                TakesManyArguments = (parameters?.Elements("Argument") ?? []).Any(a => a.Attribute("Kind")?.Value == "vector"),
+            });
             Collect(element, path, commands);
         }
     }

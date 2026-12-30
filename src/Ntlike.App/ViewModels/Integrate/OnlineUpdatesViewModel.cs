@@ -153,6 +153,22 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
         }
     }
 
+    /// <summary>Build à atteindre au lieu du plus récent, dans la liste et à chaque construction.</summary>
+    public string? Build
+    {
+        get => Read().Build;
+        set
+        {
+            var text = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            if (Build != text)
+            {
+                Edit(o => o.Build = text);
+                OnPropertyChanged();
+                EnsureShown();
+            }
+        }
+    }
+
     /// <summary>Date du jour, pour la fin du support.</summary>
     internal TimeProvider Time { get; set; } = TimeProvider.System;
 
@@ -173,7 +189,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
     /// <summary>Édition choisie ; sans source, le Windows installé qui est ouvert.</summary>
     private WimImageInfo? Edition => _session.SelectedEdition ?? _session.Editions.FirstOrDefault() ?? _session.Mounted?.Installed?.ToImageInfo();
 
-    private UpdateTarget? Target => Edition is { } edition ? UpdateTarget.From(edition) : null;
+    private UpdateTarget? Target => Edition is { } edition && UpdateTarget.From(edition) is { } target ? target with { Chosen = UpdateChoice.Parse(Build) } : null;
 
     private string WorkspaceRoot => IntegrationPaths.FromSession(_session).WorkspaceRoot;
 
@@ -200,6 +216,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsEnabled));
         OnPropertyChanged(nameof(IncludePreviews));
+        OnPropertyChanged(nameof(Build));
         foreach (var kind in Kinds)
         {
             kind.Reload();
@@ -267,7 +284,7 @@ public sealed partial class OnlineUpdatesViewModel : ObservableObject
             && _session.InstallImagePath is { Length: > 0 } install && WinPath.EqualsPath(install, mounted.ImageFile) ? mounted : null;
 
     private string? ProposalKey() => Target is { } target
-        ? string.Create(CultureInfo.InvariantCulture, $"{target.Name}|{target.Revision}|{target.Date}|{IncludePreviews}|{_session.InstallImagePath}|{_session.SelectedEdition?.Index}|{SelectedMount?.MountDirectory}")
+        ? string.Create(CultureInfo.InvariantCulture, $"{target.Name}|{target.Revision}|{target.Date}|{target.Chosen}|{IncludePreviews}|{_session.InstallImagePath}|{_session.SelectedEdition?.Index}|{SelectedMount?.MountDirectory}")
         : null;
 
     /// <summary>Cherche ; un texte vide affiche les mises à jour de la source.</summary>

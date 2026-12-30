@@ -164,6 +164,47 @@ public sealed class NetworkScriptTests : IDisposable
         Assert.DoesNotContain(after, l => l.StartsWith("ECHEC", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// L'horloge est souvent remise à l'heure à l'arrivée du réseau : les attentes gardent leur durée, et un réseau que Windows classe
+    /// quelques secondes plus tard reçoit son type.
+    /// </summary>
+    [Theory]
+    [InlineData("", 4, true)]
+    [InlineData("function Get-NetConnectionProfile { }", 60, false)]
+    [InlineData("$global:Cards | ForEach-Object { $_.Status = 'Disconnected' }", 20, true)]
+    [InlineData("$global:Cards = @()", 30, false)]
+    public void Waits_last_as_long_when_the_clock_is_corrected(string windows, int seconds, bool typed)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        foreach (var hours in new[] { 7, -7 })
+        {
+            WriteAdapters(new NetworkAdapterAddition { Category = NetworkCategoryKind.Private });
+
+            var lines = Run($$"""
+                $global:Slept = 0
+                function Start-Sleep {
+                    param([int]$Seconds)
+                    $global:Clock = $global:Clock.AddSeconds($Seconds).AddHours($(if ($global:Slept -eq 0) { {{hours}} } else { 0 }))
+                    $global:Slept += $Seconds
+                    if ($global:Slept -gt 600) { throw 'attente sans fin' }
+                }
+                function Get-NetConnectionProfile { [CmdletBinding()] param($InterfaceIndex) if ($global:Slept -gt 3) { [pscustomobject]@{ NetworkCategory = 'Public' } } }
+                function Write-NtlikeLog { param($Message, $Level) Write-Host "$Level $Message" }
+                {{windows}}
+                & (Join-Path $NtlikeRoot 'Network/Adapters.ps1')
+                Write-Host "attente $global:Slept s"
+                """);
+
+            Assert.Contains($"attente {seconds} s", lines);
+            Assert.Equal(typed, Calls(lines).Any(c => c.StartsWith("Set-NetConnectionProfile ", StringComparison.Ordinal)));
+            File.Delete(Path.Combine(_folder, "Network", "Adapters.state"));
+        }
+    }
+
     [Fact]
     public void Automatic_address_is_restored_and_can_keep_a_fixed_one()
     {

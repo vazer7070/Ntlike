@@ -384,30 +384,99 @@ public sealed class PhysicalFileSystem : IFileSystem
                 return;
             }
 
-            ClearReadOnly(destination);
+            CopyBeside([(source, destination)]);
+            return;
         }
 
         EnsureParentDirectory(destination);
         File.Copy(source, destination, overwrite: true);
     }
 
-    private static void CopyDirectory(string source, string destination, bool recurse, bool overwrite)
+    /// <summary>
+    /// Remplace des fichiers sans jamais laisser une moitié de copie sous leur nom : tout est copié à côté, puis renommé.
+    /// Une copie qui échoue (disque plein, partage coupé) laisse les anciens fichiers en place.
+    /// </summary>
+    private static void CopyBeside(IReadOnlyList<(string Source, string Target)> files)
     {
-        Directory.CreateDirectory(destination);
-        foreach (var file in Directory.EnumerateFiles(source, "*", NoRecursion))
+        var staged = new List<(string Beside, string Target)>(files.Count);
+        try
         {
-            var target = Path.Combine(destination, Path.GetFileName(file));
-            if (File.Exists(target))
+            foreach (var (source, target) in files)
             {
-                if (!overwrite)
+                if (FileTree.IsLink(new FileInfo(target)))
                 {
+                    // Un lien garde sa cible : c'est elle qui est écrite.
+                    File.Copy(source, target, overwrite: true);
                     continue;
                 }
 
-                ClearReadOnly(target);
+                var beside = Beside(target);
+                staged.Add((beside, target));
+                ClearReadOnly(beside);
+                File.Copy(source, beside, overwrite: true);
             }
 
-            File.Copy(file, target, overwrite: true);
+            foreach (var (beside, target) in staged)
+            {
+                ClearReadOnly(target);
+                File.Move(beside, target, overwrite: true);
+            }
+        }
+        catch
+        {
+            foreach (var (beside, _) in staged)
+            {
+                try
+                {
+                    ClearReadOnly(beside);
+                    File.Delete(beside);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // La copie suivante réécrit ce fichier.
+                }
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>Nom fixe : une copie coupée par une panne est réécrite par la suivante.</summary>
+    private static string Beside(string target)
+    {
+        const string suffix = ".ntlike-copie";
+        var name = Path.GetFileName(target);
+        return Path.Combine(
+            Path.GetDirectoryName(target)!,
+            name.Length + suffix.Length <= 200 ? name + suffix : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name)))[..32] + suffix);
+    }
+
+    private static void CopyDirectory(string source, string destination, bool recurse, bool overwrite)
+    {
+        // Un dossier déjà servi (partage de déploiement) change d'un coup : les morceaux d'une image vont ensemble.
+        var merges = Directory.Exists(destination);
+        Directory.CreateDirectory(destination);
+        var replaced = new List<(string, string)>();
+        foreach (var file in Directory.EnumerateFiles(source, "*", NoRecursion))
+        {
+            var target = Path.Combine(destination, Path.GetFileName(file));
+            if (!merges)
+            {
+                File.Copy(file, target, overwrite: true);
+            }
+            else if (overwrite || !File.Exists(target))
+            {
+                replaced.Add((file, target));
+            }
+        }
+
+        if (replaced.Exists(f => File.Exists(f.Item2)))
+        {
+            CopyBeside(replaced);
+        }
+        else
+        {
+            replaced.ForEach(f => File.Copy(f.Item1, f.Item2, overwrite: true));
         }
 
         if (!recurse)

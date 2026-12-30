@@ -45,6 +45,9 @@ public sealed record SearchEntry(string Name, string PageTypeName, string? Path 
     internal string NameKey { get; init; } = string.Empty;
 
     internal string OtherKey { get; init; } = string.Empty;
+
+    /// <summary>Choix d'un réglage : texte de la page, puis texte comparé.</summary>
+    internal IReadOnlyList<(string Text, string Key)> Choices { get; init; } = [];
 }
 
 /// <summary>Cherche dans les pages, les réglages, les catalogues et le contenu de l'image ouverte.</summary>
@@ -75,7 +78,14 @@ public sealed class SearchIndex
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         entries.AddRange(PresetNames.Settings.Select(s => Entry(s.Path.Replace("[]", string.Empty, StringComparison.Ordinal), s.Name, null, null) is { } entry
-            ? Key(entry with { Path = s.Path, Label = s.Label, Item = null, ToolTip = SettingDescriptions.Find(s.Path) })
+            ? Key(entry with
+            {
+                Path = s.Path,
+                Label = s.Label,
+                Item = null,
+                ToolTip = SettingDescriptions.Find(s.Path),
+                Choices = [.. PresetNames.Choices(s.Path).Select(c => (c, ChecklistViewModel.Fold(c)))],
+            })
             : null).OfType<SearchEntry>());
 
         Catalog("components.removeBundles", bundles.Bundles.Entries, _ => null);
@@ -150,8 +160,15 @@ public sealed class SearchIndex
             .OrderByDescending(r => r.Rank)
             .ThenBy(r => r.Order)
             .Take(MaxResults)
-            .Select(r => r.Entry)
+            .Select(r => ChoiceOf(r.Entry, terms) is { } choice ? r.Entry with { Detail = choice } : r.Entry)
             .ToList();
+    }
+
+    /// <summary>Choix par lequel un réglage est trouvé ; null si son nom suffit.</summary>
+    private static string? ChoiceOf(SearchEntry entry, string[] terms)
+    {
+        var others = terms.Where(t => !entry.NameKey.Contains(t, StringComparison.Ordinal)).ToList();
+        return others.Count == 0 ? null : entry.Choices.FirstOrDefault(c => others.All(t => c.Key.Contains(t, StringComparison.Ordinal))).Text;
     }
 
     private static SearchEntry Key(SearchEntry entry, string more = "") => entry with
@@ -172,6 +189,7 @@ public sealed class SearchIndex
                 0 => 40,
                 > 0 when !char.IsLetterOrDigit(entry.NameKey[at - 1]) => 30,
                 > 0 => 15,
+                _ when entry.Choices.Any(c => c.Key.Contains(term, StringComparison.Ordinal)) => 10,
                 _ => entry.OtherKey.Contains(term, StringComparison.Ordinal) ? 5 : 0,
             };
             if (found == 0)

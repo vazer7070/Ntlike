@@ -3,20 +3,24 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Commands.Build;
+using Ntlike.Cli.Commands.Compose;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Download;
 using Ntlike.Cli.Commands.Host;
 using Ntlike.Cli.Commands.Languages;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
+using Ntlike.Cli.Commands.Trials;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Assistants;
+using Ntlike.Core.Compose;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Import;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Serialization;
 using Ntlike.Core.Utilities;
 using Spectre.Console;
 
@@ -37,7 +41,7 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
     /// <summary>Fichiers que la personne laisse modifier alors qu'une fenêtre de NTLike ne répond pas.</summary>
     private readonly ConcurrentDictionary<string, bool> _behindAWindow = new(StringComparer.Ordinal);
 
-    public IEnumerable<NtlikeTool> Create() => [Edit(), Build(), Fog(), Host(), Download()];
+    public IEnumerable<NtlikeTool> Create() => [Edit(), Build(), Compose(), Trial(), Fog(), Host(), Download()];
 
     private NtlikeTool Edit()
     {
@@ -69,6 +73,25 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
     private static CommandAction BuildAction(string name, string description, params string[] always) =>
         CommandAction.Of<BuildCommand>(name, "build", "ntlike", description, ["source", "index", "workspace", "iso", "mounted", "in-place", "winre-per-edition", "no-online-updates", "continue-on-error", "strict", "allow-errors", .. name == "start" ? new[] { "start-at", "restart" } : []])
             with { Fixed = always, UsesSecrets = name != "simulate" };
+
+    /// <summary>Construire toutes les compositions d'un coup n'est pas offert : la personne doit voir ce que chacune remplace.</summary>
+    private NtlikeTool Compose() => Run("compose_run", "Garder une image à jour", "Décrit, construit et met à jour une composition. La personne donne son accord à chaque action. Suite de l'opération : outil build, action state.", openWorld: true,
+    [
+        Kept(new Risky(ComposeAction<ComposeSetCommand>("set", "compose set", "garde une composition ou change ses choix, sans construire", "system", "release", "edition", "language", "architecture", "evaluation", "source", "updates", "preset", "format", "output", "trial", "workspace"), ComposeRiskAsync)),
+        Kept(new Risky(ComposeAction<ComposeBuildCommand>("build", "compose build", "refait l'image d'une composition : téléchargement, mises à jour, essai, publication", "if-newer", "restart", "without-trial", "workspace"), ComposeRiskAsync)) with { Confirmed = ["--yes"] },
+        new(ComposeAction<ComposeDeleteCommand>("delete", "compose delete", "oublie une composition ; son image reste", "workspace"), AlwaysAsync) { Confirmed = ["--yes"] },
+    ]);
+
+    private static CommandAction ComposeAction<TCommand>(string name, string path, string description, params string[] options)
+        where TCommand : Spectre.Console.Cli.ICommand => CommandAction.Of<TCommand>(name, path, "server", description, options) with { IsOpenWorld = true, UsesSecrets = true };
+
+    private static Risky Kept(Risky risky) => risky.AsText("*");
+
+    private NtlikeTool Trial() => Run("trial_run", "Essayer une image", "Installe une image dans une machine virtuelle et la contrôle. La personne donne son accord à chaque action. Suite de l'opération : outil build, action state.", openWorld: false,
+    [
+        new Risky(CommandAction.Of<TrialRunCommand>("run", "trial run", "image", "essaie l'image d'un preset", "build", "network", "index", "scenario", "switch", "memory", "processors", "disk", "update-file", "capability", "capability-source", "ignore", "timeout", "keep", "workspace") with { UsesSecrets = true }, AlwaysAsync).AsText(),
+        new Risky(CommandAction.Of<TrialCleanCommand>("clean", "trial clean", "image", "efface les machines d'essai", "kept", "workspace"), AlwaysAsync) { Confirmed = ["--yes"] }.AsText(),
+    ]);
 
     private NtlikeTool Fog() => Run("fog_run", "Agir sur FOG", "Change le serveur FOG du preset. La personne donne son accord à chaque action.", openWorld: true,
     [
@@ -164,14 +187,16 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         var arguments = await reading.ArgumentsAsync(action, call.Arguments, cancellationToken).ConfigureAwait(false);
 
         // Ce que la personne accepte est ce qui est fait : le plan, la question et la commande lisent les mêmes octets.
-        PresetFiles.Pin(arguments);
+        var composition = Composition(action, arguments);
+        List<string> files = [.. arguments, .. composition?.Composition.Preset is { } own ? new[] { own } : []];
+        PresetFiles.Pin(files);
 
         // La commande refuse d'abord ce qu'elle ne sait pas faire : la personne n'est pas interrogée pour rien.
         await host.CheckAsync(arguments, cancellationToken).ConfigureAwait(false);
         EnsureNothingToType(FogOrHostSecrets(action, arguments), arguments);
         if (risky.Risk is not null && await risky.Risk(action, arguments, cancellationToken).ConfigureAwait(false) is { } question)
         {
-            await consent.EnsureAsync(call.Request, question, ForPerson(arguments), Digest(arguments), cancellationToken).ConfigureAwait(false);
+            await consent.EnsureAsync(call.Request, question, ForPerson(arguments), Digest(files) + Text(composition), cancellationToken).ConfigureAwait(false);
         }
 
         // La construction demande toujours « oui » ; ici, le droit donné et l'accord en tiennent lieu.
@@ -181,10 +206,17 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
             arguments.Add("--yes");
         }
 
+        if (Text(Composition(action, arguments)) != Text(composition))
+        {
+            throw new ConsentException("La composition a changé depuis la question ; rien n'a été fait.");
+        }
+
         var job = jobs.Start(string.Join(' ', action.Path) + (action.Name == "simulate" ? " (simulation)" : string.Empty), action.Origin, arguments);
         await job.WaitAsync(FirstWait, cancellationToken).ConfigureAwait(false);
         return new ToolResult(job.Origin, job.ToJson());
     }
+
+    private static string Text(KeptComposition? kept) => kept is null ? string.Empty : NtlikeJson.Serialize(kept.Composition);
 
     /// <summary>Commande pour une personne.</summary>
     private static List<string> ForPerson(IEnumerable<string> arguments) => [.. arguments.Where(a => a != "--json")];
@@ -202,7 +234,7 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
     /// <summary>Secrets à saisir d'une commande FOG ou d'un Windows installé ; une construction donne les siens avec son plan.</summary>
     private List<string> FogOrHostSecrets(CommandAction action, List<string> arguments)
     {
-        if (!(action.Path is ["fog", ..] or ["host", "apply"]) || arguments.Find(a => a.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) is not { } file)
+        if (!(action.Path is ["fog", ..] or ["host", "apply"] or ["trial", "run"]) || arguments.Find(a => a.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) is not { } file)
         {
             return [];
         }
@@ -216,6 +248,10 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
         {
             case "apply":
                 used.AddRange(preset.PostSetup.Software.Select(s => s.SecretArguments));
+                break;
+            case "run":
+                // Les comptes ouvrent la machine d'essai, les autres sont cherchés dans le système installé.
+                used.AddRange(PresetSecrets.Find(preset).Where(s => !s.Path.StartsWith("deployment.", StringComparison.Ordinal)).Select(s => s.Secret));
                 break;
             case "drivers":
                 used.Add(fog.Ssh.Password);
@@ -318,24 +354,96 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
             risks.Add("construit malgré des erreurs");
         }
 
+        risks.AddRange(Outside(plan, provider));
+        return risks.Count == 0 ? null : $"Un assistant demande une construction qui :\n- {string.Join("\n- ", risks)}";
+
+        string? Value(string name) => Values(name).FirstOrDefault();
+
+        IEnumerable<string> Values(string name) => ChangeTools.Values(arguments, name);
+    }
+
+    private static IEnumerable<string> Values(IEnumerable<string> arguments, string option) => arguments.Where(a => a.StartsWith($"--{option}=", StringComparison.Ordinal)).Select(a => a[(option.Length + 3)..]);
+
+    /// <summary>Ce qu'un plan fait au-delà de l'image, une ligne chacun.</summary>
+    private List<string> Outside(BuildPlan plan, IServiceProvider provider)
+    {
+        var files = provider.GetRequiredService<IFileSystem>();
         var isKnown = provider.GetRequiredService<PlanRunner>().Journals.List(plan.Layout.Root).Any(j => !j.Installed);
-        risks.AddRange(OutsideEffects.Of(plan).Where(e => e is not ReplacedFolderEffect replaced || HoldsOtherFiles(replaced.Folder)).Select(e => e switch
+        return [.. OutsideEffects.Of(plan).Where(e => e is not ReplacedFolderEffect replaced || HoldsOtherFiles(replaced.Folder)).Select(e => e switch
         {
             ReplacedFolderEffect replaced => $"efface tout ce que contient {output.Show(replaced.Folder)}",
             UserProgramEffect program => $"lance « {output.Show(program.Name).Replace('»', '>')} » ({program.Kind}) : {output.Show(program.Text)}{(string.IsNullOrWhiteSpace(program.Arguments) ? string.Empty : " " + output.Show(program.Arguments))}",
             DestinationEffect destination => $"écrit hors de l'espace de travail : {output.Show(destination.Where)}",
             _ => throw new InvalidOperationException(e.GetType().Name),
-        }));
-
-        return risks.Count == 0 ? null : $"Un assistant demande une construction qui :\n- {string.Join("\n- ", risks)}";
+        })];
 
         // Le dossier « Media » d'une construction précédente est refait sans demander ; un dossier du même nom rempli par la personne, non.
         bool HoldsOtherFiles(string folder) => files.DirectoryExists(folder) && files.EnumerateFiles(folder, "*", recurse: true).Any()
             && !(isKnown && (folder != plan.Layout.MediaDirectory || files.EnumerateFiles(WinPath.Combine(folder, "sources"), "*", recurse: false).Any(f => MediaImages.Contains(WinPath.GetFileName(f).ToLowerInvariant()))));
+    }
 
-        string? Value(string name) => Values(name).FirstOrDefault();
+    /// <summary>Composition gardée que nomme la commande ; null si elle n'en change ou n'en construit aucune.</summary>
+    private KeptComposition? Composition(CommandAction action, List<string> arguments)
+    {
+        if (action.Path is not ["compose", "set" or "build"])
+        {
+            return null;
+        }
 
-        IEnumerable<string> Values(string name) => arguments.Where(a => a.StartsWith($"--{name}=", StringComparison.Ordinal)).Select(a => a[(name.Length + 3)..]);
+        using var provider = host.CreateProvider();
+        var composers = provider.GetRequiredService<Composers>();
+        var workspace = Values(arguments, "workspace").FirstOrDefault();
+        var name = arguments.Count > 2 && !arguments[2].StartsWith("--", StringComparison.Ordinal) ? arguments[2] : throw new CliException(ExitCodes.InvalidArguments, "Il manque « nom ».");
+        return action.Name == "build" ? composers.Find(workspace, name) : composers.Store(workspace).Find(name);
+    }
+
+    /// <summary>Ce qu'une composition remplace, publie et lance ; une construction planifiée le refera sans rien demander.</summary>
+    private async Task<string?> ComposeRiskAsync(CommandAction action, List<string> arguments, CancellationToken cancellationToken)
+    {
+        if (Composition(action, arguments) is not { } kept || action.Name == "set")
+        {
+            return $"Un assistant demande : {action.Description}. Une mise à jour planifiée s'en servira.";
+        }
+
+        var composition = kept.Composition;
+        var risks = new List<string>();
+        using var provider = host.CreateProvider();
+        if (kept.State.Path is { } image)
+        {
+            risks.Add($"remplace {output.Show(image)}");
+        }
+
+        if (composition.Trial != CompositionTrial.None)
+        {
+            risks.Add(arguments.Contains("--without-trial") ? "publie sans l'essai demandé" : "essaie l'image dans une machine virtuelle de cet ordinateur");
+        }
+
+        if (arguments.Contains("--restart"))
+        {
+            risks.Add("abandonne la construction interrompue");
+        }
+
+        if (composition.Preset is { } preset)
+        {
+            risks.Add($"applique {output.Show(preset)}, publication comprise");
+            var workspace = provider.GetRequiredService<Composers>().Workspace(Values(arguments, "workspace").FirstOrDefault());
+            try
+            {
+                // L'image n'est peut-être pas encore téléchargée : ses éditions ne changent ni la publication ni les commandes.
+                var prepared = await ActivatorUtilities.CreateInstance<PlanPreparer>(provider).PrepareAsync(
+                    new PlanPreparationSettings { PresetPath = preset, Source = composition.Source ?? WinPath.Combine(workspace, "Images", "image.iso"), Workspace = workspace, NoOnlineUpdates = true },
+                    new PlanPreparationOptions(SecretMode.Placeholder, InspectSource: false, RequireInspection: false), provider.GetRequiredService<IAnsiConsole>(), null, cancellationToken).ConfigureAwait(false);
+                EnsureNothingToType([.. prepared.Secrets.Prompted, .. prepared.Plan.AllActions.OfType<HostedAction>().SelectMany(a => a.CommandSecrets).Where(s => s.Secret is { Storage: SecretStorage.Prompt, IsEmpty: false }).Select(s => s.Purpose)], arguments);
+                risks.AddRange(Outside(prepared.Plan, provider));
+            }
+            catch (CliException)
+            {
+                // Une image Linux se lit avant de se planifier.
+                risks.Add("étapes connues une fois l'image téléchargée");
+            }
+        }
+
+        return $"Un assistant demande de refaire « {output.Show(composition.Name)} »{(risks.Count == 0 ? "." : $", ce qui :\n- {string.Join("\n- ", risks)}")}";
     }
 
     private async Task<ToolResult> CancelAsync(ToolCall call, CancellationToken cancellationToken)

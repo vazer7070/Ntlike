@@ -73,12 +73,19 @@
                 <Button Content="Fichier…" Margin="0,0,8,4" Command="{Binding ChooseFileCommand}" ToolTip="ISO, WIM, ESD, disque, SquashFS, tar ou WSL" />
                 <Button Content="Dossier…" Margin="0,0,8,4" Command="{Binding ChooseFolderCommand}" ToolTip="Support extrait ou système racine" />
                 <Button Content="Télécharger" Margin="0,0,8,4" Command="{Binding DownloadCommand}" />
+                <Button Content="Convertir…" Margin="0,0,8,4" Command="{Binding ConvertCommand}" ToolTip="Format, éditions et réunion d'images" />
                 <Button Content="Windows installé" Margin="0,0,0,4" Command="{Binding ShowInstalledCommand}" ToolTip="Cet ordinateur, un autre volume ou un disque virtuel" />
               </WrapPanel>
 
               <Border BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,14,0,0"
                       Visibility="{Binding HasSource, Converter={StaticResource BoolToVisibility}}">
-                <StackPanel>
+                <StackPanel Background="Transparent">
+                  <StackPanel.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Convertir…" Command="{Binding ConvertCommand}" />
+                      <MenuItem Header="Ouvrir le dossier" Command="{Binding ShowSourceCommand}" />
+                    </ContextMenu>
+                  </StackPanel.ContextMenu>
                   <DockPanel Margin="0,0,0,8">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
                       <Button Content="Ouvrir le dossier" Margin="0,0,8,0" Command="{Binding ShowSourceCommand}" />
@@ -143,7 +150,19 @@
                 <TextBlock Text="Éditions" Style="{StaticResource SectionTitleText}" Margin="0" />
               </DockPanel>
               <DataGrid x:Name="EditionsGrid" ItemsSource="{Binding Editions}" SelectedItem="{Binding SelectedEdition}" SelectionMode="Single" IsReadOnly="True"
-                        MaxHeight="1000" PreviewMouseWheel="OnGridMouseWheel" AutomationProperties.Name="Éditions">
+                        MaxHeight="1000" PreviewMouseWheel="OnGridMouseWheel" AutomationProperties.Name="Éditions"
+                        ContextMenuOpening="OnEditionMenu">
+                <DataGrid.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Convertir…" Command="{Binding ConvertEditionCommand}" CommandParameter="{Binding SelectedEdition}" />
+                    <Separator />
+                    <MenuItem Header="Renommer…" Command="{Binding EditEditionCommand}" CommandParameter="{Binding SelectedEdition}" />
+                    <MenuItem Header="Dupliquer…" Command="{Binding DuplicateEditionCommand}" CommandParameter="{Binding SelectedEdition}" />
+                    <MenuItem Header="Supprimer…" Command="{Binding DeleteEditionCommand}" CommandParameter="{Binding SelectedEdition}" />
+                    <Separator />
+                    <MenuItem Header="Monter l'image" Command="{Binding MountEditionCommand}" CommandParameter="{Binding SelectedEdition}" />
+                  </ContextMenu>
+                </DataGrid.ContextMenu>
                 <DataGrid.Columns>
                   <DataGridTemplateColumn Header="Traiter" Width="60" CanUserResize="False">
                     <DataGridTemplateColumn.CellTemplate>
@@ -177,6 +196,13 @@
                   <DataGridTextColumn Header="Arch." Width="50" Binding="{Binding Architecture, Mode=OneWay}" />
                   <DataGridTextColumn Header="Langues" Width="68" Binding="{Binding Languages, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
                   <DataGridTextColumn Header="Taille" Width="66" SortMemberPath="Info.SizeBytes" Binding="{Binding Size, Mode=OneWay}" />
+                  <DataGridTemplateColumn Width="46" CanUserResize="False">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Button Content="&#xE712;" Style="{StaticResource IconButton}" Click="OnEditionMenuButton" ToolTip="Modifier l'édition" AutomationProperties.Name="Modifier l'édition" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
                 </DataGrid.Columns>
               </DataGrid>
               <TextBlock Text="{Binding SelectionText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectionText}" FontWeight="SemiBold" Margin="0,10,0,0" />

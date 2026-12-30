@@ -125,15 +125,15 @@ public sealed class ImageCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData(@"D:\Images\install.esd", "compression LZMS", "/SourceImageFile:\"D:\\Images\\install.esd\" /SourceIndex:6 /DestinationImageFile:\"install.wim\"")]
-    [InlineData(@"D:\Images\INSTALL.SWM", "image découpée", "/SourceImageFile:\"D:\\Images\\INSTALL.SWM\" /SWMFile:\"D:\\Images\\INSTALL*.swm\" /SourceIndex:6 /DestinationImageFile:\"install.wim\"")]
-    public void Mount_FormatsThatDismCannotMount_AreRefusedWithTheExportCommand(string file, string reason, string export)
+    [InlineData(@"D:\Images\install.esd", "compression LZMS")]
+    [InlineData(@"D:\Images\INSTALL.SWM", "image découpée")]
+    public void Mount_FormatsThatDismCannotMount_AreRefusedWithTheConversion(string file, string reason)
     {
         var result = _host.Run("image", "mount", file, "--index", "6", "--dir", @"C:\Montage");
 
         Assert.Equal(ExitCodes.InvalidArguments, result.ExitCode);
         Assert.Contains(reason, result.Errors);
-        Assert.Contains("dism /Export-Image " + export, result.Errors);
+        Assert.Contains($"ntlike image convert {file} -o install.wim --index 6", result.Errors);
         Assert.Empty(_host.Dism.Calls);
     }
 

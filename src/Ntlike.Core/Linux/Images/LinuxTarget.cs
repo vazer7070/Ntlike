@@ -118,6 +118,14 @@ public static class LinuxTargets
         return string.Equals(variant.Id, name, StringComparison.OrdinalIgnoreCase) || string.Equals(variant.Name, name, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Variante que désigne un nom, un identifiant ou un numéro (comme dans « ntlike info ») ; null si l'image ne l'a pas.</summary>
+    public static LinuxVariant? Find(LinuxImageInfo image, string name)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return image.Variants.FirstOrDefault(v => IsNamed(v, name))
+            ?? (int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? image.Variants.ElementAtOrDefault(number - 1) : null);
+    }
+
     /// <summary>Vrai si la session live est un système à part ; sur beaucoup d'images, c'est celui qui est installé.</summary>
     public static bool HasLive(LinuxImageInfo image)
     {

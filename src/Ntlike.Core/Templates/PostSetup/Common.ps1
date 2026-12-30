@@ -309,7 +309,10 @@ function Invoke-NtlikeStep {
         $script:NtlikeStepNumber++
         $number = $script:NtlikeStepNumber
         if ((-not $Repeat) -and $script:NtlikeDoneSteps.ContainsKey($number)) {
-            $script:NtlikeSteps.Add($script:NtlikeDoneSteps[$number])
+            $done = $script:NtlikeDoneSteps[$number]
+            $script:NtlikeSteps.Add($done)
+            # Un échec bloquant arrête encore la phase après un redémarrage.
+            if (($done.Status -eq 'Failed') -and (-not $ContinueOnError)) { $script:NtlikeAborted = $true }
             return
         }
 
@@ -339,7 +342,7 @@ function Invoke-NtlikeStep {
 
     $previousStep = $script:NtlikeCurrentStep
     $script:NtlikeCurrentStep = $step
-    $started = Get-Date
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $reasons = $script:NtlikeRebootReasons.Count
     $canRestart = $false
     if ($number -gt 0) {
@@ -439,7 +442,7 @@ function Invoke-NtlikeStep {
             Remove-NtlikePath -Path ($ScriptFile + '.secrets')
         }
 
-        $step.Seconds = [int]((Get-Date) - $started).TotalSeconds
+        $step.Seconds = [int]$clock.Elapsed.TotalSeconds
         $script:NtlikeCurrentStep = $previousStep
         Write-NtlikeLog -Message ('<<< {0} : {1} ({2} s)' -f $Name, (Get-NtlikeStatusLabel -Status $step.Status), $step.Seconds)
     }
@@ -794,21 +797,25 @@ function Wait-NtlikeNetwork {
     )
 
     if ($script:NtlikeNetworkMissing) { $TimeoutSeconds = [Math]::Min($TimeoutSeconds, 90) }
-    $deadline = (Get-Date).AddSeconds([Math]::Max(0, $TimeoutSeconds))
+    # Contrôles et pauses sont comptés : l'horloge est souvent remise à l'heure à l'arrivée du réseau.
+    $waited = 0
     $announced = $false
     while ($true) {
+        $check = [System.Diagnostics.Stopwatch]::StartNew()
         if (Test-NtlikeNetwork -HostName $HostName) {
             Write-NtlikeLog -Message 'Réseau disponible.'
             return $true
         }
 
-        if ((Get-Date) -ge $deadline) { break }
+        $waited += $check.Elapsed.TotalSeconds
+        if ($waited -ge $TimeoutSeconds) { break }
         if (-not $announced) {
             Write-NtlikeLog -Message ('Attente du réseau (au plus {0} s)...' -f $TimeoutSeconds)
             $announced = $true
         }
 
         Start-Sleep -Seconds 5
+        $waited += 5
     }
 
     if ($TimeoutSeconds -ge 90) { $script:NtlikeNetworkMissing = $true }

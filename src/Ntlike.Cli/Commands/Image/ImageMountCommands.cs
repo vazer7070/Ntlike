@@ -77,23 +77,19 @@ internal sealed class ImageMountCommand(IAnsiConsole console, ErrorConsole error
         return ExitCodes.Success;
     }
 
-    /// <summary>DISM ne monte ni les fichiers compressés en LZMS (.esd), ni les images découpées (.swm) : il faut d'abord les exporter.</summary>
+    /// <summary>DISM ne monte ni les fichiers compressés en LZMS (.esd), ni les images découpées (.swm) : il faut d'abord les convertir.</summary>
     private static void EnsureCanBeMounted(string file, int index)
     {
-        const string destination = "install.wim";
-        (string Reason, string Export)? refusal = WinPath.GetExtension(file).ToLowerInvariant() switch
+        var reason = WinPath.GetExtension(file).ToLowerInvariant() switch
         {
-            ".esd" => ("Un fichier .esd (compression LZMS) ne peut pas être monté.", DismArgs.ExportImage(file, index, destination)),
-            ".swm" => ("Une image découpée (.swm) ne peut pas être montée.", DismArgs.ExportImageFromSwm(file, SwmPattern(file), index, destination)),
+            ".esd" => "Un fichier .esd (compression LZMS) ne peut pas être monté.",
+            ".swm" => "Une image découpée (.swm) ne peut pas être montée.",
             _ => null,
         };
-        if (refusal is { } found)
+        if (reason is not null)
         {
-            throw new CliException(ExitCodes.InvalidArguments, found.Reason, $"Exportez d'abord l'index voulu dans un fichier .wim : dism {found.Export}");
+            throw new CliException(ExitCodes.InvalidArguments, reason, $"Convertissez d'abord l'édition voulue : ntlike image convert {CommandLine.Quote(file)} -o install.wim --index {index}");
         }
-
-        static string SwmPattern(string firstPart) =>
-            WinPath.Combine(WinPath.GetDirectoryName(firstPart) ?? string.Empty, WinPath.GetFileNameWithoutExtension(firstPart) + "*.swm");
     }
 
     private async Task<int> SingleIndexAsync(string file, CancellationToken cancellationToken)

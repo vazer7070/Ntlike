@@ -20,11 +20,12 @@ ntl_list() {
 
 # Secrets : chacun dans secret_NUMÉRO, en base64 ; transmis aux étapes par leur entrée standard, jamais par une ligne de commande.
 declare -A NTL_GIVEN=()
-# Ceux de « --secrets - » : une ligne « NOM=base64 » chacun, sur l'entrée standard.
+# Ceux de « --secrets - » : une ligne « NOM=base64 » chacun, sur l'entrée standard. Windows PowerShell met une marque d'ordre des octets
+# devant la première quand sa console est en UTF-8.
 ntl_given() {
     local line
     while IFS= read -r line; do
-        line=${line%$'\r'}
+        line=${line#$'\xEF\xBB\xBF'} line=${line%$'\r'}
         if [ -n "$line" ]; then NTL_GIVEN[${line%%=*}]=${line#*=}; fi
     done
 }

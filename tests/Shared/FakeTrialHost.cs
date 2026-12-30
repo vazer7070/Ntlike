@@ -37,6 +37,9 @@ internal sealed class FakeTrialHost : ITrialHost
 
     public string Version { get; set; } = "10.0.26200.1";
 
+    /// <summary>Identifiant que porte l'image installée.</summary>
+    public string BuildId { get; set; } = string.Empty;
+
     public long Free { get; set; } = 40L << 30;
 
     public int Runs { get; set; }
@@ -110,6 +113,7 @@ internal sealed class FakeTrialHost : ITrialHost
             system = "Windows 11",
             version = Version,
             installed = InstallDates.TryDequeue(out var date) ? date : "x",
+            buildId = BuildId,
             size = 80L << 30,
             free = Free,
             accounts = new[] { new { name = "admin", enabled = true, administrator = true } },

@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Conversion;
 using Ntlike.App.Services.History;
 using Ntlike.App.Services.Exchange;
 using Ntlike.App.Services.Integrate;
@@ -62,6 +63,7 @@ public partial class App : Application
         services.AddSingleton<IToolStatusProvider, WindowsToolStatusProvider>();
         services.AddSingleton<IPresetDialogs, WpfPresetDialogs>();
         services.AddSingleton<IUsbKeyDialog, WpfUsbKeyDialog>();
+        services.AddSingleton<IConversionDialog, WpfConversionDialog>();
         services.AddSingleton<IDriverPackPicker, WpfDriverPackPicker>();
         services.AddSingleton<IExchangeWindows, WpfExchangeWindows>();
         services.AddSingleton<ComputerRegistryRead>(_ => LiveRegistryReader.ReadAsync);

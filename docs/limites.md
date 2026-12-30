@@ -31,8 +31,11 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Langues, capacités, `lang.ini`, .NET Framework 3.5 depuis Windows 11 26H1 | essayés avec un DISM et un serveur simulés ; signature de Microsoft contrôlée sur un vrai `.cab` |
 | Secure Boot : signataire d'un fichier, PC qui le démarrent | réussi avec les fichiers publics de shim, d'iPXE, de GRUB, d'Ubuntu et de FOG : 15 démarrages dans QEMU, tous conformes à ce que NTLike annonce ; jamais avec une ISO de Microsoft |
 | Secure Boot : certificats de 2023 installés, 2011 révoqué, SVN, chargeur changé sur une ISO ou une clé de Windows | essayés avec des commandes et des images simulées, jamais avec un vrai micrologiciel |
-| Assistant relié à la fenêtre de NTLike | réussi avec un client du protocole et les programmes de Windows sous Wine ; plusieurs fenêtres, ou une fenêtre lancée en administrateur face à une application qui ne l'est pas : simulé seulement ; jamais sur un vrai Windows ni avec un assistant du commerce |
+| Assistant relié à la fenêtre de NTLike | réussi sur un vrai Windows Server 2025 avec un client du protocole et les programmes publiés ; plusieurs fenêtres, ou une fenêtre lancée en administrateur face à une application qui ne l'est pas : simulé seulement ; jamais avec un assistant du commerce |
 | Essai d'une image dans une machine virtuelle | réussi avec QEMU et une image Ubuntu ; avec Hyper-V, donc pour Windows, simulé seulement |
+| Conversion, éditions modifiées, sources réunies, capture d'un disque virtuel | essayées avec un DISM simulé, jamais avec le vrai |
+| Liste de constructions | réussie avec trois images Linux ; jamais avec Windows |
+| Image à jour (`ntlike compose`) | Debian 13 composée réellement ; Windows seulement avec de faux serveurs et un DISM simulé |
 | Import d'un fichier de réponses | réussi avec 36 fichiers publics : NTLike récrit le même contenu |
 | Import d'un preset NTLite, d'un `CustomSettings.ini`, d'une liste winget, de cet ordinateur | essayé avec des extraits publiés, des exemples de documentation et des données de test |
 | Redémarrage demandé par un pilote de modèle FOG sur un clone | non essayé sur un vrai poste |
@@ -107,6 +110,7 @@ Essais du 22 au 29 décembre 2026.
 | Ubuntu Desktop 24.04.5, exemple « poste bureautique », installé sans personne en UEFI dans une machine virtuelle | réussi : aucune question ; au premier démarrage, nom, compte, session GNOME en français, applications épinglées, marque-page réseau et pare-feu ; imprimante en attente, faute d'imprimante |
 | Disque prêt à démarrer, Ubuntu 24.04 (qcow2) | ouvert en BIOS et en UEFI ; avec Secure Boot, en ext4 seulement |
 | Disque chiffré (LUKS et LVM), Ubuntu Server 26.04 | déverrouillé et agrandi, invite de connexion atteinte en UEFI ; en BIOS, arrêté avant |
+| Image Ubuntu 24.04 minimale convertie en VHDX, VMDK et QCOW2 | réussie, contenu identique à la source |
 | Disques VHDX, VHD, VMDK et VDI | contenu comparé ; jamais démarrés dans Hyper-V, VMware ni VirtualBox |
 | Distribution `.wsl` | contenu contrôlé ; jamais importée dans un vrai Windows |
 | Disque, archive et `.wsl` modifiés puis rendus dans leur format | réussi, original intact ; disque déjà chiffré jamais ouvert |
@@ -157,6 +161,9 @@ Essais du 22 au 29 décembre 2026.
 | Arch | Pas de version figée ni de mises à jour de sécurité seules. La signature du système modifié est remplacée par une somme de contrôle. |
 | Disque Linux ouvert comme source | En xfs, btrfs, LVM ou LUKS, son contenu n'est lu qu'à la construction. |
 | Téléchargement Linux | La somme de contrôle est vérifiée, pas la signature OpenPGP de sa liste. |
+| Plusieurs versions de Windows dans une image | Microsoft ne décrit que plusieurs éditions et plusieurs architectures : essayer le support avant de le distribuer. |
+| Image `.wim` ou `.esd` seule dans la liste | Une construction la modifie sur place : deux constructions sur le même fichier s'enchaînent. Un ISO ou un dossier de support est copié. |
+| Disque virtuel chiffré par BitLocker | Son Windows ne se lit pas : il n'est ni converti ni capturé. |
 | Reprise | Le preset doit être enregistré. Un mot de passe changé entre-temps n'est pas détecté. Une image perdue pendant son enregistrement est refaite depuis la source, ou depuis le point de reprise. Si l'enregistrement échoue après l'écriture du fichier, les étapes sont refaites sur l'image déjà modifiée. |
 | Reprise d'une image Linux | Les étapes du système sont refaites depuis la source ; seule une construction coupée à sa fermeture est gardée. |
 | Rapport d'une image Linux | Pas d'inventaire avant et après : il dit seulement ce que les étapes ont fait. |
@@ -196,6 +203,9 @@ Essais du 22 au 29 décembre 2026.
 | Recherche | Donne le focus à quatre réglages sur cinq ; pour les autres, seule la page s'ouvre. |
 | Filtre **Différents de l'image** | Demande une image ouverte, et ne compte pas ce qu'elle ne montre pas. |
 | Essai dans une machine virtuelle | Hyper-V demande Windows Professionnel, Entreprise, Éducation ou Server. Lancé sous Linux, NTLike n'essaie que les images Linux, avec QEMU et sans puce TPM. Le gardien local que Hyper-V crée pour la première puce TPM reste sur l'ordinateur. Hyper-V ne prend que les disques VHD et VHDX. Si `vmicvmsession` est désactivé ou retiré, la machine est contrôlée éteinte, sur son disque : logiciels, pilotes et secrets ne le sont pas. Pour une image que NTLike n'a pas construite, une fonction protégée absente est « à regarder » : rien ne dit si Windows l'avait. |
+| Image à jour : mots de passe à saisir | Demandés avant le téléchargement pour Windows ; pour Linux, une fois l'image téléchargée. |
+| Image à jour renommée après une coupure | La construction recommence au début ; l'ancienne image reste sous son ancien nom. |
+| Import WDS avec remplacement | L'image est importée deux fois, pour que l'ancienne reste jusqu'au bout : deux fois plus long, et la place d'une image de plus. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
 | Pilotes de `boot.wim` et de WinRE | Connus seulement une fois l'image montée ; avant, l'état est « À vérifier ». |

@@ -72,6 +72,7 @@ resetBase = Mises à jour définitives (/ResetBase)
 resetBaseAtFirstStart = /ResetBase au premier démarrage
 online.enabled = En ligne : à chaque construction
 online.includePreviews = Préversions
+online.build = Build à atteindre
 online.kinds = Types cherchés en ligne | Type cherché en ligne
 online.kinds=Cumulative = Cumulative
 online.kinds=DotNet = .NET Framework

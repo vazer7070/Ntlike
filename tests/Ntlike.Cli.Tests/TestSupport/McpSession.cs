@@ -43,6 +43,9 @@ internal sealed class McpSession : IAsyncDisposable
     /// <summary>Réponse de la personne ; « decline » par défaut.</summary>
     public string Answer { get; set; } = "decline";
 
+    /// <summary>Ce qui se passe pendant que la personne lit la question.</summary>
+    public Action? Asked { get; set; }
+
     /// <param name="host">Services des commandes.</param>
     /// <param name="allowChanges">Droit de changer.</param>
     /// <param name="showNames">Noms montrés.</param>
@@ -61,6 +64,7 @@ internal sealed class McpSession : IAsyncDisposable
                 ElicitationHandler = (request, _) =>
                 {
                     session.Questions.Add(request!.Message);
+                    session.Asked?.Invoke();
                     return ValueTask.FromResult(new ElicitResult { Action = session.Answer });
                 },
             };

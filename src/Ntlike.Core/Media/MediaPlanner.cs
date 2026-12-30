@@ -81,7 +81,7 @@ public static class MediaPlanner
 
     /// <param name="context">Contexte.</param>
     /// <param name="refresh">Avec le certificat 2011, reprendre aussi dans boot.wim le chargeur que les mises à jour y ont apporté (montage, donc administrateur).</param>
-    private static IEnumerable<PlanStep> CreateIso(PlanContext context, bool refresh)
+    internal static IEnumerable<PlanStep> CreateIso(PlanContext context, bool refresh)
     {
         ArgumentNullException.ThrowIfNull(context);
         if (context.Target is not null)

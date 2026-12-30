@@ -27,5 +27,6 @@
     <Compile Include="..\Ntlike.Core.Tests\Import\PresetFiller.cs" LinkBase="Shared" />
     <Compile Include="..\Ntlike.Core.Tests\Import\EverySecret.cs" LinkBase="Shared" />
     <None Include="..\Ntlike.Core.Tests\TestData\SecureBoot\boot.wim" Link="TestData\SecureBoot\boot.wim" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Ntlike.Core.Tests\TestData\Conversion\**" LinkBase="TestData\Conversion" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

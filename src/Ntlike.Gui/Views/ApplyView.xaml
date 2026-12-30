@@ -538,6 +538,11 @@
           </ListBox>
         </DockPanel>
       </TabItem>
+
+      <!-- ===== Constructions à faire l'une après l'autre ===== -->
+      <TabItem Header="Liste">
+        <ContentControl Content="{Binding Queue}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+      </TabItem>
     </TabControl>
   </DockPanel>
 </UserControl>
