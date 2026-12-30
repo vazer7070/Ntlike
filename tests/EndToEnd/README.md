@@ -44,8 +44,8 @@ Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accept
 **leger** modifie peu l'image et ne vérifie que l'installation : une heure environ.
 Le mode **correctifs** intègre les quatre mises à jour de Windows et Microsoft Defender : deux à trois heures ; **leger** s'en tient à .NET
 et à Microsoft Defender : trois quarts d'heure. Le mode **pilotes** lance `Test-Drivers.ps1` : une demi-heure, dix minutes sans image pour la
-variante **leger**. Le mode **langues** lance `Test-Languages.ps1` : une heure à une heure et demie ; une demi-heure pour la variante **leger**,
-qui ne construit rien.
+variante **leger**. Le mode **langues** lance `Test-Languages.ps1` : une heure à deux heures ; une demi-heure au plus pour la variante **leger**,
+qui lit les langues de l'image et l'ISO de langues, sans rien ajouter ni retirer.
 Le mode **retraits** lance `Test-Protection.ps1`, puis `Test-Resume.ps1`, qui compare ses reprises à l'image du premier : une heure ; vingt minutes
 pour la variante **leger**, qui n'en garde que les premières parties.
 Le mode **compose** lance `Test-Compose.ps1` : deux à trois heures ; une heure avec la seule mise à jour de .NET pour la variante **leger**.
@@ -98,7 +98,8 @@ Mises à jour, avec la dernière de .NET (100 Mo) prise dans le catalogue :
 `-Download dotNet, setupDynamicUpdate, safeOS, cumulative` : 5 Go à télécharger, deux heures de plus, 70 Go libres. `-RunResetBase` nettoie
 vraiment l'ordinateur d'essai : machine jetable. Les dernières parties ne commencent pas si elles dépassent `-TimeLimit` (200 minutes).
 
-Langues et fonctionnalités à la demande, 40 Go libres (`-Source` : dossier ou ISO déjà sur le disque ; `-Quick` ne construit rien) :
+Langues et fonctionnalités à la demande, 40 Go libres (`-Source` : dossier ou ISO déjà sur le disque ; `-Quick` lit l'image et les fichiers de
+langue, sans rien construire) :
 
 ```powershell
 .\tests\EndToEnd\Test-Languages.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -Download -Language de-DE

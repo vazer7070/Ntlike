@@ -8,7 +8,7 @@
   3. Ajoute une langue et des capacités à l'édition, à WinRE et au programme d'installation, puis relit tout avec DISM : langues, textes des
      fonctionnalités déjà présentes, capacités, langue par défaut, clavier, fuseau horaire, lang.ini.
   4. Retire de l'édition construite les langues d'origine.
-  Sur deux processeurs : une heure à une heure et demie, 10 à 30 min avec -Quick (estimation), et 40 Go libres. Console administrateur.
+  Sur deux processeurs : une heure à deux heures, un quart d'heure à une demi-heure avec -Quick (estimations), et 40 Go libres. Console administrateur.
   Code de sortie : 0, ou 1 après un échec.
 .PARAMETER Image
   ISO de Windows, avec un install.wim.
@@ -57,6 +57,7 @@ $script:oldPackages = @()
 $script:oldCapabilities = @()
 $script:files = @()
 $script:setupTexts = @()
+$script:setupBrought = @()
 $script:isBuilt = $false
 $script:isAdded = $false
 
@@ -118,11 +119,11 @@ function Read-Answer([string[]] $Arguments) {
 
 # ISO de langues que NTLike télécharge et contrôle. S'il échoue ou la refuse, elle est prise sans lui : le reste de l'essai la demande.
 function Save-LanguageIso {
-    $arguments = @('languages', 'media', '--json')
-    if ($script:build) { $arguments += '--build', "$($script:build)" }
-    if ($script:isServer) { $arguments += '--windows-server' }
-    $offer = Read-Answer $arguments | Where-Object { $_.content -contains 'languages' -and $_.content -contains 'features' } | Select-Object -First 1
-    if (-not $offer) { throw "NTLike ne connaît pas d'ISO de langues pour la build $($script:build)" }
+    if (-not $script:build) { throw 'Version de l''image inconnue : aucune ISO de langues n''est choisie' }
+    $system = if ($script:isServer) { 'server' } else { 'client' }
+    $offer = Read-Answer @('languages', 'media', '--json', '--build', "$($script:build)") |
+        Where-Object { $_.system -eq $system -and $_.content -contains 'languages' -and $_.content -contains 'features' } | Select-Object -First 1
+    if (-not $offer) { throw "NTLike ne connaît pas d'ISO de langues et de fonctionnalités pour la build $($script:build) ($system)" }
     & curl.exe --silent --show-error --head --location --max-time 60 $offer.address | Where-Object { $_ -match '^(HTTP/|Content-Length|Last-Modified)' } | Write-Host
     $folder = Join-Path $WorkDirectory 'supports'
     $answer = Invoke-Program @('languages', 'get', $offer.id, '--output', $folder, '--json')
@@ -132,7 +133,12 @@ function Save-LanguageIso {
         return $file
     }
     Add-Check 'Téléchargement et signatures' 'ECHEC' "code $($answer.Code) $(@($answer.Errors -split '\r?\n')[-1])"
-    $file = Join-Path $folder ([IO.Path]::GetFileName($offer.address))
+    # Ce que NTLike a commencé de recevoir ne sert qu'à lui.
+    Get-ChildItem -LiteralPath $folder -File -Force -ErrorAction SilentlyContinue | Where-Object Name -like '*.recu*' | Remove-Item -Force
+    # Une adresse de redirection n'a pas de nom de fichier.
+    $name = [IO.Path]::GetFileName(([uri] $offer.address).AbsolutePath)
+    if ($name -notlike '*.iso') { $name = "$($offer.id).iso" }
+    $file = Join-Path $folder $name
     Save-Download $offer.address $file
     $file
 }
@@ -148,14 +154,16 @@ function Read-Source([string] $Root) {
         Write-Host ('  {0} : {1:N1} Mo, signature {2} {3}' -f $file.Name, ($file.Length / 1MB), $signature.Status, $(if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject }))
     }
 
-    # Textes du programme d'installation que ces paquets apportent : ceux qui n'y sont pas manqueront à boot.wim et au support.
+    # Textes du programme d'installation que ces paquets apportent : ceux de Windows PE vont dans boot.wim, et de là dans le support.
     $brought = @()
-    foreach ($file in $all | Where-Object { $_.Name -match "^(Microsoft-Windows-\w+-Language-Pack_\w+|WinPE-Setup|WinPE-Setup-Client)_$tag\.cab$" }) {
+    $script:setupBrought = @()
+    foreach ($file in $all | Where-Object { $_.Name -match "^(Microsoft-Windows-\w+-Language-Pack_\w+|WinPE-Setup(-Client|-Server)?)_$tag\.cab$" }) {
         $names = @(& (Join-Path $env:SystemRoot 'System32\expand.exe') -D $file.FullName | ForEach-Object {
             if (($file.Name -like 'WinPE-*' -or $_ -match '\\sources\\|: [^\\]+$') -and $_ -match '([^\\: ][^\\:]*\.(?:mui|rtf|txt|htm|adml))\s*$') { $Matches[1] }
         } | Sort-Object -Unique)
         Write-Host "  $($file.Name) : $($names.Count) textes du programme d'installation : $($names -join ', ')"
         $brought += $names
+        if ($file.Name -like 'WinPE-*') { $script:setupBrought += $names }
     }
     Write-Host "  absents de ces paquets : $(@($script:setupTexts | Where-Object { $brought -notcontains $_ }) -join ', ')"
 }
@@ -317,8 +325,12 @@ try {
                 # Le programme d'installation doit avoir dans la nouvelle langue les textes qu'il a dans l'ancienne ; le support a en plus ses licences.
                 $inBoot = @(Read-Name (Join-Path $setup "sources\$Language"))
                 $onMedia = @(Read-Name (Join-Path $sources $Language))
-                $wanted = @($script:before | ForEach-Object { Read-Name (Join-Path $setup "sources\$_") } | Where-Object { $_ -like '*.mui' })
-                if ($wanted.Count) { Confirm-None 'Textes du programme d''installation dans boot.wim' @($wanted | Where-Object { $inBoot -notcontains $_ }) "$($inBoot.Count) fichiers" }
+                $wanted = @($script:before | ForEach-Object { Read-Name (Join-Path $setup "sources\$_") } | Where-Object { $_ -like '*.mui' } | Sort-Object -Unique)
+                $missing = @($wanted | Where-Object { $inBoot -notcontains $_ })
+                # Un texte que les paquets de la source n'ont pas ne peut pas être ajouté : il est nommé, sans compter pour un échec.
+                $absent = @(if ($script:setupBrought.Count) { $missing | Where-Object { $script:setupBrought -notcontains $_ } })
+                $detail = "$($inBoot.Count) fichiers" + $(if ($absent.Count) { " ; $($absent.Count) que la source n'a pas : $($absent -join ', ')" })
+                if ($wanted.Count) { Confirm-None 'Textes du programme d''installation dans boot.wim' @($missing | Where-Object { $absent -notcontains $_ }) $detail }
                 else { Add-Check 'Textes du programme d''installation dans boot.wim' 'IGNORE' 'aucun dans la langue d''origine' }
                 Confirm-None 'Textes du programme d''installation dans le support' @($inBoot | Where-Object { $onMedia -notcontains $_ }) "$($onMedia.Count) fichiers"
                 Write-Host "  absents de sources\$Language : $(@($script:before | ForEach-Object { Read-Name (Join-Path $sources $_) } | Where-Object { $onMedia -notcontains $_ }) -join ', ')"
@@ -341,7 +353,9 @@ try {
             Confirm-None 'Seule la langue ajoutée reste' (Compare-List @($Language) $known.Languages)
             Confirm-Equal 'Langue du système inchangée' $Language $known.Interface
             Confirm-None 'Composants de langue retirés' @($known.Capabilities | ForEach-Object Name | Where-Object { $_ -match '^Language\.\w+~~~([^~]+)~' -and $removed -contains $Matches[1] })
-            Read-Package $mount | Where-Object { $removed -contains $_.Language } | ForEach-Object { "  reste : $($_.Name) | $($_.State)" } | Write-Host
+            # Ce que DISM garde des langues retirées : les textes des fonctionnalités, et ce qu'il n'a pas fini de retirer.
+            Get-WindowsPackage -Path $mount | Where-Object { "$($_.PackageState)" -ne 'Staged' -and $_.PackageName -match "~($(($removed | ForEach-Object { [regex]::Escape($_) }) -join '|'))~" } |
+                ForEach-Object { "  reste : $($_.PackageName) | $($_.PackageState)" } | Write-Host
             Confirm-Equal 'État du magasin de composants, après le retrait' 'Healthy' (Repair-WindowsImage -Path $mount -CheckHealth).ImageHealthState
         }
     }
