@@ -378,7 +378,7 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
                 return result.TimedOut ? throw new InstalledHostException("Délai dépassé : Windows ne répond pas.") : result;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             throw new InstalledHostException("Windows PowerShell n'a pas pu être lancé.", ex.Message, ex);
         }

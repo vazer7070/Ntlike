@@ -195,4 +195,19 @@ public sealed class ComputerReaderTests
         await WifiProfileReader.ReadAsync(netsh, withKeys: false);
         Assert.DoesNotContain("key", netsh.Arguments, StringComparison.Ordinal);
     }
+
+    /// <summary>Un Windows sans netsh n'empêche pas d'importer le reste : le Wi-Fi est nommé parmi ce qui n'est pas repris.</summary>
+    [Fact]
+    public async Task Wifi_ThatCannotBeRead_IsNamed_AndStopsNothing()
+    {
+        var (profiles, missing) = await WifiProfileReader.ReadAsync(new WithoutNetsh(), withKeys: false);
+        Assert.Empty(profiles);
+        Assert.Equal("Wi-Fi", Assert.Single(missing).Path);
+    }
+
+    private sealed class WithoutNetsh : IProcessRunner
+    {
+        public Task<ProcessResult> RunAsync(ProcessRequest request, Action<string>? outputLine = null, CancellationToken cancellationToken = default) =>
+            new ProcessRunner().RunAsync(request with { FileName = "ntlike-programme-absent.exe" }, outputLine, cancellationToken);
+    }
 }

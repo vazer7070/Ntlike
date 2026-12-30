@@ -66,6 +66,15 @@ public sealed class InstalledHostTests : IDisposable
         Assert.Contains("rien répondu", (await Assert.ThrowsAsync<InstalledHostException>(() => Host.SearchUpdatesAsync(Layout))).Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task WithoutWindowsPowerShell_TheErrorSaysSo()
+    {
+        var host = new InstalledHost(new ProcessRunner(), _files, new TestSupport.TestTools { PowerShellPath = "ntlike-programme-absent.exe" }, _registry, _inventory);
+        var error = await Assert.ThrowsAsync<InstalledHostException>(() => host.InspectAsync(RepairKind.Wmi, Windows, Layout));
+        Assert.Equal("Windows PowerShell n'a pas pu être lancé.", error.Message);
+        Assert.Contains("ntlike-programme-absent.exe", error.Detail, StringComparison.Ordinal);
+    }
+
     [UnixPowerShellFact]
     public void Disk_ChoosesTheVolumeOfWindows_AndDetachesOtherwise()
     {
