@@ -61,12 +61,18 @@ function Test-NtlikeSbBitLockerBlocks {
     return @($State.events | Where-Object { ((1034, 1036, 1037, 1042, 1043, 1044, 1045, 1808) -contains $_.id) -and ([datetime]$_.date -gt [datetime]$refused.date) }).Count -eq 0
 }
 
+function Get-NtlikeSbTask {
+    # La tâche de Windows qui fait chaque étape : sans elle, rien ne se ferait.
+    $task = Get-ScheduledTask -TaskPath '\Microsoft\Windows\PI\' -TaskName 'Secure-Boot-Update' -ErrorAction SilentlyContinue
+    if (-not $task) { throw 'Tâche Secure-Boot-Update absente : Windows est trop ancien.' }
+    return $task
+}
+
 function Invoke-NtlikeSbUpdate {
     # Lance la tâche de Windows et attend l'étape ; la tâche reprend d'elle-même au démarrage suivant.
     param([Parameter(Mandatory = $true)][string]$Action)
     $path = '\Microsoft\Windows\PI\'
-    $task = Get-ScheduledTask -TaskPath $path -TaskName 'Secure-Boot-Update' -ErrorAction SilentlyContinue
-    if (-not $task) { throw 'Tâche Secure-Boot-Update absente : Windows est trop ancien.' }
+    $task = Get-NtlikeSbTask
     if ([string]$task.State -eq 'Disabled') { $null = Enable-ScheduledTask -TaskPath $path -TaskName 'Secure-Boot-Update' -ErrorAction Stop }
     Start-ScheduledTask -TaskPath $path -TaskName 'Secure-Boot-Update' -ErrorAction Stop
     for ($i = 0; $i -lt 24; $i++) {
@@ -104,11 +110,10 @@ function Invoke-NtlikeSbPrepare {
             return 0
         }
     }
-    if ($Action -ne 'Deploy') {
-        Assert-NtlikeSbReady -State $state -Action $Action
-        Suspend-NtlikeSbBitLocker
-    }
-    elseif (Test-NtlikeSbBitLockerBlocks -State $state) { Suspend-NtlikeSbBitLocker }
+    if ($Action -ne 'Deploy') { Assert-NtlikeSbReady -State $state -Action $Action }
+    # Avant de suspendre BitLocker et d'écrire la demande : laissée là, elle serait faite le jour où une mise à jour apporte la tâche.
+    $null = Get-NtlikeSbTask
+    if (($Action -ne 'Deploy') -or (Test-NtlikeSbBitLockerBlocks -State $state)) { Suspend-NtlikeSbBitLocker }
     if (($state.pending -band $step.Bits) -ne $step.Bits) {
         # Un passage suivant n'ajoute rien à une demande que Windows a commencée.
         $ask = $(if ($Action -eq 'Deploy') { (($state.pending -band 0x1944) -eq 0) -or ($state.status -eq 'NotStarted') } else { -not $Last })

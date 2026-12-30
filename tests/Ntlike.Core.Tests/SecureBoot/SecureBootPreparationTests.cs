@@ -158,6 +158,23 @@ public sealed class SecureBootPreparationTests
     }
 
     [UnixPowerShellFact]
+    public void Nothing_is_asked_when_windows_has_no_task_to_do_it()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true, Revoke2011 = true });
+        Set(computer, "notask", "x");
+
+        Assert.Contains("Windows est trop ancien", Prepare(computer, "Deploy", expected: 1).StandardError, StringComparison.Ordinal);
+        Assert.Equal((null, null), (Text(computer, "asked"), Text(computer, "suspended")));
+
+        // Prêt pour la révocation : une demande laissée là serait faite, sans retour possible, le jour où une mise à jour apporte la tâche.
+        File.Copy(Path.Combine(computer.Root, "firmware", "db-2023"), Path.Combine(computer.Root, "firmware", "db.bin"), overwrite: true);
+        Set(computer, "manager", "Windows UEFI CA 2023");
+        Set(computer, "UEFICA2023Status", "Updated");
+        Assert.Contains("Windows est trop ancien", Prepare(computer, "Revoke", expected: 1).StandardError, StringComparison.Ordinal);
+        Assert.Equal((null, null), (Text(computer, "asked"), Text(computer, "suspended")));
+    }
+
+    [UnixPowerShellFact]
     public void A_computer_with_a_part_of_the_2023_files_is_not_done_and_revokes_nothing()
     {
         using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
