@@ -152,7 +152,7 @@ function Read-Source([string] $Root) {
     $brought = @()
     foreach ($file in $all | Where-Object { $_.Name -match "^(Microsoft-Windows-\w+-Language-Pack_\w+|WinPE-Setup|WinPE-Setup-Client)_$tag\.cab$" }) {
         $names = @(& (Join-Path $env:SystemRoot 'System32\expand.exe') -D $file.FullName | ForEach-Object {
-            if (($file.Name -like 'WinPE-*' -or $_ -like '*\sources\*') -and $_ -match '([^\\:]+\.mui)\s*$') { $Matches[1] }
+            if (($file.Name -like 'WinPE-*' -or $_ -match '\\sources\\|: [^\\]+$') -and $_ -match '([^\\: ][^\\:]*\.(?:mui|rtf|txt|htm|adml))\s*$') { $Matches[1] }
         } | Sort-Object -Unique)
         Write-Host "  $($file.Name) : $($names.Count) textes du programme d'installation : $($names -join ', ')"
         $brought += $names
@@ -183,11 +183,11 @@ function Compare-Source {
 
 function Read-Name([string] $Folder) { Get-ChildItem -LiteralPath $Folder -File -Force -ErrorAction SilentlyContinue | ForEach-Object Name }
 
-# Lignes du rapport qui disent un refus. La construction peut réussir malgré lui : les journaux disent alors pourquoi.
+# Lignes du rapport qui disent un refus. La construction peut réussir malgré lui : ses journaux, montrés seulement après un échec, disent alors pourquoi.
 function Confirm-Line([string] $Name, [object[]] $Lines, [string] $Folder) {
     $wrong = @($Lines | Where-Object status -in 'refused', 'notFound', 'failed', 'notRun' | ForEach-Object { '{0}, {1} : {2}' -f $_.image, $_.name, $_.detail })
     Confirm-None $Name $wrong
-    if ($wrong.Count) { Show-Log $Folder }
+    if ($wrong.Count -and ($script:Checks | Where-Object Nom -in 'Construction', 'Retrait' | Select-Object -Last 1).Etat -eq 'OK') { Show-Log $Folder }
 }
 
 # Textes que la source a pour les paquets d'une image, présents ou non dans celle-ci.
@@ -226,7 +226,7 @@ try {
             Write-Host "$($info.ImageName), $($info.Version), $($info.InstallationType)"
             Use-Image (Join-Path $Folder 'boot.wim') 2 "$mount-boot" {
                 $known = Compare-Language 'boot.wim #2' "$mount-boot"
-                $script:setupTexts = @($known.Languages | ForEach-Object { Read-Name "$mount-boot\sources\$_" } | Where-Object { $_ -like '*.mui' })
+                $script:setupTexts = @($known.Languages | ForEach-Object { Read-Name "$mount-boot\sources\$_"; Read-Name (Join-Path $Folder $_) } | Sort-Object -Unique)
             }
             Use-Image $wim $Index $mount {
                 $known = Compare-Language $edition $mount -WithCapability
@@ -273,6 +273,7 @@ try {
         $mount = "$mount-construit"
         $inner = "$inner-construit"
         Invoke-Part 'Édition construite' {
+            Write-Host "Langues que donne install.wim : $((Get-WindowsImage -ImagePath $built -Index $Index).Languages -join ', ')"
             Open-Image $built $Index $mount
             $known = Compare-Language $edition $mount -WithCapability
             if (-not $script:before.Count) { $script:before = @($known.Languages | Where-Object { $_ -ne $Language }) }
