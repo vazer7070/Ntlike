@@ -198,6 +198,7 @@ function Repair-NtlUpdate {
         foreach ($failure in ($failures | Select-Object -First 5)) { Add-NtlDetail $failure }
         if (-not $NtlFix) {
             if ($absent.Count + $disabled.Count + $failures.Count -gt 0) { return (New-NtlState 'damaged' 'Windows Update a des échecs ou des services arrêtés') }
+            if ($script:NtlSilent) { return (New-NtlState 'damaged' 'L''agent Windows Update ne répond pas') }
             return (New-NtlState 'healthy' 'Windows Update : aucun échec récent')
         }
         foreach ($name in $disabled) { Set-Service -Name $name -StartupType $services[$name] }
@@ -225,13 +226,20 @@ function Repair-NtlUpdate {
     return (New-NtlState 'repaired' 'Windows Update remis à neuf')
 }
 
+# L'agent ne répond pas, par exemple quand son service est désactivé : c'est ce qu'il faut réparer, pas une raison de s'arrêter.
+$script:NtlSilent = $false
+
 function Get-NtlFailedUpdates {
     # Échecs des trente derniers jours que rien n'a réparés depuis.
-    try { $searcher = (New-Object -ComObject 'Microsoft.Update.Session').CreateUpdateSearcher() } catch { Add-NtlDetail ('Agent Windows Update : ' + (Get-NtlMessage $_)); return }
-    $count = [Math]::Min(100, $searcher.GetTotalHistoryCount())
-    if ($count -le 0) { return }
+    $entries = @()
+    try {
+        $searcher = (New-Object -ComObject 'Microsoft.Update.Session').CreateUpdateSearcher()
+        $count = [Math]::Min(100, $searcher.GetTotalHistoryCount())
+        if ($count -gt 0) { $entries = @($searcher.QueryHistory(0, $count) | ForEach-Object { $_ }) }
+    }
+    catch { $script:NtlSilent = $true; Add-NtlDetail ('Agent Windows Update : ' + (Get-NtlMessage $_)) }
     $done = @{}
-    foreach ($entry in $searcher.QueryHistory(0, $count)) {
+    foreach ($entry in $entries) {
         if (-not $entry.Title -or $entry.Date -lt (Get-Date).AddDays(-30)) { continue }
         if ($entry.ResultCode -in @(2, 3)) { $done[[string]$entry.Title] = $true }
         elseif ($entry.ResultCode -eq 4 -and -not $done.ContainsKey([string]$entry.Title)) { $done[[string]$entry.Title] = $true; '{0} (0x{1:X8})' -f $entry.Title, $entry.HResult }

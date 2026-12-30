@@ -130,6 +130,31 @@ public sealed class InstalledRepairTests : IDisposable
         Assert.Equal("Windows Update remis à neuf", Run("update", update).Entry.Name);
     }
 
+    /// <summary>Un agent qui ne répond pas est une raison de réparer Windows Update : son historique illisible n'arrête rien.</summary>
+    [UnixPowerShellFact]
+    public void Update_IsRepaired_EvenIfItsHistoryCannotBeRead()
+    {
+        const string update = """
+            function Get-CimInstance { param($ClassName, $Filter) [pscustomobject]@{ StartMode = $(if ($env:NTL_AFTER -and $Filter.Contains($env:NTL_AFTER)) { 'Disabled' } else { 'Manual' }) } }
+            function Get-ItemProperty { }
+            function New-Object { param($TypeName, $ArgumentList, $ComObject)
+                [pscustomobject]@{} | Add-Member ScriptMethod CreateUpdateSearcher { [pscustomobject]@{} | Add-Member ScriptMethod GetTotalHistoryCount { throw 'service arrêté (0x80070422)' } -PassThru } -PassThru }
+            function Set-Service { param($Name, $StartupType) Trace ('type ' + $Name + ' ' + $StartupType) }
+            function Stop-Service { [CmdletBinding()] param($Name, [switch]$Force) }
+            function Start-Service { [CmdletBinding()] param($Name) }
+            """;
+        var disabled = Run("update", update, fix: false, after: "wuauserv");
+        Assert.Equal((10, "Windows Update a des échecs ou des services arrêtés"), (disabled.Code, disabled.Entry.Name));
+        Assert.Equal("Service wuauserv désactivé ; Agent Windows Update : service arrêté (0x80070422)", disabled.Entry.Detail);
+        var repaired = Run("update", update, after: "wuauserv");
+        Assert.Equal((0, "Windows Update remis à neuf"), (repaired.Code, repaired.Entry.Name));
+        Assert.Equal(["type wuauserv Manual"], repaired.Trace);
+
+        // Rien lu : ce n'est pas « aucun échec ».
+        var silent = Run("update", update, fix: false);
+        Assert.Equal((10, "L'agent Windows Update ne répond pas"), (silent.Code, silent.Entry.Name));
+    }
+
     [UnixPowerShellFact]
     public void Apps_RegisterThoseOfTheAccount_AndOfWindows()
     {
