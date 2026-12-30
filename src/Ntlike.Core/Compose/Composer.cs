@@ -160,7 +160,8 @@ public sealed class Composer(ComposeServices services, string workspace)
         {
             if (!options.WhatIf)
             {
-                Store.Save(composition.Name, kept with { Checked = services.Time.GetUtcNow(), Error = null });
+                var isLeft = await LeaveStoppedAsync(composition, kept, options, cancellationToken).ConfigureAwait(false);
+                Store.Save(composition.Name, kept with { Checked = services.Time.GetUtcNow(), Error = isLeft ? null : kept.Error, Pending = isLeft ? null : kept.Pending });
             }
 
             progress.Show("Image à jour", 100);
@@ -634,6 +635,38 @@ public sealed class Composer(ComposeServices services, string workspace)
 
         await AbandonAsync(journal, options, cancellationToken).ConfigureAwait(false);
         return null;
+    }
+
+    /// <summary>
+    /// L'image est à jour : la construction arrêtée de cette composition (refaite sans besoin, puis coupée ou en échec) n'a plus d'objet. Laissée
+    /// là, elle refuserait chaque nuit les autres compositions de l'espace de travail, et son dossier resterait sur le disque.
+    /// </summary>
+    /// <returns>Faux si elle reste : l'ordinateur ne peut pas démonter ses images.</returns>
+    private async Task<bool> LeaveStoppedAsync(Composition composition, CompositionState kept, ComposeOptions options, CancellationToken cancellationToken)
+    {
+        if (kept.Pending is not { } pending)
+        {
+            return true;
+        }
+
+        if (services.Blocker(composition.System) is not null)
+        {
+            return false;
+        }
+
+        if (_journals.Read(_root, pending.BuildId) is { CanResume: true } journal)
+        {
+            if (_journals.IsRunning(journal))
+            {
+                throw new CompositionException(CompositionOutcomeState.Busy, ExecutionErrorCodes.AlreadyRunning, "Cette composition est déjà en cours de construction.");
+            }
+
+            await AbandonAsync(journal, options, cancellationToken).ConfigureAwait(false);
+        }
+
+        var extension = composition.System == PresetSystem.Linux ? string.Empty : composition.Result switch { CompositionResult.Iso => ".iso", CompositionResult.Wim => ".wim", _ => string.Empty };
+        FileTree.Delete(LocalPathFileSystem.PathForThisComputer(CompositionPlanner.StagingOf(CompositionPlanner.OutputOf(composition, _root, extension))));
+        return true;
     }
 
     private async Task AbandonAsync(BuildJournal journal, ComposeOptions options, CancellationToken cancellationToken)

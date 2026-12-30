@@ -618,6 +618,39 @@ public sealed class ComposerTests : IAsyncLifetime
         .. new[] { "Import-NtlikeBootImage.ps1", "Import-NtlikeInstallImage.ps1" }.Where(s => _world.Tools.Commands.Exists(c => c.Contains(s, StringComparison.Ordinal))),
     ];
 
+    /// <summary>
+    /// Une reconstruction que rien ne demandait, coupée ou en échec, ne reste pas en travers : « à jour » abandonne ce qui est à cette composition,
+    /// et les autres construisent la même nuit.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_up_to_date_image_leaves_no_stopped_build_of_its_own(bool cut)
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        var before = File.ReadAllBytes(_world.Kept);
+        _world.Tools.Fails = c => c.Contains("création de l'ISO", StringComparison.Ordinal) ? 5 : null;
+        Assert.Equal(CompositionOutcomeState.Failed, (await _world.BuildAsync(ComposeWorld.Sample())).State);
+        _world.Tools.Fails = null;
+        var journals = new Core.Execution.BuildJournals(Core.Execution.LocalPathFileSystem.ForThisComputer());
+        if (cut)
+        {
+            var journal = journals.List(_world.Workspace)[0];
+            (journal.State, journal.ProcessId, journal.ProcessStarted) = (Core.Execution.BuildState.Running, int.MaxValue, DateTimeOffset.UnixEpoch);
+            journals.Save(journal);
+        }
+
+        Assert.True(Directory.Exists(_world.Kept + ".nouveau"));
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true });
+        Assert.Equal(CompositionOutcomeState.NothingToDo, outcome.State);
+        Assert.Equal((null, null), (outcome.Kept.Pending, outcome.Kept.Error));
+        Assert.Equal(Core.Execution.BuildState.Abandoned, journals.List(_world.Workspace)[0].State);
+        Assert.False(Directory.Exists(_world.Kept + ".nouveau"));
+        Assert.Empty(await _world.Tools.GetMountedImagesAsync());
+        Assert.Equal(before, File.ReadAllBytes(_world.Kept));
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample(c => c with { Name = "Autre", Editions = ["Core"] }), new ComposeOptions { IfNewer = true }));
+    }
+
     [Fact]
     public async Task Another_build_of_the_workspace_is_never_lost_silently()
     {

@@ -58,6 +58,9 @@ Un catalogue muet est une erreur (`Unreachable`, code 8), jamais « rien de nouv
 sinon elle est abandonnée et tout recommence. Arrêtée au contrôle, elle est refaite en entier. Renommer la composition la fait aussi recommencer : son
 emplacement est dans les premières étapes. Une autre construction interrompue dans l'espace de travail refuse la demande (`NTL-EXEC-009`).
 
+Image à jour avec `--if-newer` : la construction arrêtée de cette composition (refaite sans besoin, puis coupée ou en échec) est abandonnée, son
+dossier `.nouveau` supprimé et `Pending` effacé (`LeaveStoppedAsync`). Elle ne refuse plus les autres compositions la nuit suivante.
+
 Le journal porte le nom de la composition (`BuildJournal.Composition`) : « Reprendre » de la page « Appliquer » et `ntlike build --resume` la
 rendent à `Composer.BuildAsync`. Refait depuis le preset seul, le plan n'aurait ni les mises à jour, ni le contrôle, ni l'essai.
 
