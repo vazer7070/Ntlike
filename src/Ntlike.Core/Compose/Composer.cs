@@ -709,14 +709,16 @@ public sealed class Composer(ComposeServices services, string workspace)
         var outcome = new CompositionOutcome(CompositionOutcomeState.Built) { Plan = plan, Result = result, Issues = plan.Issues, Masker = masker };
 
         // L'image est en place dès que cette étape a fini : une commande de l'utilisateur en échec après elle n'y change rien.
-        var isPlaced = _journals.Read(_root, plan.Identity?.Id ?? string.Empty)?.Steps.Find(s => s.Id == CompositionPlanner.PlaceId) is { State: JournalStepState.Succeeded or JournalStepState.Warnings }
+        var journal = _journals.Read(_root, plan.Identity?.Id ?? string.Empty);
+        var isPlaced = journal?.Steps.Find(s => s.Id == CompositionPlanner.PlaceId) is { State: JournalStepState.Succeeded or JournalStepState.Warnings }
             || result.Steps.Any(s => s.StepId == CompositionPlanner.PlaceId && s.Outcome is StepOutcome.Succeeded or StepOutcome.SucceededWithWarnings);
         if (isPlaced)
         {
             state = await KeepAsync(prepared, planned, result, cancellationToken).ConfigureAwait(false);
         }
 
-        if (result.Success)
+        // Publiée avec les seuls échecs que le plan tolère : ce sont des avertissements, gardés avec l'image.
+        if (result.Success || (isPlaced && result.Completed && journal?.Steps.Count(s => s.State == JournalStepState.Failed) == state.Warnings.Count))
         {
             progress.Show("Terminé", 100);
             return outcome;
@@ -728,6 +730,9 @@ public sealed class Composer(ComposeServices services, string workspace)
             Error = result.Error ?? (result.Cancelled ? "Construction annulée." : "Construction en échec."),
         };
     }
+
+    private static IReadOnlyList<string> Tolerated(BuildPlan plan) =>
+        plan.Steps.Find(s => s.Id == CompositionPlanner.CheckId)?.Actions.OfType<CheckCompositionAction>().FirstOrDefault()?.Tolerated ?? [];
 
     /// <summary>Garde ce que contient la nouvelle image.</summary>
     private async Task<CompositionState> KeepAsync(Prepared prepared, Planned planned, ExecutionResult result, CancellationToken cancellationToken)
@@ -773,6 +778,7 @@ public sealed class Composer(ComposeServices services, string workspace)
             BuildId = planned.Plan.Identity?.Id,
             Seconds = journal?.Seconds > 0 ? journal.Seconds : result.Duration.TotalSeconds,
             Trial = planned.Trial?.Report?.State ?? (journal is null ? null : CompositionTrialGate.VerdictOf(journal)),
+            Warnings = journal is null ? [] : CheckCompositionAction.AcceptedIn(journal, Tolerated(planned.Plan)),
             Checked = services.Time.GetUtcNow(),
         };
         Store.Save(composition.Name, state);

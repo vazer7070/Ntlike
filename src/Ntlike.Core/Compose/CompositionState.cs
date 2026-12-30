@@ -65,6 +65,9 @@ public sealed record CompositionState
     /// <summary>Dernière recherche de nouveautés.</summary>
     public DateTimeOffset? Checked { get; init; }
 
+    /// <summary>Échecs que le plan tolérait à la construction de l'image gardée (étape facultative) ; elle a été publiée avec eux.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+
     /// <summary>Raison de l'échec de la dernière mise à jour ; null si elle a réussi. L'image gardée est restée en place.</summary>
     public string? Error { get; init; }
 

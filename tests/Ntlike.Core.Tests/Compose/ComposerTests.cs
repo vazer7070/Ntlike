@@ -235,6 +235,26 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.DoesNotContain(Directory.GetFileSystemEntries(Path.GetDirectoryName(path)!), p => p.EndsWith(".nouveau", StringComparison.Ordinal) || p.EndsWith(".ancien", StringComparison.Ordinal));
     }
 
+    /// <summary>Un échec que le plan tolère (étape facultative) reste un avertissement : il ne refuse pas l'image nuit après nuit.</summary>
+    [Fact]
+    public async Task A_failure_the_plan_tolerates_is_a_kept_warning_and_the_image_is_published()
+    {
+        var preset = new Preset { Name = "Poste" };
+        preset.Output.Renames.Add(new EditionRename { Index = 2, Name = "Poste de bureau" });
+        var file = _world.At("poste.json");
+        PresetSerializer.SaveFile(file, preset);
+        var composition = ComposeWorld.Sample(c => c with { Preset = file });
+        _world.Tools.Fails = c => c.Contains("renommage des éditions", StringComparison.Ordinal) ? 5 : null;
+
+        var outcome = await _world.BuildAsync(composition);
+        AssertBuilt(outcome);
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+        Assert.Equal(["Étape en échec : Renommage des éditions (nom affiché par le programme d'installation)."], outcome.Kept.Warnings);
+        Assert.Null(outcome.Kept.Error);
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+        Assert.Single(_world.CreateComposer().Store.Find(composition.Name)!.State.Warnings);
+    }
+
     /// <summary>L'ISO et le disque virtuel du preset attendent aussi le contrôle, puis prennent la place que dit le preset.</summary>
     [Theory]
     [InlineData(CompositionResult.Folder)]

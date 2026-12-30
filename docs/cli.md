@@ -1843,6 +1843,7 @@ ntlike compose Serveur --system ubuntu --release 24.04 --edition live-server --y
 ```
 
 `--if-newer` compare ce que contient l'image gardée à ce qui est publié, jamais une date. Une source injoignable donne le code 8, pas « à jour ».
+L'échec d'une étape facultative ne refuse pas l'image : `compose show` le garde en avertissement.
 Avec `--trial required`, une image mal essayée ne remplace ni ne publie rien ; sans machine virtuelle sur l'ordinateur, la commande est refusée
 avant tout téléchargement. Chaque nuit :
 
@@ -1916,7 +1917,7 @@ ntlike compose list
 ```
 
 JSON, par composition : `name`, `system`, `definition`, `image`, `version`, `built`, `build`, `updates`, `trial` (`right`, `review`, `failed`,
-`skipped`), `checked` (dernière recherche) et `error` (dernier échec).
+`skipped`), `checked` (dernière recherche), `error` (dernier échec) et `warnings` (échecs d'étapes facultatives de l'image gardée).
 
 ### `ntlike compose show`
 

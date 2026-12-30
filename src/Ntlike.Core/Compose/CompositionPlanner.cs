@@ -241,7 +241,13 @@ public static class CompositionPlanner
             Title = "Contrôler l'image avant de remplacer la précédente",
             Phase = PlanPhase.Media,
             Report = report,
-            Actions = [new CheckCompositionAction(plan.Layout.Root, plan.Identity?.Id ?? string.Empty, [.. outputs.Select(o => o.Staged)])],
+            Actions =
+            [
+                new CheckCompositionAction(plan.Layout.Root, plan.Identity?.Id ?? string.Empty, [.. outputs.Select(o => o.Staged)])
+                {
+                    Tolerated = [.. plan.Steps.Take(plan.PublicationIndex).Where(s => s.OnFailure == FailurePolicy.Continue).Select(s => s.Id)],
+                },
+            ],
         });
         if (trial is not null)
         {

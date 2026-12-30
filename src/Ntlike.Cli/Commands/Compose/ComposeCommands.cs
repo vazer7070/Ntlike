@@ -328,7 +328,7 @@ internal static class ComposeText
 }
 
 /// <summary>Composition (<c>compose list --json</c>, <c>compose show --json</c>).</summary>
-internal sealed record CompositionJson(string Name, string System, Composition Definition, string? Image, string? Version, DateTimeOffset? Built, string? Build, IReadOnlyList<CompositionUpdate> Updates, TrialCheckState? Trial, DateTimeOffset? Checked, string? Error)
+internal sealed record CompositionJson(string Name, string System, Composition Definition, string? Image, string? Version, DateTimeOffset? Built, string? Build, IReadOnlyList<CompositionUpdate> Updates, TrialCheckState? Trial, DateTimeOffset? Checked, string? Error, IReadOnlyList<string> Warnings)
 {
     public static CompositionJson Of(KeptComposition kept) => new(
         kept.Composition.Name,
@@ -341,7 +341,8 @@ internal sealed record CompositionJson(string Name, string System, Composition D
         kept.State.Updates,
         kept.State.Trial,
         kept.State.Checked,
-        kept.State.Error);
+        kept.State.Error,
+        kept.State.Warnings);
 }
 
 /// <summary>Résultat d'une demande (<c>compose build --json</c>, <c>compose check --json</c>).</summary>
@@ -460,6 +461,7 @@ internal sealed class ComposeShowCommand(IAnsiConsole console, Composers compose
         Row("Intégrées", string.Join('\n', state.Updates.Select(u => u.Name)));
         Row("Verdict de l'essai", state.Trial is { } trial ? TrialText.Name(trial) : null);
         Row("Dernière recherche", state.Checked is { } date ? FrenchFormat.DateAndTime(date) : null);
+        Row("Avertissements", string.Join('\n', state.Warnings));
         Row("Dernier échec", state.Error);
         console.WriteFull(table);
 

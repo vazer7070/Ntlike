@@ -10,14 +10,17 @@ using Ntlike.Core.Utilities;
 namespace Ntlike.Core.Compose;
 
 /// <summary>
-/// Arrête la construction, avant toute publication, si une étape facultative a échoué ou si une mise à jour manque : une image incomplète ne
-/// remplace pas celle qui marche.
+/// Arrête la construction, avant toute publication, si une étape que le plan ne tolère pas a échoué ou si une mise à jour manque : une image
+/// incomplète ne remplace pas celle qui marche. L'échec d'une étape facultative reste un avertissement, comme dans toute construction.
 /// </summary>
 /// <param name="Workspace">Espace de travail.</param>
 /// <param name="BuildId">Construction en cours.</param>
 /// <param name="Files">Fichiers qui doivent exister.</param>
 public sealed record CheckCompositionAction(string Workspace, string BuildId, IReadOnlyList<string> Files) : HostedAction
 {
+    /// <summary>Étapes dont le plan tolère l'échec (<see cref="FailurePolicy.Continue"/>).</summary>
+    public IReadOnlyList<string> Tolerated { get; init; } = [];
+
     public override string Summary => "Étapes réussies, mises à jour présentes, fichiers écrits";
 
     public override IReadOnlyList<string> Details => [.. Files];
@@ -35,7 +38,12 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
         ArgumentNullException.ThrowIfNull(context);
         if (new BuildJournals(context.Files).Read(Workspace, BuildId) is { } journal)
         {
-            var problems = ProblemsOf(journal);
+            foreach (var accepted in AcceptedIn(journal, Tolerated))
+            {
+                context.Warn(accepted);
+            }
+
+            var problems = ProblemsOf(journal, Tolerated);
             if (problems.Count > 0)
             {
                 foreach (var problem in problems.Skip(1))
@@ -55,10 +63,16 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
         return Task.CompletedTask;
     }
 
+    /// <summary>Échecs que le plan tolère, avant la mise en place : l'image est publiée avec eux.</summary>
+    internal static IReadOnlyList<string> AcceptedIn(BuildJournal journal, IReadOnlyList<string> tolerated) =>
+        [.. journal.Steps.TakeWhile(s => s.Id != CompositionPlanner.PlaceId).Where(s => s.State == JournalStepState.Failed && tolerated.Contains(s.Id, StringComparer.Ordinal)).Select(Describe)];
+
+    private static string Describe(JournalStep step) => $"Étape en échec : {ShortText.Cut(step.Title, 80)}.";
+
     /// <summary>Ce qui rend l'image incomplète, une phrase chacun.</summary>
-    internal static IReadOnlyList<string> ProblemsOf(BuildJournal journal) =>
+    internal static IReadOnlyList<string> ProblemsOf(BuildJournal journal, IReadOnlyList<string> tolerated) =>
     [
-        .. journal.Steps.Where(s => s.State == JournalStepState.Failed).Select(s => $"Étape en échec : {ShortText.Cut(s.Title, 80)}."),
+        .. journal.Steps.Where(s => s.State == JournalStepState.Failed && !tolerated.Contains(s.Id, StringComparer.Ordinal)).Select(Describe),
         .. journal.Steps.SelectMany(s => s.Report)
             .Where(e => e.Section == ReportSections.Updates && e.Status is ReportStatus.NotFound or ReportStatus.Failed or ReportStatus.Refused)
             .Select(e => $"Mise à jour absente de l'image : {ShortText.Cut(e.Name, 80)}.")
