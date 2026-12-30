@@ -538,14 +538,15 @@ try {
 
             if ($unplugged) {
                 # La phase système attend le réseau trois minutes au plus.
-                if ($guest.User -like "*\$account" -or $guest.Waiting -ge 90 -or $script:Minutes - $opened -ge 10) {
+                $entered = $guest.User -like "*\$account"
+                if ($entered -or $guest.Waiting -ge 90 -or $script:Minutes - $opened -ge 10) {
                     Show-Screen 'raccordement' -Always
                     $unplugged = $false
                     try { Get-VMNetworkAdapter -VMName $vmName | Where-Object Name -ne 'Fixe' | Connect-VMNetworkAdapter -SwitchName $script:NetworkName }
                     catch { Add-Check 'Carte réseau raccordée' 'ECHEC' $_.Exception.Message }
                     $script:Awaited = $guest.Waiting -gt 0
                     Write-Step ('carte réseau raccordée, attendue par la phase système depuis {0:N0} s' -f $guest.Waiting)
-                    if (-not $guest.Configuring) { Add-Check 'Configuration de Windows terminée sans réseau' 'OK' }
+                    if ($entered -or -not $guest.Configuring) { Add-Check 'Configuration de Windows terminée sans réseau' 'OK' }
                     elseif ($guest.Waiting) { Add-Check 'Configuration de Windows terminée sans réseau' 'IGNORE' 'la phase système attendait le réseau avant la fin' }
                     else {
                         Add-Check 'Configuration de Windows terminée sans réseau' 'ECHEC' 'encore en cours après 10 minutes'
