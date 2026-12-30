@@ -437,11 +437,20 @@ public sealed class Composer(ComposeServices services, string workspace)
         {
             request.SourceKind = image.Format == DownloadFormat.Esd ? SourceKind.MediaFolder : SourceKind.Iso;
         }
+        else if (request.ResolveSourceKind() == SourceKind.Wim && !WinPath.EqualsPath(WorkingCopy(request), WinPath.Normalize(source.Path)))
+        {
+            // Exporté dans l'espace de travail comme un ESD : le fichier gardé sur le disque n'est jamais écrit, et garde ses autres éditions.
+            request.SourceKind = SourceKind.Esd;
+        }
 
         request.Indexes = CompositionSources.Select(composition, source);
         request.KnownImages = [.. source.Images];
         return request;
     }
+
+    /// <summary>Fichier où le plan exporte une image du disque (.wim, .esd, .swm) avant de la modifier.</summary>
+    private static string WorkingCopy(BuildRequest request) =>
+        WinPath.Combine(new WorkspaceLayout(request.WorkspaceRoot).OutputDirectory, WinPath.GetFileNameWithoutExtension(request.SourcePath) + ".wim");
 
     /// <summary>Mises à jour, langues et pilotes à avoir, sans rien télécharger.</summary>
     /// <returns>Identifiants des mises à jour.</returns>
@@ -593,6 +602,12 @@ public sealed class Composer(ComposeServices services, string workspace)
             plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.InvalidOutput, "Aucun fichier à produire avec ce preset.") { Path = "result" });
         }
 
+        if (request.ResolveSourceKind() is SourceKind.Esd or SourceKind.Swm && outputs.Count > 0 && WinPath.EqualsPath(outputs[0].Final, WorkingCopy(request)))
+        {
+            // L'export de l'image de départ remplacerait l'image gardée avant tout contrôle.
+            plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.InvalidOutput, "Ce nom est celui de l'image de départ : sa copie de travail remplacerait l'image gardée.") { Path = "name", Detail = outputs[0].Final });
+        }
+
         // Les dossiers suivants portent le nom de l'image : à côté de la sienne, ils sont à cette composition.
         if (outputs.Take(kept.Path is null ? outputs.Count : 1).Select(o => OccupiedFolder(o.Final, kept)).FirstOrDefault(i => i is not null) is { } occupied)
         {
@@ -664,8 +679,7 @@ public sealed class Composer(ComposeServices services, string workspace)
             await AbandonAsync(journal, options, cancellationToken).ConfigureAwait(false);
         }
 
-        var extension = composition.System == PresetSystem.Linux ? string.Empty : composition.Result switch { CompositionResult.Iso => ".iso", CompositionResult.Wim => ".wim", _ => string.Empty };
-        FileTree.Delete(LocalPathFileSystem.PathForThisComputer(CompositionPlanner.StagingOf(CompositionPlanner.OutputOf(composition, _root, extension))));
+        FileTree.Delete(LocalPathFileSystem.PathForThisComputer(CompositionPlanner.StagingOf(CompositionPlanner.OutputOf(composition, _root, ExtensionOf(composition)))));
         return true;
     }
 

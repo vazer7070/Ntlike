@@ -36,6 +36,9 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 - Une publication en échec (serveur éteint, partage plein) arrête `compose:place` : l'image d'avant reste, `Pending` aussi, et la demande suivante
   refait cette publication seule (raison « Publication à refaire. »), puis met l'image en place.
 - Scripts WDS : la nouvelle image entre d'abord sous un autre nom ; l'ancienne n'est retirée qu'ensuite. WDS refuse deux fichiers du même nom.
+- Une image `.wim` du disque est exportée dans `Output` comme un ESD (`SourceKind.Esd`, étape `install.convert`) : le fichier gardé n'est jamais
+  écrit et garde ses éditions. Deux exceptions : la source est déjà ce fichier de `Output` (modifiée sur place, `NTL-DISM-006`), ou le résultat
+  aurait le nom de cette copie (`NTL-CMP-012`, sinon l'image gardée serait remplacée avant le contrôle).
 - Le résultat WIM est un seul fichier : `Adapt` ôte le découpage du preset (`output.splitImage`), qui reste pour un dossier ou une ISO.
 - Un dossier produit remplace tout ce que contient sa place : `OccupiedFolder` refuse un dossier qui n'est pas l'image gardée, ou qui a changé depuis.
 - Le rapport porte le nom de la composition (`BuildContents.ReportName`) : deux compositions qui partagent un preset gardent chacune le leur.

@@ -183,7 +183,12 @@ internal sealed partial class FakeWindowsTools : IProcessRunner, IDismService, I
     private static int Script(Dictionary<string, string> values, string script)
     {
         string Value(string name) => Local(values[name]);
-        if (values.ContainsKey("NtlSource"))
+        if (values.ContainsKey("NtlSource") && values.ContainsKey("NtlWorkFile"))
+        {
+            // Conversion de l'image de départ : toutes ses éditions, dans un autre fichier.
+            Write(Value("NtlDestination"), File.ReadAllBytes(Value("NtlSource")));
+        }
+        else if (values.ContainsKey("NtlSource"))
         {
             CopyFolder(Value("NtlSource"), Value("NtlMedia"));
         }

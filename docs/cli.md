@@ -1873,7 +1873,7 @@ JSON : `name`, `state` (`built`, `nothingToDo`, `planned`, `refused`, `unreachab
 | `NTL-CMP-009` | Erreur | Image de départ absente ou illisible. |
 | `NTL-CMP-010` | Erreur | Cet ordinateur ne peut pas construire l'image. |
 | `NTL-CMP-011` | Erreur | L'essai obligatoire ne peut pas se faire sur cet ordinateur. |
-| `NTL-CMP-012` | Erreur, Information | Emplacement du résultat inutilisable, ou dossier qui contient d'autres fichiers ; l'image précédente reste à son ancienne place. |
+| `NTL-CMP-012` | Erreur, Information | Emplacement du résultat inutilisable, dossier qui contient d'autres fichiers, ou nom de l'image de départ ; l'image précédente reste à son ancienne place. |
 | `NTL-CMP-101` | Avertissement | Langue non publiée, ajoutée au support d'une autre langue. |
 | `NTL-CMP-102` | Avertissement | L'image gardée, ou un de ses dépôts, n'a pas été relue : ce qu'elle avait à sa construction compte. |
 | `NTL-CMP-103` | Avertissement | L'image sera publiée sans essai. |

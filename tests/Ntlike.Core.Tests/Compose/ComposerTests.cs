@@ -732,6 +732,25 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
     }
 
+    /// <summary>Le fichier .wim gardé sur le disque n'est jamais écrit : il garde ses éditions, et la nuit suivante ne refait rien.</summary>
+    [Fact]
+    public async Task A_wim_of_the_disk_is_never_written()
+    {
+        var source = FakeWindowsTools.Install(ComposeWorld.First, "fr-FR", "Core", "Professional").Save(_world.At("gardee/install.wim"));
+        var before = File.ReadAllBytes(source);
+        var composition = ComposeWorld.Sample(c => c with { Name = "Du fichier", Source = source, Version = null, Editions = ["Professional"], Result = CompositionResult.Wim });
+
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.Equal(before, File.ReadAllBytes(source));
+        var edition = Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Du fichier.wim")));
+        Assert.Equal(("Professional", 8037), (edition.EditionId, edition.ServicePackBuild!.Value));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+
+        // Du nom de l'image de départ, le résultat serait remplacé par la copie de travail avant tout contrôle.
+        var named = await _world.BuildAsync(composition with { Name = "install" }, new ComposeOptions { WhatIf = true });
+        Assert.Contains(named.Issues, i => i.Code == ComposeIssueCodes.InvalidOutput && i.Severity == IssueSeverity.Error && i.Message.Length <= 120);
+    }
+
     /// <summary>Sans langue demandée, une image du disque garde les siennes : le français n'est celle par défaut que d'un téléchargement.</summary>
     [Fact]
     public async Task An_image_of_the_disk_keeps_its_language_unless_one_is_asked()
