@@ -732,6 +732,37 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
     }
 
+    /// <summary>L'emplacement changé, « à jour » laisserait le nouveau dossier vide jusqu'à la prochaine publication de Microsoft.</summary>
+    [Fact]
+    public async Task A_new_place_is_filled_without_waiting_for_an_update()
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        var moved = ComposeWorld.Sample(c => c with { Output = _world.At("partage") + Path.DirectorySeparatorChar });
+        var look = await _world.CreateComposer().LookAsync(moved);
+        Assert.StartsWith("Nouvel emplacement : ", Assert.Single(look.Reasons), StringComparison.Ordinal);
+
+        AssertBuilt(await _world.BuildAsync(moved, new ComposeOptions { IfNewer = true }));
+        Assert.True(File.Exists(Path.Combine(_world.At("partage"), Path.GetFileName(_world.Kept))));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(moved, new ComposeOptions { IfNewer = true })).State);
+    }
+
+    /// <summary>L'image gardée est à sa place même si le plan lui a donné une autre extension : sinon elle serait refaite chaque nuit.</summary>
+    [Theory]
+    [InlineData(CompositionResult.Wim, PresetSystem.Windows, null, "Parc.esd", true)]
+    [InlineData(CompositionResult.Wim, PresetSystem.Windows, null, "Parc.swm", true)]
+    [InlineData(CompositionResult.Wim, PresetSystem.Windows, null, "Parc2.wim", false)]
+    [InlineData(CompositionResult.Folder, PresetSystem.Windows, null, "Parc", true)]
+    [InlineData(CompositionResult.Iso, PresetSystem.Windows, null, "Parc.wim", false)]
+    [InlineData(CompositionResult.Iso, PresetSystem.Linux, null, "Parc.qcow2", true)]
+    [InlineData(CompositionResult.Iso, PresetSystem.Linux, null, "Parc-contenu", true)]
+    [InlineData(CompositionResult.Iso, PresetSystem.Linux, "Parc.iso", "Parc.tar.gz", true)]
+    [InlineData(CompositionResult.Iso, PresetSystem.Linux, "ailleurs/", "Parc.iso", false)]
+    public void The_kept_image_is_at_its_place_whatever_its_extension(CompositionResult result, PresetSystem system, string? output, string kept, bool expected)
+    {
+        var composition = new Composition { Name = "Parc", Result = result, System = system, Output = output };
+        Assert.Equal(expected, CompositionPlanner.IsAt(composition, @"C:\NTLike", @"C:\NTLike\Output\" + kept));
+    }
+
     /// <summary>Le fichier .wim gardé sur le disque n'est jamais écrit : il garde ses éditions, et la nuit suivante ne refait rien.</summary>
     [Fact]
     public async Task A_wim_of_the_disk_is_never_written()

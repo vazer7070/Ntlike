@@ -123,6 +123,25 @@ public static class CompositionPlanner
             : path + extension;
     }
 
+    /// <summary>L'image gardée est là où la composition la demande aujourd'hui, quelle que soit l'extension que le plan lui a donnée.</summary>
+    internal static bool IsAt(Composition composition, string workspace, string kept)
+    {
+        var isLinux = composition.System == PresetSystem.Linux;
+        var wanted = OutputOf(composition, workspace, isLinux ? string.Empty : composition.Result switch { CompositionResult.Iso => ".iso", CompositionResult.Wim => ".wim", _ => string.Empty });
+        if (WinPath.EqualsPath(wanted, kept))
+        {
+            return true;
+        }
+
+        // Un WIM compressé ou découpé s'appelle .esd ou .swm ; une image Linux prend l'extension de son type, son contenu « -contenu ».
+        var name = WinPath.GetFileName(wanted);
+        var stem = isLinux ? LinuxFileNames.IsImage(name) ? name[..^LinuxFileNames.ExtensionOf(name).Length] : name
+            : composition.Result == CompositionResult.Wim ? name[..^".wim".Length] : null;
+        var file = WinPath.GetFileName(kept);
+        return stem is not null && WinPath.EqualsPath(WinPath.GetDirectoryName(wanted), WinPath.GetDirectoryName(kept)) && file.StartsWith(stem, StringComparison.OrdinalIgnoreCase)
+            && (file.Length == stem.Length || file[stem.Length] == '.' || (isLinux && file[stem.Length..] == "-contenu"));
+    }
+
     /// <summary>Dossier où l'image se construit : à côté de sa place, donc sur le même volume, pour que la remplacer ne soit qu'un renommage.</summary>
     internal static string StagingOf(string final) => final + ".nouveau";
 

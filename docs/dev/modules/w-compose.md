@@ -39,6 +39,9 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 - Une image `.wim` du disque est exportée dans `Output` comme un ESD (`SourceKind.Esd`, étape `install.convert`) : le fichier gardé n'est jamais
   écrit et garde ses éditions. Deux exceptions : la source est déjà ce fichier de `Output` (modifiée sur place, `NTL-DISM-006`), ou le résultat
   aurait le nom de cette copie (`NTL-CMP-012`, sinon l'image gardée serait remplacée avant le contrôle).
+- L'emplacement n'est pas dans l'empreinte : `CompositionCheck` compare celui d'aujourd'hui à `state.Path` (`CompositionPlanner.IsAt`, extension
+  mise à part) et donne « Nouvel emplacement » comme raison de construire. L'image est refaite là, pas copiée : l'état ne connaît pas les
+  autres fichiers (rapport, ISO ou disque du preset, fichiers Linux).
 - Le résultat WIM est un seul fichier : `Adapt` ôte le découpage du preset (`output.splitImage`), qui reste pour un dossier ou une ISO.
 - Un dossier produit remplace tout ce que contient sa place : `OccupiedFolder` refuse un dossier qui n'est pas l'image gardée, ou qui a changé depuis.
 - Le rapport porte le nom de la composition (`BuildContents.ReportName`) : deux compositions qui partagent un preset gardent chacune le leur.

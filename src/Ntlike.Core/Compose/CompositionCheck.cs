@@ -55,6 +55,12 @@ internal sealed class CompositionCheck(ComposeServices services)
             reasons.Add(state.Fingerprint is null ? "Composition jamais construite ainsi." : "La composition ou son preset a changé.");
         }
 
+        if (!CompositionPlanner.IsAt(composition, workspace, path))
+        {
+            // L'emplacement n'est pas dans l'empreinte : sans cette raison, le nouveau dossier resterait vide jusqu'à la prochaine publication.
+            reasons.Add($"Nouvel emplacement : {ShortPath(CompositionPlanner.OutputOf(composition, workspace, string.Empty))}.");
+        }
+
         if (composition.System == PresetSystem.Linux)
         {
             if (!isOurs)
