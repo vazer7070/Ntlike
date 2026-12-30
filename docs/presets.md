@@ -233,6 +233,7 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 | `enabled` | `false` | Active la recherche. |
 | `kinds` | tous | Types cherchés : `cumulative`, `dotNet`, `servicingStack` (avant Windows 11 et Windows Server 2022), `safeOS` (seulement si `bootImage.serviceWinRE` est activé) `setupDynamicUpdate` (seulement avec un support) et `oobe` (Windows 11). |
 | `includePreviews` | `false` | Accepte les préversions. |
+| `build` | `null` | Build à atteindre (`26100.4349`) ou article de sa mise à jour cumulative (`KB5060842`), au lieu du plus récent. Les autres mises à jour sont celles publiées au plus tard le même jour. |
 | `folder` | `{workspace}\Updates` | Dossier des fichiers, un sous-dossier par version et architecture (`Windows11-25H2-x64`). |
 
 - Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes, qui le vérifient de nouveau.
@@ -1471,6 +1472,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UPD-020` | Avertissement | `updates.online` activé sans aucun type (`kinds` vide) : rien n'est cherché. |
 | `NTL-UPD-021` | Avertissement | Type de `updates.online.kinds` qui ne se cherche pas en ligne (module linguistique, composant Windows PE…) : il est ignoré. |
 | `NTL-UPD-022` | Erreur | Dossier `updates.online.folder` incorrect (caractère interdit). |
+| `NTL-UPD-040` | Erreur | `updates.online.build` n'est ni un build et sa révision, ni un article. |
 | `NTL-UPD-101` | Erreur | Mise à jour sans image cible (`targets` vaut `none`). |
 | `NTL-UPD-102` | Avertissement | Mise à jour visant une image qui ne sera pas traitée (`winRE` sans `bootImage.serviceWinRE`, `bootWinPE` ou `bootSetup` sans traitement de boot.wim). |
 | `NTL-UPD-103` | Avertissement | `resetBase` sans `startComponentCleanup` : sans effet. |

@@ -43,6 +43,9 @@ public sealed record OnlineUpdateProgress(string Text, double? Percent = null);
 /// <param name="IsPresent">Tous les fichiers sont là.</param>
 public sealed record OnlineUpdate(UpdateKind Kind, int? Kb, string Title, long? Size, IReadOnlyList<string> Paths, bool IsPresent)
 {
+    /// <summary>Identifiant du catalogue.</summary>
+    public string? Id { get; init; }
+
     /// <summary>« KB5072033 (mise à jour cumulative) ».</summary>
     public string Display => (Kb is { } kb ? $"KB{kb}" : Title) + $" ({UpdateClassifier.KindLabel(Kind)})";
 }
@@ -115,8 +118,10 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         var files = PresetUpdateFiles.Read(preset.Updates.Packages, p => Locate(preset, request, p), cancellationToken);
         var updates = new List<OnlineUpdate>();
         var current = preset;
-        foreach (var group in groups)
+        var chosen = UpdateChoice.Parse(online.Build);
+        foreach (var found in groups)
         {
+            var group = found with { Target = found.Target with { Chosen = chosen } };
             var run = new Run(current, files, group, groups.Count > 1, Images(request, group), online, UpdateStore.For(root, group.Target), mode, _time.GetUtcNow(), progress);
             var kinds = UsefulKinds(run, request, issues);
             if (kinds.Count > 0)
@@ -390,7 +395,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
             }
 
             var planned = new OnlineUpdate(
-                advice.Kind, title.Kb, update.Title, update.Size, files.Select(f => run.Store.PathOf(update, title, f.Name)).ToList(), IsPresent: false);
+                advice.Kind, title.Kb, update.Title, update.Size, files.Select(f => run.Store.PathOf(update, title, f.Name)).ToList(), IsPresent: false) { Id = update.Id };
             run.Updates.Add(planned);
         }
         catch (UpdateCatalogException ex) when (ex.Kind == CatalogErrorKind.NotCached && unreachable is null)
@@ -405,7 +410,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
     }
 
     private static void Add(Run run, StoredUpdate stored) => run.Updates.Add(
-        new OnlineUpdate(stored.Kind, stored.Kb, stored.Title, stored.Files.Sum(f => f.Size), run.Store.PathsOf(stored), IsPresent: true));
+        new OnlineUpdate(stored.Kind, stored.Kb, stored.Title, stored.Files.Sum(f => f.Size), run.Store.PathsOf(stored), IsPresent: true) { Id = stored.Id });
 
     /// <summary>Un aperçu se contente d'un contrôle précédent ; une construction ou une reprise relit les fichiers qu'elle va utiliser.</summary>
     private Task<bool> IsIntactAsync(Run run, StoredUpdate stored, CancellationToken cancellationToken) => run.Store.IsIntactAsync(
@@ -418,7 +423,7 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
     private async Task UseLastFilesAsync(Run run, UpdateKind kind, Exception error, CancellationToken cancellationToken)
     {
         StoredUpdate? last = null;
-        foreach (var candidate in run.Stored.Where(u => u.Kind == kind && (run.Online.IncludePreviews || !UpdateTitle.Parse(u.Title).IsPreview)))
+        foreach (var candidate in run.Stored.Where(u => u.Kind == kind && Suits(u) && (run.Online.IncludePreviews || (kind == UpdateKind.Cumulative && run.Target.Chosen is not null) || !UpdateTitle.Parse(u.Title).IsPreview)))
         {
             if (await IsIntactAsync(run, candidate, cancellationToken).ConfigureAwait(false))
             {
@@ -440,6 +445,11 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
 
         run.Error ??= error;
         (last is null ? run.Missing : run.LastUsed).Add(last is null ? UpdateClassifier.KindLabel(kind) : (last.Kb is { } kb ? $"KB{kb}" : UpdateClassifier.KindLabel(kind)) + (last.Date is { } date ? date.ToString(" 'du' dd/MM/yyyy", CultureInfo.InvariantCulture) : string.Empty));
+
+        // Un autre build que celui choisi ne le remplace pas ; ce qui l'accompagne n'est pas plus récent que lui.
+        bool Suits(StoredUpdate update) => run.Target.Chosen is not { } chosen
+            || (kind == UpdateKind.Cumulative ? chosen.Is(UpdateTitle.Parse(update.Title))
+                : run.Stored.FirstOrDefault(u => u.Kind == UpdateKind.Cumulative && chosen.Is(UpdateTitle.Parse(u.Title)))?.Date is { } date && update.Date <= date);
     }
 
     private static void Report(Run run, List<ValidationIssue> issues)
@@ -513,6 +523,12 @@ public sealed class OnlineUpdateResolver(IUpdateCatalog catalog, FileDownloader 
         if (run.Included.Count > 0)
         {
             Add(IssueSeverity.Info, UpdateIssueCodes.OnlineAlreadyThere, Shorten($"Déjà dans l'image : {Join(run.Included)}."), null);
+        }
+
+        if (run.Target is { Chosen: { Revision: { } revision } passed, Revision: { } current } && current > revision)
+        {
+            Add(IssueSeverity.Warning, UpdateIssueCodes.OnlineBuildPassed, $"L'image est déjà au-delà du build choisi : {run.Target.Release.Build}.{current}, pour {passed}.",
+                "Une mise à jour cumulative ne s'enlève pas d'une image : partez d'une image plus ancienne.", "updates.online.build");
         }
 
         if (run.InPreset.Count > 0)

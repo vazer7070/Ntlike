@@ -1,0 +1,68 @@
+# Module W : image à jour en une étape
+
+Une composition décrit une image une fois (système, version, éditions, langues, mises à jour, preset, résultat) ; la même demande la construit, puis la
+refait quand son éditeur publie quelque chose. Code : `src/Ntlike.Core/Compose/`, commandes `src/Ntlike.Cli/Commands/Compose/`, onglet « Image à jour »
+de la page « Télécharger » (`docs/dev/ui/downloads.md`). Tests : `tests/Ntlike.Core.Tests/Compose/`, `ComposeCommandTests`, `ComposeViewModelTests`,
+`CompositionsTests`, `tests/EndToEnd/Test-Compose.ps1`.
+
+## Chemin d'une demande (`Composer.BuildAsync`)
+
+1. **Contrôles** : définition, preset, ordinateur capable de construire, essai possible s'il est obligatoire. Rien n'est encore lu ailleurs.
+2. **Regard** (`LookAsync`) : catalogues de l'éditeur et du catalogue Microsoft Update, contenu de l'image gardée. Il rend raisons, fichiers à recevoir,
+   place et durée. `--if-newer` s'arrête ici quand rien n'a changé.
+3. **Mots de passe à saisir** : demandés avant le téléchargement, par un plan d'essai. Pas pour Linux, dont le plan demande l'image.
+4. **Téléchargement** par `ImageDownloader`, avec sa reprise.
+5. **Plan** : `CompositionPlanner.Adapt` complète une copie du preset ; `PlanBuilder` ou `LinuxPlanBuilder` fait le reste ; `Complete` ajoute copie,
+   contrôle, essai, puis mise en place.
+6. **Exécution** par `PlanExecutor`, avec le journal et la reprise de toutes les constructions (`BuildJournals`, `BuildResume`).
+
+Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa part du temps, et ne recule pas.
+
+## L'image précédente reste en place
+
+- Tout s'écrit dans `<résultat>.nouveau`, à côté du résultat, donc sur le même volume : le remplacement n'est qu'un renommage.
+- `compose:check` relit la nouvelle image : éditions, langue, architecture, build et mises à jour. Une image qui n'a pas ce qui était demandé arrête tout.
+- `compose:trial` l'essaie. Un essai en échec, ou impossible alors qu'il est obligatoire, arrête avant toute publication.
+- La publication (FOG, WDS) vient ensuite, et `compose:place` en dernier de ce qui est à NTLike ; une commande de l'utilisateur en échec après elle n'y change rien.
+- Scripts WDS : la nouvelle image entre d'abord sous un autre nom ; l'ancienne n'est retirée qu'ensuite. WDS refuse deux fichiers du même nom.
+- Un dossier produit remplace tout ce que contient sa place : `OccupiedFolder` refuse un dossier qui n'est pas l'image gardée, ou qui a changé depuis.
+- Le rapport porte le nom de la composition (`BuildContents.ReportName`) : deux compositions qui partagent un preset gardent chacune le leur.
+
+## À jour ou non
+
+Jamais une date. Une image est à refaire si :
+
+- sa définition ou le contenu du preset a changé (`Composition.Fingerprint` ; ni le nom, ni l'essai, ni l'emplacement) ;
+- l'image de départ publiée n'est plus la même (`CompositionBase.Id`) ;
+- une mise à jour publiée n'est pas dans l'image. `ImageUpdateReader` lit ses paquets ; une ISO qui n'est plus lisible donne `NTL-CMP-102` et sa liste de
+  construction compte ;
+- Linux : un paquet installé a une version plus récente dans ses dépôts. Ceux que leur dépôt retenait déjà à la construction ne comptent pas ;
+- le fichier gardé est absent ou n'est plus celui de NTLike (`FileStamp`).
+
+Un catalogue muet est une erreur (`Unreachable`, code 8), jamais « rien de nouveau ».
+
+## Reprise
+
+`CompositionState.Pending` désigne la construction arrêtée. Elle continue si la définition, l'image de départ et les mises à jour cherchées sont les mêmes ;
+sinon elle est abandonnée et tout recommence. Arrêtée au contrôle, elle est refaite en entier. Renommer la composition la fait aussi recommencer : son
+emplacement est dans les premières étapes. Une autre construction interrompue dans l'espace de travail refuse la demande (`NTL-EXEC-009`).
+
+## Durée annoncée
+
+Celle de la dernière construction de la composition, sinon de la dernière réussie de l'espace de travail (`IsMeasured`), sinon une estimation par étape.
+
+## Fichiers
+
+`<espace>\Compositions\<nom>.composition.json` (définition, modifiable à la main) et `<nom>.etat.json` (image gardée). `CompositionStore` seul les écrit.
+Ils ne contiennent aucun secret : un preset est désigné par son chemin.
+
+## Étendre
+
+- Un choix de plus : propriété de `Composition`, `Validate`, `Adapt`, option de `ComposeDefinitionSettings`, champ de l'onglet. Il entre de lui-même dans l'empreinte.
+- `ComposeServices` réunit ce dont `Composer` a besoin ; `Composers.Create` (ligne de commande) et `Compositions` (application) le remplissent.
+- Codes : `ComposeIssueCodes`, `NTL-CMP-001…` et `101…`.
+
+## Sources
+
+Seules les adresses publiées par Microsoft et par les distributions servent : catalogues de l'outil de création de support, pages d'évaluation, catalogue Microsoft Update.
+L'ordre d'intégration est celui de « Update Windows installation media with Dynamic Update » (learn.microsoft.com). Rien n'assemble de fichiers UUP.

@@ -73,8 +73,8 @@ public sealed class OutsideEffectsTests
     {
         string[] inside =
         [
-            "CloseLinuxSessionAction", "CollectIpxeProgramsAction", "DownloadSoftwareAction", "FogSnapinPackAction", "ImageSnapshotAction", "LinuxDownloadAction", "LinuxPictureAction",
-            "LinuxScriptAction", "OpenLinuxSessionAction", "ProvisionComponentAction", "SaveFogWindowsImageAction", "SwitchBootLoaderAction", "SwitchMediaLoaderAction", "UpdateDefenderAction",
+            "CheckCompositionAction", "CloseLinuxSessionAction", "CollectIpxeProgramsAction", "DownloadSoftwareAction", "FogSnapinPackAction", "ImageSnapshotAction", "LinuxDownloadAction", "LinuxPictureAction",
+            "LinuxScriptAction", "OpenLinuxSessionAction", "PlaceCompositionAction", "ProvisionComponentAction", "SaveFogWindowsImageAction", "SwitchBootLoaderAction", "SwitchMediaLoaderAction", "UpdateDefenderAction",
             "VerifyBootFilesAction", "VerifyDriversAction", "VerifyLanguagesAction", "VerifyProtectionsAction", "VerifyUpdatesAction", "WriteLinuxNetworkAction",
         ];
         var silent = typeof(HostedAction).Assembly.GetTypes()

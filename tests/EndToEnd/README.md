@@ -14,6 +14,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-Protection.ps1` | Image montée par `ntlike image mount`, liens entre composants comparés au registre et aux manifestes, fonctions protégées, second retrait après les ajouts, anciennes versions des applications. À part : `Invoke-FullTest.ps1` ne le lance pas. |
 | `Test-Updates.ps1` | Catalogue Microsoft Update, mises à jour lues dans une vraie image et comparées avec DISM, intégration (cumulative, .NET, Safe OS, programme d'installation, Microsoft Defender), second passage qui ne doit rien ajouter, tâche de nettoyage du poste. À part, comme le précédent. |
 | `Test-Languages.ps1` | Ajoute une langue et des capacités à l'édition, à WinRE et au programme d'installation, avec l'ISO officielle ou la vôtre, puis relit paquets, capacités, réglages de langue et `lang.ini` avec DISM. À part. |
+| `Test-Compose.ps1` | Image à jour en une demande avec `ntlike compose`, ISO relue par DISM, seconde demande sans rien à faire, puis mise à jour tuée au milieu : image précédente intacte, reprise, remplacement. À part. |
 | `Test-Drivers.ps1` | Relève le matériel de l'ordinateur, importe les listes de pnputil, Get-PnpDevice et msinfo32, compare le pilote que NTLike prévoit et son rang à ceux de Windows, exporte les pilotes et contrôle leur signature. Avec `-Image`, compare les pilotes de boot.wim et de l'édition à DISM et au registre, puis construit avec les pilotes exportés, un pilote abîmé que DISM doit refuser et un pilote à retirer. À part. |
 | `Test-Host.ps1` | `ntlike host` sur la machine d'essai : comparer, corriger, refaire les retraits après une fausse mise à jour, vérifier et réparer, lire les mises à jour. Avec `-Image` : Windows éteint sur un disque virtuel, preset repris d'après l'image, contrôle d'une mise à niveau. Dix minutes, une heure avec `-Full -Image` ; machine jetable. |
 | `Test-Wds.ps1` | Installe un serveur WDS autonome, puis vérifie les images importées par NTLike. |
@@ -46,6 +47,7 @@ et à Microsoft Defender : trois quarts d'heure. Le mode **pilotes** lance `Test
 variante **leger**.
 Le mode **retraits** lance `Test-Protection.ps1`, puis `Test-Resume.ps1`, qui compare ses reprises à l'image du premier : une heure ; vingt minutes
 pour la variante **leger**, qui n'en garde que les premières parties.
+Le mode **compose** lance `Test-Compose.ps1` : deux à trois heures ; une heure avec la seule mise à jour de .NET pour la variante **leger**.
 Le mode **convertir** lance `Test-Convert.ps1`, avec `-Quick` pour la variante **leger**.
 Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**. Le mode **essai** lance `Test-Trial.ps1`, avec `-Quick` pour la variante **leger**.
 Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1`,
@@ -78,6 +80,12 @@ Construction coupée, abandonnée, puis reprise :
 ```
 
 Trois quarts d'heure ; une demi-heure avec `-Reference`, le dossier que `Test-Protection.ps1 -Reference` a rempli.
+
+Image à jour en une demande, redemandée, puis coupée et reprise :
+
+```powershell
+.\tests\EndToEnd\Test-Compose.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -WorkDirectory D:\composition
+```
 
 Mises à jour, avec la dernière de .NET (100 Mo) prise dans le catalogue :
 

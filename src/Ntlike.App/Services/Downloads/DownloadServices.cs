@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ntlike.App.Services.Source;
+using Ntlike.App.ViewModels.Downloads;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Linux;
 using Ntlike.Core.Execution;
@@ -18,20 +19,24 @@ public static class DownloadServices
         ArgumentNullException.ThrowIfNull(services);
         services.AddSingleton<DownloadConnection>();
         services.TryAddSingleton<ISleepBlocker, SleepBlocker>();
-        services.AddSingleton<IDownloadCatalogs>(sp => new MicrosoftCatalogs(new DownloadCatalogService(
+        services.AddSingleton(sp => new DownloadCatalogService(
             sp.GetRequiredService<DownloadConnection>().Client,
             sp.GetRequiredService<IProcessRunner>(),
             DownloadCatalogService.DefaultCacheFolder,
             tools: sp.GetService<IToolLocator>(),
-            direct: sp.GetRequiredService<DownloadConnection>().Direct)));
-        services.AddSingleton<ILinuxCatalogs>(sp => new PublisherCatalogs(new LinuxDownloadService(
-            sp.GetRequiredService<DownloadConnection>().Client, LinuxDownloadService.DefaultCacheFolder)));
+            direct: sp.GetRequiredService<DownloadConnection>().Direct));
+        services.AddSingleton<IDownloadCatalogs>(sp => new MicrosoftCatalogs(sp.GetRequiredService<DownloadCatalogService>()));
+        services.AddSingleton(sp => new LinuxDownloadService(sp.GetRequiredService<DownloadConnection>().Client, LinuxDownloadService.DefaultCacheFolder));
+        services.AddSingleton<ILinuxCatalogs>(sp => new PublisherCatalogs(sp.GetRequiredService<LinuxDownloadService>()));
         services.AddSingleton(sp => new ImageDownloader(
             new FileDownloader(sp.GetRequiredService<DownloadConnection>().Client),
             new MediaPreparer(sp.GetRequiredService<IDismService>())));
         services.AddSingleton<DownloadQueue>();
         services.AddSingleton<IDownloadStatus>(sp => sp.GetRequiredService<DownloadQueue>());
         services.AddSingleton<IBackgroundActivity, DownloadActivity>();
+        services.TryAddSingleton<ICompositions, Compositions>();
+        services.AddSingleton<CompositionRunner>();
+        services.AddSingleton<ComposeViewModel>();
     }
 }
 

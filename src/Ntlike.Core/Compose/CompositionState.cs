@@ -1,0 +1,173 @@
+using System.Text.Json;
+using Ntlike.Core.Downloads;
+using Ntlike.Core.Execution;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Serialization;
+using Ntlike.Core.Trials;
+using Ntlike.Core.Updates;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Compose;
+
+/// <summary>Image de départ : support de Microsoft, image d'une distribution, ou fichier du disque.</summary>
+/// <param name="Id">Ce qui la distingue d'une autre publication : empreinte, sinon adresse et taille.</param>
+/// <param name="Name">Nom affiché (« Windows 11 26H2 fr-FR, 26300.8246 »).</param>
+public sealed record CompositionBase(string Id, string Name);
+
+/// <summary>Mise à jour que porte l'image gardée.</summary>
+/// <param name="Id">Identifiant du catalogue Microsoft Update.</param>
+/// <param name="Kind">Type.</param>
+/// <param name="Name">Nom affiché.</param>
+public sealed record CompositionUpdate(string Id, UpdateKind Kind, string Name);
+
+/// <summary>Construction commencée et pas finie.</summary>
+/// <param name="BuildId">Construction.</param>
+/// <param name="Fingerprint">Définition d'alors.</param>
+/// <param name="BaseId">Image de départ d'alors.</param>
+/// <param name="Updates">Mises à jour cherchées alors.</param>
+public sealed record PendingComposition(string BuildId, string Fingerprint, string BaseId, IReadOnlyList<string> Updates);
+
+/// <summary>Image gardée d'une composition, et ce qu'on en sait.</summary>
+public sealed record CompositionState
+{
+    /// <summary>Image de départ de l'image gardée ; null si rien n'a encore été construit.</summary>
+    public CompositionBase? Base { get; init; }
+
+    /// <summary>Définition de l'image gardée (<see cref="Composition.Fingerprint"/>).</summary>
+    public string? Fingerprint { get; init; }
+
+    /// <summary>Image gardée : fichier ou dossier.</summary>
+    public string? Path { get; init; }
+
+    /// <summary>Taille et date de l'image gardée : un fichier changé depuis n'est plus celui de NTLike.</summary>
+    public FileStamp? Stamp { get; init; }
+
+    /// <summary>Build atteint (<c>26300.8246</c>), ou version de la distribution.</summary>
+    public string? Version { get; init; }
+
+    /// <summary>Mises à jour intégrées et retrouvées dans l'image, ou qu'elle avait déjà.</summary>
+    public IReadOnlyList<CompositionUpdate> Updates { get; init; } = [];
+
+    /// <summary>Paquets d'une image Linux qui avaient déjà une version plus récente à la fin de la construction, et que leur dépôt retient.</summary>
+    public IReadOnlyList<string> HeldPackages { get; init; } = [];
+
+    /// <summary>Fin de la construction de l'image gardée.</summary>
+    public DateTimeOffset? Built { get; init; }
+
+    public string? BuildId { get; init; }
+
+    /// <summary>Durée de cette construction, téléchargements exclus.</summary>
+    public double Seconds { get; init; }
+
+    /// <summary>Verdict de l'essai de l'image gardée ; null sans essai.</summary>
+    public TrialCheckState? Trial { get; init; }
+
+    /// <summary>Dernière recherche de nouveautés.</summary>
+    public DateTimeOffset? Checked { get; init; }
+
+    /// <summary>Raison de l'échec de la dernière mise à jour ; null si elle a réussi. L'image gardée est restée en place.</summary>
+    public string? Error { get; init; }
+
+    public PendingComposition? Pending { get; init; }
+}
+
+/// <summary>Composition gardée.</summary>
+/// <param name="Composition">Définition.</param>
+/// <param name="State">Image gardée.</param>
+public sealed record KeptComposition(Composition Composition, CompositionState State);
+
+/// <summary>Compositions d'un espace de travail : deux fichiers chacune, sa définition et l'état de son image.</summary>
+/// <param name="workspace">Espace de travail.</param>
+public sealed class CompositionStore(string workspace)
+{
+    /// <summary>Dossier des compositions dans l'espace de travail.</summary>
+    public const string FolderName = "Compositions";
+
+    private const string DefinitionExtension = ".composition.json", StateExtension = ".etat.json";
+
+    public string Folder { get; } = Path.Combine(LocalPathFileSystem.PathForThisComputer(workspace), FolderName);
+
+    /// <summary>Compositions, par nom ; un fichier illisible est omis.</summary>
+    public IReadOnlyList<KeptComposition> List()
+    {
+        try
+        {
+            return Directory.Exists(Folder)
+                ? [.. Directory.EnumerateFiles(Folder, "*" + DefinitionExtension).Select(Read).OfType<KeptComposition>().OrderBy(c => c.Composition.Name, StringComparer.CurrentCultureIgnoreCase)]
+                : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Composition de ce nom ; null si elle est absente ou illisible.</summary>
+    public KeptComposition? Find(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return Read(PathOf(name, DefinitionExtension));
+    }
+
+    /// <summary>Garde une définition ; l'état de son image reste.</summary>
+    /// <exception cref="IOException">Écriture impossible.</exception>
+    /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
+    public void Save(Composition composition)
+    {
+        ArgumentNullException.ThrowIfNull(composition);
+        Write(PathOf(composition.Name, DefinitionExtension), composition);
+    }
+
+    public void Save(string name, CompositionState state)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(state);
+        Write(PathOf(name, StateExtension), state);
+    }
+
+    /// <summary>Oublie une composition ; l'image gardée reste.</summary>
+    public void Delete(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        FileTree.DeleteFile(PathOf(name, DefinitionExtension));
+        FileTree.DeleteFile(PathOf(name, StateExtension));
+    }
+
+    /// <summary>Réserve une composition à ce programme ; null si un autre la construit.</summary>
+    internal IDisposable? TryLock(string name)
+    {
+        Directory.CreateDirectory(Folder);
+        return new PhysicalFileSystem().TryLock(PathOf(name, ".verrou"));
+    }
+
+    private string PathOf(string name, string extension) => Path.Combine(Folder, Composition.FileNameOf(name) + extension);
+
+    private static KeptComposition? Read(string path)
+    {
+        if (Load<Composition>(path) is not { Name.Length: > 0 } composition)
+        {
+            return null;
+        }
+
+        return new KeptComposition(composition, Load<CompositionState>(path[..^DefinitionExtension.Length] + StateExtension) ?? new CompositionState());
+    }
+
+    private static T? Load<T>(string path)
+        where T : class
+    {
+        try
+        {
+            return File.Exists(path) ? NtlikeJson.Deserialize<T>(File.ReadAllText(path)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static void Write<T>(string path, T value)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        AtomicFile.Write(path, System.Text.Encoding.UTF8.GetBytes(NtlikeJson.Serialize(value)));
+    }
+}

@@ -8,7 +8,7 @@ L'interface est décrite dans `docs/dev/ui/history.md`.
 
 - **Bibliothèque** : `ModelContextProtocol.Core` 2.5.0 (Apache-2.0), sans le paquet qui apporte un hôte complet. Versions du protocole 2025-11-25 et
   2026-07-28. L'entrée et la sortie standard n'appartiennent qu'au protocole ; le journal va sur la sortie d'erreur, sans le texte des erreurs.
-- **Peu d'outils** : neuf pour lire, cinq pour changer, chacun avec une `action`. Une action est une commande existante, lancée dans le même
+- **Peu d'outils** : onze pour lire, sept pour changer, chacun avec une `action`. Une action est une commande existante, lancée dans le même
   programme (`CommandHost`) : même contrôle, même résultat JSON. `CommandAction.Of<TCommand>` tire le schéma des options de la commande, et la liste
   des options permises est écrite à la main : une option ajoutée à une commande n'est pas offerte à un assistant sans qu'on l'écrive ici.
 - **Deux droits**, donnés par la personne seule : lire, ou lire et changer. Sans `--allow-changes`, les outils qui changent n'existent pas dans la liste,
@@ -17,7 +17,10 @@ L'interface est décrite dans `docs/dev/ui/history.md`.
 - **Accord** (`PersonConsent`) : question posée par l'application (elicitation). Toujours pour FOG et ce Windows, l'accord ne se retient pas. Pour une construction :
   quand elle remplace un fichier ou un dossier, modifie l'original, écrit ailleurs, publie ou lance une commande, d'après `OutsideEffects`. Pour une
   modification du preset : quand un secret changerait de destination ou que des réglages inconnus seraient effacés. Une application qui ne sait pas
-  demander reçoit la commande à lancer. La question montre chaque option ; seule une longue valeur est raccourcie, par le milieu. Les arguments sont
+  demander reçoit la commande à lancer. Compositions (`compose_run`) : toujours, car une tâche planifiée les refera sans personne devant l'écran ;
+  la question dit l'image remplacée et ce que le preset publie ou lance, d'après son plan ; la composition est relue après l'accord, et
+  son preset est figé. `compose build --all` n'est pas offert : la question doit nommer ce qui est remplacé. Essais (`trial_run`) : toujours.
+  `trial host --enable` n'est pas offert, ni `--user` et `--password-env`, qui enverraient une variable choisie par l'assistant. La question montre chaque option ; seule une longue valeur est raccourcie, par le milieu. Les arguments sont
   contrôlés avant la question (`CommandHost.CheckAsync`), et l'accord vaut pour le contenu du preset lu à ce moment (`PresetFiles.Pin`).
 - **Secret à saisir** : la commande n'a pas de console ; rien ne démarre et la personne la lance elle-même.
 - **Fichiers** (`PresetEdits`) : une écriture à la fois, seulement si le fichier est encore celui qui a été lu, sinon la modification est refaite.

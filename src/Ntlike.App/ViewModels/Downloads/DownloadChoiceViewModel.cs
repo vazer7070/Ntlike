@@ -237,6 +237,10 @@ public sealed partial class DownloadChoiceViewModel : ObservableObject
         : NeedsDetails && !IsLoading ? ReadAsync(null)
         : Task.CompletedTask;
 
+    /// <summary>Catalogue d'une famille : celui de ces listes s'il est lu, sinon une lecture qui n'y change rien.</summary>
+    public async Task<DownloadCatalog?> FindCatalogAsync(WindowsFamily family) =>
+        _catalogs.GetValueOrDefault(family) ?? await _source.LoadAsync(family, refresh: false, CancellationToken.None).ConfigureAwait(true);
+
     /// <summary>Affiche les images d'un catalogue que l'utilisateur vient d'ajouter.</summary>
     public async Task ShowAsync(DownloadableImage image)
     {

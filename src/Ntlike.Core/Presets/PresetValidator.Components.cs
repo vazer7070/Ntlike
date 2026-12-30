@@ -415,6 +415,11 @@ public static partial class PresetValidator
             {
                 Error("NTL-UPD-022", "updates.online.folder", $"Dossier des mises à jour en ligne incorrect : {Brief(folder)}.");
             }
+
+            if (Has(online.Build) && UpdateChoice.Parse(online.Build) is null)
+            {
+                Error("NTL-UPD-040", "updates.online.build", $"Build à atteindre incorrect : {Brief(online.Build)}.", "Un build et sa révision (26100.4349), ou un article (KB5060842).");
+            }
         }
 
         private void CheckTargets(ImageTargets targets, bool processesBootWinPE, string path, string noneCode, string unprocessedCode, string subject)

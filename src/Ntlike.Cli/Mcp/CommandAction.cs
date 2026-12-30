@@ -160,8 +160,8 @@ internal sealed record CommandAction
                 var name = option.LongNames[0];
                 yield return new Parameter("--" + name, false, new ToolParameter(NameOf(name), Schema(property.PropertyType, description)))
                 {
-                    // Un chemin se reconnaît au nom de sa valeur : <FICHIER>, <DOSSIER>, <CHEMIN>, <IMAGE>.
-                    IsPath = option.ValueName is "FICHIER" or "DOSSIER" or "CHEMIN" or "IMAGE" or "CIBLE",
+                    // Un chemin se reconnaît au nom de sa valeur : <FICHIER>, <DOSSIER>, <CHEMIN>, <IMAGE>, <ISO>.
+                    IsPath = option.ValueName is "FICHIER" or "DOSSIER" or "CHEMIN" or "IMAGE" or "ISO" or "CIBLE",
                     IsFlag = option.ValueName is null,
                 };
             }

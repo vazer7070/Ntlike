@@ -76,6 +76,9 @@ public sealed class AppSettings
 
     /// <summary>Éléments à étoile, par liste (voir <see cref="Services.Favorites"/>).</summary>
     public Dictionary<string, List<string>> Favorites { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>Ouvre comme source l'image qu'une composition vient de construire.</summary>
+    public bool OpenComposedImage { get; set; }
 }
 
 public interface IAppSettingsStore

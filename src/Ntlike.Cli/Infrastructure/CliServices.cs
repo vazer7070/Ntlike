@@ -116,6 +116,7 @@ public static class CliServices
         services.AddSingleton<DeploymentArtifacts>();
         services.AddSingleton(_ => new DownloadConnection());
         services.AddSingleton<DownloadService>();
+        services.AddSingleton<Commands.Compose.Composers>();
         services.AddSingleton<Core.Deployment.Pxe.IPxeProbeNetwork>(_ => new Core.Deployment.Pxe.PxeProbeNetwork());
         services.AddSingleton<IFogClientFactory, FogClientFactory>();
         services.AddSingleton<FogEngineServices>();
