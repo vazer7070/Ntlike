@@ -571,6 +571,30 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
     }
 
+    /// <summary>Sans langue demandée, une image du disque garde les siennes : le français n'est celle par défaut que d'un téléchargement.</summary>
+    [Fact]
+    public async Task An_image_of_the_disk_keeps_its_language_unless_one_is_asked()
+    {
+        var folder = _world.At("english");
+        FakeWindowsTools.Install(ComposeWorld.First, "en-US", "Professional").Save(Path.Combine(folder, "sources", "install.wim"));
+        FakeWindowsTools.Boot(ComposeWorld.First, "en-US").Save(Path.Combine(folder, "sources", "boot.wim"));
+        File.WriteAllText(Path.Combine(folder, "setup.exe"), "setup");
+        var composition = new Composition { Source = folder };
+        composition = composition with { Name = composition.SuggestName(Composer.SourceLanguage(composition)) };
+        Assert.Equal((null, "Windows 11 en-US", "fr-FR"), (composition.Language, composition.Name, new Composition().Language));
+
+        var look = await _world.CreateComposer().LookAsync(composition);
+        Assert.DoesNotContain(look.Items, i => i.Kind == CompositionItemKind.Language);
+        var draft = await _world.BuildAsync(composition, new ComposeOptions { WhatIf = true });
+        Assert.True(draft.State == CompositionOutcomeState.Planned, string.Join('\n', draft.Issues));
+        Assert.DoesNotContain(draft.Plan!.Steps, s => s.Id.Contains("language", StringComparison.OrdinalIgnoreCase));
+
+        look = await _world.CreateComposer().LookAsync(composition with { Languages = ["fr-FR"] });
+        Assert.Single(look.Items, i => i.Kind == CompositionItemKind.Language);
+        draft = await _world.BuildAsync(composition with { Languages = ["fr-FR"] }, new ComposeOptions { WhatIf = true });
+        Assert.Contains(draft.Plan!.Steps, s => s.Id.Contains("language", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public async Task As_published_and_a_chosen_build_are_kept()
     {

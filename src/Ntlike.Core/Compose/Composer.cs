@@ -34,6 +34,26 @@ public sealed class Composer(ComposeServices services, string workspace)
     /// <summary>Compositions gardées dans l'espace de travail.</summary>
     public CompositionStore Store { get; } = new(workspace);
 
+    /// <summary>Langue de l'image du disque d'une composition qui n'en demande pas ; null si elle en demande une, ou si l'image n'est pas lue.</summary>
+    public static string? SourceLanguage(Composition composition)
+    {
+        ArgumentNullException.ThrowIfNull(composition);
+        if (composition.System != PresetSystem.Windows || composition.Language is not null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var images = WindowsImageReader.ReadEditions(LocalPathFileSystem.PathForThisComputer(composition.Source!.Trim().Trim('"')));
+            return images.Select(i => i.DefaultLanguage ?? i.Languages.FirstOrDefault()).FirstOrDefault(l => !string.IsNullOrWhiteSpace(l));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Ce qui a changé chez l'éditeur, ce qu'il faut télécharger et ce que la construction demande. Rien n'est écrit, sauf le cache des catalogues.</summary>
     /// <param name="composition">Composition, gardée ou non.</param>
     /// <param name="refresh">Relit les catalogues même s'ils viennent d'être lus.</param>

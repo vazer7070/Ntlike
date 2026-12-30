@@ -71,14 +71,20 @@ public static class CompositionPlanner
             return;
         }
 
-        var missing = composition.AddedLanguages.Prepend(composition.Language).Where(l => !present.Contains(l, StringComparer.OrdinalIgnoreCase)).ToList();
+        // Sans langue demandée, l'image du disque garde les siennes.
+        if (composition.Language is not { } language)
+        {
+            return;
+        }
+
+        var missing = composition.AddedLanguages.Prepend(language).Where(l => !present.Contains(l, StringComparer.OrdinalIgnoreCase)).ToList();
         var added = missing.Where(l => !preset.Languages.Add.Contains(l, StringComparer.OrdinalIgnoreCase)).ToList();
         preset.Languages.Add.AddRange(added);
         preset.Languages.Download |= added.Count > 0;
-        if (missing.Contains(composition.Language))
+        if (missing.Contains(language))
         {
             // Le support n'existe pas dans cette langue : elle devient aussi celle de l'installation et de la récupération.
-            (preset.Languages.Default, preset.Languages.Setup, preset.Languages.Recovery) = (preset.Languages.Default ?? composition.Language, true, true);
+            (preset.Languages.Default, preset.Languages.Setup, preset.Languages.Recovery) = (preset.Languages.Default ?? language, true, true);
         }
     }
 

@@ -235,7 +235,7 @@ public sealed partial class ComposeViewModel : ObservableObject
         {
             IReadOnlyList<string> added = [.. CompositionText.ParseLanguages(value).Where(l => !l.Equals(_draft.Language, StringComparison.OrdinalIgnoreCase))];
             _typed.Keep(value, CompositionText.Languages(added));
-            Change(_draft with { Languages = [_draft.Language, .. added] });
+            Change(_draft with { Languages = [.. new[] { _draft.Language }.OfType<string>(), .. added] });
         }
     }
 
@@ -284,7 +284,17 @@ public sealed partial class ComposeViewModel : ObservableObject
     public string Source
     {
         get => _typed.Show(_draft.Source) ?? string.Empty;
-        set => Change(_draft with { Source = _typed.Keep(value, CleanPath(value)) });
+        set
+        {
+            // Une image du disque garde ses langues : celle qui est proposée d'office ne lui est pas ajoutée.
+            var source = _typed.Keep(value, CleanPath(value));
+            var languages = IsLinux ? _draft.Languages
+                : source is not null && _draft.Source is null && _draft.Languages is [var only] && only == DefaultLanguage() ? []
+                : source is null && _draft.Languages.Count == 0 ? [DefaultLanguage()]
+                : _draft.Languages;
+            Change(_draft with { Source = source, Languages = languages });
+            OnPropertyChanged(nameof(Language));
+        }
     }
 
     public string Output

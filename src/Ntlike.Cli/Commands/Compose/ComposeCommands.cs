@@ -444,7 +444,7 @@ internal sealed class ComposeShowCommand(IAnsiConsole console, Composers compose
         if (composition.System == PresetSystem.Windows)
         {
             Row("Éditions", composition.Editions.Count == 0 ? "toutes" : string.Join(", ", composition.Editions));
-            Row("Langues", string.Join(", ", [composition.Language, .. composition.AddedLanguages]));
+            Row("Langues", string.Join(", ", new[] { composition.Language ?? Composer.SourceLanguage(composition) }.OfType<string>().Concat(composition.AddedLanguages)));
         }
         else
         {
@@ -518,7 +518,7 @@ internal sealed class ComposeSetCommand(IAnsiConsole console, Composers composer
         }
 
         var composition = settings.Apply(known?.Composition ?? new Composition());
-        return known is not null ? composition : composition with { Name = string.IsNullOrWhiteSpace(name) ? composition.SuggestName() : name.Trim() };
+        return known is not null ? composition : composition with { Name = string.IsNullOrWhiteSpace(name) ? composition.SuggestName(Composer.SourceLanguage(composition)) : name.Trim() };
     }
 }
 

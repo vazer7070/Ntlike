@@ -199,13 +199,14 @@ internal sealed class CompositionSources(ComposeServices services)
         }
 
         var newest = DownloadCatalog.Newest(suited).OrderBy(i => i.EditionFamily).ToList();
-        var image = newest.Find(i => i.Language.Equals(composition.Language, StringComparison.OrdinalIgnoreCase))
+        var language = composition.Language!;
+        var image = newest.Find(i => i.Language.Equals(language, StringComparison.OrdinalIgnoreCase))
             ?? newest.Find(i => i.Language.Equals(EnglishMedia, StringComparison.OrdinalIgnoreCase))
-            ?? throw NotPublished($"{composition.SystemText} n'est pas proposé en {composition.Language}.", "Langues : " + string.Join(", ", newest.Select(i => i.Language).Distinct().Order(StringComparer.Ordinal)), "languages");
+            ?? throw NotPublished($"{composition.SystemText} n'est pas proposé en {language}.", "Langues : " + string.Join(", ", newest.Select(i => i.Language).Distinct().Order(StringComparer.Ordinal)), "languages");
         var issues = new List<ValidationIssue>();
-        if (!image.Language.Equals(composition.Language, StringComparison.OrdinalIgnoreCase))
+        if (!image.Language.Equals(language, StringComparison.OrdinalIgnoreCase))
         {
-            issues.Add(new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.LanguageAdded, $"Support publié en {image.Language} seulement : {composition.Language} y sera ajouté.") { Path = "languages" });
+            issues.Add(new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.LanguageAdded, $"Support publié en {image.Language} seulement : {language} y sera ajouté.") { Path = "languages" });
         }
 
         if (errors.Count > 0)

@@ -1818,7 +1818,7 @@ les autres choix restent.
 | `--evaluation` | Support d'évaluation de Microsoft. |
 | `--format <FORMAT>` | `iso` (par défaut), `folder` ou `wim`. |
 | `--if-newer` | Ne fait rien si l'image gardée est à jour (code 0) ; sans confirmation, pour une tâche planifiée. |
-| `--language <LANGUE>` | Langue (`fr-FR`), celle de l'installation d'abord ; répétable. |
+| `--language <LANGUE>` | Langue, celle de l'installation d'abord ; répétable. Par défaut : `fr-FR` ; avec `--source`, celles de l'image. |
 | `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
 | `-o`, `--output <CHEMIN>` | Fichier ou dossier produit ; `{output}` et `{workspace}` acceptés, « \ » à la fin : dossier où le ranger. Par défaut, ou `none` : `Output` de l'espace de travail. |
 | `-p`, `--preset <FICHIER>` | Preset appliqué à l'image, publication comprise. `none` : aucun. |
