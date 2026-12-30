@@ -524,6 +524,16 @@ public class LanguagePlanTests
         Assert.False(plan.HasErrors);
     }
 
+    /// <summary>Le rapport ne montre que ce nom : « Serveur DNS » seul y dirait qu'un serveur a été ajouté à l'image.</summary>
+    [Fact]
+    public void ARemoteAdministrationTool_IsNamedWithItsCategory()
+    {
+        var script = Script(Build(p => p.Features.AddCapabilities = [Rsat, "OpenSSH.Server~~~~0.0.1.0"]), "capabilities-add");
+
+        Assert.Contains("Name = 'Outils RSAT : Serveur DNS'", script, StringComparison.Ordinal);
+        Assert.Contains("Name = 'Serveur OpenSSH'", script, StringComparison.Ordinal);
+    }
+
     /// <summary>Tout support de Windows a <c>sources\sxs</c> (.NET Framework 3.5 et Internet Explorer) : il ne dit rien d'OpenSSH ni de RSAT.</summary>
     [Theory]
     [InlineData("OpenSSH.Server~~~~0.0.1.0", true)]

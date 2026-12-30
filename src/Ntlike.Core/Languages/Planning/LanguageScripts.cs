@@ -28,7 +28,15 @@ internal static class LanguageScripts
         ("Name", $"{(capability.Feature == LanguageFeature.Fonts ? capability.Tag : LanguageCatalog.NameOf(capability.Tag))} : {LanguageCapability.LabelOf(capability.Feature)}"));
 
     /// <summary>Fonctionnalité à la demande passée à un script.</summary>
-    public static PsObject Capability(string identity) => new(("Identity", identity), ("Name", FeatureOnDemandCatalog.Find(identity)?.Label ?? identity));
+    public static PsObject Capability(string identity) => new(("Identity", identity), ("Name", NameOf(identity)));
+
+    /// <summary>Nom dans le rapport, qui ne montre que lui. Un outil d'administration à distance porte le nom de ce qu'il administre : sa catégorie le précède.</summary>
+    private static string NameOf(string identity) => FeatureOnDemandCatalog.Find(identity) switch
+    {
+        null => identity,
+        { Category: FeatureOnDemandCatalog.RemoteAdministration } tool => $"{tool.Category} : {tool.Label}",
+        var feature => feature.Label,
+    };
 
     /// <summary>Action sur l'image courante.</summary>
     /// <param name="context">Plan en cours, avec sa cible.</param>
