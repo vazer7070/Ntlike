@@ -185,6 +185,20 @@ public sealed class BuildQueue(string? path = null)
         }
     }
 
+    /// <summary>Constructions, dont l'état est celui d'aujourd'hui : une construction « en cours » dont le programme n'est plus là devient annulée.</summary>
+    /// <exception cref="InvalidDataException">Fichier illisible : il n'est pas effacé.</exception>
+    public IReadOnlyList<BuildQueueItem> LoadCurrent()
+    {
+        var items = Load();
+        if (items.All(i => i.State != BuildQueueState.Running) || TryRun() is not { } free)
+        {
+            return items;
+        }
+
+        free.Dispose();
+        return Load();
+    }
+
     /// <summary>Change la liste ; deux programmes ne se marchent pas dessus.</summary>
     public IReadOnlyList<BuildQueueItem> Change(Action<List<BuildQueueItem>> change)
     {
@@ -303,7 +317,10 @@ public sealed class BuildQueue(string? path = null)
     /// <summary>Prochaine construction à faire, ou null.</summary>
     public BuildQueueItem? Next() => Load().FirstOrDefault(i => i.State == BuildQueueState.Waiting);
 
-    /// <summary>Espace de travail propre à une construction : deux d'entre elles ne partagent ni support, ni montage, ni résultat.</summary>
+    /// <summary>
+    /// Espace de travail propre à une construction : deux d'entre elles ne partagent ni support, ni montage, ni résultat, même celui d'une
+    /// construction qui n'est plus dans la liste.
+    /// </summary>
     private static string FreeWorkspace(List<BuildQueueItem> items, string root, string name)
     {
         var stem = IsoOutputPath.SanitizeFileName(string.IsNullOrWhiteSpace(name) ? "Construction" : name);
@@ -311,10 +328,22 @@ public sealed class BuildQueue(string? path = null)
         for (var n = 1; ; n++)
         {
             var folder = JoinLocal(root, "Liste", n == 1 ? stem : $"{stem} {n.ToString(CultureInfo.InvariantCulture)}");
-            if (items.All(i => !WinPath.EqualsPath(i.Workspace, folder)))
+            if (items.All(i => !WinPath.EqualsPath(i.Workspace, folder)) && !HasResult(JoinLocal(folder, "Output")))
             {
                 return folder;
             }
+        }
+    }
+
+    private static bool HasResult(string folder)
+    {
+        try
+        {
+            return Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
         }
     }
 

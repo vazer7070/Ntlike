@@ -172,6 +172,29 @@ public sealed class BuildQueueViewModelTests : IDisposable
     });
 
     [Fact]
+    public void BuildOfAKilledProgram_CanBeDoneAgain() => UiThread.Run(() =>
+    {
+        Add("Un", "Windows 11 Famille");
+        Queue.Update("1", i => i.State = BuildQueueState.Running);
+
+        // Tant qu'un autre programme exécute la liste, la construction est bien en cours.
+        var running = Queue.TryRun();
+        Queue.Update("1", i => i.State = BuildQueueState.Running);
+        var list = Open();
+        Assert.Equal("En cours", Assert.Single(list.Rows).StateText);
+        running!.Dispose();
+
+        list.Reload();
+
+        Assert.Equal("Annulée", Assert.Single(list.Rows).StateText);
+        list.Selected = list.Rows[0];
+        Assert.True(list.RemoveCommand.CanExecute(null));
+        list.RetryCommand.Execute(null);
+        Assert.Equal(BuildQueueState.Waiting, Queue.Load()[0].State);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void FileWrittenTwice_IsAskedBefore() => UiThread.Run(async () =>
     {
         Add("Un", "Windows 11 Famille", p => p.Output.VirtualDisk.Path = @"D:\VM\poste.vhdx");

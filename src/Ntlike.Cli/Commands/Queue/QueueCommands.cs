@@ -147,7 +147,7 @@ internal sealed class QueueListCommand(IAnsiConsole console, BuildQueue queue) :
 
     public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var items = queue.Load();
+        var items = queue.LoadCurrent();
         if (settings.Json)
         {
             console.WriteJson(items.Select(QueueItemJson.Of).ToList());

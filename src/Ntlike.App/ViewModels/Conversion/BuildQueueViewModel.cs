@@ -154,7 +154,7 @@ public sealed partial class BuildQueueViewModel : ObservableObject
         IReadOnlyList<BuildQueueItem> items = [];
         try
         {
-            items = _queue.Load();
+            items = _service.IsRunning ? _queue.Load() : _queue.LoadCurrent();
             Error = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)

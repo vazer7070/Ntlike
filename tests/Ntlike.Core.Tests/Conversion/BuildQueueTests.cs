@@ -33,6 +33,31 @@ public sealed class BuildQueueTests : IDisposable
     }
 
     [Fact]
+    public void Add_LeavesTheResultOfARemovedBuild()
+    {
+        var root = _root.Combine("espace");
+        var queue = Queue();
+        var first = queue.Add(Item(), root);
+        Assert.Equal(root + "/Liste/Poste", first.Workspace.Replace('\\', '/'));
+
+        // Un journal seul ne garde pas le dossier ; un résultat, si.
+        Directory.CreateDirectory(Path.Combine(first.Workspace, "Logs"));
+        File.WriteAllText(Path.Combine(first.Workspace, "Logs", "a.log"), "x");
+        Directory.CreateDirectory(Path.Combine(first.Workspace, "Output"));
+        queue.Remove(["1"]);
+        Assert.Equal(first.Workspace, queue.Add(Item(), root).Workspace);
+        File.WriteAllText(Path.Combine(first.Workspace, "Output", "poste.iso"), "x");
+        queue.Remove(["1"]);
+
+        Assert.Equal(first.Workspace + " 2", queue.Add(Item(), root).Workspace);
+
+        // Refaite, elle garde le sien.
+        queue.Update("1", i => i.State = BuildQueueState.Succeeded);
+        queue.Reset(["1"]);
+        Assert.Equal(first.Workspace + " 2", queue.Next()!.Workspace);
+    }
+
+    [Fact]
     public void Order_IsTheirs()
     {
         var queue = Queue();
