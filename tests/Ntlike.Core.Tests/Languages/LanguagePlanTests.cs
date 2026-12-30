@@ -137,13 +137,21 @@ public class LanguagePlanTests
         Assert.Single(Order(plan, "install#1"), k => k == "mise à jour 5072033");
     }
 
-    [Fact]
-    public void WithoutACumulative_AnUpdatedImageIsTold()
+    [Theory]
+    [InlineData(false, "après les langues.")]
+    [InlineData(true, "après les langues, les capacités.")]
+    public void WithoutACumulative_AnUpdatedImageIsToldOnce(bool withCapability, string expected)
     {
-        var plan = Build(p => p.Languages.Add = ["de-DE"], images: Image(edit: i => i.ServicePackBuild = 6584));
+        var plan = Build(
+            p =>
+            {
+                p.Languages.Add = ["de-DE"];
+                p.Features.AddCapabilities = withCapability ? [Rsat] : [];
+            },
+            images: Image(edit: i => i.ServicePackBuild = 6584));
 
         Assert.Contains("langues", Order(plan, "install#1"));
-        Assert.Contains("les langues", Assert.Single(plan.Issues, i => i.Code == UpdateIssueCodes.CumulativeNeeded).Message, StringComparison.Ordinal);
+        Assert.Contains(expected, Assert.Single(plan.Issues, i => i.Code == UpdateIssueCodes.CumulativeNeeded).Message, StringComparison.Ordinal);
     }
 
     [Fact]
