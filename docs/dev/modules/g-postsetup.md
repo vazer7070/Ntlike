@@ -186,7 +186,8 @@ que le domaine ne résolvait pas encore juste après la jonction (docs/dev/modul
 7. extraits « fin » ;
 8. nettoyage (toujours exécuté) : copies du fichier de réponses (`CleanupAnswerFiles`, § 5), puis, avec
    `DeletePayloadWhenDone`, installateurs (conservés après un arrêt bloquant, pour diagnostic, et tant qu'ils sont
-   reportés), scripts personnalisés et PostSetup.ps1 ; le dossier `Secrets` est supprimé dans un bloc `finally` ;
+   reportés), secrets et scripts personnalisés, puis l'avancement et PostSetup.ps1, seul fichier qu'une coupure peut
+   laisser ; un bloc `finally` supprime le dossier `Secrets` dans tous les cas ;
 9. redémarrage (toujours évalué) : `shutdown.exe /r /t 30` si `RebootWhenDone` ou si une étape l'a demandé
    (`Request-NtlikeReboot`, codes 3010/1641). Seul PostSetup.ps1 redémarre ; FirstLogon.ps1, UserFirstLogon.ps1 et
    Deferred.ps1 se contentent de journaliser qu'un redémarrage est nécessaire.
@@ -255,13 +256,14 @@ Moment de la coupure (courant, redémarrage forcé), et ce que fait le démarrag
 | Phase finie, avancement pas encore effacé | La reprise ne trouve que la fin à faire. | `PowerCut_…` (fin-notee) |
 | Tâche de reprise retirée, nettoyage à faire | Le témoin empêche une nouvelle exécution. | `PowerCut_…` (tache-retiree) |
 | Pendant la suppression des fichiers | Le reste part au démarrage suivant. | `PowerCut_…` (nettoyage) |
+| Pendant la suppression des fichiers, après un échec bloquant | Les étapes ignorées ne sont pas exécutées ; ni leurs scripts, ni leurs secrets ne restent. | `PowerCut_AfterABlockingFailureStillIgnoresTheNextSteps`, `PowerCut_AtTheEndLeavesNoSecretOfTheIgnoredSteps` |
 | Avant l'OOBE, redémarrage dû | Un redémarrage de Windows en tient lieu, sinon la tâche le fait après l'OOBE. | `BeforeOobe_RestartWaitsForTheEndOfTheInstallation` |
 | Pendant la première session | Elle reprend à l'ouverture suivante, puis l'ouverture automatique se referme et son mot de passe est effacé. | `PowerCut_DuringTheFirstSessionResumesAndClosesTheAutomaticLogon` |
 | Entre deux étapes qui ont un secret | Seuls restent les secrets des étapes à faire ; plus aucun après la reprise. | `PostSetupSecretsTests.InterruptedPhase_LeavesNoSecretOnceResumed` |
 
 Chaque élément est une étape `Invoke-NtlikeStep` (try/catch propre, journal, état dans `result.json`). Un élément
-`ContinueOnError = false` est **bloquant** : après son échec, les étapes suivantes sont ignorées (`Skipped`) sauf celles
-marquées `-Always` (nettoyage, redémarrage). Les extraits sont triés par étape, `Order`, puis ordre de contribution ;
+`ContinueOnError = false` est **bloquant** : après son échec, les étapes suivantes sont ignorées (`Skipped`), même après une
+reprise, sauf celles marquées `-Always` (nettoyage, redémarrage). Les extraits sont triés par étape, `Order`, puis ordre de contribution ;
 leur code est inclus tel quel (here-string) ou en base64 s'il contient la fin de here-string, puis compilé à l'exécution :
 une erreur de syntaxe n'échoue que cet extrait.
 
@@ -398,7 +400,7 @@ non retrouvé n'est pas écrit.
 | `Panther\unattend.xml`, `unattend-original.xml`, `Panther\Unattend\*`, `Panther\UnattendGC\*`, `$WINDOWS.~BT\Sources\Panther` | oui (fichier intégré), et Windows en fait des copies | fin de la phase système ; reportée si la première session en dépend, mais les mots de passe sont alors masqués dès que l'installation est finie |
 | `System32\Sysprep\unattend.xml`, `Sysprep\Panther\*`, racine du lecteur système, fichier de `HKLM\SYSTEM\Setup!UnattendFile` | non, mais WDS, FOG ou Sysprep le peuvent | comme ci-dessus ; la valeur `UnattendFile` part aussi |
 | `Winlogon!DefaultPassword`, secret LSA `DefaultPassword` | non : Windows, avec `AutoLogon` ; `Protect-NtlikeAutoLogon` ne les lit pas | après la dernière ouverture automatique (FirstLogon.ps1 ou Deferred.ps1) ; une ouverture automatique sans fin est un choix : elle est signalée |
-| `Setup\NTLike\Scripts\Secrets` (extraits, arguments, jonction, agent FOG) | oui, accès SYSTEM et Administrateurs | chaque fichier juste après son élément, le dossier à la fin, avant l'avancement : une coupure ne le laisse pas |
+| `Setup\NTLike\Scripts\Secrets` (extraits, arguments, jonction, agent FOG) | oui, accès SYSTEM et Administrateurs | chaque fichier juste après son élément, le dossier à la fin |
 | `Scripts\LogonSecrets`, scripts sensibles de `Scripts\Custom` (première session) | oui | par FirstLogon.ps1 ; signalés tant qu'ils restent |
 | Scripts sensibles de `Scripts\Custom` (chaque utilisateur) | oui, lisibles par tous (`NTL-POST-021`) | restent ; signalés |
 | `Scripts\UserHooks` (chaque utilisateur) | oui, lisible par tous (`NTL-POST-021`) | reste : chaque utilisateur en a besoin ; signalé |

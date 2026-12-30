@@ -229,7 +229,6 @@ internal static partial class PostSetupScriptGenerator
         if (model.DeletePayload)
         {
             var keys = software.Where(s => s.HasFolder).Select(s => s.Key).ToList();
-            var paths = scripts.Select(s => s.RelativePath).Append(WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.PostSetupScriptName)).ToList();
             if (keys.Count > 0)
             {
                 cleanupBody.Append(Indent).Append(Indent).Append("if ($script:NtlikeAborted) {").Append(NewLine)
@@ -240,10 +239,11 @@ internal static partial class PostSetupScriptGenerator
                     .Append(Indent).Append(Indent).Append('}').Append(NewLine);
             }
 
-            // Les secrets d'abord : sans avancement, plus rien ne les supprimerait après une coupure de courant.
+            // Secrets et scripts d'abord : sans avancement, plus rien ne les supprimerait après une coupure de courant.
             cleanupBody.Append(Indent).Append(Indent).Append("Remove-NtlikeSecrets").Append(NewLine);
+            AppendPayloadRemoval(cleanupBody, scripts.Select(s => s.RelativePath), Indent + Indent);
             cleanupBody.Append(Indent).Append(Indent).Append("Clear-NtlikeProgress").Append(NewLine);
-            cleanupBody.Append(Indent).Append(Indent).Append("Remove-NtlikePayloadFiles -Paths ").Append(PowerShellLiteral.StringArray(paths)).Append(NewLine);
+            AppendPayloadRemoval(cleanupBody, [WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.PostSetupScriptName)], Indent + Indent);
         }
 
         if (cleanupBody.Length > 0)
@@ -320,7 +320,6 @@ internal static partial class PostSetupScriptGenerator
         if (model.DeletePayload)
         {
             var keys = software.Where(s => s.HasFolder).Select(s => s.Key).ToList();
-            var paths = scripts.Select(s => s.RelativePath).Append(WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.FirstLogonScriptName)).ToList();
             var body = new StringBuilder();
             body.Append(Indent).Append(Indent).Append(Indent).Append("if (Test-NtlikeElevated) {").Append(NewLine);
             if (keys.Count > 0)
@@ -328,9 +327,9 @@ internal static partial class PostSetupScriptGenerator
                 body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Remove-NtlikeSoftwarePayload -Keys ").Append(PowerShellLiteral.StringArray(keys)).Append(NewLine);
             }
 
-            body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Remove-NtlikePath -Path (Join-Path $NtlikeRoot ").Append(PowerShellLiteral.Quote(WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.LogonSecretsFolder))).Append(')').Append(NewLine);
+            AppendPayloadRemoval(body, scripts.Select(s => s.RelativePath).Prepend(WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.LogonSecretsFolder)), Indent + Indent + Indent + Indent);
             body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Clear-NtlikeProgress").Append(NewLine);
-            body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Remove-NtlikePayloadFiles -Paths ").Append(PowerShellLiteral.StringArray(paths)).Append(NewLine);
+            AppendPayloadRemoval(body, [WinPath.Combine(PayloadConventions.ScriptsFolder, PostSetupPaths.FirstLogonScriptName)], Indent + Indent + Indent + Indent);
             body.Append(Indent).Append(Indent).Append(Indent).Append('}').Append(NewLine);
             body.Append(Indent).Append(Indent).Append(Indent).Append("else {").Append(NewLine);
             body.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'Sans élévation, la charge utile de la phase FirstLogon reste sur le poste.' -Level Warning").Append(NewLine);
@@ -891,6 +890,15 @@ internal static partial class PostSetupScriptGenerator
         }
 
         return hosts.ToList();
+    }
+
+    private static void AppendPayloadRemoval(StringBuilder sb, IEnumerable<string> relativePaths, string level)
+    {
+        var paths = relativePaths.ToList();
+        if (paths.Count > 0)
+        {
+            sb.Append(level).Append("Remove-NtlikePayloadFiles -Paths ").Append(PowerShellLiteral.StringArray(paths)).Append(NewLine);
+        }
     }
 
     /// <summary>Reprend l'avancement enregistré avant un redémarrage intermédiaire ; rien à reprendre : le script s'arrête.</summary>

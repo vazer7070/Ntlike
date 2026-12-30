@@ -486,7 +486,7 @@ public class PostSetupLaunchTests
 
     /// <summary>
     /// Une ligne du tableau des coupures par cas : l'ordinateur s'éteint à cet endroit, redémarre, et tout ce qui est enregistré
-    /// au démarrage est lancé. Chaque élément est exécuté une fois, et ni tâche, ni déclencheur ne restent.
+    /// au démarrage est lancé. Chaque élément est exécuté une fois, et ni tâche, ni déclencheur, ni script du preset ne restent.
     /// </summary>
     [Theory]
     [InlineData("attente", "function Start-NtlikePause { param([int]$Seconds) Cut 'x' }")]
@@ -526,6 +526,7 @@ public class PostSetupLaunchTests
         Assert.Equal(["un.ps1", "deux"], Calls(sandbox));
         Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.resume.json")));
         Assert.True(File.Exists(sandbox.Payload("State", "PostSetup.done")));
+        Assert.False(Directory.Exists(sandbox.Payload("Scripts", "Custom")));
     }
 
     /// <summary>
@@ -558,6 +559,34 @@ public class PostSetupLaunchTests
         Assert.Contains("Étape ignorée (arrêt après un échec bloquant) : Script 01 : Deux", sandbox.Log(Path.GetFileNameWithoutExtension(name)));
         Assert.False(sandbox.ResumeRegistered(Path.GetFileNameWithoutExtension(name)));
         Assert.Empty(sandbox.FilesContaining(Secret));
+        Assert.False(Directory.Exists(sandbox.Payload("Scripts", "Custom")));
+    }
+
+    /// <summary>Un échec bloquant arrête la phase pour de bon : après une coupure pendant le nettoyage, les étapes ignorées ne sont pas exécutées.</summary>
+    [Fact]
+    public void PowerCut_AfterABlockingFailureStillIgnoresTheNextSteps()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Simple(PostSetupLaunch.Automatic);
+        preset.PostSetup.Software[0].ContinueOnError = false;
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Deux", Content = Record });
+        using var sandbox = Create(preset, Record + "exit 1", Cut + """
+            $clear = ${function:Clear-NtlikeProgress}
+            function Clear-NtlikeProgress { Cut 'x'; & $clear }
+            """);
+
+        Assert.Equal(99, sandbox.Run().ExitCode);
+        Assert.Equal(2, sandbox.Run(resume: true).ExitCode);
+
+        Assert.Equal(["un.ps1"], Calls(sandbox));
+        Assert.True(sandbox.Result().GetProperty("aborted").GetBoolean());
+        Assert.Contains(("Script 01 : Deux", "Skipped"), sandbox.Steps());
+        Assert.True(File.Exists(sandbox.Payload("Software", "01-un", "un.ps1")), "L'installateur reste, pour diagnostic.");
+        Assert.False(sandbox.ResumeRegistered());
     }
 
     /// <summary>Coupure pendant la première session : elle reprend, rien n'est refait, et l'ouverture automatique se referme.</summary>

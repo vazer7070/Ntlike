@@ -309,7 +309,10 @@ function Invoke-NtlikeStep {
         $script:NtlikeStepNumber++
         $number = $script:NtlikeStepNumber
         if ((-not $Repeat) -and $script:NtlikeDoneSteps.ContainsKey($number)) {
-            $script:NtlikeSteps.Add($script:NtlikeDoneSteps[$number])
+            $done = $script:NtlikeDoneSteps[$number]
+            $script:NtlikeSteps.Add($done)
+            # Un échec bloquant arrête encore la phase après un redémarrage.
+            if (($done.Status -eq 'Failed') -and (-not $ContinueOnError)) { $script:NtlikeAborted = $true }
             return
         }
 
