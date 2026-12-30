@@ -38,7 +38,7 @@ heures, et les minutes Windows comptent double dans le quota d'un dépôt privé
 d'essai », le poste rejoint `essai.ntlike.test` ; l'essai vérifie son unité d'organisation, le canal sécurisé, les
 administrateurs locaux et l'effacement du mot de passe de jonction. L'image est la version d'évaluation de
 Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO. La variante
-**leger** modifie peu l'image et ne vérifie que l'installation : moins d'une heure.
+**leger** modifie peu l'image et ne vérifie que l'installation : une heure environ.
 Le mode **correctifs** intègre les quatre mises à jour de Windows et Microsoft Defender : deux à trois heures ; **leger** s'en tient à .NET
 et à Microsoft Defender : trois quarts d'heure. Le mode **pilotes** lance `Test-Drivers.ps1` : une demi-heure, dix minutes sans image pour la
 variante **leger**.
