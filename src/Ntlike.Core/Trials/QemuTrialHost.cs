@@ -272,7 +272,7 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
         if (files.FileExists(WinPath.Combine(leftover.Folder, TrialMark.FileName)))
         {
             await KillAsync(leftover.Folder).ConfigureAwait(false);
-            TrialFolders.Delete(files, leftover.Folder);
+            await TrialFolders.DeleteAsync(files, leftover.Folder, Task.Delay).ConfigureAwait(false);
         }
 
         Release(leftover.Name);
@@ -454,7 +454,7 @@ public sealed class QemuTrialHost(IProcessRunner runner, IFileSystem files) : IT
         {
             result = await runner.RunAsync(new ProcessRequest(program, string.Join(' ', arguments.Select(CommandLine.QuoteAlways))), null, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException)
+        catch (InvalidOperationException ex)
         {
             throw new TrialHostException($"{program} ne se lance pas.", ex.Message, ex);
         }

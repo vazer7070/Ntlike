@@ -182,11 +182,12 @@ public sealed record TrialPlan
             }
         }
 
-        // Cherchés dans le système installé, où aucun ne doit rester.
+        // Cherchés dans le système installé, où aucun ne doit rester. Sous Windows, Find-Secrets.ps1 refuse toute la recherche pour un secret plus court.
+        var least = preset.System == PresetSystem.Windows ? 8 : 6;
         var searched = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (path, purpose, secret) in PresetSecrets.Find(preset).Where(s => TrialPlanner.IsInImage(s.Path)))
         {
-            if (secrets.Resolve(secret, purpose, path) is { Length: >= 6 } value)
+            if (secrets.Resolve(secret, purpose, path) is { } value && value.Length >= least)
             {
                 searched[purpose] = value;
             }

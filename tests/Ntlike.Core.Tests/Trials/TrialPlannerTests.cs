@@ -128,6 +128,10 @@ public sealed class TrialPlannerTests
         Assert.Contains("<Name>admin</Name>", secrets.Answer, StringComparison.Ordinal);
         Assert.Equal("(secrets)", secrets.ToString());
 
+        // Sept caractères : la recherche de Windows en exige huit, et refuserait aussi les autres.
+        preset.Unattend.LocalAccounts.Add(new LocalAccount { Name = "court", Password = SecretValue.FromPlain("Court-7") });
+        Assert.Equal(["Secret-9876"], Plan(preset).Resolve(SecretResolver.Basic).Searched.Values);
+
         // Un compte donné sert aussi au fichier de réponses minimal, et une machine gardée le demande.
         var foreign = new Preset { Trial = new TrialOptions { KeepMachine = true } };
         Assert.Contains(Plan(foreign).Issues, i => i.Code == TrialIssues.NoAccount);
