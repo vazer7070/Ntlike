@@ -31,10 +31,11 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Langues, capacités, `lang.ini`, .NET Framework 3.5 depuis Windows 11 26H1 | essayés avec un DISM et un serveur simulés ; signature de Microsoft contrôlée sur un vrai `.cab` |
 | Secure Boot : signataire d'un fichier, PC qui le démarrent | réussi avec les fichiers publics de shim, d'iPXE, de GRUB, d'Ubuntu et de FOG : 15 démarrages dans QEMU, tous conformes à ce que NTLike annonce ; jamais avec une ISO de Microsoft |
 | Secure Boot : certificats de 2023 installés, 2011 révoqué, SVN, chargeur changé sur une ISO ou une clé de Windows | essayés avec des commandes et des images simulées, jamais avec un vrai micrologiciel |
-| Assistant relié à la fenêtre de NTLike | réussi avec un client du protocole et les programmes de Windows sous Wine ; plusieurs fenêtres, ou une fenêtre lancée en administrateur face à une application qui ne l'est pas : simulé seulement ; jamais sur un vrai Windows ni avec un assistant du commerce |
+| Assistant relié à la fenêtre de NTLike | réussi sur un vrai Windows Server 2025 avec un client du protocole et les programmes publiés ; plusieurs fenêtres, ou une fenêtre lancée en administrateur face à une application qui ne l'est pas : simulé seulement ; jamais avec un assistant du commerce |
 | Essai d'une image dans une machine virtuelle | réussi avec QEMU et une image Ubuntu ; avec Hyper-V, donc pour Windows, simulé seulement |
 | Conversion, éditions modifiées, sources réunies, capture d'un disque virtuel | essayées avec un DISM simulé, jamais avec le vrai |
-| Liste de constructions | jamais essayée avec de vraies constructions |
+| Liste de constructions | réussie avec trois images Linux ; jamais avec Windows |
+| Image à jour (`ntlike compose`) | Debian 13 composée réellement ; Windows seulement avec de faux serveurs et un DISM simulé |
 | Import d'un fichier de réponses | réussi avec 36 fichiers publics : NTLike récrit le même contenu |
 | Import d'un preset NTLite, d'un `CustomSettings.ini`, d'une liste winget, de cet ordinateur | essayé avec des extraits publiés, des exemples de documentation et des données de test |
 | Redémarrage demandé par un pilote de modèle FOG sur un clone | non essayé sur un vrai poste |
@@ -202,6 +203,9 @@ Essais du 22 au 29 décembre 2026.
 | Recherche | Donne le focus à quatre réglages sur cinq ; pour les autres, seule la page s'ouvre. |
 | Filtre **Différents de l'image** | Demande une image ouverte, et ne compte pas ce qu'elle ne montre pas. |
 | Essai dans une machine virtuelle | Hyper-V demande Windows Professionnel, Entreprise, Éducation ou Server. Lancé sous Linux, NTLike n'essaie que les images Linux, avec QEMU et sans puce TPM. Le gardien local que Hyper-V crée pour la première puce TPM reste sur l'ordinateur. Hyper-V ne prend que les disques VHD et VHDX. Si `vmicvmsession` est désactivé ou retiré, la machine est contrôlée éteinte, sur son disque : logiciels, pilotes et secrets ne le sont pas. Pour une image que NTLike n'a pas construite, une fonction protégée absente est « à regarder » : rien ne dit si Windows l'avait. |
+| Image à jour : mots de passe à saisir | Demandés avant le téléchargement pour Windows ; pour Linux, une fois l'image téléchargée. |
+| Image à jour renommée après une coupure | La construction recommence au début ; l'ancienne image reste sous son ancien nom. |
+| Import WDS avec remplacement | L'image est importée deux fois, pour que l'ancienne reste jusqu'au bout : deux fois plus long, et la place d'une image de plus. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |
 | Pilotes de `boot.wim` et de WinRE | Connus seulement une fois l'image montée ; avant, l'état est « À vérifier ». |

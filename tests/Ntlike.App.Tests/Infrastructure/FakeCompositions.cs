@@ -50,7 +50,10 @@ public sealed class FakeCompositions : ICompositions
         return kept;
     }
 
-    public IReadOnlyList<KeptComposition> List() => [.. Kept];
+    /// <summary>Change ou retient ce qui vient d'être lu.</summary>
+    public Func<IReadOnlyList<KeptComposition>, IReadOnlyList<KeptComposition>> Listed { get; set; } = static kept => kept;
+
+    public IReadOnlyList<KeptComposition> List() => Listed([.. Kept]);
 
     public void Save(Composition composition, string? previousName)
     {

@@ -51,6 +51,7 @@ public sealed partial class ComposeViewModel : ObservableObject
     private string? _editedName;
     private bool _isNamed;
     private CancellationTokenSource? _looking;
+    private Task _reading = Task.CompletedTask;
 
     /// <summary>La description est affichée.</summary>
     [ObservableProperty]
@@ -343,8 +344,12 @@ public sealed partial class ComposeViewModel : ObservableObject
     private bool CanUpdateAll => IsIdle && CanCheck;
 
     /// <summary>Relit les compositions ; ce qui a été lu chez l'éditeur reste affiché si l'image n'a pas changé.</summary>
-    public async Task RefreshAsync()
+    /// <remarks>Une lecture à la fois : une plus ancienne ne remplace pas la dernière.</remarks>
+    public Task RefreshAsync() => _reading = ReadAsync(_reading);
+
+    private async Task ReadAsync(Task previous)
     {
+        await previous.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
         var kept = await Task.Run(_compositions.List).ConfigureAwait(true);
         var known = Rows.ToDictionary(r => r.Title, StringComparer.Ordinal);
         Rows.Clear();

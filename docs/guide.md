@@ -42,6 +42,9 @@ Ouvrir une image, un preset, ou un des dix [modèles](presets.md#modèles-fourni
 
 Images de Windows depuis Microsoft, et de Linux depuis chaque distribution : [telechargement.md](telechargement.md).
 
+**Image à jour** : choisir le système, la version, les éditions, la langue et les mises à jour, puis **Ajouter** et **Construire**. **Mettre à jour** refait
+l'image quand l'éditeur publie du nouveau ; la précédente reste en place jusque-là. Détail : [telechargement.md](telechargement.md#image-à-jour).
+
 ### Espace de travail
 
 ![Espace de travail](images/espace-de-travail.png)
@@ -489,6 +492,9 @@ ISO de Windows 11 sans applications grand public, avec un compte local et trois 
 8. **FOG**, **Postes** : cocher les postes, **Lancer une tâche…**, déployer.
 
 Sans personnalisation à la main, la [capture automatique](fog.md#sans-sysprep) évite les étapes 7 et sysprep.
+
+Image du parc refaite chaque mois : dans **Télécharger**, **Image à jour**, choisir ce preset et **Essai avant remplacement**, puis mettre
+`ntlike compose build --all --if-newer` dans le planificateur de tâches ([exemple](cli.md#ntlike-compose-build)).
 
 ### Poste joint à un domaine
 

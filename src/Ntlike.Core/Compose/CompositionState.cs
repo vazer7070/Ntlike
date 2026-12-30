@@ -87,7 +87,7 @@ public sealed class CompositionStore(string workspace)
 
     public string Folder { get; } = Path.Combine(LocalPathFileSystem.PathForThisComputer(workspace), FolderName);
 
-    /// <summary>Compositions, par nom ; un fichier illisible est omis.</summary>
+    /// <summary>Compositions, par nom ; un fichier illisible, ou qui ne porte pas un nom de NTLike, est omis.</summary>
     public IReadOnlyList<KeptComposition> List()
     {
         try
@@ -149,7 +149,12 @@ public sealed class CompositionStore(string workspace)
             return null;
         }
 
-        return new KeptComposition(composition, Load<CompositionState>(path[..^DefinitionExtension.Length] + StateExtension) ?? new CompositionState());
+        // Un fichier copié ou renommé à la main donne son nom à la composition : deux ne portent jamais le même.
+        var file = Path.GetFileName(path)[..^DefinitionExtension.Length];
+        var named = composition.FileName.Equals(file, StringComparison.OrdinalIgnoreCase) ? composition : composition with { Name = file };
+        return named.FileName.Equals(file, StringComparison.OrdinalIgnoreCase)
+            ? new KeptComposition(named, Load<CompositionState>(path[..^DefinitionExtension.Length] + StateExtension) ?? new CompositionState())
+            : null;
     }
 
     private static T? Load<T>(string path)

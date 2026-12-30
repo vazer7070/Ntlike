@@ -69,6 +69,13 @@ public sealed class CompositionTests : IDisposable
         Assert.Equal("KB1", Assert.Single(kept.State.Updates).Name);
         Assert.Equal(kept.Composition.Name, store.Find("Poste : été")!.Composition.Name);
 
+        // Un fichier copié à la main est une autre composition, qui porte son nom.
+        File.Copy(Path.Combine(store.Folder, composition.FileName + ".composition.json"), Path.Combine(store.Folder, "Copie.composition.json"));
+        Assert.Equal(["Copie", "Poste : été"], store.List().Select(k => k.Composition.Name));
+        Assert.Null(store.Find("Copie")!.State.Version);
+        File.Move(Path.Combine(store.Folder, "Copie.composition.json"), Path.Combine(store.Folder, "Copie (2).composition.json"));
+        Assert.Single(store.List());
+
         // Un fichier abîmé ne cache pas les autres.
         File.WriteAllText(Path.Combine(store.Folder, "abime.composition.json"), "{ \"name\": ");
         Assert.Single(store.List());

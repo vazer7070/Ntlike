@@ -1,4 +1,5 @@
 using Ntlike.Core.Compose;
+using Ntlike.Core.Conversion;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
@@ -71,9 +72,11 @@ public sealed class WindowsImageReaderTests : IDisposable
     public void Another_file_is_refused()
     {
         File.WriteAllText(_sandbox.At("a.wim"), new string('x', 500));
-        Assert.Throws<InvalidDataException>(() => WindowsImageReader.ReadEditions(_sandbox.At("a.wim")));
+        Assert.Throws<ConversionSourceException>(() => WindowsImageReader.ReadEditions(_sandbox.At("a.wim")));
         new TestIso("Debian").File("live/filesystem.squashfs", "x").Save(_sandbox.At("a.iso"));
-        Assert.Throws<InvalidDataException>(() => WindowsImageReader.ReadEditions(_sandbox.At("a.iso")));
-        Assert.ThrowsAny<IOException>(() => WindowsImageReader.ReadEditions(_sandbox.At("absent.iso")));
+        Assert.Throws<ConversionSourceException>(() => WindowsImageReader.ReadEditions(_sandbox.At("a.iso")));
+        Assert.Throws<ConversionSourceException>(() => WindowsImageReader.ReadEditions(_sandbox.At("absent.iso")));
+        File.WriteAllBytes(_sandbox.At("a.vhdx"), [.. "vhdxfile"u8, .. new byte[1024]]);
+        Assert.Throws<ConversionSourceException>(() => WindowsImageReader.ReadEditions(_sandbox.At("a.vhdx")));
     }
 }

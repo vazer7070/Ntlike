@@ -384,6 +384,35 @@ public sealed class ComposeViewModelTests : IDisposable
         Assert.Contains("Son image reste sur le disque.", _host.Dialogs.Messages[^1].Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task An_older_reading_never_replaces_the_last_one()
+    {
+        Kept.Add(new Composition { Languages = ["fr-FR"] });
+        using var isSaved = new ManualResetEventSlim();
+        var reads = 0;
+        Kept.Listed = kept =>
+        {
+            // La première lecture est lente : la composition ajoutée pendant ce temps lui manque.
+            if (Interlocked.Increment(ref reads) == 1)
+            {
+                isSaved.Wait(TimeSpan.FromSeconds(10));
+            }
+
+            return kept;
+        };
+        var first = Page.RefreshAsync();
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref reads) == 1, TimeSpan.FromSeconds(10)));
+        Kept.Add(new Composition { Family = WindowsFamily.Server, Languages = ["fr-FR"] });
+        var second = Page.RefreshAsync();
+
+        // Sans l'ordre des lectures, la seconde finirait ici.
+        await Task.WhenAny(second, Task.Delay(TimeSpan.FromMilliseconds(300)));
+        isSaved.Set();
+        await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(["Windows 11 fr-FR", "Windows Server fr-FR"], Page.Rows.Select(r => r.Title));
+    }
+
     private async Task OpenAsync()
     {
         Downloads.Choice.PreferredLanguage = Page.PreferredLanguage = "fr-FR";

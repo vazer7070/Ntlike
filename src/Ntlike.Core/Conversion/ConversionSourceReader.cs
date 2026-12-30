@@ -18,7 +18,8 @@ public sealed class ConversionSourceException(string message, Exception? inner =
 /// </summary>
 public static class ConversionSourceReader
 {
-    private static readonly string[] InstallImages = ["install.wim", "install.esd", "install.swm"];
+    /// <summary>Images d'installation d'un support, la première trouvée l'emporte.</summary>
+    internal static readonly string[] InstallImages = ["install.wim", "install.esd", "install.swm"];
 
     /// <param name="path">ISO, dossier du support, WIM, ESD, partie quelconque d'un jeu SWM, VHD ou VHDX.</param>
     /// <exception cref="ConversionSourceException">Source absente, illisible ou sans image Windows.</exception>
