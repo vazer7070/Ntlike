@@ -155,9 +155,17 @@ function Repair-NtlFiles {
         }
         finally { $stream.Dispose() }
     }
-    $names = { param($pattern) @($lines | Where-Object { $_ -match $pattern } | ForEach-Object { if ($_ -match '"([^"]+)" of ([^,]+)') { $Matches[1] + ' (' + $Matches[2] + ')' } elseif ($_ -match '"([^"]+)"[^"]*$') { $Matches[1] } } | Select-Object -Unique) }
+    # Le nom est entre guillemets, entre apostrophes ou au bout d'un chemin, selon la version de Windows.
+    $names = {
+        param($pattern)
+        @($lines | Where-Object { $_ -match $pattern } | ForEach-Object {
+                if ($_ -match '["'']([^"'']+)["''] of ([^,]+)') { $Matches[1] + ' (' + $Matches[2] + ')' }
+                elseif ($_ -match '["'']([^"'']+)["''][^"'']*$') { $Matches[1] }
+                else { $_ -replace '^.*\[SR\]\s*', '' -replace '^.*file (\S.*\\)?(\S.*?) from.*$', '$2' }
+            } | Select-Object -Unique)
+    }
     $refused = & $names 'Cannot repair member file'
-    $fixed = & $names 'Repaired file|Repairing corrupted file'
+    $fixed = & $names 'Repaired file|Repairing (corrupted )?file'
     foreach ($name in $refused) { Add-NtlDetail ('Non réparé : ' + $name) }
     if ($lines.Count -eq 0) {
         Add-NtlDetail $run.last

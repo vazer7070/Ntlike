@@ -45,32 +45,55 @@ public sealed class InstalledRepairTests : IDisposable
         Assert.Contains("source sont introuvables", refused.Entry.Detail, StringComparison.Ordinal);
     }
 
+    /// <summary>Lignes de l'article « Analyze the log file entries that the SFC program generates » de Microsoft, puis d'autres façons d'écrire le nom.</summary>
+    private const string Sfc = """
+        function Invoke-NtlProgram { param([string]$File, [string[]]$Arguments, [switch]$Unicode, [int]$Minutes)
+            Trace ($File + ' ' + ($Arguments -join ' '))
+            $now = (Get-Date).AddSeconds(1).ToString('yyyy-MM-dd HH:mm:ss')
+            $lines = @(('2020-01-01 00:00:00, Info CSI 00000001 [SR] Cannot repair member file [l:9]"ancien.dll" of Ancien, Version = 1'), ($now + ', Info CSI 00000002 [SR] Verify complete')) + @($env:NTL_AFTER -split '\|' | Where-Object { $_ } | ForEach-Object { $now + ', Info CSI 00000003 [SR] ' + $_ })
+            $path = Join-Path $script:NtlWindows 'Logs/CBS/CBS.log'
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path $path)
+            [System.IO.File]::WriteAllLines($path, [string[]]$lines)
+            return @{ code = 0; lines = @(); last = '' } }
+        """;
+
     [UnixPowerShellFact]
     public void Files_AreReadFromTheJournal_NotFromTheSentenceOfSfc()
     {
-        // Lignes de l'article « Analyze the log file entries that the SFC program generates » de Microsoft.
-        const string sfc = """
-            function Invoke-NtlProgram { param([string]$File, [string[]]$Arguments, [switch]$Unicode, [int]$Minutes)
-                Trace ($File + ' ' + ($Arguments -join ' '))
-                $now = (Get-Date).AddSeconds(1).ToString('yyyy-MM-dd HH:mm:ss')
-                $lines = @(('2020-01-01 00:00:00, Info CSI 00000001 [SR] Cannot repair member file [l:9]"ancien.dll" of Ancien, Version = 1'), ($now + ', Info CSI 00000002 [SR] Verify complete')) + @($env:NTL_AFTER -split '\|' | Where-Object { $_ } | ForEach-Object { $now + ', Info CSI 00000003 [SR] ' + $_ })
-                $path = Join-Path $script:NtlWindows 'Logs/CBS/CBS.log'
-                $null = New-Item -ItemType Directory -Force -Path (Split-Path $path)
-                [System.IO.File]::WriteAllLines($path, [string[]]$lines)
-                return @{ code = 0; lines = @(); last = '' } }
-            """;
-        var healthy = Run("files", sfc);
+        var healthy = Run("files", Sfc);
         Assert.Equal((0, "Fichiers système intacts"), (healthy.Code, healthy.Entry.Name));
         Assert.Equal("sfc.exe /scannow", Assert.Single(healthy.Trace));
 
-        var repaired = Run("files", sfc, after: """Repairing corrupted file [ml:520{260},l:36{18}]"??\C:\Windows\inf"[l:18{9}]"netnb.inf" from store""");
+        var repaired = Run("files", Sfc, after: """Repairing corrupted file [ml:520{260},l:36{18}]"??\C:\Windows\inf"[l:18{9}]"netnb.inf" from store""");
         Assert.Equal((0, "1 fichier(s) système réparé(s)", "netnb.inf"), (repaired.Code, repaired.Entry.Name, repaired.Entry.Detail));
 
-        var failed = Run("files", sfc, after: """Cannot repair member file [l:14{7}]"url.dll" of Microsoft-Windows-IE-WinsockAutodialStub, Version = 6.0.5752.0""");
+        var failed = Run("files", Sfc, after: """Cannot repair member file [l:14{7}]"url.dll" of Microsoft-Windows-IE-WinsockAutodialStub, Version = 6.0.5752.0""");
         Assert.Equal(7, failed.Code);
         Assert.Equal("Non réparé : url.dll (Microsoft-Windows-IE-WinsockAutodialStub)", failed.Entry.Detail);
 
-        Assert.Equal("sfc.exe /verifyonly", Assert.Single(Run("files", sfc, fix: false).Trace));
+        Assert.Equal("sfc.exe /verifyonly", Assert.Single(Run("files", Sfc, fix: false).Trace));
+    }
+
+    /// <summary>Un fichier abîmé compte, quelle que soit la façon dont le journal écrit son nom.</summary>
+    [UnixPowerShellFact]
+    public void Files_AreNamed_HoweverTheJournalQuotesThem()
+    {
+        string[] fixedLines =
+        [
+            """Repairing corrupted file \??\C:\Windows\System32\winver.exe from store""",
+            """Repairing file \??\C:\Windows\System32\winver.exe from store""",
+            """Repairing corrupted file [l:23]'\??\C:\Windows\System32'[l:10]'winver.exe' from store""",
+        ];
+        foreach (var line in fixedLines)
+        {
+            var damaged = Run("files", Sfc, fix: false, after: line);
+            Assert.Equal((10, "1 fichier(s) système abîmé(s)", "winver.exe"), (damaged.Code, damaged.Entry.Name, damaged.Entry.Detail));
+        }
+
+        var refused = Run("files", Sfc, after: """Cannot repair member file [l:10]'winver.exe' of Microsoft-Windows-winver, version 10.0.26100.1, arch amd64""");
+        Assert.Equal((7, "Non réparé : winver.exe (Microsoft-Windows-winver)"), (refused.Code, refused.Entry.Detail));
+        var unknown = Run("files", Sfc, fix: false, after: "Cannot repair member file, autre phrase");
+        Assert.Equal((10, "Non réparé : Cannot repair member file, autre phrase"), (unknown.Code, unknown.Entry.Detail));
     }
 
     [UnixPowerShellFact]
@@ -286,7 +309,7 @@ public sealed class InstalledRepairTests : IDisposable
         Assert.Contains(start, script, StringComparison.Ordinal);
         script = script.Replace(start, $"function Trace {{ param($Text) [System.IO.File]::AppendAllText('{trace}', $Text + \"`n\") }}\r\nfunction Start-Sleep {{ }}\r\n{doubles.ReplaceLineEndings("\r\n")}\r\n{start}", StringComparison.Ordinal);
         File.WriteAllText(_ps.PathOf("reparation.ps1"), script, new UTF8Encoding(true));
-        var run = _ps.RunScript($"$env:SystemRoot = '{_ps.PathOf("disque")}'\n$env:NTL_AFTER = '{after}'\n$env:NTL_REFUS = '{refusal}'\n& '{_ps.PathOf("reparation.ps1")}' -Repair {kind} {(fix ? "-Fix" : string.Empty)}{(options is { IfNeeded: true } ? " -IfNeeded" : string.Empty)}\nexit $LASTEXITCODE\n");
+        var run = _ps.RunScript($"$env:SystemRoot = '{_ps.PathOf("disque")}'\n$env:NTL_AFTER = '{after.Replace("'", "''", StringComparison.Ordinal)}'\n$env:NTL_REFUS = '{refusal}'\n& '{_ps.PathOf("reparation.ps1")}' -Repair {kind} {(fix ? "-Fix" : string.Empty)}{(options is { IfNeeded: true } ? " -IfNeeded" : string.Empty)}\nexit $LASTEXITCODE\n");
         var entry = Assert.Single(InstalledSandbox.ReportOf(run));
         Assert.Equal(ReportSections.Repair, entry.Section);
         return (run.ExitCode, entry, File.Exists(trace) ? File.ReadAllLines(trace) : []);
