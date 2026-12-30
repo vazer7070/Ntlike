@@ -85,7 +85,7 @@ internal static class LinuxImages
             return image.Variants;
         }
 
-        var missing = names.Where(n => Find(image, n) is null).ToList();
+        var missing = names.Where(n => LinuxTargets.Find(image, n) is null).ToList();
         if (missing.Count > 0)
         {
             throw new CliException(
@@ -94,10 +94,6 @@ internal static class LinuxImages
                 image.Variants.Count == 0 ? "Cette image n'a pas de variante." : $"Variantes : {string.Join(", ", image.Variants.Select((v, i) => $"{i + 1} ({v.Id})"))}.");
         }
 
-        return image.Variants.Where(v => names.Any(n => Find(image, n) == v)).ToList();
+        return image.Variants.Where(v => names.Any(n => LinuxTargets.Find(image, n) == v)).ToList();
     }
-
-    private static LinuxVariant? Find(LinuxImageInfo image, string name) =>
-        image.Variants.FirstOrDefault(v => LinuxTargets.IsNamed(v, name))
-        ?? (int.TryParse(name, out var number) ? image.Variants.ElementAtOrDefault(number - 1) : null);
 }

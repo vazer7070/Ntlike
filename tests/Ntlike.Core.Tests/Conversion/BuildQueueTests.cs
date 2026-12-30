@@ -149,6 +149,33 @@ public sealed class BuildQueueTests : IDisposable
     }
 
     [Fact]
+    public void ChosenVariants_ReplaceThoseOfThePreset()
+    {
+        var image = LinuxSamples.UbuntuServer();
+        var preset = new Preset { System = PresetSystem.Linux };
+        preset.Linux.Image.Variants.Add(image.Variants[0].Id);
+        preset.Linux.Output.Iso.Enabled = false;
+        preset.Linux.Output.Disk.Enabled = true;
+        var item = new BuildQueueItem { Source = "a.iso", Workspace = @"C:\A" };
+
+        Assert.Empty(item.ChooseVariants(preset, image));
+        Assert.Equal([image.Variants[0].Id], preset.Linux.Image.Variants);
+        Assert.Single(item.OutputsOf(preset, image));
+
+        // Par numéro ou par nom, comme « ntlike queue add --index » ; le preset donné ne change pas.
+        item.Variants.AddRange(["2", image.Variants[0].Id]);
+        Assert.Equal(2, item.OutputsOf(preset, image).Count);
+        Assert.Equal([image.Variants[0].Id], preset.Linux.Image.Variants);
+
+        Assert.Empty(item.ChooseVariants(preset, image));
+        Assert.Equal([image.Variants[1].Id, image.Variants[0].Id], preset.Linux.Image.Variants);
+
+        item.Variants.Add("absente");
+        Assert.Equal(["absente"], item.ChooseVariants(preset, image));
+        Assert.Empty(item.OutputsOf(preset, image));
+    }
+
+    [Fact]
     public void Editions_AreFoundByNameWhenTheirNumberChanged()
     {
         WimImageInfo[] images = [Image(1, "Famille", "Core"), Image(2, "Pro", "Professional"), Image(3, "Atelier", "Enterprise")];

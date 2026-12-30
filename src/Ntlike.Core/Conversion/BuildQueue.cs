@@ -104,6 +104,24 @@ public sealed class BuildQueueItem
         return found.Where(f => f.Index is not null).Select(f => f.Index!.Value).Distinct().Order().ToList();
     }
 
+    /// <summary>Remplace les variantes du preset par celles qui ont été choisies ; sans choix, le preset n'est pas changé.</summary>
+    /// <param name="preset">Preset Linux de la construction, modifié.</param>
+    /// <param name="linux">Image Linux de la source.</param>
+    /// <returns>Variantes choisies que l'image n'a pas.</returns>
+    public IReadOnlyList<string> ChooseVariants(Preset preset, LinuxImageInfo linux)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(linux);
+        if (Variants.Count == 0)
+        {
+            return [];
+        }
+
+        var chosen = Variants.Select(name => (Name: name, Id: LinuxTargets.Find(linux, name)?.Id)).ToList();
+        preset.Linux.Image.Variants = chosen.Select(c => c.Id).OfType<string>().Distinct().ToList();
+        return chosen.Where(c => c.Id is null).Select(c => c.Name).ToList();
+    }
+
     /// <summary>Demande de construction de cet élément.</summary>
     /// <param name="indexes">Numéros actuels des éditions (<see cref="FindIndexes"/>).</param>
     /// <param name="images">Éditions lues dans la source.</param>
@@ -126,8 +144,17 @@ public sealed class BuildQueueItem
     public IReadOnlyList<string> OutputsOf(Preset preset, LinuxImageInfo? linux = null)
     {
         ArgumentNullException.ThrowIfNull(preset);
-        return preset.System == PresetSystem.Linux && linux is null ? []
-            : BuildOutputs.Of(new PlanContext(preset, ToRequest(linux: linux), new WorkspaceLayout(Workspace), SecretResolver.Basic)).Select(o => o.Path).ToList();
+        if (preset.System == PresetSystem.Linux)
+        {
+            // Le preset peut servir à d'autres constructions : ses variantes ne changent que dans une copie.
+            preset = Variants.Count == 0 ? preset : PresetSerializer.Load(PresetSerializer.Save(preset)).Preset;
+            if (linux is null || ChooseVariants(preset, linux).Count > 0)
+            {
+                return [];
+            }
+        }
+
+        return BuildOutputs.Of(new PlanContext(preset, ToRequest(linux: linux), new WorkspaceLayout(Workspace), SecretResolver.Basic)).Select(o => o.Path).ToList();
     }
 
     internal BuildQueueItem Copy() => JsonSerializer.Deserialize<BuildQueueItem>(JsonSerializer.Serialize(this, NtlikeJson.Options), NtlikeJson.Options)!;

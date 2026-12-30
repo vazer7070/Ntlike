@@ -2,12 +2,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Conversion;
 using Ntlike.App.Services.Downloads;
+using Ntlike.App.Services.Finish;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Tests.ViewModels.Finish;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Conversion;
 using Ntlike.Core.Conversion;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Tests.Shared;
@@ -230,6 +232,37 @@ public sealed class BuildQueueViewModelTests : IDisposable
 
         Assert.EndsWith("\n" + @"D:\ISO\Deux.iso", Assert.Single(_host.Dialogs.Messages).Message, StringComparison.Ordinal);
         Assert.All(list.Rows, r => Assert.Equal(BuildQueueState.Waiting, r.State));
+    });
+
+    [Fact]
+    public void ChosenVariantsOfALinuxImage_AreTheOnlyOnesModified() => UiThread.Run(async () =>
+    {
+        foreach (var (name, variant) in new[] { ("Toutes", null), ("Une", "2"), ("Absente", "bureau") })
+        {
+            Add(name, string.Empty, p =>
+            {
+                p.System = PresetSystem.Linux;
+                p.Linux.Identity.HostName = "poste";
+            });
+            Queue.Update(Queue.Load()[^1].Id, i => i.Variants.AddRange(variant is null ? [] : [variant]));
+        }
+
+        var plans = new List<BuildPlan>();
+        var runs = _host.Get<PlanRunService>();
+        runs.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(PlanRunService.Current) && runs.Current is { } run)
+            {
+                plans.Add(run.Plan);
+            }
+        };
+        var list = Open();
+
+        await list.RunCommand.ExecuteAsync(null);
+
+        var names = LinuxSamples.UbuntuServer().Variants.Select(v => v.Name ?? v.Id).ToList();
+        Assert.Equal([names, [names[1]]], plans.Select(p => p.Steps.Select(s => s.TargetLabel).OfType<string>().Distinct().Intersect(names).ToList()));
+        Assert.Equal((BuildQueueState.Failed, "Variante absente de install.wim : bureau."), (list.Rows[2].State, list.Rows[2].Item.Error));
     });
 
     [Fact]

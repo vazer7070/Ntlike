@@ -243,7 +243,10 @@ public sealed partial class BuildQueueService : ObservableObject
             var preset = _presets.Load(item.Preset).Preset;
             if (preset.System == PresetSystem.Linux)
             {
-                return (preset, item.ToRequest(linux: _readLinux(item.Source, null, cancellationToken) ?? throw new IOException($"Image Linux introuvable : {item.Source}")));
+                var linux = _readLinux(item.Source, null, cancellationToken) ?? throw new IOException($"Image Linux introuvable : {item.Source}");
+                return item.ChooseVariants(preset, linux) is { Count: > 0 } absent
+                    ? throw new IOException($"Variante absente de {WinPath.GetFileName(item.Source)} : {string.Join(", ", absent)}.")
+                    : (preset, item.ToRequest(linux: linux));
             }
 
             var images = _read(item.Source).Images.Select(i => i.Info).ToList();
