@@ -527,17 +527,20 @@ try {
 
             if ($unplugged) {
                 # La phase système attend le réseau trois minutes au plus.
-                $configured = $guest.User -like "*\$account"
-                if ($configured -or $guest.Waiting -ge 90 -or $script:Minutes - $opened -ge 10) {
+                if ($guest.User -like "*\$account" -or $guest.Waiting -ge 90 -or $script:Minutes - $opened -ge 10) {
                     Show-Screen 'raccordement' -Always
                     $unplugged = $false
                     try { Get-VMNetworkAdapter -VMName $vmName | Where-Object Name -ne 'Fixe' | Connect-VMNetworkAdapter -SwitchName $script:NetworkName }
                     catch { Add-Check 'Carte réseau raccordée' 'ECHEC' $_.Exception.Message }
                     $script:Awaited = $guest.Waiting -gt 0
                     Write-Step ('carte réseau raccordée, attendue par la phase système depuis {0:N0} s' -f $guest.Waiting)
-                    if ($configured) { Add-Check 'Configuration de Windows terminée sans réseau' 'OK' }
-                    elseif ($guest.Waiting -ge 90) { Add-Check 'Configuration de Windows terminée sans réseau' 'IGNORE' 'la phase système attendait le réseau avant la fin' }
-                    else { Add-Check 'Configuration de Windows terminée sans réseau' 'ECHEC' 'encore en cours après 10 minutes' }
+                    if (-not $guest.Configuring) { Add-Check 'Configuration de Windows terminée sans réseau' 'OK' }
+                    elseif ($guest.Waiting) { Add-Check 'Configuration de Windows terminée sans réseau' 'IGNORE' 'la phase système attendait le réseau avant la fin' }
+                    else {
+                        Add-Check 'Configuration de Windows terminée sans réseau' 'ECHEC' 'encore en cours après 10 minutes'
+                        # Une page attend sans doute quelqu'un. Au démarrage suivant, le réseau est là : la suite peut être contrôlée.
+                        if (-not $guest.Setup) { try { Invoke-Guest { Restart-Computer -Force } } catch { Write-Step "session interrompue ($($_.Exception.Message))" } }
+                    }
                 }
             }
 
