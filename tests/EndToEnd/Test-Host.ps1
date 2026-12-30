@@ -269,21 +269,32 @@ function Disconnect-Disk {
     }
 }
 
-# Taille et empreinte de l'en-tête : toute écriture dans un VHDX change au moins l'en-tête.
+# Taille du fichier et identifiant des données du VHDX, que Windows renouvelle avant la première écriture dans le disque. Des deux en-têtes, à
+# 64 et à 128 Ko, celui dont le numéro est le plus grand compte. L'empreinte du premier mégaoctet est affichée : Windows peut récrire un
+# en-tête sans rien changer au disque ; elle ne sert de marque qu'à un fichier sans en-tête.
 function Get-DiskMark {
     $stream = [IO.File]::Open($disk, 'Open', 'Read', 'ReadWrite')
     try {
         $bytes = New-Object byte[] (1MB)
         $null = $stream.Read($bytes, 0, $bytes.Length)
-        '{0} octets, en-tête {1}' -f $stream.Length, (Get-FileHash -InputStream (New-Object IO.MemoryStream (, $bytes))).Hash.Substring(0, 16)
+        $size = $stream.Length
     }
     finally { $stream.Close() }
+    $print = (Get-FileHash -InputStream (New-Object IO.MemoryStream (, $bytes))).Hash.Substring(0, 16)
+    Write-Host "  $disk : $size octets, premier mégaoctet $print"
+    $header = 65536, 131072 | Where-Object { [Text.Encoding]::ASCII.GetString($bytes, $_, 4) -eq 'head' } | Sort-Object { [BitConverter]::ToUInt64($bytes, $_ + 8) } | Select-Object -Last 1
+    if ($null -eq $header) { return "$size octets, en-tête $print" }
+    '{0} octets, données {1}' -f $size, [BitConverter]::ToString($bytes, $header + 32, 16).Replace('-', '')
 }
 
 function Confirm-Detached([string] $Title, [string] $File) { Confirm-That $Title { -not (Get-DiskImage -ImagePath $File).Attached } }
 
 try {
-    if ($address) { $download = Start-Job { param([string] $Common, [string] $Url, [string] $Path) . $Common; Save-Download $Url $Path } -ArgumentList (Join-Path $PSScriptRoot 'Common.ps1'), $address, $Image }
+    # Là où PowerShell ne lance pas de tâche de fond, l'ISO est téléchargée au moment de s'en servir.
+    if ($address) {
+        try { $download = Start-Job { param([string] $Common, [string] $Url, [string] $Path) . $Common; Save-Download $Url $Path } -ArgumentList (Join-Path $PSScriptRoot 'Common.ps1'), $address, $Image }
+        catch { Write-Host "Téléchargement à part impossible : $($_.Exception.Message)" }
+    }
 
     Invoke-Part 'Cet ordinateur' {
         $system = Get-CimInstance Win32_OperatingSystem
@@ -561,16 +572,17 @@ try {
 
     Invoke-Part 'Mises à jour' {
         # Un agent qui ne répond jamais arrêterait l'essai : il est interrogé à part, dix minutes au plus.
-        $search = Start-Job {
-            $found = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0').Updates
-            for ($i = 0; $i -lt $found.Count; $i++) { $found.Item($i).Identity.UpdateID }
-        }
+        $search = $null
         try {
+            $search = Start-Job {
+                $found = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0').Updates
+                for ($i = 0; $i -lt $found.Count; $i++) { $found.Item($i).Identity.UpdateID }
+            }
             if (-not (Wait-Job $search -Timeout ($patience * 60))) { Add-Check 'Mises à jour proposées' 'IGNORE' "l'agent ne répond pas en $patience minutes"; return }
             $expected = @(Receive-Job $search -ErrorAction Stop)
         }
-        catch { Add-Check 'Mises à jour proposées' 'IGNORE' "l'agent refuse : $($_.Exception.Message)"; return }
-        finally { Remove-Job $search -Force }
+        catch { Add-Check 'Mises à jour proposées' 'IGNORE' "recherche impossible : $($_.Exception.Message)"; return }
+        finally { if ($search) { Remove-Job $search -Force } }
         $offered = @(Read-Answer (Confirm-Host 'Recherche' @('updates', '--json')))
         foreach ($update in $offered) { Write-Host ('  {0} ({1:N0} Mo)' -f $update.title, ((Get-JsonValue $update 'size') / 1MB)) }
         Confirm-Same "Mises à jour proposées : comme l'agent" $expected @($offered | ForEach-Object id)
@@ -611,14 +623,16 @@ try {
 
     if ($Image) {
         Invoke-Part 'Windows éteint : disque virtuel' {
-            if ($download) {
+            if ($address) {
                 $clock = [Diagnostics.Stopwatch]::StartNew()
-                # Sa fin d'abord : Receive-Job s'arrête à la première erreur de curl, qui recommence de lui-même.
-                $null = Wait-Job $download
-                Receive-Job $download -ErrorAction Continue 2>&1 | ForEach-Object { Write-Host "  $_" }
-                Write-Host ('ISO attendue {0:N0} s' -f $clock.Elapsed.TotalSeconds)
+                if ($download) {
+                    # Sa fin d'abord : Receive-Job s'arrête à la première erreur de curl, qui recommence de lui-même.
+                    $null = Wait-Job $download
+                    Receive-Job $download -ErrorAction Continue 2>&1 | ForEach-Object { Write-Host "  $_" }
+                }
                 # Sans effet si l'ISO est là.
                 Save-Download $address $Image
+                Write-Host ('ISO attendue {0:N0} s' -f $clock.Elapsed.TotalSeconds)
             }
             if ((Get-FreeSpace $WorkDirectory) -lt 30) { throw '30 Go libres nécessaires' }
             $script:media = Mount-Iso $Image

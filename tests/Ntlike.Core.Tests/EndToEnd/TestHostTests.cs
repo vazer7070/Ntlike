@@ -67,4 +67,42 @@ public sealed class TestHostTests : IDisposable
             ],
             planned);
     }
+
+    /// <summary>
+    /// « Comparer n'écrit rien dans le disque virtuel » suit l'identifiant des données de l'en-tête courant d'un VHDX : un en-tête récrit
+    /// sans rien changer au disque garde la marque, une écriture la change.
+    /// </summary>
+    [PowerShellFact]
+    public void DiskMark_FollowsTheData_NotARewrittenHeader()
+    {
+        var run = PwshRunner.Run("""
+            Set-StrictMode -Version Latest
+            $ErrorActionPreference = 'Stop'
+            $ast = [Management.Automation.Language.Parser]::ParseFile($env:SCRIPT, [ref] $null, [ref] $null)
+            . ([scriptblock]::Create($ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Get-DiskMark' }, $true).Extent.Text))
+            $disk = Join-Path $env:FOLDER 'essai.vhdx'
+            $file = New-Object byte[] (2MB)
+            function Set-Header([int] $At, [uint64] $Number, [guid] $Data) {
+                [Text.Encoding]::ASCII.GetBytes('head').CopyTo($file, $At)
+                [BitConverter]::GetBytes($Number).CopyTo($file, $At + 8)
+                [guid]::NewGuid().ToByteArray().CopyTo($file, $At + 16)
+                $Data.ToByteArray().CopyTo($file, $At + 32)
+                [IO.File]::WriteAllBytes($disk, $file)
+            }
+            $data = [guid] '00112233-4455-6677-8899-aabbccddeeff'
+            Set-Header 65536 7 ([guid]::NewGuid())
+            Set-Header 131072 8 $data
+            $first = Get-DiskMark 6>$null
+            "data=$($first -match ' 33221100554477668899AABBCCDDEEFF$')"
+            Set-Header 65536 9 $data
+            "header=$((Get-DiskMark 6>$null) -eq $first)"
+            Set-Header 131072 10 ([guid]::NewGuid())
+            "write=$((Get-DiskMark 6>$null) -eq $first)"
+            [IO.File]::WriteAllBytes($disk, (New-Object byte[] (2MB)))
+            "none=$((Get-DiskMark 6>$null) -match ' [0-9A-F]{16}$')"
+            """, new Dictionary<string, string> { ["SCRIPT"] = Script, ["FOLDER"] = _folder.FullName });
+
+        Assert.True(run.Succeeded, run.Output);
+        Assert.Equal(["data=True", "header=True", "write=False", "none=True"], run.Output.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
+    }
 }
