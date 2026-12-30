@@ -1,3 +1,4 @@
+using Ntlike.Core.Conversion;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -94,12 +95,16 @@ public sealed class SourceInspector
 
     /// <summary>
     /// Charge une source et renseigne la session. Recharger la source courante relit ses éditions en gardant l'édition
-    /// sélectionnée et les éditions cochées.
+    /// sélectionnée et les éditions cochées, même si leurs numéros ont changé.
     /// </summary>
+    /// <param name="path">ISO, dossier de support ou fichier image.</param>
+    /// <param name="progress">Avancement.</param>
+    /// <param name="cancellationToken">Annulation.</param>
+    /// <param name="numbers">Nouveau numéro de chaque ancienne édition, si NTLike vient de les changer ; sinon elles sont reconnues par leur nom.</param>
     /// <exception cref="SourceOperationException">Source absente, non reconnue, ou machine sans DISM.</exception>
     /// <exception cref="DismException">DISM n'a pas pu lire l'image.</exception>
     /// <exception cref="OperationCanceledException">Annulation avant la lecture des éditions ; la source précédente est conservée.</exception>
-    public async Task<SourceInspection> LoadAsync(string path, IProgress<SourceProgress>? progress = null, CancellationToken cancellationToken = default)
+    public async Task<SourceInspection> LoadAsync(string path, IProgress<SourceProgress>? progress = null, CancellationToken cancellationToken = default, IReadOnlyDictionary<int, int>? numbers = null)
     {
         var source = SourceClassifier.CleanPath(path);
         if (source.Length == 0)
@@ -116,7 +121,7 @@ public sealed class SourceInspector
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await LoadCoreAsync(source, progress, cancellationToken).ConfigureAwait(false);
+            return await LoadCoreAsync(source, numbers, progress, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -152,7 +157,7 @@ public sealed class SourceInspector
         }
     }
 
-    private async Task<SourceInspection> LoadCoreAsync(string source, IProgress<SourceProgress>? progress, CancellationToken cancellationToken)
+    private async Task<SourceInspection> LoadCoreAsync(string source, IReadOnlyDictionary<int, int>? numbers, IProgress<SourceProgress>? progress, CancellationToken cancellationToken)
     {
         progress?.Report(new SourceProgress("Analyse de la source…"));
         var previousIso = Current?.Iso;
@@ -192,7 +197,7 @@ public sealed class SourceInspector
             throw;
         }
 
-        previous = previous.For(inspection.Path);
+        previous = previous.For(inspection.Path, summary, numbers);
         await _dispatcher.InvokeAsync(() => Apply(inspection, summary, previous)).ConfigureAwait(false);
         if (previousIso is not null && !WinPath.EqualsPath(previousIso.IsoPath, source))
         {
@@ -382,17 +387,35 @@ public sealed class SourceInspector
     }
 
     /// <summary>Édition sélectionnée et éditions cochées avant le chargement, pour les retrouver ensuite.</summary>
-    private sealed record PreviousChoice(string? SourcePath, int? Index, string? EditionId, IReadOnlyList<int> CheckedIndexes)
+    private sealed record PreviousChoice(string? SourcePath, int? Index, string? EditionId, IReadOnlyList<int> CheckedIndexes, IReadOnlyList<WimImageInfo> Editions)
     {
         /// <summary>Vrai si une édition était choisie dans la même source.</summary>
         public bool HasEdition => Index is not null;
 
         public static PreviousChoice Capture(ProjectSession session) =>
-            new(session.SourcePath, session.SelectedEdition?.Index, session.SelectedEdition?.EditionId, session.SelectedIndexes.ToArray());
+            new(session.SourcePath, session.SelectedEdition?.Index, session.SelectedEdition?.EditionId, session.SelectedIndexes.ToArray(), session.Editions.ToArray());
 
-        /// <summary>Choix utilisables pour cette source : les index n'ont de sens que dans le même fichier.</summary>
-        public PreviousChoice For(string source) =>
-            WinPath.EqualsPath(SourcePath, source) ? this : this with { Index = null, CheckedIndexes = [] };
+        /// <summary>
+        /// Choix utilisables pour cette source, avec les numéros d'aujourd'hui : ils n'ont de sens que dans le même fichier, qui a pu être
+        /// renuméroté.
+        /// </summary>
+        public PreviousChoice For(string source, IReadOnlyList<WimImageInfo> editions, IReadOnlyDictionary<int, int>? numbers)
+        {
+            return !WinPath.EqualsPath(SourcePath, source)
+                ? this with { Index = null, CheckedIndexes = [] }
+                : this with { Index = Index is { } index ? Find(index) : null, CheckedIndexes = CheckedIndexes.Select(Find).OfType<int>().Distinct().ToList() };
+
+            int? Find(int index)
+            {
+                if (numbers is not null)
+                {
+                    return numbers.TryGetValue(index, out var changed) ? changed : null;
+                }
+
+                var known = Editions.FirstOrDefault(e => e.Index == index);
+                return EditionMatch.Find(editions, index, known?.Name, known?.EditionId);
+            }
+        }
 
         /// <summary>Même édition qu'avant, sinon l'édition Professionnel, sinon la première.</summary>
         public WimImageInfo? Choose(IReadOnlyList<WimImageInfo> editions) =>

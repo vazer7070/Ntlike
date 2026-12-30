@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Commands.Catalog;
+using Ntlike.Cli.Commands.Compose;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Commands.Drivers;
 using Ntlike.Cli.Commands.Download;
@@ -12,7 +13,9 @@ using Ntlike.Cli.Commands.Image;
 using Ntlike.Cli.Commands.Languages;
 using Ntlike.Cli.Commands.Online;
 using Ntlike.Cli.Commands.Presets;
+using Ntlike.Cli.Commands.Queue;
 using Ntlike.Cli.Commands.Report;
+using Ntlike.Cli.Commands.Trials;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
@@ -58,6 +61,7 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
         Of("build", "Construction", "Suit les constructions.",
         [
             CommandAction.Of<ReportListCommand>("list", "report list", "file", "constructions de l'espace de travail, la plus récente d'abord", "workspace"),
+            CommandAction.Of<QueueListCommand>("queue", "queue list", "file", "constructions à la suite, leurs résultats et leurs échecs"),
         ],
         [
             ToolParameter.Text("id", "state : opération à lire ; la dernière par défaut."),
@@ -103,6 +107,19 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
             CommandAction.Of<HostUpdatesCommand>("history", "host updates", "image", "mises à jour passées et leurs échecs") with { Fixed = ["--history"] },
             CommandAction.Of<HostKeepCommand>("kept", "host keep", "image", "tâche qui maintient un preset"),
             CommandAction.Of<ToolsCommand>("tools", "tools", "ntlike", "outils trouvés sur cet ordinateur"),
+        ]),
+        Of("compose", "Images à jour", "Images Windows et Linux que NTLike garde à jour.",
+        [
+            CommandAction.Of<ComposeListCommand>("list", "compose list", "file", "compositions de l'espace de travail et leur image", "workspace"),
+            CommandAction.Of<ComposeShowCommand>("show", "compose show", "file", "une composition, son image et les mises à jour qu'elle contient", "workspace"),
+            Online<ComposeCheckCommand>("check", "compose check", "ce que l'éditeur a publié depuis, à télécharger, place et durée ; rien n'est construit", "workspace"),
+        ]),
+        Of("trial", "Essais", "Essais d'images dans une machine virtuelle.",
+        [
+            CommandAction.Of<TrialListCommand>("list", "trial list", "file", "essais de l'espace de travail, le plus récent d'abord", "workspace"),
+            CommandAction.Of<TrialShowCommand>("show", "trial show", "file", "contrôles d'un essai ; le dernier par défaut", "workspace"),
+            CommandAction.Of<TrialCompareCommand>("compare", "trial compare", "file", "ce qui sépare deux essais", "workspace"),
+            CommandAction.Of<TrialHostCommand>("host", "trial host", "ntlike", "cet ordinateur peut-il faire des essais", "workspace"),
         ]),
     ];
 
@@ -235,7 +252,7 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
         foreach (var name in PresetNames.Where(n => action.ToolParameters.Any(p => p.Name == n)))
         {
             var given = (string?)call[name];
-            if (given is null && !(name == "preset" && action.UsesOpenPreset(call)))
+            if (given is null ? !(name == "preset" && action.UsesOpenPreset(call)) : given == ComposeDefinitionSettings.None && action.Path is ["compose", ..])
             {
                 continue;
             }
@@ -244,7 +261,7 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
             files[name] = presets.FileFor(opened, action.UsesSecrets, out folder);
         }
 
-        if (action.ToolParameters.Any(p => p.Name == "rapport"))
+        if (action.ToolParameters.Any(p => p.Name == "rapport") || action.Path is ["compose" or "trial", ..])
         {
             KnowReports((string?)call["workspace"]);
         }
@@ -258,7 +275,7 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
         return arguments;
     }
 
-    /// <summary>Un rapport nomme les réglages de son preset.</summary>
+    /// <summary>Un rapport, un essai ou une composition nomme les réglages de son preset.</summary>
     private void KnowReports(string? workspace)
     {
         using var provider = host.CreateProvider();
@@ -266,6 +283,11 @@ internal sealed class AssistantTools(CommandHost host, PresetSources presets, Sa
         foreach (var file in source.List(workspace is null ? null : SafeOutput.Expand(workspace)).Select(j => j.PresetFile).Distinct().Take(20))
         {
             presets.Know(file);
+        }
+
+        foreach (var kept in ((Composers)provider.GetService(typeof(Composers))!).Store(workspace is null ? null : SafeOutput.Expand(workspace)).List().Take(20))
+        {
+            presets.Know(kept.Composition.Preset);
         }
     }
 

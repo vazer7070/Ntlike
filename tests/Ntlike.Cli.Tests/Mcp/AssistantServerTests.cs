@@ -15,8 +15,8 @@ namespace Ntlike.Cli.Tests.Mcp;
 public sealed class AssistantServerTests : IDisposable
 {
     private const string Media = @"C:\Media\Win11";
-    private static readonly string[] Reading = ["build", "catalogue", "downloads", "fog", "host", "image", "plan", "preset", "report"];
-    private static readonly string[] Writing = ["build_run", "download_get", "fog_run", "host_run", "preset_edit"];
+    private static readonly string[] Reading = ["build", "catalogue", "compose", "downloads", "fog", "host", "image", "plan", "preset", "report", "trial"];
+    private static readonly string[] Writing = ["build_run", "compose_run", "download_get", "fog_run", "host_run", "preset_edit", "trial_run"];
 
     private readonly TemporaryDirectory _directory = new();
     private readonly CliTestHost _host = CliTestHost.Windows();
@@ -109,7 +109,7 @@ public sealed class AssistantServerTests : IDisposable
         await Assert.ThrowsAnyAsync<Exception>(() => session.CallAsync("preset_edit", new { action = "undo" }));
 
         // Les options qui écrivent, qui choisissent un autre serveur ou qui résolvent un secret n'existent pas.
-        foreach (var (tool, name) in new[] { ("plan", "output"), ("plan", "resolveSecrets"), ("preset", "restore"), ("preset", "clear"), ("fog", "server"), ("fog", "tokenEnv"), ("host", "install"), ("host", "remove") })
+        foreach (var (tool, name) in new[] { ("plan", "output"), ("plan", "resolveSecrets"), ("preset", "restore"), ("preset", "clear"), ("fog", "server"), ("fog", "tokenEnv"), ("host", "install"), ("host", "remove"), ("compose", "yes"), ("trial", "enable"), ("trial", "output") })
         {
             Assert.False(tools.Single(t => t.Name == tool).ProtocolTool.InputSchema.GetProperty("properties").TryGetProperty(name, out _), $"{tool}.{name}");
         }

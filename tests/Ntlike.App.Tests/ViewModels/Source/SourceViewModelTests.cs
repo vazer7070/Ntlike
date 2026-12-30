@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
+using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Conversion;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
@@ -40,6 +42,54 @@ public sealed class SourceViewModelTests
         Assert.False(page.MountCommand.CanExecute(null));
         Assert.True(page.ChooseFileCommand.CanExecute(null));
     }
+
+    [Fact]
+    public void EditionMenu_OpensTheConversionWithItsChange() => UiThread.Run(async () =>
+    {
+        var dialog = new RecordingConversionDialog();
+        using var bench = new SourceTestBench(services => services.AddSingleton<IConversionDialog>(dialog)).AddMedia();
+        var page = bench.Host.Get<SourceViewModel>();
+
+        // Sans image ouverte, la fenêtre s'ouvre vide.
+        page.ConvertCommand.Execute(null);
+        Assert.Empty(dialog.Starts[0].Sources);
+        Assert.False(page.DeleteEditionCommand.CanExecute(null));
+
+        page = await LoadedAsync(bench);
+        var row = page.Editions[1];
+        page.ConvertCommand.Execute(null);
+        page.ConvertEditionCommand.Execute(row);
+        page.EditEditionCommand.Execute(row);
+        page.DuplicateEditionCommand.Execute(row);
+        page.DeleteEditionCommand.Execute(row);
+
+        Assert.All(dialog.Starts.Skip(1), s => Assert.Equal([Media], s.Sources));
+        Assert.Equal(
+            [(null, EditionChange.None), (row.Index, EditionChange.None), (row.Index, EditionChange.Rename), (row.Index, EditionChange.Duplicate), (row.Index, EditionChange.Delete)],
+            dialog.Starts.Skip(1).Select(s => (s.Edition, s.Change)));
+    });
+
+    [Fact]
+    public void ReplacedImage_IsReadAgain_AndKeepsItsChoices() => UiThread.Run(async () =>
+    {
+        using var bench = new SourceTestBench().AddMedia();
+        var page = await LoadedAsync(bench);
+        page.Editions[^1].IsChecked = true;
+        bench.Dism.Images[Wim] = [SourceTestBench.Edition(1, "Atelier", "Professional")];
+
+        // Une autre image ne concerne pas la page.
+        bench.Host.Messenger.Send(new ImageReplacedMessage(@"D:\Autre\install.wim", new Dictionary<int, int>()));
+        Assert.Equal(3, page.Editions.Count);
+
+        bench.Host.Messenger.Send(new ImageReplacedMessage(Media, new Dictionary<int, int> { [6] = 1 }));
+        while (page.Operation.IsRunning)
+        {
+            await Task.Yield();
+        }
+
+        Assert.Equal((1, "Atelier"), (Assert.Single(page.Editions).Index, page.SelectedEdition?.Name));
+        Assert.Equal([1], bench.Session.SelectedIndexes);
+    });
 
     [Fact]
     public void LoadsAPastedPathAndDescribesTheMedia() => UiThread.Run(async () =>
@@ -569,5 +619,12 @@ public sealed class SourceViewModelTests
 
         Assert.Equal(expected is null ? $"{build}.1742" : $"{expected} ({build}.1742)", row.Version);
         Assert.Equal(expected is null, row.ReleaseName is null);
+    }
+
+    private sealed class RecordingConversionDialog : IConversionDialog
+    {
+        public List<ConversionStart> Starts { get; } = [];
+
+        public void Show(ConversionStart start) => Starts.Add(start);
     }
 }

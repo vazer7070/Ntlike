@@ -62,6 +62,8 @@ internal sealed class CliTestHost : IDisposable
         Services.AddSingleton(new Core.Import.PresetHistory(LinuxSettings.File("historique"), [Protector]));
         Services.AddSingleton<Core.Import.ComputerRegistryRead>((_, _) => Task.FromResult<Core.Inventory.OfflineRegistryKey?>(null));
 
+        Services.AddSingleton(_ => Queue);
+
         // Ni paquets extraits dans le profil de l'utilisateur, ni date du jour.
         Services.AddSingleton(_ => new Core.Updates.PackageCache(LinuxSettings.File("maj")));
         Services.AddSingleton<TimeProvider>(new FixedTime());
@@ -100,6 +102,9 @@ internal sealed class CliTestHost : IDisposable
 
     /// <summary>Dossier des réglages, propre à cet hôte.</summary>
     public TemporaryDirectory LinuxSettings { get; } = new();
+
+    /// <summary>Liste des constructions, propre à cet hôte.</summary>
+    public Core.Conversion.BuildQueue Queue => new(LinuxSettings.File("constructions.json"));
 
     /// <summary>Console interactive (saisies à préparer dans <see cref="Input"/>).</summary>
     public bool Interactive { get; set; }
@@ -147,7 +152,7 @@ internal sealed class CliTestHost : IDisposable
 
         var app = new CommandAppTester(new TypeRegistrar(Services), new CommandAppTesterSettings { TrimConsoleOutput = false }, console);
         app.Configure(config => Program.Configure(config, new ErrorConsole(_errors)));
-        var result = await app.RunAsync(args, cancellationToken).ConfigureAwait(false);
+        var result = await app.RunAsync(Program.Expand(args), cancellationToken).ConfigureAwait(false);
         return new CliResult(result.ExitCode, result.Output, _errors.Output[errorsStart..]);
     }
 

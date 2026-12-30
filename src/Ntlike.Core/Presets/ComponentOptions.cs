@@ -220,6 +220,12 @@ public sealed class OnlineUpdateOptions
     /// <summary>Accepte les préversions.</summary>
     public bool IncludePreviews { get; set; }
 
+    /// <summary>
+    /// Build à atteindre (<c>26100.4349</c>), ou article de sa mise à jour cumulative (<c>KB5060842</c>), au lieu du plus récent ; les autres mises à
+    /// jour sont celles publiées au plus tard le même jour.
+    /// </summary>
+    public string? Build { get; set; }
+
     /// <summary>Dossier des fichiers téléchargés ; null = <c>{workspace}\Updates</c>.</summary>
     public string? Folder { get; set; }
 }

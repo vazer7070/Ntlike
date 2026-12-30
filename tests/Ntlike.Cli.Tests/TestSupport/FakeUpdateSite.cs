@@ -68,7 +68,7 @@ internal sealed class FakeUpdateSite : HttpMessageHandler, IUpdateCatalog
 
     public Task<IReadOnlyList<CatalogFile>> GetFilesAsync(string updateId, CatalogRead read = CatalogRead.Normal, CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<CatalogFile>>(_files[updateId]
-            .Select(f => new CatalogFile { Name = f.Name, Address = "https://fichiers.test/" + f.Name, Sha256 = Convert.ToHexStringLower(SHA256.HashData(f.Content)) })
+            .Select(f => new CatalogFile { Name = f.Name, Address = "https://fichiers.test/" + f.Name, Sha256 = Convert.ToHexStringLower(SHA256.HashData(Contents.GetValueOrDefault(f.Name) ?? f.Content)) })
             .ToList());
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

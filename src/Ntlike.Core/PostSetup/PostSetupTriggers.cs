@@ -133,8 +133,7 @@ public static class PostSetupTriggers
         Line(RunLine("%NTL_TRIGGER%") + " & exit /b 0");
         Line();
         Line(":ntl_service");
-        Line("\"%SystemRoot%\\System32\\schtasks.exe\" /create /tn \"" + task + "\" /xml \"%NTL_SCRIPTS%\\" + PostSetupPaths.LaunchTaskFileName + "\" /f >>\"%NTL_LOG%\" 2>&1");
-        Line("if %ERRORLEVEL% NEQ 0 goto ntl_direct");
+        Line("\"%SystemRoot%\\System32\\schtasks.exe\" /create /tn \"" + task + "\" /xml \"%NTL_SCRIPTS%\\" + PostSetupPaths.LaunchTaskFileName + "\" /f >>\"%NTL_LOG%\" 2>&1 || goto ntl_direct");
         Line("\"%SystemRoot%\\System32\\reg.exe\" delete \"" + service + "\" /f >>\"%NTL_LOG%\" 2>&1");
         Line("exit /b 0");
         Line();
@@ -194,9 +193,13 @@ public static class PostSetupTriggers
 
     private static string LaunchCommand(string trigger) => PostSetupPaths.ScriptOnTarget(PostSetupPaths.LaunchScriptName) + " " + trigger;
 
+    /// <summary>
+    /// Un journal de console par déclencheur : cmd.exe saute une commande dont un autre cmd.exe tient le journal ouvert, et la tâche garde
+    /// le sien pendant toute l'attente. Celui de SetupComplete.cmd est PostSetup.console.log.
+    /// </summary>
     private static string RunLine(string trigger) =>
         "\"%NTL_PS%\" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%NTL_SCRIPTS%\\" + PostSetupPaths.PostSetupScriptName
-        + "\" -Trigger " + trigger + " >>\"%NTL_LOGDIR%\\PostSetup.console.log\" 2>&1";
+        + "\" -Trigger " + trigger + " >>\"%NTL_LOGDIR%\\PostSetup.console-" + trigger + ".log\" 2>&1";
 
     /// <summary>« exit /b 0 » : un code différent arrête l'installation. La valeur reste en place si Windows ne l'efface pas : elle ne fait alors rien.</summary>
     private static RegistryOperation FirstBoot(string key, string trigger)

@@ -20,6 +20,8 @@ ou PXE.
 | **Windows installé** | Comparer avec le preset, corriger, réparer, mettre à jour ou à niveau : cet ordinateur, un disque virtuel, ou un parc par FOG. |
 | **WDS et réseau** | Import dans WDS, kit WinPE, serveurs DHCP pour BIOS et UEFI. |
 | **Obtenir** | ISO, clé USB, WIM, ESD, SWM, disque virtuel, archive ou distribution WSL pour Linux, script équivalent. |
+| **Image à jour** | Image officielle, dernières mises à jour et preset en une étape ; refaite seulement quand l'éditeur publie du nouveau. |
+| **Convertir** | Une image dans un autre format, ses éditions renommées, copiées ou supprimées, plusieurs images en un seul support, constructions à la suite. |
 | **Essayer** | L'image installée dans une machine virtuelle (Hyper-V, ou QEMU pour Linux), puis contrôlée d'après le preset. |
 | **Suivre** | Rapport de la construction, reprise après un arrêt, comparaison de deux images, rapport de chaque ordinateur déployé. |
 | **Assistants** | Serveur MCP : lire les presets, les plans et les rapports, et les modifier si on l'autorise. |

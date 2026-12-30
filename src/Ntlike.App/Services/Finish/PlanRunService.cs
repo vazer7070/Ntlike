@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Ntlike.Core.Conversion;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
@@ -157,7 +158,7 @@ public sealed partial class PlanRunService : ObservableObject
             _busy.Report(run.OverallProgress, run.StateText + "…");
         }
 
-        _log.Warning("Annulation demandée : les images montées vont être démontées sans enregistrer.");
+        _log.Warning(Current is { } current && ConversionPlanner.IsConversion(current.Plan) ? "Annulation demandée." : "Annulation demandée : les images montées vont être démontées sans enregistrer.");
         return true;
     }
 
@@ -264,7 +265,7 @@ public sealed partial class PlanRunService : ObservableObject
         if (!run.IsCancelling && !run.IsRollingBack
             && !_dialogs.Confirm(
                 "Fermer NTLike",
-                "Arrêter l'exécution et fermer NTLike ?\n" + (UsbKeyPlanner.IsUsbPlan(run.Plan) ? "La clé USB restera inachevée." : "L'image en cours sera démontée sans enregistrer."),
+                "Arrêter l'exécution et fermer NTLike ?\n" + (UsbKeyPlanner.IsUsbPlan(run.Plan) ? "La clé USB restera inachevée." : ConversionPlanner.IsConversion(run.Plan) ? "Le résultat inachevé sera effacé." : "L'image en cours sera démontée sans enregistrer."),
                 isDanger: true))
         {
             return false;

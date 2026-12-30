@@ -5,28 +5,30 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 
 | Script | Rôle |
 |---|---|
-| `Invoke-FullTest.ps1` | Enchaîne toutes les étapes et affiche le bilan. |
+| `Invoke-FullTest.ps1` | Enchaîne les parties, les plus courtes d'abord, et affiche le bilan ; l'échec de l'une n'arrête pas celles qui n'en dépendent pas. |
 | `New-TestInputs.ps1` | Prépare le dossier du preset : pilotes, installateurs, logo, associations, dossier `$OEM$`, tous les réglages sans risque du catalogue. |
 | `Test-Image.ps1` | Monte l'ISO produite en lecture seule et vérifie applications, capacités, fonctionnalités, pilotes, fichiers, chaque valeur de registre, services, WinRE et boot.wim. |
+| `Test-Convert.ps1` | ISO, WIM, ESD, SWM et disque virtuel convertis l'un en l'autre, éditions copiées, renommées et supprimées, deux sources réunies dans un support, une conversion coupée. Chaque résultat est relu et comparé par DISM. À part ; quarante minutes, un quart d'heure avec `-Quick`. |
 | `Images.ps1` | Fonctions des deux scripts suivants : image copiée, montée et relue sans NTLike, journaux d'une construction. |
 | `Test-Resume.ps1` | Coupe trois fois une construction, pendant un retrait, une commande DISM et l'inventaire final : programmes arrêtés, abandon, reprises, puis image comparée avec celle d'une construction d'une traite (fichiers, services, applications, paquets). À part. |
 | `Test-Protection.ps1` | Image montée par `ntlike image mount`, liens entre composants comparés au registre et aux manifestes, fonctions protégées, second retrait après les ajouts, anciennes versions des applications. À part : `Invoke-FullTest.ps1` ne le lance pas. |
 | `Test-Updates.ps1` | Catalogue Microsoft Update, mises à jour lues dans une vraie image et comparées avec DISM, intégration (cumulative, .NET, Safe OS, programme d'installation, Microsoft Defender), second passage qui ne doit rien ajouter, tâche de nettoyage du poste. À part, comme le précédent. |
 | `Test-Languages.ps1` | Ajoute une langue et des capacités à l'édition, à WinRE et au programme d'installation, avec l'ISO officielle ou la vôtre, puis relit paquets, capacités, réglages de langue et `lang.ini` avec DISM. À part. |
+| `Test-Compose.ps1` | Image à jour en une demande avec `ntlike compose`, ISO relue par DISM, seconde demande sans rien à faire, puis mise à jour tuée au milieu : image précédente intacte, reprise, remplacement. À part. |
 | `Test-Drivers.ps1` | Relève le matériel de l'ordinateur, importe les listes de pnputil, Get-PnpDevice et msinfo32, compare le pilote que NTLike prévoit et son rang à ceux de Windows, exporte les pilotes et contrôle leur signature. Avec `-Image`, compare les pilotes de boot.wim et de l'édition à DISM et au registre, puis construit avec les pilotes exportés, un pilote abîmé que DISM doit refuser et un pilote à retirer. À part. |
 | `Test-Host.ps1` | `ntlike host` sur la machine d'essai : comparer, corriger, refaire les retraits après une fausse mise à jour, vérifier et réparer, lire les mises à jour. Avec `-Image` : Windows éteint sur un disque virtuel, preset repris d'après l'image, contrôle d'une mise à niveau. Dix minutes, une heure avec `-Full -Image` ; machine jetable. |
-| `Test-Wds.ps1` | Installe un serveur WDS autonome, puis vérifie les images importées par NTLike. |
+| `Test-Wds.ps1` | Installe un serveur WDS autonome, vérifie les images importées par NTLike, puis remplace celle de démarrage : l'ancienne reste servie si la nouvelle est refusée. |
 | `Test-Snapins.ps1` | Installe des snapins produits sur la machine d'essai, comme le client FOG : 32 bits, compte SYSTEM. |
 | `Test-ComputerName.ps1` | Nom de l'ordinateur sur de vraies cartes réseau, adresse déposée par FOG, étape en attente rejouée avec ses secrets puis supprimée. Ne renomme pas la machine. Lancé à chaque version par `ci.yml`. |
 | `Test-Report.ps1` | Rapport d'un ordinateur réel, comparé avec ce que Windows dit par d'autres commandes ; déposé dans un partage par le compte de l'ordinateur, puis rendu à FOG par chacun de ses clients. Deux minutes ; retire ce qu'il crée. |
 | `Test-Import.ps1` | Import de cet ordinateur comparé avec ce que dit Windows, Wi-Fi avec et sans clés, mot de passe chiffré puis relu, versions précédentes, export winget. À part ; ne change rien à l'ordinateur. |
 | `Test-Assistant.ps1` | `ntlike mcp` lancé comme le fait un assistant : outils selon les droits, accord demandé, secrets, preset ouvert dans la fenêtre (`-Window`) modifié puis annulé. À part ; ne change rien à l'ordinateur. |
 | `Test-SecureBoot.ps1` | Signataire et empreinte des chargeurs d'une vraie image comparés avec ce que dit Windows, une ISO par choix de certificat, chargeur d'un support changé, `secureboot host` comparé au micrologiciel. Avec `-Machine` : la même chose dans une machine Hyper-V avec Secure Boot, qui reçoit les certificats de 2023 et démarre chaque ISO ; avec `-Revoke`, 2011 y est révoqué et son ISO doit être refusée. À part ; dix minutes, une heure avec `-Machine -Revoke`. |
-| `Test-Installation.ps1` | Installe l'ISO dans une machine virtuelle Hyper-V sans TPM, sans aucune intervention, puis interroge le poste par PowerShell Direct. Le disque virtuel produit démarre ensuite sans réseau : la première session doit s'ouvrir quand même. |
+| `Test-Installation.ps1` | Installe l'ISO dans une machine virtuelle Hyper-V sans TPM, sans aucune intervention, puis interroge le poste par PowerShell Direct. Avec `-PowerCut`, le courant est coupé pendant une étape de la phase système. Le disque virtuel produit démarre ensuite sans réseau : la première session doit s'ouvrir quand même. |
 | `Test-Disks.ps1` | Règle du disque cible : machine virtuelle à deux disques, support d'origine et fichier de réponses de NTLike. Le bon disque reçoit Windows, l'autre reste identique ; avec une règle ambiguë, rien n'est effacé, et le journal de WinPE le confirme. `-Quick` ne lit que les disques de l'ordinateur et boot.wim. |
 | `Test-Trial.ps1` | `ntlike trial` sur une ISO construite pour l'occasion : installation et coupure de courant conformes, preset qui ne correspond pas (code 10, deux échecs exactement), essai tué puis nettoyé, comparaison. Deux machines étrangères, dont une au nom trompeur, doivent rester identiques. Une heure et demie à deux heures ; une heure avec `-Quick`. |
 | `domain/Start-DomainController.ps1` | Démarre un contrôleur de domaine jetable (Samba AD, machine virtuelle Ubuntu) que le poste installé rejoint. |
-| `linux/Test-Wsl.ps1` | Installe WSL 2 et la distribution « NTLike » avec `ntlike.exe`, construit des images Linux, en coupe une, exporte, réinstalle sans Internet, puis retire tout. |
+| `linux/Test-Wsl.ps1` | Installe WSL 2 et la distribution « NTLike » avec `ntlike.exe`, construit des images Linux, dont une par le script PowerShell exporté, en coupe une, exporte, réinstalle sans Internet, puis retire tout. |
 | `linux/Test-Wds.ps1` | Fait de WDS un serveur iPXE avec le script de NTLike, relit programmes, TFTP et IIS, puis retire tout et compare avec le départ. |
 | `src/Ntlike.Core/Templates/Trials/Find-Secrets.ps1` | Cherche des mots de passe d'essai dans tout un Windows (fichiers, registre, journaux, tâches, secret LSA), sous toutes leurs formes, et dit où ils sont, jamais leur valeur. |
 | `Get-VmScreen.ps1` | Photographie l'écran de la machine virtuelle. |
@@ -39,12 +41,14 @@ heures, et les minutes Windows comptent double dans le quota d'un dépôt privé
 d'essai », le poste rejoint `essai.ntlike.test` ; l'essai vérifie son unité d'organisation, le canal sécurisé, les
 administrateurs locaux et l'effacement du mot de passe de jonction. L'image est la version d'évaluation de
 Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accepte l'adresse https d'une autre ISO. La variante
-**leger** modifie peu l'image et ne vérifie que l'installation : environ trois quarts d'heure.
+**leger** modifie peu l'image et ne vérifie que l'installation : une heure environ.
 Le mode **correctifs** intègre les quatre mises à jour de Windows et Microsoft Defender : deux à trois heures ; **leger** s'en tient à .NET
 et à Microsoft Defender : trois quarts d'heure. Le mode **pilotes** lance `Test-Drivers.ps1` : une demi-heure, dix minutes sans image pour la
 variante **leger**.
 Le mode **retraits** lance `Test-Protection.ps1`, puis `Test-Resume.ps1`, qui compare ses reprises à l'image du premier : une heure ; vingt minutes
 pour la variante **leger**, qui n'en garde que les premières parties.
+Le mode **compose** lance `Test-Compose.ps1` : deux à trois heures ; une heure avec la seule mise à jour de .NET pour la variante **leger**.
+Le mode **convertir** lance `Test-Convert.ps1`, avec `-Quick` pour la variante **leger**.
 Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**. Le mode **essai** lance `Test-Trial.ps1`, avec `-Quick` pour la variante **leger**.
 Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1`,
 sans image pour la variante **leger**. Le mode **secureboot** lance `Test-SecureBoot.ps1`, sans machine virtuelle pour la variante **leger**.
@@ -58,7 +62,8 @@ Dans une console PowerShell ouverte en administrateur :
 ```
 
 `-Launch afterOobe` se passe de `SetupComplete.cmd`, que Windows ignore avec une clé OEM : la phase système part alors du
-second déclencheur. `-PowerCut` éteint la machine au milieu de cette phase, puis la rallume.
+second déclencheur. `-PowerCut` éteint la machine pendant une étape de cette phase, puis la rallume : l'étape doit être refaite,
+elle seule.
 
 Protections, sur l'image que l'essai vient d'alléger :
 
@@ -76,6 +81,12 @@ Construction coupée, abandonnée, puis reprise :
 ```
 
 Trois quarts d'heure ; une demi-heure avec `-Reference`, le dossier que `Test-Protection.ps1 -Reference` a rempli.
+
+Image à jour en une demande, redemandée, puis coupée et reprise :
+
+```powershell
+.\tests\EndToEnd\Test-Compose.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -WorkDirectory D:\composition
+```
 
 Mises à jour, avec la dernière de .NET (100 Mo) prise dans le catalogue :
 
@@ -116,7 +127,8 @@ Dans GitHub Actions, c'est le mode **linux** de l'essai complet ; la variante **
 .\tests\EndToEnd\linux\Test-Wds.ps1 -Program D:\NTLike\ntlike.exe
 ```
 
-Windows Server en administrateur. Le rôle WDS n'est retiré que si l'essai l'a installé ; les programmes iPXE viennent des versions que FOG publie.
+Windows Server en administrateur ; dix minutes, dont quatre pour installer le rôle WDS. Il n'est retiré que si l'essai l'a installé, jamais avec
+`-Keep` ; les programmes iPXE viennent des versions que FOG publie.
 
 `linux/wds/essai.sh` fait démarrer des postes virtuels sur un serveur WDS simulé : voir [linux/wds/README.md](linux/wds/README.md).
 

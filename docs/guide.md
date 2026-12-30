@@ -32,12 +32,18 @@ Ouvrir une image, un preset, ou un des dix [modèles](presets.md#modèles-fourni
 - Cocher les éditions à traiter. Les autres restent dans l'image, sauf si **Sortie** les supprime.
 - **Montage** ouvre une édition en lecture seule : les autres pages montrent alors ce qu'elle contient. C'est facultatif.
   **Lecture-écriture** sert à modifier l'image soi-même, avec d'autres outils.
+- **Convertir…** fait d'une image un WIM, un ESD, un SWM, un disque virtuel, un dossier ou un ISO, avec les éditions choisies. Un disque virtuel passé par
+  sysprep devient une image. Plusieurs images sont réunies dans un support ou un seul fichier ; le programme d'installation est celui de la plus récente.
+- Le menu **…** d'une édition la renomme, la copie, la déplace ou la supprime. NTLike demande confirmation avant de remplacer le fichier.
 
 ### Télécharger
 
 ![Télécharger](images/telecharger.png)
 
 Images de Windows depuis Microsoft, et de Linux depuis chaque distribution : [telechargement.md](telechargement.md).
+
+**Image à jour** : choisir le système, la version, les éditions, la langue et les mises à jour, puis **Ajouter** et **Construire**. **Mettre à jour** refait
+l'image quand l'éditeur publie du nouveau ; la précédente reste en place jusque-là. Détail : [telechargement.md](telechargement.md#image-à-jour).
 
 ### Espace de travail
 
@@ -433,6 +439,8 @@ choisie. **Script** exporte la même construction en PowerShell, à lancer sur u
   est refaite.
 - **Rapport** : `<preset>.rapport.html`, à côté du résultat, dit ce qui a été demandé et ce qui a été fait, avant et après une reprise. **Historique** garde les
   constructions ; `ntlike report compare` en compare deux.
+- **Liste** : constructions exécutées l'une après l'autre, chacune avec son espace de travail, son journal et son rapport. Un échec n'arrête pas les
+  suivantes, sauf avec **Arrêter au premier échec**. En ligne de commande : `ntlike queue`.
 - **Point de reprise** : l'image est enregistrée après les mises à jour. Quelques minutes de plus par édition, et rien à refaire avant ce point si la
   suite échoue.
 
@@ -484,6 +492,9 @@ ISO de Windows 11 sans applications grand public, avec un compte local et trois 
 8. **FOG**, **Postes** : cocher les postes, **Lancer une tâche…**, déployer.
 
 Sans personnalisation à la main, la [capture automatique](fog.md#sans-sysprep) évite les étapes 7 et sysprep.
+
+Image du parc refaite chaque mois : dans **Télécharger**, **Image à jour**, choisir ce preset et **Essai avant remplacement**, puis mettre
+`ntlike compose build --all --if-newer` dans le planificateur de tâches ([exemple](cli.md#ntlike-compose-build)).
 
 ### Poste joint à un domaine
 

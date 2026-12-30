@@ -122,4 +122,10 @@ public static class UpdateIssueCodes
 
     /// <summary>L'image mise à jour ne peut pas être gardée, et pourquoi (information).</summary>
     public const string ServicedImageUnavailable = "NTL-UPD-038";
+
+    /// <summary>L'image de départ dépasse déjà le build choisi (avertissement).</summary>
+    public const string OnlineBuildPassed = "NTL-UPD-039";
+
+    /// <summary>Build choisi illisible (erreur, contrôle du preset).</summary>
+    public const string OnlineInvalidBuild = "NTL-UPD-040";
 }

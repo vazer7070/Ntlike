@@ -158,7 +158,7 @@ internal static partial class PresetSummary
     {
         yield return List("Mises à jour intégrées", options.Packages.Where(p => p.Enabled).Select(p => p.Path + Targets(p.Targets) + (p.Editions.Count == 0 ? string.Empty : $" [éditions : {string.Join(", ", p.Editions)}]")));
         yield return options.Online is { Enabled: true } online
-            ? List("Mises à jour cherchées en ligne", online.Kinds.Select(UpdateClassifier.KindLabel))
+            ? List(string.IsNullOrWhiteSpace(online.Build) ? "Mises à jour cherchées en ligne" : $"Mises à jour cherchées en ligne, jusqu'à {online.Build.Trim()}", online.Kinds.Select(UpdateClassifier.KindLabel))
             : null;
         yield return Statement(options.StartComponentCleanup, options.ResetBase
             ? "Nettoyage du magasin de composants, mises à jour rendues définitives (resetBase)"

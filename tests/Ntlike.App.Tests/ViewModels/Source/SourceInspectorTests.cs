@@ -210,6 +210,29 @@ public sealed class SourceInspectorTests
     });
 
     [Fact]
+    public void RenumberedSourceKeepsItsEditions() => UiThread.Run(async () =>
+    {
+        using var bench = new SourceTestBench().AddMedia();
+        var inspector = bench.Host.Get<SourceInspector>();
+        await inspector.LoadAsync(SourceTestBench.MediaFolder);
+        bench.Session.SelectedEdition = bench.Session.Editions.Single(e => e.Index == 6);
+        bench.Session.SelectedIndexes.Add(1);
+        bench.Session.SelectedIndexes.Add(6);
+
+        // Un autre programme a supprimé l'édition 1 : les éditions sont reconnues par leur nom.
+        bench.Dism.Images[SourceTestBench.MediaInstallWim] = [SourceTestBench.Edition(1, "Windows 11 Entreprise", "Enterprise"), SourceTestBench.Edition(2, "Windows 11 Professionnel", "Professional")];
+        await inspector.LoadAsync(SourceTestBench.MediaFolder);
+        Assert.Equal(2, bench.Session.SelectedEdition?.Index);
+        Assert.Equal([2], bench.Session.SelectedIndexes);
+
+        // NTLike les a renommées et inversées lui-même : il sait lesquelles.
+        bench.Dism.Images[SourceTestBench.MediaInstallWim] = [SourceTestBench.Edition(1, "Atelier", "Professional"), SourceTestBench.Edition(2, "Windows 11 Professionnel", "Enterprise")];
+        await inspector.LoadAsync(SourceTestBench.MediaFolder, numbers: new Dictionary<int, int> { [2] = 1, [1] = 2 });
+        Assert.Equal(1, bench.Session.SelectedEdition?.Index);
+        Assert.Equal([1], bench.Session.SelectedIndexes);
+    });
+
+    [Fact]
     public void AnotherSourceForgetsIndexesButKeepsTheSameKindOfEdition() => UiThread.Run(async () =>
     {
         using var bench = new SourceTestBench().AddMedia();

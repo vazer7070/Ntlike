@@ -67,6 +67,8 @@ internal sealed class HostPlanInputs : IPlanInputs
 
     public IReadOnlyList<WimImageInfo>? ReadEditions(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.ReadEditions(local) : null;
 
+    public Guid? ReadImageId(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.ReadImageId(local) : null;
+
     public VolumeSpace? GetVolumeSpace(string path) => HostPaths.ToLocal(path) is { } local ? PhysicalPlanInputs.Instance.GetVolumeSpace(local) : null;
 
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse)

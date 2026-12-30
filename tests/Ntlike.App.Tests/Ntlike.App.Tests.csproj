@@ -21,6 +21,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\Ntlike.Core.Tests\TestData\Conversion\**" LinkBase="TestData\Conversion" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
     <Compile Include="..\Ntlike.Core.Tests\Import\PresetFiller.cs" LinkBase="Shared" />
   </ItemGroup>

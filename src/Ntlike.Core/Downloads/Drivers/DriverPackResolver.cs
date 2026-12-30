@@ -486,6 +486,8 @@ internal sealed class DriverPackPlanInputs(IPlanInputs inner, IEnumerable<Resolv
 
     public IReadOnlyList<Imaging.WimImageInfo>? ReadEditions(string path) => inner.ReadEditions(path);
 
+    public Guid? ReadImageId(string path) => inner.ReadImageId(path);
+
     public Execution.VolumeSpace? GetVolumeSpace(string path) => inner.GetVolumeSpace(path);
 
     public long? GetFileSize(string path) => PackOf(path) is null ? inner.GetFileSize(path) : null;

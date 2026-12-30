@@ -102,7 +102,8 @@ function Copy-NtlikeMediaTree {
     # Copie miroir d'une arborescence de support avec robocopy : la destination devient une copie exacte de la
     # source (les fichiers en trop sont supprimés). Données et horodatages seulement : l'attribut lecture seule des
     # fichiers d'un ISO n'est pas recopié.
-    param([Parameter(Mandatory = $true)][string]$Source, [Parameter(Mandatory = $true)][string]$Destination)
+    # -Exclude : fichiers de la source, par leur chemin complet, à ne pas copier.
+    param([Parameter(Mandatory = $true)][string]$Source, [Parameter(Mandatory = $true)][string]$Destination, [string[]]$Exclude = @())
     $from = Get-NtlikeFullPath $Source
     $to = Get-NtlikeFullPath $Destination
     if ($to.TrimEnd([char[]]@('\', '/')).Length -le 2) { throw "Destination de copie refusée (racine de lecteur) : $Destination" }
@@ -117,6 +118,7 @@ function Copy-NtlikeMediaTree {
         '/MIR', '/COPY:DT', '/DCOPY:T', '/R:2', '/W:2', '/NP', '/NFL', '/NDL', '/NJH', '/XJ',
         '/XD', (ConvertTo-NtlikeArgument 'System Volume Information'), '$RECYCLE.BIN'
     ) -join ' '
+    if ($Exclude.Count -gt 0) { $arguments += ' /XF ' + (@($Exclude | ForEach-Object { ConvertTo-NtlikeArgument $_ }) -join ' ') }
     Write-Host "Copie du support : $from -> $to"
     $code = Invoke-NtlikeProcess -FilePath $robocopy -Arguments $arguments
     # robocopy : 0 à 7 = succès (bits « copiés », « en trop », « différents ») ; 8 et plus = échec.

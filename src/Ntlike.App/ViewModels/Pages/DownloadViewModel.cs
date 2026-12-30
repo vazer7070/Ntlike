@@ -23,6 +23,8 @@ namespace Ntlike.App.ViewModels.Pages;
 /// <summary>Téléchargement des images Windows et Linux et bibliothèque des images présentes.</summary>
 public sealed partial class DownloadViewModel : PageViewModel
 {
+    public const int ComposeTab = 0, FilesTab = 1;
+
     private const string CatalogFilter = "Catalogues (*.xml;*.cab)|*.xml;*.cab|Tous les fichiers (*.*)|*.*";
     private const string IsoFilter = "Images ISO (*.iso)|*.iso";
 
@@ -44,6 +46,11 @@ public sealed partial class DownloadViewModel : PageViewModel
     private Choice<DownloadSystem> _system;
     private int _reading;
     private int _activations;
+    private bool _hasOpened;
+
+    /// <summary>Onglet affiché : <see cref="ComposeTab"/> ou <see cref="FilesTab"/>.</summary>
+    [ObservableProperty]
+    private int _selectedTab;
 
     /// <summary>Adresse, chemin réseau ou catalogue de l'utilisateur.</summary>
     [ObservableProperty]
@@ -67,6 +74,7 @@ public sealed partial class DownloadViewModel : PageViewModel
         IShellService shell,
         IMessenger messenger,
         IAppSettingsStore settingsStore,
+        ComposeViewModel compose,
         IUsbKeyDialog? usbKey = null,
         ILinuxCatalogs? linux = null)
         : base(session)
@@ -85,6 +93,9 @@ public sealed partial class DownloadViewModel : PageViewModel
         _usbKey = usbKey ?? new NoUsbKeyDialog();
         Choice = new DownloadChoiceViewModel(catalogs, queue);
         Choice.PropertyChanged += OnChoiceChanged;
+        Compose = compose;
+        compose.ReadCatalog = Choice.FindCatalogAsync;
+        compose.Runner.PropertyChanged += OnRunnerChanged;
         LinuxChoice = new LinuxDownloadChoiceViewModel(linux ?? new NoLinuxCatalogs());
         LinuxChoice.PropertyChanged += OnChoiceChanged;
         SystemChoices =
@@ -108,6 +119,9 @@ public sealed partial class DownloadViewModel : PageViewModel
     public override PageSystems Systems => PageSystems.All;
 
     public override int Order => 15;
+
+    /// <summary>Onglet « Image à jour ».</summary>
+    public ComposeViewModel Compose { get; }
 
     /// <summary>Ouverture d'une image, suppression : opérations de la page (les téléchargements suivent leur propre file).</summary>
     public PageOperation Operation { get; }
@@ -231,13 +245,27 @@ public sealed partial class DownloadViewModel : PageViewModel
         UpdateBusy();
         try
         {
-            await Task.WhenAll(ReadFolderAsync(), IsLinux ? LinuxChoice.EnsureLoadedAsync() : Choice.EnsureLoadedAsync()).ConfigureAwait(true);
+            await Compose.RefreshAsync().ConfigureAwait(true);
+            await Task.WhenAll(OpenFolderAsync(), IsLinux ? LinuxChoice.EnsureLoadedAsync() : Choice.EnsureLoadedAsync()).ConfigureAwait(true);
+            await Compose.EnsureVersionsAsync().ConfigureAwait(true);
         }
         finally
         {
             _activations--;
             UpdateBusy();
         }
+    }
+
+    /// <summary>Ouverte pour la première fois alors qu'un téléchargement attend, la page montre celui-ci.</summary>
+    private async Task OpenFolderAsync()
+    {
+        await ReadFolderAsync().ConfigureAwait(true);
+        if (!_hasOpened && Downloads.Count > 0 && !Compose.Runner.IsRunning)
+        {
+            SelectedTab = FilesTab;
+        }
+
+        _hasOpened = true;
     }
 
     // ----- Nouveau téléchargement -----
@@ -531,8 +559,21 @@ public sealed partial class DownloadViewModel : PageViewModel
     /// <summary>Retrouve les téléchargements inachevés et les images du dossier.</summary>
     private async Task ReadFolderAsync()
     {
-        await _queue.RestoreAsync().ConfigureAwait(true);
+        // Le fichier qu'une composition reçoit n'est pas un téléchargement arrêté.
+        if (!Compose.Runner.IsRunning)
+        {
+            await _queue.RestoreAsync().ConfigureAwait(true);
+        }
+
         await RefreshLibraryAsync().ConfigureAwait(true);
+    }
+
+    private void OnRunnerChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CompositionRunner.IsRunning) && !Compose.Runner.IsRunning)
+        {
+            _ = RefreshLibraryAsync();
+        }
     }
 
     private async Task RefreshLibraryAsync()

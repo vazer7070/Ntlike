@@ -65,7 +65,8 @@ function Invoke-Logged {
     $ErrorActionPreference = 'Continue'
     try {
         & $FilePath @Arguments 2>&1 | ForEach-Object {
-            $text = "$_"
+            # Des programmes de Windows écrivent en UTF-16 dans un tube (wdsutil) : un caractère nul suit chaque lettre.
+            $text = "$_".Replace([string][char]0, '')
             if ($LogFile) { [IO.File]::AppendAllText($LogFile, $text + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding $false)) }
             if (-not $Quiet) { Write-Host $text }
         }
@@ -74,11 +75,11 @@ function Invoke-Logged {
     finally { $ErrorActionPreference = $previous }
 }
 
-# Téléchargement avec reprise.
+# Téléchargement, recommencé quand le serveur ne répond pas, coupe la connexion ou n'envoie plus rien pendant une minute.
 function Save-Download([Parameter(Mandatory)] [string] $Url, [Parameter(Mandatory)] [string] $Path) {
     if (Test-Path -LiteralPath $Path) { return }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path) | Out-Null
-    & curl.exe --fail --location --silent --show-error --retry 5 --retry-delay 5 --output "$Path.partiel" $Url
+    & curl.exe --fail --location --silent --show-error --connect-timeout 30 --speed-limit 1000 --speed-time 60 --retry 5 --retry-all-errors --retry-delay 5 --output "$Path.partiel" $Url
     if ($LASTEXITCODE -ne 0) { throw "Téléchargement impossible ($LASTEXITCODE) : $Url" }
     Move-Item -LiteralPath "$Path.partiel" -Destination $Path
 }

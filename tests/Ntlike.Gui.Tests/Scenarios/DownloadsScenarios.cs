@@ -5,9 +5,13 @@ using Ntlike.App.Services.Downloads;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Downloads;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Compose;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Linux;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Trials;
+using Ntlike.Core.Validation;
 using Ntlike.Gui.Tests.Infrastructure;
 
 namespace Ntlike.Gui.Tests.Scenarios;
@@ -19,6 +23,50 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
 
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
+        // Une image composée par état : nouveautés, à jour, à construire, refusée, arrêtée.
+        new("compositions", static (host, _) =>
+        {
+            FillCompositions(host);
+            var page = host.Get<ComposeViewModel>();
+            Finish(page.RefreshAsync());
+            Finish(page.CheckAllCommand.ExecuteAsync(null));
+        }),
+
+        // Construction en cours, et une autre image en cours de description.
+        new("composition-en-cours", static (host, _) =>
+        {
+            FillCompositions(host);
+            var page = host.Get<ComposeViewModel>();
+            Finish(page.RefreshAsync());
+            Finish(page.CheckAllCommand.ExecuteAsync(null));
+            host.Compositions.Build = static async (_, options, token) =>
+            {
+                options.Progress!.Report(new CompositionProgress("Intégration des mises à jour dans Windows 11 Professionnel", 41.9, "Étape 5 sur 12"));
+                await Task.Delay(Timeout.Infinite, token).ContinueWith(static _ => { }, TaskScheduler.Default);
+                return new CompositionOutcome(CompositionOutcomeState.Cancelled);
+            };
+            page.UpdateCommand.Execute(page.Rows[^1]);
+            Describe(page);
+        }) { StaysBusy = true },
+
+        // Première image à décrire, avec une erreur.
+        new("composition-nouvelle", static (host, _) =>
+        {
+            var page = host.Get<ComposeViewModel>();
+            Describe(page);
+            page.Build = "dernier";
+            page.SaveCommand.Execute(null);
+        }),
+
+        // Distribution Linux.
+        new("composition-linux", static (host, _) =>
+        {
+            var page = host.Get<ComposeViewModel>();
+            page.NewCommand.Execute(null);
+            page.SelectedSystem = page.Systems.Single(s => s.Label == "Ubuntu");
+            page.Variant = "Serveur";
+        }),
+
         // Un téléchargement par état.
         new("telechargements", static (host, _) => FillQueue(host.Get<DownloadQueue>(), OpenLibrary(host))),
 
@@ -28,6 +76,7 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
         // Aucun catalogue ne répond, et la version choisie n'en a pas : page officielle à ouvrir.
         new("telechargement-indisponible", static (host, _) =>
         {
+            ShowFiles(host);
             var catalogs = (FakeDownloadCatalogs)host.Get<IDownloadCatalogs>();
             catalogs.Images.RemoveAll(i => i.Family == WindowsFamily.Windows11);
         }),
@@ -70,10 +119,53 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
         new("telechargement-linux-page", static (host, _) => ChooseLinux(host, FakeLinuxCatalogs.RedHat.Id)),
     ];
 
+    private static void ShowFiles(TestHost host) => host.Get<DownloadViewModel>().SelectedTab = DownloadViewModel.FilesTab;
+
+    /// <summary>Laisse le fil de l'interface finir une lecture.</summary>
+    private static void Finish(Task task) => WpfHost.PumpWhile(() => !task.IsCompleted, TimeSpan.FromSeconds(5));
+
+    /// <summary>Description complète d'une image Windows, dans l'onglet « Image à jour ».</summary>
+    private static void Describe(ComposeViewModel page)
+    {
+        page.PreferredLanguage = "fr-FR";
+        page.NewCommand.Execute(null);
+        page.Editions = "Pro ; Éducation";
+        page.AddedLanguages = "en-US ; de-DE";
+        page.Updates = CompositionUpdates.Build;
+        page.Build = "26300.8246";
+        page.Trial = CompositionTrial.WhenPossible;
+        page.Preset = @"\\srv-images.contoso.local\presets\Poste comptabilité\poste-comptabilite-2026.json";
+    }
+
+    private static void FillCompositions(TestHost host)
+    {
+        const string preset = @"D:\Presets\poste-comptabilite.json";
+        var kept = host.Compositions;
+        var right = FakeCompositions.Image("26300.7019") with { Trial = TrialCheckState.Right };
+        Add(new Composition { Version = "26H2", Languages = ["fr-FR"], Editions = ["Professional"], Preset = preset }, right, FakeCompositions.Look(912_000_000, "Mise à jour cumulative KB5099999", "Mise à jour .NET KB5098888"));
+        Add(new Composition { Version = "26H2", Languages = ["fr-FR", "en-US"], Editions = ["Enterprise"] }, right with { Trial = null }, new CompositionLook());
+        Add(new Composition { Family = WindowsFamily.Server, Version = "2025", Languages = ["fr-FR"], Evaluation = true }, null, FakeCompositions.Look(7_120_000_000));
+        Add(new Composition { Version = "24H2", Languages = ["fr-FR"], Trial = CompositionTrial.Required }, null, FakeCompositions.Look() with
+        {
+            Issues = [new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.CannotTry, "Essai impossible sur cet ordinateur.") { Detail = "Hyper-V n'est pas activé." }],
+        });
+        Add(new Composition { System = PresetSystem.Linux, Distribution = "ubuntu", Version = "26.04", Variant = "Serveur" }, FakeCompositions.Image("26.04") with { Pending = new PendingComposition("20261229-1", "x", "y", []) }, null);
+
+        void Add(Composition composition, CompositionState? state, CompositionLook? look)
+        {
+            var name = kept.Add(composition, state).Composition.Name;
+            if (look is not null)
+            {
+                kept.Looks[name] = look;
+            }
+        }
+    }
+
     private static void ChooseLinux(TestHost host, string id)
     {
         var page = host.Get<DownloadViewModel>();
         page.Choice.PreferredLanguage = "fr-FR";
+        ShowFiles(host);
         page.SelectedSystem = page.SystemChoices.Single(s => s.Label == host.Get<ILinuxCatalogs>().Systems.Single(l => l.Id == id).Name);
     }
 
@@ -94,6 +186,7 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
     {
         var choice = host.Get<DownloadViewModel>().Choice;
         choice.PreferredLanguage = "fr-FR";
+        ShowFiles(host);
         _ = choice.EnsureLoadedAsync();
         choose(choice);
         if (choice.IsLoading)
@@ -112,6 +205,7 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
         });
         host.Get<AppSettings>().ImagesFolder = folder;
         host.Get<DownloadViewModel>().Choice.PreferredLanguage = "fr-FR";
+        ShowFiles(host);
         return new ImageLibrary(folder);
     }
 
@@ -162,6 +256,35 @@ internal sealed class DownloadsScenarios : IGuiScenarioSource
 
 public class DownloadPageTests
 {
+    /// <summary>Passer d'un onglet à l'autre ne change rien à la description commencée.</summary>
+    [Fact]
+    public void ADescriptionSurvivesTheOtherTab()
+    {
+        var (before, after, errors) = WpfHost.Run(() =>
+        {
+            using var session = new GuiSession(GuiScenario.Get("composition-nouvelle"), new Size(1320, 860));
+            var page = session.Host.Get<DownloadViewModel>();
+            session.Host.Main.SelectedPage = page;
+            WpfHost.Pump(TimeSpan.FromMilliseconds(200));
+            var first = Texts();
+            page.SelectedTab = DownloadViewModel.FilesTab;
+            WpfHost.Pump(TimeSpan.FromMilliseconds(200));
+            page.SelectedTab = DownloadViewModel.ComposeTab;
+            WpfHost.Pump(TimeSpan.FromMilliseconds(200));
+            return (first, Texts(), session.TakeExceptions());
+
+            string Texts()
+            {
+                var compose = page.Compose;
+                return string.Join(" | ", compose.SelectedSystem?.Label, compose.SelectedVersion?.Label, compose.Architecture, compose.Editions, compose.Language, compose.AddedLanguages, compose.Updates, compose.Build, compose.Result, compose.Trial, compose.Preset);
+            }
+        });
+
+        Assert.Empty(errors);
+        Assert.Equal(@"Windows 11 | La plus récente | Amd64 | Pro ; Éducation | fr-FR | en-US ; de-DE | Build | dernier | Iso | WhenPossible | \\srv-images.contoso.local\presets\Poste comptabilité\poste-comptabilite-2026.json", before);
+        Assert.Equal(before, after);
+    }
+
     /// <summary>Les vraies listes déroulantes suivent le choix fait dans l'une d'elles, sans jamais perdre leur sélection.</summary>
     [Fact]
     public void DropDownListsFollowEachOther()
@@ -171,6 +294,7 @@ public class DownloadPageTests
             using var session = new GuiSession(GuiScenario.Get(GuiScenario.Empty), new Size(1320, 860));
             var page = session.Host.Get<DownloadViewModel>();
             page.Choice.PreferredLanguage = "fr-FR";
+            page.SelectedTab = DownloadViewModel.FilesTab;
             session.Host.Main.SelectedPage = page;
             WpfHost.PumpWhile(() => page.IsBusy || page.Choice.Image is null, TimeSpan.FromSeconds(5));
             WpfHost.Pump(TimeSpan.FromMilliseconds(150));
@@ -223,6 +347,7 @@ public class DownloadPageTests
             catalogs.Older.AddRange(["23H2", "21H2"]);
             var page = session.Host.Get<DownloadViewModel>();
             page.Choice.PreferredLanguage = "fr-FR";
+            page.SelectedTab = DownloadViewModel.FilesTab;
             session.Host.Main.SelectedPage = page;
             WpfHost.PumpWhile(() => page.IsBusy || page.Choice.Image is null, TimeSpan.FromSeconds(5));
             WpfHost.Pump(TimeSpan.FromMilliseconds(150));

@@ -86,17 +86,35 @@ function Save-NtlikeProgress {
         Tries = $Tries
         Steps = $steps
     }
+    # Écrit sur le disque avant d'être renommé : une coupure de courant ne laisse alors jamais un fichier vide (Restore-NtlikeProgress).
     $temporary = $path + '.new'
-    [System.IO.File]::WriteAllText($temporary, (ConvertTo-Json -InputObject $document -Depth 4), $script:NtlikeUtf8Bom)
+    [byte[]]$bytes = $script:NtlikeUtf8Bom.GetPreamble() + $script:NtlikeUtf8Bom.GetBytes((ConvertTo-Json -InputObject $document -Depth 4))
+    $stream = New-Object System.IO.FileStream($temporary, [System.IO.FileMode]::Create)
+    try {
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush($true)
+    }
+    finally {
+        $stream.Dispose()
+    }
     Move-Item -LiteralPath $temporary -Destination $path -Force
 }
 
 function Test-NtlikePowerLost {
-    # Vrai si Windows a constaté au démarrage un arrêt brutal (coupure, plantage) depuis cette date.
+    <#
+    .SYNOPSIS
+        Vrai si Windows a constaté un arrêt brutal (coupure, plantage) depuis cette date, ou à son dernier démarrage.
+    .DESCRIPTION
+        La date de l'événement 41 ne suffit pas : Windows l'écrit avant que l'horloge soit remise à l'heure (pile vide,
+        machine virtuelle dont l'hôte est dans un autre fuseau). Il est donc aussi comparé au démarrage (événement 12).
+    #>
     param([Parameter(Mandatory = $true)][datetime]$Since)
     try {
-        $filter = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = $Since }
-        return (@(Get-WinEvent -FilterHashtable $filter -MaxEvents 1 -ErrorAction Stop).Count -gt 0)
+        $cut = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41 } -MaxEvents 1 -ErrorAction Stop
+        if ($cut.TimeCreated -ge $Since) { return $true }
+        $start = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-General'; Id = 12 } -MaxEvents 1 -ErrorAction Stop
+        # Le même démarrage écrit les deux à quelques secondes près ; leur ordre n'est pas garanti.
+        return (($cut.RecordId -gt $start.RecordId) -or ([Math]::Abs(($cut.TimeCreated - $start.TimeCreated).TotalSeconds) -lt 10))
     }
     catch {
         return $false
@@ -136,13 +154,14 @@ function Test-NtlikeOtherRestart {
 
 function Test-NtlikeRestarting {
     # Vrai entre la programmation d'un redémarrage intermédiaire et l'arrêt de Windows : sans redémarrage, l'horloge et la
-    # durée de fonctionnement ont avancé autant l'une que l'autre depuis l'enregistrement.
+    # durée de fonctionnement ont avancé autant l'une que l'autre depuis l'enregistrement. Une durée plus courte prouve le
+    # redémarrage, même quand l'horloge a reculé d'autant.
     param([Parameter(Mandatory = $true)]$Progress, [Parameter(Mandatory = $true)][datetime]$Saved)
 
     if (-not $Progress.Restarting) { return $false }
     $elapsed = ((Get-Date) - $Saved).TotalMilliseconds
     $running = (Get-NtlikeUptime) - [int]$Progress.Uptime
-    return (($elapsed -lt 120000) -and ([Math]::Abs($elapsed - $running) -lt 10000))
+    return (($running -ge 0) -and ($elapsed -lt 120000) -and ([Math]::Abs($elapsed - $running) -lt 10000))
 }
 
 function Restore-NtlikeProgress {
@@ -154,6 +173,14 @@ function Restore-NtlikeProgress {
     param([switch]$Resume)
 
     $path = Get-NtlikeProgressPath
+    # Le nouvel avancement est entier sur le disque avant de remplacer le précédent ; une coupure juste après peut annuler ce
+    # remplacement, ou n'en faire que la moitié. S'il est encore là et lisible, c'est donc le plus récent.
+    $latest = $path + '.new'
+    if (Test-Path -LiteralPath $latest -PathType Leaf) {
+        $whole = try { $null -ne (ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($latest))).Build } catch { $false }
+        if ($whole -or (-not (Test-Path -LiteralPath $path -PathType Leaf))) { Move-Item -LiteralPath $latest -Destination $path -Force }
+    }
+
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         if (-not $Resume) { return $true }
         Write-NtlikeLog -Message 'Reprise demandée, mais aucun avancement n''est enregistré : rien à faire.' -Level Warning
@@ -167,6 +194,8 @@ function Restore-NtlikeProgress {
         $saved = (Get-Item -LiteralPath $path -Force).LastWriteTime
         if (Test-NtlikeRestarting -Progress $json -Saved $saved) {
             Write-NtlikeLog -Message 'Redémarrage en cours : la suite l''attend.'
+            # Ce lancement attend aussi ce redémarrage : à sa fin, les secrets des étapes restantes doivent rester (PostSetup.ps1).
+            $script:NtlikeRestartPending = $true
             return $false
         }
 
@@ -533,7 +562,8 @@ function Test-NtlikeFinalRestartPending {
     # Vrai si PostSetup.ps1 vient de programmer son redémarrage final (délai de 30 s, puis arrêt de Windows).
     try {
         $file = Get-Item -LiteralPath (Get-NtlikeFinalRestartPath) -Force -ErrorAction Stop
-        return (((Get-Date).ToUniversalTime() - $file.LastWriteTimeUtc).TotalMinutes -lt 2)
+        # Un témoin daté du futur est plus ancien : l'horloge a été remise à l'heure depuis.
+        return ([Math]::Abs(((Get-Date).ToUniversalTime() - $file.LastWriteTimeUtc).TotalMinutes) -lt 2)
     }
     catch {
         return $false
@@ -559,7 +589,8 @@ function Wait-NtlikePostSetup {
 
     if (Test-NtlikePostSetupPending) {
         Write-NtlikeLog -Message 'La phase SetupComplete n''est pas terminée : attente.'
-        $deadline = (Get-Date).AddMinutes($TimeoutMinutes)
+        # Durées comptées en tours de dix secondes : l'horloge est souvent remise à l'heure à l'arrivée du réseau.
+        $turns = 0
         $idle = 0
         while (Test-NtlikePostSetupPending) {
             # Arrêtée sans redémarrage, elle ne reprend qu'au prochain démarrage.
@@ -569,11 +600,12 @@ function Wait-NtlikePostSetup {
                 return
             }
 
-            if ((Get-Date) -ge $deadline) {
+            if ($turns -ge (6 * $TimeoutMinutes)) {
                 Write-NtlikeLog -Message ('La phase SetupComplete n''est toujours pas terminée après {0} min : la suite commence.' -f $TimeoutMinutes) -Level Warning
                 return
             }
 
+            $turns++
             Start-Sleep -Seconds 10
         }
 
