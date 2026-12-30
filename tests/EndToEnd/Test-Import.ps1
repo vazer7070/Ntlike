@@ -24,7 +24,7 @@ $ssid = 'NTLike essai'
 $password = 'Mot#de-passe-2026'
 # Un mot de passe de fichier de réponses peut être écrit en base64, suivi du nom de son élément.
 $forms = $password, [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($password + 'Password'))
-$first = $before = $answers = $null
+$first = $before = $answers = $starts = $null
 
 # Vrai si le registre a déjà ce qu'écrit une opération d'un réglage de NTLike.
 function Test-Operation($Operation) {
@@ -83,9 +83,18 @@ function Get-Version {
 
 function Test-Password([string] $Text) { [bool] ($forms | Where-Object { $Text.Contains($_) }) }
 
+# Démarrage de chaque service selon le registre. Windows en change de lui-même : celui de BITS suit les transferts en attente.
+function Get-Start {
+    $list = @{}
+    try { foreach ($name in @(Get-RegistryKeyName $machine $services)) { $list[$name] = '{0} {1}' -f (Get-RegistryValue $machine "$services\$name" 'Start'), [int] [bool] (Get-RegistryValue $machine "$services\$name" 'DelayedAutostart') } }
+    catch { Write-Host "Démarrage des services : $($_.Exception.Message)" }
+    $list
+}
+
 $version = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
 $explorer = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 $control = 'SYSTEM\CurrentControlSet\Control'
+$services = 'SYSTEM\CurrentControlSet\Services'
 $ports = "$control\Print\Monitors\Standard TCP/IP Port\Ports"
 $organization = Get-RegistryValue $machine $version 'RegisteredOrganization'
 $seconds = Get-RegistryValue $user $explorer 'ShowSecondsInSystemClock'
@@ -98,6 +107,7 @@ $letter = 'N', 'O', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y' | Where-Object {
 
 try {
     Invoke-Part 'Cet ordinateur' {
+        $script:starts = Get-Start
         $script:first = Read-Computer 'avant'
         $script:before = $first | ConvertFrom-Json
         $null = Confirm-Program 'Preset valide' @('validate', (Join-Path $WorkDirectory 'avant.ntlike.json'))
@@ -131,7 +141,9 @@ try {
             $delayed = $service.PSObject.Properties['DelayedAutoStart'] -and $service.DelayedAutoStart
             $modes[$service.Name] = if ($service.StartMode -ne 'Auto') { "$($service.StartMode)" } elseif ($delayed) { 'automaticDelayed' } else { 'automatic' }
         }
-        $changes = @(Get-JsonValue $before 'services.changes')
+        # Un service dont Windows a changé le démarrage depuis la lecture ne se compare plus.
+        $now = Get-Start
+        $changes = @(Get-JsonValue $before 'services.changes' | Where-Object { $_ -and $now[$_.name] -eq $starts[$_.name] })
         Write-Host ('Services : {0}' -f (@($changes | ForEach-Object { "$($_.name) $($_.startMode)" }) -join ', '))
         Confirm-None 'Démarrage des services' @($changes | Where-Object { $modes[$_.name] -ne $_.startMode } | ForEach-Object { "$($_.name) : $($_.startMode), Windows dit $($modes[$_.name])" }) $changes.Count 'services' -Optional
     } -Possible ($null -ne $before)
@@ -211,7 +223,14 @@ try {
         Clear-Fact
         # Le nom et les dates du preset changent à chaque lecture.
         $texts = foreach ($text in $first, (Read-Computer 'après')) { , @($text -split '\r?\n' | Where-Object { $_ -notmatch '^  "(name|createdAt|modifiedAt)":' }) }
-        Confirm-None "Ajouts retirés : l'ordinateur se lit comme avant" @(Compare-Object $texts[0] $texts[1] | ForEach-Object { '{0} {1}' -f $_.SideIndicator, $_.InputObject.Trim() }) $texts[0].Count 'lignes'
+        $lines = @(Compare-Object $texts[0] $texts[1] | ForEach-Object { '{0} {1}' -f $_.SideIndicator, $_.InputObject.Trim() })
+        # Une différence qui tient toute au démarrage d'un service que Windows a changé entre les deux lectures n'est pas un reste de l'essai.
+        # Celui de RemoteRegistry, changé par l'essai, doit être revenu.
+        $now = Get-Start
+        $moved = @($starts.Keys | Where-Object { $_ -ne 'RemoteRegistry' -and $now.ContainsKey($_) -and $now[$_] -ne $starts[$_] })
+        $explained = '^.. ("name": "(' + (@($moved | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')",?|"startMode": "\w+",?|"services": \{|"changes": \[|[{}\]],?)$'
+        if ($lines -and $moved -and -not ($lines -notmatch $explained)) { Add-Check "Ajouts retirés : l'ordinateur se lit comme avant" 'IGNORE' "Windows a changé le démarrage de $($moved -join ', ') : $($lines -join ' ; ')" }
+        else { Confirm-None "Ajouts retirés : l'ordinateur se lit comme avant" $lines $texts[0].Count 'lignes' }
     } -Possible ($null -ne $before)
 
     Invoke-Part 'Mot de passe' {
