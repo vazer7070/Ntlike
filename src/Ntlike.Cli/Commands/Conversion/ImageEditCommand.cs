@@ -49,7 +49,7 @@ internal sealed class ImageEditCommand(ConversionRunner conversions) : AsyncComm
         public int[] Order { get; set; } = [];
 
         [CommandOption("-o|--output <CHEMIN>")]
-        [Description("Copie à écrire. Par défaut : l'image elle-même, après confirmation.")]
+        [Description("Copie à écrire, selon son extension comme image convert. Par défaut : l'image elle-même, après confirmation.")]
         public string? Output { get; set; }
 
         internal IEnumerable<(string Option, string[] Values)> Texts =>
@@ -87,13 +87,15 @@ internal sealed class ImageEditCommand(ConversionRunner conversions) : AsyncComm
 
         var output = settings.Output is null ? source.Path : HostPaths.ToAbsolute(settings.Output);
         var isSame = WinPath.EqualsPath(output, source.Path);
+        var known = ConversionNames.FromExtension(output);
+        var result = isSame ? source.IsMedia ? ConversionResult.Folder : ConversionResult.Image : known?.Result ?? ConversionResult.Folder;
         var request = new ConversionRequest
         {
             Sources = [source],
             Editions = Edit(settings, source),
-            Result = source.IsMedia ? ConversionResult.Folder : ConversionResult.Image,
+            Result = result,
             Destination = output,
-            Format = source.IsMedia ? null : ConversionNames.FromExtension(output)?.Format,
+            Format = result == ConversionResult.Image ? known?.Format : null,
             Compression = settings.CompressionChoice,
             CheckIntegrity = !settings.NoIntegrity,
             Overwrite = settings.Force || isSame,

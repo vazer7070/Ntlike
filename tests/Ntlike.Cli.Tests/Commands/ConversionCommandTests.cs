@@ -88,6 +88,21 @@ public sealed class ConversionCommandTests : IDisposable
     }
 
     [Fact]
+    public void Edit_writes_what_the_extension_names()
+    {
+        var iso = new TestIso("SUPPORT").File("setup.exe", "x").File("efi/microsoft/boot/efisys.bin", "x").File("boot/etfsboot.com", "x").File("sources/boot.wim", File.ReadAllBytes(_wim)).File("sources/install.wim", File.ReadAllBytes(_wim));
+        iso.Extract(_directory.File("support"));
+
+        var copy = _host.Run("image", "edit", _directory.File("support"), "--delete", "2", "-o", _directory.File("x.iso"), "--what-if");
+        Assert.Equal((ExitCodes.Success, string.Empty), (copy.ExitCode, copy.Errors));
+        Assert.Contains("ISO", copy.Output);
+
+        var esd = _host.Run("image", "edit", _directory.File("support"), "--delete", "2", "-o", _directory.File("x.esd"), "--what-if");
+        Assert.Contains("NTL-IMG-108", esd.Output);
+        Assert.Contains("NTL-IMG-006", _host.Run("image", "edit", _wim, "--delete", "2", "-o", _directory.File("dossier"), "--what-if").Output);
+    }
+
+    [Fact]
     public void Edit_reads_every_number_as_it_was_before()
     {
         var source = ConversionSourceReader.Read(_wim);

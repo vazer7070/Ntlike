@@ -3114,7 +3114,7 @@ confirmation. Les numéros sont ceux d'avant la commande ; les copies sont ajout
 | `--duplicate <INDEX=NOM>` | Copie une édition à la fin, sous un autre nom ; répétable. |
 | `--edition-id <INDEX=ID>` | Identifiant d'édition (Professional, Enterprise…) ; répétable. |
 | `--order <INDEX>` | Éditions en tête, dans cet ordre ; répétable. Les autres suivent. |
-| `-o`, `--output <CHEMIN>` | Copie à écrire. Par défaut : l'image elle-même. |
+| `-o`, `--output <CHEMIN>` | Copie à écrire, selon son extension comme [`image convert`](#ntlike-image-convert). Par défaut : l'image elle-même. |
 | `-n`, `--name <INDEX=NOM>` | Nom d'une édition, et celui que montre l'installation ; répétable. |
 | `--compression <CHOIX>` | WIM et SWM : none, fast ou max. Par défaut : celle de la source pour une copie, sinon max. |
 | `--force` | Remplace un résultat existant. |
