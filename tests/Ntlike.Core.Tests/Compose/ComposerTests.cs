@@ -778,6 +778,9 @@ public sealed class ComposerTests : IAsyncLifetime
 
         AssertBuilt(await _world.BuildAsync(b));
         Assert.Equal("Core", Assert.Single(WindowsImageReader.ReadEditions(_world.Output("parc.iso"))).EditionId);
+
+        // Taille et date à la seconde disent si un fichier est celui de NTLike : ces deux images, de même taille, sont faites dans la même seconde.
+        File.SetLastWriteTimeUtc(_world.Output("parc.iso"), File.GetLastWriteTimeUtc(_world.Output("parc.iso")).AddHours(1));
         var look = await _world.CreateComposer().LookAsync(a);
         Assert.Equal(["L'image gardée a été modifiée."], look.Reasons);
         var shared = Assert.Single(look.Issues, i => i.Code == ComposeIssueCodes.SharedOutput);
