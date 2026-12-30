@@ -104,7 +104,7 @@ internal sealed class ImageEditCommand(ConversionRunner conversions) : AsyncComm
             Timestamp = conversions.Now,
         };
         var image = source.IsMedia ? Path.Combine(source.Path, "sources", source.MediaImage!) : source.Path;
-        return await conversions.RunAsync(settings, request, isSame ? $"Remplacer {image} ?" : null, cancellationToken).ConfigureAwait(false);
+        return await conversions.RunAsync(settings, request, isSame ? $"Remplacer {string.Join(", ", conversions.FindForeignParts(request).Prepend(image))} ?" : null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Éditions du résultat ; les numéros des options sont ceux de l'image avant la commande.</summary>

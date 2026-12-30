@@ -518,8 +518,8 @@ public sealed partial class ConversionViewModel : ObservableObject
             return;
         }
 
-        var replaced = Replaced(destination);
-        if (replaced is not null && !_dialogs.Confirm(DialogTitle, $"Remplacer {replaced} ?\nSon contenu actuel sera perdu.", isDanger: true))
+        var replaced = Replaced(destination, WindowsRequest(destination));
+        if (replaced.Count > 0 && !_dialogs.Confirm(DialogTitle, $"Remplacer {string.Join(", ", replaced)} ?\n{(replaced.Count > 1 ? "Leur" : "Son")} contenu actuel sera perdu.", isDanger: true))
         {
             return;
         }
@@ -541,7 +541,7 @@ public sealed partial class ConversionViewModel : ObservableObject
             return;
         }
 
-        var replacement = replaced is null ? null : Renumbered(destination);
+        var replacement = replaced.Count == 0 ? null : Renumbered(destination);
         var run = _runs.RunAsync(plan, new PlanRunOptions());
         Follow(_runs.Current, destination);
         var done = await run;
@@ -637,6 +637,8 @@ public sealed partial class ConversionViewModel : ObservableObject
             WorkspaceRoot = _build.Layout.Root,
         };
     }
+
+    private ConversionRequest? WindowsRequest(string destination) => IsWindows && Sources.Count > 0 && destination.Length > 0 ? CreateRequest(destination) : null;
 
     // ----- Propositions -----
 
@@ -744,15 +746,16 @@ public sealed partial class ConversionViewModel : ObservableObject
         }
     }
 
-    /// <summary>Ce que le résultat remplace : l'image d'installation d'un support modifié sur place, un fichier ou un dossier.</summary>
-    private string? Replaced(string destination)
+    /// <summary>Ce que le résultat remplace : l'image d'installation d'un support modifié sur place, un fichier ou un dossier, puis les parties d'une autre image.</summary>
+    private List<string> Replaced(string destination, ConversionRequest? request)
     {
+        var parts = request is null ? [] : _build.FindForeignParts(request);
         if (Target is { Result: ConversionResult.Folder } && Sources is [{ Windows: { Kind: ConversionSourceKind.MediaFolder } media }] && WinPath.EqualsPath(media.Path, destination))
         {
-            return WinPath.Combine(media.Path, "sources", media.MediaImage!);
+            return [WinPath.Combine(media.Path, "sources", media.MediaImage!), .. parts];
         }
 
-        return OutputsOf(destination).FirstOrDefault(Exists);
+        return [.. OutputsOf(destination).Where(Exists), .. parts];
     }
 
     /// <summary>Numéros des éditions de l'image que ce résultat remplace, si elle est aussi la source.</summary>
@@ -901,7 +904,10 @@ public sealed partial class ConversionViewModel : ObservableObject
             }
         }
 
-        var replaces = destination.Length > 0 && await Task.Run(() => Replaced(destination)) is { } replaced ? $"{WinPath.GetFileName(replaced)} sera remplacé" : null;
+        var request = WindowsRequest(destination);
+        var replaced = destination.Length > 0 ? await Task.Run(() => Replaced(destination, request)) : [];
+        var names = string.Join(", ", replaced.Take(3).Select(WinPath.GetFileName)) + (replaced.Count > 3 ? "…" : string.Empty);
+        var replaces = replaced.Count == 0 ? null : replaced.Count == 1 ? $"{names} sera remplacé" : $"{names} seront remplacés";
         if (number == _checkNumber)
         {
             (Issues, ReplacesText) = (issues, replaces);

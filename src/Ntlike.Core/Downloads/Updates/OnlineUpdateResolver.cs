@@ -723,6 +723,8 @@ internal sealed class OnlinePlanInputs(IPlanInputs inner, IEnumerable<string> pa
 
     public IReadOnlyList<Imaging.WimImageInfo>? ReadEditions(string path) => inner.ReadEditions(path);
 
+    public Guid? ReadImageId(string path) => inner.ReadImageId(path);
+
     public Execution.VolumeSpace? GetVolumeSpace(string path) => inner.GetVolumeSpace(path);
 
     public long? GetFileSize(string path) => _files.Contains(WinPath.Normalize(path)) && !File.Exists(path) ? null : inner.GetFileSize(path);

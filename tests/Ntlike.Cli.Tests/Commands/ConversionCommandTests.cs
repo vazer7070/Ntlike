@@ -88,6 +88,30 @@ public sealed class ConversionCommandTests : IDisposable
     }
 
     [Fact]
+    public void Edit_names_the_parts_of_another_image()
+    {
+        foreach (var part in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "TestData", "Conversion", "swm")))
+        {
+            File.Copy(part, _directory.File(Path.GetFileName(part)));
+        }
+
+        var other = _directory.File("install5.swm");
+        File.Copy(_wim, other);
+        using var windows = CliTestHost.Windows();
+        windows.Interactive = true;
+        windows.Input.Add("n");
+        windows.Width = 600;
+
+        var set = _directory.File("install.swm");
+        var output = windows.Run("image", "edit", set, "--name", "1=Atelier").Output;
+        Assert.Contains($"Remplacer {set}, ", output);
+        Assert.Contains("install5.swm ?", output);
+
+        File.Move(other, _directory.File("neuf2.swm"));
+        Assert.Contains("NTL-IMG-004", _host.Run("image", "convert", _wim, "-o", _directory.File("neuf.swm"), "--what-if").Output);
+    }
+
+    [Fact]
     public void Edit_writes_what_the_extension_names()
     {
         var iso = new TestIso("SUPPORT").File("setup.exe", "x").File("efi/microsoft/boot/efisys.bin", "x").File("boot/etfsboot.com", "x").File("sources/boot.wim", File.ReadAllBytes(_wim)).File("sources/install.wim", File.ReadAllBytes(_wim));

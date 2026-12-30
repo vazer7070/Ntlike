@@ -336,6 +336,9 @@ public sealed class BuildService
         return Task.Run(() => ConversionPlanner.BuildPlan(request, _tools, _inputs), cancellationToken);
     }
 
+    /// <summary>Fichiers d'une autre image que cette conversion peut remplacer.</summary>
+    public IReadOnlyList<string> FindForeignParts(ConversionRequest request) => ConversionPlanner.FindForeignParts(request, _inputs);
+
     /// <summary>
     /// Image d'installation que produira le plan (chemin, format, renumérotation des éditions), calculée sans effet de
     /// bord ; null sans source.

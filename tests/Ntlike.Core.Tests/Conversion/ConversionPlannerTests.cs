@@ -140,6 +140,35 @@ public sealed class ConversionPlannerTests
     }
 
     [Fact]
+    public void PartsOfAnotherImage_AreReplacedOnlyOnRequest()
+    {
+        var inputs = new InMemoryPlanInputs();
+        foreach (var part in Directory.GetFiles(Data("swm")))
+        {
+            inputs.AddBytes(@"D:\Sortie\" + Path.GetFileName(part), File.ReadAllBytes(part));
+        }
+
+        inputs.AddText(@"D:\Sortie\installe5.swm", "x").AddText(@"D:\Sortie\install02.swm", "x");
+        var request = Request(Source(@"D:\a.wim"), @"D:\Sortie\install.swm", format: InstallImageFormat.Swm);
+
+        // Les parties du jeu remplacé partent avec lui.
+        Assert.Empty(ConversionPlanner.FindForeignParts(request, inputs));
+        inputs.AddBytes(@"D:\Sortie\install5.swm", File.ReadAllBytes(Data("install.wim")));
+        Assert.Equal([@"D:\Sortie\install5.swm"], ConversionPlanner.FindForeignParts(request, inputs));
+
+        // Sans la première partie, les autres sont celles d'une image dont le résultat prendrait le nom.
+        var alone = new InMemoryPlanInputs().AddBytes(@"D:\Sortie\install2.swm", File.ReadAllBytes(Data("swm", "install2.swm")));
+        Assert.Contains("install2.swm", Issue(request, ConversionIssues.DestinationExists, alone).Message, StringComparison.Ordinal);
+        Assert.False(ConversionPlanner.BuildPlan(request with { Overwrite = true }, inputs: alone).HasErrors);
+        Assert.Empty(ConversionPlanner.FindForeignParts(request with { Destination = @"D:\Sortie\install.wim", Format = InstallImageFormat.Wim }, alone));
+
+        // Un support changé sur place a le même nom d'image.
+        var media = Source(@"D:\support", kind: ConversionSourceKind.MediaFolder);
+        var place = new InMemoryPlanInputs().AddText(@"D:\support\sources\install.wim", "x").AddText(@"D:\support\sources\install2.swm", "x");
+        Assert.Equal([@"D:\support\sources\install2.swm"], ConversionPlanner.FindForeignParts(Request(media, @"D:\support", ConversionResult.Folder, InstallImageFormat.Swm), place));
+    }
+
+    [Fact]
     public void Media_SaysWhatItsSetupCannotInstall()
     {
         var newest = Media(images: Image(1, "Windows 11 Pro", build: 26100));

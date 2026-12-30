@@ -171,6 +171,10 @@ public static partial class ConversionPlanner
         {
             yield return Error(ConversionIssues.DestinationExists, "Ce résultat existe déjà : " + ShortText.Path(path, 80));
         }
+        else if (FindForeignParts(request, inputs) is [var part, ..])
+        {
+            yield return Error(ConversionIssues.DestinationExists, "Une partie d'une autre image porte ce nom : " + ShortText.Path(part, 70));
+        }
     }
 
     private static IEnumerable<ValidationIssue> CheckTexts(Job job)

@@ -210,14 +210,19 @@ internal sealed class ConversionRunner(IAnsiConsole console, ErrorConsole errors
 
     public DateTimeOffset Now => host.Now;
 
+    /// <summary>Fichiers d'une autre image que le résultat peut remplacer.</summary>
+    public IReadOnlyList<string> FindForeignParts(ConversionRequest request) => ConversionPlanner.FindForeignParts(request, InputsFor(request));
+
+    private IPlanInputs InputsFor(ConversionRequest request) =>
+        host.ToLocalPath(request.Destination) is null ? NoPlanInputs.Instance : new HostPlanInputs(host, mappedDirectory: null, localDirectory: null, assumedSource: null);
+
     /// <param name="settings">Options.</param>
     /// <param name="request">Demande.</param>
     /// <param name="question">Question posée avant d'écrire ; null = aucune.</param>
     /// <param name="cancellationToken">Annulation.</param>
     public async Task<int> RunAsync(ConversionSettings settings, ConversionRequest request, string? question, CancellationToken cancellationToken)
     {
-        IPlanInputs inputs = host.ToLocalPath(request.Destination) is null ? NoPlanInputs.Instance : new HostPlanInputs(host, mappedDirectory: null, localDirectory: null, assumedSource: null);
-        var plan = ConversionPlanner.BuildPlan(request, tools, inputs);
+        var plan = ConversionPlanner.BuildPlan(request, tools, InputsFor(request));
         IssueReport.Write(console, plan.Issues, SecretMasker.Default);
         if (plan.HasErrors)
         {

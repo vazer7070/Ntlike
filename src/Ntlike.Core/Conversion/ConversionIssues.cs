@@ -12,7 +12,7 @@ public static class ConversionIssues
     /// <summary>Erreur : chemin du résultat inutilisable.</summary>
     public const string InvalidDestination = "NTL-IMG-003";
 
-    /// <summary>Erreur : le résultat existe déjà et son remplacement n'est pas demandé.</summary>
+    /// <summary>Erreur : le résultat, ou une partie de même nom d'une autre image, existe déjà et son remplacement n'est pas demandé.</summary>
     public const string DestinationExists = "NTL-IMG-004";
 
     /// <summary>Erreur : le résultat effacerait une source, ou un dossier qui n'est pas un support de Windows.</summary>

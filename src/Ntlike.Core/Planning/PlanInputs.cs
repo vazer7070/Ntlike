@@ -49,6 +49,9 @@ public interface IPlanInputs
     /// <summary>Éditions d'un .wim, d'un .esd ou d'une ISO de Windows, lues sans DISM ; null si elles ne se lisent pas.</summary>
     IReadOnlyList<Imaging.WimImageInfo>? ReadEditions(string path) => null;
 
+    /// <summary>Identifiant d'un .wim, d'un .esd ou d'une partie .swm, commun aux parties d'un même jeu ; null s'il ne se lit pas.</summary>
+    Guid? ReadImageId(string path) => null;
+
     /// <summary>Place libre du volume d'un chemin, qui peut ne pas exister encore ; null si elle est inconnue.</summary>
     Execution.VolumeSpace? GetVolumeSpace(string path) => null;
 }
@@ -153,6 +156,8 @@ public sealed class InMemoryPlanInputs : IPlanInputs
 
     public IReadOnlyList<Imaging.WimImageInfo>? ReadEditions(string path) => _editions.GetValueOrDefault(WinPath.Normalize(path));
 
+    public Guid? ReadImageId(string path) => TryReadBytes(path) is { } bytes ? Imaging.WimEditions.ReadId(() => new MemoryStream(bytes, writable: false)) : null;
+
     public Execution.VolumeSpace? GetVolumeSpace(string path) => Space;
 
     public long? GetFileSize(string path) =>
@@ -200,6 +205,8 @@ public sealed class PhysicalPlanInputs : IPlanInputs
     public bool? WaitsForKey(string path) => Media.IsoBootPrompt.Waits(path);
 
     public IReadOnlyList<Imaging.WimImageInfo>? ReadEditions(string path) => Imaging.WimEditions.Read(path);
+
+    public Guid? ReadImageId(string path) => Imaging.WimEditions.ReadId(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
 
     public Execution.VolumeSpace? GetVolumeSpace(string path) => new Execution.PhysicalFileSystem().GetVolumeSpace(path);
 }

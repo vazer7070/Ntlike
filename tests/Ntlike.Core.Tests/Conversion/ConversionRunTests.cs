@@ -316,6 +316,20 @@ public sealed class ConversionRunTests : IDisposable
     }
 
     [WimToolsFact]
+    public void PartOfAnotherImage_StopsBeforeAnyWork()
+    {
+        var other = _root.Combine("b2.swm");
+        File.Copy(Data("swm", "install2.swm"), other);
+        var request = Request(ConversionSourceReader.Read(Data("install.wim")), _root.Combine("b.swm"), format: InstallImageFormat.Swm);
+
+        var run = ConversionTestKit.Run(ConversionPlanner.BuildPlan(request), _root.FullName);
+
+        Assert.Contains("autre image", run.Error, StringComparison.Ordinal);
+        Assert.Equal(File.ReadAllBytes(Data("swm", "install2.swm")), File.ReadAllBytes(other));
+        Assert.False(File.Exists(_root.Combine("dism.txt")));
+    }
+
+    [WimToolsFact]
     public void InterruptedConversion_IsClosedByTheNextOne()
     {
         // Un ISO monté par une conversion tuée : son état fausserait les chemins de la suivante.

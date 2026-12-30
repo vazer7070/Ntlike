@@ -1,3 +1,4 @@
+using System.Globalization;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
@@ -66,6 +67,31 @@ public static partial class ConversionPlanner
         return request.Sources.Select((source, number) => (source, number)).Where(s => s.source.IsMedia)
             .OrderByDescending(s => used.Contains(s.number)).ThenByDescending(s => s.source.Setup?.Build ?? 0).ThenByDescending(s => s.source.Setup?.Revision ?? 0)
             .Select(s => (int?)s.number).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Fichiers d'une autre image que les parties d'un résultat .swm peuvent remplacer (<c>install2.swm</c>…), sans compter celles du jeu qu'il remplace.
+    /// </summary>
+    public static IReadOnlyList<string> FindForeignParts(ConversionRequest request, IPlanInputs inputs)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        var job = Job.Create(request);
+        if (!inputs.IsAvailable || job.Format != InstallImageFormat.Swm || !(job.InPlace || request.Result == ConversionResult.Image) || WinPath.GetDirectoryName(job.Destination) is not { Length: > 0 } parent)
+        {
+            return [];
+        }
+
+        var (folder, stem) = job.InPlace ? (WinPath.Combine(job.Destination, "sources"), "install") : (parent, WinPath.GetFileNameWithoutExtension(job.Destination));
+        var files = inputs.EnumerateFiles(folder, "*.swm", recurse: false).Where(IsNextPart).ToList();
+        var own = files.Count > 0 ? inputs.ReadImageId(WinPath.Combine(folder, ConversionNames.PartName(stem, 1))) : null;
+        return files.Where(f => own is null || inputs.ReadImageId(f) != own).ToList();
+
+        bool IsNextPart(string file)
+        {
+            var name = WinPath.GetFileName(file);
+            return name.Length > stem.Length + 4 && int.TryParse(name[stem.Length..^4], NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 1
+                && name.Equals(ConversionNames.PartName(stem, number), StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>Étiquette de l'ISO : celle qui est choisie, sinon celle du support, sinon celle de NTLike.</summary>
