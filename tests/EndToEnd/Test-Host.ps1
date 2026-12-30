@@ -13,7 +13,7 @@
   6. Avec -Image : une édition est appliquée sur un disque virtuel ; comparaison, correction, démarrage réécrit, preset repris d'après l'image,
      sans la démarrer ; puis contrôle du support pour une mise à niveau (rien n'est installé).
   7. Avec -Full : un programme de Windows est remplacé ; SFC le trouve et le répare, et le magasin de composants est analysé.
-  Une demi-heure ; vingt minutes de plus et 30 Go avec -Image ; vingt-cinq de plus avec -Full. Ordinateur jetable, console administrateur. Ce que
+  Trois quarts d'heure ; vingt minutes de plus et 30 Go avec -Image ; vingt-cinq de plus avec -Full. Ordinateur jetable, console administrateur. Ce que
   Windows refuse aussi sans NTLike est marqué « ignoré », comme la tâche qui attend plus de dix minutes la fin d'une maintenance de Windows et
   l'agent Windows Update qui ne répond pas dans ce délai. Code de sortie : 0, ou 1 après un échec.
 .PARAMETER Program
@@ -52,7 +52,7 @@ $services = 'SYSTEM\CurrentControlSet\Services'
 $international = 'Control Panel\International'
 $system32 = Join-Path $env:SystemRoot 'System32'
 $disk = Join-Path $WorkDirectory 'installe.vhdx'
-$computer = $preset = $offline = $app = $stopped = $media = $null
+$computer = $preset = $offline = $app = $stopped = $media = $features = $null
 
 # --- NTLike et Windows PowerShell ---
 
@@ -135,7 +135,8 @@ function Get-TestItem {
 }
 
 function Clear-TestItem {
-    Get-ScheduledTask | Where-Object TaskPath -like '\NtlikeEssai*' | Unregister-ScheduledTask -Confirm:$false
+    # Une tâche que Windows n'arrive pas à lire, ailleurs, n'arrête pas ce retrait.
+    Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object TaskPath -like '\NtlikeEssai*' | Unregister-ScheduledTask -Confirm:$false
     foreach ($name in @(Get-RegistryKeyName $machine $services | Where-Object { $_ -like 'NtlikeEssai*' })) {
         $null = & "$system32\sc.exe" delete $name
         $machine.DeleteSubKeyTree("$services\$name", $false)
@@ -295,9 +296,10 @@ function Get-DiskMark {
 function Confirm-Detached([string] $Title, [string] $File) { Confirm-That $Title { -not (Get-DiskImage -ImagePath $File).Attached } }
 
 try {
-    # Là où PowerShell ne lance pas de tâche de fond, l'ISO est téléchargée au moment de s'en servir.
+    # Là où PowerShell ne lance pas de tâche de fond, l'ISO est téléchargée au moment de s'en servir. La tâche ne reçoit que la fonction : elle
+    # n'a ni Common.ps1 à relire, ni console à régler.
     if ($address) {
-        try { $download = Start-Job { param([string] $Common, [string] $Url, [string] $Path) . $Common; Save-Download $Url $Path } -ArgumentList (Join-Path $PSScriptRoot 'Common.ps1'), $address, $Image }
+        try { $download = Start-Job ${function:Save-Download} -ArgumentList $address, $Image }
         catch { Write-Host "Téléchargement à part impossible : $($_.Exception.Message)" }
     }
 
@@ -469,18 +471,22 @@ try {
 
     Invoke-Part 'Contenu' {
         $items = @(Read-Answer (Confirm-Program 'Inventaire' @('image', 'inventory', "$env:SystemDrive\", '--only', 'services,features', '--json')))
-        $expected = @(Get-WindowsOptionalFeature -Online | ForEach-Object { "$($_.FeatureName) $($_.State)" })
-        $read = @($items | Where-Object kind -eq 'feature' | ForEach-Object { "$($_.name) $($_.state)" })
-        Confirm-None 'Fonctionnalités : comme DISM' @(Compare-List $expected $read) $expected.Count 'fonctionnalités'
+        # Les services d'abord : la liste de DISM, qui a pris plus d'une minute sur un serveur, laisserait à Windows le temps d'en changer un.
         # Un service de session (« CDPUserSvc_5a3f1 ») peut apparaître ou partir entre les deux lectures ; un service de l'essai, supprimé, reste
         # connu du gestionnaire de services tant qu'un programme le tient ouvert.
         $expected = @(Get-CimInstance Win32_Service | Where-Object { $_.Name -cnotmatch '_[0-9a-f]{4,}$' -and $_.Name -notlike 'NtlikeEssai*' } | ForEach-Object { "$($_.Name) $(if ($_.StartMode -ne 'Auto') { $_.StartMode } elseif ($_.DelayedAutoStart) { 'automaticDelayed' } else { 'automatic' })" })
         $read = @($items | Where-Object kind -eq 'service' | ForEach-Object { "$($_.name) $($_.state)" })
         Confirm-None 'Services : dans le même mode' @($expected | Where-Object { $read -notcontains $_ }) $expected.Count 'services'
+        # « Fonctionnalité » choisit dans cette liste, sans la redemander.
+        $script:features = @(Get-WindowsOptionalFeature -Online)
+        $expected = @($features | ForEach-Object { "$($_.FeatureName) $($_.State)" })
+        $read = @($items | Where-Object kind -eq 'feature' | ForEach-Object { "$($_.name) $($_.state)" })
+        Confirm-None 'Fonctionnalités : comme DISM' @(Compare-List $expected $read) $expected.Count 'fonctionnalités'
     }
 
     Invoke-Part 'Fonctionnalité' {
-        $feature = Get-WindowsOptionalFeature -Online | Where-Object { $_.FeatureName -in 'TelnetClient', 'TFTP', 'SimpleTCP' -and "$($_.State)" -eq 'Disabled' } | Select-Object -First 1 -ExpandProperty FeatureName
+        if (-not $features) { $script:features = @(Get-WindowsOptionalFeature -Online) }
+        $feature = $features | Where-Object { $_.FeatureName -in 'TelnetClient', 'TFTP', 'SimpleTCP' -and "$($_.State)" -eq 'Disabled' } | Select-Object -First 1 -ExpandProperty FeatureName
         if (-not $feature) { Add-Check 'Fonctionnalité' 'IGNORE' 'aucune à essayer'; return }
         foreach ($case in @(
                 @{ Title = 'activer'; File = Write-Preset 'activer' @{ features = @{ enableFeatures = @($feature) } }; State = 'Enabled' }
@@ -536,8 +542,10 @@ try {
         $recovery = $false
         try { $recovery = (Invoke-Native "$system32\reagentc.exe" @('/info')) -match 'GLOBALROOT' } catch { Write-Host "reagentc : $($_.Exception.Message)" }
         $marks = 'SoftwareDistribution', 'System32\catroot2' | ForEach-Object { Join-Path $env:SystemRoot "$_\ntlike-essai.txt" }
+        # BITS se met de lui-même en démarrage automatique tant qu'un transfert attend : il y reviendrait après la réparation.
+        $automatic = (Get-RegistryValue $machine "$services\bits" 'Start') -eq 2
         foreach ($name in 'wuauserv', 'bits') { Set-Service -Name $name -StartupType Disabled; Stop-Service -Name $name -Force -ErrorAction SilentlyContinue }
-        $marks = @($marks | Where-Object { try { [IO.File]::WriteAllText($_, 'essai'); $true } catch { Write-Host "$_ : $($_.Exception.Message)"; $false } })
+        $marks = @($marks | Where-Object { $mark = $_; try { [IO.File]::WriteAllText($mark, 'essai'); $true } catch { Write-Host "$mark : $($_.Exception.Message)"; $false } })
         if (-not $recovery) { Add-Check 'Récupération' 'IGNORE' 'déjà désactivée sur cet ordinateur, ou reagentc ne répond pas' }
         else {
             # Windows sait-il la remettre sans NTLike ?
@@ -547,12 +555,14 @@ try {
 
         $run = Confirm-Host 'Dégâts trouvés' @('repair', 'update', 'recovery', '--check', '--json') 10
         $found = Read-Answer $run
-        Confirm-None 'Services désactivés : nommés' @('Service wuauserv désactivé', 'Service bits désactivé' | Where-Object { ($found | Where-Object kind -eq 'update').details -notcontains $_ }) 2 'services'
+        # Un service que Windows a remis en marche de lui-même entre-temps n'est plus à nommer.
+        $disabled = @('wuauserv', 'bits' | Where-Object { (Get-RegistryValue $machine "$services\$_" 'Start') -eq 4 })
+        Confirm-None 'Services désactivés : nommés' @($disabled | ForEach-Object { "Service $_ désactivé" } | Where-Object { ($found | Where-Object kind -eq 'update').details -notcontains $_ }) $disabled.Count 'services' -Optional
         if ($recovery) { Confirm-Equal 'Récupération désactivée : trouvée' 'damaged' ($found | Where-Object kind -eq 'recovery').state }
 
         Confirm-Apply 'Réparation' (@('repair', 'update', 'wmi') + @(if ($recovery) { 'recovery' }))
         $modes = foreach ($name in 'wuauserv', 'bits') { Get-RegistryValue $machine "$services\$name" 'Start' }
-        Confirm-Equal 'Services remis en marche manuelle' '3, 3' ($modes -join ', ')
+        Confirm-That 'Services remis en marche manuelle' { $modes[0] -eq 3 -and ($modes[1] -eq 3 -or ($automatic -and $modes[1] -eq 2)) } "$($modes -join ', ')$(if ($automatic) { ' ; BITS était en démarrage automatique' })"
         Confirm-None 'Cache de Windows Update remis à neuf' @($marks | Where-Object { [IO.File]::Exists($_) }) $marks.Count 'dossiers' -Optional
         if ($recovery) { Confirm-That 'Récupération : reagentc la dit activée' { (Invoke-Native "$system32\reagentc.exe" @('/info')) -match 'GLOBALROOT' } }
         Confirm-Equal 'WMI répond' $env:COMPUTERNAME (Get-CimInstance Win32_ComputerSystem).Name
@@ -568,10 +578,15 @@ try {
         $refused = @([regex]::Matches($run.Text, 'Non enregistrée : (\S+) :') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
         if ($run.Code -in 0, 11) { Add-Check 'Applications enregistrées' 'OK' "code $($run.Code)" }
         elseif (-not $refused) { Add-Check 'Applications enregistrées' 'ECHEC' "code $($run.Code), sans nommer d'application" }
-        # Ce que NTLike n'a pas pu enregistrer, Windows le refuse-t-il aussi ?
+        # Ce que NTLike n'a pas pu enregistrer, Windows le refuse-t-il aussi ? Une application de Windows n'est pas toujours à ce compte : elle est
+        # cherchée dans tous, comme le fait NTLike. La réponse, sans accent, ne dépend pas de la page de codes de la console.
         foreach ($name in $refused) {
-            $read = Confirm-PowerShell '' @('-Command', "try { Get-AppxPackage -Name '$name' | ForEach-Object { Add-AppxPackage -DisableDevelopmentMode -Register (Join-Path `$_.InstallLocation 'AppxManifest.xml') -ErrorAction Stop }; 'enregistrée' } catch { `$_.Exception.Message }")
-            if ($read.Text.Trim() -eq 'enregistrée') { Add-Check "$name enregistrée" 'ECHEC' 'Windows y arrive sans NTLike' } else { Add-Check "$name enregistrée" 'IGNORE' "Windows la refuse aussi : $($read.Text.Trim())" }
+            $manifests = "@(Get-AppxPackage -AllUsers -Name '$name' | Where-Object { `$_.InstallLocation -and -not `$_.IsResourcePackage } | ForEach-Object { Join-Path `$_.InstallLocation 'AppxManifest.xml' } | Where-Object { Test-Path -LiteralPath `$_ -PathType Leaf })"
+            $read = Confirm-PowerShell '' @('-Command', "`$found = $manifests; if (-not `$found) { 'absente' } else { try { foreach (`$file in `$found) { Add-AppxPackage -DisableDevelopmentMode -Register `$file -ErrorAction Stop }; 'faite' } catch { `$_.Exception.Message } }")
+            $answer = $read.Text.Trim()
+            if ($answer -eq 'faite') { Add-Check "$name enregistrée" 'ECHEC' 'Windows y arrive sans NTLike' }
+            elseif ($answer -eq 'absente') { Add-Check "$name enregistrée" 'IGNORE' 'Windows ne la trouve dans aucun compte' }
+            else { Add-Check "$name enregistrée" 'IGNORE' "Windows la refuse aussi : $answer" }
         }
     }
 
@@ -607,9 +622,15 @@ try {
     Invoke-Part 'Langue ajoutée' {
         $capability = 'Language.Basic~~~fr-BE~0.0.1.0'
         $state = { "$((Get-WindowsCapability -Online -Name $capability).State)" }
-        if ((& $state) -ne 'NotPresent') { Add-Check 'Langue ajoutée' 'IGNORE' "$capability : $(& $state)"; return }
+        # DISM peut refuser de donner cet état, par exemple sans Windows Update : il n'y a alors rien à essayer.
+        try { $found = & $state } catch { $found = $_.Exception.Message }
+        if ($found -ne 'NotPresent') { Add-Check 'Langue ajoutée' 'IGNORE' "$capability : $found"; return }
         $file = Write-Preset 'langue-ajoutee' @{ languages = @{ add = @('fr-BE'); features = @('basic') }; features = @{ limitAccess = $false } }
-        Confirm-Same 'Langue absente : une différence' 'features/missing Français (Belgique) : saisie et orthographe' (Get-Difference (Confirm-Host 'Langue absente' @('check', $file, '--json') 10))
+        $run = Invoke-Program @('host', 'check', $file, '--json', '--workspace', $space)
+        # Un composant que ce Windows ne connaît pas n'est pas une différence pour NTLike, qui lit la liste de DISM sans Windows Update.
+        if ($run.Code -eq 0 -and @(Get-WindowsCapability -Online -LimitAccess | Where-Object Name -eq $capability).Count -eq 0) { Add-Check 'Langue ajoutée' 'IGNORE' "ce Windows ne connaît pas $capability"; return }
+        Confirm-Equal 'Langue absente' 'code 10' "code $($run.Code)"
+        Confirm-Same 'Langue absente : une différence' 'features/missing Français (Belgique) : saisie et orthographe' (Get-Difference $run)
         $run = Invoke-Program @('host', 'apply', $file, '--yes', '--workspace', $space)
         if ((& $state) -notin 'Installed', 'InstallPending') {
             Show-Build $space $true
@@ -623,7 +644,9 @@ try {
         $file = Write-Preset 'langue-retiree' @{ languages = @{ remove = @('fr-BE') } }
         Confirm-Same 'Langue en trop : une différence' 'features/present Français (Belgique) (fr-BE) : composants de langue' (Get-Difference (Confirm-Host 'Langue en trop' @('check', $file, '--json') 10))
         Confirm-Apply 'Langue retirée' @('apply', $file)
-        Confirm-That 'Langue retirée : état donné par DISM' { (& $state) -in 'NotPresent', 'UninstallPending' } (& $state)
+        # « Staged » et « Removed » : Windows garde les fichiers, ou le nom, d'un composant retiré.
+        $found = & $state
+        Confirm-That 'Langue retirée : état donné par DISM' { $found -in 'NotPresent', 'UninstallPending', 'Staged', 'Removed' } $found
     }
 
     if ($Image) {

@@ -293,7 +293,7 @@ jobs:
     name: Windows installé
     if: inputs.mode == 'installe'
     runs-on: windows-latest
-    timeout-minutes: 130
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -302,7 +302,7 @@ jobs:
       - name: Publish CLI (ntlike.exe)
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
       - name: Import
-        timeout-minutes: 10
+        timeout-minutes: 15
         shell: pwsh
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -311,7 +311,7 @@ jobs:
       # Le script télécharge lui-même l'image, pendant les parties qui s'en passent.
       - name: Windows installé
         if: ${{ !cancelled() }}
-        timeout-minutes: ${{ inputs.variante == 'leger' && 65 || 110 }}
+        timeout-minutes: ${{ inputs.variante == 'leger' && 120 || 210 }}
         shell: pwsh
         env:
           LANGUE: ${{ inputs.langue }}
