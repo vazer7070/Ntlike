@@ -42,6 +42,8 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 - L'emplacement n'est pas dans l'empreinte : `CompositionCheck` compare celui d'aujourd'hui à `state.Path` (`CompositionPlanner.IsAt`, extension
   mise à part) et donne « Nouvel emplacement » comme raison de construire. L'image est refaite là, pas copiée : l'état ne connaît pas les
   autres fichiers (rapport, ISO ou disque du preset, fichiers Linux).
+- Un fichier qui n'est plus celui de NTLike (taille ou date changée) est comparé à ce qui est demandé (`CompositionCheck.IsAnother` : éditions,
+  langues) : l'image d'une autre composition au même emplacement n'est jamais dite à jour. `NTL-CMP-106` nomme cette autre composition.
 - Le résultat WIM est un seul fichier : `Adapt` ôte le découpage du preset (`output.splitImage`), qui reste pour un dossier ou une ISO.
 - Un dossier produit remplace tout ce que contient sa place : `OccupiedFolder` refuse un dossier qui n'est pas l'image gardée, ou qui a changé depuis.
 - Le rapport porte le nom de la composition (`BuildContents.ReportName`) : deux compositions qui partagent un preset gardent chacune le leur.

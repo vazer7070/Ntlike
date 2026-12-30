@@ -94,12 +94,26 @@ internal sealed class CompositionCheck(ComposeServices services)
         {
             reasons.AddRange(await CompareUpdatesAsync(preset, state, path, images, isOurs, workspace, refresh, issues, cancellationToken).ConfigureAwait(false));
         }
-        else if (!isOurs)
+
+        if (!isOurs && (composition.Updates == CompositionUpdates.AsPublished || IsAnother(composition, preset, source, images)))
         {
             reasons.Add("L'image gardée a été modifiée.");
         }
 
         return new CompositionCheckResult([.. reasons.Distinct(StringComparer.Ordinal)], issues);
+    }
+
+    /// <summary>
+    /// Le fichier qui a pris la place de l'image gardée n'a pas les éditions ou les langues demandées : c'est une autre image, celle d'une
+    /// composition qui écrit au même endroit par exemple. Une édition que le preset change (<c>settings.edition</c>) n'est pas comparée.
+    /// </summary>
+    private static bool IsAnother(Composition composition, Preset preset, CompositionSource source, IReadOnlyList<WimImageInfo> kept)
+    {
+        var chosen = composition.Editions.Count == 0 || !string.IsNullOrWhiteSpace(preset.Settings?.Edition) ? [] : CompositionSources.Select(composition, source);
+        var asked = source.Images.Where(i => chosen.Contains(i.Index)).Select(i => i.EditionId).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var editions = kept.Select(i => i.EditionId).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return (asked.Count > 0 && editions.Count > 0 && !editions.SetEquals(asked))
+            || (composition.Language is { } language && composition.AddedLanguages.Prepend(language).Any(l => kept.Any(i => i.Languages.Count > 0 && !i.Languages.Contains(l, StringComparer.OrdinalIgnoreCase))));
     }
 
     private async Task<IReadOnlyList<WimImageInfo>?> ReadEditionsAsync(

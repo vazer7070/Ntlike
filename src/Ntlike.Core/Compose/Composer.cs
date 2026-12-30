@@ -377,6 +377,12 @@ public sealed class Composer(ComposeServices services, string workspace)
             Output = CompositionPlanner.OutputOf(composition, _root, ExtensionOf(composition)),
             Resumes = stopped is not null,
         };
+        if (Store.List().FirstOrDefault(k => !k.Composition.FileName.Equals(composition.FileName, StringComparison.OrdinalIgnoreCase)
+            && WinPath.EqualsPath(CompositionPlanner.OutputOf(k.Composition, _root, ExtensionOf(k.Composition)), look.Output)) is { } other)
+        {
+            issues.Add(new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.SharedOutput, $"Même emplacement que « {ShortText.Cut(other.Composition.Name, 40)} » : chacune remplace l'image de l'autre.") { Path = "output" });
+        }
+
         if (look is { FreeBytes: { } free } && free < look.DiskBytes)
         {
             issues.Add(new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.LowDiskSpace, $"Place libre : {DownloadText.Size(free)} ; il en faut environ {DownloadText.Size(look.DiskBytes)}."));

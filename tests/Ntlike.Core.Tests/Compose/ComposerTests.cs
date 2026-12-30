@@ -763,6 +763,29 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(expected, CompositionPlanner.IsAt(composition, @"C:\NTLike", @"C:\NTLike\Output\" + kept));
     }
 
+    /// <summary>Deux compositions au même emplacement : aucune ne se dit à jour avec l'image de l'autre, et chacune le signale.</summary>
+    [Fact]
+    public async Task Two_compositions_at_the_same_place_are_never_up_to_date_with_the_image_of_the_other()
+    {
+        var a = ComposeWorld.Sample(c => c with { Name = "A", Output = "{output}/parc.iso" });
+        var b = ComposeWorld.Sample(c => c with { Name = "B", Editions = ["Core"], Output = "{output}/parc.iso" });
+        AssertBuilt(await _world.BuildAsync(a));
+
+        // Le même fichier, seulement recopié : ses éditions sont celles demandées, rien n'est refait.
+        File.SetLastWriteTimeUtc(_world.Output("parc.iso"), File.GetLastWriteTimeUtc(_world.Output("parc.iso")).AddHours(-1));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(a, new ComposeOptions { IfNewer = true })).State);
+        Assert.DoesNotContain((await _world.CreateComposer().LookAsync(a)).Issues, i => i.Code == ComposeIssueCodes.SharedOutput);
+
+        AssertBuilt(await _world.BuildAsync(b));
+        Assert.Equal("Core", Assert.Single(WindowsImageReader.ReadEditions(_world.Output("parc.iso"))).EditionId);
+        var look = await _world.CreateComposer().LookAsync(a);
+        Assert.Equal(["L'image gardée a été modifiée."], look.Reasons);
+        var shared = Assert.Single(look.Issues, i => i.Code == ComposeIssueCodes.SharedOutput);
+        Assert.Equal((IssueSeverity.Warning, true, true), (shared.Severity, shared.Message.Contains("« B »", StringComparison.Ordinal), shared.Message.Length <= 120));
+        AssertBuilt(await _world.BuildAsync(a, new ComposeOptions { IfNewer = true }));
+        Assert.Equal("Professional", Assert.Single(WindowsImageReader.ReadEditions(_world.Output("parc.iso"))).EditionId);
+    }
+
     /// <summary>Le fichier .wim gardé sur le disque n'est jamais écrit : il garde ses éditions, et la nuit suivante ne refait rien.</summary>
     [Fact]
     public async Task A_wim_of_the_disk_is_never_written()

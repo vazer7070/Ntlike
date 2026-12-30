@@ -44,4 +44,7 @@ public static class ComposeIssueCodes
 
     /// <summary>Le plan d'une image Linux demande son fichier.</summary>
     public const string PlanAfterDownload = "NTL-CMP-105";
+
+    /// <summary>Une autre composition gardée écrit au même emplacement.</summary>
+    public const string SharedOutput = "NTL-CMP-106";
 }

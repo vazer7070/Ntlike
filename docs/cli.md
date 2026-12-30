@@ -1880,6 +1880,7 @@ JSON : `name`, `state` (`built`, `nothingToDo`, `planned`, `refused`, `unreachab
 | `NTL-CMP-103` | Avertissement | L'image sera publiée sans essai. |
 | `NTL-CMP-104` | Avertissement | Place libre insuffisante. |
 | `NTL-CMP-105` | Information | Les étapes d'une image Linux seront connues une fois l'image téléchargée. |
+| `NTL-CMP-106` | Avertissement | Une autre composition écrit au même emplacement : chacune remplace l'image de l'autre et la refait à son tour. |
 
 ### `ntlike compose set`
 
