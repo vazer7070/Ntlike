@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
@@ -21,6 +22,9 @@ public sealed record UpdateTarget
 
     /// <summary>Support de cette édition par Microsoft, s'il est connu.</summary>
     public WindowsSupport? Support { get; init; }
+
+    /// <summary>Mise à jour cumulative à atteindre ; null = la plus récente.</summary>
+    public UpdateChoice? Chosen { get; init; }
 
     /// <summary>Mises à jour lues dans l'édition ; null si elle n'a pas été montée.</summary>
     public ImageUpdates? Installed { get; init; }
@@ -56,6 +60,9 @@ public sealed record UpdateTarget
             Revision = source.Edition.Revision ?? Revision,
         };
     }
+
+    /// <summary>Dernier jour de publication accepté, d'après <see cref="Chosen"/>.</summary>
+    internal DateOnly? Until { get; init; }
 
     /// <summary>Image dont les paquets disent si une mise à jour de ce type est présente ; null si elle n'a pas été lue.</summary>
     internal ImageUpdates? PackagesFor(UpdateKind kind) => kind switch
@@ -100,6 +107,38 @@ public sealed record UpdateTarget
         ImageArchitecture.X86 => "x86",
         _ => "?",
     };
+}
+
+/// <summary>Mise à jour cumulative choisie : une révision de Windows, ou un numéro KB.</summary>
+/// <param name="Build">Build, s'il est donné (<c><b>26100</b>.4349</c>).</param>
+/// <param name="Revision">Révision (<c>26100.<b>4349</b></c>) ; null si un article est donné.</param>
+/// <param name="Kb">Article ; null si une révision est donnée.</param>
+public sealed partial record UpdateChoice(int? Build, int? Revision, int? Kb)
+{
+    [GeneratedRegex(@"^(?:10\.0\.)?(\d{4,5})\.(\d{1,6})$", RegexOptions.CultureInvariant)]
+    private static partial Regex BuildText();
+
+    [GeneratedRegex(@"^KB\s?(\d{6,8})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex ArticleText();
+
+    /// <summary>Lit <c>26100.4349</c>, <c>10.0.26100.4349</c> ou <c>KB5060842</c> ; null si le texte est vide ou n'en est pas un.</summary>
+    public static UpdateChoice? Parse(string? text)
+    {
+        var value = text?.Trim() ?? string.Empty;
+        return BuildText().Match(value) is { Success: true } build
+                ? new UpdateChoice(int.Parse(build.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(build.Groups[2].Value, CultureInfo.InvariantCulture), null)
+            : ArticleText().Match(value) is { Success: true } article ? new UpdateChoice(null, null, int.Parse(article.Groups[1].Value, CultureInfo.InvariantCulture))
+            : null;
+    }
+
+    /// <summary>Le titre est celui de cette mise à jour.</summary>
+    public bool Is(UpdateTitle title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        return Kb is { } kb ? title.Kb == kb : title.Revision == Revision;
+    }
+
+    public override string ToString() => Kb is { } kb ? $"KB{kb}" : string.Create(CultureInfo.InvariantCulture, $"{Build}.{Revision}");
 }
 
 /// <summary>Place d'une mise à jour par rapport à l'image.</summary>
@@ -155,6 +194,9 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
 {
     /// <summary>Pages lues au plus pour une recherche.</summary>
     private const int MaxPages = 4;
+
+    /// <summary>Même chose pour un build choisi, qui peut dater de plusieurs années.</summary>
+    private const int MaxChosenPages = 20;
 
     /// <summary>Types proposés, dans l'ordre d'affichage.</summary>
     public static IReadOnlyList<UpdateKind> Kinds { get; } =
@@ -224,6 +266,25 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         var advices = new List<UpdateAdvice>();
         IReadOnlyList<Candidate> cumulatives = [];
         UpdateCatalogException? unreachable = null;
+        var chosenReading = new Reading();
+        if (target.Chosen is { } chosen)
+        {
+            // Les autres types s'arrêtent à la date de la mise à jour cumulative choisie : sans elle, rien ne peut être proposé.
+            progress?.Report(UpdateKind.Cumulative);
+            try
+            {
+                cumulatives = await FindAsync(UpdateKind.Cumulative, target, includePreviews: true, read, chosenReading, cancellationToken).ConfigureAwait(false);
+                unreachable = cumulatives.Count > 0 ? null
+                    : new UpdateCatalogException(CatalogErrorKind.NotPublished, $"Le catalogue n'a pas {chosen} pour {target.Name}.", catalog.SearchAddress(Query(UpdateKind.Cumulative, target.Release, target.Architecture)));
+            }
+            catch (UpdateCatalogException ex)
+            {
+                unreachable = ex;
+            }
+
+            target = target with { Until = cumulatives.FirstOrDefault()?.Update.Date };
+        }
+
         foreach (var kind in SearchableKinds.Where(k => wanted.Contains(k) && Exists(k, target.Release)))
         {
             var address = catalog.SearchAddress(Query(kind, target.Release, target.Architecture));
@@ -237,7 +298,9 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
             var reading = new Reading();
             try
             {
-                var found = await FindAsync(kind, target, includePreviews, read, reading, cancellationToken).ConfigureAwait(false);
+                var isChosen = target.Chosen is not null && kind == UpdateKind.Cumulative;
+                reading = isChosen ? chosenReading : reading;
+                var found = isChosen ? cumulatives : await FindAsync(kind, target, includePreviews, read, reading, cancellationToken).ConfigureAwait(false);
                 if (kind == UpdateKind.Cumulative)
                 {
                     cumulatives = found;
@@ -269,7 +332,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         return cached.Select(advice =>
         {
             var answer = answers
-                .Where(a => a.Kind == advice.Kind && (a.Previews == includePreviews || includePreviews || a.Update is null || !UpdateTitle.Parse(a.Update.Title, a.Update.Products).IsPreview))
+                .Where(a => a.Kind == advice.Kind && a.Chosen == target.Chosen?.ToString() && (a.Previews == includePreviews || includePreviews || a.Update is null || !UpdateTitle.Parse(a.Update.Title, a.Update.Products).IsPreview))
                 .OrderByDescending(a => a.Previews == includePreviews)
                 .FirstOrDefault();
             return answer is null || answer.ReadAt <= advice.ReadAt ? advice : Judge(answer, target, advice.Address);
@@ -324,7 +387,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         {
             foreach (var withVersion in release.Build is 10240 or 22000 ? new[] { true, false } : [true])
             {
-                var found = await SearchAsync(Query(kind, release, target.Architecture, withVersion), kind, release, target.Architecture, target.Support?.IntegrableUntil, includePreviews, read, reading, cancellationToken)
+                var found = await SearchAsync(Query(kind, release, target.Architecture, withVersion), kind, release, target, includePreviews, read, reading, cancellationToken)
                     .ConfigureAwait(false);
                 if (found.Count > 0)
                 {
@@ -340,18 +403,20 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
         string query,
         UpdateKind kind,
         WindowsRelease release,
-        ImageArchitecture architecture,
-        DateOnly? until,
+        UpdateTarget target,
         bool includePreviews,
         CatalogRead read,
         Reading reading,
         CancellationToken cancellationToken)
     {
+        var limits = new[] { target.Support?.IntegrableUntil, target.Until }.OfType<DateOnly>().ToList();
+        DateOnly? until = limits.Count > 0 ? limits.Min() : null;
+        var chosen = kind == UpdateKind.Cumulative ? target.Chosen : null;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var found = new List<Candidate>();
         var last = DateOnly.MaxValue;
         var sorted = true;
-        for (var page = 1; page <= MaxPages; page++)
+        for (var page = 1; page <= (target.Chosen is null ? MaxPages : MaxChosenPages); page++)
         {
             CatalogSearchPage results;
             try
@@ -372,7 +437,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
                 sorted &= date <= last;
                 last = date;
                 var title = UpdateTitle.Parse(update.Title, update.Products);
-                if (title.Kind == kind && title.IsFor(release, architecture) && (includePreviews || !title.IsPreview) && !(update.Date > until))
+                if (title.Kind == kind && title.IsFor(release, target.Architecture) && chosen?.Is(title) != false && (includePreviews || !title.IsPreview) && !(update.Date > until))
                 {
                     found.Add(new Candidate(update, title));
                 }

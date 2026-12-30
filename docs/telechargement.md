@@ -1,6 +1,6 @@
 # Télécharger une image
 
-Page **Télécharger**, ou `ntlike download`.
+Page **Télécharger**, onglet **Téléchargements**, ou `ntlike download`. Pour une image déjà mise à jour, voir [Image à jour](#image-à-jour).
 
 ![Page Télécharger](images/telecharger.png)
 
@@ -21,6 +21,20 @@ ntlike download get ubuntu/24.04/serveur
 
 `download get` accepte une partie de l'identifiant : `windows11-consumer`, `windows11-25h2-business`, `server-2025`. Entre plusieurs
 images, il prend x64, puis la version la plus récente. Options : [cli.md](cli.md#téléchargement).
+
+## Image à jour
+
+Onglet **Image à jour**, ou [`ntlike compose`](cli.md#ntlike-compose-build) : l'image de l'éditeur, ses dernières mises à jour et un preset, en une étape.
+
+1. Choisir **Système**, **Version**, **Éditions**, **Langue** et **Mises à jour** ; un **Preset** au besoin. **Ajouter**.
+2. La ligne dit ce qu'il faut télécharger, la place et la durée. **Construire**.
+3. **Vérifier** lit ce qui a été publié depuis ; **Mettre à jour** refait l'image. La précédente reste en place tant que la nouvelle n'est pas prête.
+
+**Mises à jour** : les dernières, aucune, ou jusqu'à un build (`26100.4349`, `KB5060842`). **Essai avant remplacement** installe la nouvelle image dans une
+machine virtuelle ; un essai en échec ne remplace et ne publie rien. Une langue que l'éditeur ne publie pas est ajoutée au support d'une autre.
+
+Une construction arrêtée reprend avec **Reprendre**. Chaque nuit, sans personne : l'icône **Copier la commande** donne celle à mettre dans le planificateur de
+tâches ; elle ne fait rien quand rien n'est nouveau.
 
 ## Windows
 

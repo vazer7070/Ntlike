@@ -351,6 +351,19 @@ public class ComputerReportRuntimeTests
         Assert.Equal(["Post-installation en cours"], ComputerReport.ParseOutput(run.StandardOutput)!.Waiting);
     }
 
+    /// <summary>Redémarrage final programmé à l'instant : FOG attend. Daté du futur, il est passé : l'horloge a été remise à l'heure depuis.</summary>
+    [UnixPowerShellFact]
+    public void Snapin_WaitsForTheFinalRestartOnlyOnce()
+    {
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Phase("PostSetup", 0);
+        computer.State("PostSetup.restart", "x");
+        Assert.NotEqual(0, computer.Run("Snapin").ExitCode);
+
+        File.SetLastWriteTimeUtc(Path.Combine(computer.Payload, "State", "PostSetup.restart"), DateTime.UtcNow.AddHours(7));
+        Assert.Equal(0, computer.Run("Snapin").ExitCode);
+    }
+
     [UnixPowerShellFact]
     public async Task Snapin_ReturnsTheReportItselfForTheLegacyClient()
     {

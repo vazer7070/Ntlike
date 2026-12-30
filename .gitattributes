@@ -12,3 +12,6 @@
 *.reg text eol=crlf
 *.png binary
 *.ico binary
+*.wim binary
+*.esd binary
+*.swm binary

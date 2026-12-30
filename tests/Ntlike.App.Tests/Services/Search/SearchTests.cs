@@ -55,6 +55,19 @@ public sealed class SearchTests : IDisposable
         Assert.Equal([PresetNames.Settings.First(s => s.Name.StartsWith("Fuseau horaire", StringComparison.Ordinal)).Label], asked);
     }
 
+    [Theory]
+    [InlineData("coupure de courant", "trial.scenarios", "Coupure de courant")]
+    [InlineData("disque nvme", "unattend.targetDisk.choice", null)]
+    public async Task ASetting_IsFoundByItsChoices(string text, string path, string? choice)
+    {
+        await FindAsync(text);
+        var found = Assert.Single(Search.Results, r => r.Path == path);
+        Assert.Contains(choice ?? "NVMe", found.Detail, StringComparison.Ordinal);
+        Assert.Contains(found, Search.Results.Take(5));
+        await FindAsync(PresetNames.Settings.First(s => s.Path == path).Name);
+        Assert.Null(Search.Results.First(r => r.Path == path).Detail);
+    }
+
     [Fact]
     public async Task TheKeyboardIsEnough()
     {

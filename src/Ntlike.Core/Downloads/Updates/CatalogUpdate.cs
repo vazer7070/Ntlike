@@ -88,6 +88,9 @@ public enum CatalogErrorKind
 
     /// <summary>Lecture limitée au cache, où la réponse n'est pas.</summary>
     NotCached,
+
+    /// <summary>Le catalogue répond, mais n'a pas la mise à jour choisie.</summary>
+    NotPublished,
 }
 
 /// <summary>Échec d'une lecture du catalogue ; le message est une phrase en français, affichable telle quelle.</summary>

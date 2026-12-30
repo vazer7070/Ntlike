@@ -234,7 +234,9 @@ public sealed class PlanBuilder
         Add(BuildCommandPlanner.At(context, BuildStage.MediaReady));
         Add(MediaPlanner.CreateIso(context));
         Add(VirtualDiskPlanner.Create(context));
+        plan.PublicationIndex = plan.Steps.Count;
         Add(DeploymentPlanner.CreateArtifacts(context));
+        plan.AfterBuildIndex = plan.Steps.Count;
         Add(BuildCommandPlanner.At(context, BuildStage.AfterBuild));
 
         plan.Contents = new BuildContents

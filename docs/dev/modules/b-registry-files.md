@@ -264,6 +264,7 @@ Deux étapes au plus, « fichiers » puis « registre », et des extraits `Setup
 Cartes : `Adapters.state` retient l'adresse MAC choisie au premier passage, car un nouveau nom ou un câble débranché changerait le
 choix du second. Une adresse refusée (« L'objet existe déjà ») est reprise après un retour à l'adresse automatique. IPv6 absent de l'ordinateur ou
 de la carte n'est pas une erreur. Les réglages qu'un fragment du fichier de réponses fait déjà pour une carte lui sont laissés (`NetworkAdapters.Answered`).
+Les attentes comptent leurs tours : l'horloge est souvent remise à l'heure au moment où la carte se connecte.
 
 Lecteurs réseau : les extraits du mot de passe et de la tâche sont séparés, pour que le journal du premier reste sans secret. La tâche tourne
 avec le compte de chaque session, à l'ouverture et à chaque nouvelle connexion réseau ; elle essaie le port du serveur, ou celui du proxy pour une adresse WebDAV, avant `MapNetworkDrive`. Un lecteur retenu par le profil

@@ -139,6 +139,7 @@ public class PresetValidatorRuleTests
         ["UPD-020 en ligne sans type"] = new("NTL-UPD-020", Warning, p => p.Updates.Online = new OnlineUpdateOptions { Enabled = true, Kinds = [] }, "updates.online.kinds"),
         ["UPD-021 type non cherché"] = new("NTL-UPD-021", Warning, p => p.Updates.Online = new OnlineUpdateOptions { Enabled = true, Kinds = [UpdateKind.Cumulative, UpdateKind.LanguagePack] }, "updates.online.kinds[1]"),
         ["UPD-022 dossier incorrect"] = new("NTL-UPD-022", Error, p => p.Updates.Online = new OnlineUpdateOptions { Enabled = true, Folder = @"D:\MAJ?" }, "updates.online.folder"),
+        ["UPD-040 build illisible"] = new("NTL-UPD-040", Error, p => p.Updates.Online = new OnlineUpdateOptions { Enabled = true, Build = "24H2" }, "updates.online.build"),
         ["UPD-101 aucune cible"] = new("NTL-UPD-101", Error, p => p.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.None }), "updates.packages[0].targets"),
         ["UPD-102 cible non traitée"] = new("NTL-UPD-102", Warning, p => p.Updates.Packages.Add(new UpdatePackage { Path = @"C:\MAJ\kb.msu", Targets = ImageTargets.Install | ImageTargets.WinRE }), "updates.packages[0].targets"),
         ["UPD-103 resetBase seul"] = new("NTL-UPD-103", Warning, p => p.Updates.ResetBase = true, "updates.resetBase"),
@@ -551,7 +552,7 @@ public class PresetValidatorRuleTests
     {
         var documented = PresetDocumentationTests.DocumentedCodes()
             .Where(code => !code.StartsWith("NTL-PRESET-0", StringComparison.Ordinal) || string.CompareOrdinal(code, "NTL-PRESET-020") >= 0)
-            .Where(code => !code.StartsWith("NTL-IMP-", StringComparison.Ordinal))
+            .Where(code => !code.StartsWith("NTL-IMP-", StringComparison.Ordinal) && !code.StartsWith("NTL-IMG-", StringComparison.Ordinal))
             .ToHashSet(StringComparer.Ordinal);
         var tested = Cases.Values.Select(c => c.Code).ToHashSet(StringComparer.Ordinal);
 

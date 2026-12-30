@@ -16,6 +16,7 @@ administrateur. Le reste, images Linux comprises, fonctionne sur tout système.
 - [Assistants](#assistants)
 - [Catalogues](#catalogues)
 - [Fichier de réponses](#fichier-de-réponses)
+- [Image à jour](#image-à-jour)
 - [Téléchargement](#téléchargement)
 - [FOG](#fog)
 - [PXE](#pxe)
@@ -86,6 +87,10 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`report show`](#ntlike-report-show) | Affiche un rapport : demandé, fait, échecs, fichiers produits. | tous |
 | [`report compare`](#ntlike-report-compare) | Compare deux constructions. | tous |
 | [`report delete`](#ntlike-report-delete) | Efface le journal et le rapport d'une construction ; les images restent. | tous |
+| [`queue add`](#ntlike-queue-add) | Ajoute une construction à la liste. | tous |
+| [`queue list`](#ntlike-queue-list) | Affiche la liste, ses résultats et ses échecs. | tous |
+| [`queue remove`](#ntlike-queue-remove) | Retire des constructions de la liste, sans toucher à leurs fichiers. | tous |
+| [`queue run`](#ntlike-queue-run) | Exécute les constructions en attente ; code de sortie de la plus grave. | comme `build` |
 | [`trial run`](#ntlike-trial-run) | Installe l'image, seule, dans une machine virtuelle et la contrôle. | Windows, administrateur, Hyper-V ; Linux : QEMU, images Linux |
 | [`trial list`](#ntlike-trial-list) | Liste les essais d'un espace de travail. | tous |
 | [`trial show`](#ntlike-trial-show) | Affiche ou exporte le résultat d'un essai. | tous |
@@ -130,6 +135,12 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`unattend generate`](#ntlike-unattend-generate) | Génère le fichier de réponses d'un preset Windows. | tous |
 | [`answer generate`](#ntlike-answer-generate) | Écrit le fichier de réponses d'un preset Linux. | tous |
 | [`answer validate`](#ntlike-answer-validate) | Contrôle un fichier de réponses. | tous |
+| [`compose build`](#ntlike-compose-build) | Construit ou met à jour une image en une demande : téléchargement, mises à jour, essai et publication. | Windows, administrateur ; tous avec `--what-if` ou pour une image Linux |
+| [`compose set`](#ntlike-compose-set) | Garde une composition ou change ses choix, sans construire. | tous |
+| [`compose list`](#ntlike-compose-list) | Liste les compositions. | tous |
+| [`compose show`](#ntlike-compose-show) | Affiche une composition et son image. | tous |
+| [`compose check`](#ntlike-compose-check) | Dit ce qui a été publié depuis l'image gardée, sans rien télécharger. | tous |
+| [`compose delete`](#ntlike-compose-delete) | Oublie une composition ; son image reste. | tous |
 | [`download list`](#ntlike-download-list) | Liste les images proposées. | tous |
 | [`download get`](#ntlike-download-get) | Télécharge, vérifie et prépare une image. | tous |
 | [`download url`](#ntlike-download-url) | Télécharge une image à partir de son adresse. | tous |
@@ -193,6 +204,9 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`image mounted`](#ntlike-image-mounted) | Affiche les images montées et leur état. | Windows, administrateur |
 | [`image remount`](#ntlike-image-remount) | Remonte une image signalée « à remonter » (ordinateur redémarré pendant un montage). | Windows, administrateur |
 | [`image cleanup`](#ntlike-image-cleanup) | Abandonne la construction interrompue et supprime les points de montage orphelins ou endommagés. | Windows, administrateur ; tous pour une construction Linux |
+| [`image convert`](#ntlike-image-convert) | Convertit une image, un support ou un disque ; capture un disque virtuel. | Windows, administrateur ; tous avec `--what-if` ou pour une image Linux |
+| [`image edit`](#ntlike-image-edit) | Renomme, range, copie et supprime les éditions d'une image. | Windows, administrateur ; tous avec `--what-if` |
+| [`image merge`](#ntlike-image-merge) | Réunit les éditions de plusieurs sources. | Windows, administrateur ; tous avec `--what-if` |
 | [`host info`](#ntlike-host-info) | Affiche l'identité du Windows installé, et les autres de cet ordinateur. | Windows, administrateur |
 | [`host check`](#ntlike-host-check) | Compare un Windows installé à un preset ; code de sortie 10 s'il diffère. | Windows, administrateur |
 | [`host apply`](#ntlike-host-apply) | Applique un preset à un Windows installé. | Windows, administrateur |
@@ -679,6 +693,67 @@ construction sont dans le dossier `Constructions` de l'espace de travail.
 
 `--start-at` continue la dernière construction de ce preset et de cette source : son rapport garde les étapes d'avant, avec leurs échecs.
 
+### `ntlike queue add`
+
+Ajoute une construction à la liste, commune à la fenêtre et à la ligne de commande. Chaque construction a son propre dossier, sous
+`Liste` dans l'espace de travail : support, montage, journal, rapport et résultat. En plus des
+[options communes](#preset-source-et-espace-de-travail) :
+
+| Option | Description |
+|---|---|
+| `--allow-errors` | Construit malgré les erreurs de planification. |
+| `--continue-on-error` | Poursuit après une étape en échec. |
+| `--iso <CHEMIN>` | ISO à créer, à la place de celui du preset. |
+
+```powershell
+ntlike queue add poste.ntlike.json --source D:\ISO\Win11.iso --index 6
+```
+
+Une édition est reconnue par son nom si la source a été renumérotée entre-temps.
+
+### `ntlike queue list`
+
+`--json` : objets `id`, `state` (`waiting`, `running`, `succeeded`, `completedWithErrors`, `failed`, `cancelled`), `preset`, `name`,
+`source`, `editions`, `workspace`, `started`, `seconds`, `error`, `log` et `report`.
+
+```powershell
+ntlike queue list --json
+```
+
+### `ntlike queue remove`
+
+| Option | Description |
+|---|---|
+| `[numeros]` | Numéros affichés par `ntlike queue list`. |
+| `-a`, `--all` | Retire toutes les constructions. |
+| `--done` | Retire les constructions réussies. |
+
+```powershell
+ntlike queue remove 2
+ntlike queue remove --done
+```
+
+### `ntlike queue run`
+
+Exécute les constructions l'une après l'autre, sans mise en veille de l'ordinateur. Une construction en échec n'arrête pas les
+suivantes. Ctrl+C arrête celle qui est en cours ; les autres restent en attente.
+
+| Option | Description |
+|---|---|
+| `[numeros]` | Constructions à exécuter, même déjà faites. Par défaut : celles qui attendent. |
+| `--stop-on-error` | S'arrête à la première construction en échec. |
+| `--verbose` | Affiche les actions et la sortie des programmes. |
+| `--what-if` | Simule chaque construction. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike queue run --yes
+ntlike queue run 2 3 --stop-on-error
+```
+
+Code de sortie : celui du premier échec, sinon 7 si une construction s'est terminée avec des erreurs. Les secrets « à saisir » sont
+demandés au début de chaque construction.
+
 ### `ntlike export-script`
 
 Exporte le plan en script Windows PowerShell 5.1 ou, pour une image Linux, en script bash (`.sh`) ou en script PowerShell qui le lance dans
@@ -1107,13 +1182,16 @@ par l'entrée et la sortie standard. [`mcp add`](#ntlike-mcp-add) affiche la con
 | `catalogue` | Réglages possibles et cette documentation. |
 | `preset` | Lecture, contrôle, comparaison, versions et schéma d'un preset. |
 | `plan`, `build`, `report` | Étapes, opération en cours, constructions et rapports. |
+| `compose` | Compositions, leur image, et ce qui a été publié depuis. |
+| `trial` | Essais, leur comparaison, et ce que cet ordinateur peut essayer. |
 | `fog`, `downloads` | Le serveur FOG du preset ; images, mises à jour et pilotes en ligne. |
-| `preset_edit`, `build_run`, `fog_run`, `host_run`, `download_get` | Avec `--allow-changes` seulement : ils n'existent pas sinon. |
+| `preset_edit`, `build_run`, `compose_run`, `trial_run`, `fog_run`, `host_run`, `download_get` | Avec `--allow-changes` seulement : ils n'existent pas sinon. |
 
 - **Secrets** : aucune valeur ne sort, ni dans une réponse, ni dans une erreur. L'assistant peut demander qu'un secret soit saisi à la
   construction, ou nommer une variable d'environnement. Un mot de passe tapé dans un script n'est reconnu que sous ses formes courantes
   (`-Password`, `/p:`, `net user`, `password=`…) : mieux vaut un secret du preset.
-- **Accord** : l'application vous pose la question, avec la commande complète, pour chaque action sur FOG ou sur ce Windows ; pour une
+- **Accord** : l'application vous pose la question, avec la commande complète, pour chaque action sur FOG ou sur ce Windows, pour garder,
+  construire ou oublier une composition, et pour lancer un essai ou effacer ses machines ; pour une
   construction qui remplace un fichier ou un dossier, modifie l'original, écrit hors du dossier de travail, publie (partage, FOG, WDS, PXE)
   ou lance une commande, à n'importe quelle étape ; pour un preset, quand un secret changerait de destination ou quand le fichier contient
   des réglages que NTLike ne connaît pas et effacerait. Si elle ne sait pas demander, l'assistant donne la commande à lancer.
@@ -1712,6 +1790,168 @@ Contrôle un fichier de réponses, et ce qu'il demande à l'image si elle est do
 ```powershell
 ntlike answer validate autoinstall.yaml
 ntlike answer validate preseed.cfg D:\ISO\debian.iso
+```
+
+## Image à jour
+
+Une composition décrit une image à garder à jour : système, version, éditions, langues, mises à jour, preset et fichier produit. Une commande
+la télécharge, la prépare, y met les mises à jour (`install.wim`, WinRE, `boot.wim`, programme d'installation), l'essaie si demandé, la
+publie comme le preset le demande et la met à la place de la précédente.
+
+- L'image vient de Microsoft ou de la distribution, les mises à jour du catalogue Microsoft Update ou des dépôts de l'image.
+- Une langue sans support publié est ajoutée au support d'une autre langue.
+- L'image précédente reste en place, sur le disque comme sur le serveur, tant que la nouvelle n'a pas été contrôlée, essayée et publiée.
+- Coupée, la commande reprend où elle s'est arrêtée : relancez-la. Si Microsoft a publié entre-temps, elle recommence.
+- Les compositions sont dans le dossier `Compositions` de l'espace de travail ; l'application les montre dans « Télécharger », « Image à jour ».
+
+### `ntlike compose build`
+
+`ntlike compose <nom>` est la même commande. Les options d'une nouvelle composition la créent, celles d'une composition gardée la changent ;
+les autres choix restent.
+
+| Option | Description |
+|---|---|
+| `-a`, `--all` | Toutes les compositions de l'espace de travail, l'une après l'autre. |
+| `--architecture <ARCHITECTURE>` | `x64` (par défaut), `arm64` ou `x86`. |
+| `--edition <EDITION>` | Édition (`Professional`, `Core`…) ou index ; répétable. Linux : partie du nom du fichier (`live-server`). `none` : toutes. |
+| `--evaluation` | Support d'évaluation de Microsoft. |
+| `--format <FORMAT>` | `iso` (par défaut), `folder` ou `wim`. |
+| `--if-newer` | Ne fait rien si l'image gardée est à jour (code 0) ; sans confirmation, pour une tâche planifiée. |
+| `--language <LANGUE>` | Langue (`fr-FR`), celle de l'installation d'abord ; répétable. |
+| `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
+| `-o`, `--output <CHEMIN>` | Fichier ou dossier produit ; `{output}` et `{workspace}` acceptés, « \ » à la fin : dossier où le ranger. Par défaut, ou `none` : `Output` de l'espace de travail. |
+| `-p`, `--preset <FICHIER>` | Preset appliqué à l'image, publication comprise. `none` : aucun. |
+| `--release <VERSION>` | Version (`25H2`, `24.04`). Par défaut, ou `none` : la plus récente à chaque mise à jour. |
+| `--restart` | Recommence une construction arrêtée au lieu de la reprendre. |
+| `-s`, `--source <IMAGE>` | ISO ou dossier du disque, à la place d'un téléchargement. `none` : télécharger. |
+| `--system <SYSTEME>` | `windows11` (par défaut), `windows10`, `server`, ou une distribution (`ubuntu`, `debian`…). |
+| `--trial <CHOIX>` | Essai avant publication : `required`, `whenPossible` ou `none` (par défaut). |
+| `--updates <CHOIX>` | `latest` (par défaut), `none`, ou un build ou numéro KB à atteindre (`26100.4349`, `KB5060842`). |
+| `--verbose` | Affiche les actions et la sortie des programmes. |
+| `--what-if` | Montre ce qui serait fait, sans rien télécharger ni construire. |
+| `--without-trial` | Publie sans l'essai demandé. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `-y`, `--yes` | Sans confirmation. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike compose build --system windows11 --edition Professional --language fr-FR
+ntlike compose "Windows 11 Pro fr-FR" --if-newer
+ntlike compose Bureautique --preset poste.ntlike.json --trial required
+ntlike compose Serveur --system ubuntu --release 24.04 --edition live-server --yes
+```
+
+`--if-newer` compare ce que contient l'image gardée à ce qui est publié, jamais une date. Une source injoignable donne le code 8, pas « à jour ».
+Avec `--trial required`, une image mal essayée ne remplace ni ne publie rien ; sans machine virtuelle sur l'ordinateur, la commande est refusée
+avant tout téléchargement. Chaque nuit :
+
+```powershell
+$action = New-ScheduledTaskAction -Execute (Get-Command ntlike).Source -Argument 'compose build --all --if-newer'
+$trigger = New-ScheduledTaskTrigger -Daily -At 21:00
+Register-ScheduledTask -TaskName NTLike -Action $action -Trigger $trigger -User SYSTEM -RunLevel Highest
+```
+
+Un secret chiffré du preset ne se lit qu'avec le compte qui l'a chiffré : planifiez la tâche avec ce compte, ou donnez le secret par
+[variable d'environnement](#variables-denvironnement). Un secret à saisir n'a personne pour le taper.
+
+JSON : `name`, `state` (`built`, `nothingToDo`, `planned`, `refused`, `unreachable`, `failed`, `cancelled`, `busy`), `error`, `detail`, `needed`,
+`reasons`, `items`, `downloadBytes`, `diskBytes`, `durationSeconds`, `image`, `version`, `report` et `issues` ; une liste avec `--all`.
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-CMP-001` | Erreur | Nom de composition absent ou non valable. |
+| `NTL-CMP-002` | Erreur | Système ou version inconnus. |
+| `NTL-CMP-003` | Erreur | Édition absente du support. |
+| `NTL-CMP-004` | Erreur | Langue non valable. |
+| `NTL-CMP-005` | Erreur | Build ou numéro KB illisible. |
+| `NTL-CMP-006` | Erreur | Aucun support publié ne répond à la demande. |
+| `NTL-CMP-007` | Erreur | Catalogue ou dépôt injoignable : impossible de dire s'il y a du nouveau. |
+| `NTL-CMP-008` | Erreur | Preset absent, illisible ou d'un autre système. |
+| `NTL-CMP-009` | Erreur | Image de départ absente ou illisible. |
+| `NTL-CMP-010` | Erreur | Cet ordinateur ne peut pas construire l'image. |
+| `NTL-CMP-011` | Erreur | L'essai obligatoire ne peut pas se faire sur cet ordinateur. |
+| `NTL-CMP-012` | Erreur, Information | Emplacement du résultat inutilisable, ou dossier qui contient d'autres fichiers ; l'image précédente reste à son ancienne place. |
+| `NTL-CMP-101` | Avertissement | Langue non publiée, ajoutée au support d'une autre langue. |
+| `NTL-CMP-102` | Avertissement | L'image gardée, ou un de ses dépôts, n'a pas été relue : ce qu'elle avait à sa construction compte. |
+| `NTL-CMP-103` | Avertissement | L'image sera publiée sans essai. |
+| `NTL-CMP-104` | Avertissement | Place libre insuffisante. |
+| `NTL-CMP-105` | Information | Les étapes d'une image Linux seront connues une fois l'image téléchargée. |
+
+### `ntlike compose set`
+
+Garde une composition ou change ses choix, sans construire. Sans nom, il est tiré des choix.
+
+| Option | Description |
+|---|---|
+| `--architecture <ARCHITECTURE>` | `x64` (par défaut), `arm64` ou `x86`. |
+| `--edition <EDITION>` | Édition ou index ; répétable. Linux : partie du nom du fichier. `none` : toutes. |
+| `--evaluation` | Support d'évaluation de Microsoft. |
+| `--format <FORMAT>` | `iso` (par défaut), `folder` ou `wim`. |
+| `--language <LANGUE>` | Langue, celle de l'installation d'abord ; répétable. |
+| `-o`, `--output <CHEMIN>` | Fichier ou dossier produit. Par défaut, ou `none` : `Output` de l'espace de travail. |
+| `-p`, `--preset <FICHIER>` | Preset appliqué à l'image, publication comprise. `none` : aucun. |
+| `--release <VERSION>` | Version. Par défaut, ou `none` : la plus récente à chaque mise à jour. |
+| `-s`, `--source <IMAGE>` | ISO ou dossier du disque, à la place d'un téléchargement. `none` : télécharger. |
+| `--system <SYSTEME>` | `windows11` (par défaut), `windows10`, `server`, ou une distribution. |
+| `--trial <CHOIX>` | Essai avant publication : `required`, `whenPossible` ou `none` (par défaut). |
+| `--updates <CHOIX>` | `latest` (par défaut), `none`, ou un build ou numéro KB à atteindre. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike compose set Serveur --system ubuntu --release 24.04 --edition live-server
+ntlike compose set Bureautique --updates 26100.4349
+```
+
+### `ntlike compose list`
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON. |
+
+```powershell
+ntlike compose list
+```
+
+JSON, par composition : `name`, `system`, `definition`, `image`, `version`, `built`, `build`, `updates`, `trial` (`right`, `review`, `failed`,
+`skipped`), `checked` (dernière recherche) et `error` (dernier échec).
+
+### `ntlike compose show`
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON : les propriétés de `compose list`. |
+
+```powershell
+ntlike compose show Bureautique
+```
+
+### `ntlike compose check`
+
+Dit ce qui a été publié depuis l'image gardée, ce qu'il faut télécharger, la place et la durée. Rien n'est téléchargé ni construit.
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `--json` | Sortie JSON : les propriétés de `compose build`. |
+
+```powershell
+ntlike compose check Bureautique
+```
+
+### `ntlike compose delete`
+
+Oublie une composition ; son image reste.
+
+| Option | Description |
+|---|---|
+| `-w`, `--workspace <DOSSIER>` | Espace de travail. Par défaut : `C:\NTLike`, ou `~/NTLike` sous Linux. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike compose delete Bureautique
 ```
 
 ## Téléchargement
@@ -2989,6 +3229,108 @@ fichiers temporaires, puis supprime les points de montage orphelins.
 ```powershell
 ntlike image cleanup
 ntlike image cleanup --workspace D:\NTLike
+```
+
+### `ntlike image convert`
+
+Convertit un ISO, un support, un fichier `.wim`, `.esd` ou `.swm` (n'importe laquelle de ses parties), ou capture un disque virtuel
+préparé par sysprep. Le résultat est écrit à côté, relu, puis mis à sa place ; la source n'est jamais modifiée, sauf si le résultat la
+remplace. Le dossier d'un support peut être sa propre destination : seule son image d'installation change.
+
+| Option | Description |
+|---|---|
+| `--disk-size <GO>` | Taille d'un disque virtuel. Par défaut : 64. |
+| `--fixed` | Disque virtuel de taille fixe. |
+| `-i`, `--index <INDEX>` | Édition à garder, dans l'ordre du résultat ; répétable. Linux : numéro, identifiant ou nom de la variante. Par défaut : toutes. |
+| `-n`, `--name <NOM>` | Nom de l'édition, quand le résultat n'en a qu'une. |
+| `--no-recovery` | Disque virtuel sans partition de récupération. |
+| `-o`, `--output <CHEMIN>` | Résultat, selon son extension : `.wim`, `.esd`, `.swm`, `.vhdx`, `.iso` ; sans extension : dossier d'un support. Obligatoire. |
+| `--boot <MODE>` | Démarrage de l'ISO : bios-uefi (BIOS et UEFI) ou uefi (UEFI seul). |
+| `--certificate <CHOIX>` | Démarrage UEFI de l'ISO : auto, pca2011, uefica2023 ou both, comme [`iso create`](#ntlike-iso-create). |
+| `--format <FORMAT>` | Image d'installation d'un dossier ou d'un ISO : wim, esd ou swm. Par défaut : celle de la source. |
+| `--keep-edition-files` | Laisse `ei.cfg` et `PID.txt` comme ils sont, même s'ils cachent des éditions. |
+| `--label <ETIQUETTE>` | Étiquette de l'ISO. Par défaut : celle de l'ISO source, sinon `NTLIKE_WIN`. |
+| `--no-prompt` | L'ISO démarre sans attendre l'appui sur une touche (UEFI). |
+| `--part-size <MO>` | Taille d'une partie `.swm`. Par défaut : 3800, pour une clé FAT32. |
+| `--compression <CHOIX>` | WIM et SWM : none, fast ou max. Par défaut : celle de la source pour une copie, sinon max. |
+| `--force` | Remplace un résultat existant. |
+| `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
+| `--no-integrity` | N'écrit ni ne relit la table d'intégrité. |
+| `--verbose` | Affiche les actions et la sortie des programmes. |
+| `--what-if` | Affiche les actions, sans les exécuter. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail (fichiers temporaires, journaux). Par défaut : `C:\NTLike`. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike image convert D:\ISO\Win11.iso -o D:\Images\install.wim --index 6
+ntlike image convert D:\Support -o D:\Support --format swm --force
+ntlike image convert D:\VM\modele.vhdx -o D:\Images\modele.wim --name "Modèle 2026"
+ntlike image convert D:\ISO\noble.img -o D:\VM\noble.vhdx
+```
+
+Une image Linux devient un disque (`.qcow2`, `.vhdx`, `.vmdk`, `.vdi`, `.raw`, `.vhd`), une archive (`.tar`, `.tar.gz`, `.tar.xz`,
+`.tar.zst`, `.squashfs`, `.wsl`) ou, pour une ISO, son contenu (`.zip`). Aucun changement n'est appliqué à son système ; un disque est copié à l'identique. Options du système Linux :
+[Choix du système Linux](#choix-du-système-linux).
+
+### `ntlike image edit`
+
+Change les éditions d'un fichier `.wim`, `.esd`, `.swm` ou d'un support. Sans `--output`, le fichier lui-même est remplacé, après
+confirmation. Les numéros sont ceux d'avant la commande ; les copies sont ajoutées à la fin. Un jeu `.swm` garde la taille de ses parties.
+
+| Option | Description |
+|---|---|
+| `--delete <INDEX>` | Supprime une édition ; répétable. |
+| `--describe <INDEX=TEXTE>` | Description ; répétable. |
+| `--display-description <INDEX=TEXTE>` | Description montrée par l'installation, si elle diffère ; répétable. |
+| `--display-name <INDEX=NOM>` | Nom montré par l'installation, s'il diffère ; répétable. |
+| `--duplicate <INDEX=NOM>` | Copie une édition à la fin, sous un autre nom ; répétable. |
+| `--edition-id <INDEX=ID>` | Identifiant d'édition (Professional, Enterprise…) ; répétable. |
+| `--order <INDEX>` | Éditions en tête, dans cet ordre ; répétable. Les autres suivent. |
+| `-o`, `--output <CHEMIN>` | Copie à écrire, selon son extension comme [`image convert`](#ntlike-image-convert). Par défaut : l'image elle-même. |
+| `-n`, `--name <INDEX=NOM>` | Nom d'une édition, et celui que montre l'installation ; répétable. |
+| `--compression <CHOIX>` | WIM et SWM : none, fast ou max. Par défaut : celle de la source pour une copie, sinon max. |
+| `--force` | Remplace un résultat existant. |
+| `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
+| `--no-integrity` | N'écrit ni ne relit la table d'intégrité. |
+| `--verbose` | Affiche les actions et la sortie des programmes. |
+| `--what-if` | Affiche les actions, sans les exécuter. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail (fichiers temporaires, journaux). Par défaut : `C:\NTLike`. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike image edit D:\Images\install.wim --name 1=Atelier --delete 3
+ntlike image edit D:\Images\install.wim --order 6 --duplicate "6=Salle 12" -o D:\Images\postes.wim
+```
+
+### `ntlike image merge`
+
+Réunit dans une image ou un support les éditions de plusieurs sources : deux langues, deux canaux, ou plusieurs versions de Windows.
+Deux éditions du même nom sont distinguées par leur langue, leur version ou leur architecture. `boot.wim` et les autres fichiers
+viennent du support le plus récent ; `ei.cfg` est changé ou ajouté et `PID.txt` retiré, pour que toutes les éditions soient proposées.
+
+| Option | Description |
+|---|---|
+| `-i`, `--index <SOURCE:INDEX>` | Édition à garder, dans l'ordre du résultat ; répétable. `2:6` : édition 6 de la deuxième source. Par défaut : toutes. |
+| `--media <SOURCE>` | Rang de la source qui donne `boot.wim` et les autres fichiers. Par défaut : la plus récente. |
+| `-o`, `--output <CHEMIN>` | Résultat, selon son extension : `.wim`, `.esd`, `.swm`, `.vhdx`, `.iso` ; sans extension : dossier d'un support. Obligatoire. |
+| `--boot <MODE>` | Démarrage de l'ISO : bios-uefi (BIOS et UEFI) ou uefi (UEFI seul). |
+| `--certificate <CHOIX>` | Démarrage UEFI de l'ISO : auto, pca2011, uefica2023 ou both, comme [`iso create`](#ntlike-iso-create). |
+| `--format <FORMAT>` | Image d'installation d'un dossier ou d'un ISO : wim, esd ou swm. Par défaut : celle de la source. |
+| `--keep-edition-files` | Laisse `ei.cfg` et `PID.txt` comme ils sont, même s'ils cachent des éditions. |
+| `--label <ETIQUETTE>` | Étiquette de l'ISO. Par défaut : celle de l'ISO source, sinon `NTLIKE_WIN`. |
+| `--no-prompt` | L'ISO démarre sans attendre l'appui sur une touche (UEFI). |
+| `--part-size <MO>` | Taille d'une partie `.swm`. Par défaut : 3800, pour une clé FAT32. |
+| `--compression <CHOIX>` | WIM et SWM : none, fast ou max. Par défaut : celle de la source pour une copie, sinon max. |
+| `--force` | Remplace un résultat existant. |
+| `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
+| `--no-integrity` | N'écrit ni ne relit la table d'intégrité. |
+| `--verbose` | Affiche les actions et la sortie des programmes. |
+| `--what-if` | Affiche les actions, sans les exécuter. |
+| `-w`, `--workspace <DOSSIER>` | Espace de travail (fichiers temporaires, journaux). Par défaut : `C:\NTLike`. |
+| `-y`, `--yes` | Sans confirmation. |
+
+```powershell
+ntlike image merge D:\ISO\Win11.iso D:\ISO\Win10.iso -o D:\ISO\Postes.iso --index 1:6 --index 2:6
 ```
 
 ## Windows installé

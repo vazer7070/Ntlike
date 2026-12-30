@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Conversion;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Source;
 using Ntlike.App.ViewModels.Linux.Source;
@@ -124,6 +125,7 @@ public sealed partial class SourceViewModel : PageViewModel
     private readonly IAppSettingsStore _settingsStore;
     private readonly IToolStatusProvider _toolStatus;
     private readonly LinuxSource _linux;
+    private readonly IConversionDialog _conversion;
 
     /// <summary>Chemin saisi ou choisi parmi les sources récentes.</summary>
     [ObservableProperty]
@@ -150,9 +152,12 @@ public sealed partial class SourceViewModel : PageViewModel
         IAppSettingsStore settingsStore,
         IToolStatusProvider toolStatus,
         LinuxSource linux,
-        LinuxImageChoicesViewModel linuxImage)
+        LinuxImageChoicesViewModel linuxImage,
+        IConversionDialog? conversion = null)
         : base(session)
     {
+        _conversion = conversion ?? new NoConversionDialog();
+        messenger.Register<SourceViewModel, ImageReplacedMessage>(this, static (page, message) => page.OnImageReplaced(message));
         Linux = linuxImage;
         _linux = linux;
         _inspector = inspector;
@@ -494,6 +499,58 @@ public sealed partial class SourceViewModel : PageViewModel
 
     [RelayCommand(CanExecute = nameof(HasEditions))]
     private void UncheckAll() => Session.SelectedIndexes.Clear();
+
+    // ----- Commandes : conversion -----
+
+    /// <summary>Convertit l'image ouverte, ou une autre, et réunit plusieurs images.</summary>
+    [RelayCommand]
+    private void Convert() => _conversion.Show(new ConversionStart(Session.SourcePath is { Length: > 0 } path ? [path] : []));
+
+    private bool CanChangeEdition(EditionRowViewModel? row) => row is not null && HasSource;
+
+    [RelayCommand(CanExecute = nameof(CanChangeEdition))]
+    private void ConvertEdition(EditionRowViewModel? row) => ShowConversion(row, EditionChange.None);
+
+    [RelayCommand(CanExecute = nameof(CanChangeEdition))]
+    private void EditEdition(EditionRowViewModel? row) => ShowConversion(row, EditionChange.Rename);
+
+    [RelayCommand(CanExecute = nameof(CanChangeEdition))]
+    private void DuplicateEdition(EditionRowViewModel? row) => ShowConversion(row, EditionChange.Duplicate);
+
+    [RelayCommand(CanExecute = nameof(CanChangeEdition))]
+    private void DeleteEdition(EditionRowViewModel? row) => ShowConversion(row, EditionChange.Delete);
+
+    [RelayCommand(CanExecute = nameof(CanChangeEdition))]
+    private async Task MountEditionAsync(EditionRowViewModel? row)
+    {
+        SelectedEdition = row;
+        if (CanMount)
+        {
+            await MountAsync().ConfigureAwait(true);
+        }
+    }
+
+    private void ShowConversion(EditionRowViewModel? row, EditionChange change)
+    {
+        if (row is not null && Session.SourcePath is { } path)
+        {
+            _conversion.Show(new ConversionStart(path) { Edition = row.Index, Change = change });
+        }
+    }
+
+    /// <summary>L'image ouverte vient d'être remplacée par une conversion : ses éditions sont relues, et les choix suivent leurs éditions.</summary>
+    private async void OnImageReplaced(ImageReplacedMessage message)
+    {
+        if (Session.SourcePath is not { } path || (!WinPath.EqualsPath(path, message.Path) && !WinPath.IsUnder(path, message.Path)))
+        {
+            return;
+        }
+
+        await Operation.RunAsync(
+            "Ouverture de l'image…",
+            "Ouvrir une image",
+            async (progress, token) => await _inspector.LoadAsync(path, progress, token, message.Numbers).ConfigureAwait(true)).ConfigureAwait(true);
+    }
 
     // ----- Commandes : consultation -----
 
@@ -863,6 +920,11 @@ public sealed partial class SourceViewModel : PageViewModel
         ShowSourceCommand.NotifyCanExecuteChanged();
         CheckAllCommand.NotifyCanExecuteChanged();
         UncheckAllCommand.NotifyCanExecuteChanged();
+        ConvertEditionCommand.NotifyCanExecuteChanged();
+        EditEditionCommand.NotifyCanExecuteChanged();
+        DuplicateEditionCommand.NotifyCanExecuteChanged();
+        DeleteEditionCommand.NotifyCanExecuteChanged();
+        MountEditionCommand.NotifyCanExecuteChanged();
         MountCommand.NotifyCanExecuteChanged();
         UnmountCommand.NotifyCanExecuteChanged();
         SaveAndUnmountCommand.NotifyCanExecuteChanged();

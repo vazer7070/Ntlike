@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; installe : import, puis correction et réparation de la machine d'essai ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; disques : choix du disque cible, avec deux disques ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; compose : image à jour en une demande, redemandée, puis une mise à jour coupée et reprise ; installe : import, puis correction et réparation de la machine d'essai ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; convertir : une image convertie, modifiée et réunie, chaque résultat relu par DISM ; disques : choix du disque cible, avec deux disques ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, installation, retraits, correctifs, pilotes, langues, installe, secureboot, disques, essai, fog, linux, inventaire, machine]
+        options: [complet, installation, retraits, correctifs, pilotes, langues, compose, installe, secureboot, convertir, disques, essai, fog, linux, inventaire, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -133,7 +133,7 @@ jobs:
     name: Images Linux avec WSL 2
     if: inputs.mode == 'linux'
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -143,19 +143,21 @@ jobs:
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
       - name: Essai
         shell: pwsh
+        timeout-minutes: 55
         env:
           VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           ./tests/EndToEnd/linux/Test-Wsl.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-wsl -ReportDirectory D:\ntlike\rapport -Force -Quick:($env:VARIANTE -eq 'leger')
           exit $LASTEXITCODE
+      # Après WSL : WDS prendrait le port 67, dont le réseau de WSL peut avoir besoin.
       - name: iPXE par WDS
-        if: always()
+        if: ${{ !cancelled() }}
         shell: pwsh
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          ./tests/EndToEnd/linux/Test-Wds.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-wds -ReportDirectory D:\ntlike\rapport
+          ./tests/EndToEnd/linux/Test-Wds.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-wds -ReportDirectory D:\ntlike\rapport -Keep
           exit $LASTEXITCODE
       - name: Upload report
         if: always()
@@ -215,11 +217,11 @@ jobs:
           retention-days: 14
 
   image:
-    name: ${{ inputs.mode == 'pilotes' && 'Pilotes' || inputs.mode == 'langues' && 'Langues' || 'Mises à jour' }} de l'image
-    if: inputs.mode == 'correctifs' || inputs.mode == 'pilotes' || inputs.mode == 'langues'
+    name: ${{ inputs.mode == 'pilotes' && 'Pilotes' || inputs.mode == 'langues' && 'Langues' || inputs.mode == 'compose' && 'Composition' || 'Mises à jour' }} de l'image
+    if: inputs.mode == 'correctifs' || inputs.mode == 'pilotes' || inputs.mode == 'langues' || inputs.mode == 'compose'
     runs-on: windows-latest
     # Les quatre mises à jour de Windows demandent deux à trois heures.
-    timeout-minutes: ${{ inputs.mode == 'correctifs' && 240 || 180 }}
+    timeout-minutes: ${{ (inputs.mode == 'correctifs' || inputs.mode == 'compose') && 240 || 180 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -256,6 +258,17 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           ./tests/EndToEnd/Test-Languages.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-langues -ReportDirectory D:\ntlike\rapport -Download
+          exit $LASTEXITCODE
+      - name: Composition
+        if: inputs.mode == 'compose'
+        timeout-minutes: ${{ inputs.variante == 'leger' && 90 || 215 }}
+        shell: pwsh
+        env:
+          LANGUE: ${{ inputs.langue }}
+          VARIANTE: ${{ inputs.variante }}
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          ./tests/EndToEnd/Test-Compose.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -Language $env:LANGUE -WorkDirectory D:\ntlike-composition -ReportDirectory D:\ntlike\rapport -Quick:($env:VARIANTE -eq 'leger')
           exit $LASTEXITCODE
       - name: Mises à jour
         if: inputs.mode == 'correctifs'
@@ -352,6 +365,38 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rapport-essai-secureboot
+          path: D:\ntlike\rapport
+          retention-days: 14
+
+  convertir:
+    name: Images converties
+    if: inputs.mode == 'convertir'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish CLI (ntlike.exe)
+        run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
+      - name: Conversions
+        shell: pwsh
+        env:
+          LANGUE: ${{ inputs.langue }}
+          IMAGE: ${{ inputs.image }}
+          VARIANTE: ${{ inputs.variante }}
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          . ./tests/EndToEnd/Common.ps1
+          Save-Download $(if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }) D:\image.iso
+          ./tests/EndToEnd/Test-Convert.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\conversion -ReportDirectory D:\ntlike\rapport -Quick:($env:VARIANTE -eq 'leger')
+          exit $LASTEXITCODE
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-essai-convertir
           path: D:\ntlike\rapport
           retention-days: 14
 

@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $ntlErrors = New-Object System.Collections.ArrayList
 $ntlState = Join-Path $PSScriptRoot 'Adapters.state'
+# Chaque attente compte ses tours : l'horloge est souvent remise à l'heure à l'arrivée du réseau.
 
 if (-not (Get-Command -Name Write-NtlikeLog -ErrorAction SilentlyContinue)) {
     function Write-NtlikeLog {
@@ -78,13 +79,12 @@ function Select-NtlCards($Item, [int]$Index, $Used, $Known) {
         $ntlFound = @(Get-NtlCards | Where-Object { (Test-NtlPattern $_.Name $Item.Match) -or (Test-NtlPattern $_.InterfaceDescription $Item.Match) })
     }
     else {
-        $ntlLimit = (Get-Date).AddSeconds(20)
-        do {
+        for ($ntlTry = 0; $ntlTry -lt 20; $ntlTry++) {
             $ntlFound = @(Get-NtlCards -Physical | Where-Object { $Used -notcontains $_.ifIndex })
             $ntlUp = @($ntlFound | Where-Object { $_.Status -eq 'Up' })
             if ($ntlFound.Count -eq 0 -or $ntlUp.Count -gt 0) { break }
             Start-Sleep -Seconds 1
-        } while ((Get-Date) -lt $ntlLimit)
+        }
         return @(Get-NtlPreferred $ntlFound | Select-Object -First 1)
     }
 
@@ -159,12 +159,12 @@ function Disable-NtlNetBios($Card) {
 
 function Set-NtlCategory($Item, $Card) {
     # Windows classe un réseau quelques secondes après la connexion de la carte. Un poste installé sans câble n'est pas en échec.
-    $ntlLimit = (Get-Date).AddSeconds($(if ($Card.Status -eq 'Up') { 60 } else { 5 }))
-    do {
+    $ntlTries = if ($Card.Status -eq 'Up') { 30 } else { 3 }
+    for ($ntlTry = 0; $ntlTry -lt $ntlTries; $ntlTry++) {
         $ntlNetwork = Get-NetConnectionProfile -InterfaceIndex $Card.ifIndex -ErrorAction SilentlyContinue
         if ($ntlNetwork) { break }
         Start-Sleep -Seconds 2
-    } while ((Get-Date) -lt $ntlLimit)
+    }
     if (-not $ntlNetwork) {
         Write-NtlikeLog -Message ('Type de réseau inchangé : ' + $Card.Name + ' sans réseau.') -Level Warning
         return
@@ -214,8 +214,7 @@ function Set-NtlCard($Item, $Card, [string]$FirstName) {
 }
 
 try {
-    $ntlLimit = (Get-Date).AddSeconds(30)
-    while (@(Get-NtlCards).Count -eq 0 -and (Get-Date) -lt $ntlLimit) { Start-Sleep -Seconds 1 }
+    for ($ntlTry = 0; $ntlTry -lt 30 -and @(Get-NtlCards).Count -eq 0; $ntlTry++) { Start-Sleep -Seconds 1 }
 
     $ntlKnown = @()
     if (Test-Path -LiteralPath $ntlState) {

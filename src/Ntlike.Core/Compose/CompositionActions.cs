@@ -1,0 +1,262 @@
+using Ntlike.Core.Execution;
+using Ntlike.Core.Files;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
+using Ntlike.Core.Reports;
+using Ntlike.Core.Security;
+using Ntlike.Core.Trials;
+using Ntlike.Core.Utilities;
+
+namespace Ntlike.Core.Compose;
+
+/// <summary>
+/// Arrête la construction, avant toute publication, si une étape facultative a échoué ou si une mise à jour manque : une image incomplète ne
+/// remplace pas celle qui marche.
+/// </summary>
+/// <param name="Workspace">Espace de travail.</param>
+/// <param name="BuildId">Construction en cours.</param>
+/// <param name="Files">Fichiers qui doivent exister.</param>
+public sealed record CheckCompositionAction(string Workspace, string BuildId, IReadOnlyList<string> Files) : HostedAction
+{
+    public override string Summary => "Étapes réussies, mises à jour présentes, fichiers écrits";
+
+    public override IReadOnlyList<string> Details => [.. Files];
+
+    public override string? Command => null;
+
+    public override bool IsProgramOnly => true;
+
+    public override bool HasChecks => false;
+
+    public override bool CanRepeat => true;
+
+    public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (new BuildJournals(context.Files).Read(Workspace, BuildId) is { } journal)
+        {
+            var problems = ProblemsOf(journal);
+            if (problems.Count > 0)
+            {
+                foreach (var problem in problems.Skip(1))
+                {
+                    context.Warn(problem);
+                }
+
+                context.Fail($"{problems[0]} L'image précédente reste en place.");
+            }
+        }
+
+        if (Files.FirstOrDefault(f => !context.Files.FileExists(f) && !context.Files.DirectoryExists(f)) is { } missing)
+        {
+            context.Fail($"{WinPath.GetFileName(missing)} n'a pas été écrit. L'image précédente reste en place.");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Ce qui rend l'image incomplète, une phrase chacun.</summary>
+    internal static IReadOnlyList<string> ProblemsOf(BuildJournal journal) =>
+    [
+        .. journal.Steps.Where(s => s.State == JournalStepState.Failed).Select(s => $"Étape en échec : {ShortText.Cut(s.Title, 80)}."),
+        .. journal.Steps.SelectMany(s => s.Report)
+            .Where(e => e.Section == ReportSections.Updates && e.Status is ReportStatus.NotFound or ReportStatus.Failed or ReportStatus.Refused)
+            .Select(e => $"Mise à jour absente de l'image : {ShortText.Cut(e.Name, 80)}.")
+            .Distinct(StringComparer.Ordinal),
+    ];
+}
+
+/// <summary>Ce qu'il faut pour essayer une image avant de la publier.</summary>
+/// <remarks>Classe et non enregistrement : <c>ToString</c> ne montre rien.</remarks>
+/// <param name="runner">Fait l'essai.</param>
+/// <param name="host">Machines virtuelles de cet ordinateur.</param>
+/// <param name="request">Demande, sans l'image.</param>
+/// <param name="secrets">Comptes du preset.</param>
+/// <param name="inputs">Fichiers de l'ordinateur.</param>
+/// <param name="isRequired">Sans machine virtuelle, l'image n'est pas publiée.</param>
+public sealed class CompositionTrialGate(TrialRunner runner, ITrialHost host, TrialRequest request, ISecretResolver secrets, IPlanInputs inputs, bool isRequired)
+{
+    /// <summary>Verdict du dernier essai.</summary>
+    internal TrialReport? Report { get; private set; }
+
+    /// <summary>Programme qui fait tourner la machine.</summary>
+    internal TrialEngine Engine => host.Engine;
+
+    /// <summary>Scénarios demandés.</summary>
+    internal IReadOnlyList<TrialScenario> Scenarios => [.. (request.Preset.Trial.Scenarios ?? []).DefaultIfEmpty(TrialScenario.Normal).Distinct()];
+
+    /// <summary>Raison qui empêche tout essai sur cet ordinateur ; null s'il est possible.</summary>
+    internal async Task<string?> ProblemAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var status = await host.ReadStatusAsync(request.Layout, cancellationToken).ConfigureAwait(false);
+            return status.Problem;
+        }
+        catch (TrialHostException ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    internal async Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        if (await ProblemAsync(cancellationToken).ConfigureAwait(false) is not { } problem)
+        {
+            return;
+        }
+
+        if (isRequired)
+        {
+            context.Fail($"Essai impossible, donc rien ne sera publié : {problem}");
+            return;
+        }
+
+        context.Warn($"L'image sera publiée sans essai : {problem}");
+    }
+
+    internal async Task RunAsync(string image, IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        if (await ProblemAsync(cancellationToken).ConfigureAwait(false) is { } problem)
+        {
+            if (isRequired)
+            {
+                context.Fail($"Essai impossible : {problem} L'image précédente reste en place.");
+            }
+
+            context.Warn($"Image publiée sans essai : {problem}");
+            context.Contribute(new ReportEntry(ReportSections.Deployment, ReportStatus.NotRun, "Essai avant publication") { Detail = problem });
+            return;
+        }
+
+        var plan = TrialPlanner.Create(request with { Image = image, Date = DateTimeOffset.Now }, inputs);
+        if (plan.HasErrors)
+        {
+            context.Fail($"Essai impossible : {plan.Issues.First(i => i.Severity == Validation.IssueSeverity.Error).Message} L'image précédente reste en place.");
+        }
+
+        Report = await runner.RunAsync(plan, secrets, inputs, progress => Show(progress, plan, context), cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        var first = Report.Checks.FirstOrDefault(c => c.State == Report.State && c.State != TrialCheckState.Right);
+        context.Contribute(new ReportEntry(ReportSections.Deployment, Report.State == TrialCheckState.Right ? ReportStatus.Done : ReportStatus.Failed, "Essai avant publication")
+        {
+            Detail = $"{Report.Verdict}\n{plan.Folder}",
+        });
+        if (Report.State != TrialCheckState.Right)
+        {
+            var reason = first is null ? Report.Verdict : $"{first.Name}, {first.Actual}".TrimEnd(' ', ',');
+            context.Fail($"L'essai n'est pas bon : {ShortText.Cut(reason, 120)}. L'image précédente reste en place.");
+        }
+    }
+
+    private static void Show(TrialProgress progress, TrialPlan plan, IHostedActionContext context)
+    {
+        if (progress.IsMoment)
+        {
+            context.Report(progress.Text);
+        }
+
+        var share = plan.Timeout > TimeSpan.Zero ? Math.Min(0.95, progress.Seconds / plan.Timeout.TotalSeconds) : 0;
+        context.ReportProgress(100 * (progress.Number - 1 + share) / Math.Max(1, progress.Count));
+    }
+}
+
+/// <summary>Installe l'image dans une machine virtuelle ; un mauvais verdict arrête la construction avant toute publication.</summary>
+public sealed record TryCompositionAction : HostedAction
+{
+    private readonly CompositionTrialGate _gate;
+
+    internal TryCompositionAction(string image, CompositionTrialGate gate) => (Image, _gate) = (image, gate);
+
+    /// <summary>Image essayée.</summary>
+    public string Image { get; }
+
+    /// <summary>Hyper-V garde la machine dans sa propre liste ; celle de QEMU ne sort pas de l'espace de travail.</summary>
+    public override OutsideEffect? Effect => _gate.Engine == TrialEngine.HyperV ? new DestinationEffect("Hyper-V de cet ordinateur") : null;
+
+    public override string Summary => $"Essai de {WinPath.GetFileName(Image)}";
+
+    public override IReadOnlyList<string> Details => [Image, "Scénarios : " + string.Join(", ", _gate.Scenarios.Select(TrialText.Name))];
+
+    public override string? Command => null;
+
+    public override bool IsProgramOnly => true;
+
+    public override bool CanRepeat => true;
+
+    public override Task CheckAsync(IHostedActionContext context, CancellationToken cancellationToken) => _gate.CheckAsync(context, cancellationToken);
+
+    public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken) => _gate.RunAsync(Image, context, cancellationToken);
+}
+
+/// <summary>Donne aux fichiers construits la place de ceux de l'image précédente, par un renommage.</summary>
+/// <param name="Outputs">Fichiers et dossiers.</param>
+/// <param name="Staging">Dossier où ils ont été construits ; il disparaît.</param>
+public sealed record PlaceCompositionAction(IReadOnlyList<StagedOutput> Outputs, string Staging) : HostedAction
+{
+    public override string Summary => "Remplacement en une fois";
+
+    public override IReadOnlyList<string> Details => [.. Outputs.Select(o => o.Final)];
+
+    public override string? Command => null;
+
+    public override bool IsProgramOnly => true;
+
+    public override bool HasChecks => false;
+
+    public override bool CanRepeat => true;
+
+    /// <inheritdoc />
+    /// <remarks>Refaite après une coupure, l'étape finit ce qu'elle avait commencé : un fichier déjà en place n'est plus à côté.</remarks>
+    public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        foreach (var output in Outputs)
+        {
+            Place(LocalPathFileSystem.PathForThisComputer(output.Staged), LocalPathFileSystem.PathForThisComputer(output.Final));
+        }
+
+        FileTree.Delete(LocalPathFileSystem.PathForThisComputer(Staging));
+        return Task.CompletedTask;
+    }
+
+    private static void Place(string staged, string final)
+    {
+        if (File.Exists(staged))
+        {
+            if (Directory.Exists(final))
+            {
+                throw new IOException($"Un dossier porte déjà ce nom : {final}");
+            }
+
+            FileTree.Replace(staged, final);
+            return;
+        }
+
+        var previous = final + ".ancien";
+        if (Directory.Exists(staged))
+        {
+            if (Directory.Exists(final))
+            {
+                FileTree.Delete(previous);
+                FileTree.Move(final, previous);
+            }
+
+            try
+            {
+                FileTree.Move(staged, final);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && Directory.Exists(previous) && !Directory.Exists(final))
+            {
+                FileTree.Move(previous, final);
+                throw;
+            }
+        }
+        else if (!File.Exists(final) && !Directory.Exists(final))
+        {
+            throw new FileNotFoundException($"Image construite introuvable : {staged}", staged);
+        }
+
+        FileTree.Delete(previous);
+    }
+}

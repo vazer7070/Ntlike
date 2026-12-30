@@ -1,7 +1,23 @@
 # Interface — Télécharger
 
 `DownloadViewModel` (Source / 15), vue `DownloadView`, services `src/Ntlike.App/Services/Downloads/`. Les règles métier sont dans
-`docs/dev/modules/l-downloads.md`.
+`docs/dev/modules/l-downloads.md`, celles de l'onglet « Image à jour » dans `docs/dev/modules/w-compose.md`.
+
+## Image à jour
+
+`ComposeViewModel`, `CompositionRowViewModel`, vue `Downloads/ComposeView`, premier onglet. Les téléchargements sont dans le second.
+
+- **Ouverture** : la description s'affiche s'il n'y a aucune composition ; la page s'ouvre sur les téléchargements si l'un d'eux attend.
+- **Description** : le nom est proposé d'après le reste tant qu'il n'est pas tapé. Éditions et langues ajoutées se séparent par « ; » ; un identifiant ou un index
+  vaut un nom. Sans réponse des catalogues, « La plus récente » reste proposée.
+- **« Ajouter »** enregistre, puis lit ce que la construction demande : taille, place et durée sont sur la ligne avant le premier clic. Sans elles, elles sont
+  demandées dans une question.
+- **« Refaire »** remplace « Mettre à jour » quand rien n'est nouveau : la construction est alors faite quand même.
+- **Essai impossible** : une question propose de publier sans essai.
+- **Construction** (`CompositionRunner`) : singleton, indépendante de la page, une à la fois, jamais avec une autre opération (`BusyService`). L'arrêt attend la fin
+  d'un montage. Fermer la fenêtre demande, arrête, et la prochaine demande reprend.
+- **`ICompositions`** crée un `Composer` à chaque appel : l'espace de travail et le dossier des images peuvent changer. `FakeCompositions` le remplace dans `TestHost`.
+- **Commande du planificateur** : copiée sur la ligne ; `--workspace` n'y est que si l'espace de travail n'est pas celui par défaut.
 
 ## Décisions
 
@@ -41,7 +57,7 @@
 
 - `UiLoop` reproduit le fil de l'interface WPF ; `DownloadBench` simule le serveur et DISM, avec une vraie bibliothèque dans un dossier temporaire.
 - `TestHost` enregistre `FakeDownloadCatalogs` et `FakeLinuxCatalogs` : aucun test n'accède au réseau.
-- Scénarios d'affichage : `telechargements`, `images-presentes`, `telechargement-indisponible`, `version-ancienne-absente`, `evaluations`,
+- Scénarios d'affichage : `compositions`, `composition-en-cours`, `composition-nouvelle`, `composition-linux`, `telechargements`, `images-presentes`, `telechargement-indisponible`, `version-ancienne-absente`, `evaluations`,
   `telechargement-linux`, `telechargement-linux-sans-empreinte`, `telechargement-linux-page`.
 
 ## Limites

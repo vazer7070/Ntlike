@@ -50,12 +50,6 @@ $ntlikeWork = {
         if (-not $Settings.Replace) {
             throw ('Le groupe « ' + $Settings.ImageGroup + ' » contient déjà ' + $Settings.FileName + ' : relancez avec -Replace pour remplacer l''image.')
         }
-
-        foreach ($image in $existing) {
-            $existingName = Get-NtlikeWdsImageName -Image $image
-            Write-NtlikeStep ('Suppression de l''image existante « ' + $existingName + ' »')
-            Remove-WdsInstallImage -ImageGroup $Settings.ImageGroup -ImageName $existingName -FileName $Settings.FileName
-        }
     }
 
     $import = @{
@@ -74,12 +68,46 @@ $ntlikeWork = {
         Write-NtlikeStep 'Fichier de réponses de l''image associé.'
     }
 
+    $newFile = [System.IO.Path]::GetFileNameWithoutExtension($Settings.FileName) + '-nouveau.wim'
+    $removeNew = {
+        foreach ($image in @(Get-WdsInstallImage -ImageGroup $Settings.ImageGroup -ErrorAction SilentlyContinue | Where-Object { $_.FileName -eq $newFile })) {
+            Remove-WdsInstallImage -ImageGroup $Settings.ImageGroup -ImageName (Get-NtlikeWdsImageName -Image $image) -FileName $newFile
+        }
+    }
+    if ($existing.Count -gt 0) {
+        # WDS n'accepte pas deux fichiers du même nom : la nouvelle image entre d'abord sous un autre, l'ancienne n'est retirée qu'ensuite.
+        & $removeNew
+        $first = $import.Clone()
+        $first.NewFileName = $newFile
+        $first.NewImageName = $Settings.ImageName + ' (nouvelle)'
+        Write-NtlikeStep ('Import de la nouvelle image sous « ' + $first.NewImageName + ' » : l''ancienne reste en place.')
+        try {
+            Import-WdsInstallImage @first | Out-Null
+            if (@(Get-WdsInstallImage -ImageGroup $Settings.ImageGroup -FileName $newFile -ErrorAction SilentlyContinue).Count -eq 0) {
+                throw ('Image ' + $newFile + ' introuvable après l''import.')
+            }
+        }
+        catch {
+            $problem = $_
+            try { & $removeNew } catch { Write-Warning ('« ' + $first.NewImageName + ' » est à retirer : ' + $_.Exception.Message) }
+            throw $problem
+        }
+
+        foreach ($image in $existing) {
+            $existingName = Get-NtlikeWdsImageName -Image $image
+            Write-NtlikeStep ('Suppression de l''ancienne image « ' + $existingName + ' »')
+            Remove-WdsInstallImage -ImageGroup $Settings.ImageGroup -ImageName $existingName -FileName $Settings.FileName
+        }
+    }
+
     Write-NtlikeStep ('Import de ' + $Settings.ImagePath + ' dans le groupe « ' + $Settings.ImageGroup + ' »...')
     Import-WdsInstallImage @import | Out-Null
     $imported = @(Get-WdsInstallImage -ImageGroup $Settings.ImageGroup -FileName $Settings.FileName -ErrorAction SilentlyContinue)
     if ($imported.Count -eq 0) {
         throw ('Image ' + $Settings.FileName + ' introuvable après l''import.')
     }
+
+    & $removeNew
 
     Write-NtlikeStep ('Image importée : « ' + (Get-NtlikeWdsImageName -Image $imported[0]) + ' » (' + $Settings.FileName + ').')
 }

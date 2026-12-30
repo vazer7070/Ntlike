@@ -56,6 +56,9 @@ internal sealed record StoredAnswer
     /// <summary>Les préversions étaient acceptées.</summary>
     public bool Previews { get; init; }
 
+    /// <summary>Build ou article choisi (<see cref="UpdateTarget.Chosen"/>) ; null = la plus récente.</summary>
+    public string? Chosen { get; init; }
+
     public DateTimeOffset ReadAt { get; init; }
 
     /// <summary>Mise à jour trouvée ; null si le catalogue n'en a pas.</summary>
@@ -337,6 +340,7 @@ public sealed class UpdateStore
             {
                 Kind = a.Kind,
                 Previews = includePreviews,
+                Chosen = target.Chosen?.ToString(),
                 ReadAt = a.ReadAt!.Value,
                 Update = a.Update,
                 WasIncluded = a.State == UpdateAdviceState.Included,
@@ -354,7 +358,7 @@ public sealed class UpdateStore
         {
             Directory.CreateDirectory(_folder);
             AtomicFile.Write(Join(_folder, AnswersName), JsonSerializer.SerializeToUtf8Bytes<List<StoredAnswer>>(
-                [.. ReadAnswers().Where(o => !answers.Exists(a => a.Kind == o.Kind && a.Previews == o.Previews)), .. answers], ManifestJson));
+                [.. ReadAnswers().Where(o => !answers.Exists(a => a.Kind == o.Kind && a.Previews == o.Previews && a.Chosen == o.Chosen)), .. answers], ManifestJson));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

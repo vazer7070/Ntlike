@@ -112,160 +112,167 @@
     </DataTemplate>
   </UserControl.Resources>
 
-  <Grid>
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-    </Grid.RowDefinitions>
+  <TabControl SelectedIndex="{Binding SelectedTab}">
+    <TabItem Header="Image à jour">
+      <ContentControl Content="{Binding Compose}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
+    </TabItem>
+    <TabItem Header="Téléchargements">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-    <!-- Ouverture ou suppression d'une image. -->
-    <Grid Visibility="{Binding Operation.IsRunning, Converter={StaticResource BoolToVisibility}}">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" MaxWidth="980" />
-      </Grid.ColumnDefinitions>
-      <Border Style="{StaticResource CardBorder}" Margin="0,0,8,12">
-        <DockPanel>
-          <Button DockPanel.Dock="Right" Content="Annuler" Margin="16,0,0,0" Command="{Binding Operation.CancelCommand}" />
-          <StackPanel VerticalAlignment="Center">
-            <TextBlock Text="{Binding Operation.Text}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
-            <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding Operation.Percent, Mode=OneWay, TargetNullValue=0}"
-                         IsIndeterminate="{Binding Operation.IsPercentUnknown}" />
-          </StackPanel>
-        </DockPanel>
-      </Border>
-    </Grid>
+        <!-- Ouverture ou suppression d'une image. -->
+        <Grid Visibility="{Binding Operation.IsRunning, Converter={StaticResource BoolToVisibility}}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MaxWidth="980" />
+          </Grid.ColumnDefinitions>
+          <Border Style="{StaticResource CardBorder}" Margin="0,0,8,12">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Annuler" Margin="16,0,0,0" Command="{Binding Operation.CancelCommand}" />
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Operation.Text}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
+                <ProgressBar Height="6" Minimum="0" Maximum="100" Value="{Binding Operation.Percent, Mode=OneWay, TargetNullValue=0}"
+                             IsIndeterminate="{Binding Operation.IsPercentUnknown}" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+        </Grid>
 
-    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-      <Grid Margin="0,0,8,0">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" MaxWidth="980" />
-        </Grid.ColumnDefinitions>
-        <StackPanel>
-          <!-- ===== Choix ===== -->
-          <Border Style="{StaticResource CardBorder}">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+          <Grid Margin="0,0,8,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" MaxWidth="980" />
+            </Grid.ColumnDefinitions>
             <StackPanel>
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="16" />
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="16" />
-                  <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+              <!-- ===== Choix ===== -->
+              <Border Style="{StaticResource CardBorder}">
                 <StackPanel>
-                  <TextBlock Text="Système" Style="{StaticResource LabelText}" />
-                  <ComboBox ItemsSource="{Binding SystemChoices}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedSystem}" AutomationProperties.Name="Système" />
-                </StackPanel>
-                <StackPanel Grid.Column="2" Visibility="{Binding HasLists, Converter={StaticResource BoolToVisibility}}">
-                  <DockPanel>
-                    <TextBlock Text="Version" Style="{StaticResource LabelText}" />
-                    <ProgressBar Style="{StaticResource ReadingBar}" AutomationProperties.Name="Lecture des versions"
-                                 Visibility="{Binding IsLoadingVersions, Converter={StaticResource BoolToVisibility}}" />
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="16" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="16" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel>
+                      <TextBlock Text="Système" Style="{StaticResource LabelText}" />
+                      <ComboBox ItemsSource="{Binding SystemChoices}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedSystem}" AutomationProperties.Name="Système" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Visibility="{Binding HasLists, Converter={StaticResource BoolToVisibility}}">
+                      <DockPanel>
+                        <TextBlock Text="Version" Style="{StaticResource LabelText}" />
+                        <ProgressBar Style="{StaticResource ReadingBar}" AutomationProperties.Name="Lecture des versions"
+                                     Visibility="{Binding IsLoadingVersions, Converter={StaticResource BoolToVisibility}}" />
+                      </DockPanel>
+                      <ComboBox Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}"
+                                ItemsSource="{Binding Choice.Versions}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedVersion}"
+                                IsDropDownOpen="{Binding Choice.IsVersionListOpen, Mode=TwoWay}" AutomationProperties.Name="Version" />
+                      <ComboBox Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}}" ItemsSource="{Binding LinuxChoice.Versions}"
+                                DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedVersion}" AutomationProperties.Name="Version" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+                      <TextBlock Text="Langue" Style="{StaticResource LabelText}" />
+                      <ComboBox ItemsSource="{Binding Choice.Languages}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedLanguage}" AutomationProperties.Name="Langue" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Margin="0,12,0,0" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+                      <TextBlock Text="Architecture" Style="{StaticResource LabelText}" />
+                      <ComboBox ItemsSource="{Binding Choice.Architectures}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedArchitecture}" AutomationProperties.Name="Architecture" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Margin="0,12,0,0"
+                                Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+                      <DockPanel>
+                        <TextBlock Text="Éditions" Style="{StaticResource LabelText}" />
+                        <ProgressBar Style="{StaticResource ReadingBar}" AutomationProperties.Name="Lecture des évaluations"
+                                     Visibility="{Binding Choice.IsLoadingEvaluations, Converter={StaticResource BoolToVisibility}}" />
+                      </DockPanel>
+                      <ComboBox ItemsSource="{Binding Choice.Editions}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedEdition}" AutomationProperties.Name="Éditions" />
+                    </StackPanel>
+
+                    <!-- Linux : architecture, édition, fichier. -->
+                    <StackPanel Grid.Column="4" Visibility="{Binding HasLinuxLists, Converter={StaticResource BoolToVisibility}}">
+                      <TextBlock Text="Architecture" Style="{StaticResource LabelText}" />
+                      <ComboBox ItemsSource="{Binding LinuxChoice.Architectures}" DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedArchitecture}" AutomationProperties.Name="Architecture" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Margin="0,12,0,0" Visibility="{Binding HasLinuxLists, Converter={StaticResource BoolToVisibility}}">
+                      <TextBlock Text="Édition" Style="{StaticResource LabelText}" />
+                      <ComboBox ItemsSource="{Binding LinuxChoice.Editions}" DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedEdition}" AutomationProperties.Name="Édition" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Margin="0,12,0,0" Visibility="{Binding HasLinuxLists, Converter={StaticResource BoolToVisibility}}">
+                      <TextBlock Text="Fichier" Style="{StaticResource LabelText}" />
+                      <ComboBox ItemsSource="{Binding LinuxChoice.Files}" DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedFile}" AutomationProperties.Name="Fichier" />
+                    </StackPanel>
+                  </Grid>
+
+                  <TextBlock Text="{Binding Notice}" Style="{StaticResource WarningText}" Margin="0,12,0,0" Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}" />
+                  <DockPanel Margin="0,14,0,0">
+                    <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Style="{StaticResource PrimaryButton}" MinWidth="140" VerticalAlignment="Center" Command="{Binding StartCommand}" />
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    <CheckBox DockPanel.Dock="Right" Content="Ouvrir après le téléchargement" IsChecked="{Binding OpenWhenDone}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                    <WrapPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                      <Button Content="{Binding PageText}" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding OpenPageCommand}"
+                              Visibility="{Binding ShowsPageLink, Converter={StaticResource BoolToVisibility}}" />
+                      <Button Content="Actualiser" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding RefreshCommand}" ToolTip="Relire les listes chez l'éditeur"
+                              Visibility="{Binding HasLists, Converter={StaticResource BoolToVisibility}}" />
+                      <Button Content="Importer un catalogue…" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding ImportCatalogCommand}" ToolTip="Fichier products.xml ou products.cab de Microsoft"
+                              Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+                      <TextBlock Text="{Binding DateText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
+                    </WrapPanel>
                   </DockPanel>
-                  <ComboBox Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}"
-                            ItemsSource="{Binding Choice.Versions}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedVersion}"
-                            IsDropDownOpen="{Binding Choice.IsVersionListOpen, Mode=TwoWay}" AutomationProperties.Name="Version" />
-                  <ComboBox Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}}" ItemsSource="{Binding LinuxChoice.Versions}"
-                            DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedVersion}" AutomationProperties.Name="Version" />
+
+                  <Border Style="{StaticResource ItemBorder}" Margin="0,14,0,0" Padding="0,14,0,0">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3*" />
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="https://… ou \\serveur\partage\image.iso" AutomationProperties.Name="Adresse">
+                        <TextBox.InputBindings>
+                          <KeyBinding Key="Enter" Command="{Binding AddAddressCommand}" />
+                        </TextBox.InputBindings>
+                      </TextBox>
+                      <TextBox Grid.Column="1" Margin="8,0" Text="{Binding Sha256, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Empreinte (facultative)" AutomationProperties.Name="Empreinte" />
+                      <Button Grid.Column="2" Content="Télécharger" MinWidth="140" Command="{Binding AddAddressCommand}" AutomationProperties.Name="Télécharger l'adresse" />
+                    </Grid>
+                  </Border>
                 </StackPanel>
-                <StackPanel Grid.Column="4" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                  <TextBlock Text="Langue" Style="{StaticResource LabelText}" />
-                  <ComboBox ItemsSource="{Binding Choice.Languages}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedLanguage}" AutomationProperties.Name="Langue" />
+              </Border>
+
+              <!-- ===== En cours ===== -->
+              <Border Style="{StaticResource CardBorder}" Visibility="{Binding Downloads.Count, Converter={StaticResource CountToVisibility}}">
+                <StackPanel>
+                  <TextBlock Text="En cours" Style="{StaticResource SectionTitleText}" />
+                  <ItemsControl ItemsSource="{Binding Downloads}" ItemTemplate="{StaticResource DownloadTemplate}" Focusable="False" />
                 </StackPanel>
-                <StackPanel Grid.Row="1" Margin="0,12,0,0" Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                  <TextBlock Text="Architecture" Style="{StaticResource LabelText}" />
-                  <ComboBox ItemsSource="{Binding Choice.Architectures}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedArchitecture}" AutomationProperties.Name="Architecture" />
-                </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Margin="0,12,0,0"
-                            Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                  <DockPanel>
-                    <TextBlock Text="Éditions" Style="{StaticResource LabelText}" />
-                    <ProgressBar Style="{StaticResource ReadingBar}" AutomationProperties.Name="Lecture des évaluations"
-                                 Visibility="{Binding Choice.IsLoadingEvaluations, Converter={StaticResource BoolToVisibility}}" />
+              </Border>
+
+              <!-- ===== Bibliothèque ===== -->
+              <Border Style="{StaticResource CardBorder}">
+                <StackPanel>
+                  <TextBlock Text="Images" Style="{StaticResource SectionTitleText}" />
+                  <DockPanel Margin="0,0,0,10">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0">
+                      <CheckBox Content="Garder le fichier ESD" IsChecked="{Binding KeepEsd}" VerticalAlignment="Center" Margin="0,0,16,0" />
+                      <Button Content="Ouvrir" Command="{Binding OpenLibraryFolderCommand}" AutomationProperties.Name="Ouvrir le dossier des images" />
+                      <Button Content="Changer…" Margin="8,0,0,0" Command="{Binding ChangeFolderCommand}" AutomationProperties.Name="Changer le dossier des images" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding Folder}" Style="{StaticResource ItemDetails}" Margin="0" VerticalAlignment="Center" />
                   </DockPanel>
-                  <ComboBox ItemsSource="{Binding Choice.Editions}" DisplayMemberPath="Label" SelectedItem="{Binding Choice.SelectedEdition}" AutomationProperties.Name="Éditions" />
+                  <ItemsControl ItemsSource="{Binding Images}" ItemTemplate="{StaticResource ImageTemplate}" Focusable="False" />
+                  <TextBlock Text="Aucune image" Style="{StaticResource CaptionText}" Visibility="{Binding HasNoImages, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
-
-                <!-- Linux : architecture, édition, fichier. -->
-                <StackPanel Grid.Column="4" Visibility="{Binding HasLinuxLists, Converter={StaticResource BoolToVisibility}}">
-                  <TextBlock Text="Architecture" Style="{StaticResource LabelText}" />
-                  <ComboBox ItemsSource="{Binding LinuxChoice.Architectures}" DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedArchitecture}" AutomationProperties.Name="Architecture" />
-                </StackPanel>
-                <StackPanel Grid.Row="1" Margin="0,12,0,0" Visibility="{Binding HasLinuxLists, Converter={StaticResource BoolToVisibility}}">
-                  <TextBlock Text="Édition" Style="{StaticResource LabelText}" />
-                  <ComboBox ItemsSource="{Binding LinuxChoice.Editions}" DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedEdition}" AutomationProperties.Name="Édition" />
-                </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Margin="0,12,0,0" Visibility="{Binding HasLinuxLists, Converter={StaticResource BoolToVisibility}}">
-                  <TextBlock Text="Fichier" Style="{StaticResource LabelText}" />
-                  <ComboBox ItemsSource="{Binding LinuxChoice.Files}" DisplayMemberPath="Label" SelectedItem="{Binding LinuxChoice.SelectedFile}" AutomationProperties.Name="Fichier" />
-                </StackPanel>
-              </Grid>
-
-              <TextBlock Text="{Binding Notice}" Style="{StaticResource WarningText}" Margin="0,12,0,0" Visibility="{Binding Notice, Converter={StaticResource NullToVisibility}}" />
-              <DockPanel Margin="0,14,0,0">
-                <Button DockPanel.Dock="Right" Content="{Binding ActionText}" Style="{StaticResource PrimaryButton}" MinWidth="140" VerticalAlignment="Center" Command="{Binding StartCommand}" />
-                <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" />
-                <CheckBox DockPanel.Dock="Right" Content="Ouvrir après le téléchargement" IsChecked="{Binding OpenWhenDone}" VerticalAlignment="Center" Margin="0,0,16,0" />
-                <WrapPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                  <Button Content="{Binding PageText}" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding OpenPageCommand}"
-                          Visibility="{Binding ShowsPageLink, Converter={StaticResource BoolToVisibility}}" />
-                  <Button Content="Actualiser" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding RefreshCommand}" ToolTip="Relire les listes chez l'éditeur"
-                          Visibility="{Binding HasLists, Converter={StaticResource BoolToVisibility}}" />
-                  <Button Content="Importer un catalogue…" Style="{StaticResource LinkButton}" Margin="-4,0,16,0" Command="{Binding ImportCatalogCommand}" ToolTip="Fichier products.xml ou products.cab de Microsoft"
-                          Visibility="{Binding IsLinux, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
-                  <TextBlock Text="{Binding DateText}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
-                </WrapPanel>
-              </DockPanel>
-
-              <Border Style="{StaticResource ItemBorder}" Margin="0,14,0,0" Padding="0,14,0,0">
-                <Grid>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="3*" />
-                    <ColumnDefinition Width="2*" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="https://… ou \\serveur\partage\image.iso" AutomationProperties.Name="Adresse">
-                    <TextBox.InputBindings>
-                      <KeyBinding Key="Enter" Command="{Binding AddAddressCommand}" />
-                    </TextBox.InputBindings>
-                  </TextBox>
-                  <TextBox Grid.Column="1" Margin="8,0" Text="{Binding Sha256, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="Empreinte (facultative)" AutomationProperties.Name="Empreinte" />
-                  <Button Grid.Column="2" Content="Télécharger" MinWidth="140" Command="{Binding AddAddressCommand}" AutomationProperties.Name="Télécharger l'adresse" />
-                </Grid>
               </Border>
             </StackPanel>
-          </Border>
-
-          <!-- ===== En cours ===== -->
-          <Border Style="{StaticResource CardBorder}" Visibility="{Binding Downloads.Count, Converter={StaticResource CountToVisibility}}">
-            <StackPanel>
-              <TextBlock Text="En cours" Style="{StaticResource SectionTitleText}" />
-              <ItemsControl ItemsSource="{Binding Downloads}" ItemTemplate="{StaticResource DownloadTemplate}" Focusable="False" />
-            </StackPanel>
-          </Border>
-
-          <!-- ===== Bibliothèque ===== -->
-          <Border Style="{StaticResource CardBorder}">
-            <StackPanel>
-              <TextBlock Text="Images" Style="{StaticResource SectionTitleText}" />
-              <DockPanel Margin="0,0,0,10">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0">
-                  <CheckBox Content="Garder le fichier ESD" IsChecked="{Binding KeepEsd}" VerticalAlignment="Center" Margin="0,0,16,0" />
-                  <Button Content="Ouvrir" Command="{Binding OpenLibraryFolderCommand}" AutomationProperties.Name="Ouvrir le dossier des images" />
-                  <Button Content="Changer…" Margin="8,0,0,0" Command="{Binding ChangeFolderCommand}" AutomationProperties.Name="Changer le dossier des images" />
-                </StackPanel>
-                <TextBlock Text="{Binding Folder}" Style="{StaticResource ItemDetails}" Margin="0" VerticalAlignment="Center" />
-              </DockPanel>
-              <ItemsControl ItemsSource="{Binding Images}" ItemTemplate="{StaticResource ImageTemplate}" Focusable="False" />
-              <TextBlock Text="Aucune image" Style="{StaticResource CaptionText}" Visibility="{Binding HasNoImages, Converter={StaticResource BoolToVisibility}}" />
-            </StackPanel>
-          </Border>
-        </StackPanel>
+          </Grid>
+        </ScrollViewer>
       </Grid>
-    </ScrollViewer>
-  </Grid>
+    </TabItem>
+  </TabControl>
 </UserControl>

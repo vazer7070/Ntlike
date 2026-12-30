@@ -104,6 +104,9 @@ public sealed record BuildContents
 
     /// <summary>Écrire le rapport à côté du premier fichier produit.</summary>
     public bool WritesReport { get; init; } = true;
+
+    /// <summary>Nom du rapport à côté du fichier produit ; null = celui du preset.</summary>
+    public string? ReportName { get; init; }
 }
 
 /// <summary>Place occupée sur le volume d'un chemin.</summary>
@@ -204,6 +207,12 @@ public sealed class BuildPlan
 
     /// <summary>Problèmes de validation et avertissements de planification.</summary>
     public List<ValidationIssue> Issues { get; init; } = new();
+
+    /// <summary>Rang de la première étape qui suit les images et l'ISO : kits, serveurs, publications.</summary>
+    internal int PublicationIndex { get; set; }
+
+    /// <summary>Rang de la première commande libre d'après la construction.</summary>
+    internal int AfterBuildIndex { get; set; }
 
     /// <summary>Avis de la planification seule, avant le retrait de ceux que la validation a déjà donnés.</summary>
     internal IReadOnlyList<ValidationIssue> PlanningIssues { get; set; } = [];

@@ -49,6 +49,7 @@ public sealed class TestHost : IDisposable
         // Aucun accès au réseau pendant les tests.
         services.AddSingleton<IDownloadCatalogs, FakeDownloadCatalogs>();
         services.AddSingleton<ILinuxCatalogs, FakeLinuxCatalogs>();
+        services.AddSingleton<ICompositions>(Compositions);
         services.AddSingleton<IUpdateCatalog>(UpdateCatalog);
         services.AddSingleton(new FileDownloader(new HttpClient(UpdateCatalog, disposeHandler: false), new FileDownloaderOptions { RetryDelays = [] }));
         services.AddSingleton(_ => new Ntlike.Core.Updates.PackageCache(Path.Combine(_packages.FullName, "extraits")));
@@ -91,6 +92,9 @@ public sealed class TestHost : IDisposable
         services.AddSingleton(_ => new Ntlike.Core.Import.PresetHistory(Path.Combine(_packages.FullName, "historique")));
         services.AddSingleton(_ => new Ntlike.Core.Import.PresetAutosave(Path.Combine(_packages.FullName, "travail")));
 
+        // Ni liste de constructions du profil.
+        services.AddSingleton(_ => new Ntlike.Core.Conversion.BuildQueue(Path.Combine(_packages.FullName, "constructions.json")));
+
         // Messagerie isolée par hôte de test (WeakReferenceMessenger.Default est global).
         services.AddSingleton<IMessenger>(Messenger);
         configure?.Invoke(services);
@@ -106,6 +110,9 @@ public sealed class TestHost : IDisposable
 
     /// <summary>Catalogue des mises à jour et serveur de ses fichiers.</summary>
     public FakeUpdateCatalog UpdateCatalog { get; } = new();
+
+    /// <summary>Images composées de l'espace de travail.</summary>
+    public FakeCompositions Compositions { get; } = new();
 
     /// <summary>Catalogues des constructeurs et identité de l'ordinateur.</summary>
     public FakeDriverPackCatalog DriverPacks { get; } = new();

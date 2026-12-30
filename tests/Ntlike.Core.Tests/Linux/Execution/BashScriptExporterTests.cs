@@ -166,7 +166,9 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
 
         File.WriteAllText(_directory + "/fichiers/source.txt", "contenu");
         File.WriteAllText(_directory + "/ici.json", "{}");
-        File.WriteAllText(_directory + "/bin/wsl.exe", $"#!/bin/bash\nprintf '%s\\n' \"$*\" >>{_directory}/wsl.txt\n[ \"$2\" = Ubuntu ] || exit 1\nshift 5\nexec \"$@\"\n");
+        // Windows PowerShell met une marque d'ordre des octets devant les secrets quand sa console est en UTF-8.
+        File.WriteAllText(_directory + "/bin/wsl.exe", $"#!/bin/bash\nprintf '%s\\n' \"$*\" >>{_directory}/wsl.txt\n[ \"$2\" = Ubuntu ] || exit 1\n"
+            + "case \"$*\" in *'--secrets -'*) shift 5; { printf '\\xEF\\xBB\\xBF'; cat; } | \"$@\"; exit ;; esac\nshift 5\nexec \"$@\"\n");
         File.WriteAllText(_directory + "/ntlike.exe", $"#!/bin/bash\nprintf '%s\\n' \"$@\" >{_directory}/appel\n");
         Bash($"chmod 755 {_directory}/bin/* {_directory}/ntlike.exe");
         var start = $"cd {_directory} && env TMPDIR={_directory}/temp PATH={_directory}/bin:$PATH {ScriptRuntime.Pwsh} -NoProfile -File construction.ps1";

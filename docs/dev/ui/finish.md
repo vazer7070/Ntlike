@@ -16,10 +16,14 @@
 - Une construction interrompue est en haut de la page, avec « Reprendre », « Abandonner » et son journal. La reprise ne pose de question
   que si des étapes finies sont à refaire ou si quelque chose a changé ; « Appliquer » demande d'abord de l'abandonner.
 - L'onglet des constructions réunit celles de l'espace de travail (journal et rapport sur le disque) et les simulations de la session.
+- L'onglet « Liste » (`BuildQueueViewModel`) garde ses constructions dans `%APPDATA%\NTLike\constructions.json`, partagé avec `ntlike queue`. Les
+  secrets à saisir sont demandés une fois, au départ. « Arrêter » coupe la construction en cours et garde les suivantes.
 - Le script exporté d'un plan avec des erreurs se lance avec `-AllowPlanErrors`, ajouté à la commande affichée.
 
 ## Limites
 
+- Une image .wim ou .esd seule est modifiée sur place : deux constructions de la liste sur le même fichier s'enchaînent sur le résultat l'une de
+  l'autre. La liste le dit avant ; un ISO ou un dossier de support n'a pas ce problème.
 - Une construction en échec ou annulée, si c'est la dernière, a « Reprendre » sur sa ligne de l'historique. Elle ne bloque pas une
   nouvelle construction.
 - « Reprendre » d'une construction interrompue rouvre son preset et sa source. Un preset jamais enregistré doit être ouvert avant.

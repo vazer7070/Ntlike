@@ -50,7 +50,7 @@ internal sealed partial class DownloadService
     /// <summary>Distributions ; celles de NTLike par défaut.</summary>
     public LinuxDownloadSources? LinuxSources { get; init; }
 
-    private LinuxDownloadService Linux => _linux ??= new LinuxDownloadService(connection.Client, Path.Combine(CacheFolder, "Linux"), LinuxSources);
+    public LinuxDownloadService Linux => _linux ??= new LinuxDownloadService(connection.Client, Path.Combine(CacheFolder, "Linux"), LinuxSources);
 
     /// <summary>Familles de Windows, puis distributions Linux.</summary>
     public IReadOnlyList<DownloadFamilyJson> ListFamilies() =>

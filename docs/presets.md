@@ -233,6 +233,7 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 | `enabled` | `false` | Active la recherche. |
 | `kinds` | tous | Types cherchés : `cumulative`, `dotNet`, `servicingStack` (avant Windows 11 et Windows Server 2022), `safeOS` (seulement si `bootImage.serviceWinRE` est activé) `setupDynamicUpdate` (seulement avec un support) et `oobe` (Windows 11). |
 | `includePreviews` | `false` | Accepte les préversions. |
+| `build` | `null` | Build à atteindre (`26100.4349`) ou article de sa mise à jour cumulative (`KB5060842`), au lieu du plus récent. Les autres mises à jour sont celles publiées au plus tard le même jour. |
 | `folder` | `{workspace}\Updates` | Dossier des fichiers, un sous-dossier par version et architecture (`Windows11-25H2-x64`). |
 
 - Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes, qui le vérifient de nouveau.
@@ -1471,6 +1472,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-UPD-020` | Avertissement | `updates.online` activé sans aucun type (`kinds` vide) : rien n'est cherché. |
 | `NTL-UPD-021` | Avertissement | Type de `updates.online.kinds` qui ne se cherche pas en ligne (module linguistique, composant Windows PE…) : il est ignoré. |
 | `NTL-UPD-022` | Erreur | Dossier `updates.online.folder` incorrect (caractère interdit). |
+| `NTL-UPD-040` | Erreur | `updates.online.build` n'est ni un build et sa révision, ni un article. |
 | `NTL-UPD-101` | Erreur | Mise à jour sans image cible (`targets` vaut `none`). |
 | `NTL-UPD-102` | Avertissement | Mise à jour visant une image qui ne sera pas traitée (`winRE` sans `bootImage.serviceWinRE`, `bootWinPE` ou `bootSetup` sans traitement de boot.wim). |
 | `NTL-UPD-103` | Avertissement | `resetBase` sans `startComponentCleanup` : sans effet. |
@@ -1805,6 +1807,32 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-VHD-102` | Erreur | Taille du disque virtuel hors limites : 1 à 65536 Go (.vhdx), 2040 Go au plus (.vhd). |
 | `NTL-VHD-103` | Avertissement | Disque virtuel de moins de 20 Go : Windows n'y tiendra sans doute pas. |
 | `NTL-VHD-104` | Erreur | Index de l'édition du disque virtuel inférieur à 1. |
+
+### Conversion d'images
+
+Ces codes ne viennent pas d'un preset, mais de `ntlike image convert`, `edit` et `merge`, et de la fenêtre « Convertir » de la page « Source ».
+
+| Code | Gravité | Signification |
+|---|---|---|
+| `NTL-IMG-001` | Erreur | Aucune édition à écrire, plusieurs éditions pour un disque virtuel, ou source qui est déjà un disque virtuel. |
+| `NTL-IMG-002` | Erreur | Édition absente de la source. |
+| `NTL-IMG-003` | Erreur | Résultat sans chemin, chemin inutilisable, ou extension qui n'est pas celle du format. |
+| `NTL-IMG-004` | Erreur | Le résultat existe déjà, ou ses parties `.swm` porteraient le nom de celles d'une autre image : `--force`, ou la confirmation de la fenêtre, les remplace. |
+| `NTL-IMG-005` | Erreur | Le résultat écraserait une source, ou serait dans le dossier d'une source. |
+| `NTL-IMG-006` | Erreur | Un dossier ou un ISO sans support complet parmi les sources. |
+| `NTL-IMG-007` | Erreur | Parties d'un jeu .swm qui n'ont pas le même nom. |
+| `NTL-IMG-008` | Erreur | Taille d'une partie ou du disque hors limites. |
+| `NTL-IMG-009` | Erreur | Caractère interdit dans le nom ou la description d'une édition. |
+| `NTL-IMG-101` | Avertissement | Éditions d'une architecture que ce programme d'installation n'installe pas. |
+| `NTL-IMG-102` | Avertissement | Éditions plus récentes que le programme d'installation. |
+| `NTL-IMG-103` | Avertissement | `ei.cfg` changé ou ajouté, ou `PID.txt` retiré sur le résultat, pour que toutes les éditions soient proposées. |
+| `NTL-IMG-104` | Avertissement | Le fichier de réponses du support choisit une édition : il est copié tel quel. |
+| `NTL-IMG-105` | Avertissement | Plusieurs éditions portent le même nom. |
+| `NTL-IMG-106` | Avertissement | Plusieurs versions de Windows sur un même support : Microsoft ne le décrit pas. |
+| `NTL-IMG-107` | Avertissement | Fichier trop grand pour une clé FAT32. |
+| `NTL-IMG-108` | Information | Compression ESD, la plus lente. |
+| `NTL-IMG-109` | Avertissement | `ei.cfg` ou `PID.txt` gardé alors qu'il choisit une édition qui peut manquer au résultat. |
+| `NTL-IMG-110` | Information | Nom d'édition changé pour rester unique. |
 
 ### FOG
 

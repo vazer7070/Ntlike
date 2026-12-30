@@ -161,7 +161,7 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
 ### Validation et codes
 - Codes `NTL-<DOMAINE>-NNN` : `PRESET`, `PLAN`, `SECRET`, `DISM`, `COMP` (composants), `UPD`, `DRV`, `REG`, `SVC`,
   `FILE`, `ADD` (éléments ajoutés à l'image), `CMD` (commandes de la construction), `UNATT`, `DOM`, `POST`, `FOG`, `WDS`,
-  `PXE`, `NET` (kit réseau), `MEDIA`, `ISO`, `VHD` (disque virtuel), `USB`, `EXEC`, `HOST` (Windows installé).
+  `PXE`, `NET` (kit réseau), `MEDIA`, `ISO`, `VHD` (disque virtuel), `IMG` (conversions d'images), `USB`, `EXEC`, `HOST` (Windows installé).
 - Un message tient en une phrase de 120 caractères au plus, avec les noms que montrent les pages, sans nom de propriété JSON ;
   l'explication va dans `ValidationIssue.Detail`. `PlanAssert.WellFormed` et les cas de règles le vérifient.
 - `PresetValidator` signale les incohérences du preset ; les planners signalent ce qu'ils découvrent en planifiant.

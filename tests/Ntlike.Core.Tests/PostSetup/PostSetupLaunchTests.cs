@@ -5,6 +5,8 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Deployment.Disks;
 using Ntlike.Core.Tests.TestSupport;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
 
@@ -121,7 +123,7 @@ public class PostSetupLaunchTests
         Assert.All(lines.Where(l => l.Contains("exit", StringComparison.Ordinal) && !l.StartsWith("rem ", StringComparison.Ordinal)), l => Assert.EndsWith("exit /b 0", l, StringComparison.Ordinal));
 
         // PostSetup.ps1 peut supprimer Launch.cmd : cmd.exe ne doit plus rien y lire ensuite.
-        Assert.Contains(lines, l => l.EndsWith("-File \"%NTL_SCRIPTS%\\PostSetup.ps1\" -Trigger %NTL_TRIGGER% >>\"%NTL_LOGDIR%\\PostSetup.console.log\" 2>&1 & exit /b 0", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.EndsWith("-File \"%NTL_SCRIPTS%\\PostSetup.ps1\" -Trigger %NTL_TRIGGER% >>\"%NTL_LOGDIR%\\PostSetup.console-%NTL_TRIGGER%.log\" 2>&1 & exit /b 0", StringComparison.Ordinal));
         var clean = content[IndexOf(content, ":ntl_clean")..];
         Assert.Contains(@"HKLM\SYSTEM\Setup\FirstBoot\PreOobe"" /v NTLike /f", clean);
         Assert.Contains(@"HKLM\SYSTEM\Setup\FirstBoot\PostOobe"" /v NTLike /f", clean);
@@ -129,9 +131,75 @@ public class PostSetupLaunchTests
         Assert.Contains(@"/delete /tn ""\NTLike\PostSetupLaunch"" /f", clean);
         Assert.Contains(@"del /f /q ""%SystemRoot%\Setup\NTLike\State\PostSetup.restart-owed""", clean);
 
-        // Le service ne s'efface qu'une fois la tâche créée.
-        Assert.True(IndexOf(content, "/create /tn") < IndexOf(content, "if %ERRORLEVEL% NEQ 0 goto ntl_direct"));
-        Assert.True(IndexOf(content, "if %ERRORLEVEL% NEQ 0 goto ntl_direct") < IndexOf(content, "\\Services\\NTLikeLaunch"));
+        // Le service ne s'efface qu'une fois la tâche créée ; « || » voit aussi un journal occupé, qui ne change pas ERRORLEVEL.
+        var create = Assert.Single(lines, l => l.Contains("/create /tn", StringComparison.Ordinal));
+        Assert.EndsWith(" 2>&1 || goto ntl_direct", create, StringComparison.Ordinal);
+        Assert.True(IndexOf(content, create) < IndexOf(content, "\\Services\\NTLikeLaunch"));
+    }
+
+    /// <summary>
+    /// cmd.exe refuse d'écrire dans un fichier qu'un autre tient ouvert, et saute alors la commande : la tâche garde le journal de sa
+    /// console pendant toute l'attente. Chaque déclencheur a donc le sien.
+    /// </summary>
+    [Fact]
+    public void Triggers_NeverShareTheLogOfTheirConsole()
+    {
+        var preview = Preview(Simple(PostSetupLaunch.Automatic));
+        string Log(string file, string start) => Regex.Match(preview.FileContent(file), "(?m)^" + Regex.Escape(start) + ".* >>\"([^\"]+)\" 2>&1").Groups[1].Value;
+        var started = Log("Launch.cmd", "\"%NTL_PS%\"");
+        var logs = new[] { "Specialize", "PreOobe", "PostOobe", "Startup" }.Select(t => started.Replace("%NTL_TRIGGER%", t, StringComparison.Ordinal)).Append(Log("SetupComplete.cmd", "\"%NTL_PS%\"")).ToList();
+
+        Assert.Equal(5, logs.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(logs, l => Assert.EndsWith(".log", l, StringComparison.Ordinal));
+        // Sans la tâche, le service attend lui-même : même journal qu'elle.
+        Assert.Equal(logs[3], Log("Launch.cmd", "start \"\" /b \"%NTL_PS%\""));
+    }
+
+    /// <summary>Les mêmes scripts, joués par cmd.exe : la tâche attend encore quand Windows lance les deux autres.</summary>
+    [CmdFact]
+    public async Task Triggers_StartWhileTheTaskIsStillWaiting()
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-declencheurs-");
+        try
+        {
+            var scripts = Directory.CreateDirectory(Path.Combine(folder.FullName, "Setup", "NTLike", "Scripts")).FullName;
+            var preview = Preview(Simple(PostSetupLaunch.Automatic));
+            foreach (var name in new[] { "Launch.cmd", "SetupComplete.cmd" })
+            {
+                // Seul PowerShell est remplacé ; la redirection reste celle de NTLike.
+                var content = Regex.Replace(preview.FileContent(name), "\"%NTL_PS%\" .*?-File \"([^\"]+)\\\\PostSetup\\.ps1\"", "call \"$1\\essai.cmd\"");
+                File.WriteAllText(Path.Combine(scripts, name), content.Replace("%SystemRoot%", WindowsPrograms.PathOf(folder.FullName), StringComparison.Ordinal), Encoding.ASCII);
+            }
+
+            File.WriteAllText(Path.Combine(scripts, "PostSetup.ps1"), string.Empty);
+            File.WriteAllText(
+                Path.Combine(scripts, "essai.cmd"),
+                string.Join("\r\n", "@echo off", "echo x >\"%~dp0vu%2.txt\"", "if not \"%2\"==\"Startup\" exit /b 0", "for /l %%i in (1,1,40) do if not exist \"%~dp0fin.txt\" ping -n 2 127.0.0.1 >nul", "echo x >\"%~dp0attente.txt\"", "exit /b 0", string.Empty),
+                Encoding.ASCII);
+            bool Seen(string name) => File.Exists(Path.Combine(scripts, name + ".txt"));
+            (int Code, string Output) Launch(string name, params string[] arguments) => WindowsPrograms.Run(WindowsPrograms.Cmd!, ["/d", "/c", WindowsPrograms.PathOf(Path.Combine(scripts, name)), .. arguments]);
+
+            var task = Task.Run(() => Launch("Launch.cmd", "Startup"));
+            for (var i = 0; i < 300 && !Seen("vuStartup") && !task.IsCompleted; i++)
+            {
+                await Task.Delay(200);
+            }
+
+            Assert.True(Seen("vuStartup"));
+            var oobe = Launch("Launch.cmd", "PostOobe");
+            var complete = Launch("SetupComplete.cmd");
+            var waiting = !Seen("attente");
+            File.WriteAllText(Path.Combine(scripts, "fin.txt"), "x");
+
+            Assert.Equal((0, 0, 0), (oobe.Code, complete.Code, (await task).Code));
+            Assert.True(waiting);
+            Assert.True(Seen("vuPostOobe"), oobe.Output);
+            Assert.True(Seen("vu"), complete.Output);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Fact]
@@ -341,6 +409,47 @@ public class PostSetupLaunchTests
         Assert.Empty(sandbox.Launchers);
     }
 
+    /// <summary>
+    /// PostOobe a commencé la phase et demandé un redémarrage : pendant les trente secondes qui le précèdent, SetupComplete.cmd suit, ou
+    /// la tâche voit la fin de l'OOBE. Le second déclencheur laisse la suite à la reprise, avec ses secrets.
+    /// </summary>
+    [Theory]
+    [InlineData("SetupComplete")]
+    [InlineData("Startup")]
+    public void Triggers_BeforeTheRestartOfAnother_LeaveTheRestAndItsSecrets(string second)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Simple(PostSetupLaunch.Automatic);
+        preset.PostSetup.Software[0].RestartAfter = RestartBehavior.Always;
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Deux", Content = "param([string]$Cle)\r\n" + Record.Replace("(Split-Path -Leaf $PSCommandPath)", "$Cle", StringComparison.Ordinal), SecretArguments = SecretValue.FromPlain("Cle-de-deux") });
+        using var sandbox = Create(preset, doubles: """
+            function Get-NtlikeUptime { if (Test-Path -LiteralPath (Join-Path $TestRoot 'redemarre')) { return 5000 }; return [Environment]::TickCount }
+            function Start-NtlikePause { param([int]$Seconds) }
+            """);
+        sandbox.RegisterLaunch();
+        sandbox.Run(trigger: "PostOobe");
+        Assert.Equal((1, true), (sandbox.Restarts, sandbox.ResumeRegistered()));
+
+        sandbox.Run(trigger: second);
+
+        Assert.Contains("Redémarrage en cours", sandbox.Log());
+        Assert.Equal(["un.ps1"], Calls(sandbox));
+        Assert.True(Directory.Exists(sandbox.Payload("Scripts", "Secrets")));
+        Assert.Equal(["PostOobe"], Regex.Matches(sandbox.Log(), @"Déclencheur : (\w+)\.").Select(m => m.Groups[1].Value));
+        Assert.Equal((1, true), (sandbox.Restarts, sandbox.ResumeRegistered()));
+
+        File.WriteAllText(Path.Combine(sandbox.Root, "redemarre"), "x");
+        var end = sandbox.Run(resume: true);
+
+        Assert.True(end.ExitCode == 0, end.StandardOutput + end.StandardError);
+        Assert.Equal(["un.ps1", "Cle-de-deux"], Calls(sandbox));
+        Assert.False(Directory.Exists(sandbox.Payload("Scripts", "Secrets")));
+    }
+
     /// <summary>SetupComplete.cmd d'origine : avant tout le reste, une seule fois malgré un redémarrage, et son échec n'arrête rien.</summary>
     [Fact]
     public void OriginalSetupComplete_RunsOnceBeforeEverything()
@@ -377,7 +486,7 @@ public class PostSetupLaunchTests
 
     /// <summary>
     /// Une ligne du tableau des coupures par cas : l'ordinateur s'éteint à cet endroit, redémarre, et tout ce qui est enregistré
-    /// au démarrage est lancé. Chaque élément est exécuté une fois, et ni tâche, ni déclencheur ne restent.
+    /// au démarrage est lancé. Chaque élément est exécuté une fois, et ni tâche, ni déclencheur, ni script du preset ne restent.
     /// </summary>
     [Theory]
     [InlineData("attente", "function Start-NtlikePause { param([int]$Seconds) Cut 'x' }")]
@@ -417,6 +526,67 @@ public class PostSetupLaunchTests
         Assert.Equal(["un.ps1", "deux"], Calls(sandbox));
         Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.resume.json")));
         Assert.True(File.Exists(sandbox.Payload("State", "PostSetup.done")));
+        Assert.False(Directory.Exists(sandbox.Payload("Scripts", "Custom")));
+    }
+
+    /// <summary>
+    /// Coupure juste après l'effacement de l'avancement, à la fin d'une phase arrêtée par un échec bloquant : rien ne la relancera,
+    /// les secrets des étapes ignorées sont donc déjà partis.
+    /// </summary>
+    [Theory]
+    [InlineData(PostSetupPhase.SetupComplete)]
+    [InlineData(PostSetupPhase.FirstLogon)]
+    public void PowerCut_AtTheEndLeavesNoSecretOfTheIgnoredSteps(PostSetupPhase phase)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Simple(PostSetupLaunch.Automatic);
+        (preset.PostSetup.Software[0].Phase, preset.PostSetup.Software[0].ContinueOnError) = (phase, false);
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Deux", Phase = phase, Content = "param($a)", SecretArguments = SecretValue.FromPlain(Secret) });
+        using var sandbox = Create(preset, "exit 1", Cut + """
+            function Test-NtlikeElevated { return $true }
+            $end = ${function:Unregister-NtlikeResume}
+            function Unregister-NtlikeResume { & $end; Cut 'x' }
+            """);
+        Assert.NotEmpty(sandbox.FilesContaining(Secret));
+
+        var name = phase == PostSetupPhase.FirstLogon ? PostSetupPaths.FirstLogonScriptName : PostSetupPaths.PostSetupScriptName;
+        Assert.Equal(99, sandbox.Run(name).ExitCode);
+
+        Assert.Contains("Étape ignorée (arrêt après un échec bloquant) : Script 01 : Deux", sandbox.Log(Path.GetFileNameWithoutExtension(name)));
+        Assert.False(sandbox.ResumeRegistered(Path.GetFileNameWithoutExtension(name)));
+        Assert.Empty(sandbox.FilesContaining(Secret));
+        Assert.False(Directory.Exists(sandbox.Payload("Scripts", "Custom")));
+    }
+
+    /// <summary>Un échec bloquant arrête la phase pour de bon : après une coupure pendant le nettoyage, les étapes ignorées ne sont pas exécutées.</summary>
+    [Fact]
+    public void PowerCut_AfterABlockingFailureStillIgnoresTheNextSteps()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Simple(PostSetupLaunch.Automatic);
+        preset.PostSetup.Software[0].ContinueOnError = false;
+        preset.PostSetup.Scripts.Add(new ScriptItem { Name = "Deux", Content = Record });
+        using var sandbox = Create(preset, Record + "exit 1", Cut + """
+            $clear = ${function:Clear-NtlikeProgress}
+            function Clear-NtlikeProgress { Cut 'x'; & $clear }
+            """);
+
+        Assert.Equal(99, sandbox.Run().ExitCode);
+        Assert.Equal(2, sandbox.Run(resume: true).ExitCode);
+
+        Assert.Equal(["un.ps1"], Calls(sandbox));
+        Assert.True(sandbox.Result().GetProperty("aborted").GetBoolean());
+        Assert.Contains(("Script 01 : Deux", "Skipped"), sandbox.Steps());
+        Assert.True(File.Exists(sandbox.Payload("Software", "01-un", "un.ps1")), "L'installateur reste, pour diagnostic.");
+        Assert.False(sandbox.ResumeRegistered());
     }
 
     /// <summary>Coupure pendant la première session : elle reprend, rien n'est refait, et l'ouverture automatique se referme.</summary>

@@ -64,7 +64,7 @@ internal static class PrivacyMap
         (PrivacyKind.Public, """
             components.removeBundles components.removeAppx components.removeCapabilities components.disableFeatures components.removePackages
             components.removeSystemApps components.removeTasks components.disableTasks components.protect features.enableFeatures
-            features.addCapabilities features.addAppx.regions languages.add languages.remove languages.default languages.fallback updates.packages.editions drivers.packs.manufacturer drivers.packs.model
+            features.addCapabilities features.addAppx.regions languages.add languages.remove languages.default languages.fallback updates.packages.editions updates.online.build drivers.packs.manufacturer drivers.packs.model
             drivers.packs.identifiers drivers.packs.osVersion drivers.packs.sha256 drivers.removeDrivers drivers.removeInboxDrivers registry.tweaks
             services.changes.name services.remove settings.allIntl settings.inputLocale settings.systemLocale settings.userLocale settings.uiLanguage
             settings.timeZone settings.edition additions.networkDrives.letter additions.firewallRules.localPorts additions.firewallRules.remotePorts
