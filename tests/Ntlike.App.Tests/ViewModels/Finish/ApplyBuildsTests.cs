@@ -4,6 +4,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.Core.Compose;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -64,6 +65,33 @@ public class ApplyBuildsTests
         Assert.Empty(host.Dialogs.Messages);
         Assert.Equal(RunStepStatus.Skipped, page.Run!.Steps[0].Status);
         await WaitAsync(() => page.Builds is [{ State: PlanRunState.Succeeded, CanResume: false }]);
+    });
+
+    /// <summary>La construction d'une composition reprend par elle : refaite du preset seul, elle publierait une image sans mises à jour ni essai.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_stopped_composition_is_resumed_by_itself(bool kept) => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        var page = await BuildAsync(host);
+        Interrupt(host, BuildState.Failed, "Parc");
+        if (kept)
+        {
+            host.Host.Compositions.Add(new Composition { Name = "Parc", Languages = ["fr-FR"] });
+        }
+
+        await page.RefreshCommand.ExecuteAsync(null);
+        var row = Assert.Single(page.Builds);
+        Assert.True(row.CanResume);
+        host.Dialogs.Messages.Clear();
+        host.Runner.Commands.Clear();
+
+        await page.ResumeRowCommand.ExecuteAsync(row);
+
+        Assert.Equal(kept ? ["construire Parc"] : [], host.Host.Compositions.Requests);
+        Assert.Empty(host.Runner.Commands);
+        Assert.Equal(kept ? 0 : 1, host.Dialogs.Messages.Count(m => m.Message.Contains("« Parc »", StringComparison.Ordinal) && m.Message.Contains("Image à jour", StringComparison.Ordinal)));
     });
 
     [Fact]
@@ -243,10 +271,11 @@ public class ApplyBuildsTests
     }
 
     /// <summary>Rend au journal l'état que laisse un programme tué avant de monter l'image.</summary>
-    private static void Interrupt(FinishHost host, BuildState state = BuildState.Running)
+    private static void Interrupt(FinishHost host, BuildState state = BuildState.Running, string? composition = null)
     {
         var path = host.Files.Files.Keys.Single(f => f.EndsWith(@"\journal.json", StringComparison.OrdinalIgnoreCase));
         var journal = JsonNode.Parse(host.Files.Files[path])!;
+        journal["composition"] = composition;
         journal["state"] = JsonNamingPolicy.CamelCase.ConvertName(state.ToString());
         journal["processId"] = int.MaxValue;
         foreach (var step in journal["steps"]!.AsArray().SkipWhile(s => !((string)s!["id"]!).Contains(":mount:", StringComparison.Ordinal)))

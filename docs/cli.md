@@ -689,7 +689,8 @@ ntlike build poste.ntlike.json --source D:\ISO\Win11.iso --index 6 --iso D:\ISO\
 `--resume` refait le plan, le compare à la construction arrêtée, contrôle la source, les images montées et les ruches, puis
 repart de la première étape à faire. Si le preset, un de ses fichiers ou l'image montée a changé, il repart avant ce changement
 et dit combien d'étapes finies sont refaites. Un secret changé n'est pas détecté. Le journal et le rapport de chaque
-construction sont dans le dossier `Constructions` de l'espace de travail.
+construction sont dans le dossier `Constructions` de l'espace de travail. La construction arrêtée d'une [composition](#ntlike-compose-build)
+est reprise par elle, avec ses mises à jour, son contrôle et son essai.
 
 `--start-at` continue la dernière construction de ce preset et de cette source : son rapport garde les étapes d'avant, avec leurs échecs.
 

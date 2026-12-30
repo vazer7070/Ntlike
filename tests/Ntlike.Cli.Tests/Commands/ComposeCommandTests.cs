@@ -7,6 +7,7 @@ using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Trials;
 using Ntlike.Tests.Shared;
 
@@ -138,6 +139,38 @@ public sealed class ComposeCommandTests : IDisposable
         Assert.Empty(_tools.Commands);
         Assert.Equal(ExitCodes.Success, Run("compose", "Bureautique", "--without-trial", "--yes").ExitCode);
         Assert.True(File.Exists(Image));
+    }
+
+    /// <summary>« build --resume » ne refait pas d'un preset seul le plan d'une composition : sans ses mises à jour ni son essai, une autre image sortirait.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_stopped_composition_is_resumed_by_itself_even_from_the_build_command(bool kept)
+    {
+        var preset = _folder.File("poste.ntlike.json");
+        PresetSerializer.SaveFile(preset, new Preset { Name = "Poste" });
+        _tools.Fails = c => c.Contains("création de l'ISO", StringComparison.Ordinal) ? 5 : null;
+        var stopped = Run("compose", "Bureautique", "--source", _folder.File("support"), "--edition", "Professional", "--preset", preset, "--yes");
+        Assert.True(stopped.ExitCode == ExitCodes.ExecutionFailed, stopped.All);
+        (_tools.Fails, string[] resume) = (null, ["build", preset, "--source", _folder.File("support"), "--resume", "--yes"]);
+        _tools.Commands.Clear();
+        if (!kept)
+        {
+            Assert.Equal(ExitCodes.Success, Run("compose", "delete", "Bureautique", "--yes").ExitCode);
+            var refused = Run(resume);
+            Assert.Equal(ExitCodes.InvalidArguments, refused.ExitCode);
+            Assert.Contains("« Bureautique »", refused.Errors);
+            Assert.Contains("ntlike compose build", refused.Errors);
+            Assert.Empty(_tools.Commands);
+            return;
+        }
+
+        var resumed = Run(resume);
+        Assert.True(resumed.ExitCode == ExitCodes.Success, resumed.All);
+        Assert.Contains("Construite", resumed.Output);
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(Image)).ServicePackBuild);
+        Assert.DoesNotContain(_tools.Commands, c => c.Contains("/Mount-Image", StringComparison.Ordinal));
+        Assert.Contains("À jour", Run("compose", "Bureautique", "--if-newer").Output);
     }
 
     private void Publish(int number, string build, int kb)

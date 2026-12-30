@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using Ntlike.Cli.Commands.Compose;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
 using Ntlike.Core.Deployment.Fog.Capture;
@@ -8,6 +9,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using Spectre.Console;
@@ -24,7 +26,9 @@ internal sealed class BuildCommand(
     PlanRunner runner,
     IFileSystem files,
     LinuxHostTrust linux,
-    PresetWriter presets) : AsyncCommand<BuildCommand.Settings>
+    PresetWriter presets,
+    Composers composers,
+    IEnumerable<ISecretProtector> protectors) : AsyncCommand<BuildCommand.Settings>
 {
     internal sealed class Settings : BuildSettings
     {
@@ -96,7 +100,14 @@ internal sealed class BuildCommand(
             }
 
             Confirmation.EnsurePossible(console, settings.Yes, "Ajoutez --yes pour construire sans confirmation, ou --what-if pour simuler.");
-            stopped = await FindStoppedAsync(settings, HostPaths.Workspace(settings.Workspace, preset, host.IsWindows), preset.Name, cancellationToken).ConfigureAwait(false);
+            var workspace = HostPaths.Workspace(settings.Workspace, preset, host.IsWindows);
+            stopped = await FindStoppedAsync(settings, workspace, preset.Name, cancellationToken).ConfigureAwait(false);
+            if (stopped?.Composition is { } composition)
+            {
+                // Refait depuis le preset seul, son plan n'aurait ni ses mises à jour, ni son contrôle, ni son essai : une autre image serait publiée.
+                return await ResumeCompositionAsync(context, settings, workspace, composition, cancellationToken).ConfigureAwait(false);
+            }
+
             if (!string.IsNullOrWhiteSpace(settings.StartAt))
             {
                 earlier = runner.Journals.LastOf(HostPaths.Workspace(settings.Workspace, preset, host.IsWindows), preset.Name, HostPaths.ToAbsolute(settings.PresetPath), settings.ToRequest().SourcePath);
@@ -219,6 +230,14 @@ internal sealed class BuildCommand(
 
         return ExecutionReport.ExitCode(result);
     }
+
+    private Task<int> ResumeCompositionAsync(CommandContext context, Settings settings, string workspace, string name, CancellationToken cancellationToken) =>
+        composers.Store(workspace).Find(name) is null
+            ? throw new CliException(ExitCodes.InvalidArguments, $"Cette construction est celle de la composition « {name} », qui n'existe plus.", "ntlike compose build la refait ; --restart abandonne cette construction.")
+            : new ComposeBuildCommand(console, errors, host, composers, protectors).ExecuteAsync(
+                context,
+                new ComposeBuildCommand.Settings { Name = name, Workspace = workspace, Yes = settings.Yes, Verbose = settings.Verbose, LogFile = settings.LogFile },
+                cancellationToken);
 
     /// <summary>Construction que <c>--resume</c> continue ; sans choix, refuse d'en commencer une autre par-dessus les images d'une construction interrompue.</summary>
     private async Task<BuildJournal?> FindStoppedAsync(Settings settings, string workspace, string preset, CancellationToken cancellationToken)

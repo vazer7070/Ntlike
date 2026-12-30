@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Downloads;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Services.Usb;
@@ -77,9 +78,12 @@ public sealed partial class ApplyViewModel : PageViewModel
         IUsbKeyDialog? usbKey = null,
         StoppedBuildOpener? opener = null,
         TrialService? trials = null,
-        BuildQueueViewModel? queue = null)
+        BuildQueueViewModel? queue = null,
+        ICompositions? compositions = null,
+        CompositionRunner? composer = null)
         : base(session)
     {
+        (_compositions, _composer) = (compositions, composer);
         Queue = queue;
         if (queue is not null)
         {

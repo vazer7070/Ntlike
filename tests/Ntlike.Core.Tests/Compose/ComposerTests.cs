@@ -535,6 +535,7 @@ public sealed class ComposerTests : IAsyncLifetime
         // Coupée par une panne, l'autre construction est à reprendre ou à abandonner par la personne.
         var journals = new Core.Execution.BuildJournals(Core.Execution.LocalPathFileSystem.ForThisComputer());
         var journal = Assert.Single(journals.List(_world.Workspace));
+        Assert.Equal(other.Name, journal.Composition);
         var (state, process) = (journal.State, journal.ProcessId);
         (journal.State, journal.ProcessId, journal.ProcessStarted) = (Core.Execution.BuildState.Running, int.MaxValue, DateTimeOffset.UnixEpoch);
         journals.Save(journal);

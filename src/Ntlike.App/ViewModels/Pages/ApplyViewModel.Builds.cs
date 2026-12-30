@@ -3,8 +3,10 @@ using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
 using Ntlike.App.Messages;
 using Ntlike.App.Services;
+using Ntlike.App.Services.Downloads;
 using Ntlike.App.Services.Finish;
 using Ntlike.App.ViewModels.Shared;
+using Ntlike.Core.Compose;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -18,6 +20,8 @@ namespace Ntlike.App.ViewModels.Pages;
 public sealed partial class ApplyViewModel
 {
     private readonly TrialService? _trials;
+    private readonly ICompositions? _compositions;
+    private readonly CompositionRunner? _composer;
     private IReadOnlyList<BuildJournal> _journals = [];
 
     /// <summary>Dernier essai de chaque construction, par identifiant.</summary>
@@ -133,6 +137,12 @@ public sealed partial class ApplyViewModel
                 return;
             }
 
+            if (journal.Composition is { } composition)
+            {
+                await ResumeCompositionAsync(title, composition);
+                return;
+            }
+
             var opening = new CancellationTokenSource();
             using (_busy.Begin("Ouverture…", opening))
             {
@@ -149,6 +159,27 @@ public sealed partial class ApplyViewModel
                 await ContinueAsync(title, journal, request);
             }
         });
+    }
+
+    /// <summary>
+    /// La construction d'une composition reprend par elle : refait depuis le preset seul, son plan n'aurait ni ses mises à jour, ni son contrôle,
+    /// ni son essai.
+    /// </summary>
+    private async Task ResumeCompositionAsync(string title, string name)
+    {
+        if (_composer is null || _compositions?.List().FirstOrDefault(k => k.Composition.Name == name) is not { } kept)
+        {
+            _dialogs.ShowWarning(title, $"Cette construction est celle de la composition « {name} », qui n'existe plus.\n« Télécharger », « Image à jour » la refait.");
+            return;
+        }
+
+        var outcome = await _composer.BuildAsync(kept.Composition, ifNewer: false, withoutTrial: false);
+        if (outcome.State is not (CompositionOutcomeState.Built or CompositionOutcomeState.NothingToDo or CompositionOutcomeState.Cancelled))
+        {
+            _dialogs.ShowError(title, $"{outcome.Error}{(outcome.Detail is null ? string.Empty : "\n" + outcome.Detail)}");
+        }
+
+        await RefreshBuildsAsync();
     }
 
     /// <summary>Remet l'ordinateur en état sans terminer la construction.</summary>
