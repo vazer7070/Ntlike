@@ -232,8 +232,8 @@ public sealed partial class ConversionViewModel : ObservableObject
 
     public bool HasMediaSource => IsMedia && MediaSources.Count > 2;
 
-    /// <summary>Le support a un fichier qui choisit ou cache une édition.</summary>
-    public bool HasEditionFiles => IsMedia && (MediaSource is { } chosen ? [chosen] : Sources.AsEnumerable()).Any(s => s.Windows is { } w && (w.EditionConfig is not null || w.HasProductKeyFile));
+    /// <summary>Le support a un fichier qui choisit ou cache une édition, ou en recevra un.</summary>
+    public bool HasEditionFiles => IsMedia && (HasSeveralSources || (MediaSource is { } chosen ? [chosen] : Sources.AsEnumerable()).Any(s => s.Windows is { } w && (w.EditionConfig is not null || w.HasProductKeyFile)));
 
     private InstallImageFormat EffectiveFormat => Target?.Format ?? ImageFormat ?? Sources.FirstOrDefault()?.Windows?.Format ?? InstallImageFormat.Wim;
 

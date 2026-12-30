@@ -3134,7 +3134,7 @@ ntlike image edit D:\Images\install.wim --order 6 --duplicate "6=Salle 12" -o D:
 
 Réunit dans une image ou un support les éditions de plusieurs sources : deux langues, deux canaux, ou plusieurs versions de Windows.
 Deux éditions du même nom sont distinguées par leur langue, leur version ou leur architecture. `boot.wim` et les autres fichiers
-viennent du support le plus récent ; `ei.cfg` et `PID.txt`, qui cacheraient des éditions, sont retirés.
+viennent du support le plus récent ; `ei.cfg` est changé ou ajouté et `PID.txt` retiré, pour que toutes les éditions soient proposées.
 
 | Option | Description |
 |---|---|

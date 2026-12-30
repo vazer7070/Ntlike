@@ -36,7 +36,7 @@ public static class ConversionIssues
     /// <summary>Avertissement : édition plus récente que le programme d'installation.</summary>
     public const string SetupOlder = "NTL-IMG-102";
 
-    /// <summary>Avertissement : ei.cfg ou PID.txt changé, pour que toutes les éditions soient proposées.</summary>
+    /// <summary>Avertissement : ei.cfg changé ou ajouté, ou PID.txt retiré, pour que toutes les éditions soient proposées.</summary>
     public const string EditionFiles = "NTL-IMG-103";
 
     /// <summary>Avertissement : le fichier de réponses du support choisit une édition.</summary>

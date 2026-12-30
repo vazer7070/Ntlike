@@ -45,8 +45,9 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 ## Support réuni
 
 - `boot.wim` et `sources` viennent du support dont `sources\setup.exe` a la plus haute version (`ChooseMedia`), ou de celui qui est choisi.
-- `ei.cfg` : `EditionID` est vidé, comme sur un support en volume ; `PID.txt` est retiré. Un fichier de réponses les emporte sur les deux : il est copié tel
-  quel et signalé (`NTL-IMG-104`).
+- `ei.cfg` : `EditionID` est vidé, comme sur un support en volume ; `PID.txt` est retiré. Un support réuni sans `ei.cfg` en reçoit un, sans `EditionID` :
+  sans lui, Setup prend d'abord la clé du micrologiciel (KB 2796988). Pas encore essayé sur un PC qui a une telle clé. Un fichier de réponses l'emporte
+  sur les deux : il est copié tel quel et signalé (`NTL-IMG-104`).
 - Un Setup x86 installe x86 et x64 ; un Setup x64 n'installe pas x86 (`NTL-IMG-101`).
 - Microsoft décrit plusieurs éditions et plusieurs architectures dans une image, pas plusieurs versions : rien trouvé, d'où `NTL-IMG-106`. WDS importe
   chaque édition d'un WIM comme une image à part ; FOG prend une édition par le kit de capture.
