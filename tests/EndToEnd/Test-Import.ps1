@@ -1,41 +1,206 @@
 ﻿<#
 .SYNOPSIS
-  Import depuis un vrai Windows : cet ordinateur (comparé avec Get-TimeZone, Get-WinSystemLocale…), Wi-Fi avec et sans clés, mot de passe
-  chiffré par Windows puis relu, versions précédentes, export winget. Rien n'est changé sur l'ordinateur.
+  Import depuis un vrai Windows, comparé avec ce qu'en disent PowerShell et le registre : cet ordinateur, mot de passe chiffré par Windows puis
+  relu, versions précédentes, Wi-Fi avec et sans clés, export winget.
 .DESCRIPTION
-  -Program : ntlike.exe publié. Le Wi-Fi n'est essayé que si l'ordinateur a le service correspondant : un profil d'essai y est ajouté, puis retiré.
+  Lit cet ordinateur, y ajoute un nom d'organisation, le démarrage d'un service, un réglage, une imprimante et un lecteur réseau, le relit, les
+  retire, puis le relit encore : la dernière lecture doit rendre la première. Ce que Windows refuse d'ajouter est marqué « ignoré », comme le
+  Wi-Fi sans carte et l'export sans winget. Trois minutes, console administrateur. Code de sortie : 0, ou 1 après un échec.
+.PARAMETER Program
+  ntlike.exe publié.
+.EXAMPLE
+  .\Test-Import.ps1 -Program D:\NTLike\ntlike.exe -ReportDirectory D:\essai\rapport
 #>
 [CmdletBinding()]
 param([Parameter(Mandatory)] [string] $Program, [Parameter(Mandatory)] [string] $ReportDirectory)
 . (Join-Path $PSScriptRoot 'Common.ps1')
-$work = Join-Path ([IO.Path]::GetTempPath()) ('ntlike-essai-import-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+. (Join-Path $PSScriptRoot 'Images.ps1')
+Assert-Program
+$WorkDirectory = Join-Path ([IO.Path]::GetTempPath()) ('ntlike-essai-import-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force -Path $WorkDirectory, $ReportDirectory | Out-Null
+$machine = [Microsoft.Win32.Registry]::LocalMachine
+$user = [Microsoft.Win32.Registry]::CurrentUser
 $ssid = 'NTLike essai'
 $password = 'Mot#de-passe-2026'
-$addedWifi = $false
-$utf8 = New-Object System.Text.UTF8Encoding $false
+# Un mot de passe de fichier de réponses peut être écrit en base64, suivi du nom de son élément.
+$forms = $password, [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($password + 'Password'))
+$first = $before = $answers = $null
+
+# Vrai si le registre a déjà ce qu'écrit une opération d'un réglage de NTLike.
+function Test-Operation($Operation) {
+    $root, $path = $Operation.key -split '\\', 2
+    $hive = switch ($root) { 'HKLM' { $machine } 'HKCU' { $user } 'HKCR' { [Microsoft.Win32.Registry]::ClassesRoot } default { [Microsoft.Win32.Registry]::Users } }
+    $key = $hive.OpenSubKey($path)
+    if ($null -eq $key) { return $Operation.kind -in 'deleteKey', 'deleteValue' }
+    try {
+        $value = $key.GetValue("$(Get-JsonValue $Operation 'name')", $null, 'DoNotExpandEnvironmentNames')
+        $data = "$(Get-JsonValue $Operation 'data')"
+        if ($Operation.kind -eq 'createKey') { $true }
+        elseif ($Operation.kind -eq 'deleteKey') { $false }
+        elseif ($Operation.kind -eq 'deleteValue') { $null -eq $value }
+        elseif ($Operation.type -eq 'dWord') { $value -is [int] -and ('{0:x8}' -f $value) -eq ('{0:x8}' -f [uint32] $data) }
+        else { $null -ne $value -and "$value" -ceq $data }
+    }
+    finally { $key.Close() }
+}
+
+# --- Ce que l'essai ajoute à l'ordinateur ---
+
+$facts = New-Object 'System.Collections.Generic.Stack[object]'
+$added = @()
+
+# Ajoute quelque chose et retient comment le retirer. Un refus de Windows ne dit rien de NTLike.
+function Add-Fact([string] $FactName, [scriptblock] $FactAdd, [scriptblock] $FactRemove) {
+    $facts.Push([pscustomobject]@{ Name = $FactName; Remove = $FactRemove })
+    try { $null = & $FactAdd; $script:added += $FactName }
+    catch { Add-Check "$FactName : ajout" 'IGNORE' "refusé par Windows : $($_.Exception.Message)" }
+}
+
+function Clear-Fact {
+    while ($facts.Count) {
+        $fact = $facts.Pop()
+        # Ce qui a été refusé est retiré quand même : il peut en rester une partie.
+        try { $null = & $fact.Remove } catch { if ($added -contains $fact.Name) { Add-Check "$($fact.Name) : retrait" 'ECHEC' $_.Exception.Message } }
+    }
+}
+
+# --- Lectures ---
 
 function Read-Preset([string] $Path) { [IO.File]::ReadAllText($Path) | ConvertFrom-Json }
 
-# Lance ntlike et rend son code ; sa sortie va dans le journal.
-function Invoke-Ntlike([string[]] $Arguments) { Invoke-Logged $Program $Arguments (Join-Path $ReportDirectory 'import.log') -Quiet }
+# Importe cet ordinateur et rend le texte du preset.
+function Read-Computer([string] $Name, [string[]] $More = @()) {
+    $file = Join-Path $WorkDirectory "$Name.ntlike.json"
+    if ((Confirm-Program "Cet ordinateur, $Name" (@('preset', 'import', '--this-computer', '-o', $file) + $More)).Code) { throw 'preset non écrit' }
+    [IO.File]::ReadAllText($file)
+}
+
+# Fichiers où NTLike garde les versions précédentes de « atelier.ntlike.json ».
+function Get-Version {
+    Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'NTLike\Historique') -Directory -Filter 'atelier-*' -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -File }
+}
+
+function Test-Password([string] $Text) { [bool] ($forms | Where-Object { $Text.Contains($_) }) }
+
+$version = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+$explorer = 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+$control = 'SYSTEM\CurrentControlSet\Control'
+$ports = "$control\Print\Monitors\Standard TCP/IP Port\Ports"
+$organization = Get-RegistryValue $machine $version 'RegisteredOrganization'
+$seconds = Get-RegistryValue $user $explorer 'ShowSecondsInSystemClock'
+$printer = 'NTLike essai'
+$driver = $mode = $null
+$letter = 'N', 'O', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y' | Where-Object { [IO.DriveInfo]::GetDrives().Name -notcontains "${_}:\" -and (Get-RegistryKeyName $user 'Network') -notcontains $_ } | Select-Object -First 1
 
 try {
-    New-Item -ItemType Directory -Force -Path $work, $ReportDirectory | Out-Null
+    Invoke-Part 'Cet ordinateur' {
+        $script:first = Read-Computer 'avant'
+        $script:before = $first | ConvertFrom-Json
+        $null = Confirm-Program 'Preset valide' @('validate', (Join-Path $WorkDirectory 'avant.ntlike.json'))
+    }
 
-    Write-Section 'Cet ordinateur'
-    $pc = Join-Path $work 'ordinateur.ntlike.json'
-    Confirm-Equal 'Lecture de cet ordinateur' 0 (Invoke-Ntlike @('preset', 'import', '--this-computer', '-o', $pc))
-    $preset = Read-Preset $pc
-    Confirm-Equal 'Fuseau horaire' (Get-TimeZone).Id $preset.unattend.timeZone
-    Confirm-Equal 'Langue des programmes non Unicode' (Get-WinSystemLocale).Name $preset.unattend.systemLocale
-    $organization = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').RegisteredOrganization
-    # Un nom mis par Windows lui-même (« Windows User »…) n'est pas repris.
-    Confirm-That 'Organisation' { "$($preset.unattend.registeredOrganization)" -in @("$organization".Trim(), '') } "$organization"
-    Confirm-That 'Preset valide' { (Invoke-Ntlike @('validate', $pc)) -eq 0 }
+    Invoke-Part 'Langues et propriétaire' {
+        if (Get-RegistryValue $machine "$control\TimeZoneInformation" 'DynamicDaylightTimeDisabled') { Add-Check 'Fuseau horaire' 'IGNORE' "heure d'été coupée : pas repris" }
+        else { Confirm-Equal 'Fuseau horaire' (Get-TimeZone).Id (Get-JsonValue $before 'unattend.timeZone') }
+        Confirm-Equal 'Formats régionaux' (Get-Culture).Name (Get-JsonValue $before 'unattend.userLocale')
+        Confirm-Equal "Langue de l'affichage" (Get-UICulture).Name (Get-JsonValue $before 'unattend.uiLanguage')
+        Confirm-Equal 'Langue des programmes non Unicode' (Get-WinSystemLocale).Name (Get-JsonValue $before 'unattend.systemLocale')
+        $languages = Get-WinUserLanguageList
+        $keyboard = $languages | ForEach-Object { $_ } | ForEach-Object { $_.InputMethodTips } | Select-Object -First 1
+        if ($keyboard) { Confirm-Equal 'Clavier' $keyboard "$(Get-JsonValue $before 'unattend.inputLocale')".Split(';')[0] }
+        else { Add-Check 'Clavier' 'IGNORE' 'inconnu de Get-WinUserLanguageList' }
+        # Un nom mis par Windows lui-même n'est pas repris.
+        $owner = "$(Get-RegistryValue $machine $version 'RegisteredOwner')".Trim()
+        $read = "$(Get-JsonValue $before 'unattend.registeredOwner')"
+        Confirm-That 'Propriétaire' { $read -eq $owner -or ($read -eq '' -and $owner -in 'Windows User', 'Utilisateur Windows', 'user name', 'Microsoft') } "Windows : « $owner », preset : « $read »"
+    } -Possible ($null -ne $before)
 
-    Write-Section 'Mot de passe'
-    $answer = Join-Path $work 'autounattend.xml'
-    [IO.File]::WriteAllText($answer, @"
+    Invoke-Part 'Services' {
+        # Le gestionnaire de services répond de son côté.
+        $modes = @{}
+        foreach ($service in Get-CimInstance Win32_Service) {
+            $modes[$service.Name] = if ($service.StartMode -ne 'Auto') { "$($service.StartMode)" } elseif ($service.DelayedAutoStart) { 'automaticDelayed' } else { 'automatic' }
+        }
+        $changes = @(Get-JsonValue $before 'services.changes')
+        Write-Host ('Services : {0}' -f (@($changes | ForEach-Object { "$($_.name) $($_.startMode)" }) -join ', '))
+        Confirm-None 'Démarrage des services' @($changes | Where-Object { $modes[$_.name] -ne $_.startMode } | ForEach-Object { "$($_.name) : $($_.startMode), Windows dit $($modes[$_.name])" }) $changes.Count 'services' -Optional
+    } -Possible ($null -ne $before)
+
+    Invoke-Part 'Réglages' {
+        $tweaks = @(Get-JsonValue $before 'registry.tweaks')
+        $wrong = foreach ($id in $tweaks) {
+            $entry = (Invoke-Native $Program @('catalog', 'show', 'tweaks', $id, '--json') | ConvertFrom-Json).entry
+            foreach ($operation in $entry.operations) { if (-not (Test-Operation $operation)) { "$id : $($operation.key)\$(Get-JsonValue $operation 'name')" } }
+        }
+        Write-Host "Réglages : $($tweaks -join ', ')"
+        Confirm-None 'Réglages déjà en place dans le registre' $wrong $tweaks.Count 'réglages' -Optional
+    } -Possible ($null -ne $before)
+
+    Invoke-Part 'Logiciels' {
+        $titles = @(foreach ($place in @($machine, 'SOFTWARE\Microsoft'), @($machine, 'SOFTWARE\WOW6432Node\Microsoft'), @($user, 'Software\Microsoft')) {
+            $path = "$($place[1])\Windows\CurrentVersion\Uninstall"
+            foreach ($name in Get-RegistryKeyName $place[0] $path) { if (-not (Get-RegistryValue $place[0] "$path\$name" 'SystemComponent')) { "$(Get-RegistryValue $place[0] "$path\$name" 'DisplayName')" } }
+        }) | Where-Object { $_ } | Sort-Object -Unique
+        $software = @(Get-JsonValue $before 'postSetup.software' | ForEach-Object name)
+        Write-Host "Logiciels repris : $($software -join ', ')"
+        Confirm-None 'Logiciels repris : installés' @($software | Where-Object { $name = $_; -not ($titles | Where-Object { $_.StartsWith($name, 'OrdinalIgnoreCase') }) }) $software.Count 'logiciels' -Optional
+        $known = @('7-Zip', 'Git', 'Google Chrome', 'Mozilla Firefox' | Where-Object { $name = $_; $titles | Where-Object { $_ -match ('^' + [regex]::Escape($name) + '( [\d(].*)?$') } })
+        Confirm-None 'Logiciels courants : repris' @($known | Where-Object { $software -notcontains $_ }) $known.Count "logiciels ($($known -join ', '))" -Optional
+    } -Possible ($null -ne $before)
+
+    Invoke-Part 'Ajouts à cet ordinateur' {
+        Add-Fact 'Organisation' { Set-RegistryValue $machine $version 'RegisteredOrganization' 'Atelier NTLike' 'String' } { Set-RegistryValue $machine $version 'RegisteredOrganization' $organization 'String' }
+        Add-Fact 'Réglage' { Set-RegistryValue $user $explorer 'ShowSecondsInSystemClock' $(if ($seconds) { 0 } else { 1 }) 'DWord' } { Set-RegistryValue $user $explorer 'ShowSecondsInSystemClock' $seconds 'DWord' }
+        Add-Fact 'Service' {
+            $script:mode = "$((Get-Service -Name RemoteRegistry).StartType)"
+            Set-Service -Name RemoteRegistry -StartupType Manual
+        } { if ($mode) { Set-Service -Name RemoteRegistry -StartupType $mode } }
+        Add-Fact 'Imprimante' {
+            Add-PrinterPort -Name $printer -PrinterHostAddress '192.0.2.10'
+            $reason = "pas de pilote d'imprimante"
+            foreach ($name in @(Get-PrinterDriver | Sort-Object { $_.Name -notmatch 'PDF|XPS' } | ForEach-Object Name)) {
+                try { Add-Printer -Name $printer -DriverName $name -PortName $printer; $script:driver = $name; return } catch { $reason = "$name : $($_.Exception.Message)" }
+            }
+            throw $reason
+        } {
+            Remove-Printer -Name $printer -ErrorAction SilentlyContinue
+            # Le port reste pris un instant après l'imprimante.
+            foreach ($attempt in 1..15) {
+                if (-not (Get-PrinterPort -Name $printer -ErrorAction SilentlyContinue)) { break }
+                try { Remove-PrinterPort -Name $printer } catch { if ($attempt -eq 15) { throw } }
+                Start-Sleep -Seconds 1
+            }
+        }
+        Add-Fact 'Lecteur réseau' { Invoke-Native 'net.exe' @('use', "${letter}:", '\\localhost\C$', '/persistent:yes') } {
+            if ((Get-RegistryKeyName $user 'Network') -contains $letter) { Invoke-Native 'net.exe' @('use', "${letter}:", '/delete', '/y') }
+        }
+        if (-not $added) { throw 'Windows a tout refusé.' }
+
+        $preset = Read-Computer 'pendant' | ConvertFrom-Json
+        if ($added -contains 'Organisation') { Confirm-Equal 'Organisation' 'Atelier NTLike' (Get-JsonValue $preset 'unattend.registeredOrganization') }
+        if ($added -contains 'Réglage') { Confirm-Equal 'Réglage repris seulement quand il est en place' (-not $seconds) (@(Get-JsonValue $preset 'registry.tweaks') -contains 'shell.taskbar-clock-seconds') }
+        if ($added -contains 'Service') { Confirm-Equal 'Service' 'manual' "$(Get-JsonValue $preset 'services.changes' | Where-Object name -eq 'RemoteRegistry' | ForEach-Object startMode)" }
+        if ($added -contains 'Imprimante') {
+            $read = @(Get-JsonValue $preset 'additions.printers' | Where-Object name -eq $printer)
+            $port = foreach ($name in 'HostName', 'IPAddress') { "$name=$(Get-RegistryValue $machine "$ports\$printer" $name)" }
+            Confirm-That 'Imprimante : adresse et pilote' { $read.Count -eq 1 -and $read[0].host -eq '192.0.2.10' -and $read[0].driverName -eq $driver } "$($read | ConvertTo-Json -Compress) ; port : $($port -join ', ')"
+        }
+        if ($added -contains 'Lecteur réseau') {
+            $read = @(Get-JsonValue $preset 'additions.networkDrives' | Where-Object letter -eq $letter)
+            $values = foreach ($name in 'RemotePath', 'UserName') { "$name=$(Get-RegistryValue $user "Network\$letter" $name)" }
+            Confirm-That 'Lecteur réseau : chemin, sans compte' { $read.Count -eq 1 -and $read[0].path -eq '\\localhost\C$' -and -not (Get-JsonValue $read[0] 'account') } "$($read | ConvertTo-Json -Compress) ; registre : $($values -join ', ')"
+        }
+        $null = Confirm-Program 'Preset valide avec les ajouts' @('validate', (Join-Path $WorkDirectory 'pendant.ntlike.json'))
+
+        Clear-Fact
+        # Le nom et les dates du preset changent à chaque lecture.
+        $texts = foreach ($text in $first, (Read-Computer 'après')) { , @($text -split '\r?\n' | Where-Object { $_ -notmatch '^  "(name|createdAt|modifiedAt)":' }) }
+        Confirm-None "Ajouts retirés : l'ordinateur se lit comme avant" @(Compare-Object $texts[0] $texts[1] | ForEach-Object { '{0} {1}' -f $_.SideIndicator, $_.InputObject.Trim() }) $texts[0].Count 'lignes'
+    } -Possible ($null -ne $before)
+
+    Invoke-Part 'Mot de passe' {
+        $answer = Join-Path $WorkDirectory 'autounattend.xml'
+        [IO.File]::WriteAllText($answer, @"
 <?xml version="1.0" encoding="utf-8"?>
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
   <settings pass="oobeSystem">
@@ -44,65 +209,82 @@ try {
     </component>
   </settings>
 </unattend>
-"@, $utf8)
-    $imported = Join-Path $work 'atelier.ntlike.json'
-    Confirm-Equal 'Import du fichier de réponses' 0 (Invoke-Ntlike @('preset', 'import', $answer, '-o', $imported))
-    Confirm-That 'Mot de passe chiffré par Windows' {
+"@, $Utf8)
+        $imported = Join-Path $WorkDirectory 'atelier.ntlike.json'
+        $null = Confirm-Program 'Import du fichier de réponses' @('preset', 'import', $answer, '-o', $imported)
         $text = [IO.File]::ReadAllText($imported)
-        -not $text.Contains($password) -and -not $text.Contains([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($password + 'Password'))) -and $text.Contains('dpapi')
-    }
-    $written = Join-Path $work 'ecrit.xml'
-    Confirm-Equal 'Écriture du fichier de réponses' 0 (Invoke-Ntlike @('unattend', 'generate', $imported, '-o', $written))
-    Confirm-That 'Mot de passe relu' {
-        $text = [IO.File]::ReadAllText($written)
-        $text.Contains($password) -or $text.Contains([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($password + 'Password')))
+        Confirm-That 'Mot de passe chiffré par Windows' { -not (Test-Password $text) -and $text.Contains('dpapi-user') }
+        $written = Join-Path $WorkDirectory 'ecrit.xml'
+        $null = Confirm-Program 'Écriture du fichier de réponses' @('unattend', 'generate', $imported, '-o', $written)
+        Confirm-That 'Mot de passe relu' { Test-Password ([IO.File]::ReadAllText($written)) }
+        $script:answers = $imported
     }
 
-    Write-Section 'Versions'
-    $before = [IO.File]::ReadAllText($imported)
-    Confirm-Equal 'Second import dans le même preset' 0 (Invoke-Ntlike @('preset', 'import', $pc, '--into', $imported, '--parts', 'unattend', '--replace'))
-    Confirm-That 'Le preset a changé' { [IO.File]::ReadAllText($imported) -ne $before }
-    Confirm-Equal 'Version reprise' 0 (Invoke-Ntlike @('preset', 'history', $imported, '--restore', '1'))
-    Confirm-That 'Compte retrouvé, mot de passe toujours chiffré' { @((Read-Preset $imported).unattend.localAccounts.name) -contains 'Atelier' -and -not [IO.File]::ReadAllText($imported).Contains($password) }
-    $history = Join-Path $env:LOCALAPPDATA 'NTLike\Historique'
-    Confirm-That 'Aucun mot de passe en clair dans l''historique' { -not (Get-ChildItem -LiteralPath $history -Recurse -File | Where-Object { [IO.File]::ReadAllText($_.FullName).Contains($password) }) }
-    Invoke-Ntlike @('preset', 'history', $imported, '--clear') | Out-Null
-
-    Write-Section 'Wi-Fi'
-    if ((Get-Service -Name wlansvc -ErrorAction SilentlyContinue).Status -ne 'Running' -or -not (Get-NetAdapter -Physical | Where-Object NdisPhysicalMedium -eq 9)) { Add-Check 'Wi-Fi' 'IGNORE' 'pas de carte Wi-Fi' }
-    else {
-        $profile = Join-Path $work 'wifi.xml'
-        [IO.File]::WriteAllText($profile, "<?xml version=`"1.0`"?><WLANProfile xmlns=`"http://www.microsoft.com/networking/WLAN/profile/v1`"><name>$ssid</name><SSIDConfig><SSID><name>$ssid</name></SSID></SSIDConfig><connectionType>ESS</connectionType><connectionMode>manual</connectionMode><MSM><security><authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption><sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>$password</keyMaterial></sharedKey></security></MSM></WLANProfile>", $utf8)
-        & netsh.exe wlan add profile "filename=$profile" user=all | Out-Null
-        $addedWifi = $true
-        $without = Join-Path $work 'sans-cles.ntlike.json'
-        $with = Join-Path $work 'avec-cles.ntlike.json'
-        Invoke-Ntlike @('preset', 'import', '--this-computer', '--parts', 'additions', '-o', $without) | Out-Null
-        Invoke-Ntlike @('preset', 'import', '--this-computer', '--parts', 'additions', '--wifi-keys', '-o', $with) | Out-Null
-        $found = @((Read-Preset $without).additions.wifiProfiles | Where-Object ssid -eq $ssid)
-        Confirm-That 'Réseau repris sans sa clé' { $found.Count -eq 1 -and -not $found[0].key }
-        $found = @((Read-Preset $with).additions.wifiProfiles | Where-Object ssid -eq $ssid)
-        Confirm-That 'Clé reprise sur demande, chiffrée' { $found.Count -eq 1 -and $found[0].key -and -not [IO.File]::ReadAllText($with).Contains($password) }
-    }
-    Confirm-That 'Aucun profil Wi-Fi laissé dans le dossier temporaire' { -not (Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Filter 'ntlike-wifi-*') }
-
-    Write-Section 'winget'
-    if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { Add-Check 'Export winget' 'IGNORE' 'winget absent' }
-    else {
-        $export = Join-Path $work 'winget.json'
-        & winget.exe export -o $export --source winget --accept-source-agreements --disable-interactivity | Out-Null
-        if (-not (Test-Path -LiteralPath $export)) { Add-Check 'Export winget' 'IGNORE' "code $LASTEXITCODE" }
-        else {
-            $list = Join-Path $work 'logiciels.ntlike.json'
-            Confirm-Equal 'Import de l''export winget' 0 (Invoke-Ntlike @('preset', 'import', $export, '-o', $list))
-            $expected = @(([IO.File]::ReadAllText($export) | ConvertFrom-Json).Sources.Packages).Count
-            Confirm-Equal 'Logiciels' $expected @((Read-Preset $list).postSetup.software | Where-Object { $_ }).Count
+    Invoke-Part 'Versions précédentes' {
+        $null = Confirm-Program 'Second import dans le même preset' @('preset', 'import', (Join-Path $WorkDirectory 'avant.ntlike.json'), '--into', $answers, '--parts', 'unattend', '--replace')
+        $preset = Read-Preset $answers
+        Confirm-That 'Compte remplacé, fuseau repris' { @(Get-JsonValue $preset 'unattend.localAccounts').Count -eq 0 -and $preset.unattend.timeZone -eq (Get-JsonValue $before 'unattend.timeZone') }
+        $versions = @(Get-Version)
+        Confirm-None 'Aucun mot de passe en clair dans les versions gardées' @($versions | Where-Object { Test-Password ([IO.File]::ReadAllText($_.FullName)) } | ForEach-Object Name) $versions.Count 'fichiers'
+        $null = Confirm-Program 'Version reprise' @('preset', 'history', $answers, '--restore', '1')
+        Confirm-Equal 'Compte retrouvé' 'Atelier' "$(Get-JsonValue (Read-Preset $answers) 'unattend.localAccounts' | ForEach-Object name)"
+        Confirm-That 'Mot de passe toujours chiffré, et le même' {
+            $file = Join-Path $WorkDirectory 'repris.xml'
+            $code = (Invoke-Program @('unattend', 'generate', $answers, '-o', $file)).Code
+            $code -eq 0 -and (Test-Password ([IO.File]::ReadAllText($file))) -and -not (Test-Password ([IO.File]::ReadAllText($answers)))
         }
+        $null = Confirm-Program 'Versions oubliées' @('preset', 'history', $answers, '--clear')
+        Confirm-None 'Dossier des versions vidé' @(Get-Version | ForEach-Object Name) $versions.Count 'fichiers'
+    } -Possible ($null -ne $answers -and $null -ne $before)
+
+    Invoke-Part 'Wi-Fi' {
+        $ready = (Get-Service -Name wlansvc -ErrorAction SilentlyContinue | ForEach-Object Status) -eq 'Running' -and (Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object NdisPhysicalMedium -eq 9)
+        if (-not $ready) { Add-Check 'Profil Wi-Fi' 'IGNORE' 'pas de carte Wi-Fi, ou service arrêté' }
+        else {
+            $file = Join-Path $WorkDirectory 'wifi.xml'
+            [IO.File]::WriteAllText($file, @"
+<?xml version="1.0"?>
+<WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
+  <name>$ssid</name>
+  <SSIDConfig><SSID><name>$ssid</name></SSID></SSIDConfig>
+  <connectionType>ESS</connectionType>
+  <connectionMode>manual</connectionMode>
+  <MSM><security>
+    <authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption>
+    <sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>$password</keyMaterial></sharedKey>
+  </security></MSM>
+</WLANProfile>
+"@, $Utf8)
+            Add-Fact 'Profil Wi-Fi' { Invoke-Native 'netsh.exe' @('wlan', 'add', 'profile', "filename=$file", 'user=all') } { Invoke-Native 'netsh.exe' @('wlan', 'delete', 'profile', "name=$ssid") }
+            if ($added -contains 'Profil Wi-Fi') {
+                $text = Read-Computer 'sans clés' @('--parts', 'additions')
+                $read = @(Get-JsonValue ($text | ConvertFrom-Json) 'additions.wifiProfiles' | Where-Object ssid -eq $ssid)
+                Confirm-That 'Réseau repris sans sa clé' { $read.Count -eq 1 -and -not (Get-JsonValue $read[0] 'key') -and -not (Test-Password $text) }
+                $text = Read-Computer 'avec clés' @('--parts', 'additions', '--wifi-keys')
+                $read = @(Get-JsonValue ($text | ConvertFrom-Json) 'additions.wifiProfiles' | Where-Object ssid -eq $ssid)
+                Confirm-That 'Clé reprise sur demande, chiffrée' { $read.Count -eq 1 -and "$(Get-JsonValue $read[0] 'key.protector')" -eq 'dpapi-user' -and -not (Test-Password $text) }
+            }
+            Clear-Fact
+        }
+        Confirm-Equal 'Aucun profil Wi-Fi laissé dans le dossier temporaire' 0 @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Filter 'ntlike-wifi-*').Count
+    }
+
+    Invoke-Part 'winget' {
+        if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { Add-Check 'Export winget' 'IGNORE' 'winget absent'; return }
+        $export = Join-Path $WorkDirectory 'winget.json'
+        $process = Start-Process -FilePath 'winget.exe' -ArgumentList "export -o `"$export`" --source winget --accept-source-agreements --disable-interactivity" -PassThru -NoNewWindow -RedirectStandardOutput "$export.txt" -RedirectStandardError "$export.erreurs.txt"
+        $null = $process.Handle
+        if (-not $process.WaitForExit(180000)) { Stop-Process -Id $process.Id -Force; Add-Check 'Export winget' 'IGNORE' 'winget ne répond pas'; return }
+        $packages = @(if (Test-Path -LiteralPath $export) { (Read-Preset $export).Sources | ForEach-Object { $_.Packages } | ForEach-Object PackageIdentifier })
+        if (-not $packages) { Add-Check 'Export winget' 'IGNORE' "code $($process.ExitCode), aucun paquet"; Get-Content -LiteralPath "$export.txt", "$export.erreurs.txt" -Tail 20 -Encoding UTF8 | Write-Host; return }
+        $list = Join-Path $WorkDirectory 'logiciels.ntlike.json'
+        $null = Confirm-Program "Import de l'export winget" @('preset', 'import', $export, '-o', $list)
+        $read = @(Get-JsonValue (Read-Preset $list) 'postSetup.software' | ForEach-Object packageId)
+        Confirm-None 'Chaque paquet repris une fois' @(Compare-Object @($packages | Sort-Object -Unique) @($read | Sort-Object) | ForEach-Object { '{0} {1}' -f $_.SideIndicator, $_.InputObject }) $packages.Count 'paquets'
     }
 }
-catch { Add-Check 'Déroulement de l''essai de l''import' 'ECHEC' ("{0} ({1})" -f $_.Exception.Message, $_.InvocationInfo.PositionMessage) }
 finally {
-    if ($addedWifi) { & netsh.exe wlan delete profile "name=$ssid" | Out-Null }
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Clear-Fact
+    Remove-Item -LiteralPath $WorkDirectory -Recurse -Force -ErrorAction SilentlyContinue
 }
 exit [Math]::Min(1, (Save-Checks $ReportDirectory 'import'))
