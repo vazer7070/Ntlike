@@ -4,10 +4,12 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Conversion;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Source;
 using Ntlike.Core.Conversion;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 
@@ -71,6 +73,7 @@ public sealed partial class BuildQueueViewModel : ObservableObject
     private readonly IFileSystem _files;
     private readonly IDialogService _dialogs;
     private readonly IShellService _shell;
+    private readonly LinuxImageRead _readLinux;
 
     public BuildQueueViewModel(
         ProjectSession session,
@@ -83,7 +86,8 @@ public sealed partial class BuildQueueViewModel : ObservableObject
         IHostEnvironment host,
         IFileSystem files,
         IDialogService dialogs,
-        IShellService shell)
+        IShellService shell,
+        LinuxImageRead? readLinux = null)
     {
         _session = session;
         _queue = queue;
@@ -96,6 +100,7 @@ public sealed partial class BuildQueueViewModel : ObservableObject
         _files = files;
         _dialogs = dialogs;
         _shell = shell;
+        _readLinux = readLinux ?? ((_, _, _) => null);
         service.Changed += (_, _) => Reload();
         service.PropertyChanged += (_, _) => NotifyState();
         runs.PropertyChanged += (_, e) =>
@@ -238,7 +243,7 @@ public sealed partial class BuildQueueViewModel : ObservableObject
             return;
         }
 
-        if (Lost(waiting) is { Count: > 0 } lost && !_dialogs.Confirm(DialogTitle, "Remplacer ces fichiers ?\n" + string.Join("\n", lost), isDanger: true))
+        if (await Task.Run(() => Lost(waiting)) is { Count: > 0 } lost && !_dialogs.Confirm(DialogTitle, "Remplacer ces fichiers ?\n" + string.Join("\n", lost), isDanger: true))
         {
             return;
         }
@@ -280,11 +285,32 @@ public sealed partial class BuildQueueViewModel : ObservableObject
     /// <summary>Fichiers déjà là, hors des espaces de travail de la liste, et fichiers écrits par deux constructions.</summary>
     private List<string> Lost(IReadOnlyList<BuildQueueItem> waiting)
     {
-        var existing = waiting.SelectMany(i => Load(i.Preset) is { System: PresetSystem.Windows } preset
-            ? i.OutputsOf(preset).Where(o => !WinPath.IsUnder(o, i.Workspace) && _files.FileExists(o))
+        // Une image Linux n'est lue qu'une fois, même construite plusieurs fois.
+        var images = new Dictionary<string, LinuxImageInfo?>(StringComparer.OrdinalIgnoreCase);
+        var existing = waiting.SelectMany(i => Load(i.Preset) is { } preset
+            ? i.OutputsOf(preset, preset.System == PresetSystem.Linux ? ReadLinux(i.Source) : null).Where(o => !WinPath.IsUnder(o, i.Workspace) && _files.FileExists(o))
             : []);
-        var shared = BuildQueue.FindShared(waiting, Load).Select(s => $"{s.Path} (écrit {s.Ids.Count} fois)");
+        var shared = BuildQueue.FindShared(waiting, Load, ReadLinux).Select(s => $"{s.Path} (écrit {s.Ids.Count} fois)");
         return [.. existing.Distinct(StringComparer.OrdinalIgnoreCase), .. shared];
+
+        LinuxImageInfo? ReadLinux(string source)
+        {
+            if (!images.TryGetValue(source, out var image))
+            {
+                try
+                {
+                    image = _readLinux(source, null, CancellationToken.None);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException or ArgumentException)
+                {
+                    // Sa construction dira pourquoi.
+                }
+
+                images[source] = image;
+            }
+
+            return image;
+        }
     }
 
     private Preset? Load(string path)

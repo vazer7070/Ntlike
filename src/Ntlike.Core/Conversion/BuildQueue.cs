@@ -120,9 +120,15 @@ public sealed class BuildQueueItem
         IsoOutputPath = string.IsNullOrWhiteSpace(Iso) ? null : Iso,
     };
 
-    /// <summary>Fichiers que produira la construction, sans lire la source.</summary>
-    public IReadOnlyList<string> OutputsOf(Preset preset) =>
-        BuildOutputs.Of(new PlanContext(preset, ToRequest(), new WorkspaceLayout(Workspace), SecretResolver.Basic)).Select(o => o.Path).ToList();
+    /// <summary>Fichiers que produira la construction ; ceux d'un preset Linux dépendent de l'image.</summary>
+    /// <param name="preset">Preset de la construction.</param>
+    /// <param name="linux">Image Linux de la source ; null si elle ne se lit pas : aucun fichier n'est annoncé.</param>
+    public IReadOnlyList<string> OutputsOf(Preset preset, LinuxImageInfo? linux = null)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        return preset.System == PresetSystem.Linux && linux is null ? []
+            : BuildOutputs.Of(new PlanContext(preset, ToRequest(linux: linux), new WorkspaceLayout(Workspace), SecretResolver.Basic)).Select(o => o.Path).ToList();
+    }
 
     internal BuildQueueItem Copy() => JsonSerializer.Deserialize<BuildQueueItem>(JsonSerializer.Serialize(this, NtlikeJson.Options), NtlikeJson.Options)!;
 }
@@ -304,12 +310,14 @@ public sealed class BuildQueue(string? path = null)
     /// <summary>Fichiers écrits par plusieurs constructions : la dernière efface celui des autres.</summary>
     /// <param name="items">Constructions à comparer.</param>
     /// <param name="load">Lit un preset ; null s'il est illisible, ce que sa construction dira.</param>
-    public static IReadOnlyList<(string Path, IReadOnlyList<string> Ids)> FindShared(IEnumerable<BuildQueueItem> items, Func<string, Preset?> load)
+    /// <param name="readLinux">Lit une image Linux ; null si elle est absente ou illisible.</param>
+    public static IReadOnlyList<(string Path, IReadOnlyList<string> Ids)> FindShared(IEnumerable<BuildQueueItem> items, Func<string, Preset?> load, Func<string, LinuxImageInfo?> readLinux)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(load);
-        return items.Select(i => (i.Id, Preset: load(i.Preset), Item: i)).Where(i => i.Preset is { System: PresetSystem.Windows })
-            .SelectMany(i => i.Item.OutputsOf(i.Preset!).Select(path => (i.Id, Path: path)))
+        ArgumentNullException.ThrowIfNull(readLinux);
+        return items.Select(i => (i.Id, Preset: load(i.Preset), Item: i)).Where(i => i.Preset is not null)
+            .SelectMany(i => i.Item.OutputsOf(i.Preset!, i.Preset!.System == PresetSystem.Linux ? readLinux(i.Item.Source) : null).Select(path => (i.Id, Path: path)))
             .GroupBy(o => o.Path, StringComparer.OrdinalIgnoreCase).Where(g => g.Select(o => o.Id).Distinct().Count() > 1)
             .Select(g => (g.Key, (IReadOnlyList<string>)g.Select(o => o.Id).Distinct().ToList())).ToList();
     }

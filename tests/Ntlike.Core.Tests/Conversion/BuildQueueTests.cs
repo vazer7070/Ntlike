@@ -2,6 +2,7 @@ using Ntlike.Core.Conversion;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Execution;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Conversion;
 
@@ -128,9 +129,23 @@ public sealed class BuildQueueTests : IDisposable
         queue.Add(item, @"C:\NTLike");
         queue.Add(Item("Autre"), @"C:\NTLike");
 
-        var (path, ids) = Assert.Single(BuildQueue.FindShared(queue.Load(), _ => new Preset()));
+        var (path, ids) = Assert.Single(BuildQueue.FindShared(queue.Load(), _ => new Preset(), _ => null));
         Assert.Equal(@"D:\ISO\poste.iso", path);
         Assert.Equal(["1", "2"], ids);
+    }
+
+    [Fact]
+    public void FilesOfALinuxImage_WrittenTwice_AreNamed()
+    {
+        var preset = new Preset { System = PresetSystem.Linux };
+        preset.Linux.Output.Iso.Path = @"D:\ISO\ubuntu.iso";
+        BuildQueueItem[] items = [new() { Id = "1", Source = "a.iso", Workspace = @"C:\A" }, new() { Id = "2", Source = "a.iso", Workspace = @"C:\B" }];
+
+        var (path, ids) = Assert.Single(BuildQueue.FindShared(items, _ => preset, _ => LinuxSamples.UbuntuServer()));
+        Assert.Equal((@"D:\ISO\ubuntu.iso", 2), (path, ids.Count));
+
+        // Une image qui ne se lit pas : rien n'est annoncé, sa construction dira pourquoi.
+        Assert.Empty(BuildQueue.FindShared(items, _ => preset, _ => null));
     }
 
     [Fact]
