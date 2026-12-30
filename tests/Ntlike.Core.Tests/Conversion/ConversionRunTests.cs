@@ -383,6 +383,42 @@ public sealed class ConversionRunTests : IDisposable
         Assert.Equal(3, Names(folder).Length);
     }
 
+    [WimToolsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Integrity_IsWrittenAndRead_EvenWhenTheImageIsOnlyCopied(bool check)
+    {
+        // Comme les images de Microsoft : aucune table.
+        var folder = Media("support", "install.wim");
+        var image = Path.Combine(folder, "sources", "install.wim");
+        Assert.Equal("ok", WimLib("optimize", image, "--no-check"));
+        Assert.False(ConversionSourceReader.Read(image).HasIntegrity);
+
+        var file = _root.Combine("copie.wim");
+        Run(Request(ConversionSourceReader.Read(image), file) with { CheckIntegrity = check, Editions = [new(0, 1) { Name = "Atelier" }, new(0, 2), new(0, 3)] });
+        var media = _root.Combine("copie");
+        Run(Request(ConversionSourceReader.Read(folder), media, ConversionResult.Folder) with { CheckIntegrity = check });
+
+        foreach (var result in new[] { file, Path.Combine(media, "sources", "install.wim") })
+        {
+            Assert.Equal(check, ConversionSourceReader.Read(result).HasIntegrity);
+            Assert.Equal("ok", Verify(result));
+        }
+
+        Assert.False(ConversionSourceReader.Read(image).HasIntegrity);
+
+        // Une copie abîmée ne prend pas sa place.
+        if (check)
+        {
+            var bytes = File.ReadAllBytes(Data("install.wim"));
+            bytes[300] ^= 1;
+            File.WriteAllBytes(image, bytes);
+            var run = ConversionTestKit.Run(ConversionPlanner.BuildPlan(Request(ConversionSourceReader.Read(folder), _root.Combine("abimee"), ConversionResult.Folder)), _root.FullName);
+            Assert.Contains("Données abîmées", run.Error, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(_root.Combine("abimee")));
+        }
+    }
+
     [WimToolsFact]
     public void Folder_IsReplacedOnlyWhenItIsAMedia()
     {

@@ -239,23 +239,24 @@ public static partial class ConversionPlanner
             {
                 yield return step;
             }
-
-            yield return new PlanStep
-            {
-                Id = Prefix + "verify",
-                Title = "Relecture du résultat",
-                Phase = PlanPhase.Export,
-                IsLongRunning = request.CheckIntegrity,
-                Actions =
-                [
-                    scripts.Create(
-                        "Relire les éditions" + (request.CheckIntegrity ? " et l'intégrité" : string.Empty), ConversionScripts.Library.Dism, "Verify.ps1",
-                        ("NtlTarget", target),
-                        ("NtlCheckIntegrity", request.CheckIntegrity),
-                        ("NtlEditions", job.Editions.Select(Expected).ToList())),
-                ],
-            };
         }
+
+        // Une image gardée d'un support est relue aussi : elle vient d'être copiée.
+        yield return new PlanStep
+        {
+            Id = Prefix + "verify",
+            Title = "Relecture du résultat",
+            Phase = PlanPhase.Export,
+            IsLongRunning = request.CheckIntegrity,
+            Actions =
+            [
+                scripts.Create(
+                    "Relire les éditions" + (request.CheckIntegrity ? " et l'intégrité" : string.Empty), ConversionScripts.Library.Dism, "Verify.ps1",
+                    ("NtlTarget", target),
+                    ("NtlCheckIntegrity", request.CheckIntegrity),
+                    ("NtlEditions", job.Editions.Select(Expected).ToList())),
+            ],
+        };
 
         if (request.Result == ConversionResult.Iso)
         {

@@ -26,12 +26,14 @@ for ($NtlI = 0; $NtlI -lt $NtlEditions.Count; $NtlI++) {
     Write-Host ('{0} : {1}' -f $NtlNumber, [Ntlike.WimFormat.WimContainer]::Value($NtlImage, 'NAME'))
 }
 if ($NtlCheckIntegrity) {
+    $NtlProgress = [System.Action[double]] { param($percent) Write-Host ([string]::Format([cultureinfo]::InvariantCulture, '[ {0:F1}% ]', $percent)) }
     foreach ($NtlFile in $NtlFiles) {
+        # Une image copiée n'a que la table de sa source, souvent aucune.
+        if ([Ntlike.WimFormat.WimContainer]::AddIntegrity($NtlFile, $NtlProgress)) { Write-Host ('Table d''intégrité écrite : ' + (Split-Path -Leaf $NtlFile)) }
         $NtlStream = [System.IO.File]::Open($NtlFile, 'Open', 'Read', 'Read')
-        try { $NtlIntact = [Ntlike.WimFormat.WimContainer]::CheckIntegrity($NtlStream, [System.Action[double]] { param($percent) Write-Host ([string]::Format([cultureinfo]::InvariantCulture, '[ {0:F1}% ]', $percent)) }) }
+        try { $NtlIntact = [Ntlike.WimFormat.WimContainer]::CheckIntegrity($NtlStream, $NtlProgress) }
         finally { $NtlStream.Dispose() }
-        if ($null -eq $NtlIntact) { Write-NtlikeNotice ('Pas de table d''intégrité : ' + (Split-Path -Leaf $NtlFile)) }
-        elseif (-not $NtlIntact) { throw "Données abîmées : $NtlFile" }
+        if (-not $NtlIntact) { throw "Données abîmées : $NtlFile" }
     }
 }
 $NtlSize = [long](@($NtlFiles | ForEach-Object { (Get-Item -LiteralPath $_ -Force).Length }) | Measure-Object -Sum).Sum

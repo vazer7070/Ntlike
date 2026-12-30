@@ -47,7 +47,7 @@ public sealed class ConversionPlannerTests
         Assert.Equal(["sources", "edition-1", "edition-2", "verify", "finish"], Steps(Request(wim) with { Compression = CompressionKind.Fast }));
         Assert.Equal(["sources", "edition-1", "information", "split", "verify", "finish"], Steps(Request(wim, @"D:\b.swm", format: InstallImageFormat.Swm) with { Editions = [new(0, 2) { Name = "A" }] }));
         Assert.Equal(["sources", "disk", "finish"], Steps(Request(wim, @"D:\b.vhdx", ConversionResult.VirtualDisk) with { Editions = [new(0, 2)] }));
-        Assert.Equal(["sources", "media", "finish"], Steps(Request(Media(), @"D:\support", ConversionResult.Folder)));
+        Assert.Equal(["sources", "media", "verify", "finish"], Steps(Request(Media(), @"D:\support", ConversionResult.Folder)));
         Assert.Equal(["sources", "media", "edition-1", "edition-2", "verify", "finish"], Steps(Request(Media(), @"D:\support", ConversionResult.Folder, InstallImageFormat.Wim)));
 
         var disk = Source(@"D:\poste.vhdx", kind: ConversionSourceKind.VirtualDisk, images: Image(1, string.Empty, build: 0, architecture: ImageArchitecture.Unknown));

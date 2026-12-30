@@ -172,6 +172,35 @@ public sealed class ConversionSourceReaderTests : IDisposable
         Assert.False(WimContainer.CheckIntegrity(stream, null!));
     }
 
+    [WimToolsTheory]
+    [InlineData("install.wim")]
+    [InlineData("install.esd")]
+    public void AddIntegrity_WritesTheTableThatWimToolsWrite(string name)
+    {
+        var copy = _root.Combine(name);
+        File.Copy(Data(name), copy);
+        Assert.False(WimContainer.AddIntegrity(copy, null!));
+        Assert.Equal("ok", WimLib("optimize", copy, "--no-check"));
+        var bare = new FileInfo(copy).Length;
+
+        Assert.True(WimContainer.AddIntegrity(copy, null!));
+
+        using (var stream = File.OpenRead(copy))
+        {
+            Assert.True(WimContainer.CheckIntegrity(stream, null!));
+            Assert.Equal(bare + 12 + 20, stream.Length);
+        }
+
+        Assert.Equal("ok", Verify(copy));
+
+        // wimtools s'arrête sur une table fausse avant toute lecture.
+        Assert.Equal("ok", WimLib("info", copy, "1", "Atelier", "--check"));
+        var bytes = File.ReadAllBytes(copy);
+        bytes[300] ^= 1;
+        File.WriteAllBytes(copy, bytes);
+        Assert.Contains("integrity", WimLib("info", copy, "1", "Autre", "--check"), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void SetInformation_RefusesOnePartOfASet()
     {

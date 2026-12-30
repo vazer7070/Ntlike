@@ -257,9 +257,12 @@ internal static partial class ConversionTestKit
     }
 
     /// <summary>Vérifie tout le contenu d'un fichier image avec wimtools : « ok », ou ce qu'ils disent.</summary>
-    public static string Verify(string path)
+    public static string Verify(string path) => WimLib(["verify", path, .. path.EndsWith(".swm", StringComparison.Ordinal) ? [$"--ref={Path.ChangeExtension(path, null)}*.swm"] : Array.Empty<string>()]);
+
+    /// <summary>Lance wimtools : « ok », ou ce qu'ils disent.</summary>
+    public static string WimLib(params string[] arguments)
     {
-        using var process = Process.Start(new ProcessStartInfo("wimlib-imagex", ["verify", path, .. path.EndsWith(".swm", StringComparison.Ordinal) ? [$"--ref={Path.ChangeExtension(path, null)}*.swm"] : Array.Empty<string>()]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+        using var process = Process.Start(new ProcessStartInfo("wimlib-imagex", arguments) { RedirectStandardOutput = true, RedirectStandardError = true })!;
         var text = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEnd();
         process.WaitForExit();
