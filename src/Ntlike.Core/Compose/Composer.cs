@@ -344,14 +344,16 @@ public sealed class Composer(ComposeServices services, string workspace)
             issues.AddRange(check.Issues);
         }
 
+        var stopped = StoppedOf(state, fingerprint, source, wanted);
+        IReadOnlyList<string> reasons = compares && stopped is not null && WaitsForPublication(stopped) ? [.. check.Reasons, "Publication à refaire."] : check.Reasons;
         var look = Estimate(composition, state, source, items) with
         {
-            IsNeeded = check.Reasons.Count > 0,
-            Reasons = check.Reasons,
+            IsNeeded = reasons.Count > 0,
+            Reasons = reasons,
             Base = source.Base,
             Items = items,
             Output = CompositionPlanner.OutputOf(composition, _root, ExtensionOf(composition)),
-            Resumes = CanContinue(state, fingerprint, source, wanted) && _journals.Read(_root, state.Pending!.BuildId) is { CanResume: true } journal && !_journals.IsRunning(journal),
+            Resumes = stopped is not null,
         };
         if (look is { FreeBytes: { } free } && free < look.DiskBytes)
         {
@@ -604,7 +606,7 @@ public sealed class Composer(ComposeServices services, string workspace)
         }
 
         // Une image refusée par le contrôle est à refaire en entier ; après un essai ou une publication en échec, seule la fin l'est.
-        if (!options.Restart && CanContinue(kept, prepared.Fingerprint, prepared.Source, prepared.Wanted) && journal.Steps[journal.StoppedStep].Id != CompositionPlanner.CheckId)
+        if (!options.Restart && StoppedOf(kept, prepared.Fingerprint, prepared.Source, prepared.Wanted) is not null && journal.Steps[journal.StoppedStep].Id != CompositionPlanner.CheckId)
         {
             return journal;
         }
@@ -623,6 +625,19 @@ public sealed class Composer(ComposeServices services, string workspace)
         }
     }
 
+    /// <summary>
+    /// Construction arrêtée que la demande peut continuer ; null s'il n'y en a pas. Une autre construction faite depuis a remplacé le support et
+    /// les scripts de l'espace de travail : la suite porterait sur son image.
+    /// </summary>
+    private BuildJournal? StoppedOf(CompositionState state, string fingerprint, CompositionSource source, IReadOnlyList<string> wanted) =>
+        CanContinue(state, fingerprint, source, wanted) && _journals.List(_root).FirstOrDefault(j => !j.Installed) is { CanResume: true } journal
+            && journal.Id == state.Pending!.BuildId && !_journals.IsRunning(journal) ? journal : null;
+
+    /// <summary>L'image est construite et contrôlée ; il reste à la publier, puis à la mettre en place.</summary>
+    private static bool WaitsForPublication(BuildJournal journal) =>
+        journal.Steps.FindLastIndex(s => s.Id is CompositionPlanner.CheckId or CompositionPlanner.TrialId) is >= 0 and var tried && journal.Steps[tried].IsFinished
+            && journal.Steps.Find(s => s.Id == CompositionPlanner.PlaceId) is { IsFinished: false };
+
     /// <summary>Même demande, même image de départ, mêmes mises à jour qu'à l'arrêt.</summary>
     private static bool CanContinue(CompositionState state, string fingerprint, CompositionSource source, IReadOnlyList<string> wanted) =>
         state.Pending is { } pending && pending.Fingerprint == fingerprint && pending.BaseId == source.Base.Id && wanted.SequenceEqual(pending.Updates, StringComparer.Ordinal);
@@ -636,6 +651,15 @@ public sealed class Composer(ComposeServices services, string workspace)
         BuildResume? resume = null;
         if (stopped is not null)
         {
+            if (plan.Steps.Find(s => s.Id == CompositionPlanner.PlaceId)?.Actions.OfType<PlaceCompositionAction>().FirstOrDefault()?.Publication is { } publication)
+            {
+                // Facultative pour le plan, qui la dit finie : c'est elle qui reste à faire.
+                foreach (var failed in publication.FailedIn(stopped))
+                {
+                    failed.Reset();
+                }
+            }
+
             resume = await BuildResume.AnalyzeAsync(stopped, plan, services.Files, services.Dism(plan.Layout), services.Tools, masker, cancellationToken).ConfigureAwait(false);
             options.Observer?.Output(resume.IsComplete ? "Reprise : toutes les étapes étaient finies." : $"Reprise à l'étape {resume.NextStep + 1} sur {plan.Steps.Count} : {masker.Apply(plan.Steps[resume.NextStep].Title)}");
             if (resume.Reason is { } reason)
@@ -728,7 +752,7 @@ public sealed class Composer(ComposeServices services, string workspace)
             Built = services.Time.GetUtcNow(),
             BuildId = planned.Plan.Identity?.Id,
             Seconds = journal?.Seconds > 0 ? journal.Seconds : result.Duration.TotalSeconds,
-            Trial = planned.Trial?.Report?.State,
+            Trial = planned.Trial?.Report?.State ?? (journal is null ? null : CompositionTrialGate.VerdictOf(journal)),
             Checked = services.Time.GetUtcNow(),
         };
         Store.Save(composition.Name, state);

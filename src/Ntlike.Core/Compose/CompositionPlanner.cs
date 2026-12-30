@@ -215,13 +215,16 @@ public static class CompositionPlanner
             steps.Add(new PlanStep { Id = TrialId, Title = "Essayer l'image dans une machine virtuelle", Phase = PlanPhase.Media, IsLongRunning = true, Actions = [new TryCompositionAction(image, trial)] });
         }
 
+        var publication = plan.Steps.Take(plan.AfterBuildIndex).Skip(plan.PublicationIndex)
+            .Where(s => s.OnFailure == FailurePolicy.Continue && OutsideEffects.LeavesWorkspace(s, plan.Layout)).Select(s => s.Id).ToList();
+
         // La plus lointaine d'abord : l'autre rang ne bouge pas.
         plan.Steps.Insert(plan.AfterBuildIndex, new PlanStep
         {
             Id = PlaceId,
             Title = "Mettre l'image à la place de la précédente",
             Phase = PlanPhase.Publish,
-            Actions = [new PlaceCompositionAction(outputs, staging)],
+            Actions = [new PlaceCompositionAction(outputs, staging) { Publication = publication.Count == 0 ? null : new CompositionPublication(plan.Layout.Root, plan.Identity?.Id ?? string.Empty, publication) }],
         });
         plan.Steps.InsertRange(plan.PublicationIndex, steps);
         return outputs;

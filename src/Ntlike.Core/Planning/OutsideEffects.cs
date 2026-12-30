@@ -57,6 +57,10 @@ public static class OutsideEffects
         return [.. effects.Distinct()];
     }
 
+    /// <summary>L'étape écrit, envoie ou règle quelque chose hors de l'espace de travail : serveur, partage, autre dossier.</summary>
+    internal static bool LeavesWorkspace(PlanStep step, WorkspaceLayout layout) => step.Actions.Exists(a =>
+        a.Effect is DestinationEffect || (a.Effect is null && Destination(a) is { } path && WinPath.IsRooted(path) && !WinPath.IsUnder(path, layout.Root)));
+
     private static string? Destination(PlanAction action) => action switch
     {
         WriteTextFileAction file => file.Path,

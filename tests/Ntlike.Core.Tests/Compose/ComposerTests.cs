@@ -444,6 +444,85 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.DoesNotContain("jeton-9876", outcome.Masker.Apply(Core.Execution.PlanTextRenderer.Render(outcome.Plan)), StringComparison.Ordinal);
     }
 
+    /// <summary>WDS en panne une nuit : l'image d'avant reste partout, et la nuit suivante refait la publication seule.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_failed_publication_is_done_again_before_the_image_is_called_up_to_date(bool updated)
+    {
+        var composition = Published();
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.Equal(["Import-NtlikeBootImage.ps1", "Import-NtlikeInstallImage.ps1"], Imports());
+        var before = File.ReadAllBytes(_world.Kept);
+        if (updated)
+        {
+            _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+        }
+
+        _world.Tools.Commands.Clear();
+        _world.Tools.Fails = c => c.Contains("Import-NtlikeInstallImage", StringComparison.Ordinal) ? 1 : null;
+        var outcome = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = updated });
+        Assert.Equal((CompositionOutcomeState.Failed, "compose:place"), (outcome.State, outcome.Result!.Steps.Last(s => s.Outcome == Core.Execution.StepOutcome.Failed).StepId));
+        Assert.Contains("Publication en échec : WDS", outcome.Error, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(_world.Kept));
+        Assert.Equal((outcome.Error, ComposeWorld.Second), (outcome.Kept.Error, outcome.Kept.Version));
+
+        // Les autres destinations ont reçu l'image ; seule celle qui manque est refaite.
+        Assert.Equal(["Import-NtlikeBootImage.ps1", "Import-NtlikeInstallImage.ps1"], Imports());
+        var look = await _world.CreateComposer().LookAsync(composition);
+        Assert.True(look is { IsNeeded: true, Resumes: true }, string.Join('\n', look.Reasons));
+        Assert.Contains("Publication à refaire.", look.Reasons);
+        _world.Tools.Commands.Clear();
+        _world.Tools.Fails = null;
+        outcome = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true });
+        AssertBuilt(outcome);
+        Assert.Single(_world.Tools.Commands);
+        Assert.Equal(["Import-NtlikeInstallImage.ps1"], Imports());
+        Assert.Equal(updated ? 8117 : 8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+        Assert.Equal((null, null), (outcome.Kept.Pending, outcome.Kept.Error));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+    }
+
+    /// <summary>L'espace de travail a servi à une autre image depuis : ses fichiers ne sont pas publiés sous le nom de celle-ci.</summary>
+    [Fact]
+    public async Task A_publication_never_sends_the_image_of_another_composition()
+    {
+        var composition = Published();
+        _world.Tools.Fails = c => c.Contains("Import-NtlikeInstallImage", StringComparison.Ordinal) ? 1 : null;
+        Assert.Equal(CompositionOutcomeState.Failed, (await _world.BuildAsync(composition)).State);
+        _world.Tools.Fails = null;
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample(c => c with { Name = "Autre", Editions = ["Core"] })));
+
+        string? sent = null;
+        _world.Tools.Before = c =>
+        {
+            if (c.Contains("Import-NtlikeInstallImage", StringComparison.Ordinal))
+            {
+                sent = Assert.Single(WindowsImageReader.ReadEditions(Path.Combine(_world.Workspace, "Media"))).EditionId;
+            }
+        };
+        AssertBuilt(await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true }));
+        Assert.Equal("Professional", sent);
+        Assert.Equal("Professional", Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).EditionId);
+    }
+
+    /// <summary>Preset qui importe l'image dans un serveur WDS.</summary>
+    private Composition Published(Action<Preset>? change = null)
+    {
+        var preset = TrialSamples.Preset();
+        (preset.Deployment.Wds.Enabled, preset.Deployment.Wds.Server, preset.Deployment.Wds.UseRemoting, preset.Deployment.Wds.RunImport, preset.Deployment.Wds.ImportBootImage) = (true, "srv-wds", true, true, true);
+        change?.Invoke(preset);
+        var file = _world.At("wds.json");
+        PresetSerializer.SaveFile(file, preset);
+        return ComposeWorld.Sample(c => c with { Preset = file });
+    }
+
+    /// <summary>Scripts WDS lancés.</summary>
+    private IReadOnlyList<string> Imports() => 
+    [
+        .. new[] { "Import-NtlikeBootImage.ps1", "Import-NtlikeInstallImage.ps1" }.Where(s => _world.Tools.Commands.Exists(c => c.Contains(s, StringComparison.Ordinal))),
+    ];
+
     [Fact]
     public async Task Another_build_of_the_workspace_is_never_lost_silently()
     {

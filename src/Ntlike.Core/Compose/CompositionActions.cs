@@ -79,6 +79,16 @@ public sealed class CompositionTrialGate(TrialRunner runner, ITrialHost host, Tr
     /// <summary>Verdict du dernier essai.</summary>
     internal TrialReport? Report { get; private set; }
 
+    private const string ReportName = "Essai avant publication";
+
+    /// <summary>Verdict d'un essai fait avant une reprise, qui ne le refait pas ; null sans essai.</summary>
+    internal static TrialCheckState? VerdictOf(BuildJournal journal) => journal.Steps.Find(s => s.Id == CompositionPlanner.TrialId)?.Report.Find(e => e.Name == ReportName)?.Status switch
+    {
+        ReportStatus.Done => TrialCheckState.Right,
+        ReportStatus.Info => TrialCheckState.Review,
+        _ => null,
+    };
+
     /// <summary>Programme qui fait tourner la machine.</summary>
     internal TrialEngine Engine => host.Engine;
 
@@ -125,7 +135,7 @@ public sealed class CompositionTrialGate(TrialRunner runner, ITrialHost host, Tr
             }
 
             context.Warn($"Image publiée sans essai : {problem}");
-            context.Contribute(new ReportEntry(ReportSections.Deployment, ReportStatus.NotRun, "Essai avant publication") { Detail = problem });
+            context.Contribute(new ReportEntry(ReportSections.Deployment, ReportStatus.NotRun, ReportName) { Detail = problem });
             return;
         }
 
@@ -138,7 +148,7 @@ public sealed class CompositionTrialGate(TrialRunner runner, ITrialHost host, Tr
         Report = await runner.RunAsync(plan, secrets, inputs, progress => Show(progress, plan, context), cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var first = Report.Checks.FirstOrDefault(c => c.State == Report.State && c.State != TrialCheckState.Right);
-        context.Contribute(new ReportEntry(ReportSections.Deployment, Report.State == TrialCheckState.Right ? ReportStatus.Done : ReportStatus.Failed, "Essai avant publication")
+        context.Contribute(new ReportEntry(ReportSections.Deployment, Report.State == TrialCheckState.Right ? ReportStatus.Done : ReportStatus.Failed, ReportName)
         {
             Detail = $"{Report.Verdict}\n{plan.Folder}",
         });
@@ -189,11 +199,24 @@ public sealed record TryCompositionAction : HostedAction
     public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken) => _gate.RunAsync(Image, context, cancellationToken);
 }
 
+/// <summary>Étapes qui envoient l'image ailleurs : serveur, partage. Chacune est tentée, même si une autre a échoué.</summary>
+/// <param name="Workspace">Espace de travail.</param>
+/// <param name="BuildId">Construction en cours.</param>
+/// <param name="Steps">Identifiants des étapes.</param>
+public sealed record CompositionPublication(string Workspace, string BuildId, IReadOnlyList<string> Steps)
+{
+    /// <summary>Celles qui ont échoué.</summary>
+    internal IReadOnlyList<JournalStep> FailedIn(BuildJournal journal) => [.. journal.Steps.Where(s => s.State == JournalStepState.Failed && Steps.Contains(s.Id, StringComparer.Ordinal))];
+}
+
 /// <summary>Donne aux fichiers construits la place de ceux de l'image précédente, par un renommage.</summary>
 /// <param name="Outputs">Fichiers et dossiers.</param>
 /// <param name="Staging">Dossier où ils ont été construits ; il disparaît.</param>
 public sealed record PlaceCompositionAction(IReadOnlyList<StagedOutput> Outputs, string Staging) : HostedAction
 {
+    /// <summary>Publication : tant qu'elle a échoué quelque part, l'image précédente reste en place et la reprise la refait.</summary>
+    public CompositionPublication? Publication { get; init; }
+
     public override string Summary => "Remplacement en une fois";
 
     public override IReadOnlyList<string> Details => [.. Outputs.Select(o => o.Final)];
@@ -211,6 +234,16 @@ public sealed record PlaceCompositionAction(IReadOnlyList<StagedOutput> Outputs,
     public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
+        if (Publication is { } publication && new BuildJournals(context.Files).Read(publication.Workspace, publication.BuildId) is { } journal && publication.FailedIn(journal) is { Count: > 0 } failed)
+        {
+            foreach (var other in failed.Skip(1))
+            {
+                context.Warn(Describe(other));
+            }
+
+            context.Fail($"Publication en échec : {Describe(failed[0])} L'image précédente reste en place.");
+        }
+
         foreach (var output in Outputs)
         {
             Place(LocalPathFileSystem.PathForThisComputer(output.Staged), LocalPathFileSystem.PathForThisComputer(output.Final));
@@ -219,6 +252,8 @@ public sealed record PlaceCompositionAction(IReadOnlyList<StagedOutput> Outputs,
         FileTree.Delete(LocalPathFileSystem.PathForThisComputer(Staging));
         return Task.CompletedTask;
     }
+
+    private static string Describe(JournalStep step) => $"{ShortText.Cut(step.Title, 80)}{(string.IsNullOrWhiteSpace(step.Error) ? string.Empty : $" ({ShortText.Cut(step.Error.TrimEnd('.', ' '), 120)})")}.";
 
     private static void Place(string staged, string final)
     {
