@@ -142,6 +142,23 @@ public sealed class ComputerReaderTests
         Assert.Equal(ServiceCatalog.Default.Entries.Count(e => !e.IsUserServiceTemplate && e.DefaultStartMode(false) is not null), services.Count);
     }
 
+    /// <summary>Un réglage est en place quand le registre a ce qu'il écrit sur cette édition : la télémétrie vaut 0 sur un serveur, 1 sur un poste.</summary>
+    [Theory]
+    [InlineData("ServerDatacenter", "Server", 0, true)]
+    [InlineData("ServerDatacenter", "Server", 1, false)]
+    [InlineData("Enterprise", "Client", 0, true)]
+    [InlineData("Professional", "Client", 1, true)]
+    [InlineData("Professional", "Client", 0, false)]
+    public async Task Tweak_IsReadWithTheValuesOfThisEdition(string edition, string type, int level, bool found)
+    {
+        var registry = Computer()
+            .Set(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID", edition)
+            .Set(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallationType", type)
+            .Set(@"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", level);
+        var tweaks = (await ComputerReader.ReadAsync(registry.Read, PresetImportKind.ThisComputer, "PC")).Preset.Registry.Tweaks;
+        Assert.Equal(found, tweaks.Contains("privacy.disable-telemetry"));
+    }
+
     [Theory]
     [InlineData("7-Zip 24.08 (x64)", true)]
     [InlineData("7-Zip", true)]

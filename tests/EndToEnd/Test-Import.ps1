@@ -77,7 +77,8 @@ function Read-Computer([string] $Name, [string[]] $More = @()) {
 
 # Fichiers où NTLike garde les versions précédentes de « atelier.ntlike.json ».
 function Get-Version {
-    Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'NTLike\Historique') -Directory -Filter 'atelier-*' -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -File }
+    Get-ChildItem -LiteralPath (Join-Path $env:LOCALAPPDATA 'NTLike\Historique') -Directory -Filter 'atelier-*' -ErrorAction SilentlyContinue | Where-Object { $kept -notcontains $_.Name } |
+        ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -File }
 }
 
 function Test-Password([string] $Text) { [bool] ($forms | Where-Object { $Text.Contains($_) }) }
@@ -90,6 +91,9 @@ $organization = Get-RegistryValue $machine $version 'RegisteredOrganization'
 $seconds = Get-RegistryValue $user $explorer 'ShowSecondsInSystemClock'
 $printer = 'NTLike essai'
 $driver = $mode = $null
+# Versions gardées par un essai précédent, interrompu avant de les oublier.
+$kept = @()
+$kept = @(Get-Version | ForEach-Object { $_.Directory.Name } | Sort-Object -Unique)
 $letter = 'N', 'O', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y' | Where-Object { [IO.DriveInfo]::GetDrives().Name -notcontains "${_}:\" -and (Get-RegistryKeyName $user 'Network') -notcontains $_ } | Select-Object -First 1
 
 try {
@@ -104,22 +108,28 @@ try {
         else { Confirm-Equal 'Fuseau horaire' (Get-TimeZone).Id (Get-JsonValue $before 'unattend.timeZone') }
         Confirm-Equal 'Formats régionaux' (Get-Culture).Name (Get-JsonValue $before 'unattend.userLocale')
         Confirm-Equal "Langue de l'affichage" (Get-UICulture).Name (Get-JsonValue $before 'unattend.uiLanguage')
-        Confirm-Equal 'Langue des programmes non Unicode' (Get-WinSystemLocale).Name (Get-JsonValue $before 'unattend.systemLocale')
-        $languages = Get-WinUserLanguageList
-        $keyboard = $languages | ForEach-Object { $_ } | ForEach-Object { $_.InputMethodTips } | Select-Object -First 1
+        # Sans le module International, ou pour un compte dont il ne sait rien, Windows ne donne rien à comparer.
+        $locale = $keyboard = $null
+        try { $locale = (Get-WinSystemLocale).Name } catch { Add-Check 'Langue des programmes non Unicode' 'IGNORE' "Get-WinSystemLocale : $($_.Exception.Message)" }
+        if ($locale) { Confirm-Equal 'Langue des programmes non Unicode' $locale (Get-JsonValue $before 'unattend.systemLocale') }
+        try { $keyboard = Get-WinUserLanguageList | ForEach-Object { $_ } | ForEach-Object { $_.InputMethodTips } | Select-Object -First 1 }
+        catch { Write-Host "Get-WinUserLanguageList : $($_.Exception.Message)" }
         if ($keyboard) { Confirm-Equal 'Clavier' $keyboard "$(Get-JsonValue $before 'unattend.inputLocale')".Split(';')[0] }
         else { Add-Check 'Clavier' 'IGNORE' 'inconnu de Get-WinUserLanguageList' }
         # Un nom mis par Windows lui-même n'est pas repris.
         $owner = "$(Get-RegistryValue $machine $version 'RegisteredOwner')".Trim()
         $read = "$(Get-JsonValue $before 'unattend.registeredOwner')"
-        Confirm-That 'Propriétaire' { $read -eq $owner -or ($read -eq '' -and $owner -in 'Windows User', 'Utilisateur Windows', 'user name', 'Microsoft') } "Windows : « $owner », preset : « $read »"
+        Confirm-That 'Propriétaire' { $read -eq $owner -or ($read -eq '' -and $owner -in 'Windows User', 'Utilisateur Windows', 'user name', "Nom d'utilisateur", 'org name', 'Microsoft') } "Windows : « $owner », preset : « $read »"
     } -Possible ($null -ne $before)
 
     Invoke-Part 'Services' {
         # Le gestionnaire de services répond de son côté.
         $modes = @{}
-        foreach ($service in Get-CimInstance Win32_Service) {
-            $modes[$service.Name] = if ($service.StartMode -ne 'Auto') { "$($service.StartMode)" } elseif ($service.DelayedAutoStart) { 'automaticDelayed' } else { 'automatic' }
+        try { $list = @(Get-CimInstance Win32_SystemDriver) + @(Get-CimInstance Win32_Service) }
+        catch { Add-Check 'Démarrage des services' 'IGNORE' "Windows ne les donne pas : $($_.Exception.Message)"; return }
+        foreach ($service in $list) {
+            $delayed = $service.PSObject.Properties['DelayedAutoStart'] -and $service.DelayedAutoStart
+            $modes[$service.Name] = if ($service.StartMode -ne 'Auto') { "$($service.StartMode)" } elseif ($delayed) { 'automaticDelayed' } else { 'automatic' }
         }
         $changes = @(Get-JsonValue $before 'services.changes')
         Write-Host ('Services : {0}' -f (@($changes | ForEach-Object { "$($_.name) $($_.startMode)" }) -join ', '))
@@ -128,9 +138,15 @@ try {
 
     Invoke-Part 'Réglages' {
         $tweaks = @(Get-JsonValue $before 'registry.tweaks')
+        # Un réglage peut écrire autre chose sur certaines éditions, nommées par « Server », « Client », leur famille ou leur nom.
+        $edition = "$(Get-RegistryValue $machine $version 'EditionID')"
+        $family = switch -Regex ($edition) { '^(ServerRdsh$|Enterprise|IoTEnterprise)' { 'Enterprise'; break } '^Server' { 'Server'; break } '^Education' { 'Education'; break } '^Professional' { 'Professional'; break } '^Core' { 'Home'; break } }
+        $names = @($edition, $family, $(if ("$(Get-RegistryValue $machine $version 'InstallationType')" -like 'Server*') { 'Server' } else { 'Client' }))
         $wrong = foreach ($id in $tweaks) {
             $entry = (Invoke-Native $Program @('catalog', 'show', 'tweaks', $id, '--json') | ConvertFrom-Json).entry
-            foreach ($operation in $entry.operations) { if (-not (Test-Operation $operation)) { "$id : $($operation.key)\$(Get-JsonValue $operation 'name')" } }
+            $variant = Get-JsonValue $entry 'variants' | Where-Object { $_ -and @($_.editions | Where-Object { $names -contains $_ }) } | Select-Object -First 1
+            if ($variant) { Write-Host "$id : valeurs de $($variant.editions -join ', ')" }
+            foreach ($operation in $(if ($variant) { $variant.operations } else { $entry.operations })) { if (-not (Test-Operation $operation)) { "$id : $($operation.key)\$(Get-JsonValue $operation 'name')" } }
         }
         Write-Host "Réglages : $($tweaks -join ', ')"
         Confirm-None 'Réglages déjà en place dans le registre' $wrong $tweaks.Count 'réglages' -Optional
@@ -272,7 +288,9 @@ try {
     Invoke-Part 'winget' {
         if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { Add-Check 'Export winget' 'IGNORE' 'winget absent'; return }
         $export = Join-Path $WorkDirectory 'winget.json'
-        $process = Start-Process -FilePath 'winget.exe' -ArgumentList "export -o `"$export`" --source winget --accept-source-agreements --disable-interactivity" -PassThru -NoNewWindow -RedirectStandardOutput "$export.txt" -RedirectStandardError "$export.erreurs.txt"
+        $options = "export -o `"$export`" --source winget --accept-source-agreements --disable-interactivity"
+        try { $process = Start-Process -FilePath 'winget.exe' -ArgumentList $options -PassThru -NoNewWindow -RedirectStandardOutput "$export.txt" -RedirectStandardError "$export.erreurs.txt" }
+        catch { Add-Check 'Export winget' 'IGNORE' "winget ne démarre pas : $($_.Exception.Message)"; return }
         $null = $process.Handle
         if (-not $process.WaitForExit(180000)) { Stop-Process -Id $process.Id -Force; Add-Check 'Export winget' 'IGNORE' 'winget ne répond pas'; return }
         $packages = @(if (Test-Path -LiteralPath $export) { (Read-Preset $export).Sources | ForEach-Object { $_.Packages } | ForEach-Object PackageIdentifier })
@@ -280,7 +298,9 @@ try {
         $list = Join-Path $WorkDirectory 'logiciels.ntlike.json'
         $null = Confirm-Program "Import de l'export winget" @('preset', 'import', $export, '-o', $list)
         $read = @(Get-JsonValue (Read-Preset $list) 'postSetup.software' | ForEach-Object packageId)
-        Confirm-None 'Chaque paquet repris une fois' @(Compare-Object @($packages | Sort-Object -Unique) @($read | Sort-Object) | ForEach-Object { '{0} {1}' -f $_.SideIndicator, $_.InputObject }) $packages.Count 'paquets'
+        $wanted = @($packages | Sort-Object -Unique)
+        $wrong = @($wanted | Where-Object { $read -notcontains $_ } | ForEach-Object { "non repris : $_" }) + @($read | Group-Object | Where-Object { $_.Count -gt 1 -or $wanted -notcontains $_.Name } | ForEach-Object { "$($_.Name) : $($_.Count) fois" })
+        Confirm-None 'Chaque paquet repris une fois' $wrong $packages.Count 'paquets'
     }
 }
 finally {
