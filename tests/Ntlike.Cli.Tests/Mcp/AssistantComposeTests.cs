@@ -116,13 +116,17 @@ public sealed class AssistantComposeTests : IDisposable
         Assert.Contains("sans l'essai demandé", question);
         Assert.Empty(_tools.Commands);
 
+        await session.CallAsync("compose_run", new { action = "build", nom = "Parc", workspace = Workspace });
+        Assert.Contains("essaie l'image dans une machine virtuelle", session.Questions[^1]);
+        Assert.Empty(_tools.Commands);
+
         preset.Unattend.Enabled = true;
         preset.Unattend.LocalAccounts.Add(new LocalAccount { Name = "admin", Password = Core.Security.SecretValue.PromptAtBuild() });
         PresetSerializer.SaveFile(file, preset);
         var typed = await session.CallAsync("compose_run", build);
         Assert.Contains("À lancer par la personne : ntlike compose build Parc", typed.Error);
         Assert.Contains("À lancer par la personne : ntlike trial run", (await session.CallAsync("trial_run", new { action = "run", preset = file, image = Source, workspace = Workspace })).Error);
-        Assert.Single(session.Questions);
+        Assert.Equal(2, session.Questions.Count);
     }
 
     /// <summary>Ce qui change entre la question et la réponse n'est pas construit.</summary>

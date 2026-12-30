@@ -1751,7 +1751,7 @@ les autres choix restent.
 | `--if-newer` | Ne fait rien si l'image gardée est à jour (code 0) ; sans confirmation, pour une tâche planifiée. |
 | `--language <LANGUE>` | Langue (`fr-FR`), celle de l'installation d'abord ; répétable. |
 | `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
-| `-o`, `--output <CHEMIN>` | Fichier ou dossier produit ; `{output}` et `{workspace}` acceptés. Par défaut, ou `none` : `Output` de l'espace de travail. |
+| `-o`, `--output <CHEMIN>` | Fichier ou dossier produit ; `{output}` et `{workspace}` acceptés, « \ » à la fin : dossier où le ranger. Par défaut, ou `none` : `Output` de l'espace de travail. |
 | `-p`, `--preset <FICHIER>` | Preset appliqué à l'image, publication comprise. `none` : aucun. |
 | `--release <VERSION>` | Version (`25H2`, `24.04`). Par défaut, ou `none` : la plus récente à chaque mise à jour. |
 | `--restart` | Recommence une construction arrêtée au lieu de la reprendre. |
@@ -1802,7 +1802,7 @@ JSON : `name`, `state` (`built`, `nothingToDo`, `planned`, `refused`, `unreachab
 | `NTL-CMP-009` | Erreur | Image de départ absente ou illisible. |
 | `NTL-CMP-010` | Erreur | Cet ordinateur ne peut pas construire l'image. |
 | `NTL-CMP-011` | Erreur | L'essai obligatoire ne peut pas se faire sur cet ordinateur. |
-| `NTL-CMP-012` | Erreur, Information | Emplacement du résultat inutilisable ; l'image précédente reste à son ancienne place. |
+| `NTL-CMP-012` | Erreur, Information | Emplacement du résultat inutilisable, ou dossier qui contient d'autres fichiers ; l'image précédente reste à son ancienne place. |
 | `NTL-CMP-101` | Avertissement | Langue non publiée, ajoutée au support d'une autre langue. |
 | `NTL-CMP-102` | Avertissement | L'image gardée, ou un de ses dépôts, n'a pas été relue : ce qu'elle avait à sa construction compte. |
 | `NTL-CMP-103` | Avertissement | L'image sera publiée sans essai. |

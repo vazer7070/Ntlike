@@ -45,6 +45,11 @@ public sealed class Composer(ComposeServices services, string workspace)
         try
         {
             var look = (await PrepareAsync(composition, refresh, compares: true, cancellationToken).ConfigureAwait(false)).Look;
+            if (look.IsNeeded && FolderIssue(composition, Store.Find(composition.Name)?.State ?? new CompositionState()) is { } occupied)
+            {
+                look = look with { Issues = [.. look.Issues, occupied] };
+            }
+
             return look.IsNeeded && await TrialIssueAsync(composition, withoutTrial: false, cancellationToken).ConfigureAwait(false) is { } issue ? look with { Issues = [.. look.Issues, issue] } : look;
         }
         catch (CompositionException ex)
@@ -146,6 +151,12 @@ public sealed class Composer(ComposeServices services, string workspace)
             return Refuse(blocker);
         }
 
+        if (FolderIssue(composition, kept) is { } occupied)
+        {
+            look = look with { Issues = [.. look.Issues, occupied] };
+            return Refuse(occupied.Message, occupied.Detail);
+        }
+
         var tries = composition.Trial != CompositionTrial.None && !options.WithoutTrial;
         if (await TrialIssueAsync(composition, options.WithoutTrial, cancellationToken).ConfigureAwait(false) is { } untried)
         {
@@ -206,6 +217,28 @@ public sealed class Composer(ComposeServices services, string workspace)
         }
 
         return await ExecuteAsync(prepared, planned, kept, stopped, masker, recorder, options, progress, cancellationToken).ConfigureAwait(false) with { Look = look };
+    }
+
+    /// <summary>Un dossier produit remplace tout ce que contient sa place : dit avant le téléchargement si ce n'est pas l'image gardée.</summary>
+    private ValidationIssue? FolderIssue(Composition composition, CompositionState kept) =>
+        composition is { System: PresetSystem.Windows, Result: CompositionResult.Folder } ? OccupiedFolder(CompositionPlanner.OutputOf(composition, _root, string.Empty), kept) : null;
+
+    private ValidationIssue? OccupiedFolder(string folder, CompositionState kept)
+    {
+        if (!services.Files.DirectoryExists(folder) || !services.Files.EnumerateFiles(folder, "*", recurse: true).Any()
+            || (kept.Path is { } path && WinPath.EqualsPath(path, folder) && (kept.Stamp is null || kept.Stamp == services.Files.GetStamp(folder))))
+        {
+            return null;
+        }
+
+        // Arrêtée pendant la mise en place, la construction y a peut-être déjà mis son image.
+        return kept.Pending is { } pending && _journals.Read(_root, pending.BuildId)?.Steps.Find(s => s.Id == CompositionPlanner.PlaceId) is { State: not (JournalStepState.Pending or JournalStepState.NotRun) }
+            ? null
+            : new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.InvalidOutput, $"Ce dossier contient d'autres fichiers : {ShortText.Path(folder)}")
+            {
+                Path = "output",
+                Detail = "La composition le remplacerait en entier. Terminez le chemin par « \\ » pour y créer un dossier, choisissez-en un autre, ou videz celui-ci.",
+            };
     }
 
     private bool AsksSecrets(Preset? preset)
@@ -534,6 +567,12 @@ public sealed class Composer(ComposeServices services, string workspace)
         if (!plan.HasErrors && outputs.Count == 0)
         {
             plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.InvalidOutput, "Aucun fichier à produire avec ce preset.") { Path = "result" });
+        }
+
+        // Les dossiers suivants portent le nom de l'image : à côté de la sienne, ils sont à cette composition.
+        if (outputs.Take(kept.Path is null ? outputs.Count : 1).Select(o => OccupiedFolder(o.Final, kept)).FirstOrDefault(i => i is not null) is { } occupied)
+        {
+            plan.Issues.Add(occupied);
         }
 
         if (kept.Path is { } previous && outputs.Count > 0 && !WinPath.EqualsPath(previous, outputs[0].Final))

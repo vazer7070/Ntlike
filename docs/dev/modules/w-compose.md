@@ -25,6 +25,7 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 - `compose:trial` l'essaie. Un essai en échec, ou impossible alors qu'il est obligatoire, arrête avant toute publication.
 - La publication (FOG, WDS) vient ensuite, et `compose:place` en dernier de ce qui est à NTLike ; une commande de l'utilisateur en échec après elle n'y change rien.
 - Scripts WDS : la nouvelle image entre d'abord sous un autre nom ; l'ancienne n'est retirée qu'ensuite. WDS refuse deux fichiers du même nom.
+- Un dossier produit remplace tout ce que contient sa place : `OccupiedFolder` refuse un dossier qui n'est pas l'image gardée, ou qui a changé depuis.
 - Le rapport porte le nom de la composition (`BuildContents.ReportName`) : deux compositions qui partagent un preset gardent chacune le leur.
 
 ## À jour ou non

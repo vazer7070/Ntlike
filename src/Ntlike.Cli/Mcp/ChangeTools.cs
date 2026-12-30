@@ -413,9 +413,9 @@ internal sealed class ChangeTools(AssistantTools reading, CommandHost host, Pres
             risks.Add($"remplace {output.Show(image)}");
         }
 
-        if (arguments.Contains("--without-trial") && composition.Trial != CompositionTrial.None)
+        if (composition.Trial != CompositionTrial.None)
         {
-            risks.Add("publie sans l'essai demandé");
+            risks.Add(arguments.Contains("--without-trial") ? "publie sans l'essai demandé" : "essaie l'image dans une machine virtuelle de cet ordinateur");
         }
 
         if (arguments.Contains("--restart"))

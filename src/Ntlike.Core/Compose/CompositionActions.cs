@@ -79,6 +79,9 @@ public sealed class CompositionTrialGate(TrialRunner runner, ITrialHost host, Tr
     /// <summary>Verdict du dernier essai.</summary>
     internal TrialReport? Report { get; private set; }
 
+    /// <summary>Programme qui fait tourner la machine.</summary>
+    internal TrialEngine Engine => host.Engine;
+
     /// <summary>Scénarios demandés.</summary>
     internal IReadOnlyList<TrialScenario> Scenarios => [.. (request.Preset.Trial.Scenarios ?? []).DefaultIfEmpty(TrialScenario.Normal).Distinct()];
 
@@ -167,6 +170,9 @@ public sealed record TryCompositionAction : HostedAction
 
     /// <summary>Image essayée.</summary>
     public string Image { get; }
+
+    /// <summary>Hyper-V garde la machine dans sa propre liste ; celle de QEMU ne sort pas de l'espace de travail.</summary>
+    public override OutsideEffect? Effect => _gate.Engine == TrialEngine.HyperV ? new DestinationEffect("Hyper-V de cet ordinateur") : null;
 
     public override string Summary => $"Essai de {WinPath.GetFileName(Image)}";
 

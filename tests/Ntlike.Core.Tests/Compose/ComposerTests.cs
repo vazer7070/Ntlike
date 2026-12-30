@@ -4,6 +4,7 @@ using Ntlike.Core.Reports;
 using Ntlike.Core.Security;
 using Ntlike.Core.Trials;
 using Ntlike.Core.Updates;
+using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Compose;
@@ -230,6 +231,36 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(path)).ServicePackBuild);
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
         Assert.DoesNotContain(Directory.GetFileSystemEntries(Path.GetDirectoryName(path)!), p => p.EndsWith(".nouveau", StringComparison.Ordinal) || p.EndsWith(".ancien", StringComparison.Ordinal));
+    }
+
+    /// <summary>Un dossier produit remplace tout ce que contient sa place : les fichiers de quelqu'un n'y passent jamais.</summary>
+    [Fact]
+    public async Task A_folder_with_other_files_is_never_replaced()
+    {
+        var folder = _world.Output("Partage");
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "photos.zip");
+        File.WriteAllText(file, "à garder");
+        var composition = ComposeWorld.Sample(c => c with { Result = CompositionResult.Folder, Output = @"{output}\Partage" });
+
+        Assert.Contains((await _world.CreateComposer().LookAsync(composition)).Issues, i => i is { Severity: IssueSeverity.Error, Code: ComposeIssueCodes.InvalidOutput });
+        var outcome = await _world.BuildAsync(composition);
+        Assert.Equal((CompositionOutcomeState.Refused, "à garder"), (outcome.State, File.ReadAllText(file)));
+        Assert.StartsWith("Ce dossier contient d'autres fichiers", outcome.Error, StringComparison.Ordinal);
+        Assert.Equal(0, _world.Server.Hits("http:/" + _world.MediaAddress));
+
+        // Le même, comme dossier où ranger l'image.
+        composition = composition with { Output = composition.Output + @"\" };
+        outcome = await _world.BuildAsync(composition);
+        AssertBuilt(outcome);
+        Assert.Equal("à garder", File.ReadAllText(file));
+
+        // Un fichier déposé depuis dans l'image gardée.
+        file = Path.Combine(folder, composition.Name, "notes.txt");
+        File.WriteAllText(file, "à garder aussi");
+        outcome = await _world.BuildAsync(composition);
+        Assert.Equal((CompositionOutcomeState.Refused, "à garder aussi"), (outcome.State, File.ReadAllText(file)));
+        File.Delete(file);
     }
 
     [Fact]
