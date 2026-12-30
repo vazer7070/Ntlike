@@ -21,6 +21,12 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
     /// <summary>Étapes dont le plan tolère l'échec (<see cref="FailurePolicy.Continue"/>).</summary>
     public IReadOnlyList<string> Tolerated { get; init; } = [];
 
+    /// <summary>
+    /// Mises à jour que la composition a choisies (<c>KB5072033</c>) : elles seules doivent être dans l'image. Un paquet du preset que l'image
+    /// refuse, déjà remplacé par exemple, reste une ligne du rapport comme dans toute construction.
+    /// </summary>
+    public IReadOnlyList<string> Updates { get; init; } = [];
+
     public override string Summary => "Étapes réussies, mises à jour présentes, fichiers écrits";
 
     public override IReadOnlyList<string> Details => [.. Files];
@@ -43,7 +49,7 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
                 context.Warn(accepted);
             }
 
-            var problems = ProblemsOf(journal, Tolerated);
+            var problems = ProblemsOf(journal, Tolerated, Updates);
             if (problems.Count > 0)
             {
                 foreach (var problem in problems.Skip(1))
@@ -69,12 +75,16 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
 
     private static string Describe(JournalStep step) => $"Étape en échec : {ShortText.Cut(step.Title, 80)}.";
 
+    /// <summary>« KB5072033 (mise à jour cumulative) » est la mise à jour « KB5072033 ».</summary>
+    private static bool IsAmong(IReadOnlyList<string> updates, string name) =>
+        updates.Any(u => name.Equals(u, StringComparison.OrdinalIgnoreCase) || name.StartsWith(u + " ", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Ce qui rend l'image incomplète, une phrase chacun.</summary>
-    internal static IReadOnlyList<string> ProblemsOf(BuildJournal journal, IReadOnlyList<string> tolerated) =>
+    internal static IReadOnlyList<string> ProblemsOf(BuildJournal journal, IReadOnlyList<string> tolerated, IReadOnlyList<string> updates) =>
     [
         .. journal.Steps.Where(s => s.State == JournalStepState.Failed && !tolerated.Contains(s.Id, StringComparer.Ordinal)).Select(Describe),
         .. journal.Steps.SelectMany(s => s.Report)
-            .Where(e => e.Section == ReportSections.Updates && e.Status is ReportStatus.NotFound or ReportStatus.Failed or ReportStatus.Refused)
+            .Where(e => e.Section == ReportSections.Updates && e.Status is ReportStatus.NotFound or ReportStatus.Failed or ReportStatus.Refused && IsAmong(updates, e.Name))
             .Select(e => $"Mise à jour absente de l'image : {ShortText.Cut(e.Name, 80)}.")
             .Distinct(StringComparer.Ordinal),
     ];

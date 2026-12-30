@@ -585,7 +585,7 @@ public sealed class Composer(ComposeServices services, string workspace)
         [
             new(ReportSections.Updates, ReportStatus.Done, "Image de départ") { Detail = source.Base.Name },
         ];
-        var outputs = plan.HasErrors ? [] : CompositionPlanner.Complete(composition, plan, staging, report, gate);
+        var outputs = plan.HasErrors ? [] : CompositionPlanner.Complete(composition, plan, staging, report, gate, [.. online.Updates.Select(u => u.Kb is { } kb ? $"KB{kb}" : u.Title)]);
         if (!plan.HasErrors && outputs.Count == 0)
         {
             plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.InvalidOutput, "Aucun fichier à produire avec ce preset.") { Path = "result" });

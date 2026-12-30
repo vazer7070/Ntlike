@@ -31,6 +31,9 @@ internal sealed partial class FakeWindowsTools : IProcessRunner, IDismService, I
     /// <summary>Appelé avant chaque commande.</summary>
     public Action<string>? Before { get; set; }
 
+    /// <summary>Lignes qu'écrit une commande : celles qu'un script donne au rapport.</summary>
+    public Func<string, IEnumerable<string>>? Says { get; set; }
+
     /// <summary>Identité du paquet d'une mise à jour cumulative.</summary>
     public static string Cumulative(string build) => $"Package_for_RollupFix~31bf3856ad364e35~amd64~~{build}.1.5";
 
@@ -81,6 +84,11 @@ internal sealed partial class FakeWindowsTools : IProcessRunner, IDismService, I
         var text = script is null ? request.Arguments : "script " + (Regex.Match(script, @"# NTLike\s*:\s*(.+)$", RegexOptions.Multiline) is { Success: true } title ? title.Groups[1].Value.Trim() : script.Split('\n')[1].Trim());
         Commands.Add(text);
         Before?.Invoke(text);
+        foreach (var line in Says?.Invoke(text) ?? [])
+        {
+            outputLine?.Invoke(line);
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         var code = Fails?.Invoke(text) ?? 0;
         if (code == 0)

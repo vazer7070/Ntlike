@@ -181,8 +181,9 @@ public static class CompositionPlanner
     /// <param name="staged">Dossier rendu par <see cref="Stage"/>.</param>
     /// <param name="report">Lignes du rapport : image de départ, mises à jour.</param>
     /// <param name="trial">Essai demandé ; null = aucun.</param>
+    /// <param name="updates">Mises à jour choisies par la composition (<c>KB5072033</c>), qui doivent être dans l'image.</param>
     /// <returns>Fichiers produits, l'image d'abord.</returns>
-    internal static IReadOnlyList<StagedOutput> Complete(Composition composition, BuildPlan plan, Staging staged, IReadOnlyList<ReportEntry> report, CompositionTrialGate? trial)
+    internal static IReadOnlyList<StagedOutput> Complete(Composition composition, BuildPlan plan, Staging staged, IReadOnlyList<ReportEntry> report, CompositionTrialGate? trial, IReadOnlyList<string> updates)
     {
         var staging = staged.Folder;
         if (plan.Contents is not { } contents)
@@ -246,6 +247,7 @@ public static class CompositionPlanner
                 new CheckCompositionAction(plan.Layout.Root, plan.Identity?.Id ?? string.Empty, [.. outputs.Select(o => o.Staged)])
                 {
                     Tolerated = [.. plan.Steps.Take(plan.PublicationIndex).Where(s => s.OnFailure == FailurePolicy.Continue).Select(s => s.Id)],
+                    Updates = updates,
                 },
             ],
         });

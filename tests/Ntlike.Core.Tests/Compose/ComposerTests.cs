@@ -255,6 +255,18 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Single(_world.CreateComposer().Store.Find(composition.Name)!.State.Warnings);
     }
 
+    /// <summary>Seules les mises à jour que la composition a choisies comptent : un paquet du preset « non applicable » ne refuse pas l'image.</summary>
+    [Fact]
+    public async Task A_package_of_the_preset_that_does_not_apply_never_refuses_the_image()
+    {
+        var refused = new ReportEntry(ReportSections.Updates, ReportStatus.Refused, "KB5005260 (mise à jour Safe OS)") { Detail = "Non applicable à cette image (0x800F081E)" };
+        _world.Tools.Says = c => c.Contains("remplacement de l'image par l'export", StringComparison.Ordinal) ? [refused.ToLine()] : [];
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample());
+        AssertBuilt(outcome);
+        Assert.Contains(outcome.Result!.Steps.SelectMany(s => s.Report), e => (e.Status, e.Name) == (ReportStatus.Refused, refused.Name));
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true })).State);
+    }
+
     /// <summary>L'ISO et le disque virtuel du preset attendent aussi le contrôle, puis prennent la place que dit le preset.</summary>
     [Theory]
     [InlineData(CompositionResult.Folder)]

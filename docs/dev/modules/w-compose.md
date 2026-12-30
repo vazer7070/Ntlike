@@ -26,6 +26,8 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 - `compose:check` relit la nouvelle image : éditions, langue, architecture, build et mises à jour. Une image qui n'a pas ce qui était demandé arrête tout.
 - L'échec d'une étape que le plan tolère (`FailurePolicy.Continue`, donnée par `CheckCompositionAction.Tolerated`) n'arrête rien : avertissement du
   rapport, gardé dans `CompositionState.Warnings`, et la demande répond « construite ».
+- Une mise à jour absente n'arrête que si la composition l'a choisie (`CheckCompositionAction.Updates`) : un paquet du preset « non applicable », un
+  composant (Defender, winget) refusé restent des lignes du rapport.
 - `compose:trial` l'essaie. Un essai en échec, ou impossible alors qu'il est obligatoire, arrête avant toute publication.
 - La publication (FOG, WDS) vient ensuite, et `compose:place` en dernier de ce qui est à NTLike ; une commande de l'utilisateur en échec après elle n'y change rien.
 - Une publication en échec (serveur éteint, partage plein) arrête `compose:place` : l'image d'avant reste, `Pending` aussi, et la demande suivante
