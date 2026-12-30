@@ -225,6 +225,25 @@ public sealed partial class InstalledLanguageScriptTests
     }
 
     [UnixPowerShellFact]
+    public void AChangeStillWaiting_DoesNotTakeAnAccountOutOfTheLanguageAskedSince()
+    {
+        using var pc = French("de-DE");
+        var german = German();
+        german.Languages.Features = [];
+        pc.Run(german, "Apply", "-Section languages -Users -Report");
+        var french = new Preset { Name = "Poste" };
+        french.Languages.Default = "fr-FR";
+
+        var found = pc.Compare(french, "-Users");
+        Assert.Contains("Langue de alice|Different|fr-FR|autre langue à sa prochaine session", Lines(found));
+        var run = pc.Run(french, "Apply", "-Section languages -Users -Report");
+
+        Assert.Contains(InstalledSandbox.ReportOf(run), r => r.Name == "Langue de alice" && r.Detail == "fr-FR, déjà en place");
+        Assert.DoesNotContain(pc.Registry, l => l.Contains("NTLikeLanguage", StringComparison.Ordinal));
+        Assert.True(pc.Compare(french, "-Users").IsCompliant);
+    }
+
+    [UnixPowerShellFact]
     public void WithoutTheCommandsOfWindows11_IntlCplSetsTheAccounts_AndTheSystemLanguageIsNamed()
     {
         using var pc = French("de-DE");
