@@ -1,5 +1,5 @@
 ﻿# Fonctions communes aux essais qui montent une image (à charger après Common.ps1). Elles lisent $Program, $Image, $Index, $WorkDirectory,
-# $ReportDirectory et $scratch du script qui les charge. Compatible Windows PowerShell 5.1 et PowerShell 7.
+# $ReportDirectory et $scratch du script qui les charge, et $mount et $inner pour WinRE. Compatible Windows PowerShell 5.1 et PowerShell 7.
 
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $dismLog = Join-Path $env:SystemRoot 'Logs\DISM\dism.log'
@@ -50,20 +50,20 @@ function Invoke-Program([string[]] $Arguments) {
     [pscustomobject]@{ Code = $code; Text = $lines -join [Environment]::NewLine; Errors = $errors; Seconds = $clock.Elapsed.TotalSeconds }
 }
 
-# Ouvre l'ISO le temps d'une lecture, qui reçoit son dossier sources. Son lecteur peut apparaître un instant après elle.
-function Use-Iso([scriptblock] $IsoReading) {
-    if (-not (Get-DiskImage -ImagePath $Image).Attached) { Mount-DiskImage -ImagePath $Image | Out-Null }
+# Ouvre une ISO le temps d'une lecture, qui reçoit un de ses dossiers. Son lecteur peut apparaître un instant après elle.
+function Use-Iso([scriptblock] $IsoReading, [string] $Disc = $Image, [string] $Child = 'sources') {
+    if (-not (Get-DiskImage -ImagePath $Disc).Attached) { Mount-DiskImage -ImagePath $Disc | Out-Null }
     try {
         for ($try = 1; ; $try++) {
-            $volume = Get-DiskImage -ImagePath $Image | Get-Volume -ErrorAction SilentlyContinue | Select-Object -First 1
-            $folder = "$(if ($volume) { $volume.DriveLetter }):\sources"
+            $volume = Get-DiskImage -ImagePath $Disc | Get-Volume -ErrorAction SilentlyContinue | Select-Object -First 1
+            $folder = "$(if ($volume) { $volume.DriveLetter }):\$Child"
             if ($folder -match '^[A-Z]:' -and (Test-Path -LiteralPath $folder)) { break }
-            if ($try -ge 30) { throw "$Image ouverte, sans lecteur ou sans dossier sources ($folder)" }
+            if ($try -ge 30) { throw "$Disc ouverte, sans lecteur ou sans dossier ($folder)" }
             Start-Sleep -Seconds 1
         }
         & $IsoReading $folder
     }
-    finally { try { Dismount-DiskImage -ImagePath $Image | Out-Null } catch { Write-Host "Fermeture de $Image : $($_.Exception.Message)" } }
+    finally { try { Dismount-DiskImage -ImagePath $Disc | Out-Null } catch { Write-Host "Fermeture de $Disc : $($_.Exception.Message)" } }
 }
 
 function Open-Image([string] $File, [int] $ImageIndex, [string] $Path, [switch] $ReadOnly) {
@@ -92,6 +92,15 @@ function Close-AllImage { while ($script:mounts.Count) { Close-Image } }
 function Use-Image([string] $File, [int] $ImageIndex, [string] $Path, [scriptblock] $Reading) {
     Open-Image $File $ImageIndex $Path -ReadOnly
     try { & $Reading } finally { Close-Image }
+}
+
+# Copie de WinRE, prise dans l'édition montée dans $mount, et ouverte dans $inner.
+function Use-Recovery([scriptblock] $RecoveryReading) {
+    $copy = Join-Path $scratch "$(Split-Path -Leaf $inner).wim"
+    [IO.File]::Copy((Join-Path $mount 'Windows\System32\Recovery\Winre.wim'), $copy, $true)
+    [IO.File]::SetAttributes($copy, 'Normal')
+    Write-Host ('Winre.wim : {0:N0} Mo' -f ((Get-Item -LiteralPath $copy).Length / 1MB))
+    try { Use-Image $copy 1 $inner $RecoveryReading } finally { Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue }
 }
 
 # Dernières erreurs que DISM ou le magasin de composants ont écrites depuis le début de l'essai.
