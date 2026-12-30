@@ -11,6 +11,13 @@ function Dismount-NtlDisk {
     if ($NtlCopy) { Remove-Item -LiteralPath $NtlCopy -Force -ErrorAction SilentlyContinue }
 }
 
+function Get-NtlLetter {
+    # Une partition sans lettre rend le caractère nul.
+    param($Partition)
+    $letter = [string]$Partition.DriveLetter
+    if ($letter -and [int][char]$letter[0] -ne 0) { return $letter }
+}
+
 function New-NtlChildDisk {
     # CreateVirtualDisk accepte tous les chemins, sans Hyper-V ; diskpart lit son script dans la page de codes du système.
     param([string]$Path, [string]$Parent)
@@ -102,23 +109,31 @@ try {
         if ((Get-Disk -Number $number).IsReadOnly) { Set-Disk -Number $number -IsReadOnly $false }
     }
     $root = $null
-    foreach ($partition in @(Get-Partition -DiskNumber $number | Sort-Object -Property Size -Descending)) {
-        $volume = $partition | Get-Volume -ErrorAction SilentlyContinue
-        if (-not $volume -or [string]$volume.FileSystem -notin @('NTFS', 'ReFS')) { continue }
-        # Chemin \\?\Volume{...}\ : lisible sans lettre.
-        if (-not [System.IO.File]::Exists([string]$volume.Path + 'Windows\System32\config\SOFTWARE')) { continue }
-        $letter = $(if ([string]$partition.DriveLetter -and [int][char]$partition.DriveLetter -ne 0) { [string]$partition.DriveLetter })
-        if ($NtlLetter -and $letter -ne $NtlLetter) {
-            if ($letter) { $partition | Set-Partition -NewDriveLetter $NtlLetter }
-            else { $null = $partition | Add-PartitionAccessPath -AccessPath ($NtlLetter + ':\') }
-            $letter = $NtlLetter
+    # Partitions, volumes et lettres paraissent un instant après le disque.
+    for ($try = 0; $try -lt 20 -and -not $root; $try++) {
+        if ($try -gt 0) { Start-Sleep -Milliseconds 500 }
+        foreach ($partition in @(Get-Partition -DiskNumber $number -ErrorAction SilentlyContinue | Sort-Object -Property Size -Descending)) {
+            $volume = $partition | Get-Volume -ErrorAction SilentlyContinue
+            if (-not $volume -or [string]$volume.FileSystem -notin @('NTFS', 'ReFS')) { continue }
+            # Chemin \\?\Volume{...}\ : lisible sans lettre.
+            if (-not [System.IO.File]::Exists([string]$volume.Path + 'Windows\System32\config\SOFTWARE')) { continue }
+            $letter = Get-NtlLetter $partition
+            if ($NtlLetter -and $letter -ne $NtlLetter) {
+                if ($letter) { $partition | Set-Partition -NewDriveLetter $NtlLetter }
+                else { $null = $partition | Add-PartitionAccessPath -AccessPath ($NtlLetter + ':\') }
+                $letter = $NtlLetter
+            }
+            elseif (-not $letter) {
+                $null = $partition | Add-PartitionAccessPath -AssignDriveLetter
+                for ($wait = 0; $wait -lt 20 -and -not $letter; $wait++) {
+                    if ($wait -gt 0) { Start-Sleep -Milliseconds 500 }
+                    $letter = Get-NtlLetter (Get-Partition -DiskNumber $number -PartitionNumber $partition.PartitionNumber)
+                }
+                if (-not $letter) { throw 'Disque sans lettre de lecteur.' }
+            }
+            $root = $letter + ':\'
+            break
         }
-        elseif (-not $letter) {
-            $null = $partition | Add-PartitionAccessPath -AssignDriveLetter
-            $letter = [string](Get-Partition -DiskNumber $number -PartitionNumber $partition.PartitionNumber).DriveLetter
-        }
-        $root = $letter + ':\'
-        break
     }
     if (-not $root) { throw 'Pas de Windows sur ce disque.' }
     Write-NtlResult @{ root = $root; attached = $here; children = @(Get-NtlChildren) }

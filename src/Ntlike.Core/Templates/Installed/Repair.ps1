@@ -313,9 +313,14 @@ function Repair-NtlBoot {
     $given = $false
     if (-not $letter -or [int][char]$letter[0] -eq 0) {
         $null = $system | Add-PartitionAccessPath -AssignDriveLetter
-        $system = Get-Partition -DiskNumber $system.DiskNumber -PartitionNumber $system.PartitionNumber
-        $letter = [string]$system.DriveLetter
-        $given = $true
+        # Windows ne la montre parfois qu'un instant après l'avoir donnée.
+        for ($try = 0; $try -lt 20 -and -not $given; $try++) {
+            if ($try -gt 0) { Start-Sleep -Milliseconds 500 }
+            $system = Get-Partition -DiskNumber $system.DiskNumber -PartitionNumber $system.PartitionNumber
+            $letter = [string]$system.DriveLetter
+            $given = $letter -and [int][char]$letter[0] -ne 0
+        }
+        if (-not $given) { return (New-NtlState 'failed' 'Partition de démarrage sans lettre de lecteur') }
     }
     try {
         $volume = $letter + ':\'

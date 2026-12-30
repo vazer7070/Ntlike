@@ -317,6 +317,7 @@ public static class InstalledUpgrade
                     foreach ($line in @($finding.detail -split "`n" | Where-Object { $_ })) { Write-NtlLine ('  ' + $line) }
                 }
             }
+            $ready = $false
             try {
                 if ($Action -eq 'Result') {
                     $last = Get-NtlUpgradeResult
@@ -335,6 +336,7 @@ public static class InstalledUpgrade
                 Write-NtlFindings
                 $script:NtlFindings.Clear()
                 $done = Invoke-NtlUpgrade
+                $ready = $done[0] -eq 3010
                 Write-NtlFindings
                 Write-NtlReport $(switch ($done[0]) { 3010 { 'changed' } 7 { 'failed' } default { 'kept' } }) $done[1] $(if ($done.Count -gt 2) { $done[2] } else { '' })
                 if ($done[0] -eq 7) { foreach ($line in $done[1..2]) { if ($line) { [Console]::Error.WriteLine($line) } } } else { Write-NtlLine $done[1] }
@@ -346,10 +348,16 @@ public static class InstalledUpgrade
                 [Console]::Error.WriteLine($text)
                 exit 7
             }
+            finally { if (-not $ready) { Close-NtlMedia } }
 
             """));
         return s.ToString();
     }
+
+    /// <summary>Fin du script d'un contrôle : rien ne reste monté derrière lui.</summary>
+    internal static string CheckTail(bool scan) =>
+        "\r\ntry {\r\nTest-NtlUpgrade" + (scan ? "\r\nif (@($script:NtlFindings | Where-Object { $_.severity -eq 'error' }).Count -eq 0) { Invoke-NtlScan }" : string.Empty)
+        + "\r\n}\r\nfinally { Close-NtlMedia }\r\nWrite-NtlResult (Get-NtlUpgradeCheck)";
 
     internal static Dictionary<string, object?> Variables(UpgradeOptions options) => new()
     {

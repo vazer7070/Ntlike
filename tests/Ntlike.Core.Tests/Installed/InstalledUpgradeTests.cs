@@ -86,6 +86,53 @@ public sealed class InstalledUpgradeTests : IDisposable
         Assert.Contains($"/ImageIndex {Array.IndexOf(editions.Split(','), chosen) + 1} ", Assert.Single(trace), StringComparison.Ordinal);
     }
 
+    /// <summary>Un contrôle ne laisse pas montée l'ISO qu'il a ouverte ; Setup, lui, la lit jusqu'au redémarrage.</summary>
+    [Ntlike.Core.Tests.Media.Usb.UnixPowerShellTheory]
+    [InlineData("Check", 0, 0, "monte démonte")]
+    [InlineData("Scan", -1047526896, 0, "monte démonte")]
+    [InlineData("Upgrade", 0, 3010, "monte")]
+    [InlineData("Upgrade", -1047526898, 7, "monte démonte")]
+    public void AnIso_StaysMountedOnlyForSetup(string action, int setupCode, int code, string expected)
+    {
+        var iso = _ps.CreateFile("x", "Win11.iso");
+        string Script(UpgradeOptions options)
+        {
+            options.Media = iso;
+            return InstalledUpgrade.Script(options);
+        }
+
+        var run = Run(action, Disc(attached: false) + $"\n$Global:SetupCode = {setupCode}", script: Script);
+        Assert.True(run.Code == (code == 3010 ? InstalledSandbox.Restart : code), run.Output);
+        Assert.Equal(expected, Mounts(run.Output));
+
+        // Celle que l'utilisateur a ouverte reste à lui.
+        Assert.Empty(Mounts(Run(action, Disc(attached: true) + $"\n$Global:SetupCode = {setupCode}", script: Script).Output));
+
+        // Même chose pour la page et la commande, qui contrôlent sans le script exporté.
+        if (action != "Upgrade")
+        {
+            var check = Run("Check", Disc(attached: false) + $"\n$Global:SetupCode = {setupCode}", script: o =>
+            {
+                o.Media = iso;
+                return "param($Action)\r\n" + InstalledHost.Compose("Upgrade", InstalledUpgrade.Variables(o), InstalledUpgrade.CheckTail(action == "Scan"));
+            });
+            Assert.True(check.Code == 0, check.Output);
+            Assert.Equal((expected, action == "Scan" ? 1 : 0), (Mounts(check.Output), InstalledHost.ParseResult<UpgradeCheck>(check.Output)!.Findings.Count));
+        }
+    }
+
+    private string Disc(bool attached) => $$"""
+        $null = New-PSDrive -Name X -PSProvider FileSystem -Root '{{Media}}' -Scope Global
+        $Global:Attached = ${{(attached ? "true" : "false")}}
+        function Get-DiskImage { param($ImagePath) [pscustomobject]@{ Attached = $Global:Attached } }
+        function Get-Volume { param([Parameter(ValueFromPipeline = $true)]$InputObject) process { [pscustomobject]@{ DriveLetter = $(if ($Global:Attached) { 'X' }) } } }
+        function Mount-DiskImage { param($ImagePath, $StorageType, $Access) $Global:Attached = $true; Write-NtlLine 'ISO : monte' }
+        function Dismount-DiskImage { param($ImagePath) $Global:Attached = $false; Write-NtlLine 'ISO : démonte' }
+        """;
+
+    private static string Mounts(string output) =>
+        string.Join(' ', output.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("ISO : ", StringComparison.Ordinal)).Select(l => l[6..]));
+
     /// <summary>L'analyse accepte le matériel le temps de Setup, puis remet le registre comme il était.</summary>
     [UnixPowerShellFact]
     public void Scan_LeavesTheRegistryAsItWas()

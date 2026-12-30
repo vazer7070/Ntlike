@@ -181,6 +181,29 @@ public sealed class InstalledRepairTests : IDisposable
         Assert.Equal(3, Run("boot", boot, after: "x").Trace.Count);
     }
 
+    /// <summary>La lettre donnée à la partition EFI n'est parfois connue qu'un instant après : l'ignorer ferait dire « absents » de fichiers présents.</summary>
+    [UnixPowerShellFact]
+    public void Boot_WaitsForTheLetterItAskedFor()
+    {
+        const string boot = """
+            $global:Reads = 0
+            function Get-Partition { param($DriveLetter, $DiskNumber, $PartitionNumber)
+                if ($PartitionNumber) { $global:Reads++ }
+                [pscustomobject]@{ DiskNumber = 1; PartitionNumber = 1; GptType = '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'; DriveLetter = $(if ($global:Reads -gt [int]$env:NTL_AFTER) { [char]'S' } else { [char]0 }); IsActive = $false; IsSystem = $false } }
+            function Add-PartitionAccessPath { param([Parameter(ValueFromPipeline = $true)]$InputObject, [switch]$AssignDriveLetter) process { } }
+            function Remove-PartitionAccessPath { param([Parameter(ValueFromPipeline = $true)]$InputObject, $AccessPath) process { Trace ('retire ' + $AccessPath) } }
+            function Test-NtlFile { param($Path) return $Path.StartsWith('S:') }
+            """;
+        var late = Run("boot", boot, fix: false, after: "2");
+        Assert.Equal((0, "Fichiers de démarrage présents (UEFI)"), (late.Code, late.Entry.Name));
+        Assert.Equal([@"retire S:\"], late.Trace);
+
+        // Sans lettre, rien n'a été lu : ce n'est pas « absents ».
+        var never = Run("boot", boot, fix: false, after: "999");
+        Assert.Equal((7, "Partition de démarrage sans lettre de lecteur"), (never.Code, never.Entry.Name));
+        Assert.Empty(never.Trace);
+    }
+
     /// <summary>Deux disques, une partition EFI chacun : celle qui a démarré l'ordinateur compte, pas celle du disque de Windows.</summary>
     [UnixPowerShellFact]
     public void Boot_OfAStartedWindows_IsThePartitionThatStartedIt()
