@@ -15,6 +15,7 @@ public sealed partial class InstallationTrialScriptTests
     [InlineData("Invoke-FullTest.ps1")]
     [InlineData("New-TestInputs.ps1")]
     [InlineData("Test-Installation.ps1")]
+    [InlineData("Test-Wds.ps1")]
     [InlineData("linux/Test-Wds.ps1")]
     [InlineData("linux/Test-Wsl.ps1")]
     public void Script_RunsUnderWindowsPowerShell51(string name)

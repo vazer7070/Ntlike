@@ -175,7 +175,7 @@ $built = Test-Path -LiteralPath $iso
 if ($Variant -ne 'leger') {
     Invoke-Part "Contrôle de l'image" { Invoke-Script 'Test-Image.ps1' @{ Iso = $iso; Preset = $preset; ReportDirectory = $ReportDirectory; WorkDirectory = (Join-Path $WorkDirectory 'controle') } } $built
 }
-if ($Wds) { Invoke-Part 'Contrôle de WDS' { Invoke-Script 'Test-Wds.ps1' @{ Check = $true; Preset = $preset; ReportDirectory = $ReportDirectory } } $built }
+if ($Wds) { Invoke-Part 'Contrôle de WDS' { Invoke-Script 'Test-Wds.ps1' @{ Check = $true; Preset = $preset; Iso = $iso; Scripts = (Join-Path $workspace 'Output\WDS'); WorkDirectory = (Join-Path $WorkDirectory 'wds'); ReportDirectory = $ReportDirectory } } $built }
 if ($Install) {
     $snapins = Join-Path $workspace 'Output\FOG\Snapins'
     if (Test-Path -LiteralPath $snapins) { Invoke-Part 'Snapins' { Invoke-Script 'Test-Snapins.ps1' @{ Directory = $snapins; ReportDirectory = $ReportDirectory } } }
