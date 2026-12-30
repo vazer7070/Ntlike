@@ -36,6 +36,7 @@ public sealed class TestHostTests : IDisposable
             $wanted = 'ServerStandard'
             $feature = 'TelnetClient'
             $name = $app = 'Clipchamp.Clipchamp'
+            $stopped = 'MapsBroker'
             $original = 'en-US'
             foreach ($call in $ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Write-Preset' }, $true)) { $null = & ([scriptblock]::Create($call.Extent.Text)) }
             """, new Dictionary<string, string> { ["SCRIPT"] = Script, ["PRESETS"] = _folder.FullName });

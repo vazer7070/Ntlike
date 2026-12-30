@@ -7,14 +7,15 @@
      ces différences, « host apply » puis le script exporté les corriger.
   2. « host keep » : après une fausse mise à jour, la tâche retire ce qui est revenu, et rien d'autre ; sans mise à jour, elle ne fait rien.
   3. Vérifications, historique, édition et contenu : comparés avec l'agent Windows Update, DISM, WMI et le registre.
-  4. Une fonctionnalité, une application, une langue et la langue par défaut changées ; sauf l'application, tout est ensuite remis.
-  5. Vrais dégâts, puis leur réparation : services de Windows Update désactivés, son cache marqué, récupération désactivée. Une petite mise à
-     jour est ensuite installée.
+  4. Une fonctionnalité, une application et la langue par défaut changées ; sauf l'application, tout est ensuite remis.
+  5. Vrais dégâts, puis leur réparation : services de Windows Update désactivés, son cache marqué, récupération désactivée. Ce qui dépend de
+     Windows Update vient ensuite : une petite mise à jour installée, une langue ajoutée puis retirée.
   6. Avec -Image : une édition est appliquée sur un disque virtuel ; comparaison, correction, démarrage réécrit, preset repris d'après l'image,
      sans la démarrer ; puis contrôle du support pour une mise à niveau (rien n'est installé).
   7. Avec -Full : un programme de Windows est remplacé ; SFC le trouve et le répare, et le magasin de composants est analysé.
   Vingt-cinq minutes ; quinze de plus et 30 Go avec -Image ; vingt-cinq de plus avec -Full. Ordinateur jetable, console administrateur. Ce que
-  Windows refuse aussi sans NTLike est marqué « ignoré ». Code de sortie : 0, ou 1 après un échec.
+  Windows refuse aussi sans NTLike est marqué « ignoré », comme la tâche qui attend plus de dix minutes la fin d'une maintenance de Windows et
+  l'agent Windows Update qui ne répond pas dans ce délai. Code de sortie : 0, ou 1 après un échec.
 .PARAMETER Program
   ntlike.exe publié.
 .PARAMETER Image
@@ -51,19 +52,28 @@ $services = 'SYSTEM\CurrentControlSet\Services'
 $international = 'Control Panel\International'
 $system32 = Join-Path $env:SystemRoot 'System32'
 $disk = Join-Path $WorkDirectory 'installe.vhdx'
-$computer = $preset = $offline = $app = $media = $null
+$computer = $preset = $offline = $app = $stopped = $media = $null
 
 # --- NTLike et Windows PowerShell ---
 
 function Confirm-Host([string] $Title, [string[]] $Arguments, [int[]] $Expected = 0) { Confirm-Program $Title (@('host') + $Arguments + @('--workspace', $space)) $Expected }
 
-# Comme Confirm-Program, avec Windows PowerShell 5.1, que les modules hérités de PowerShell 7 empêcheraient de trouver les siens.
+# Comme Confirm-Program, avec Windows PowerShell 5.1, que les modules hérités de PowerShell 7 empêcheraient de trouver les siens. Sans titre,
+# aucun contrôle : la réponse seule.
 function Confirm-PowerShell([string] $Title, [string[]] $Arguments, [int[]] $Expected = 0) {
     $Program = Join-Path $system32 'WindowsPowerShell\v1.0\powershell.exe'
     $modules = $env:PSModulePath
     $env:PSModulePath = $null
-    try { Confirm-Program $Title (@('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass') + $Arguments) $Expected }
+    $all = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass') + $Arguments
+    try { if ($Title) { Confirm-Program $Title $all $Expected } else { Invoke-Program $all } }
     finally { $env:PSModulePath = $modules }
+}
+
+# Nombre que rend une commande de Windows PowerShell ; rien, et un contrôle ignoré, quand Windows ne le donne pas.
+function Get-Count([string] $Title, [string] $Command) {
+    $read = Confirm-PowerShell '' @('-Command', $Command)
+    if ($read.Code -eq 0 -and $read.Text.Trim() -match '^\d+$') { return [int] $read.Text.Trim() }
+    Add-Check $Title 'IGNORE' "Windows ne répond pas : code $($read.Code) $($read.Errors) $($read.Text)".Trim()
 }
 
 # Réponse JSON de ntlike, élément par élément.
@@ -77,6 +87,13 @@ function Get-Difference($Run) { Get-JsonValue (Read-Answer $Run) 'differences' |
 # Les mêmes éléments des deux côtés, quel que soit leur ordre : rien de moins, rien de plus.
 function Confirm-Same([string] $Title, $Expected, $Actual) {
     Confirm-Equal $Title ((@($Expected) | Where-Object { $_ } | Sort-Object) -join ' ; ') ((@($Actual) | Where-Object { $_ } | Sort-Object) -join ' ; ')
+}
+
+# Ce qui n'est que d'un côté, avec les signes de Compare-Object, qui refuse une liste vide selon la version de PowerShell.
+function Compare-List($Expected, $Read) {
+    $only = @($Expected | Where-Object { $null -ne $_ -and $Read -notcontains $_ } | ForEach-Object { "<= $_" }) + @($Read | Where-Object { $null -ne $_ -and $Expected -notcontains $_ } | ForEach-Object { "=> $_" })
+    if (-not $only -and @($Expected).Count -ne @($Read).Count) { $only = @("$(@($Expected).Count) d'un côté, $(@($Read).Count) de l'autre") }
+    $only
 }
 
 # Écrit un preset de l'essai et rend son fichier.
@@ -119,7 +136,10 @@ function Get-TestItem {
 
 function Clear-TestItem {
     Get-ScheduledTask | Where-Object TaskPath -like '\NtlikeEssai*' | Unregister-ScheduledTask -Confirm:$false
-    foreach ($name in @(Get-RegistryKeyName $machine $services | Where-Object { $_ -like 'NtlikeEssai*' })) { $null = & "$system32\sc.exe" delete $name }
+    foreach ($name in @(Get-RegistryKeyName $machine $services | Where-Object { $_ -like 'NtlikeEssai*' })) {
+        $null = & "$system32\sc.exe" delete $name
+        $machine.DeleteSubKeyTree("$services\$name", $false)
+    }
     if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }
 }
 
@@ -149,14 +169,19 @@ function Get-InstalledLog {
 
 # --- Tâche qui refait les retraits ---
 
-# Lance la tâche et rend son résultat. Elle attend elle-même la fin d'une maintenance de Windows, par pas d'une minute.
+# Minutes laissées à la tâche, puis à la recherche de l'agent Windows Update. Quelques secondes suffisent à la tâche, sauf pendant une
+# maintenance de Windows : elle en attend elle-même la fin, par pas d'une minute et jusqu'à une heure.
+$patience = 10
+
+# Lance la tâche et rend son résultat ; « maintenance » si elle attend encore que Windows ait fini la sienne : elle est alors arrêtée.
 function Start-Keep {
     $keep = @{ TaskPath = '\NTLike\'; TaskName = 'Keep' }
     $last = (Get-ScheduledTaskInfo @keep).LastRunTime
     Start-ScheduledTask @keep
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $told = 0
-    while ($clock.Elapsed.TotalMinutes -lt 25) {
+    $busy = $null
+    while ($clock.Elapsed.TotalMinutes -lt $patience) {
         Start-Sleep -Seconds 3
         $state = Get-ScheduledTaskInfo @keep
         # 267009 : en cours ; 267011 : jamais lancée ; 267045 : en attente.
@@ -164,12 +189,23 @@ function Start-Keep {
             Write-Host ('Tâche finie en {0:N0} s, résultat {1}' -f $clock.Elapsed.TotalSeconds, $state.LastTaskResult)
             return $state.LastTaskResult
         }
+        $names = @(Get-Process -Name TiWorker, wusa, SetupHost -ErrorAction SilentlyContinue | ForEach-Object ProcessName | Sort-Object -Unique) -join ', '
+        if ($names) { $busy = $clock.Elapsed }
         if ([Math]::Floor($clock.Elapsed.TotalMinutes) -gt $told) {
             $told++
-            Write-Host "$told min ; maintenance de Windows : $((Get-Process -Name TiWorker, wusa, SetupHost -ErrorAction SilentlyContinue | ForEach-Object ProcessName) -join ', ')"
+            Write-Host "$told min ; maintenance de Windows : $names"
         }
     }
-    'pas finie après 25 minutes'
+    Stop-ScheduledTask @keep
+    # La tâche regarde chaque minute : si elle attend encore, la maintenance a été vue il y a moins d'une minute et demie.
+    if ($null -ne $busy -and ($clock.Elapsed - $busy).TotalSeconds -lt 90) { 'maintenance' } else { "pas finie après $patience minutes" }
+}
+
+# Faux, et un contrôle ignoré, quand la tâche attendait la fin d'une maintenance de Windows : il n'y a rien à juger.
+function Test-Keep([string] $Title, $Result) {
+    if ("$Result" -ne 'maintenance') { return $true }
+    Add-Check $Title 'IGNORE' "Windows est en maintenance : la tâche attend qu'elle finisse"
+    $false
 }
 
 # --- Agent Windows Update ---
@@ -195,7 +231,7 @@ function Confirm-History([string] $Title) {
     catch { Add-Check $Title 'IGNORE' "l'agent refuse : $($_.Exception.Message)"; return }
     $read = @(Read-Answer (Confirm-Host "$Title : lecture" @('updates', '--history', '--json')) | ForEach-Object { '{0:yyyy-MM-dd HH:mm:ss} {1} {2}' -f ([datetime] $_.date).ToUniversalTime(), $_.state, $_.title })
     $read | Select-Object -First 5 | ForEach-Object { Write-Host "  $_" }
-    Confirm-None $Title @(Compare-Object $expected $read | ForEach-Object { '{0} {1}' -f $_.SideIndicator, $_.InputObject }) $expected.Count 'mises à jour' -Optional
+    Confirm-None $Title @(Compare-List $expected $read) $expected.Count 'mises à jour' -Optional
 }
 
 # --- Disque virtuel ---
@@ -326,17 +362,22 @@ try {
         Set-RegistryValue $machine $key 'Valeur' 1 'DWord'
         [IO.File]::WriteAllText($file, '{"version":"1.0","removed":0,"failed":0}', $Utf8)
         $result = Start-Keep
-        Confirm-That 'Tâche après une mise à jour : résultat' { $result -in 0, 3010 } "$result"
-        Confirm-Item 'Retirés de nouveau' -Gone
-        Confirm-Equal 'Un réglage changé depuis reste' 1 (Get-RegistryValue $machine $key 'Valeur')
-        Confirm-That 'Journal : passage à la nouvelle version' { @(Get-InstalledLog) -contains "Windows est passé de 1.0 à $($computer.version)." }
-        $state = Read-Answer (Confirm-Host 'État de la tâche' @('keep', '--json'))
-        Confirm-Equal 'État : retraits, échecs, version' "3, 0, $($computer.version)" "$($state.removed), $($state.failed), $($state.version)"
+        if (Test-Keep 'Tâche après une mise à jour' $result) {
+            Confirm-That 'Tâche après une mise à jour : résultat' { $result -in 0, 3010 } "$result"
+            Confirm-Item 'Retirés de nouveau' -Gone
+            Confirm-Equal 'Un réglage changé depuis reste' 1 (Get-RegistryValue $machine $key 'Valeur')
+            Confirm-That 'Journal : passage à la nouvelle version' { @(Get-InstalledLog) -contains "Windows est passé de 1.0 à $($computer.version)." }
+            $state = Read-Answer (Confirm-Host 'État de la tâche' @('keep', '--json'))
+            Confirm-Equal 'État : retraits, échecs, version' "3, 0, $($computer.version)" "$($state.removed), $($state.failed), $($state.version)"
 
-        Add-TestItem
-        Confirm-Equal 'Tâche sans mise à jour : résultat' 0 (Start-Keep)
-        Confirm-Item 'Sans mise à jour, rien n''est retiré'
-        Confirm-That 'Journal : pas de mise à jour' { @(Get-InstalledLog) -contains "Windows n'a pas été mis à jour." }
+            Add-TestItem
+            $result = Start-Keep
+            if (Test-Keep 'Tâche sans mise à jour' $result) {
+                Confirm-Equal 'Tâche sans mise à jour : résultat' 0 $result
+                Confirm-Item 'Sans mise à jour, rien n''est retiré'
+                Confirm-That 'Journal : pas de mise à jour' { @(Get-InstalledLog) -contains "Windows n'a pas été mis à jour." }
+            }
+        }
         Confirm-Apply 'Tâche retirée' @('keep', '--remove') 0
         Confirm-Same 'Ni tâche, ni script, ni état' @() (@(Get-ScheduledTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue | ForEach-Object TaskName) + @(Get-Item -LiteralPath $place -ErrorAction SilentlyContinue | ForEach-Object FullName))
         Clear-TestItem
@@ -357,9 +398,10 @@ try {
             if ($null -eq $mode) { "Service $name absent" } elseif ($mode -eq 4) { "Service $name désactivé" }
         }
         Confirm-Same 'Windows Update : services désactivés ou absents' $wanted ($found.update.details -like 'Service *')
-        $bad = [int] (Confirm-PowerShell 'Applications lues' @('-Command', '@(Get-AppxPackage -AllUsers | Where-Object { [string]$_.Status -ne ''Ok'' }).Count')).Text
-        Confirm-Equal 'Applications en erreur' $(if ($bad) { "$bad application(s) en erreur" } else { 'Applications en ordre' }) $found.apps.text
-        Confirm-Equal 'Récupération : comme reagentc' ((Invoke-Native "$system32\reagentc.exe" @('/info')) -match 'GLOBALROOT') ($found.recovery.state -eq 'healthy')
+        $bad = Get-Count 'Applications en erreur' '@(Get-AppxPackage -AllUsers | Where-Object { [string]$_.Status -ne ''Ok'' }).Count'
+        if ($null -ne $bad) { Confirm-Equal 'Applications en erreur' $(if ($bad) { "$bad application(s) en erreur" } else { 'Applications en ordre' }) $found.apps.text }
+        try { Confirm-Equal 'Récupération : comme reagentc' ((Invoke-Native "$system32\reagentc.exe" @('/info')) -match 'GLOBALROOT') ($found.recovery.state -eq 'healthy') }
+        catch { Add-Check 'Récupération : comme reagentc' 'IGNORE' "reagentc ne répond pas : $($_.Exception.Message)" }
         # Ce Windows a démarré : ses fichiers de démarrage sont là.
         Confirm-Equal 'Démarrage' "healthy, Fichiers de démarrage présents ($(if ($env:firmware_type -eq 'Legacy') { 'BIOS' } else { 'UEFI' }))" "$($found.boot.state), $($found.boot.text)"
         Confirm-Equal 'Aucune lettre laissée' $letters ([IO.DriveInfo]::GetDrives().Name -join ' ')
@@ -383,11 +425,15 @@ try {
         $run = Confirm-Host 'Simulation' @('apply', $file, '--what-if')
         if ($server) {
             $told = "$($run.Text) $($run.Errors)" -replace '\s+', ' '
-            $targets = Invoke-Native "$system32\dism.exe" @('/English', '/Online', '/Get-TargetEditions')
-            Write-Host $targets
-            $possible = $targets -match "Target Edition : $wanted\b"
-            Confirm-Equal "Commande donnée seulement si DISM l'accepte" $possible $told.Contains("/Set-Edition:$wanted")
-            if (-not $possible) { Confirm-That 'Réinstallation annoncée' { $told -match 'réinstallation' } $told }
+            $targets = $null
+            try { $targets = Invoke-Native "$system32\dism.exe" @('/English', '/Online', '/Get-TargetEditions') }
+            catch { Add-Check "Commande donnée seulement si DISM l'accepte" 'IGNORE' "DISM ne donne pas les éditions possibles : $($_.Exception.Message)" }
+            if ($null -ne $targets) {
+                Write-Host $targets
+                $possible = $targets -match "Target Edition : $wanted\b"
+                Confirm-Equal "Commande donnée seulement si DISM l'accepte" $possible $told.Contains("/Set-Edition:$wanted")
+                if (-not $possible) { Confirm-That 'Réinstallation annoncée' { $told -match 'réinstallation' } $told }
+            }
         }
         else {
             # Comme NTLike : SYSTEM présente à Windows la clé publique de cette édition, sans la changer.
@@ -409,9 +455,10 @@ try {
         $items = @(Read-Answer (Confirm-Program 'Inventaire' @('image', 'inventory', "$env:SystemDrive\", '--only', 'services,features', '--json')))
         $expected = @(Get-WindowsOptionalFeature -Online | ForEach-Object { "$($_.FeatureName) $($_.State)" })
         $read = @($items | Where-Object kind -eq 'feature' | ForEach-Object { "$($_.name) $($_.state)" })
-        Confirm-None 'Fonctionnalités : comme DISM' @(Compare-Object $expected $read | ForEach-Object { '{0} {1}' -f $_.SideIndicator, $_.InputObject }) $expected.Count 'fonctionnalités'
-        # Un service de session (« CDPUserSvc_5a3f1 ») peut apparaître ou partir entre les deux lectures.
-        $expected = @(Get-CimInstance Win32_Service | Where-Object { $_.Name -cnotmatch '_[0-9a-f]{4,}$' } | ForEach-Object { "$($_.Name) $(if ($_.StartMode -ne 'Auto') { $_.StartMode } elseif ($_.DelayedAutoStart) { 'automaticDelayed' } else { 'automatic' })" })
+        Confirm-None 'Fonctionnalités : comme DISM' @(Compare-List $expected $read) $expected.Count 'fonctionnalités'
+        # Un service de session (« CDPUserSvc_5a3f1 ») peut apparaître ou partir entre les deux lectures ; un service de l'essai, supprimé, reste
+        # connu du gestionnaire de services tant qu'un programme le tient ouvert.
+        $expected = @(Get-CimInstance Win32_Service | Where-Object { $_.Name -cnotmatch '_[0-9a-f]{4,}$' -and $_.Name -notlike 'NtlikeEssai*' } | ForEach-Object { "$($_.Name) $(if ($_.StartMode -ne 'Auto') { $_.StartMode } elseif ($_.DelayedAutoStart) { 'automaticDelayed' } else { 'automatic' })" })
         $read = @($items | Where-Object kind -eq 'service' | ForEach-Object { "$($_.name) $($_.state)" })
         Confirm-None 'Services : dans le même mode' @($expected | Where-Object { $read -notcontains $_ }) $expected.Count 'services'
     }
@@ -441,17 +488,41 @@ try {
         Confirm-Same "$name : une différence" "components/present $name" (Get-Difference (Confirm-Host "$name présente" @('check', $file, '--json') 10))
         Confirm-Apply "$name retirée" @('apply', $file)
         Confirm-That "$name : retirée des nouveaux comptes" { @(Get-AppxProvisionedPackage -Online | Where-Object DisplayName -eq $name).Count -eq 0 }
-        $read = Confirm-PowerShell 'Comptes qui ont encore cette application' @('-Command', "@(Get-AppxPackage -AllUsers -Name '$name' | ForEach-Object { `$_.PackageUserInformation } | Where-Object { [string]`$_.InstallState -eq 'Installed' }).Count")
-        Confirm-Equal "$name : retirée des comptes" '0' $read.Text.Trim()
+        $left = Get-Count "$name : retirée des comptes" "@(Get-AppxPackage -AllUsers -Name '$name' | ForEach-Object { `$_.PackageUserInformation } | Where-Object { [string]`$_.InstallState -eq 'Installed' }).Count"
+        if ($null -ne $left) { Confirm-Equal "$name : retirée des comptes" 0 $left }
         $null = Confirm-Host "$name : conforme" @('check', $file)
     }
 
+    Invoke-Part 'Langue par défaut' {
+        # Programmes non Unicode, écran d'accueil, nouveaux comptes, puis ce compte, que rien ne doit changer.
+        $read = {
+            @(
+                Get-RegistryValue $machine 'SYSTEM\CurrentControlSet\Control\Nls\Language' 'Default'
+                Get-RegistryValue ([Microsoft.Win32.Registry]::Users) ".DEFAULT\$international" 'LocaleName'
+                Get-DefaultUserValue "$env:SystemDrive\" $international 'LocaleName'
+                Get-RegistryValue $user $international 'LocaleName'
+            ) -join ', '
+        }
+        $first = & $read
+        $original = [Globalization.CultureInfo]::GetCultureInfo([Convert]::ToInt32("$(Get-RegistryValue $machine 'SYSTEM\CurrentControlSet\Control\Nls\Language' 'Default')", 16)).Name
+        $file = Write-Preset 'langue-par-defaut' @{ languages = @{ default = 'fr-BE' } }
+        Confirm-Same 'Autre langue par défaut : trois différences' @('Programmes non Unicode', "Langue de l'écran d'accueil", 'Langue des nouveaux comptes' | ForEach-Object { "settings/different $_" }) (Get-Difference (Confirm-Host 'Autre langue par défaut' @('check', $file, '--json') 10))
+        Confirm-Apply 'Langue par défaut changée' @('apply', $file)
+        Confirm-Equal 'Langue par défaut : programmes non Unicode, accueil, nouveaux comptes, ce compte' "080C, fr-BE, fr-BE, $(Get-RegistryValue $user $international 'LocaleName')" (& $read)
+        $null = Confirm-Host 'Langue par défaut : conforme' @('check', $file)
+        Confirm-Same 'Ni tâche ni dossier de SYSTEM laissés' @() (@(Get-ScheduledTask -TaskName 'NTLike-*' -ErrorAction SilentlyContinue | ForEach-Object TaskName) + @(Get-ChildItem -Path "$env:SystemRoot\Setup\NTLike" -Filter 'System-*' -ErrorAction SilentlyContinue | ForEach-Object Name))
+        $file = Write-Preset 'langue-d-origine' @{ languages = @{ default = $original } }
+        Confirm-Apply "Langue d'origine ($original) remise" @('apply', $file)
+        Confirm-Equal 'Langues : comme au départ' $first (& $read)
+    }
+
     Invoke-Part 'Réparer' {
+        $recovery = $false
+        try { $recovery = (Invoke-Native "$system32\reagentc.exe" @('/info')) -match 'GLOBALROOT' } catch { Write-Host "reagentc : $($_.Exception.Message)" }
         $marks = 'SoftwareDistribution', 'System32\catroot2' | ForEach-Object { Join-Path $env:SystemRoot "$_\ntlike-essai.txt" }
         foreach ($name in 'wuauserv', 'bits') { Set-Service -Name $name -StartupType Disabled; Stop-Service -Name $name -Force -ErrorAction SilentlyContinue }
         $marks = @($marks | Where-Object { try { [IO.File]::WriteAllText($_, 'essai'); $true } catch { Write-Host "$_ : $($_.Exception.Message)"; $false } })
-        $recovery = (Invoke-Native "$system32\reagentc.exe" @('/info')) -match 'GLOBALROOT'
-        if (-not $recovery) { Add-Check 'Récupération' 'IGNORE' 'déjà désactivée sur cet ordinateur' }
+        if (-not $recovery) { Add-Check 'Récupération' 'IGNORE' 'déjà désactivée sur cet ordinateur, ou reagentc ne répond pas' }
         else {
             # Windows sait-il la remettre sans NTLike ?
             try { foreach ($order in '/disable', '/enable', '/disable') { $null = Invoke-Native "$system32\reagentc.exe" @($order) } }
@@ -483,15 +554,23 @@ try {
         elseif (-not $refused) { Add-Check 'Applications enregistrées' 'ECHEC' "code $($run.Code), sans nommer d'application" }
         # Ce que NTLike n'a pas pu enregistrer, Windows le refuse-t-il aussi ?
         foreach ($name in $refused) {
-            $read = Confirm-PowerShell "$name, sans NTLike" @('-Command', "try { Get-AppxPackage -Name '$name' | ForEach-Object { Add-AppxPackage -DisableDevelopmentMode -Register (Join-Path `$_.InstallLocation 'AppxManifest.xml') -ErrorAction Stop }; 'enregistrée' } catch { `$_.Exception.Message }")
+            $read = Confirm-PowerShell '' @('-Command', "try { Get-AppxPackage -Name '$name' | ForEach-Object { Add-AppxPackage -DisableDevelopmentMode -Register (Join-Path `$_.InstallLocation 'AppxManifest.xml') -ErrorAction Stop }; 'enregistrée' } catch { `$_.Exception.Message }")
             if ($read.Text.Trim() -eq 'enregistrée') { Add-Check "$name enregistrée" 'ECHEC' 'Windows y arrive sans NTLike' } else { Add-Check "$name enregistrée" 'IGNORE' "Windows la refuse aussi : $($read.Text.Trim())" }
         }
     }
 
     Invoke-Part 'Mises à jour' {
-        try { $found = (New-UpdateSearcher).Search('IsInstalled=0 and IsHidden=0').Updates }
+        # Un agent qui ne répond jamais arrêterait l'essai : il est interrogé à part, dix minutes au plus.
+        $search = Start-Job {
+            $found = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0').Updates
+            for ($i = 0; $i -lt $found.Count; $i++) { $found.Item($i).Identity.UpdateID }
+        }
+        try {
+            if (-not (Wait-Job $search -Timeout ($patience * 60))) { Add-Check 'Mises à jour proposées' 'IGNORE' "l'agent ne répond pas en $patience minutes"; return }
+            $expected = @(Receive-Job $search -ErrorAction Stop)
+        }
         catch { Add-Check 'Mises à jour proposées' 'IGNORE' "l'agent refuse : $($_.Exception.Message)"; return }
-        $expected = @(for ($i = 0; $i -lt $found.Count; $i++) { $found.Item($i).Identity.UpdateID })
+        finally { Remove-Job $search -Force }
         $offered = @(Read-Answer (Confirm-Host 'Recherche' @('updates', '--json')))
         foreach ($update in $offered) { Write-Host ('  {0} ({1:N0} Mo)' -f $update.title, ((Get-JsonValue $update 'size') / 1MB)) }
         Confirm-Same "Mises à jour proposées : comme l'agent" $expected @($offered | ForEach-Object id)
@@ -530,29 +609,6 @@ try {
         Confirm-That 'Langue retirée : état donné par DISM' { (& $state) -in 'NotPresent', 'UninstallPending' } (& $state)
     }
 
-    Invoke-Part 'Langue par défaut' {
-        # Programmes non Unicode, écran d'accueil, nouveaux comptes, puis ce compte, que rien ne doit changer.
-        $read = {
-            @(
-                Get-RegistryValue $machine 'SYSTEM\CurrentControlSet\Control\Nls\Language' 'Default'
-                Get-RegistryValue ([Microsoft.Win32.Registry]::Users) ".DEFAULT\$international" 'LocaleName'
-                Get-DefaultUserValue "$env:SystemDrive\" $international 'LocaleName'
-                Get-RegistryValue $user $international 'LocaleName'
-            ) -join ', '
-        }
-        $first = & $read
-        $original = (Get-WinSystemLocale).Name
-        $file = Write-Preset 'langue-par-defaut' @{ languages = @{ default = 'fr-BE' } }
-        Confirm-Same 'Autre langue par défaut : trois différences' @('Programmes non Unicode', "Langue de l'écran d'accueil", 'Langue des nouveaux comptes' | ForEach-Object { "settings/different $_" }) (Get-Difference (Confirm-Host 'Autre langue par défaut' @('check', $file, '--json') 10))
-        Confirm-Apply 'Langue par défaut changée' @('apply', $file)
-        Confirm-Equal 'Langue par défaut : programmes non Unicode, accueil, nouveaux comptes, ce compte' "080C, fr-BE, fr-BE, $(Get-RegistryValue $user $international 'LocaleName')" (& $read)
-        $null = Confirm-Host 'Langue par défaut : conforme' @('check', $file)
-        Confirm-Same 'Ni tâche ni dossier de SYSTEM laissés' @() (@(Get-ScheduledTask -TaskName 'NTLike-*' -ErrorAction SilentlyContinue | ForEach-Object TaskName) + @(Get-ChildItem -Path "$env:SystemRoot\Setup\NTLike" -Filter 'System-*' -ErrorAction SilentlyContinue | ForEach-Object Name))
-        $file = Write-Preset 'langue-d-origine' @{ languages = @{ default = $original } }
-        Confirm-Apply "Langue d'origine ($original) remise" @('apply', $file)
-        Confirm-Equal 'Langues : comme au départ' $first (& $read)
-    }
-
     if ($Image) {
         Invoke-Part 'Windows éteint : disque virtuel' {
             if ($download) {
@@ -585,11 +641,15 @@ try {
             $null = Get-PSDrive -PSProvider FileSystem
             $null = [IO.Directory]::CreateDirectory("${root}ntlike-essai-a-retirer")
             $script:app = Get-AppxProvisionedPackage -Path $root | Where-Object DisplayName -notmatch 'VCLibs|UI\.Xaml|NET\.Native|WindowsAppRuntime|Store|Installer' | Select-Object -First 1 -ExpandProperty DisplayName
-            Write-Host "Application à retirer : $app ; MapsBroker : démarrage $((Get-ServiceList $root | Where-Object Name -eq 'MapsBroker').Start)"
+            # Un service que cette image a, et qu'elle ne désactive pas ; une édition sans bureau n'a aucune application.
+            $list = @(Get-ServiceList $root)
+            $script:stopped = 'MapsBroker', 'DiagTrack', 'Spooler' | Where-Object { $name = $_; $list | Where-Object { $_.Name -eq $name -and $_.Start -ne 4 } } | Select-Object -First 1
+            Write-Host "Application à retirer : $app ; service à désactiver : $stopped"
+            if (-not $stopped) { throw 'aucun service à désactiver dans cette image' }
             Disconnect-Disk
             $script:offline = Write-Preset 'eteint' @{
-                components = @{ removePaths = @('ntlike-essai-a-retirer'); removeAppx = @($app) }
-                services = @{ changes = @(@{ name = 'MapsBroker'; startMode = 'disabled' }) }
+                components = @{ removePaths = @('ntlike-essai-a-retirer'); removeAppx = @($app | Where-Object { $_ }) }
+                services = @{ changes = @(@{ name = $stopped; startMode = 'disabled' }) }
                 registry = @{ tweaks = @('system.enable-long-paths', 'shell.taskbar-clock-seconds') }
             }
         }
@@ -597,7 +657,8 @@ try {
         Invoke-Part 'Windows éteint : comparer et corriger' {
             $mark = Get-DiskMark
             $run = Confirm-Host 'Différences trouvées' @('check', $offline, '--json', '--target', $disk) 10
-            Confirm-Same 'Ces différences, et rien d''autre' @('components/present ntlike-essai-a-retirer', "components/present $app", 'services/different MapsBroker', 'settings/different Activer les chemins longs', "settings/different Afficher les secondes dans l'horloge (Nouveaux comptes)") (Get-Difference $run)
+            $wanted = @('components/present ntlike-essai-a-retirer', "services/different $stopped", 'settings/different Activer les chemins longs', "settings/different Afficher les secondes dans l'horloge (Nouveaux comptes)")
+            Confirm-Same 'Ces différences, et rien d''autre' ($wanted + @(if ($app) { "components/present $app" })) (Get-Difference $run)
             Confirm-Equal "Comparer n'écrit rien dans le disque virtuel" $mark (Get-DiskMark)
             Confirm-Detached 'Disque détaché après la comparaison' $disk
             Confirm-Apply 'Correction' @('apply', $offline, '--target', $disk) 0
@@ -605,8 +666,8 @@ try {
             $root = Connect-Disk
             try {
                 Confirm-Equal 'Dossier retiré' $false ([IO.Directory]::Exists("${root}ntlike-essai-a-retirer"))
-                Confirm-Equal "$app : retirée, d'après DISM" 0 @(Get-AppxProvisionedPackage -Path $root | Where-Object DisplayName -eq $app).Count
-                Confirm-Equal 'MapsBroker désactivé' 4 (Get-ServiceList $root | Where-Object Name -eq 'MapsBroker').Start
+                if ($app) { Confirm-Equal "$app : retirée, d'après DISM" 0 @(Get-AppxProvisionedPackage -Path $root | Where-Object DisplayName -eq $app).Count }
+                Confirm-Equal "$stopped désactivé" 4 (Get-ServiceList $root | Where-Object Name -eq $stopped).Start
                 Confirm-Equal 'Chemins longs' 1 (Use-Hive $root 'SYSTEM' { param($Root) Get-RegistryValue $Root ('ControlSet{0:000}\Control\FileSystem' -f (Get-RegistryValue $Root 'Select' 'Current')) 'LongPathsEnabled' })
                 Confirm-Equal "Secondes dans l'horloge des nouveaux comptes" 1 (Get-DefaultUserValue $root 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'ShowSecondsInSystemClock')
             }
@@ -641,7 +702,7 @@ try {
             $taken = [IO.File]::ReadAllText($file) | ConvertFrom-Json
             $lists = 'components.removeAppx', 'components.removeSystemApps', 'components.removeCapabilities', 'components.disableFeatures', 'components.removeTasks', 'components.disableTasks', 'features.enableFeatures', 'features.addCapabilities', 'services.remove', 'registry.tweaks'
             $read = @(foreach ($list in $lists) { Get-JsonValue $taken $list | Where-Object { $_ } | ForEach-Object { "$list $_" } }) + @(Get-JsonValue $taken 'services.changes' | Where-Object { $_ } | ForEach-Object { "services.changes $($_.name) $($_.startMode)" })
-            Confirm-Same "Ce que l'essai a changé, et rien d'autre" @("components.removeAppx $app", 'services.changes MapsBroker disabled', 'registry.tweaks shell.taskbar-clock-seconds', 'registry.tweaks system.enable-long-paths') $read
+            Confirm-Same "Ce que l'essai a changé, et rien d'autre" @($(if ($app) { "components.removeAppx $app" }), "services.changes $stopped disabled", 'registry.tweaks shell.taskbar-clock-seconds', 'registry.tweaks system.enable-long-paths') $read
             $null = Confirm-Program 'Preset repris : valide' @('validate', $file)
             Remove-Item -LiteralPath $disk -Force
         } -Possible ($null -ne $offline)
