@@ -72,6 +72,7 @@ public static class ConversionSourceReader
             ImageBytes = parts.Sum(p => new FileInfo(p).Length),
             LargestPartBytes = parts.Max(p => new FileInfo(p).Length),
             HasIntegrity = wim.HasIntegrity,
+            BootIndex = wim.BootIndex,
         };
     }
 
@@ -220,6 +221,7 @@ public static class ConversionSourceReader
             LargestPartBytes = sizes.Max(),
             OtherBytes = files.Sum(f => f.Size) - image,
             HasIntegrity = wim.HasIntegrity,
+            BootIndex = wim.BootIndex,
             EditionConfig = Text(@"sources\ei.cfg"),
             HasProductKeyFile = files.Any(f => Is(f.Name, "PID.txt")),
             AnswerFile = Text("autounattend.xml"),

@@ -65,7 +65,7 @@ internal static partial class ConversionTestKit
 
     /// <summary>
     /// Remplaçant de dism.exe, fait avec wimtools : ajoute à la suite, refuse un nom déjà présent (183), une compression « recovery » hors d'un
-    /// .esd et le découpage d'un ESD (87), comme le vrai.
+    /// .esd et le découpage d'un ESD (87), et ne marque l'édition de démarrage que sur demande (<c>/Bootable</c>), comme le vrai.
     /// </summary>
     private const string Dism = """
         #!/bin/bash
@@ -89,11 +89,12 @@ internal static partial class ConversionTestKit
               max) comp=(--compress=LZX);; fast) comp=(--compress=XPRESS);; none) comp=(--compress=none);;
             esac
             [ -f "$dst" ] && comp=()
+            boot=(); [ -n "${o[bootable]}" ] && boot=(--boot)
             name="${o[destinationname]}"
             [ -z "$name" ] && name=$(wimlib-imagex info "$src" "${o[sourceindex]}" | sed -n 's/^Name: *//p')
             if [ -f "$dst" ] && wimlib-imagex info "$dst" | grep -qxE "Name: +$(printf %s "$name" | sed 's/[][().*^$+?{}|\\]/\\&/g')"; then echo "Error: 183"; exit 183; fi
             echo "[==========================50.0%                          ]"
-            wimlib-imagex export "$src" "${o[sourceindex]}" "$dst" "$name" "${ref[@]}" "${comp[@]}" $check >/dev/null || exit 13
+            wimlib-imagex export "$src" "${o[sourceindex]}" "$dst" "$name" "${ref[@]}" "${comp[@]}" "${boot[@]}" $check >/dev/null || exit 13
             [ -n "$NTL_DISM_FAIL_AFTER" ] && [ "$(wc -l < "$NTL_DISM_LOG")" -ge "$NTL_DISM_FAIL_AFTER" ] && { echo "Error: 112"; exit 112; }
             exit 0;;
           split-image)

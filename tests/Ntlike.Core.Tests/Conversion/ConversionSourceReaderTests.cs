@@ -34,6 +34,18 @@ public sealed class ConversionSourceReaderTests : IDisposable
         Assert.Equal(2026, pro.Info.Created!.Value.Year);
     }
 
+    [Fact]
+    public void Read_GivesTheEditionThatStarts()
+    {
+        var file = _root.Combine("boot.wim");
+        var bytes = File.ReadAllBytes(Data("install.wim"));
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(120), 2);
+        File.WriteAllBytes(file, bytes);
+
+        Assert.Equal(0, ConversionSourceReader.Read(Data("install.wim")).BootIndex);
+        Assert.Equal(2, ConversionSourceReader.Read(file).BootIndex);
+    }
+
     [Theory]
     [InlineData("install.swm")]
     [InlineData("install3.swm")]

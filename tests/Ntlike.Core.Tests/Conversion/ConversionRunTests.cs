@@ -84,6 +84,26 @@ public sealed class ConversionRunTests : IDisposable
     }
 
     [WimToolsFact]
+    public void BootEdition_StaysTheOneThatStarts()
+    {
+        var file = _root.Combine("boot.wim");
+        File.Copy(Data("install.wim"), file);
+        Assert.Equal("ok", WimLib("info", file, "2", "--boot"));
+        Assert.Equal(2, ConversionSourceReader.Read(file).BootIndex);
+
+        // Sans la première édition, celle qui démarre devient la première ; recompressée par DISM ou copiée telle quelle, elle le reste.
+        Run(Request(ConversionSourceReader.Read(file), file) with { Overwrite = true, Editions = [new(0, 2), new(0, 3)] });
+        Run(Request(ConversionSourceReader.Read(file), _root.Combine("rapide.wim")) with { Compression = CompressionKind.Fast });
+        Run(Request(ConversionSourceReader.Read(_root.Combine("rapide.wim")), _root.Combine("copie.wim")));
+
+        Assert.Equal([1, 1, 1], new[] { file, _root.Combine("rapide.wim"), _root.Combine("copie.wim") }.Select(f => ConversionSourceReader.Read(f).BootIndex));
+        Assert.Equal(["Windows 11 Professionnel", "Windows 11 Entreprise"], Names(_root.Combine("copie.wim")));
+        Assert.Equal("ok", Verify(_root.Combine("copie.wim")));
+        Assert.Equal(1, File.ReadLines(_root.Combine("dism.txt")).Count(l => l.Contains("/Bootable", StringComparison.Ordinal) && l.Contains("/SourceIndex:2", StringComparison.Ordinal)));
+        Assert.Equal(2, File.ReadLines(_root.Combine("dism.txt")).Count(l => l.Contains("/Bootable", StringComparison.Ordinal)));
+    }
+
+    [WimToolsFact]
     public void Rename_OfAnEsd_CopiesItWithoutDism()
     {
         var target = _root.Combine("b.esd");
