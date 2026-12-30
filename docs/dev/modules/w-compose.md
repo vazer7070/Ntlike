@@ -35,7 +35,8 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 Jamais une date. Une image est à refaire si :
 
 - sa définition ou le contenu du preset a changé (`Composition.Fingerprint` ; ni le nom, ni l'essai, ni l'emplacement) ;
-- l'image de départ publiée n'est plus la même (`CompositionBase.Id`) ;
+- l'image de départ publiée n'est plus la même (`CompositionBase.Id`). Avec un build choisi, un support refait au-delà de ce build n'en est pas une, et la
+  première construction part du support le plus récent qui ne le dépasse pas ;
 - une mise à jour publiée n'est pas dans l'image. `ImageUpdateReader` lit ses paquets ; une ISO qui n'est plus lisible donne `NTL-CMP-102` et sa liste de
   construction compte ;
 - Linux : un paquet installé a une version plus récente dans ses dépôts. Ceux que leur dépôt retenait déjà à la construction ne comptent pas ;

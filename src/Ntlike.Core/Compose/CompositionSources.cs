@@ -1,6 +1,7 @@
 using System.Globalization;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Linux;
+using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
@@ -188,6 +189,13 @@ internal sealed class CompositionSources(ComposeServices services)
         {
             throw NotPublished($"Aucune image de {composition.SystemText} ne réunit : {ShortText.Cut(string.Join(", ", named), 60)}",
                 "Éditions proposées :\n" + string.Join('\n', published.Select(i => string.Join(", ", i.Editions)).Distinct()), "editions");
+        }
+
+        // Un build choisi ne s'atteint que d'un support qui ne l'a pas dépassé : le plus récent de ceux-là, tant que le catalogue en propose.
+        if (composition.Updates == CompositionUpdates.Build && UpdateChoice.Parse(composition.Build) is { Build: { } build, Revision: { } revision }
+            && suited.Where(i => i.Build is not null && MediaCatalogParser.BuildKey(i.Build).CompareTo((build, revision)) <= 0).ToList() is { Count: > 0 } within)
+        {
+            suited = within;
         }
 
         var newest = DownloadCatalog.Newest(suited).OrderBy(i => i.EditionFamily).ToList();

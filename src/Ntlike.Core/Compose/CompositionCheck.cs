@@ -79,7 +79,7 @@ internal sealed class CompositionCheck(ComposeServices services)
             return new CompositionCheckResult(["L'image gardée a été modifiée ou est illisible."], issues);
         }
 
-        if (source.Base.Id != state.Base?.Id && IsNewer(source, images, composition))
+        if (source.Base.Id != state.Base?.Id && IsNewer(source, images, composition, isOurs && state.Fingerprint == fingerprint))
         {
             reasons.Add($"Nouvelle image de départ : {source.Base.Name}.");
         }
@@ -127,11 +127,23 @@ internal sealed class CompositionCheck(ComposeServices services)
     /// Une autre version de Windows, ou un support qui contient plus que l'image gardée. Microsoft refait aussi ses supports avec des mises à jour
     /// que l'image a déjà : ce n'est pas une nouveauté pour elle.
     /// </summary>
-    private static bool IsNewer(CompositionSource source, IReadOnlyList<WimImageInfo> kept, Composition composition)
+    /// <param name="source">Image de départ publiée.</param>
+    /// <param name="kept">Éditions de l'image gardée.</param>
+    /// <param name="composition">Composition.</param>
+    /// <param name="isAsBuilt">L'image gardée est celle que cette définition a construite.</param>
+    private static bool IsNewer(CompositionSource source, IReadOnlyList<WimImageInfo> kept, Composition composition, bool isAsBuilt)
     {
         if (composition.Updates == CompositionUpdates.AsPublished || composition.Source is { Length: > 0 })
         {
             return true;
+        }
+
+        // Un parc tenu à un build y reste : un support refait au-delà n'apporte rien de ce qui est demandé. Un numéro KB ne se lit pas dans
+        // l'image : celle que cette définition a construite l'a atteint, le contrôle d'avant remplacement l'a vu.
+        if (composition.Updates == CompositionUpdates.Build && UpdateChoice.Parse(composition.Build) is { } chosen
+            && (chosen.Revision is { } revision ? kept.All(k => k.Build == chosen.Build && (k.ServicePackBuild ?? 0) >= revision) : isAsBuilt))
+        {
+            return false;
         }
 
         var published = source.Images.Where(i => i.Build is not null).MaxBy(i => (i.Build, i.ServicePackBuild));

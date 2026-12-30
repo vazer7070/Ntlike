@@ -587,6 +587,31 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(["Nouvelle image de départ"], (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).Look!.Reasons.Select(r => r.Split(" : ")[0]));
     }
 
+    /// <summary>Un parc tenu à un build : un support refait plus loin par Microsoft n'est pas une nouveauté, et n'est pas pris pour commencer.</summary>
+    [Theory]
+    [InlineData(ComposeWorld.Second)]
+    [InlineData("KB5100001")]
+    public async Task A_chosen_build_is_never_passed_because_the_media_was_published_again(string build)
+    {
+        var composition = ComposeWorld.Sample(c => c with { Name = "Parc", Updates = CompositionUpdates.Build, Build = build });
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Parc.iso"))).ServicePackBuild);
+        var before = File.ReadAllBytes(_world.Output("Parc.iso"));
+
+        _world.PublishMedia(ComposeWorld.Third);
+        var outcome = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true });
+        Assert.True(outcome.State == CompositionOutcomeState.NothingToDo, string.Join('\n', outcome.Look?.Reasons ?? []));
+        Assert.Equal(before, File.ReadAllBytes(_world.Output("Parc.iso")));
+
+        // Une première construction part du support le plus récent qui ne dépasse pas le build choisi, tant que le catalogue le propose.
+        _world.PublishMedia(ComposeWorld.First, alone: false);
+        var first = ComposeWorld.Sample(c => c with { Name = "Parc neuf", Updates = CompositionUpdates.Build, Build = ComposeWorld.Second });
+        outcome = await _world.BuildAsync(first);
+        AssertBuilt(outcome);
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Parc neuf.iso"))).ServicePackBuild);
+        Assert.DoesNotContain(outcome.Issues, i => i.Code == UpdateIssueCodes.OnlineBuildPassed);
+    }
+
     private Composition Tried(CompositionTrial trial)
     {
         var file = _world.At("essai.json");
