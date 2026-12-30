@@ -7,7 +7,8 @@
   2. Obtient les fichiers de langue, et compare ce que NTLike y reconnaît à ce que Windows y voit.
   3. Ajoute une langue et des capacités à l'édition, à WinRE et au programme d'installation, puis relit tout avec DISM : langues, textes des
      fonctionnalités déjà présentes, capacités, langue par défaut, clavier, fuseau horaire, lang.ini.
-  4. Retire de l'édition construite les langues d'origine.
+  4. Retire de l'édition construite les langues d'origine. DISM le refuse à une image qui doit finir une installation à son premier démarrage :
+     l'essai le dit alors, sans le compter pour un échec.
   Sur deux processeurs : une heure à deux heures, un quart d'heure à une demi-heure avec -Quick (estimations), et 40 Go libres. Console administrateur.
   Code de sortie : 0, ou 1 après un échec.
 .PARAMETER Image
@@ -60,6 +61,7 @@ $script:setupTexts = @()
 $script:setupBrought = @()
 $script:isBuilt = $false
 $script:isAdded = $false
+$script:isPending = $false
 
 # Paquets d'une image montée, selon DISM. Ajouté hors ligne, un paquet est installé, ou à finir au premier démarrage.
 function Read-Package([string] $Path) {
@@ -74,7 +76,7 @@ function Read-Capability([string] $Path) {
 }
 
 # Langues et réglages internationaux d'une image montée, selon DISM. S'il refuse de les lire dans une image en lecture seule, ses paquets disent les langues.
-function Read-Intl([string] $Path) {
+function Read-Intl([string] $Path, [switch] $AfterRemoval) {
     $lines = @(& (Join-Path $env:SystemRoot 'System32\dism.exe') /English "/Image:$Path" /Get-Intl)
     $code = $LASTEXITCODE
     $lines | Where-Object { "$_" -match ' : |\): |Error' } | ForEach-Object { "  $("$_".Trim())" } | Write-Host
@@ -87,6 +89,16 @@ function Read-Intl([string] $Path) {
         Write-Host "dism /Get-Intl : code $code, langues prises dans les paquets"
         $languages = @(Read-Package $Path | Where-Object { $_.Kind -eq 'LanguagePack' -and $_.Language } | ForEach-Object Language | Sort-Object -Unique)
     }
+    if ($AfterRemoval) {
+        # Un retrait que DISM a accepté et que le premier démarrage finira : la langue n'est plus de celles de l'image.
+        $packs = @(try { Get-WindowsPackage -Path $Path | Where-Object { ($_.PackageName -split '~')[0] -match 'Language-?Pack' } } catch { Write-Host "Get-WindowsPackage : $($_.Exception.Message)" })
+        $leaving = @($languages | Where-Object {
+            $tag = $_
+            $states = @($packs | Where-Object { ($_.PackageName -split '~')[3] -eq $tag } | ForEach-Object { "$($_.PackageState)" })
+            $states -contains 'UninstallPending' -and $states -notcontains 'Installed' -and $states -notcontains 'InstallPending'
+        })
+        if ($leaving.Count) { Write-Host "Retrait que le premier démarrage finira : $($leaving -join ', ')"; $languages = @($languages | Where-Object { $leaving -notcontains $_ }) }
+    }
     if (-not $languages.Count) { throw "DISM ne donne aucune langue de $Path" }
     [pscustomobject]@{
         Languages = $languages; Interface = $values['Default system UI language']; System = $values['System locale']; User = $values['User locale for default user']
@@ -95,9 +107,9 @@ function Read-Intl([string] $Path) {
 }
 
 # Compare à DISM les langues que NTLike lit dans une image montée, et rend ce que DISM en dit. NTLike lit d'abord : DISM garde les ruches un instant.
-function Compare-Language([string] $Name, [string] $Path, [switch] $WithCapability) {
+function Compare-Language([string] $Name, [string] $Path, [switch] $WithCapability, [switch] $AfterRemoval) {
     $answer = Invoke-Program @('languages', 'image', $Path, '--json')
-    $known = Read-Intl $Path
+    $known = Read-Intl $Path -AfterRemoval:$AfterRemoval
     if ($WithCapability) { $known.Capabilities = @(Read-Capability $Path) }
     if ($answer.Code -ne 0) { Add-Check "Langues de $Name, comme DISM les donne" 'ECHEC' "ntlike : code $($answer.Code)"; return $known }
     $read = @($answer.Text | ConvertFrom-Json | ForEach-Object { $_ })
@@ -191,11 +203,16 @@ function Compare-Source {
 
 function Read-Name([string] $Folder) { Get-ChildItem -LiteralPath $Folder -File -Force -ErrorAction SilentlyContinue | ForEach-Object Name }
 
-# Lignes du rapport qui disent un refus. La construction peut réussir malgré lui : ses journaux, montrés seulement après un échec, disent alors pourquoi.
+# Une construction peut réussir malgré un refus : ses journaux, montrés seulement après un échec, disent alors pourquoi.
+function Show-Refusal([string] $Folder) {
+    if (($script:Checks | Where-Object Nom -in 'Construction', 'Retrait' | Select-Object -Last 1).Etat -eq 'OK') { Show-Log $Folder }
+}
+
+# Lignes du rapport qui disent un refus.
 function Confirm-Line([string] $Name, [object[]] $Lines, [string] $Folder) {
     $wrong = @($Lines | Where-Object status -in 'refused', 'notFound', 'failed', 'notRun' | ForEach-Object { '{0}, {1} : {2}' -f $_.image, $_.name, $_.detail })
     Confirm-None $Name $wrong
-    if ($wrong.Count -and ($script:Checks | Where-Object Nom -in 'Construction', 'Retrait' | Select-Object -Last 1).Etat -eq 'OK') { Show-Log $Folder }
+    if ($wrong.Count) { Show-Refusal $Folder }
 }
 
 # Textes que la source a pour les paquets d'une image, présents ou non dans celle-ci.
@@ -301,6 +318,7 @@ try {
             $packages = @(Read-Package $mount)
             $old = @($script:oldPackages | ForEach-Object Name)
             $packages | Where-Object { $old -notcontains $_.Name } | ForEach-Object { "  nouveau : $($_.Name) | $($_.State)" } | Write-Host
+            $script:isPending = @(@($known.Capabilities) + $packages | Where-Object State -eq 'InstallPending').Count -gt 0
 
             # DISM prend lui-même ces textes à côté de la langue ou de la capacité. Ceux que l'image d'origine n'avait pas dans sa langue ne comptent pas.
             $without = @(Read-Text $script:oldPackages $script:before | Where-Object { -not $_.IsThere } | ForEach-Object Key)
@@ -347,12 +365,24 @@ try {
             $removed = @($script:before | Where-Object { $_ -ne $Language })
             if (-not $script:mounts.Count) { Add-Check 'Retrait' 'IGNORE' 'l''édition n''est pas montée'; return }
             if (-not $script:isAdded -or -not $removed.Count) { Add-Check 'Retrait' 'IGNORE' 'l''édition n''a qu''une langue'; return }
+            # Microsoft : DISM ne retire pas une langue d'une image qui a une installation à finir à son premier démarrage.
+            $pending = $script:isPending -or (Test-Path -LiteralPath (Join-Path $mount 'Windows\WinSxS\pending.xml'))
+            Write-Host "Installation à finir au premier démarrage : $(if ($pending) { 'oui' } else { 'non' })"
             $lines = @(Invoke-Build 'Retrait' ([ordered]@{ languages = [ordered]@{ remove = $removed } }) 'features' @('--source', $built, '--index', "$Index", '--mounted', $mount) $secondWorkspace)
-            Confirm-Line 'Aucun retrait refusé' $lines $secondWorkspace
-            $known = Compare-Language "$edition, après le retrait" $mount -WithCapability
-            Confirm-None 'Seule la langue ajoutée reste' (Compare-List @($Language) $known.Languages)
+            $known = Compare-Language "$edition, après le retrait" $mount -WithCapability -AfterRemoval
+            $kept = @($removed | Where-Object { $known.Languages -contains $_ })
+            if ($pending -and $kept.Count) {
+                # Ce refus est celui de DISM : NTLike doit le dire, sans annoncer un retrait.
+                Add-Check 'Seule la langue ajoutée reste' 'IGNORE' "DISM garde $($kept -join ', ') : l'image a une installation à finir au premier démarrage"
+                Confirm-None 'Rapport : le refus de DISM' @($kept | Where-Object { $tag = $_; -not @($lines | Where-Object { $_.status -eq 'refused' -and $_.name -eq $tag }).Count })
+                Show-Refusal $secondWorkspace
+            }
+            else {
+                Confirm-Line 'Aucun retrait refusé' $lines $secondWorkspace
+                Confirm-None 'Seule la langue ajoutée reste' (Compare-List @($Language) $known.Languages)
+                Confirm-None 'Composants de langue retirés' @($known.Capabilities | ForEach-Object Name | Where-Object { $_ -match '^Language\.\w+~~~([^~]+)~' -and $removed -contains $Matches[1] })
+            }
             Confirm-Equal 'Langue du système inchangée' $Language $known.Interface
-            Confirm-None 'Composants de langue retirés' @($known.Capabilities | ForEach-Object Name | Where-Object { $_ -match '^Language\.\w+~~~([^~]+)~' -and $removed -contains $Matches[1] })
             # Ce que DISM garde des langues retirées : les textes des fonctionnalités, et ce qu'il n'a pas fini de retirer.
             Get-WindowsPackage -Path $mount | Where-Object { "$($_.PackageState)" -ne 'Staged' -and $_.PackageName -match "~($(($removed | ForEach-Object { [regex]::Escape($_) }) -join '|'))~" } |
                 ForEach-Object { "  reste : $($_.PackageName) | $($_.PackageState)" } | Write-Host
