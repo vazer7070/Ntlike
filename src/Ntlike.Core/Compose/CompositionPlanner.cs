@@ -5,6 +5,7 @@ using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
+using Ntlike.Core.Security;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Compose;
@@ -13,6 +14,11 @@ namespace Ntlike.Core.Compose;
 /// <param name="Staged">Où la construction l'écrit.</param>
 /// <param name="Final">Sa place, celle de l'image précédente.</param>
 public sealed record StagedOutput(string Staged, string Final);
+
+/// <summary>Dossier où une image se construit.</summary>
+/// <param name="Folder">Dossier, à côté de la place de l'image.</param>
+/// <param name="Places">Place que le preset donne à ses autres fichiers (ISO, disque virtuel), par chemin dans ce dossier.</param>
+internal sealed record Staging(string Folder, IReadOnlyDictionary<string, string> Places);
 
 /// <summary>
 /// Adapte un preset à une composition, puis complète son plan : l'image se construit à côté de celle qu'elle remplace, elle est contrôlée,
@@ -117,8 +123,9 @@ public static class CompositionPlanner
 
     /// <summary>Fait écrire les fichiers produits à côté de leur place. À appeler avant la planification.</summary>
     /// <returns>Dossier où ils se construisent.</returns>
-    internal static string Stage(Composition composition, Preset preset, BuildRequest request)
+    internal static Staging Stage(Composition composition, Preset preset, BuildRequest request)
     {
+        var places = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (composition.System == PresetSystem.Linux)
         {
             // Le type du résultat est celui de l'image : chaque fichier prend ce nom et sa propre extension.
@@ -129,34 +136,55 @@ public static class CompositionPlanner
             var output = preset.Linux.Output;
             output.Iso.Path = output.Disk.Path = output.Archive.Path = WinPath.Combine(folder, stem);
             output.Content.Path = WinPath.Combine(folder, stem + "-contenu");
-            return folder;
+            return new Staging(folder, places);
         }
 
         var extension = composition.Result switch { CompositionResult.Iso => ".iso", CompositionResult.Wim => ".wim", _ => string.Empty };
         var final = OutputOf(composition, request.WorkspaceRoot, extension);
         var staging = StagingOf(final);
+        var context = new PlanContext(preset, request, new WorkspaceLayout(request.WorkspaceRoot), SecretResolver.Basic);
         if (composition.Result == CompositionResult.Iso)
         {
             request.IsoOutputPath = WinPath.Combine(staging, WinPath.GetFileName(final));
         }
+        else if (preset.Output.CreateIso && IsoOutputPath.Resolve(context).Path is { } iso)
+        {
+            // L'ISO du preset attend le contrôle et l'essai comme l'image : écrite à sa place, elle remplacerait la précédente avant eux.
+            request.IsoOutputPath = Keep(iso);
+        }
 
         if (preset.Output.VirtualDisk is { Enabled: true } disk)
         {
-            disk.Path = WinPath.Combine(staging, disk.Path is { Length: > 0 } path ? WinPath.GetFileName(WinPath.Normalize(path)) : IsoOutputPath.SanitizeFileName(composition.Name) + ".vhdx");
+            try
+            {
+                disk.Path = disk.Path is { Length: > 0 } path ? Keep(VirtualDiskPlanner.ResolvePath(context, path)) : WinPath.Combine(staging, IsoOutputPath.SanitizeFileName(composition.Name) + ".vhdx");
+            }
+            catch (InvalidOperationException)
+            {
+                // Chemin que le plan refuse : il le dit lui-même.
+            }
         }
 
-        return staging;
+        return new Staging(staging, places);
+
+        string Keep(string place)
+        {
+            var staged = WinPath.Combine(staging, WinPath.GetFileName(place));
+            places[staged] = place;
+            return staged;
+        }
     }
 
     /// <summary>Complète le plan : copie du résultat, contrôle, essai, puis mise en place après la publication.</summary>
     /// <param name="composition">Composition.</param>
     /// <param name="plan">Plan de <see cref="PlanBuilder"/>.</param>
-    /// <param name="staging">Dossier rendu par <see cref="Stage"/>.</param>
+    /// <param name="staged">Dossier rendu par <see cref="Stage"/>.</param>
     /// <param name="report">Lignes du rapport : image de départ, mises à jour.</param>
     /// <param name="trial">Essai demandé ; null = aucun.</param>
     /// <returns>Fichiers produits, l'image d'abord.</returns>
-    internal static IReadOnlyList<StagedOutput> Complete(Composition composition, BuildPlan plan, string staging, IReadOnlyList<ReportEntry> report, CompositionTrialGate? trial)
+    internal static IReadOnlyList<StagedOutput> Complete(Composition composition, BuildPlan plan, Staging staged, IReadOnlyList<ReportEntry> report, CompositionTrialGate? trial)
     {
+        var staging = staged.Folder;
         if (plan.Contents is not { } contents)
         {
             return [];
@@ -195,7 +223,7 @@ public static class CompositionPlanner
 
         foreach (var (_, path) in named.Where(o => WinPath.IsUnder(o.Path, staging)))
         {
-            outputs.Add(new StagedOutput(path, WinPath.Combine(folder, WinPath.GetFileName(WinPath.TrimTrailingSeparator(path)))));
+            outputs.Add(new StagedOutput(path, staged.Places.GetValueOrDefault(path) ?? WinPath.Combine(folder, WinPath.GetFileName(WinPath.TrimTrailingSeparator(path)))));
         }
 
         if (outputs.Count == 0)

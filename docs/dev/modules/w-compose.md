@@ -21,6 +21,8 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 ## L'image précédente reste en place
 
 - Tout s'écrit dans `<résultat>.nouveau`, à côté du résultat, donc sur le même volume : le remplacement n'est qu'un renommage.
+- L'ISO (`output.createIso`) et le disque virtuel d'un preset s'y écrivent aussi, quel que soit le résultat ; `compose:place` les met à la place que
+  dit le preset (`Staging.Places`), ou à côté de l'image sans chemin.
 - `compose:check` relit la nouvelle image : éditions, langue, architecture, build et mises à jour. Une image qui n'a pas ce qui était demandé arrête tout.
 - `compose:trial` l'essaie. Un essai en échec, ou impossible alors qu'il est obligatoire, arrête avant toute publication.
 - La publication (FOG, WDS) vient ensuite, et `compose:place` en dernier de ce qui est à NTLike ; une commande de l'utilisateur en échec après elle n'y change rien.

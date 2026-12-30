@@ -1,9 +1,11 @@
 using Ntlike.Core.Compose;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
 using Ntlike.Core.Security;
 using Ntlike.Core.Trials;
 using Ntlike.Core.Updates;
+using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
 
@@ -231,6 +233,41 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(path)).ServicePackBuild);
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
         Assert.DoesNotContain(Directory.GetFileSystemEntries(Path.GetDirectoryName(path)!), p => p.EndsWith(".nouveau", StringComparison.Ordinal) || p.EndsWith(".ancien", StringComparison.Ordinal));
+    }
+
+    /// <summary>L'ISO et le disque virtuel du preset attendent aussi le contrôle, puis prennent la place que dit le preset.</summary>
+    [Theory]
+    [InlineData(CompositionResult.Folder)]
+    [InlineData(CompositionResult.Wim)]
+    public async Task The_other_files_of_the_preset_wait_for_the_check_and_keep_their_place(CompositionResult result)
+    {
+        var preset = new Preset { Name = "Poste" };
+        (preset.Output.CreateIso, preset.Output.IsoPath) = (true, @"{output}\iso\poste.iso");
+        var file = _world.At("poste.json");
+        PresetSerializer.SaveFile(file, preset);
+        var composition = ComposeWorld.Sample(c => c with { Result = result, Preset = file });
+        AssertBuilt(await _world.BuildAsync(composition));
+        var iso = _world.Output(Path.Combine("iso", "poste.iso"));
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(iso)).ServicePackBuild);
+        var before = File.ReadAllBytes(iso);
+        _world.Site.Updates.Add(new Downloads.Updates.SiteUpdate(Downloads.Updates.CatalogSite.Id(5), $"2026-12 Cumulative Update for Windows 11, version 25H2 for x64-based Systems (KB5100005) ({ComposeWorld.Third})", "12/8/2026")
+        {
+            Files = [("windows11.0-kb5100005-x64_x.msu", "Package_for_ServicingStack_8117~31bf3856ad364e35~amd64~~26200.8117.1.1"u8.ToArray())],
+        });
+
+        var outcome = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true });
+        Assert.Equal(CompositionOutcomeState.Failed, outcome.State);
+        Assert.Contains("L'image précédente reste en place.", outcome.Error, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(iso));
+
+        (preset.Output.VirtualDisk.Enabled, preset.Output.VirtualDisk.Path) = (true, @"{output}\disques\poste.vhdx");
+        PresetSerializer.SaveFile(file, preset);
+        var draft = await _world.BuildAsync(composition, new ComposeOptions { WhatIf = true });
+        Assert.NotNull(draft.Plan?.Contents);
+        var folder = new WorkspaceLayout(_world.Workspace).OutputDirectory;
+        Assert.Equal(
+            [WinPath.Combine(folder, "iso", "poste.iso"), WinPath.Combine(folder, "disques", "poste.vhdx")],
+            draft.Plan!.Contents!.Outputs.Where(o => o.Label is "ISO" or "Disque virtuel").Select(o => o.Path));
     }
 
     /// <summary>Un dossier produit remplace tout ce que contient sa place : les fichiers de quelqu'un n'y passent jamais.</summary>

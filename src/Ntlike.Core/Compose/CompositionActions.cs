@@ -264,6 +264,12 @@ public sealed record PlaceCompositionAction(IReadOnlyList<StagedOutput> Outputs,
                 throw new IOException($"Un dossier porte déjà ce nom : {final}");
             }
 
+            // L'ISO ou le disque virtuel d'un preset peut avoir un dossier à lui, pas encore créé.
+            if (Path.GetDirectoryName(final) is { Length: > 0 } folder)
+            {
+                Directory.CreateDirectory(folder);
+            }
+
             FileTree.Replace(staged, final);
             return;
         }
