@@ -64,6 +64,11 @@ public static class CompositionPlanner
         {
             result.Output.CreateIso = true;
         }
+        else if (composition.Result == CompositionResult.Wim)
+        {
+            // Un seul fichier est demandé : d'une image découpée, seul le premier morceau serait copié, et DISM les veut tous.
+            result.Output.SplitImage = false;
+        }
 
         AddLanguages(composition, result, media);
         return result;
