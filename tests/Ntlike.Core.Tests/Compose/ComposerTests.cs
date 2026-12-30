@@ -467,6 +467,39 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
     }
 
+    /// <summary>« À regarder » n'est pas un échec : même avec un essai obligatoire, l'image est publiée et le verdict gardé.</summary>
+    [Fact]
+    public async Task A_trial_to_look_at_does_not_block_the_publication()
+    {
+        var composition = Tried(CompositionTrial.Required);
+        _world.Trials.Free = 1L << 30;
+        _world.Trials.OnCreate = _ => _world.Trials.BuildId = _world.CreateComposer().Store.Find(composition.Name)!.State.Pending!.BuildId;
+
+        var outcome = await _world.BuildAsync(composition);
+        AssertBuilt(outcome);
+        Assert.Equal(TrialCheckState.Review, outcome.Kept.Trial);
+        Assert.Contains(outcome.Result!.Warnings, w => w.StartsWith("Essai à regarder : Espace libre", StringComparison.Ordinal));
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+    }
+
+    /// <summary>Le résultat WIM est un seul fichier : l'image découpée d'un preset n'y laisserait que son premier morceau.</summary>
+    [Theory]
+    [InlineData(CompositionResult.Wim, false)]
+    [InlineData(CompositionResult.Folder, true)]
+    public async Task A_wim_result_is_never_split(CompositionResult result, bool split)
+    {
+        var preset = new Preset { Name = "Clé FAT32" };
+        preset.Output.SplitImage = true;
+        var file = _world.At("fat32.json");
+        PresetSerializer.SaveFile(file, preset);
+
+        var draft = await _world.BuildAsync(ComposeWorld.Sample(c => c with { Result = result, Preset = file }), new ComposeOptions { WhatIf = true });
+        Assert.True(draft.State == CompositionOutcomeState.Planned, string.Join('\n', draft.Issues));
+        Assert.Equal(split, draft.Plan!.Steps.Exists(s => s.Id.Contains("install.split", StringComparison.Ordinal)));
+        Assert.Equal(result == CompositionResult.Wim ? ".wim" : string.Empty, Path.GetExtension(draft.Plan.Contents!.Outputs[0].Path));
+    }
+
     [Fact]
     public async Task A_password_to_type_is_asked_before_the_download()
     {

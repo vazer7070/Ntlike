@@ -238,14 +238,21 @@ public sealed class CompositionTrialGate(TrialRunner runner, ITrialHost host, Tr
         Report = await runner.RunAsync(plan, secrets, inputs, progress => Show(progress, plan, context), cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         var first = Report.Checks.FirstOrDefault(c => c.State == Report.State && c.State != TrialCheckState.Right);
-        context.Contribute(new ReportEntry(ReportSections.Deployment, Report.State == TrialCheckState.Right ? ReportStatus.Done : ReportStatus.Failed, ReportName)
+        // « À regarder » n'est pas un échec (une erreur d'un service au journal, un périphérique sans pilote) : l'image est publiée, avec ce verdict.
+        var isRefused = Report.State == TrialCheckState.Failed || (isRequired && Report.State == TrialCheckState.Skipped);
+        context.Contribute(new ReportEntry(ReportSections.Deployment, isRefused ? ReportStatus.Failed : Report.State == TrialCheckState.Right ? ReportStatus.Done : ReportStatus.Info, ReportName)
         {
             Detail = $"{Report.Verdict}\n{plan.Folder}",
         });
+        var reason = first is null ? Report.Verdict : $"{first.Name}, {first.Actual}".TrimEnd(' ', ',');
+        if (isRefused)
+        {
+            context.Fail($"L'essai n'est pas bon : {ShortText.Cut(reason, 120)}. L'image précédente reste en place.");
+        }
+
         if (Report.State != TrialCheckState.Right)
         {
-            var reason = first is null ? Report.Verdict : $"{first.Name}, {first.Actual}".TrimEnd(' ', ',');
-            context.Fail($"L'essai n'est pas bon : {ShortText.Cut(reason, 120)}. L'image précédente reste en place.");
+            context.Warn($"Essai à regarder : {ShortText.Cut(reason, 120)}.");
         }
     }
 
