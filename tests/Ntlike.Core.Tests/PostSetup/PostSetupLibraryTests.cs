@@ -274,6 +274,150 @@ public class PostSetupLibraryTests
     }
 
     /// <summary>
+    /// Coupure de courant (événement 41) : reconnue aussi quand Windows la date avant l'étape, parce que l'horloge n'est remise à
+    /// l'heure qu'après (pile vide, machine virtuelle dont l'hôte est dans un autre fuseau). Une coupure plus ancienne ne compte pas.
+    /// </summary>
+    [Fact]
+    public void PowerCut_IsRecognizedWhateverTheClockSaysAtStartup()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            function New-TestEvent { param([int]$Id, [long]$Record, [string]$Time) return [pscustomobject]@{ Id = $Id; RecordId = $Record; TimeCreated = [datetime]$Time } }
+            function Get-WinEvent {
+                [CmdletBinding()] param($FilterHashtable, $MaxEvents)
+                $provider = @{ 41 = 'Microsoft-Windows-Kernel-Power'; 12 = 'Microsoft-Windows-Kernel-General' }[[int]$FilterHashtable.Id]
+                if (($FilterHashtable.LogName -ne 'System') -or ($FilterHashtable.ProviderName -ne $provider) -or ($MaxEvents -ne 1)) { throw 'filtre' }
+                $found = @($script:TestEvents | Where-Object { $_.Id -eq $FilterHashtable.Id } | Sort-Object -Property RecordId -Descending)
+                if ($FilterHashtable.ContainsKey('StartTime')) { $found = @($found | Where-Object { $_.TimeCreated -ge $FilterHashtable.StartTime }) }
+                if ($found.Count -eq 0) { throw 'Aucun événement' }
+                return $found[0]
+            }
+            $since = [datetime]'2026-12-23T13:23:30'
+            $cases = [ordered]@{
+                'Coupure' = @((New-TestEvent 12 100 '2026-12-23T13:25:00'), (New-TestEvent 41 103 '2026-12-23T13:25:02'))
+                'Coupure, horloge en retard d''une heure' = @((New-TestEvent 12 100 '2026-12-23T12:25:00'), (New-TestEvent 41 103 '2026-12-23T12:25:02'))
+                'Coupure, pile vide' = @((New-TestEvent 12 100 '2020-01-01T00:00:04'), (New-TestEvent 41 103 '2020-01-01T00:00:06'))
+                'Coupure notée avant le démarrage' = @((New-TestEvent 41 99 '2026-12-23T12:24:59'), (New-TestEvent 12 100 '2026-12-23T12:25:00'))
+                'Coupure, puis redémarrage de Windows' = @((New-TestEvent 12 100 '2026-12-23T13:25:00'), (New-TestEvent 41 103 '2026-12-23T13:25:02'), (New-TestEvent 12 200 '2026-12-23T13:26:30'))
+                'Coupure ancienne' = @((New-TestEvent 12 9 '2026-12-23T09:00:00'), (New-TestEvent 41 10 '2026-12-23T09:00:02'), (New-TestEvent 12 100 '2026-12-23T13:25:00'))
+                'Coupure ancienne, horloge en retard' = @((New-TestEvent 12 9 '2026-12-23T13:00:00'), (New-TestEvent 41 10 '2026-12-23T13:00:02'), (New-TestEvent 12 100 '2026-12-23T12:25:00'))
+                'Coupure ancienne, démarrages effacés' = @(New-TestEvent 41 10 '2026-12-23T12:25:00')
+                'Redémarrage normal' = @(New-TestEvent 12 100 '2026-12-23T13:25:00')
+                'Aucun événement' = @()
+            }
+            foreach ($case in $cases.GetEnumerator()) {
+                $script:TestEvents = @($case.Value)
+                $script:Results[$case.Key] = Test-NtlikePowerLost -Since $since
+            }
+            """);
+
+        var cut = result.EnumerateObject().Where(p => p.Value.GetBoolean()).Select(p => p.Name);
+        Assert.Equal(
+            [
+                "Coupure", "Coupure, horloge en retard d'une heure", "Coupure, pile vide", "Coupure notée avant le démarrage",
+                "Coupure, puis redémarrage de Windows",
+            ],
+            cut);
+        Assert.Equal(10, result.EnumerateObject().Count());
+    }
+
+    /// <summary>
+    /// L'horloge est souvent remise à l'heure à l'arrivée du réseau (poste réglé sur un autre fuseau) : le réseau et la phase système sont
+    /// attendus le temps prévu, ni moins ni plus, et un redémarrage déjà passé ne l'est plus.
+    /// </summary>
+    [Fact]
+    public void Waits_LastAsLongWhenTheClockIsCorrected()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $script:NtlikeScriptName = 'FirstLogon'
+            $script:TestClock = [DateTime]::Now
+            function Get-Date { param([string]$Format) if ($Format) { return $script:TestClock.ToString($Format) } return $script:TestClock }
+            function Start-Sleep {
+                param([int]$Seconds)
+                $script:TestWaited += $Seconds
+                $script:TestClock = $script:TestClock.AddSeconds($Seconds)
+                if ($script:TestWaited -eq 30) { $script:TestClock = $script:TestClock.AddHours($script:TestJump) }
+                if ($script:TestWaited -ge 3600) { throw 'attente sans fin' }
+            }
+            function Test-NtlikeMutexInUse { param([string]$Name) return ($script:TestWaited -lt $script:TestEnd) }
+            function Test-NtlikeNetwork { param([string[]]$HostName) return ($script:TestWaited -ge $script:TestEnd) }
+            function Write-NtlikeLog { param($Message, $Level) $script:TestLast = $Message }
+            function Measure-TestWait {
+                param([int]$End, [int]$Jump, [scriptblock]$Wait = { Wait-NtlikePostSetup -TimeoutMinutes 2 })
+                $script:TestWaited = 0
+                $script:TestEnd = $End
+                $script:TestJump = $Jump
+                $script:NtlikeNetworkMissing = $false
+                try { $null = & $Wait } catch { return $_.Exception.Message }
+                return '{0} s : {1}' -f $script:TestWaited, $script:TestLast
+            }
+            foreach ($jump in @(0, 7, -7)) {
+                $script:Results["Finie, $jump h"] = Measure-TestWait -End 90 -Jump $jump
+                $script:Results["Trop longue, $jump h"] = Measure-TestWait -End 9999 -Jump $jump
+            }
+            foreach ($jump in @(0, 7, -7)) {
+                $script:Results["Réseau tardif, $jump h"] = Measure-TestWait -End 60 -Jump $jump -Wait { Wait-NtlikeNetwork -TimeoutSeconds 180 }
+                $script:Results["Sans réseau, $jump h"] = Measure-TestWait -End 9999 -Jump $jump -Wait { Wait-NtlikeNetwork -TimeoutSeconds 180 }
+            }
+
+            $path = Get-NtlikeFinalRestartPath
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
+            [System.IO.File]::WriteAllText($path, 'x')
+            foreach ($minutes in @(0, -1, -3, 420)) {
+                [System.IO.File]::SetLastWriteTimeUtc($path, $script:TestClock.ToUniversalTime().AddMinutes($minutes))
+                $script:Results["Redémarrage, $minutes min"] = [string](Test-NtlikeFinalRestartPending)
+            }
+            """);
+
+        const string Finished = "90 s : La phase SetupComplete est terminée.";
+        const string TooLong = "120 s : La phase SetupComplete n'est toujours pas terminée après 2 min : la suite commence.";
+        const string Late = "60 s : Réseau disponible.";
+        const string Missing = "180 s : Réseau indisponible après 180 s.";
+        Assert.Equal(
+            [
+                ("Finie, 0 h", Finished), ("Trop longue, 0 h", TooLong), ("Finie, 7 h", Finished), ("Trop longue, 7 h", TooLong), ("Finie, -7 h", Finished), ("Trop longue, -7 h", TooLong),
+                ("Réseau tardif, 0 h", Late), ("Sans réseau, 0 h", Missing), ("Réseau tardif, 7 h", Late), ("Sans réseau, 7 h", Missing), ("Réseau tardif, -7 h", Late), ("Sans réseau, -7 h", Missing),
+                ("Redémarrage, 0 min", "True"), ("Redémarrage, -1 min", "True"), ("Redémarrage, -3 min", "False"), ("Redémarrage, 420 min", "False"),
+            ],
+            result.EnumerateObject().Select(p => (p.Name, p.Value.GetString()!)));
+    }
+
+    /// <summary>
+    /// Redémarrage demandé : il est encore à venir tant que la durée de fonctionnement augmente comme l'horloge. Plus courte qu'à
+    /// l'enregistrement, elle prouve qu'il a eu lieu, quelle que soit l'heure affichée : la phase reprend.
+    /// </summary>
+    [Fact]
+    public void Restart_IsNoLongerAwaitedOnceDoneWhateverTheClockSays()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $saved = [DateTime]'2026-01-01T12:00:00'
+            function Get-Date { return $script:TestNow }
+            function Get-NtlikeUptime { return $script:TestUptime }
+            foreach ($case in @(@('Avant', 20, 3615), @('Après', 60, 55), @('Après, une heure de retard', -3540, 55))) {
+                $script:TestNow = $saved.AddSeconds($case[1])
+                $script:TestUptime = 1000 * $case[2]
+                $script:Results[$case[0]] = Test-NtlikeRestarting -Progress ([pscustomobject]@{ Restarting = $true; Uptime = 3595000 }) -Saved $saved
+            }
+            """);
+
+        Assert.Equal([("Avant", true), ("Après", false), ("Après, une heure de retard", false)], result.EnumerateObject().Select(p => (p.Name, p.Value.GetBoolean())));
+    }
+
+    /// <summary>
     /// Reprise de la première session : une tâche élevée pour un administrateur ; pour un utilisateur standard, une valeur
     /// <c>Run</c>, que Windows garde d'un redémarrage à l'autre, et non <c>RunOnce</c> (KB 2021405).
     /// </summary>

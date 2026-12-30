@@ -79,7 +79,8 @@ function Invoke-NtlikeWdsUtil {
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        $output = @(& wdsutil.exe @Arguments 2>&1 | ForEach-Object { [string]$_ })
+        # wdsutil écrit en UTF-16 dans un tube : PowerShell 7 laisse un caractère nul après chaque lettre.
+        $output = @(& wdsutil.exe @Arguments 2>&1 | ForEach-Object { ([string]$_).Replace([string][char]0, '') } | Where-Object { $_ -match '\w' })
         $code = $LASTEXITCODE
     }
     finally {
@@ -87,7 +88,7 @@ function Invoke-NtlikeWdsUtil {
     }
 
     if ($code -ne 0) {
-        throw ('wdsutil ' + ($Arguments -join ' ') + ' : code ' + $code + ', ' + (($output | Where-Object { $_.Trim() -ne '' }) -join ' '))
+        throw ('wdsutil ' + ($Arguments -join ' ') + ' : code ' + $code + ', ' + ($output -join ' '))
     }
 }
 

@@ -54,7 +54,7 @@ Chaque script `.ps1` est **autonome** : configuration générée, tables des log
 
 | Chemin | Contenu |
 |---|---|
-| `LogDirectory` (défaut `C:\Windows\Logs\NTLike` ; `C:\Windows` et `C:\ProgramData` sont réécrits `%SystemRoot%` et `%ProgramData%`) | `SetupComplete.log`, `PostSetup.console.log`, `<Script>.log`, `<Script>.transcript-<horodatage>.log`, `<Script>.result.json`, `Launch.cmd.log` et `Launch.log` (attente de la tâche de lancement) |
+| `LogDirectory` (défaut `C:\Windows\Logs\NTLike` ; `C:\Windows` et `C:\ProgramData` sont réécrits `%SystemRoot%` et `%ProgramData%`) | `SetupComplete.log`, `PostSetup.console.log` (SetupComplete.cmd) et `PostSetup.console-<déclencheur>.log` (Launch.cmd), `<Script>.log`, `<Script>.transcript-<horodatage>.log`, `<Script>.result.json`, `Launch.cmd.log` et `Launch.log` (attente de la tâche de lancement) |
 | `LogDirectory\Report.json`, `Report.log` | Rapport de l'ordinateur et son journal |
 | `%SystemRoot%\Setup\NTLike\Report\Report.state.json` | Ce que le dernier rapport a vu et où il a été déposé |
 | `%LOCALAPPDATA%\NTLike` | Journaux de UserFirstLogon.ps1 (et de FirstLogon.ps1 s'il ne peut pas écrire dans `LogDirectory`) |
@@ -107,7 +107,10 @@ Le même PostSetup.ps1 peut donc partir d'ailleurs ; son paramètre `-Trigger` e
   elle attend le démarrage suivant.
 - **Une seule exécution** : verrou `NTLike-PostSetup`, puis retrait des autres déclencheurs dès que la reprise (§ 3) est armée, puis
   témoin `State\PostSetup.done`. Une tâche ou une valeur qui survit ne trouve rien à faire et s'efface ; si PostSetup.ps1 n'existe
-  plus, Launch.cmd retire tout.
+  plus, Launch.cmd retire tout. Chaque déclencheur écrit la sortie de PowerShell dans son propre journal : cmd.exe saute une commande dont
+  un autre cmd.exe tient le journal ouvert, sans changer `ERRORLEVEL`, et la tâche garde le sien pendant toute l'attente. Quand
+  `PostOobe` ou SetupComplete.cmd s'arrête à un redémarrage intermédiaire, la tâche voit la fin de l'installation avant qu'il ait lieu :
+  elle laisse la suite à la reprise, avec les secrets qui restent (`Triggers_BeforeTheRestartOfAnother_LeaveTheRestAndItsSecrets`).
 - **Avant l'OOBE**, un redémarrage arrêterait l'installation de Windows : il est noté dans `PostSetup.restart-owed` et la tâche le fait
   ensuite, sauf si Windows a redémarré entre-temps : la clé volatile `HKLM\SOFTWARE\NTLikeRestartOwed` a alors disparu (l'horloge est corrigée
   pendant l'OOBE et les durées de fonctionnement de deux démarrages ne se comparent pas). Les fichiers de réponses ne sont pas touchés avant la fin de l'installation.
@@ -173,7 +176,8 @@ que le domaine ne résolvait pas encore juste après la jonction (docs/dev/modul
 0. SetupComplete.cmd d'origine de l'image, s'il y en avait un (`SetupComplete.oem.cmd`) : une seule fois, dans un `cmd.exe /d /c`
    distinct (un `exit` sans `/b` ne peut pas arrêter NTLike), code de sortie seulement journalisé ;
 1. extraits « début » (`PostSetupHookStage.Early`) ;
-2. attente du réseau (90 s au plus dès qu'une attente de la phase a été vaine, reprises comprises ; `Wait-NtlikeNetwork`, si `WaitForNetwork` et qu'un logiciel de la phase en dépend ou qu'un extrait
+2. attente du réseau (90 s au plus dès qu'une attente de la phase a été vaine, reprises comprises, et comptée sans l'horloge, souvent
+   remise à l'heure à l'arrivée du réseau ; `Wait-NtlikeNetwork`, si `WaitForNetwork` et qu'un logiciel de la phase en dépend ou qu'un extrait
    d'une étape ultérieure existe ; les hôtes testés sont ceux des logiciels : `cdn.winget.microsoft.com`, l'hôte du script
    Chocolatey, les hôtes des URL) ;
 3. extraits « avant les logiciels » ;
@@ -183,7 +187,8 @@ que le domaine ne résolvait pas encore juste après la jonction (docs/dev/modul
 7. extraits « fin » ;
 8. nettoyage (toujours exécuté) : copies du fichier de réponses (`CleanupAnswerFiles`, § 5), puis, avec
    `DeletePayloadWhenDone`, installateurs (conservés après un arrêt bloquant, pour diagnostic, et tant qu'ils sont
-   reportés), scripts personnalisés et PostSetup.ps1 ; le dossier `Secrets` est supprimé dans un bloc `finally` ;
+   reportés), secrets et scripts personnalisés, puis l'avancement et PostSetup.ps1, seul fichier qu'une coupure peut
+   laisser ; un bloc `finally` supprime le dossier `Secrets` dans tous les cas ;
 9. redémarrage (toujours évalué) : `shutdown.exe /r /t 30` si `RebootWhenDone` ou si une étape l'a demandé
    (`Request-NtlikeReboot`, codes 3010/1641). Seul PostSetup.ps1 redémarre ; FirstLogon.ps1, UserFirstLogon.ps1 et
    Deferred.ps1 se contentent de journaliser qu'un redémarrage est nécessaire.
@@ -205,7 +210,9 @@ FirstLogon :
    utilisateur standard, KB 2021405, et ne sert qu'une fois). Il continue dans le même journal et le même `result.json`.
 
 - Une étape coupée recommence une fois si c'est une étape de NTLike (`-Replay`), si Windows a constaté un arrêt brutal
-  (événement 41 de `Kernel-Power`), ou si le redémarrage vient d'ailleurs (`Test-NtlikeOtherRestart`) : le premier événement 1074
+  (`Test-NtlikePowerLost` : événement 41 de `Kernel-Power` depuis le début de l'étape, ou au dernier démarrage, car Windows le date
+  avant que l'horloge soit remise à l'heure : pile vide, machine virtuelle dont l'hôte est dans un autre fuseau), ou si le
+  redémarrage vient d'ailleurs (`Test-NtlikeOtherRestart`) : le premier événement 1074
   depuis le début de l'étape nomme un programme de Windows (mise à jour installée pendant l'OOBE, menu Démarrer…) ou porte un
   commentaire du client FOG. Les programmes de Windows dont se servent les installateurs pour redémarrer (`shutdown`, `msiexec`,
   `powershell`…) ne comptent pas. Un installateur qui redémarre lui-même le poste n'est pas rejoué : son résultat vient de sa
@@ -215,11 +222,13 @@ FirstLogon :
 - Chaque script prend un verrou nommé sans attendre (`Enter-NtlikeMutex`) : une seconde exécution, reprise comprise, quitte
   aussitôt sans toucher au résultat, aux secrets ni à l'ouverture de session automatique. Pendant les 30 s d'un redémarrage
   intermédiaire, une exécution relancée quitte aussi : l'avancement garde la durée de fonctionnement de Windows (`Uptime`), et
-  si elle a augmenté autant que l'horloge, l'ordinateur n'a pas encore redémarré (`Test-NtlikeRestarting`). Deferred.ps1 ne
-  fait rien tant que la phase SetupComplete n'est pas terminée.
+  si elle a augmenté autant que l'horloge, l'ordinateur n'a pas encore redémarré (`Test-NtlikeRestarting`) ; plus courte, elle
+  prouve le contraire. Deferred.ps1 ne fait rien tant que la phase SetupComplete n'est pas terminée.
 - FirstLogon.ps1 attend la fin d'une phase SetupComplete en cours ou interrompue, tant que son avancement existe ou que son
-  verrou `NTLike-PostSetup` est tenu (240 min au plus, 15 min si elle ne tourne plus). Si la session s'ouvre pendant les 30 s du redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et
-  reprend à l'ouverture de session suivante du même utilisateur. Les commandes `unattend.firstLogonCommands`, lancées par Windows,
+  verrou `NTLike-PostSetup` est tenu (240 min au plus, 15 min si elle ne tourne plus). Si la session s'ouvre pendant les 30 s du
+  redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et reprend à l'ouverture de session suivante du même
+  utilisateur. L'horloge peut être remise à l'heure entre-temps : l'attente est comptée en tours de dix secondes, et un témoin daté
+  du futur est celui d'un redémarrage déjà fait. Les commandes `unattend.firstLogonCommands`, lancées par Windows,
   n'ont pas cette protection (`NTL-POST-049`).
 - L'ouverture de session automatique dure jusqu'à la fin de la phase FirstLogon (`Protect-NtlikeAutoLogon`, au début de chaque
   passage des deux scripts et avant chaque redémarrage) : le nombre à rendre (`logonCount` du preset moins la première
@@ -242,18 +251,20 @@ Moment de la coupure (courant, redémarrage forcé), et ce que fait le démarrag
 | Pendant l'attente de la fin de l'installation | La tâche attend de nouveau. | `PowerCut_…` (attente) |
 | Avant que la reprise soit armée | La tâche de lancement relance la phase depuis le début ; rien n'avait commencé. | `PowerCut_…` (avant-reprise) |
 | Reprise armée, déclencheurs pas encore retirés | Reprise et tâche partent ensemble : le verrou en garde une, l'autre s'efface. | `PowerCut_…` (reprise-armee) |
-| Pendant une étape | Elle recommence une fois si la coupure est constatée ; sinon la détection décide. | `PostSetupExecutionTests.PowerCut_StartsTheStepAgainOnceAndFinishesThePhase` |
+| Pendant une étape | Elle recommence une fois si la coupure est constatée ; sinon la détection décide. | `PostSetupExecutionTests.PowerCut_StartsTheStepAgainOnceAndFinishesThePhase`, `PostSetupLibraryTests.PowerCut_IsRecognizedWhateverTheClockSaysAtStartup` |
 | Entre deux étapes | La suite, sans refaire ce qui est fini. | `PowerCut_…` (entre-etapes) |
+| Pendant l'écriture de l'avancement, ou juste après | La reprise suit le nouveau s'il est entier sur le disque, même quand la coupure a annulé son renommage, sinon le précédent ; au tout premier, la phase part du début. | `PostSetupScriptTests.Progress_IsOnTheDiskBeforeItReplacesThePreviousOne`, `PostSetupExecutionTests.PowerCut_JustAfterARecordKeepsTheNewestWholeOne`, `PowerCut_WhileTheProgressIsReplacedLosesNothing`, `PowerCut_DuringTheFirstRecordStartsFromTheBeginning` |
 | Phase finie, avancement pas encore effacé | La reprise ne trouve que la fin à faire. | `PowerCut_…` (fin-notee) |
 | Tâche de reprise retirée, nettoyage à faire | Le témoin empêche une nouvelle exécution. | `PowerCut_…` (tache-retiree) |
 | Pendant la suppression des fichiers | Le reste part au démarrage suivant. | `PowerCut_…` (nettoyage) |
+| Pendant la suppression des fichiers, après un échec bloquant | Les étapes ignorées ne sont pas exécutées ; ni leurs scripts, ni leurs secrets ne restent. | `PowerCut_AfterABlockingFailureStillIgnoresTheNextSteps`, `PowerCut_AtTheEndLeavesNoSecretOfTheIgnoredSteps` |
 | Avant l'OOBE, redémarrage dû | Un redémarrage de Windows en tient lieu, sinon la tâche le fait après l'OOBE. | `BeforeOobe_RestartWaitsForTheEndOfTheInstallation` |
 | Pendant la première session | Elle reprend à l'ouverture suivante, puis l'ouverture automatique se referme et son mot de passe est effacé. | `PowerCut_DuringTheFirstSessionResumesAndClosesTheAutomaticLogon` |
 | Entre deux étapes qui ont un secret | Seuls restent les secrets des étapes à faire ; plus aucun après la reprise. | `PostSetupSecretsTests.InterruptedPhase_LeavesNoSecretOnceResumed` |
 
 Chaque élément est une étape `Invoke-NtlikeStep` (try/catch propre, journal, état dans `result.json`). Un élément
-`ContinueOnError = false` est **bloquant** : après son échec, les étapes suivantes sont ignorées (`Skipped`) sauf celles
-marquées `-Always` (nettoyage, redémarrage). Les extraits sont triés par étape, `Order`, puis ordre de contribution ;
+`ContinueOnError = false` est **bloquant** : après son échec, les étapes suivantes sont ignorées (`Skipped`), même après une
+reprise, sauf celles marquées `-Always` (nettoyage, redémarrage). Les extraits sont triés par étape, `Order`, puis ordre de contribution ;
 leur code est inclus tel quel (here-string) ou en base64 s'il contient la fin de here-string, puis compilé à l'exécution :
 une erreur de syntaxe n'échoue que cet extrait.
 
