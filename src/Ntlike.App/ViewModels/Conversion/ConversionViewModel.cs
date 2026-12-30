@@ -143,6 +143,7 @@ public sealed partial class ConversionViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsIso))]
     [NotifyPropertyChangedFor(nameof(HasMediaSource))]
     [NotifyPropertyChangedFor(nameof(HasEditionFiles))]
+    [NotifyPropertyChangedFor(nameof(DefaultIsoLabel))]
     private ConversionTarget? _target = WindowsTargets[0].Value;
 
     [ObservableProperty]
@@ -186,6 +187,9 @@ public sealed partial class ConversionViewModel : ObservableObject
     [ObservableProperty]
     private string _isoLabel = string.Empty;
 
+    /// <summary>Étiquette écrite si le champ reste vide.</summary>
+    public string DefaultIsoLabel => IsWindows ? ConversionPlanner.LabelOf(CreateRequest(string.Empty) with { IsoLabel = null }) : string.Empty;
+
     public IReadOnlyList<Choice<IsoBootMode>> BootModes { get; } = [new(IsoBootMode.BiosAndUefi, "BIOS et UEFI"), new(IsoBootMode.UefiOnly, "UEFI seul")];
 
     [ObservableProperty]
@@ -211,6 +215,7 @@ public sealed partial class ConversionViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasEditionFiles))]
+    [NotifyPropertyChangedFor(nameof(DefaultIsoLabel))]
     private ConversionSourceRow? _mediaSource;
 
     [ObservableProperty]
@@ -326,6 +331,11 @@ public sealed partial class ConversionViewModel : ObservableObject
         }
 
         _editsInPlace = start.Change != EditionChange.None;
+        if (_editsInPlace && Sources[0].Windows is { } windows)
+        {
+            PartSizeMb = ConversionRequest.PartSizeOf(windows);
+        }
+
         SuggestTarget();
         Check();
     }
@@ -793,6 +803,7 @@ public sealed partial class ConversionViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasEditions));
+        OnPropertyChanged(nameof(DefaultIsoLabel));
         NotifyCommands();
         Check();
     }

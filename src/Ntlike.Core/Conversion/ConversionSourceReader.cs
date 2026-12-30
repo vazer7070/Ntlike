@@ -69,6 +69,7 @@ public static class ConversionSourceReader
             ImageId = wim.Id,
             Images = WimDescription.Parse(wim.Xml),
             ImageBytes = parts.Sum(p => new FileInfo(p).Length),
+            LargestPartBytes = parts.Max(p => new FileInfo(p).Length),
             HasIntegrity = wim.HasIntegrity,
         };
     }
@@ -167,7 +168,7 @@ public static class ConversionSourceReader
     private static ConversionSource ReadIso(string path)
     {
         using var disc = DiscImage.Open(path);
-        return ReadMedia(Path.GetFullPath(path), ConversionSourceKind.Iso, disc.Files.Select(f => (f.Path, f.Size)).ToList(), disc.OpenRead);
+        return ReadMedia(Path.GetFullPath(path), ConversionSourceKind.Iso, disc.Files.Select(f => (f.Path, f.Size)).ToList(), disc.OpenRead) with { Label = disc.Label };
     }
 
     private static ConversionSourceException NotMedia(string path) =>
@@ -203,7 +204,8 @@ public static class ConversionSourceReader
         }
 
         var found = CheckParts(parts, Math.Max(1, wim.Parts));
-        var image = files.Where(f => found.Any(p => Is(f.Name, p))).Sum(f => f.Size);
+        var sizes = files.Where(f => found.Any(p => Is(f.Name, p))).Select(f => f.Size).ToList();
+        var image = sizes.Sum();
         return new ConversionSource
         {
             Path = path,
@@ -214,6 +216,7 @@ public static class ConversionSourceReader
             ImageId = wim.Id,
             Images = WimDescription.Parse(wim.Xml),
             ImageBytes = image,
+            LargestPartBytes = sizes.Max(),
             OtherBytes = files.Sum(f => f.Size) - image,
             HasIntegrity = wim.HasIntegrity,
             EditionConfig = Text(@"sources\ei.cfg"),

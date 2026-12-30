@@ -84,7 +84,7 @@ internal abstract class ConversionResultSettings : ConversionSettings
     public bool KeepEditionFiles { get; set; }
 
     [CommandOption("--label <ETIQUETTE>")]
-    [Description("Étiquette de l'ISO.")]
+    [Description("Étiquette de l'ISO. Par défaut : celle de l'ISO source, sinon NTLIKE_WIN.")]
     public string? Label { get; set; }
 
     [CommandOption("--boot <MODE>")]

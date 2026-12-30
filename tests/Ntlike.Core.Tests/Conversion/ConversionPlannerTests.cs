@@ -67,6 +67,27 @@ public sealed class ConversionPlannerTests
         Assert.Equal("convert:finish", plan.Steps[^1].Id);
     }
 
+    [Theory]
+    [InlineData("CCCOMA_X64FRE_FR-FR_DV9", null, "CCCOMA_X64FRE_FR-FR_DV9")]
+    [InlineData("CCCOMA_X64FRE_FR-FR_DV9", " ATELIER ", "ATELIER")]
+    [InlineData("a/b", null, "NTLIKE_WIN")]
+    [InlineData(null, "", "NTLIKE_WIN")]
+    public void Iso_KeepsTheLabelOfItsMedia(string? label, string? chosen, string expected)
+    {
+        var request = Request(Media() with { Label = label }, @"D:\Sortie\neuf.iso", ConversionResult.Iso) with { IsoLabel = chosen };
+
+        Assert.Equal(expected, ConversionPlanner.LabelOf(request));
+        Assert.Contains(ConversionPlanner.BuildPlan(request).Steps.SelectMany(s => s.Actions).OfType<PowerShellAction>(), a => a.Script!.Contains($"'{expected}'", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(InstallImageFormat.Swm, 700L << 20, 700)]
+    [InlineData(InstallImageFormat.Swm, (700L << 20) + 1, 701)]
+    [InlineData(InstallImageFormat.Swm, 3000, 50)]
+    [InlineData(InstallImageFormat.Wim, 700L << 20, 3800)]
+    public void PartSize_StaysThatOfTheSet(InstallImageFormat format, long bytes, int expected) =>
+        Assert.Equal(expected, ConversionRequest.PartSizeOf(Source(@"D:\a.swm", format) with { LargestPartBytes = bytes }));
+
     [Fact]
     public void ScopeAlwaysCloses_AndAFailureCleansUp()
     {

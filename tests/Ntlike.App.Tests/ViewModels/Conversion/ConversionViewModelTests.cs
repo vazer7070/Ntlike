@@ -23,13 +23,14 @@ public sealed class ConversionViewModelTests : IDisposable
 
     private readonly FinishHost _host;
     private LinuxImageInfo? _linux;
+    private Func<ConversionSource, ConversionSource> _change = source => source;
 
     public ConversionViewModelTests()
     {
         _host = new FinishHost(services =>
         {
             services.AddSingleton<LinuxImageRead>((_, _, _) => _linux);
-            services.AddSingleton(ConversionFiles.Read);
+            services.AddSingleton<ConversionSourceRead>(path => _change(ConversionFiles.Read(path)));
         });
     }
 
@@ -125,6 +126,28 @@ public sealed class ConversionViewModelTests : IDisposable
         Assert.Equal((Wim, InstallImageFormat.Wim), (box.Destination, box.Target!.Format));
         Assert.Equal(kept, box.Editions.Count(e => e.IsChecked));
         Assert.Equal("install.wim sera remplacé", box.ReplacesText);
+    });
+
+    [Fact]
+    public void SplitSet_KeepsTheSizeOfItsParts_WhenItIsChanged() => UiThread.Run(async () =>
+    {
+        _change = source => source with { LargestPartBytes = 700L << 20 };
+        var set = @"D:\Images\install.swm";
+
+        Assert.Equal(700, (await OpenAsync(new ConversionStart(set) { Edition = 1, Change = EditionChange.Rename })).PartSizeMb);
+        Assert.Equal(ConversionRequest.DefaultPartSizeMb, (await OpenAsync(new ConversionStart(set))).PartSizeMb);
+    });
+
+    [Fact]
+    public void Iso_ShowsTheLabelItWillHave() => UiThread.Run(async () =>
+    {
+        var label = "CCCOMA_X64";
+        _change = source => source with { Kind = ConversionSourceKind.Iso, MediaImage = "install.wim", Label = label };
+        var box = await OpenAsync(new ConversionStart(Wim));
+        Assert.Equal(label, box.DefaultIsoLabel);
+
+        label = null!;
+        Assert.Equal("NTLIKE_WIN", (await OpenAsync(new ConversionStart(Wim))).DefaultIsoLabel);
     });
 
     [Fact]

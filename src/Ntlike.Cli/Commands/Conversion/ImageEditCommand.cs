@@ -97,6 +97,7 @@ internal sealed class ImageEditCommand(ConversionRunner conversions) : AsyncComm
             Destination = output,
             Format = result == ConversionResult.Image ? known?.Format : null,
             Compression = settings.CompressionChoice,
+            PartSizeMb = ConversionRequest.PartSizeOf(source),
             CheckIntegrity = !settings.NoIntegrity,
             Overwrite = settings.Force || isSame,
             WorkspaceRoot = HostPaths.ToAbsolute(settings.Workspace),

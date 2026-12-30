@@ -83,7 +83,7 @@ public sealed record ConversionRequest
 
     public bool RecoveryPartition { get; init; } = true;
 
-    /// <summary>Étiquette de l'ISO.</summary>
+    /// <summary>Étiquette de l'ISO ; null : <see cref="ConversionPlanner.LabelOf"/>.</summary>
     public string? IsoLabel { get; init; }
 
     public IsoBootMode IsoBootMode { get; init; } = IsoBootMode.BiosAndUefi;
@@ -100,6 +100,13 @@ public sealed record ConversionRequest
     public DateTimeOffset? Timestamp { get; init; }
 
     public const int DefaultPartSizeMb = 3800;
+
+    /// <summary>Taille des parties d'une image modifiée sur place : celles d'un jeu .swm gardent la leur.</summary>
+    public static int PartSizeOf(ConversionSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return source.Format == InstallImageFormat.Swm && source.LargestPartBytes > 0 ? (int)Math.Clamp((source.LargestPartBytes + (1 << 20) - 1) >> 20, 50, 1 << 20) : DefaultPartSizeMb;
+    }
 
     /// <summary>Toutes les éditions d'une source, à modifier avant de les mettre dans <see cref="Editions"/>.</summary>
     public static IReadOnlyList<ConversionEdition> AllOf(IReadOnlyList<ConversionSource> sources)

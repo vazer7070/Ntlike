@@ -68,6 +68,15 @@ public static partial class ConversionPlanner
             .Select(s => (int?)s.number).FirstOrDefault();
     }
 
+    /// <summary>Étiquette de l'ISO : celle qui est choisie, sinon celle du support, sinon celle de NTLike.</summary>
+    public static string LabelOf(ConversionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return !string.IsNullOrWhiteSpace(request.IsoLabel) ? request.IsoLabel.Trim()
+            : ChooseMedia(request) is { } media && request.Sources[media].Label is { } label && IsoVolumeLabel.IsValid(label) ? label
+            : new OutputOptions().IsoLabel;
+    }
+
     /// <summary>Format de l'image d'installation du résultat.</summary>
     public static InstallImageFormat FormatOf(ConversionRequest request)
     {
@@ -489,7 +498,7 @@ public static partial class ConversionPlanner
     {
         var request = job.Request;
         var preset = new Preset { Name = WinPath.GetFileNameWithoutExtension(job.Destination) };
-        preset.Output.IsoLabel = string.IsNullOrWhiteSpace(request.IsoLabel) ? preset.Output.IsoLabel : request.IsoLabel.Trim();
+        preset.Output.IsoLabel = LabelOf(request);
         preset.Output.IsoBootMode = request.IsoBootMode;
         preset.Output.IsoNoPrompt = request.IsoNoPrompt;
         preset.Output.IsoBootCertificate = request.IsoBootCertificate;

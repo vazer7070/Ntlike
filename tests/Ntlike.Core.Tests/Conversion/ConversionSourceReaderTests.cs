@@ -45,6 +45,7 @@ public sealed class ConversionSourceReaderTests : IDisposable
         Assert.Equal(["install.swm", "install2.swm", "install3.swm", "install4.swm"], source.Parts.Select(Path.GetFileName));
         Assert.Equal(source.Parts[0], source.Path);
         Assert.Equal(source.Parts.Sum(p => new FileInfo(p).Length), source.ImageBytes);
+        Assert.Equal(source.Parts.Max(p => new FileInfo(p).Length), source.LargestPartBytes);
     }
 
     [Fact]
@@ -100,6 +101,8 @@ public sealed class ConversionSourceReaderTests : IDisposable
             Assert.Equal(new SetupVersion(ImageArchitecture.Amd64, 26100, 1742), source.Setup);
             Assert.StartsWith("[EditionID]", source.EditionConfig, StringComparison.Ordinal);
             Assert.True(source.HasProductKeyFile);
+            Assert.Equal(kind == ConversionSourceKind.Iso ? "CCCOMA" : null, source.Label);
+            Assert.Equal(source.ImageBytes, source.LargestPartBytes);
             Assert.Equal(new FileInfo(Data("install.esd")).Length, source.ImageBytes);
             Assert.True(source.OtherBytes > new FileInfo(Data("install.wim")).Length);
             Assert.DoesNotContain("unattend", source.ToString(), StringComparison.Ordinal);

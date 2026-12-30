@@ -3077,7 +3077,7 @@ remplace. Le dossier d'un support peut être sa propre destination : seule son i
 | `--certificate <CHOIX>` | Démarrage UEFI de l'ISO : auto, pca2011, uefica2023 ou both, comme [`iso create`](#ntlike-iso-create). |
 | `--format <FORMAT>` | Image d'installation d'un dossier ou d'un ISO : wim, esd ou swm. Par défaut : celle de la source. |
 | `--keep-edition-files` | Laisse `ei.cfg` et `PID.txt` comme ils sont, même s'ils cachent des éditions. |
-| `--label <ETIQUETTE>` | Étiquette de l'ISO. |
+| `--label <ETIQUETTE>` | Étiquette de l'ISO. Par défaut : celle de l'ISO source, sinon `NTLIKE_WIN`. |
 | `--no-prompt` | L'ISO démarre sans attendre l'appui sur une touche (UEFI). |
 | `--part-size <MO>` | Taille d'une partie `.swm`. Par défaut : 3800, pour une clé FAT32. |
 | `--compression <CHOIX>` | WIM et SWM : none, fast ou max. Par défaut : celle de la source pour une copie, sinon max. |
@@ -3103,7 +3103,7 @@ Une image Linux devient un disque (`.qcow2`, `.vhdx`, `.vmdk`, `.vdi`, `.raw`, `
 ### `ntlike image edit`
 
 Change les éditions d'un fichier `.wim`, `.esd`, `.swm` ou d'un support. Sans `--output`, le fichier lui-même est remplacé, après
-confirmation. Les numéros sont ceux d'avant la commande ; les copies sont ajoutées à la fin.
+confirmation. Les numéros sont ceux d'avant la commande ; les copies sont ajoutées à la fin. Un jeu `.swm` garde la taille de ses parties.
 
 | Option | Description |
 |---|---|
@@ -3145,7 +3145,7 @@ viennent du support le plus récent ; `ei.cfg` est changé ou ajouté et `PID.tx
 | `--certificate <CHOIX>` | Démarrage UEFI de l'ISO : auto, pca2011, uefica2023 ou both, comme [`iso create`](#ntlike-iso-create). |
 | `--format <FORMAT>` | Image d'installation d'un dossier ou d'un ISO : wim, esd ou swm. Par défaut : celle de la source. |
 | `--keep-edition-files` | Laisse `ei.cfg` et `PID.txt` comme ils sont, même s'ils cachent des éditions. |
-| `--label <ETIQUETTE>` | Étiquette de l'ISO. |
+| `--label <ETIQUETTE>` | Étiquette de l'ISO. Par défaut : celle de l'ISO source, sinon `NTLIKE_WIN`. |
 | `--no-prompt` | L'ISO démarre sans attendre l'appui sur une touche (UEFI). |
 | `--part-size <MO>` | Taille d'une partie `.swm`. Par défaut : 3800, pour une clé FAT32. |
 | `--compression <CHOIX>` | WIM et SWM : none, fast ou max. Par défaut : celle de la source pour une copie, sinon max. |
