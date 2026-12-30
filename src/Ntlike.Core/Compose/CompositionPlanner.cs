@@ -182,8 +182,9 @@ public static class CompositionPlanner
     /// <param name="report">Lignes du rapport : image de départ, mises à jour.</param>
     /// <param name="trial">Essai demandé ; null = aucun.</param>
     /// <param name="updates">Mises à jour choisies par la composition (<c>KB5072033</c>), qui doivent être dans l'image.</param>
+    /// <param name="expected">Ce que la nouvelle image Windows doit être ; null = elle n'est pas relue.</param>
     /// <returns>Fichiers produits, l'image d'abord.</returns>
-    internal static IReadOnlyList<StagedOutput> Complete(Composition composition, BuildPlan plan, Staging staged, IReadOnlyList<ReportEntry> report, CompositionTrialGate? trial, IReadOnlyList<string> updates)
+    internal static IReadOnlyList<StagedOutput> Complete(Composition composition, BuildPlan plan, Staging staged, IReadOnlyList<ReportEntry> report, CompositionTrialGate? trial, IReadOnlyList<string> updates, CompositionExpectation? expected = null)
     {
         var staging = staged.Folder;
         if (plan.Contents is not { } contents)
@@ -248,6 +249,7 @@ public static class CompositionPlanner
                 {
                     Tolerated = [.. plan.Steps.Take(plan.PublicationIndex).Where(s => s.OnFailure == FailurePolicy.Continue).Select(s => s.Id)],
                     Updates = updates,
+                    Expected = expected is null ? null : expected with { Image = outputs[0].Staged },
                 },
             ],
         });

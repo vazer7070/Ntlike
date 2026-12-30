@@ -23,7 +23,9 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 - Tout s'écrit dans `<résultat>.nouveau`, à côté du résultat, donc sur le même volume : le remplacement n'est qu'un renommage.
 - L'ISO (`output.createIso`) et le disque virtuel d'un preset s'y écrivent aussi, quel que soit le résultat ; `compose:place` les met à la place que
   dit le preset (`Staging.Places`), ou à côté de l'image sans chemin.
-- `compose:check` relit la nouvelle image : éditions, langue, architecture, build et mises à jour. Une image qui n'a pas ce qui était demandé arrête tout.
+- `compose:check` lit le journal (étapes, mises à jour), puis relit la nouvelle image (`CompositionExpectation`). Une autre édition que celles
+  demandées, une autre architecture ou un build d'avant l'image de départ arrêtent tout ; une langue demandée absente, une image illisible sont
+  des avertissements. Une édition que le preset change (`settings.edition`) n'est pas comparée.
 - L'échec d'une étape que le plan tolère (`FailurePolicy.Continue`, donnée par `CheckCompositionAction.Tolerated`) n'arrête rien : avertissement du
   rapport, gardé dans `CompositionState.Warnings`, et la demande répond « construite ».
 - Une mise à jour absente n'arrête que si la composition l'a choisie (`CheckCompositionAction.Updates`) : un paquet du preset « non applicable », un

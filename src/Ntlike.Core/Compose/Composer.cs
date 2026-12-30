@@ -3,6 +3,7 @@ using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Languages.Planning;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -585,7 +586,7 @@ public sealed class Composer(ComposeServices services, string workspace)
         [
             new(ReportSections.Updates, ReportStatus.Done, "Image de départ") { Detail = source.Base.Name },
         ];
-        var outputs = plan.HasErrors ? [] : CompositionPlanner.Complete(composition, plan, staging, report, gate, [.. online.Updates.Select(u => u.Kb is { } kb ? $"KB{kb}" : u.Title)]);
+        var outputs = plan.HasErrors ? [] : CompositionPlanner.Complete(composition, plan, staging, report, gate, [.. online.Updates.Select(u => u.Kb is { } kb ? $"KB{kb}" : u.Title)], Expect(composition, preset, request));
         if (!plan.HasErrors && outputs.Count == 0)
         {
             plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.InvalidOutput, "Aucun fichier à produire avec ce preset.") { Path = "result" });
@@ -729,6 +730,24 @@ public sealed class Composer(ComposeServices services, string workspace)
             State = result.ErrorCode == ExecutionErrorCodes.AlreadyRunning ? CompositionOutcomeState.Busy : result.Cancelled ? CompositionOutcomeState.Cancelled : CompositionOutcomeState.Failed,
             Error = result.Error ?? (result.Cancelled ? "Construction annulée." : "Construction en échec."),
         };
+    }
+
+    /// <summary>Ce que la nouvelle image doit être. Une édition que le preset change (<c>settings.edition</c>) n'est pas comparée.</summary>
+    private static CompositionExpectation? Expect(Composition composition, Preset preset, BuildRequest request)
+    {
+        if (composition.System != PresetSystem.Windows)
+        {
+            return null;
+        }
+
+        var chosen = request.KnownImages.Where(i => request.Indexes.Count == 0 || request.Indexes.Contains(i.Index)).ToList();
+        var lowest = chosen.Where(i => i.Build is not null).MinBy(i => (i.Build, i.ServicePackBuild ?? 0));
+        return new CompositionExpectation(
+            composition.Editions.Count == 0 || !string.IsNullOrWhiteSpace(preset.Settings?.Edition) ? [] : [.. chosen.Select(i => i.EditionId).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)],
+            composition.Language is { } language ? [language, .. composition.AddedLanguages] : [],
+            chosen.FirstOrDefault()?.Architecture ?? ImageArchitecture.Unknown,
+            lowest?.Build,
+            lowest?.ServicePackBuild);
     }
 
     private static IReadOnlyList<string> Tolerated(BuildPlan plan) =>

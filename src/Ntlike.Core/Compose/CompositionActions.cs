@@ -1,5 +1,7 @@
+using Ntlike.Core.Downloads;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
@@ -8,6 +10,18 @@ using Ntlike.Core.Trials;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Compose;
+
+/// <summary>Ce que la nouvelle image Windows doit être, d'après la demande et l'image de départ.</summary>
+/// <param name="Editions">Éditions demandées (<c>Professional</c>) ; vide = non comparées.</param>
+/// <param name="Languages">Langues demandées ; vide = celles de l'image de départ.</param>
+/// <param name="Architecture">Architecture de l'image de départ.</param>
+/// <param name="Build">Build de l'image de départ.</param>
+/// <param name="Revision">Sa révision.</param>
+public sealed record CompositionExpectation(IReadOnlyList<string> Editions, IReadOnlyList<string> Languages, ImageArchitecture Architecture, int? Build, int? Revision)
+{
+    /// <summary>Image à relire : fichier ou dossier construit.</summary>
+    public string Image { get; init; } = string.Empty;
+}
 
 /// <summary>
 /// Arrête la construction, avant toute publication, si une étape que le plan ne tolère pas a échoué ou si une mise à jour manque : une image
@@ -26,6 +40,9 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
     /// refuse, déjà remplacé par exemple, reste une ligne du rapport comme dans toute construction.
     /// </summary>
     public IReadOnlyList<string> Updates { get; init; } = [];
+
+    /// <summary>Ce que la nouvelle image doit être ; null = elle n'est pas relue.</summary>
+    public CompositionExpectation? Expected { get; init; }
 
     public override string Summary => "Étapes réussies, mises à jour présentes, fichiers écrits";
 
@@ -66,7 +83,56 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
             context.Fail($"{WinPath.GetFileName(missing)} n'a pas été écrit. L'image précédente reste en place.");
         }
 
+        if (Expected is { } expected)
+        {
+            Compare(expected, context);
+        }
+
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Relit l'image construite : le journal dit ce qui a été fait, pas ce qu'une commande du preset ou un autre programme a mis à sa place.
+    /// Une autre édition, une autre architecture ou un build d'avant l'image de départ font une autre image que celle demandée.
+    /// </summary>
+    private static void Compare(CompositionExpectation expected, IHostedActionContext context)
+    {
+        IReadOnlyList<WimImageInfo> images;
+        try
+        {
+            images = WindowsImageReader.ReadEditions(LocalPathFileSystem.PathForThisComputer(expected.Image));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
+        {
+            context.Warn($"Nouvelle image non relue : {ShortText.Cut(ex.Message, 100)}");
+            return;
+        }
+
+        foreach (var language in expected.Languages.Where(l => images.Any(i => i.Languages.Count > 0 && !i.Languages.Contains(l, StringComparer.OrdinalIgnoreCase))))
+        {
+            context.Warn($"Langue demandée absente de la nouvelle image : {language}.");
+        }
+
+        var editions = images.Select(i => i.EditionId).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        string? problem = null;
+        if (expected.Editions.Count > 0 && editions.Count > 0 && !editions.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(expected.Editions))
+        {
+            problem = $"Éditions de la nouvelle image : {ShortText.Cut(string.Join(", ", editions), 30)}, au lieu de {ShortText.Cut(string.Join(", ", expected.Editions), 30)}.";
+        }
+        else if (images.FirstOrDefault(i => i.Architecture != ImageArchitecture.Unknown && expected.Architecture != ImageArchitecture.Unknown && i.Architecture != expected.Architecture) is { } other)
+        {
+            problem = $"Architecture de la nouvelle image : {ImageArchitectures.Tag(other.Architecture)}, au lieu de {ImageArchitectures.Tag(expected.Architecture)}.";
+        }
+        else if (expected.Build is { } build && images.Where(i => i.Build is not null).MinBy(i => (i.Build, i.ServicePackBuild ?? 0)) is { } lowest
+            && (lowest.Build!.Value, lowest.ServicePackBuild ?? 0).CompareTo((build, expected.Revision ?? 0)) < 0)
+        {
+            problem = $"Build de la nouvelle image : {CompositionSources.VersionOf([lowest])}, en deçà de l'image de départ ({build}.{expected.Revision ?? 0}).";
+        }
+
+        if (problem is not null)
+        {
+            context.Fail($"{problem} L'image précédente reste en place.");
+        }
     }
 
     /// <summary>Échecs que le plan tolère, avant la mise en place : l'image est publiée avec eux.</summary>

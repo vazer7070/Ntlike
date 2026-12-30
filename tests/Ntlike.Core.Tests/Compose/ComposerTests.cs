@@ -267,6 +267,32 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true })).State);
     }
 
+    /// <summary>Le contrôle relit la nouvelle image : une autre édition, ou un build d'avant l'image de départ, ne remplace rien.</summary>
+    [Theory]
+    [InlineData("Core", "26200.8000", "Éditions de la nouvelle image : Core, au lieu de Professional.")]
+    [InlineData("Professional", "26200.7000", "Build de la nouvelle image : 26200.7000, en deçà de l'image de départ (26200.8000).")]
+    public async Task The_check_reads_the_new_image_itself(string edition, string build, string problem)
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        var before = File.ReadAllBytes(_world.Kept);
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+
+        // Une commande du preset, un autre programme : quelque chose remplace l'image juste avant l'ISO.
+        _world.Tools.Before = c =>
+        {
+            if (c.Contains("création de l'ISO", StringComparison.Ordinal))
+            {
+                FakeWindowsTools.Install(build, "de-DE", edition).Save(Path.Combine(_world.Workspace, "Media", "sources", "install.wim"));
+            }
+        };
+
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true });
+        Assert.Equal(CompositionOutcomeState.Failed, outcome.State);
+        Assert.Contains(problem + " L'image précédente reste en place.", outcome.Error, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(_world.Kept));
+        Assert.Contains(outcome.Result!.Warnings, w => w.Contains("Langue demandée absente de la nouvelle image : fr-FR.", StringComparison.Ordinal));
+    }
+
     /// <summary>L'ISO et le disque virtuel du preset attendent aussi le contrôle, puis prennent la place que dit le preset.</summary>
     [Theory]
     [InlineData(CompositionResult.Folder)]
