@@ -299,8 +299,8 @@ public static partial class ConversionPlanner
 
     private static string Product(WimImageInfo info) => info.IsServer ? "Server" : "Client";
 
-    /// <summary>Windows 11 commence à 22000 ; les versions d'une même génération partagent leur programme d'installation.</summary>
-    private static int Generation(int? build) => build switch { null => 0, >= 22000 => 11, _ => 10 };
+    /// <summary>Les versions livrées par paquet d'activation (22H2 et 23H2, 24H2 et 25H2) partagent tout, programme d'installation compris.</summary>
+    private static int Generation(int? build) => build is { } known ? DismCompatibility.ServicingBaseBuild(known) : 0;
 
     private static string Name(ImageArchitecture architecture) => architecture switch { ImageArchitecture.X86 => "x86", ImageArchitecture.Arm64 => "ARM64", _ => "x64" };
 

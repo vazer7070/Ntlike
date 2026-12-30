@@ -140,6 +140,43 @@ public sealed class ConversionPlannerTests
         NoIssue(Request(x86, @"D:\tout", ConversionResult.Folder), ConversionIssues.SetupArchitecture);
     }
 
+    [Theory]
+    [InlineData(17763, 20348, "Server", true)]
+    [InlineData(17763, 19045, "Client", true)]
+    [InlineData(26100, 28000, "Client", true)]
+    [InlineData(19041, 19045, "Client", false)]
+    [InlineData(26100, 26200, "Client", false)]
+    public void SeveralVersions_AreThoseThatShareNoUpdate(int first, int second, string type, bool expected)
+    {
+        var newest = Media(images: Image(1, "A", build: second, type: type));
+        var request = Request(newest, @"D:\tout", ConversionResult.Folder) with { Sources = [newest, Source(@"D:\b.wim", images: Image(1, "B", build: first, type: type))] };
+
+        Assert.Equal(expected, ConversionPlanner.BuildPlan(request).Issues.Any(i => i.Code == ConversionIssues.SeveralVersions));
+    }
+
+    [Theory]
+    [InlineData(null, false, true)]
+    [InlineData("[Channel]\r\nRetail\r\n", false, false)]
+    [InlineData(null, true, false)]
+    public void GatheredEditions_AreAllOffered_WhenNothingSaysSo(string? config, bool chosen, bool added)
+    {
+        // Sans ei.cfg, la clé du micrologiciel d'un PC de marque choisit à la place de l'utilisateur.
+        var media = Media() with { EditionConfig = config, AnswerFile = chosen ? "<MetaData><Key>/IMAGE/INDEX</Key></MetaData>" : null };
+        var request = Request(media, @"D:\s", ConversionResult.Folder) with { Sources = [media, Source(@"D:\b.wim", images: Image(1, "Autre"))] };
+
+        var written = ConversionPlanner.BuildPlan(request).Steps.SelectMany(s => s.Actions).OfType<WriteTextFileAction>().SingleOrDefault();
+        Assert.Equal(added ? "[Channel]\r\nRetail\r\n[VL]\r\n0\r\n" : null, written?.Content);
+        if (added)
+        {
+            Assert.Equal("ei.cfg est ajouté, pour que toutes les éditions soient proposées.", Issue(request, ConversionIssues.EditionFiles).Message);
+        }
+
+        // Une seule source, une seule édition, ou l'option : le support reste comme il est.
+        NoIssue(request with { Sources = [media] }, ConversionIssues.EditionFiles);
+        NoIssue(request with { Editions = [new(1, 1)] }, ConversionIssues.EditionFiles);
+        NoIssue(request with { KeepEditionFiles = true }, ConversionIssues.EditionFiles);
+    }
+
     [Fact]
     public void ChooseMedia_TakesTheNewestSetup()
     {
