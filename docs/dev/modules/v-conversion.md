@@ -63,10 +63,12 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 
 - Un fichier JSON par utilisateur, `%APPDATA%\NTLike\constructions.json`, commun à la fenêtre et à `ntlike queue`. `.verrou` protège une écriture ;
   `.encours` réserve l'exécution à un seul programme.
-- Chaque construction a son espace de travail : `<espace>\Liste\<preset>`. Elle a donc son montage, son journal et son rapport.
+- Chaque construction a son espace de travail : `<espace>\Liste\<preset>`. Elle a donc son montage, son journal et son rapport. Un espace dont le dossier
+  `Output` contient déjà un fichier n'est pas repris, même si sa construction n'est plus dans la liste.
 - Les éditions sont retenues par nom et identifiant : `FindIndexes` les retrouve si la source a été renumérotée.
-- `BuildQueue.FindShared` trouve les fichiers que plusieurs constructions écriraient.
-- Une construction laissée en cours par un programme tué est notée annulée ; son journal interrompu est abandonné avant de recommencer.
+- `BuildQueue.FindShared` trouve les fichiers que plusieurs constructions écriraient, image Linux comprise : elle est lue pour connaître ses résultats.
+- Une construction laissée en cours par un programme tué est montrée annulée (`LoadCurrent`) et notée ainsi au lancement suivant ; son journal interrompu est
+  abandonné avant de recommencer.
 
 ## Codes
 
