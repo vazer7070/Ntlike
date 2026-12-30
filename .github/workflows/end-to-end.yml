@@ -293,7 +293,7 @@ jobs:
     name: Windows installé
     if: inputs.mode == 'installe'
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -311,7 +311,7 @@ jobs:
       # Le script télécharge lui-même l'image, pendant les parties qui s'en passent.
       - name: Windows installé
         if: ${{ !cancelled() }}
-        timeout-minutes: ${{ inputs.variante == 'leger' && 55 || 100 }}
+        timeout-minutes: ${{ inputs.variante == 'leger' && 65 || 110 }}
         shell: pwsh
         env:
           LANGUE: ${{ inputs.langue }}

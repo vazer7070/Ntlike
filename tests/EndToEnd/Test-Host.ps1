@@ -13,7 +13,7 @@
   6. Avec -Image : une édition est appliquée sur un disque virtuel ; comparaison, correction, démarrage réécrit, preset repris d'après l'image,
      sans la démarrer ; puis contrôle du support pour une mise à niveau (rien n'est installé).
   7. Avec -Full : un programme de Windows est remplacé ; SFC le trouve et le répare, et le magasin de composants est analysé.
-  Vingt-cinq minutes ; quinze de plus et 30 Go avec -Image ; vingt-cinq de plus avec -Full. Ordinateur jetable, console administrateur. Ce que
+  Une demi-heure ; vingt minutes de plus et 30 Go avec -Image ; vingt-cinq de plus avec -Full. Ordinateur jetable, console administrateur. Ce que
   Windows refuse aussi sans NTLike est marqué « ignoré », comme la tâche qui attend plus de dix minutes la fin d'une maintenance de Windows et
   l'agent Windows Update qui ne répond pas dans ce délai. Code de sortie : 0, ou 1 après un échec.
 .PARAMETER Program
@@ -201,11 +201,12 @@ function Start-Keep {
     if ($null -ne $busy -and ($clock.Elapsed - $busy).TotalSeconds -lt 90) { 'maintenance' } else { "pas finie après $patience minutes" }
 }
 
-# Faux, et un contrôle ignoré, quand la tâche attendait la fin d'une maintenance de Windows : il n'y a rien à juger.
+# Faux quand il n'y a rien d'autre à juger : contrôle ignoré si la tâche attendait la fin d'une maintenance de Windows, échec si elle n'a pas
+# fini. Elle n'est alors pas lancée une seconde fois.
 function Test-Keep([string] $Title, $Result) {
-    if ("$Result" -ne 'maintenance') { return $true }
-    Add-Check $Title 'IGNORE' "Windows est en maintenance : la tâche attend qu'elle finisse"
-    $false
+    if ("$Result" -eq 'maintenance') { Add-Check $Title 'IGNORE' "Windows est en maintenance : la tâche attend qu'elle finisse"; return $false }
+    if ("$Result" -like 'pas finie*') { Add-Check $Title 'ECHEC' "$Result"; return $false }
+    $true
 }
 
 # --- Agent Windows Update ---
@@ -242,22 +243,26 @@ function Invoke-Diskpart([string[]] $Lines) {
     Write-Host (Invoke-Native "$system32\diskpart.exe" @('/s', $commands))
 }
 
-# Attache le disque virtuel et rend la racine de son Windows, dont la lettre peut se faire attendre ou manquer.
+# Attache le disque virtuel et rend la racine de son Windows, dont la lettre peut se faire attendre ou manquer. Sans elle, le disque est détaché.
 function Connect-Disk {
     $null = Mount-DiskImage -ImagePath $disk
-    foreach ($attempt in 1..30) {
-        Start-Sleep -Milliseconds 500
-        $at = (Get-DiskImage -ImagePath $disk).Number
-        if ($null -eq $at) { continue }
-        $partition = Get-Partition -DiskNumber $at -ErrorAction SilentlyContinue | Sort-Object Size | Select-Object -Last 1
-        if (-not $partition) { continue }
-        $letter = "$($partition.DriveLetter)".Trim([char[]] @(0, 32))
-        # .NET voit une lettre donnée à l'instant ; PowerShell seulement après cette lecture des lecteurs.
-        if ($letter -and [IO.Directory]::Exists("${letter}:\Windows")) { $null = Get-PSDrive -PSProvider FileSystem; return "${letter}:\" }
-        if (-not $letter -and $attempt -in 6, 16) { $null = $partition | Add-PartitionAccessPath -AssignDriveLetter }
+    try {
+        foreach ($attempt in 1..30) {
+            Start-Sleep -Milliseconds 500
+            $at = (Get-DiskImage -ImagePath $disk).Number
+            if ($null -eq $at) { continue }
+            $partition = Get-Partition -DiskNumber $at -ErrorAction SilentlyContinue | Sort-Object Size | Select-Object -Last 1
+            if (-not $partition) { continue }
+            $letter = "$($partition.DriveLetter)".Trim([char[]] @(0, 32))
+            # .NET voit une lettre donnée à l'instant ; PowerShell seulement après cette lecture des lecteurs.
+            if ($letter -and [IO.Directory]::Exists("${letter}:\Windows")) { $null = Get-PSDrive -PSProvider FileSystem; return "${letter}:\" }
+            if (-not $letter -and $attempt -in 6, 16) {
+                try { $null = $partition | Add-PartitionAccessPath -AssignDriveLetter } catch { Write-Host "Lettre refusée : $($_.Exception.Message)" }
+            }
+        }
+        throw 'Windows du disque virtuel sans lettre de lecteur'
     }
-    Disconnect-Disk
-    throw 'Windows du disque virtuel sans lettre de lecteur'
+    catch { Disconnect-Disk; throw }
 }
 
 function Disconnect-Disk {
