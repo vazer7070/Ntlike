@@ -78,6 +78,26 @@ public sealed class LanguageSourceTests : IDisposable
         Assert.True(source.IsUseful);
     }
 
+    /// <summary>Un dossier donne ce que donne l'ISO d'où il vient, quel que soit le séparateur de l'ordinateur.</summary>
+    [Fact]
+    public void Folder_GivesItsWindowsPEAndSetupLanguages()
+    {
+        foreach (var name in (string[])["Windows Preinstallation Environment/x64/WinPE_OCs/de-de/lp.cab", "LanguagesAndOptionalFeatures/" + LanguageFiles.Pack("de-DE"), "sources/de-de/setup.exe.mui"])
+        {
+            var path = Path.Combine(_folder, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "x");
+        }
+
+        var source = LanguageSource.Read(PhysicalPlanInputs.Instance, _folder);
+
+        Assert.NotNull(source);
+        Assert.Equal(["de-DE"], source.Languages);
+        var found = Assert.Single(source.WinPE);
+        Assert.Equal(("de-DE", ImageArchitecture.Amd64), (found.Tag, found.Architecture));
+        Assert.Equal(["de-DE"], source.Setup);
+    }
+
     [Fact]
     public void OrdinaryFolder_IsNotASource()
     {

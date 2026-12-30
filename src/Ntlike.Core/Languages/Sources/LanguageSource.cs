@@ -253,10 +253,11 @@ public sealed partial class LanguageSource
     [GeneratedRegex(@"\A(.+-Package)~[0-9a-f]+~([a-z0-9]+)~~\.cab\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OtherFeatureName();
 
-    [GeneratedRegex(@"(?:\\|\A)(?:(amd64|x64|x86|arm64)\\)?WinPE_OCs\\([a-z]{2,3}(?:-[a-z0-9]+)+)\\lp\.cab\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // Un dossier lu ailleurs que sous Windows a l'autre séparateur.
+    [GeneratedRegex(@"(?:[\\/]|\A)(?:(amd64|x64|x86|arm64)[\\/])?WinPE_OCs[\\/]([a-z]{2,3}(?:-[a-z0-9]+)+)[\\/]lp\.cab\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WinPEName();
 
-    [GeneratedRegex(@"(?:\\|\A)sources\\([a-z]{2,3}(?:-[a-z0-9]+)+)\\setup\.exe\.mui\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:[\\/]|\A)sources[\\/]([a-z]{2,3}(?:-[a-z0-9]+)+)[\\/]setup\.exe\.mui\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SetupName();
 
     [GeneratedRegex(@"(?<![0-9])(1[4-9][0-9]{3}|2[0-9]{4})\.[0-9]+\.[0-9]{6}-[0-9]{4}\.")]
