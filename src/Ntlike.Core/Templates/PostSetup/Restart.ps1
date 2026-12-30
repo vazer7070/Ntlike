@@ -154,13 +154,14 @@ function Test-NtlikeOtherRestart {
 
 function Test-NtlikeRestarting {
     # Vrai entre la programmation d'un redémarrage intermédiaire et l'arrêt de Windows : sans redémarrage, l'horloge et la
-    # durée de fonctionnement ont avancé autant l'une que l'autre depuis l'enregistrement.
+    # durée de fonctionnement ont avancé autant l'une que l'autre depuis l'enregistrement. Une durée plus courte prouve le
+    # redémarrage, même quand l'horloge a reculé d'autant.
     param([Parameter(Mandatory = $true)]$Progress, [Parameter(Mandatory = $true)][datetime]$Saved)
 
     if (-not $Progress.Restarting) { return $false }
     $elapsed = ((Get-Date) - $Saved).TotalMilliseconds
     $running = (Get-NtlikeUptime) - [int]$Progress.Uptime
-    return (($elapsed -lt 120000) -and ([Math]::Abs($elapsed - $running) -lt 10000))
+    return (($running -ge 0) -and ($elapsed -lt 120000) -and ([Math]::Abs($elapsed - $running) -lt 10000))
 }
 
 function Restore-NtlikeProgress {

@@ -176,7 +176,8 @@ que le domaine ne résolvait pas encore juste après la jonction (docs/dev/modul
 0. SetupComplete.cmd d'origine de l'image, s'il y en avait un (`SetupComplete.oem.cmd`) : une seule fois, dans un `cmd.exe /d /c`
    distinct (un `exit` sans `/b` ne peut pas arrêter NTLike), code de sortie seulement journalisé ;
 1. extraits « début » (`PostSetupHookStage.Early`) ;
-2. attente du réseau (90 s au plus dès qu'une attente de la phase a été vaine, reprises comprises ; `Wait-NtlikeNetwork`, si `WaitForNetwork` et qu'un logiciel de la phase en dépend ou qu'un extrait
+2. attente du réseau (90 s au plus dès qu'une attente de la phase a été vaine, reprises comprises, et comptée sans l'horloge, souvent
+   remise à l'heure à l'arrivée du réseau ; `Wait-NtlikeNetwork`, si `WaitForNetwork` et qu'un logiciel de la phase en dépend ou qu'un extrait
    d'une étape ultérieure existe ; les hôtes testés sont ceux des logiciels : `cdn.winget.microsoft.com`, l'hôte du script
    Chocolatey, les hôtes des URL) ;
 3. extraits « avant les logiciels » ;
@@ -221,8 +222,8 @@ FirstLogon :
 - Chaque script prend un verrou nommé sans attendre (`Enter-NtlikeMutex`) : une seconde exécution, reprise comprise, quitte
   aussitôt sans toucher au résultat, aux secrets ni à l'ouverture de session automatique. Pendant les 30 s d'un redémarrage
   intermédiaire, une exécution relancée quitte aussi : l'avancement garde la durée de fonctionnement de Windows (`Uptime`), et
-  si elle a augmenté autant que l'horloge, l'ordinateur n'a pas encore redémarré (`Test-NtlikeRestarting`). Deferred.ps1 ne
-  fait rien tant que la phase SetupComplete n'est pas terminée.
+  si elle a augmenté autant que l'horloge, l'ordinateur n'a pas encore redémarré (`Test-NtlikeRestarting`) ; plus courte, elle
+  prouve le contraire. Deferred.ps1 ne fait rien tant que la phase SetupComplete n'est pas terminée.
 - FirstLogon.ps1 attend la fin d'une phase SetupComplete en cours ou interrompue, tant que son avancement existe ou que son
   verrou `NTLike-PostSetup` est tenu (240 min au plus, 15 min si elle ne tourne plus). Si la session s'ouvre pendant les 30 s du
   redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et reprend à l'ouverture de session suivante du même

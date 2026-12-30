@@ -797,21 +797,25 @@ function Wait-NtlikeNetwork {
     )
 
     if ($script:NtlikeNetworkMissing) { $TimeoutSeconds = [Math]::Min($TimeoutSeconds, 90) }
-    $deadline = (Get-Date).AddSeconds([Math]::Max(0, $TimeoutSeconds))
+    # Contrôles et pauses sont comptés : l'horloge est souvent remise à l'heure à l'arrivée du réseau.
+    $waited = 0
     $announced = $false
     while ($true) {
+        $check = [System.Diagnostics.Stopwatch]::StartNew()
         if (Test-NtlikeNetwork -HostName $HostName) {
             Write-NtlikeLog -Message 'Réseau disponible.'
             return $true
         }
 
-        if ((Get-Date) -ge $deadline) { break }
+        $waited += $check.Elapsed.TotalSeconds
+        if ($waited -ge $TimeoutSeconds) { break }
         if (-not $announced) {
             Write-NtlikeLog -Message ('Attente du réseau (au plus {0} s)...' -f $TimeoutSeconds)
             $announced = $true
         }
 
         Start-Sleep -Seconds 5
+        $waited += 5
     }
 
     if ($TimeoutSeconds -ge 90) { $script:NtlikeNetworkMissing = $true }

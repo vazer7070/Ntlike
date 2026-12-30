@@ -326,11 +326,11 @@ public class PostSetupLibraryTests
     }
 
     /// <summary>
-    /// L'horloge est souvent remise à l'heure à l'arrivée du réseau (poste réglé sur un autre fuseau) : la première session laisse à la phase
-    /// système le temps prévu, ni moins ni plus, et n'attend pas des heures un redémarrage déjà passé.
+    /// L'horloge est souvent remise à l'heure à l'arrivée du réseau (poste réglé sur un autre fuseau) : le réseau et la phase système sont
+    /// attendus le temps prévu, ni moins ni plus, et un redémarrage déjà passé ne l'est plus.
     /// </summary>
     [Fact]
-    public void FirstSession_WaitsAsLongWhenTheClockIsCorrected()
+    public void Waits_LastAsLongWhenTheClockIsCorrected()
     {
         if (!ScriptChecks.PowerShellAvailable)
         {
@@ -349,18 +349,24 @@ public class PostSetupLibraryTests
                 if ($script:TestWaited -ge 3600) { throw 'attente sans fin' }
             }
             function Test-NtlikeMutexInUse { param([string]$Name) return ($script:TestWaited -lt $script:TestEnd) }
+            function Test-NtlikeNetwork { param([string[]]$HostName) return ($script:TestWaited -ge $script:TestEnd) }
             function Write-NtlikeLog { param($Message, $Level) $script:TestLast = $Message }
             function Measure-TestWait {
-                param([int]$End, [int]$Jump)
+                param([int]$End, [int]$Jump, [scriptblock]$Wait = { Wait-NtlikePostSetup -TimeoutMinutes 2 })
                 $script:TestWaited = 0
                 $script:TestEnd = $End
                 $script:TestJump = $Jump
-                try { Wait-NtlikePostSetup -TimeoutMinutes 2 } catch { return $_.Exception.Message }
+                $script:NtlikeNetworkMissing = $false
+                try { $null = & $Wait } catch { return $_.Exception.Message }
                 return '{0} s : {1}' -f $script:TestWaited, $script:TestLast
             }
             foreach ($jump in @(0, 7, -7)) {
                 $script:Results["Finie, $jump h"] = Measure-TestWait -End 90 -Jump $jump
                 $script:Results["Trop longue, $jump h"] = Measure-TestWait -End 9999 -Jump $jump
+            }
+            foreach ($jump in @(0, 7, -7)) {
+                $script:Results["Réseau tardif, $jump h"] = Measure-TestWait -End 60 -Jump $jump -Wait { Wait-NtlikeNetwork -TimeoutSeconds 180 }
+                $script:Results["Sans réseau, $jump h"] = Measure-TestWait -End 9999 -Jump $jump -Wait { Wait-NtlikeNetwork -TimeoutSeconds 180 }
             }
 
             $path = Get-NtlikeFinalRestartPath
@@ -374,12 +380,41 @@ public class PostSetupLibraryTests
 
         const string Finished = "90 s : La phase SetupComplete est terminée.";
         const string TooLong = "120 s : La phase SetupComplete n'est toujours pas terminée après 2 min : la suite commence.";
+        const string Late = "60 s : Réseau disponible.";
+        const string Missing = "180 s : Réseau indisponible après 180 s.";
         Assert.Equal(
             [
                 ("Finie, 0 h", Finished), ("Trop longue, 0 h", TooLong), ("Finie, 7 h", Finished), ("Trop longue, 7 h", TooLong), ("Finie, -7 h", Finished), ("Trop longue, -7 h", TooLong),
+                ("Réseau tardif, 0 h", Late), ("Sans réseau, 0 h", Missing), ("Réseau tardif, 7 h", Late), ("Sans réseau, 7 h", Missing), ("Réseau tardif, -7 h", Late), ("Sans réseau, -7 h", Missing),
                 ("Redémarrage, 0 min", "True"), ("Redémarrage, -1 min", "True"), ("Redémarrage, -3 min", "False"), ("Redémarrage, 420 min", "False"),
             ],
             result.EnumerateObject().Select(p => (p.Name, p.Value.GetString()!)));
+    }
+
+    /// <summary>
+    /// Redémarrage demandé : il est encore à venir tant que la durée de fonctionnement augmente comme l'horloge. Plus courte qu'à
+    /// l'enregistrement, elle prouve qu'il a eu lieu, quelle que soit l'heure affichée : la phase reprend.
+    /// </summary>
+    [Fact]
+    public void Restart_IsNoLongerAwaitedOnceDoneWhateverTheClockSays()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $saved = [DateTime]'2026-01-01T12:00:00'
+            function Get-Date { return $script:TestNow }
+            function Get-NtlikeUptime { return $script:TestUptime }
+            foreach ($case in @(@('Avant', 20, 3615), @('Après', 60, 55), @('Après, une heure de retard', -3540, 55))) {
+                $script:TestNow = $saved.AddSeconds($case[1])
+                $script:TestUptime = 1000 * $case[2]
+                $script:Results[$case[0]] = Test-NtlikeRestarting -Progress ([pscustomobject]@{ Restarting = $true; Uptime = 3595000 }) -Saved $saved
+            }
+            """);
+
+        Assert.Equal([("Avant", true), ("Après", false), ("Après, une heure de retard", false)], result.EnumerateObject().Select(p => (p.Name, p.Value.GetBoolean())));
     }
 
     /// <summary>
