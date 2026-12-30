@@ -34,6 +34,7 @@ public sealed class ConversionRunTests : IDisposable
     {
         Assert.False(Directory.Exists(request.Destination + ".ntlike"));
         Assert.False(Directory.Exists(_root.Combine("espace", "Temp", "conversion")));
+        Assert.Empty(Directory.GetFileSystemEntries(Path.GetDirectoryName(request.Destination)!, "*.ntlike-ancien*"));
     }
 
     private static string[] Names(string path) => [.. ConversionSourceReader.Read(path).Images.Select(i => i.Info.Name)];
@@ -202,6 +203,175 @@ public sealed class ConversionRunTests : IDisposable
         Assert.Empty(File.ReadAllText(_root.Combine("outils", "mounts.txt")).Trim());
     }
 
+    /// <summary>Fichiers de l'essai, sans l'espace de travail ni les outils : chemin, puis contenu.</summary>
+    private Dictionary<string, string> Files() => Directory.EnumerateFiles(_root.FullName, "*", SearchOption.AllDirectories)
+        .Select(f => (Name: Path.GetRelativePath(_root.FullName, f), Path: f)).Where(f => !f.Name.StartsWith("espace", StringComparison.Ordinal) && !f.Name.StartsWith("outils", StringComparison.Ordinal) && f.Name != "dism.txt")
+        .ToDictionary(f => f.Name, f => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(f.Path))));
+
+    /// <summary>Annule la mise en place à chacun de ses moments, ou la coupe : l'ancien ou le nouveau est là, entier, et rien d'autre.</summary>
+    private void AssertNothingIsLost(ConversionRequest request, params bool[] crashes)
+    {
+        var before = Files();
+        var plan = ConversionPlanner.BuildPlan(request);
+        ConversionTestKit.Run(plan, _root.FullName, cut: 1, crash: true);
+        Directory.Delete(request.Destination + ".ntlike-ancien", recursive: true);
+        var ready = Directory.EnumerateFiles(_root.FullName, "*", SearchOption.AllDirectories).ToDictionary(f => f, f => (Bytes: File.ReadAllBytes(f), Mode: File.GetAttributes(f)));
+        Assert.Null(ConversionTestKit.Run(plan, _root.FullName, only: "finish").Error);
+        var after = Files();
+        Assert.NotEqual(before, after);
+        AssertClean(request);
+
+        foreach (var crash in crashes)
+        {
+            var cut = 0;
+            string? error;
+            do
+            {
+                Directory.Delete(_root.FullName, recursive: true);
+                foreach (var (path, file) in ready)
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                    File.WriteAllBytes(path, file.Bytes);
+                    if (Path.GetFileName(path).EndsWith(".exe", StringComparison.Ordinal))
+                    {
+                        ConversionTestKit.MakeExecutable(path);
+                    }
+                }
+
+                error = ConversionTestKit.Run(plan, _root.FullName, cut: ++cut, crash: crash, only: "finish").Error;
+                if (error is not null && crash)
+                {
+                    // La conversion suivante, avant même de lire ses sources.
+                    ConversionTestKit.Run(plan, _root.FullName, cut: 1, only: "sources");
+                }
+
+                var files = Files();
+                Assert.True(Same(files, before) || Same(files, after), $"{(crash ? "Coupure" : "Annulation")} {cut} :\n{string.Join('\n', files.Keys.Order())}\n{error}");
+                Assert.False(Directory.Exists(request.Destination + ".ntlike"));
+            }
+            while (error is not null);
+
+            Assert.InRange(cut, 3, 40);
+        }
+
+        static bool Same(Dictionary<string, string> a, Dictionary<string, string> b) => a.Count == b.Count && a.All(f => b.GetValueOrDefault(f.Key) == f.Value);
+    }
+
+    [WimToolsFact]
+    public void Interruption_LosesNoFile()
+    {
+        var file = _root.Combine("install.wim");
+        File.Copy(Data("install.wim"), file);
+        AssertNothingIsLost(Request(ConversionSourceReader.Read(file), file) with { Overwrite = true, Editions = [new(0, 2)] }, false, true);
+    }
+
+    [WimToolsFact]
+    public void Interruption_LosesNoPart()
+    {
+        CopySet("install");
+        var file = _root.Combine("install.swm");
+        AssertNothingIsLost(Request(ConversionSourceReader.Read(file), file) with { Overwrite = true, Editions = [new(0, 1) { Name = "Atelier" }] }, true);
+    }
+
+    [WimToolsFact]
+    public void Interruption_LosesNothingOfAMediaChangedInPlace()
+    {
+        var folder = Media("support", "install.esd", "[EditionID]\nCore\n");
+        File.WriteAllText(Path.Combine(folder, "sources", "PID.txt"), "[PID]\nValue=x\n");
+        AssertNothingIsLost(Request(ConversionSourceReader.Read(folder), folder, ConversionResult.Folder, InstallImageFormat.Wim) with { Overwrite = true, Editions = [new(0, 2), new(0, 3)] }, false);
+    }
+
+    [WimToolsFact]
+    public void Interruption_LosesNoFolder()
+    {
+        var source = ConversionSourceReader.Read(Media("support", "install.wim"));
+        AssertNothingIsLost(Request(source, Media("ancien", "install.esd"), ConversionResult.Folder) with { Overwrite = true }, false, true);
+    }
+
+    /// <summary>Copie le jeu de quatre parties sous un autre nom.</summary>
+    private void CopySet(string name)
+    {
+        foreach (var part in Directory.GetFiles(Data("swm")))
+        {
+            File.Copy(part, _root.Combine(Path.GetFileName(part).Replace("install", name, StringComparison.Ordinal)));
+        }
+    }
+
+    [WimToolsFact]
+    public void CopyOfASplitSet_StaysBesideTheOneThatChanges()
+    {
+        CopySet("install");
+        CopySet("sauvegarde");
+        var file = _root.Combine("install.swm");
+
+        // La copie se convertit aussi, l'original à côté d'elle.
+        Run(Request(ConversionSourceReader.Read(_root.Combine("sauvegarde3.swm")), _root.Combine("b.wim")));
+        Assert.Equal(["Windows Server 2025"], Names(_root.Combine("b.wim")));
+
+        Run(Request(ConversionSourceReader.Read(file), file) with { Overwrite = true, Editions = [new(0, 1) { Name = "Atelier" }] });
+
+        Assert.Equal(["Atelier"], Names(file));
+        Assert.Equal("ok", Verify(file));
+        Assert.Equal(["sauvegarde.swm", "sauvegarde2.swm", "sauvegarde3.swm", "sauvegarde4.swm"], Directory.GetFiles(_root.FullName, "sauvegarde*").Select(Path.GetFileName).Order());
+    }
+
+    [WimToolsFact]
+    public void PartOfAnotherImage_StopsBeforeAnyWork()
+    {
+        var other = _root.Combine("b2.swm");
+        File.Copy(Data("swm", "install2.swm"), other);
+        var request = Request(ConversionSourceReader.Read(Data("install.wim")), _root.Combine("b.swm"), format: InstallImageFormat.Swm);
+
+        var run = ConversionTestKit.Run(ConversionPlanner.BuildPlan(request), _root.FullName);
+
+        Assert.Contains("autre image", run.Error, StringComparison.Ordinal);
+        Assert.Equal(File.ReadAllBytes(Data("swm", "install2.swm")), File.ReadAllBytes(other));
+        Assert.False(File.Exists(_root.Combine("dism.txt")));
+    }
+
+    [WimToolsFact]
+    public void InterruptedConversion_IsClosedByTheNextOne()
+    {
+        // Un ISO monté par une conversion tuée : son état fausserait les chemins de la suivante.
+        var iso = _root.Combine("win.iso");
+        File.WriteAllText(iso, "iso");
+        var content = Media("contenu", "install.wim");
+        Directory.CreateDirectory(_root.Combine("outils"));
+        File.WriteAllText(_root.Combine("outils", "mounts.txt"), iso + "\n");
+        Directory.CreateDirectory(_root.Combine("espace", "Temp", "conversion", "etat"));
+        foreach (var number in new[] { 0, 4 })
+        {
+            File.WriteAllText(_root.Combine("espace", "Temp", "conversion", "etat", $"source-{number}.json"), $$"""{"image":"{{iso}}","staging":"","letter":"","root":"/tmp/absent/"}""");
+        }
+
+        Run(Request(ConversionSourceReader.Read(Data("install.wim")), _root.Combine("b.wim")), new Dictionary<string, string> { [iso] = content });
+
+        Assert.Equal(3, Names(_root.Combine("b.wim")).Length);
+        Assert.Empty(File.ReadAllText(_root.Combine("outils", "mounts.txt")).Trim());
+    }
+
+    [WimToolsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EditionFiles_OfAMediaChangedInPlace_NoLongerChoose(bool gather)
+    {
+        var folder = Media("support", "install.wim", "[EditionID]\nCore\n\n[Channel]\nRetail\n");
+        var key = Path.Combine(folder, "sources", "PID.txt");
+        File.WriteAllText(key, "[PID]\nValue=x\n");
+        var request = Request(ConversionSourceReader.Read(folder), folder, ConversionResult.Folder) with { Overwrite = true, Editions = [new(0, 2), new(0, 3)] };
+        if (gather)
+        {
+            request = request with { Sources = [.. request.Sources, ConversionSourceReader.Read(Data("swm", "install.swm"))], Editions = [new(0, 1), new(1, 1)] };
+        }
+
+        Run(request);
+
+        Assert.Equal(2, Names(folder).Length);
+        Assert.Equal("[EditionID]\r\n\r\n\r\n[Channel]\r\nRetail\r\n", File.ReadAllText(Path.Combine(folder, "sources", "ei.cfg")));
+        Assert.False(File.Exists(key));
+        Assert.Equal(["boot.wim", "ei.cfg", "install.wim"], Directory.GetFiles(Path.Combine(folder, "sources")).Select(Path.GetFileName).Order());
+    }
+
     [WimToolsFact]
     public void Media_KeepsItsPlace_WhenOnlyItsImageChanges()
     {
@@ -211,6 +381,42 @@ public sealed class ConversionRunTests : IDisposable
 
         Assert.Equal(["boot.wim", "install.wim"], Directory.GetFiles(Path.Combine(folder, "sources")).Select(Path.GetFileName).Order());
         Assert.Equal(3, Names(folder).Length);
+    }
+
+    [WimToolsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Integrity_IsWrittenAndRead_EvenWhenTheImageIsOnlyCopied(bool check)
+    {
+        // Comme les images de Microsoft : aucune table.
+        var folder = Media("support", "install.wim");
+        var image = Path.Combine(folder, "sources", "install.wim");
+        Assert.Equal("ok", WimLib("optimize", image, "--no-check"));
+        Assert.False(ConversionSourceReader.Read(image).HasIntegrity);
+
+        var file = _root.Combine("copie.wim");
+        Run(Request(ConversionSourceReader.Read(image), file) with { CheckIntegrity = check, Editions = [new(0, 1) { Name = "Atelier" }, new(0, 2), new(0, 3)] });
+        var media = _root.Combine("copie");
+        Run(Request(ConversionSourceReader.Read(folder), media, ConversionResult.Folder) with { CheckIntegrity = check });
+
+        foreach (var result in new[] { file, Path.Combine(media, "sources", "install.wim") })
+        {
+            Assert.Equal(check, ConversionSourceReader.Read(result).HasIntegrity);
+            Assert.Equal("ok", Verify(result));
+        }
+
+        Assert.False(ConversionSourceReader.Read(image).HasIntegrity);
+
+        // Une copie abîmée ne prend pas sa place.
+        if (check)
+        {
+            var bytes = File.ReadAllBytes(Data("install.wim"));
+            bytes[300] ^= 1;
+            File.WriteAllBytes(image, bytes);
+            var run = ConversionTestKit.Run(ConversionPlanner.BuildPlan(Request(ConversionSourceReader.Read(folder), _root.Combine("abimee"), ConversionResult.Folder)), _root.FullName);
+            Assert.Contains("Données abîmées", run.Error, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(_root.Combine("abimee")));
+        }
     }
 
     [WimToolsFact]

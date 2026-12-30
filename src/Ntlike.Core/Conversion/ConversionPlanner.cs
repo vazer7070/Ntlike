@@ -1,3 +1,4 @@
+using System.Globalization;
 using Ntlike.Core.Deployment;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
@@ -68,6 +69,40 @@ public static partial class ConversionPlanner
             .Select(s => (int?)s.number).FirstOrDefault();
     }
 
+    /// <summary>
+    /// Fichiers d'une autre image que les parties d'un résultat .swm peuvent remplacer (<c>install2.swm</c>…), sans compter celles du jeu qu'il remplace.
+    /// </summary>
+    public static IReadOnlyList<string> FindForeignParts(ConversionRequest request, IPlanInputs inputs)
+    {
+        ArgumentNullException.ThrowIfNull(inputs);
+        var job = Job.Create(request);
+        if (!inputs.IsAvailable || job.Format != InstallImageFormat.Swm || !(job.InPlace || request.Result == ConversionResult.Image) || WinPath.GetDirectoryName(job.Destination) is not { Length: > 0 } parent)
+        {
+            return [];
+        }
+
+        var (folder, stem) = job.InPlace ? (WinPath.Combine(job.Destination, "sources"), "install") : (parent, WinPath.GetFileNameWithoutExtension(job.Destination));
+        var files = inputs.EnumerateFiles(folder, "*.swm", recurse: false).Where(IsNextPart).ToList();
+        var own = files.Count > 0 ? inputs.ReadImageId(WinPath.Combine(folder, ConversionNames.PartName(stem, 1))) : null;
+        return files.Where(f => own is null || inputs.ReadImageId(f) != own).ToList();
+
+        bool IsNextPart(string file)
+        {
+            var name = WinPath.GetFileName(file);
+            return name.Length > stem.Length + 4 && int.TryParse(name[stem.Length..^4], NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 1
+                && name.Equals(ConversionNames.PartName(stem, number), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>Étiquette de l'ISO : celle qui est choisie, sinon celle du support, sinon celle de NTLike.</summary>
+    public static string LabelOf(ConversionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return !string.IsNullOrWhiteSpace(request.IsoLabel) ? request.IsoLabel.Trim()
+            : ChooseMedia(request) is { } media && request.Sources[media].Label is { } label && IsoVolumeLabel.IsValid(label) ? label
+            : new OutputOptions().IsoLabel;
+    }
+
     /// <summary>Format de l'image d'installation du résultat.</summary>
     public static InstallImageFormat FormatOf(ConversionRequest request)
     {
@@ -121,6 +156,9 @@ public static partial class ConversionPlanner
         // Le résultat naît à côté de sa destination, sur le même volume : sa mise en place est un simple changement de nom.
         var work = request.Result == ConversionResult.Iso ? WinPath.Combine(temp, "support") : job.Destination + ".ntlike";
         var media = job.HasMedia && !job.InPlace ? work : null;
+
+        // Ce que le résultat remplace attend à côté de lui ; un ISO et un disque remplacent l'ancien d'un seul geste.
+        var place = request.Result is ConversionResult.Image or ConversionResult.Folder ? job.Destination : null;
         var parent = WinPath.GetDirectoryName(job.Destination) ?? job.Destination;
         var used = job.Editions.Select(e => e.Edition.Source).ToHashSet();
         var mediaSource = job.HasMedia ? ChooseMedia(request) : null;
@@ -140,11 +178,14 @@ public static partial class ConversionPlanner
             Id = Prefix + "sources",
             Title = used.Count == 1 ? "Lecture de " + request.Sources[used.First()].Name : $"Lecture de {used.Count} sources",
             Phase = PlanPhase.Prepare,
-            OpensScope = new ScopeOpen(Scope, Cleanup(scripts, used, work, temp)),
+            OpensScope = new ScopeOpen(Scope, Cleanup(scripts, place, work, temp)),
             Actions =
             [
                 new CreateDirectoryAction(layout.LogDirectory) { Description = "Journaux" },
+                Close(scripts) with { Description = "Fermer les sources d'une conversion interrompue" },
+                .. Recover(scripts, place),
                 new DeletePathAction(work) { Description = "Reste d'une conversion interrompue" },
+                new DeletePathAction(temp) { Description = "Reste d'une conversion interrompue" },
                 new CreateDirectoryAction(temp) { Description = "Fichiers temporaires" },
                 scripts.Create(
                     "Ouvrir les sources en lecture seule", ConversionScripts.Library.Media, "OpenSources.ps1",
@@ -158,7 +199,7 @@ public static partial class ConversionPlanner
 
         if (request.Result == ConversionResult.VirtualDisk)
         {
-            foreach (var step in DiskSteps(job, tools, layout, scripts, work, temp, used))
+            foreach (var step in DiskSteps(job, tools, layout, scripts, work, temp))
             {
                 yield return step;
             }
@@ -198,23 +239,24 @@ public static partial class ConversionPlanner
             {
                 yield return step;
             }
-
-            yield return new PlanStep
-            {
-                Id = Prefix + "verify",
-                Title = "Relecture du résultat",
-                Phase = PlanPhase.Export,
-                IsLongRunning = request.CheckIntegrity,
-                Actions =
-                [
-                    scripts.Create(
-                        "Relire les éditions" + (request.CheckIntegrity ? " et l'intégrité" : string.Empty), ConversionScripts.Library.Dism, "Verify.ps1",
-                        ("NtlTarget", target),
-                        ("NtlCheckIntegrity", request.CheckIntegrity),
-                        ("NtlEditions", job.Editions.Select(Expected).ToList())),
-                ],
-            };
         }
+
+        // Une image gardée d'un support est relue aussi : elle vient d'être copiée.
+        yield return new PlanStep
+        {
+            Id = Prefix + "verify",
+            Title = "Relecture du résultat",
+            Phase = PlanPhase.Export,
+            IsLongRunning = request.CheckIntegrity,
+            Actions =
+            [
+                scripts.Create(
+                    "Relire les éditions" + (request.CheckIntegrity ? " et l'intégrité" : string.Empty), ConversionScripts.Library.Dism, "Verify.ps1",
+                    ("NtlTarget", target),
+                    ("NtlCheckIntegrity", request.CheckIntegrity),
+                    ("NtlEditions", job.Editions.Select(Expected).ToList())),
+            ],
+        };
 
         if (request.Result == ConversionResult.Iso)
         {
@@ -224,16 +266,33 @@ public static partial class ConversionPlanner
             }
         }
 
-        var closing = new List<PlanAction> { Close(scripts, used) };
+        var closing = new List<PlanAction> { Close(scripts) };
+        var removed = new List<string>();
+        if (job.InPlace && mediaSource is { } own)
+        {
+            // Avec l'image : tout prend sa place, ou rien.
+            var (config, removesKey) = EditionFileChanges(job, request.Sources[own]);
+            if (config is not null)
+            {
+                closing.Add(WriteEditionConfig(work, config));
+            }
+
+            if (removesKey)
+            {
+                removed.Add(WinPath.Combine(job.Destination, "sources", "PID.txt"));
+            }
+        }
+
         if (job.InPlace || request.Result == ConversionResult.Image)
         {
             var old = request.Sources.FirstOrDefault(s => s.Kind == ConversionSourceKind.MediaFolder && job.InPlace && WinPath.EqualsPath(WinPath.ComparisonPath(s.Path), WinPath.ComparisonPath(job.Destination)));
             closing.Add(scripts.Create(
                 "Mettre en place " + WinPath.GetFileName(final), ConversionScripts.Library.Dism, "Replace.ps1",
+                ("NtlPlace", job.Destination),
                 ("NtlWork", work),
                 ("NtlDestination", final),
                 ("NtlOverwrite", request.Overwrite),
-                ("NtlRemove", (old?.Parts ?? []).Select(p => WinPath.Combine(job.Destination, "sources", p)).ToArray())));
+                ("NtlRemove", (old?.Parts ?? []).Select(p => WinPath.Combine(job.Destination, "sources", p)).Concat(removed).ToArray())));
         }
         else if (job.IsFolder)
         {
@@ -252,15 +311,19 @@ public static partial class ConversionPlanner
         };
     }
 
-    private static List<PlanAction> Cleanup(ConversionScripts scripts, HashSet<int> used, string work, string temp) =>
+    private static List<PlanAction> Cleanup(ConversionScripts scripts, string? place, string work, string temp) =>
     [
-        Close(scripts, used) with { AllowFailure = true },
+        Close(scripts) with { AllowFailure = true },
+        .. Recover(scripts, place),
         new DeletePathAction(work) { Description = "Résultat incomplet" },
         new DeletePathAction(temp) { Description = "Fichiers temporaires" },
     ];
 
-    private static PowerShellAction Close(ConversionScripts scripts, HashSet<int> used) =>
-        scripts.Create("Fermer les sources", ConversionScripts.Library.Media, "CloseSources.ps1", ("NtlNumbers", used.Order().Cast<object?>().ToArray()));
+    private static PowerShellAction Close(ConversionScripts scripts) => scripts.Create("Fermer les sources", ConversionScripts.Library.Media, "CloseSources.ps1");
+
+    /// <summary>Remet ce qu'une mise en place inachevée a déplacé : toujours avant d'effacer le dossier de travail, qui dit ce qui a bougé.</summary>
+    private static IEnumerable<PlanAction> Recover(ConversionScripts scripts, string? place) =>
+        place is null ? [] : [scripts.Create("Remettre l'original d'une mise en place interrompue", ConversionScripts.Library.Dism, "Recover.ps1", ("NtlPlace", place))];
 
     /// <summary>Image d'installation : copie, export édition par édition ou capture, puis noms et découpage.</summary>
     private static IEnumerable<PlanStep> ImageSteps(Job job, ConversionScripts scripts, string target)
@@ -418,7 +481,7 @@ public static partial class ConversionPlanner
         ],
     };
 
-    private static IEnumerable<PlanStep> DiskSteps(Job job, IToolLocator tools, WorkspaceLayout layout, ConversionScripts scripts, string work, string temp, HashSet<int> used)
+    private static IEnumerable<PlanStep> DiskSteps(Job job, IToolLocator tools, WorkspaceLayout layout, ConversionScripts scripts, string work, string temp)
     {
         var request = job.Request;
         var edition = job.Editions[0];
@@ -454,7 +517,7 @@ public static partial class ConversionPlanner
             Title = "Nettoyage",
             Phase = PlanPhase.Artifacts,
             ClosesScope = new ScopeClose(Scope),
-            Actions = [Close(scripts, used), new DeletePathAction(temp) { Description = "Fichiers temporaires" }],
+            Actions = [Close(scripts), new DeletePathAction(temp) { Description = "Fichiers temporaires" }],
         };
     }
 
@@ -462,7 +525,7 @@ public static partial class ConversionPlanner
     {
         var request = job.Request;
         var preset = new Preset { Name = WinPath.GetFileNameWithoutExtension(job.Destination) };
-        preset.Output.IsoLabel = string.IsNullOrWhiteSpace(request.IsoLabel) ? preset.Output.IsoLabel : request.IsoLabel.Trim();
+        preset.Output.IsoLabel = LabelOf(request);
         preset.Output.IsoBootMode = request.IsoBootMode;
         preset.Output.IsoNoPrompt = request.IsoNoPrompt;
         preset.Output.IsoBootCertificate = request.IsoBootCertificate;

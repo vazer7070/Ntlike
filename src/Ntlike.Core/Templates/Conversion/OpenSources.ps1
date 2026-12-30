@@ -120,7 +120,13 @@ if ($NtlDestinationIsFolder) {
 }
 else {
     if (Test-Path -LiteralPath $NtlDestination -PathType Container) { throw "Un dossier porte déjà le nom de ce fichier : $NtlDestination" }
-    if ((Test-Path -LiteralPath $NtlDestination -PathType Leaf) -and -not $NtlOverwrite) { throw "Le fichier existe déjà : $NtlDestination" }
+    if (-not $NtlOverwrite) {
+        if (Test-Path -LiteralPath $NtlDestination -PathType Leaf) { throw "Le fichier existe déjà : $NtlDestination" }
+        if ($NtlDestination -like '*.swm' -and (Test-Path -LiteralPath (Split-Path -Parent $NtlDestination) -PathType Container)) {
+            $NtlParts = '^' + [regex]::Escape([System.IO.Path]::GetFileNameWithoutExtension((Split-Path -Leaf $NtlDestination))) + '\d+\.swm$'
+            foreach ($NtlPart in @(Get-ChildItem -LiteralPath (Split-Path -Parent $NtlDestination) -Force -File | Where-Object { $_.Name -match $NtlParts })) { throw ('Une partie d''une autre image porte ce nom : ' + $NtlPart.FullName) }
+        }
+    }
 }
 
 Add-NtlikeWimType

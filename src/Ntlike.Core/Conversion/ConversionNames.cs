@@ -17,6 +17,9 @@ public static class ConversionNames
         _ => ".wim",
     };
 
+    /// <summary>Nom d'une partie d'un jeu découpé, comme DISM les écrit : <c>install.swm</c>, <c>install2.swm</c>…</summary>
+    public static string PartName(string stem, int number) => number > 1 ? string.Create(CultureInfo.InvariantCulture, $"{stem}{number}.swm") : stem + ".swm";
+
     /// <summary>Résultat et format d'après une extension ; null si elle n'en désigne aucun.</summary>
     public static (ConversionResult Result, InstallImageFormat? Format)? FromExtension(string path) => WinPath.GetExtension(path ?? string.Empty).ToLowerInvariant() switch
     {

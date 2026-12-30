@@ -57,6 +57,16 @@ public sealed class QueueCommandTests : IDisposable
     }
 
     [Fact]
+    public void List_says_that_a_killed_build_is_cancelled()
+    {
+        Add(_good);
+        _host.Queue.Update("1", i => i.State = BuildQueueState.Running);
+
+        Assert.Contains("Annulée", _host.Run("queue", "list").Output);
+        Assert.Contains("cancelled", _host.Run("queue", "list", "--json").Output);
+    }
+
+    [Fact]
     public void Run_does_not_stop_on_a_failure_unless_asked()
     {
         Add(_wrong);

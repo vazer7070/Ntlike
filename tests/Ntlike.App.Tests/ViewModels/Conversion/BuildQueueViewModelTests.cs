@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Conversion;
 using Ntlike.App.Services.Downloads;
+using Ntlike.App.Services.Linux;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Tests.ViewModels.Finish;
 using Ntlike.App.Tests.ViewModels.Integrate;
@@ -27,6 +28,7 @@ public sealed class BuildQueueViewModelTests : IDisposable
         _host = new FinishHost(services =>
         {
             services.AddSingleton<ISleepBlocker>(_sleep);
+            services.AddSingleton<LinuxImageRead>((_, _, _) => LinuxSamples.UbuntuServer());
             services.AddSingleton(ConversionFiles.Read);
         });
         _host.Files.AddFile(Wim, "x");
@@ -172,6 +174,29 @@ public sealed class BuildQueueViewModelTests : IDisposable
     });
 
     [Fact]
+    public void BuildOfAKilledProgram_CanBeDoneAgain() => UiThread.Run(() =>
+    {
+        Add("Un", "Windows 11 Famille");
+        Queue.Update("1", i => i.State = BuildQueueState.Running);
+
+        // Tant qu'un autre programme exécute la liste, la construction est bien en cours.
+        var running = Queue.TryRun();
+        Queue.Update("1", i => i.State = BuildQueueState.Running);
+        var list = Open();
+        Assert.Equal("En cours", Assert.Single(list.Rows).StateText);
+        running!.Dispose();
+
+        list.Reload();
+
+        Assert.Equal("Annulée", Assert.Single(list.Rows).StateText);
+        list.Selected = list.Rows[0];
+        Assert.True(list.RemoveCommand.CanExecute(null));
+        list.RetryCommand.Execute(null);
+        Assert.Equal(BuildQueueState.Waiting, Queue.Load()[0].State);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void FileWrittenTwice_IsAskedBefore() => UiThread.Run(async () =>
     {
         Add("Un", "Windows 11 Famille", p => p.Output.VirtualDisk.Path = @"D:\VM\poste.vhdx");
@@ -182,6 +207,28 @@ public sealed class BuildQueueViewModelTests : IDisposable
         await list.RunCommand.ExecuteAsync(null);
 
         Assert.Contains(@"D:\VM\poste.vhdx (écrit 2 fois)", Assert.Single(_host.Dialogs.Messages).Message);
+        Assert.All(list.Rows, r => Assert.Equal(BuildQueueState.Waiting, r.State));
+    });
+
+    [Fact]
+    public void FilesOfALinuxImage_AreAskedBefore() => UiThread.Run(async () =>
+    {
+        foreach (var name in new[] { "Un", "Deux" })
+        {
+            Add(name, string.Empty, p =>
+            {
+                p.System = PresetSystem.Linux;
+                p.Linux.Output.Iso.Path = $@"D:\ISO\{name}.iso";
+            });
+        }
+
+        _host.Files.AddFile(@"D:\ISO\Deux.iso", "x");
+        var list = Open();
+        _host.Dialogs.ConfirmAnswer = false;
+
+        await list.RunCommand.ExecuteAsync(null);
+
+        Assert.EndsWith("\n" + @"D:\ISO\Deux.iso", Assert.Single(_host.Dialogs.Messages).Message, StringComparison.Ordinal);
         Assert.All(list.Rows, r => Assert.Equal(BuildQueueState.Waiting, r.State));
     });
 

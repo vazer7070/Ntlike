@@ -37,14 +37,19 @@ function Add-NtlikeWimType {
 }
 
 function Get-NtlikeSplitParts {
-    # Fichiers du jeu découpé dont $Path fait partie, par identifiant ; le fichier seul s'il n'est pas découpé ou pas lisible.
-    param([Parameter(Mandatory = $true)][string]$Path)
+    # Parties du jeu découpé qui commence par $Path, une par numéro ; le fichier seul s'il n'est pas découpé ou pas lisible. Celle qui porte le nom
+    # attendu (<nom>.swm, <nom>2.swm…) l'emporte sur une copie, qui garde l'identifiant du jeu ; -SameName s'en tient à ces noms.
+    param([Parameter(Mandatory = $true)][string]$Path, [switch]$SameName)
     try { $first = [Ntlike.WimFormat.WimContainer]::Read($Path) } catch { return @($Path) }
     if (-not $first.IsSplit) { return @($Path) }
-    $parts = @()
-    foreach ($file in @(Get-ChildItem -LiteralPath (Split-Path -Parent $Path) -Force -File | Where-Object { $_.Extension -eq '.swm' })) {
+    $stem = [System.IO.Path]::GetFileNameWithoutExtension((Split-Path -Leaf $Path))
+    $parts = @{}
+    foreach ($file in @(Get-ChildItem -LiteralPath (Split-Path -Parent $Path) -Force -File | Where-Object { $_.Extension -eq '.swm' } | Sort-Object Name)) {
         try { $wim = [Ntlike.WimFormat.WimContainer]::Read($file.FullName) } catch { continue }
-        if ($wim.Id -eq $first.Id) { $parts += $file.FullName }
+        if ($wim.Id -ne $first.Id) { continue }
+        $expected = $stem + '.swm'
+        if ($wim.Part -gt 1) { $expected = $stem + $wim.Part + '.swm' }
+        if ($file.Name -eq $expected -or (-not $SameName -and -not $parts.ContainsKey($wim.Part))) { $parts[$wim.Part] = $file.FullName }
     }
-    return $parts
+    return @($parts.Keys | Sort-Object | ForEach-Object { $parts[$_] })
 }

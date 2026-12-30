@@ -5,6 +5,7 @@ using Ntlike.Cli.Commands.Build;
 using Ntlike.Cli.Planning;
 using Ntlike.Core.Conversion;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Ntlike.Platform.Windows;
@@ -107,7 +108,7 @@ internal sealed class QueueAddCommand(IAnsiConsole console, IHostEnvironment hos
         // --workspace est l'espace commun : chaque construction y a son dossier.
         var added = queue.Add(item, HostPaths.Workspace(settings.Workspace, preset, host.IsWindows));
         console.WriteMarkupLine($"Construction {added.Id} : {added.Workspace}");
-        foreach (var (path, ids) in BuildQueue.FindShared(queue.Load().Where(i => i.State == BuildQueueState.Waiting), QueueItems.TryLoad).Where(s => s.Ids.Contains(added.Id)))
+        foreach (var (path, ids) in BuildQueue.FindShared(queue.Load().Where(i => i.State == BuildQueueState.Waiting), QueueItems.TryLoad, path => QueueItems.TryReadLinux(host, path, cancellationToken)).Where(s => s.Ids.Contains(added.Id)))
         {
             console.WriteWarning($"{path} est aussi écrit par la construction {string.Join(", ", ids.Where(i => i != added.Id))}.");
         }
@@ -147,7 +148,7 @@ internal sealed class QueueListCommand(IAnsiConsole console, BuildQueue queue) :
 
     public override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var items = queue.Load();
+        var items = queue.LoadCurrent();
         if (settings.Json)
         {
             console.WriteJson(items.Select(QueueItemJson.Of).ToList());
@@ -207,6 +208,18 @@ internal static class QueueItems
             return PresetFiles.Load(path).Preset;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CliException or Core.Presets.PresetFormatException)
+        {
+            return null;
+        }
+    }
+
+    public static LinuxImageInfo? TryReadLinux(IHostEnvironment host, string source, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return LinuxImages.Read(host, source, cancellationToken);
+        }
+        catch (CliException)
         {
             return null;
         }

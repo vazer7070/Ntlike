@@ -6,6 +6,7 @@ using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -170,6 +171,10 @@ public static partial class ConversionPlanner
         {
             yield return Error(ConversionIssues.DestinationExists, "Ce résultat existe déjà : " + ShortText.Path(path, 80));
         }
+        else if (FindForeignParts(request, inputs) is [var part, ..])
+        {
+            yield return Error(ConversionIssues.DestinationExists, "Une partie d'une autre image porte ce nom : " + ShortText.Path(part, 70));
+        }
     }
 
     private static IEnumerable<ValidationIssue> CheckTexts(Job job)
@@ -240,10 +245,12 @@ public static partial class ConversionPlanner
         {
             yield return Warning(
                 ConversionIssues.EditionFiles,
-                (changes.Config is not null ? "ei.cfg n'impose plus d'édition" : string.Empty) + (changes.Config is not null && changes.RemovesKey ? " ; " : string.Empty) + (changes.RemovesKey ? "PID.txt est retiré" : string.Empty)
-                    + ", pour que toutes soient proposées.") with
+                string.Join(" ; ", new[] { changes.Config is null ? null : media.EditionConfig is null ? "ei.cfg est ajouté" : "ei.cfg n'impose plus d'édition", changes.RemovesKey ? "PID.txt est retiré" : null }.OfType<string>())
+                    + ", pour que toutes les éditions soient proposées.") with
             {
-                Detail = "Ces fichiers font choisir une édition au programme d'installation, ou cachent les autres.",
+                Detail = media.EditionConfig is null && changes.Config is not null
+                    ? "Sans lui, la clé du micrologiciel d'un PC de marque choisit l'édition."
+                    : "Ces fichiers font choisir une édition au programme d'installation, ou cachent les autres.",
             };
         }
 
@@ -261,7 +268,8 @@ public static partial class ConversionPlanner
 
     /// <summary>
     /// Fichiers qui choisissent l'édition à la place de l'utilisateur, quand les éditions du support changent : <c>EditionID</c> est vidé comme
-    /// sur les supports en volume, PID.txt retiré s'il y a le choix.
+    /// sur les supports en volume, PID.txt retiré s'il y a le choix. Un support réuni sans ei.cfg en reçoit un : sans lui, Setup prend d'abord la clé
+    /// du micrologiciel (KB 2796988), qui peut n'être celle d'aucune édition ajoutée.
     /// </summary>
     private static (string? Config, bool RemovesKey) EditionFileChanges(Job job, ConversionSource media)
     {
@@ -275,6 +283,11 @@ public static partial class ConversionPlanner
         var config = forced is not null && !(ids.Count == 1 && string.Equals(ids[0], forced, StringComparison.OrdinalIgnoreCase))
             ? ForcedEditionLine().Replace(media.EditionConfig!, "${head}", 1)
             : null;
+        if (media.EditionConfig is null && job.Editions.Select(e => e.Edition.Source).Distinct().Count() > 1 && !(media.AnswerFile is { } answer && AnswerChoice().IsMatch(answer)))
+        {
+            config = MediaContentPlanner.BuildEditionConfig(new EditionConfigOptions());
+        }
+
         return (config, media.HasProductKeyFile && job.Editions.Count > 1);
     }
 
@@ -283,7 +296,7 @@ public static partial class ConversionPlanner
         var (config, removesKey) = EditionFileChanges(job, media);
         if (config is not null)
         {
-            yield return new WriteTextFileAction(WinPath.Combine(root, "sources", "ei.cfg"), MediaScripts.ToCrLf(config)) { Description = "ei.cfg : aucune édition imposée", Encoding = TextFileEncoding.Ascii };
+            yield return WriteEditionConfig(WinPath.Combine(root, "sources"), config);
         }
 
         if (removesKey)
@@ -292,12 +305,15 @@ public static partial class ConversionPlanner
         }
     }
 
+    private static WriteTextFileAction WriteEditionConfig(string folder, string config) =>
+        new(WinPath.Combine(folder, "ei.cfg"), MediaScripts.ToCrLf(config)) { Description = "ei.cfg : aucune édition imposée", Encoding = TextFileEncoding.Ascii };
+
     private static string? ForcedEdition(string? config) => config is not null && ForcedEditionLine().Match(config) is { Success: true } match ? match.Groups["id"].Value.Trim() : null;
 
     private static string Product(WimImageInfo info) => info.IsServer ? "Server" : "Client";
 
-    /// <summary>Windows 11 commence à 22000 ; les versions d'une même génération partagent leur programme d'installation.</summary>
-    private static int Generation(int? build) => build switch { null => 0, >= 22000 => 11, _ => 10 };
+    /// <summary>Les versions livrées par paquet d'activation (22H2 et 23H2, 24H2 et 25H2) partagent tout, programme d'installation compris.</summary>
+    private static int Generation(int? build) => build is { } known ? DismCompatibility.ServicingBaseBuild(known) : 0;
 
     private static string Name(ImageArchitecture architecture) => architecture switch { ImageArchitecture.X86 => "x86", ImageArchitecture.Arm64 => "ARM64", _ => "x64" };
 
