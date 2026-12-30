@@ -8,18 +8,18 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Invoke-FullTest.ps1` | Enchaîne toutes les étapes et affiche le bilan. |
 | `New-TestInputs.ps1` | Prépare le dossier du preset : pilotes, installateurs, logo, associations, dossier `$OEM$`, tous les réglages sans risque du catalogue. |
 | `Test-Image.ps1` | Monte l'ISO produite en lecture seule et vérifie applications, capacités, fonctionnalités, pilotes, fichiers, chaque valeur de registre, services, WinRE et boot.wim. |
-| `Images.ps1` | Fonctions des deux scripts suivants : image copiée, montée et relue sans NTLike, journaux d'une construction. |
+| `Images.ps1` | Fonctions des deux scripts suivants, de `Test-Import.ps1` et de `Test-Host.ps1` : parties indépendantes, image copiée, montée et relue sans NTLike, journaux d'une construction. |
 | `Test-Resume.ps1` | Coupe trois fois une construction, pendant un retrait, une commande DISM et l'inventaire final : programmes arrêtés, abandon, reprises, puis image comparée avec celle d'une construction d'une traite (fichiers, services, applications, paquets). À part. |
 | `Test-Protection.ps1` | Image montée par `ntlike image mount`, liens entre composants comparés au registre et aux manifestes, fonctions protégées, second retrait après les ajouts, anciennes versions des applications. À part : `Invoke-FullTest.ps1` ne le lance pas. |
 | `Test-Updates.ps1` | Catalogue Microsoft Update, mises à jour lues dans une vraie image et comparées avec DISM, intégration (cumulative, .NET, Safe OS, programme d'installation, Microsoft Defender), second passage qui ne doit rien ajouter, tâche de nettoyage du poste. À part, comme le précédent. |
 | `Test-Languages.ps1` | Ajoute une langue et des capacités à l'édition, à WinRE et au programme d'installation, avec l'ISO officielle ou la vôtre, puis relit paquets, capacités, réglages de langue et `lang.ini` avec DISM. À part. |
 | `Test-Drivers.ps1` | Relève le matériel de l'ordinateur, importe les listes de pnputil, Get-PnpDevice et msinfo32, compare le pilote que NTLike prévoit et son rang à ceux de Windows, exporte les pilotes et contrôle leur signature. Avec `-Image`, compare les pilotes de boot.wim et de l'édition à DISM et au registre, puis construit avec les pilotes exportés, un pilote abîmé que DISM doit refuser et un pilote à retirer. À part. |
-| `Test-Host.ps1` | `ntlike host` sur la machine d'essai : comparer, corriger, refaire les retraits après une fausse mise à jour, vérifier et réparer, lire les mises à jour. Avec `-Image` : Windows éteint sur un disque virtuel, preset repris d'après l'image, contrôle d'une mise à niveau. Dix minutes, une heure avec `-Full -Image` ; machine jetable. |
+| `Test-Host.ps1` | `ntlike host` sur la machine d'essai, chaque effet relu sans NTLike : comparer, corriger, refaire les retraits après une fausse mise à jour, changer une fonctionnalité, une application et des langues, réparer de vrais dégâts, installer une petite mise à jour. Avec `-Image` : Windows éteint sur un disque virtuel, démarrage réécrit, preset repris d'après l'image, contrôle d'une mise à niveau. Avec `-Full` : programme de Windows remplacé, puis retrouvé. Vingt-cinq minutes, une heure et demie au plus avec `-Image -Full` ; machine jetable. |
 | `Test-Wds.ps1` | Installe un serveur WDS autonome, puis vérifie les images importées par NTLike. |
 | `Test-Snapins.ps1` | Installe des snapins produits sur la machine d'essai, comme le client FOG : 32 bits, compte SYSTEM. |
 | `Test-ComputerName.ps1` | Nom de l'ordinateur sur de vraies cartes réseau, adresse déposée par FOG, étape en attente rejouée avec ses secrets puis supprimée. Ne renomme pas la machine. Lancé à chaque version par `ci.yml`. |
 | `Test-Report.ps1` | Rapport d'un ordinateur réel, comparé avec ce que Windows dit par d'autres commandes ; déposé dans un partage par le compte de l'ordinateur, puis rendu à FOG par chacun de ses clients. Deux minutes ; retire ce qu'il crée. |
-| `Test-Import.ps1` | Import de cet ordinateur comparé avec ce que dit Windows, Wi-Fi avec et sans clés, mot de passe chiffré puis relu, versions précédentes, export winget. À part ; ne change rien à l'ordinateur. |
+| `Test-Import.ps1` | Import de cet ordinateur comparé avec ce que dit Windows, avant, pendant et après l'ajout d'un réglage, d'un service, d'une imprimante et d'un lecteur réseau ; Wi-Fi avec et sans clés, mot de passe chiffré puis relu, versions précédentes, export winget. À part ; trois minutes ; retire ce qu'il ajoute. |
 | `Test-Assistant.ps1` | `ntlike mcp` lancé comme le fait un assistant : outils selon les droits, accord demandé, secrets, preset ouvert dans la fenêtre (`-Window`) modifié puis annulé. À part ; ne change rien à l'ordinateur. |
 | `Test-SecureBoot.ps1` | Signataire et empreinte des chargeurs d'une vraie image comparés avec ce que dit Windows, une ISO par choix de certificat, chargeur d'un support changé, `secureboot host` comparé au micrologiciel. Avec `-Machine` : la même chose dans une machine Hyper-V avec Secure Boot, qui reçoit les certificats de 2023 et démarre chaque ISO ; avec `-Revoke`, 2011 y est révoqué et son ISO doit être refusée. À part ; dix minutes, une heure avec `-Machine -Revoke`. |
 | `Test-Installation.ps1` | Installe l'ISO dans une machine virtuelle Hyper-V sans TPM, sans aucune intervention, puis interroge le poste par PowerShell Direct. Le disque virtuel produit démarre ensuite sans réseau : la première session doit s'ouvrir quand même. |
@@ -46,8 +46,8 @@ variante **leger**.
 Le mode **retraits** lance `Test-Protection.ps1`, puis `Test-Resume.ps1`, qui compare ses reprises à l'image du premier : une heure ; vingt minutes
 pour la variante **leger**, qui n'en garde que les premières parties.
 Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**. Le mode **essai** lance `Test-Trial.ps1`, avec `-Quick` pour la variante **leger**.
-Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1`,
-sans image pour la variante **leger**. Le mode **secureboot** lance `Test-SecureBoot.ps1`, sans machine virtuelle pour la variante **leger**.
+Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1` : une heure et demie au plus ; une demi-heure pour la variante **leger**, sans image
+ni fichiers système. Le mode **secureboot** lance `Test-SecureBoot.ps1`, sans machine virtuelle pour la variante **leger**.
 
 ## Sur une machine de test
 

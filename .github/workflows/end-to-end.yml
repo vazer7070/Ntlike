@@ -289,27 +289,24 @@ jobs:
       - name: Publish CLI (ntlike.exe)
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
       - name: Import
+        timeout-minutes: 10
         shell: pwsh
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           ./tests/EndToEnd/Test-Import.ps1 -Program D:/ntlike/programme/ntlike.exe -ReportDirectory D:\ntlike\rapport
           exit $LASTEXITCODE
-      - name: Image
-        if: ${{ !cancelled() && inputs.variante != 'leger' }}
+      # Le script télécharge lui-même l'image, pendant les parties qui s'en passent.
+      - name: Windows installé
+        if: ${{ !cancelled() }}
+        timeout-minutes: ${{ inputs.variante == 'leger' && 55 || 100 }}
         shell: pwsh
         env:
           LANGUE: ${{ inputs.langue }}
           IMAGE: ${{ inputs.image }}
-        run: |
-          . ./tests/EndToEnd/Common.ps1
-          Save-Download $(if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }) D:\image.iso
-      - name: Windows installé
-        if: ${{ !cancelled() }}
-        shell: pwsh
+          VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          $image = @{}
-          if (Test-Path D:\image.iso) { $image = @{ Image = 'D:\image.iso'; Full = $true } }
+          $image = if ($env:VARIANTE -eq 'leger') { @{} } else { @{ Image = $(if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }); Full = $true } }
           ./tests/EndToEnd/Test-Host.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-installe -ReportDirectory D:\ntlike\rapport @image
           exit $LASTEXITCODE
       - name: Upload report
