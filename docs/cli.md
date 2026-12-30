@@ -3249,7 +3249,7 @@ remplace. Le dossier d'un support peut être sa propre destination : seule son i
 | `--certificate <CHOIX>` | Démarrage UEFI de l'ISO : auto, pca2011, uefica2023 ou both, comme [`iso create`](#ntlike-iso-create). |
 | `--format <FORMAT>` | Image d'installation d'un dossier ou d'un ISO : wim, esd ou swm. Par défaut : celle de la source. |
 | `--keep-edition-files` | Laisse `ei.cfg` et `PID.txt` comme ils sont, même s'ils cachent des éditions. |
-| `--label <ETIQUETTE>` | Étiquette de l'ISO. |
+| `--label <ETIQUETTE>` | Étiquette de l'ISO. Par défaut : celle de l'ISO source, sinon `NTLIKE_WIN`. |
 | `--no-prompt` | L'ISO démarre sans attendre l'appui sur une touche (UEFI). |
 | `--part-size <MO>` | Taille d'une partie `.swm`. Par défaut : 3800, pour une clé FAT32. |
 | `--compression <CHOIX>` | WIM et SWM : none, fast ou max. Par défaut : celle de la source pour une copie, sinon max. |
@@ -3275,7 +3275,7 @@ Une image Linux devient un disque (`.qcow2`, `.vhdx`, `.vmdk`, `.vdi`, `.raw`, `
 ### `ntlike image edit`
 
 Change les éditions d'un fichier `.wim`, `.esd`, `.swm` ou d'un support. Sans `--output`, le fichier lui-même est remplacé, après
-confirmation. Les numéros sont ceux d'avant la commande ; les copies sont ajoutées à la fin.
+confirmation. Les numéros sont ceux d'avant la commande ; les copies sont ajoutées à la fin. Un jeu `.swm` garde la taille de ses parties.
 
 | Option | Description |
 |---|---|
@@ -3286,7 +3286,7 @@ confirmation. Les numéros sont ceux d'avant la commande ; les copies sont ajout
 | `--duplicate <INDEX=NOM>` | Copie une édition à la fin, sous un autre nom ; répétable. |
 | `--edition-id <INDEX=ID>` | Identifiant d'édition (Professional, Enterprise…) ; répétable. |
 | `--order <INDEX>` | Éditions en tête, dans cet ordre ; répétable. Les autres suivent. |
-| `-o`, `--output <CHEMIN>` | Copie à écrire. Par défaut : l'image elle-même. |
+| `-o`, `--output <CHEMIN>` | Copie à écrire, selon son extension comme [`image convert`](#ntlike-image-convert). Par défaut : l'image elle-même. |
 | `-n`, `--name <INDEX=NOM>` | Nom d'une édition, et celui que montre l'installation ; répétable. |
 | `--compression <CHOIX>` | WIM et SWM : none, fast ou max. Par défaut : celle de la source pour une copie, sinon max. |
 | `--force` | Remplace un résultat existant. |
@@ -3306,7 +3306,7 @@ ntlike image edit D:\Images\install.wim --order 6 --duplicate "6=Salle 12" -o D:
 
 Réunit dans une image ou un support les éditions de plusieurs sources : deux langues, deux canaux, ou plusieurs versions de Windows.
 Deux éditions du même nom sont distinguées par leur langue, leur version ou leur architecture. `boot.wim` et les autres fichiers
-viennent du support le plus récent ; `ei.cfg` et `PID.txt`, qui cacheraient des éditions, sont retirés.
+viennent du support le plus récent ; `ei.cfg` est changé ou ajouté et `PID.txt` retiré, pour que toutes les éditions soient proposées.
 
 | Option | Description |
 |---|---|
@@ -3317,7 +3317,7 @@ viennent du support le plus récent ; `ei.cfg` et `PID.txt`, qui cacheraient des
 | `--certificate <CHOIX>` | Démarrage UEFI de l'ISO : auto, pca2011, uefica2023 ou both, comme [`iso create`](#ntlike-iso-create). |
 | `--format <FORMAT>` | Image d'installation d'un dossier ou d'un ISO : wim, esd ou swm. Par défaut : celle de la source. |
 | `--keep-edition-files` | Laisse `ei.cfg` et `PID.txt` comme ils sont, même s'ils cachent des éditions. |
-| `--label <ETIQUETTE>` | Étiquette de l'ISO. |
+| `--label <ETIQUETTE>` | Étiquette de l'ISO. Par défaut : celle de l'ISO source, sinon `NTLIKE_WIN`. |
 | `--no-prompt` | L'ISO démarre sans attendre l'appui sur une touche (UEFI). |
 | `--part-size <MO>` | Taille d'une partie `.swm`. Par défaut : 3800, pour une clé FAT32. |
 | `--compression <CHOIX>` | WIM et SWM : none, fast ou max. Par défaut : celle de la source pour une copie, sinon max. |

@@ -24,7 +24,7 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 | Étape | Script | Rôle |
 |---|---|---|
 | `convert:sources` | `OpenSources.ps1` | Monte en lecture seule, retrouve l'image lue (identifiant et nombre d'éditions), lit l'état de sysprep d'un disque ; ouvre la portée |
-| `convert:media` | `CopyMedia.ps1` | Copie le support choisi sans son image, puis `ei.cfg` et `PID.txt` |
+| `convert:media` | `CopyMedia.ps1` | Copie le support choisi sans son image, puis `ei.cfg` et `PID.txt` ; sur place, ils prennent leur place avec l'image, dans `convert:finish` |
 | `convert:copy`, `convert:edition-N`, `convert:capture-N` | `CopyImage.ps1`, `Export.ps1`, `Capture.ps1` | Copie telle quelle, `/Export-Image` ou `/Capture-Image` |
 | `convert:information` | `Information.ps1` | Noms, descriptions et identifiants, dans le XML de l'image |
 | `convert:split` | `Split.ps1` | `/Split-Image` |
@@ -33,11 +33,18 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 | `convert:finish` | `Replace.ps1` ou `ReplaceFolder.ps1` | Ferme les sources et met le résultat à sa place |
 
 - **Rien d'incomplet ne reste** : le résultat naît dans `<destination>.ntlike`, sur le même volume, et prend sa place par un changement de nom. Ce qu'il remplace
-  est mis de côté puis remis si la mise en place échoue. Un reste d'une exécution tuée est retiré au début de la suivante.
+  attend à côté, dans `<destination>.ntlike-ancien`, avec la liste de ce qui bouge (`ntlike-liste.json`, écrite avant le premier déplacement) et une marque
+  quand tout est en place (`ntlike-complet`) : l'annulation, un échec ou la conversion suivante y retrouvent l'original (`Aside.ps1`, `Recover.ps1`), toujours
+  avant d'effacer le dossier de travail. L'effacement de l'ancien n'est plus qu'un avertissement s'il échoue. Un ISO et un disque remplacent l'ancien d'un
+  seul geste. Ce qu'une conversion tuée a laissé monté est fermé au début de la suivante.
+- **Jeu découpé** : seules les parties nommées d'après le résultat sont remplacées ; une copie du jeu, qui a le même identifiant, reste. Les parties d'une
+  autre image au même nom arrêtent le plan sans `--force`, et sont nommées dans la confirmation (`FindForeignParts`).
 - **Une image n'est jamais modifiée sur place** : supprimer une édition est exporter les autres, dans l'ordre voulu.
 - **Noms** : `/Export-Image` refuse (code 183) un nom déjà pris ; l'édition reçoit un nom provisoire, puis le bon. DISM ne sait changer ni le nom montré, ni la
   description montrée, ni l'identifiant : `WimContainer.cs` réécrit le XML à la fin du fichier provisoire. Il est compilé par `Add-Type`, donc en C# 5.
-- **Table d'intégrité** : `WimContainer` la recalcule par blocs de 10 Mio, et c'est lui qui la relit.
+- **Table d'intégrité** : DISM l'écrit quand il exporte ou découpe. `WimContainer.AddIntegrity` l'ajoute à une image seulement copiée qui n'en a pas
+  (celles de Microsoft, le plus souvent), par blocs de 10 Mio ; `CheckIntegrity` relit tout le résultat, image gardée d'un support comprise. Changer un
+  nom garde la table : elle ne couvre pas le XML.
 - **Source changée** depuis la lecture : refusée avant toute écriture.
 - **Copie plutôt qu'export** quand rien ne change ; un WIM se découpe sans copie intermédiaire. Un ESD repasse par la compression `recovery`.
 - **Place** : `DiskSpaceNeed` de chaque étape, contrôlé comme pour une construction. Aucune durée n'est annoncée : elle dépend de la machine.
@@ -45,8 +52,9 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 ## Support réuni
 
 - `boot.wim` et `sources` viennent du support dont `sources\setup.exe` a la plus haute version (`ChooseMedia`), ou de celui qui est choisi.
-- `ei.cfg` : `EditionID` est vidé, comme sur un support en volume ; `PID.txt` est retiré. Un fichier de réponses les emporte sur les deux : il est copié tel
-  quel et signalé (`NTL-IMG-104`).
+- `ei.cfg` : `EditionID` est vidé, comme sur un support en volume ; `PID.txt` est retiré. Un support réuni sans `ei.cfg` en reçoit un, sans `EditionID` :
+  sans lui, Setup prend d'abord la clé du micrologiciel (KB 2796988). Pas encore essayé sur un PC qui a une telle clé. Un fichier de réponses l'emporte
+  sur les deux : il est copié tel quel et signalé (`NTL-IMG-104`).
 - Un Setup x86 installe x86 et x64 ; un Setup x64 n'installe pas x86 (`NTL-IMG-101`).
 - Microsoft décrit plusieurs éditions et plusieurs architectures dans une image, pas plusieurs versions : rien trouvé, d'où `NTL-IMG-106`. WDS importe
   chaque édition d'un WIM comme une image à part ; FOG prend une édition par le kit de capture.
@@ -55,10 +63,12 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 
 - Un fichier JSON par utilisateur, `%APPDATA%\NTLike\constructions.json`, commun à la fenêtre et à `ntlike queue`. `.verrou` protège une écriture ;
   `.encours` réserve l'exécution à un seul programme.
-- Chaque construction a son espace de travail : `<espace>\Liste\<preset>`. Elle a donc son montage, son journal et son rapport.
+- Chaque construction a son espace de travail : `<espace>\Liste\<preset>`. Elle a donc son montage, son journal et son rapport. Un espace dont le dossier
+  `Output` contient déjà un fichier n'est pas repris, même si sa construction n'est plus dans la liste.
 - Les éditions sont retenues par nom et identifiant : `FindIndexes` les retrouve si la source a été renumérotée.
-- `BuildQueue.FindShared` trouve les fichiers que plusieurs constructions écriraient.
-- Une construction laissée en cours par un programme tué est notée annulée ; son journal interrompu est abandonné avant de recommencer.
+- `BuildQueue.FindShared` trouve les fichiers que plusieurs constructions écriraient, image Linux comprise : elle est lue pour connaître ses résultats.
+- Une construction laissée en cours par un programme tué est montrée annulée (`LoadCurrent`) et notée ainsi au lancement suivant ; son journal interrompu est
+  abandonné avant de recommencer.
 
 ## Codes
 

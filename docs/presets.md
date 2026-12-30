@@ -1817,7 +1817,7 @@ Ces codes ne viennent pas d'un preset, mais de `ntlike image convert`, `edit` et
 | `NTL-IMG-001` | Erreur | Aucune édition à écrire, plusieurs éditions pour un disque virtuel, ou source qui est déjà un disque virtuel. |
 | `NTL-IMG-002` | Erreur | Édition absente de la source. |
 | `NTL-IMG-003` | Erreur | Résultat sans chemin, chemin inutilisable, ou extension qui n'est pas celle du format. |
-| `NTL-IMG-004` | Erreur | Le résultat existe déjà : `--force`, ou la confirmation de la fenêtre, le remplace. |
+| `NTL-IMG-004` | Erreur | Le résultat existe déjà, ou ses parties `.swm` porteraient le nom de celles d'une autre image : `--force`, ou la confirmation de la fenêtre, les remplace. |
 | `NTL-IMG-005` | Erreur | Le résultat écraserait une source, ou serait dans le dossier d'une source. |
 | `NTL-IMG-006` | Erreur | Un dossier ou un ISO sans support complet parmi les sources. |
 | `NTL-IMG-007` | Erreur | Parties d'un jeu .swm qui n'ont pas le même nom. |
@@ -1825,7 +1825,7 @@ Ces codes ne viennent pas d'un preset, mais de `ntlike image convert`, `edit` et
 | `NTL-IMG-009` | Erreur | Caractère interdit dans le nom ou la description d'une édition. |
 | `NTL-IMG-101` | Avertissement | Éditions d'une architecture que ce programme d'installation n'installe pas. |
 | `NTL-IMG-102` | Avertissement | Éditions plus récentes que le programme d'installation. |
-| `NTL-IMG-103` | Avertissement | `ei.cfg` ou `PID.txt` changé sur le résultat, pour que toutes les éditions soient proposées. |
+| `NTL-IMG-103` | Avertissement | `ei.cfg` changé ou ajouté, ou `PID.txt` retiré sur le résultat, pour que toutes les éditions soient proposées. |
 | `NTL-IMG-104` | Avertissement | Le fichier de réponses du support choisit une édition : il est copié tel quel. |
 | `NTL-IMG-105` | Avertissement | Plusieurs éditions portent le même nom. |
 | `NTL-IMG-106` | Avertissement | Plusieurs versions de Windows sur un même support : Microsoft ne le décrit pas. |

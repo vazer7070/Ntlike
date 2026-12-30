@@ -35,7 +35,7 @@ public static class ConversionSourceReader
 
             if (!File.Exists(path))
             {
-                throw new ConversionSourceException("Source introuvable : " + path);
+                throw new ConversionSourceException("Source introuvable : " + path + AsideOf(path));
             }
 
             return WindowsImageFile.Identify(path) switch
@@ -70,24 +70,31 @@ public static class ConversionSourceReader
             ImageId = wim.Id,
             Images = WimDescription.Parse(wim.Xml),
             ImageBytes = parts.Sum(p => new FileInfo(p).Length),
+            LargestPartBytes = parts.Max(p => new FileInfo(p).Length),
             HasIntegrity = wim.HasIntegrity,
         };
     }
 
     private static InstallImageFormat FormatOf(WimContainer wim) => wim.IsSplit ? InstallImageFormat.Swm : wim.IsSolid ? InstallImageFormat.Esd : InstallImageFormat.Wim;
 
-    /// <summary>Toutes les parties du jeu, dans l'ordre : même identifiant, dans le même dossier.</summary>
+    /// <summary>
+    /// Toutes les parties du jeu, dans l'ordre : même identifiant, dans le même dossier. Une copie garde l'identifiant : les parties qui portent
+    /// le nom de <paramref name="path"/> l'emportent, les autres ne comblent que les numéros manquants.
+    /// </summary>
     private static List<string> FindParts(string path, WimContainer wim)
     {
         var parts = new SortedDictionary<int, string> { [wim.Part] = path };
+        var stem = Path.GetFileNameWithoutExtension(path);
+        var number = wim.Part.ToString(CultureInfo.InvariantCulture);
+        stem = wim.Part > 1 && stem.EndsWith(number, StringComparison.Ordinal) ? stem[..^number.Length] : stem;
         foreach (var other in Directory.EnumerateFiles(Path.GetDirectoryName(path)!).Where(f => f != path && f.EndsWith(".swm", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
         {
             try
             {
                 var part = WimContainer.Read(other);
-                if (part.Id == wim.Id && part.Parts == wim.Parts)
+                if (part.Id == wim.Id && part.Parts == wim.Parts && part.Part != wim.Part)
                 {
-                    parts.TryAdd(part.Part, other);
+                    Keep(parts, part.Part, other, stem);
                 }
             }
             catch (InvalidDataException)
@@ -97,6 +104,14 @@ public static class ConversionSourceReader
         }
 
         return CheckParts(parts, wim.Parts);
+    }
+
+    private static void Keep(SortedDictionary<int, string> parts, int number, string file, string stem)
+    {
+        if (!parts.ContainsKey(number) || Path.GetFileName(file).Equals(ConversionNames.PartName(stem, number), StringComparison.OrdinalIgnoreCase))
+        {
+            parts[number] = file;
+        }
     }
 
     private static List<string> CheckParts(SortedDictionary<int, string> parts, int count)
@@ -154,11 +169,18 @@ public static class ConversionSourceReader
     private static ConversionSource ReadIso(string path)
     {
         using var disc = DiscImage.Open(path);
-        return ReadMedia(Path.GetFullPath(path), ConversionSourceKind.Iso, disc.Files.Select(f => (f.Path, f.Size)).ToList(), disc.OpenRead);
+        return ReadMedia(Path.GetFullPath(path), ConversionSourceKind.Iso, disc.Files.Select(f => (f.Path, f.Size)).ToList(), disc.OpenRead) with { Label = disc.Label };
     }
 
     private static ConversionSourceException NotMedia(string path) =>
-        new($"{WinPath.GetFileName(path)} n'est pas un support de Windows : ni install.wim, ni install.esd, ni install.swm.");
+        new($"{WinPath.GetFileName(path)} n'est pas un support de Windows : ni install.wim, ni install.esd, ni install.swm.{AsideOf(path)}");
+
+    /// <summary>Une mise en place coupée a laissé l'original à côté (<c>Templates/Conversion/Aside.ps1</c>).</summary>
+    private static string AsideOf(string path)
+    {
+        var aside = Path.TrimEndingDirectorySeparator(path) + ".ntlike-ancien";
+        return File.Exists(Path.Combine(aside, "ntlike-liste.json")) ? $" L'original est dans {aside}." : string.Empty;
+    }
 
     private static ConversionSource ReadMedia(string path, ConversionSourceKind kind, List<(string Name, long Size)> files, Func<string, Stream?> open)
     {
@@ -175,15 +197,16 @@ public static class ConversionSourceReader
             foreach (var other in files.Where(f => f.Name.StartsWith(@"sources\", StringComparison.OrdinalIgnoreCase) && !Is(f.Name, name) && f.Name.EndsWith(".swm", StringComparison.OrdinalIgnoreCase)).Select(f => f.Name[8..]))
             {
                 using var stream = open(@"sources\" + other);
-                if (stream is not null && WimContainer.Read(stream) is var part && part.Id == wim.Id)
+                if (stream is not null && WimContainer.Read(stream) is var part && part.Id == wim.Id && part.Part != 1)
                 {
-                    parts.TryAdd(part.Part, other);
+                    Keep(parts, part.Part, other, "install");
                 }
             }
         }
 
         var found = CheckParts(parts, Math.Max(1, wim.Parts));
-        var image = files.Where(f => found.Any(p => Is(f.Name, p))).Sum(f => f.Size);
+        var sizes = files.Where(f => found.Any(p => Is(f.Name, p))).Select(f => f.Size).ToList();
+        var image = sizes.Sum();
         return new ConversionSource
         {
             Path = path,
@@ -194,6 +217,7 @@ public static class ConversionSourceReader
             ImageId = wim.Id,
             Images = WimDescription.Parse(wim.Xml),
             ImageBytes = image,
+            LargestPartBytes = sizes.Max(),
             OtherBytes = files.Sum(f => f.Size) - image,
             HasIntegrity = wim.HasIntegrity,
             EditionConfig = Text(@"sources\ei.cfg"),

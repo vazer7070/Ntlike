@@ -58,7 +58,7 @@ function Convert-Image([string] $Name, [string[]] $Arguments, [string] $Result, 
 }
 
 function Confirm-NoRemains([string] $Name, [string] $Result) {
-    $remains = @("$Result.ntlike") + @(Get-ChildItem -LiteralPath (Split-Path -Parent $Result) -Filter '*.ntlike' -Force | ForEach-Object FullName) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique
+    $remains = @("$Result.ntlike") + @(Get-ChildItem -LiteralPath (Split-Path -Parent $Result) -Force | Where-Object Name -match '\.ntlike(-ancien(-\d+)?)?$' | ForEach-Object FullName) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique
     Confirm-None "$Name : aucun reste" @($remains) 1 'dossier'
 }
 
@@ -201,7 +201,8 @@ try {
     }
 
     Confirm-That 'ISO détachée à la fin' { -not (Get-DiskImage -ImagePath $Image).Attached }
-    Confirm-None 'Fichiers temporaires' @(Get-ChildItem -LiteralPath (Join-Path $workspace 'Temp') -Force -ErrorAction SilentlyContinue | ForEach-Object Name) 1 'espace de travail'
+    Confirm-None 'Fichiers temporaires' @(Get-ChildItem -LiteralPath (Join-Path $workspace 'Temp') -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object FullName) 1 'espace de travail'
+    Confirm-That 'Aucune source laissée ouverte' { -not (Test-Path -LiteralPath (Join-Path $workspace 'Temp\conversion')) }
 }
 catch { Add-Check 'Essai mené au bout' 'ECHEC' $_.Exception.Message; Write-Host $_.ScriptStackTrace }
 finally { Clear-Work (@($workspace, $first, $edited, $archive, $back, $media, $disk, $captured) + @(Get-ChildItem -LiteralPath $WorkDirectory -Filter 'atelier*.swm' -ErrorAction SilentlyContinue | ForEach-Object FullName)) }

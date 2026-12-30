@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Ntlike.Core.Conversion;
+using Ntlike.WimFormat;
 
 namespace Ntlike.Core.Imaging;
 
@@ -27,6 +28,20 @@ internal static class WimEditions
             return Known.GetOrAdd((file.FullName, file.Length, file.LastWriteTimeUtc), key => ReadFile(key.Path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Identifiant écrit dans l'en-tête ; null si le fichier n'est pas une image lisible.</summary>
+    public static Guid? ReadId(Func<Stream> open)
+    {
+        try
+        {
+            using var stream = open();
+            return WimContainer.Read(stream).Id;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
         {
             return null;
         }

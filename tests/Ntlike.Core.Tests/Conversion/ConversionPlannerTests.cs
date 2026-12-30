@@ -47,7 +47,7 @@ public sealed class ConversionPlannerTests
         Assert.Equal(["sources", "edition-1", "edition-2", "verify", "finish"], Steps(Request(wim) with { Compression = CompressionKind.Fast }));
         Assert.Equal(["sources", "edition-1", "information", "split", "verify", "finish"], Steps(Request(wim, @"D:\b.swm", format: InstallImageFormat.Swm) with { Editions = [new(0, 2) { Name = "A" }] }));
         Assert.Equal(["sources", "disk", "finish"], Steps(Request(wim, @"D:\b.vhdx", ConversionResult.VirtualDisk) with { Editions = [new(0, 2)] }));
-        Assert.Equal(["sources", "media", "finish"], Steps(Request(Media(), @"D:\support", ConversionResult.Folder)));
+        Assert.Equal(["sources", "media", "verify", "finish"], Steps(Request(Media(), @"D:\support", ConversionResult.Folder)));
         Assert.Equal(["sources", "media", "edition-1", "edition-2", "verify", "finish"], Steps(Request(Media(), @"D:\support", ConversionResult.Folder, InstallImageFormat.Wim)));
 
         var disk = Source(@"D:\poste.vhdx", kind: ConversionSourceKind.VirtualDisk, images: Image(1, string.Empty, build: 0, architecture: ImageArchitecture.Unknown));
@@ -66,6 +66,27 @@ public sealed class ConversionPlannerTests
         Assert.Contains(@"D:\Sortie\neuf.iso", text, StringComparison.Ordinal);
         Assert.Equal("convert:finish", plan.Steps[^1].Id);
     }
+
+    [Theory]
+    [InlineData("CCCOMA_X64FRE_FR-FR_DV9", null, "CCCOMA_X64FRE_FR-FR_DV9")]
+    [InlineData("CCCOMA_X64FRE_FR-FR_DV9", " ATELIER ", "ATELIER")]
+    [InlineData("a/b", null, "NTLIKE_WIN")]
+    [InlineData(null, "", "NTLIKE_WIN")]
+    public void Iso_KeepsTheLabelOfItsMedia(string? label, string? chosen, string expected)
+    {
+        var request = Request(Media() with { Label = label }, @"D:\Sortie\neuf.iso", ConversionResult.Iso) with { IsoLabel = chosen };
+
+        Assert.Equal(expected, ConversionPlanner.LabelOf(request));
+        Assert.Contains(ConversionPlanner.BuildPlan(request).Steps.SelectMany(s => s.Actions).OfType<PowerShellAction>(), a => a.Script!.Contains($"'{expected}'", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(InstallImageFormat.Swm, 700L << 20, 700)]
+    [InlineData(InstallImageFormat.Swm, (700L << 20) + 1, 701)]
+    [InlineData(InstallImageFormat.Swm, 3000, 50)]
+    [InlineData(InstallImageFormat.Wim, 700L << 20, 3800)]
+    public void PartSize_StaysThatOfTheSet(InstallImageFormat format, long bytes, int expected) =>
+        Assert.Equal(expected, ConversionRequest.PartSizeOf(Source(@"D:\a.swm", format) with { LargestPartBytes = bytes }));
 
     [Fact]
     public void ScopeAlwaysCloses_AndAFailureCleansUp()
@@ -119,6 +140,35 @@ public sealed class ConversionPlannerTests
     }
 
     [Fact]
+    public void PartsOfAnotherImage_AreReplacedOnlyOnRequest()
+    {
+        var inputs = new InMemoryPlanInputs();
+        foreach (var part in Directory.GetFiles(Data("swm")))
+        {
+            inputs.AddBytes(@"D:\Sortie\" + Path.GetFileName(part), File.ReadAllBytes(part));
+        }
+
+        inputs.AddText(@"D:\Sortie\installe5.swm", "x").AddText(@"D:\Sortie\install02.swm", "x");
+        var request = Request(Source(@"D:\a.wim"), @"D:\Sortie\install.swm", format: InstallImageFormat.Swm);
+
+        // Les parties du jeu remplacé partent avec lui.
+        Assert.Empty(ConversionPlanner.FindForeignParts(request, inputs));
+        inputs.AddBytes(@"D:\Sortie\install5.swm", File.ReadAllBytes(Data("install.wim")));
+        Assert.Equal([@"D:\Sortie\install5.swm"], ConversionPlanner.FindForeignParts(request, inputs));
+
+        // Sans la première partie, les autres sont celles d'une image dont le résultat prendrait le nom.
+        var alone = new InMemoryPlanInputs().AddBytes(@"D:\Sortie\install2.swm", File.ReadAllBytes(Data("swm", "install2.swm")));
+        Assert.Contains("install2.swm", Issue(request, ConversionIssues.DestinationExists, alone).Message, StringComparison.Ordinal);
+        Assert.False(ConversionPlanner.BuildPlan(request with { Overwrite = true }, inputs: alone).HasErrors);
+        Assert.Empty(ConversionPlanner.FindForeignParts(request with { Destination = @"D:\Sortie\install.wim", Format = InstallImageFormat.Wim }, alone));
+
+        // Un support changé sur place a le même nom d'image.
+        var media = Source(@"D:\support", kind: ConversionSourceKind.MediaFolder);
+        var place = new InMemoryPlanInputs().AddText(@"D:\support\sources\install.wim", "x").AddText(@"D:\support\sources\install2.swm", "x");
+        Assert.Equal([@"D:\support\sources\install2.swm"], ConversionPlanner.FindForeignParts(Request(media, @"D:\support", ConversionResult.Folder, InstallImageFormat.Swm), place));
+    }
+
+    [Fact]
     public void Media_SaysWhatItsSetupCannotInstall()
     {
         var newest = Media(images: Image(1, "Windows 11 Pro", build: 26100));
@@ -138,6 +188,43 @@ public sealed class ConversionPlannerTests
         // Un programme d'installation 32 bits installe aussi du 64 bits.
         var x86 = newest with { Setup = new SetupVersion(ImageArchitecture.X86, 26100, 1) };
         NoIssue(Request(x86, @"D:\tout", ConversionResult.Folder), ConversionIssues.SetupArchitecture);
+    }
+
+    [Theory]
+    [InlineData(17763, 20348, "Server", true)]
+    [InlineData(17763, 19045, "Client", true)]
+    [InlineData(26100, 28000, "Client", true)]
+    [InlineData(19041, 19045, "Client", false)]
+    [InlineData(26100, 26200, "Client", false)]
+    public void SeveralVersions_AreThoseThatShareNoUpdate(int first, int second, string type, bool expected)
+    {
+        var newest = Media(images: Image(1, "A", build: second, type: type));
+        var request = Request(newest, @"D:\tout", ConversionResult.Folder) with { Sources = [newest, Source(@"D:\b.wim", images: Image(1, "B", build: first, type: type))] };
+
+        Assert.Equal(expected, ConversionPlanner.BuildPlan(request).Issues.Any(i => i.Code == ConversionIssues.SeveralVersions));
+    }
+
+    [Theory]
+    [InlineData(null, false, true)]
+    [InlineData("[Channel]\r\nRetail\r\n", false, false)]
+    [InlineData(null, true, false)]
+    public void GatheredEditions_AreAllOffered_WhenNothingSaysSo(string? config, bool chosen, bool added)
+    {
+        // Sans ei.cfg, la clé du micrologiciel d'un PC de marque choisit à la place de l'utilisateur.
+        var media = Media() with { EditionConfig = config, AnswerFile = chosen ? "<MetaData><Key>/IMAGE/INDEX</Key></MetaData>" : null };
+        var request = Request(media, @"D:\s", ConversionResult.Folder) with { Sources = [media, Source(@"D:\b.wim", images: Image(1, "Autre"))] };
+
+        var written = ConversionPlanner.BuildPlan(request).Steps.SelectMany(s => s.Actions).OfType<WriteTextFileAction>().SingleOrDefault();
+        Assert.Equal(added ? "[Channel]\r\nRetail\r\n[VL]\r\n0\r\n" : null, written?.Content);
+        if (added)
+        {
+            Assert.Equal("ei.cfg est ajouté, pour que toutes les éditions soient proposées.", Issue(request, ConversionIssues.EditionFiles).Message);
+        }
+
+        // Une seule source, une seule édition, ou l'option : le support reste comme il est.
+        NoIssue(request with { Sources = [media] }, ConversionIssues.EditionFiles);
+        NoIssue(request with { Editions = [new(1, 1)] }, ConversionIssues.EditionFiles);
+        NoIssue(request with { KeepEditionFiles = true }, ConversionIssues.EditionFiles);
     }
 
     [Fact]

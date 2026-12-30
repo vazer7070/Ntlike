@@ -152,8 +152,9 @@ Installation sans question : les réponses sont jointes au support. Avec **Sans 
 - **Général** : variante, mises à jour, écrans gardés avec leur réponse, redémarrage ou arrêt à la fin.
 - **Disque** : tout le disque, LVM, partitions choisies ou question posée. Disque désigné par sa taille, son modèle ou son numéro de série ;
   chiffrement, TPM, RAID. En RAID 1, 5, 6 ou 10, le poste démarre encore quand un disque manque, n'importe lequel. Pour remplacer un disque :
-  `sgdisk -R /dev/nouveau /dev/restant` (table des partitions d'un disque resté en place), `mkfs.fat -F 32` sur la partition EFI du nouveau, puis `mdadm --add` pour
-  ses partitions de RAID. La partition EFI se remplit au démarrage suivant ; pour Ubuntu Server 22.04 et suivants, lancer `dpkg-reconfigure grub-efi-amd64-signed`.
+  `sgdisk -R /dev/nouveau /dev/restant` (table des partitions d'un disque resté en place), `sgdisk -G /dev/nouveau` (ses propres identifiants), `mkfs.fat -F 32` sur
+  la partition EFI du nouveau, puis `mdadm --add` pour ses partitions de RAID (`zpool replace` avec ZFS). La partition EFI se remplit au démarrage suivant ;
+  pour Ubuntu Server 22.04 et suivants, lancer `dpkg-reconfigure grub-efi-amd64-signed` et cocher les partitions EFI des deux disques.
   En BIOS : `grub-install /dev/nouveau` (`grub2-install` pour Fedora, Red Hat et SUSE).
 - **Compléments** : commandes, lignes ajoutées aux réponses, ou fichier de réponses complet.
 - **Autres installations** : d'autres entrées du menu, avec leurs différences (salle de cours, atelier…).

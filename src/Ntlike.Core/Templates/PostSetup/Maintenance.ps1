@@ -449,7 +449,8 @@ function Get-NtlikeRemainingSecrets {
 
     if (-not (Test-NtlikeCountedLogon)) {
         if ($null -ne (Get-NtlikeLogonValue -Name 'DefaultPassword')) { $script:NtlikeWinlogonKey + '!DefaultPassword' }
-        if ([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') { 'Secret LSA DefaultPassword (ouverture automatique sans fin)' }
+        # Après la dernière ouverture comptée, Windows laisse AutoAdminLogon à 1 et le nombre à 0 jusqu'au démarrage suivant.
+        if (([string](Get-NtlikeLogonValue -Name 'AutoAdminLogon') -eq '1') -and ($null -eq (Get-NtlikeLogonValue -Name 'AutoLogonCount'))) { 'Secret LSA DefaultPassword (ouverture automatique sans fin)' }
     }
 
     # Écrits par Windows : trouvés après chaque processus aux arguments secrets, ou commandes et texte d'un script sensible.

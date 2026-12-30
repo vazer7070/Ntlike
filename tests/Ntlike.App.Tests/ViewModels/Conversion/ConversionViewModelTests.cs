@@ -11,6 +11,7 @@ using Ntlike.App.ViewModels.Conversion;
 using Ntlike.Core.Conversion;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
 using Ntlike.Tests.Shared;
 
@@ -22,14 +23,17 @@ public sealed class ConversionViewModelTests : IDisposable
     private const string Wim = @"D:\Images\install.wim";
 
     private readonly FinishHost _host;
+    private readonly InMemoryPlanInputs _inputs = new();
     private LinuxImageInfo? _linux;
+    private Func<ConversionSource, ConversionSource> _change = source => source;
 
     public ConversionViewModelTests()
     {
         _host = new FinishHost(services =>
         {
             services.AddSingleton<LinuxImageRead>((_, _, _) => _linux);
-            services.AddSingleton(ConversionFiles.Read);
+            services.AddSingleton<IPlanInputs>(_inputs);
+            services.AddSingleton<ConversionSourceRead>(path => _change(ConversionFiles.Read(path)));
         });
     }
 
@@ -125,6 +129,49 @@ public sealed class ConversionViewModelTests : IDisposable
         Assert.Equal((Wim, InstallImageFormat.Wim), (box.Destination, box.Target!.Format));
         Assert.Equal(kept, box.Editions.Count(e => e.IsChecked));
         Assert.Equal("install.wim sera remplacé", box.ReplacesText);
+    });
+
+    [Fact]
+    public void PartsOfAnotherImage_AreNamedBeforeTheyAreReplaced() => UiThread.Run(async () =>
+    {
+        _inputs.AddText(@"D:\Images\neuf2.swm", "x");
+        var box = await OpenAsync(new ConversionStart(Wim));
+        box.Target = box.Targets.First(t => t.Value.Format == InstallImageFormat.Swm).Value;
+        box.Destination = @"D:\Images\neuf.swm";
+        await box.Checking;
+        Assert.Equal("neuf2.swm sera remplacé", box.ReplacesText);
+
+        _host.Files.AddFile(@"D:\Images\neuf.swm", "x");
+        box.Destination = @"D:\Images\NEUF.swm";
+        await box.Checking;
+        Assert.Equal("NEUF.swm, neuf2.swm seront remplacés", box.ReplacesText);
+
+        _host.Dialogs.ConfirmAnswer = false;
+        await box.StartCommand.ExecuteAsync(null);
+        Assert.Contains(@"D:\Images\neuf2.swm", Assert.Single(_host.Dialogs.Messages).Message, StringComparison.Ordinal);
+        Assert.Null(box.Run);
+    });
+
+    [Fact]
+    public void SplitSet_KeepsTheSizeOfItsParts_WhenItIsChanged() => UiThread.Run(async () =>
+    {
+        _change = source => source with { LargestPartBytes = 700L << 20 };
+        var set = @"D:\Images\install.swm";
+
+        Assert.Equal(700, (await OpenAsync(new ConversionStart(set) { Edition = 1, Change = EditionChange.Rename })).PartSizeMb);
+        Assert.Equal(ConversionRequest.DefaultPartSizeMb, (await OpenAsync(new ConversionStart(set))).PartSizeMb);
+    });
+
+    [Fact]
+    public void Iso_ShowsTheLabelItWillHave() => UiThread.Run(async () =>
+    {
+        var label = "CCCOMA_X64";
+        _change = source => source with { Kind = ConversionSourceKind.Iso, MediaImage = "install.wim", Label = label };
+        var box = await OpenAsync(new ConversionStart(Wim));
+        Assert.Equal(label, box.DefaultIsoLabel);
+
+        label = null!;
+        Assert.Equal("NTLIKE_WIN", (await OpenAsync(new ConversionStart(Wim))).DefaultIsoLabel);
     });
 
     [Fact]

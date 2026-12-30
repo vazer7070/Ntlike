@@ -104,6 +104,24 @@ public sealed class BuildQueueItem
         return found.Where(f => f.Index is not null).Select(f => f.Index!.Value).Distinct().Order().ToList();
     }
 
+    /// <summary>Remplace les variantes du preset par celles qui ont été choisies ; sans choix, le preset n'est pas changé.</summary>
+    /// <param name="preset">Preset Linux de la construction, modifié.</param>
+    /// <param name="linux">Image Linux de la source.</param>
+    /// <returns>Variantes choisies que l'image n'a pas.</returns>
+    public IReadOnlyList<string> ChooseVariants(Preset preset, LinuxImageInfo linux)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        ArgumentNullException.ThrowIfNull(linux);
+        if (Variants.Count == 0)
+        {
+            return [];
+        }
+
+        var chosen = Variants.Select(name => (Name: name, Id: LinuxTargets.Find(linux, name)?.Id)).ToList();
+        preset.Linux.Image.Variants = chosen.Select(c => c.Id).OfType<string>().Distinct().ToList();
+        return chosen.Where(c => c.Id is null).Select(c => c.Name).ToList();
+    }
+
     /// <summary>Demande de construction de cet élément.</summary>
     /// <param name="indexes">Numéros actuels des éditions (<see cref="FindIndexes"/>).</param>
     /// <param name="images">Éditions lues dans la source.</param>
@@ -120,9 +138,24 @@ public sealed class BuildQueueItem
         IsoOutputPath = string.IsNullOrWhiteSpace(Iso) ? null : Iso,
     };
 
-    /// <summary>Fichiers que produira la construction, sans lire la source.</summary>
-    public IReadOnlyList<string> OutputsOf(Preset preset) =>
-        BuildOutputs.Of(new PlanContext(preset, ToRequest(), new WorkspaceLayout(Workspace), SecretResolver.Basic)).Select(o => o.Path).ToList();
+    /// <summary>Fichiers que produira la construction ; ceux d'un preset Linux dépendent de l'image.</summary>
+    /// <param name="preset">Preset de la construction.</param>
+    /// <param name="linux">Image Linux de la source ; null si elle ne se lit pas : aucun fichier n'est annoncé.</param>
+    public IReadOnlyList<string> OutputsOf(Preset preset, LinuxImageInfo? linux = null)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        if (preset.System == PresetSystem.Linux)
+        {
+            // Le preset peut servir à d'autres constructions : ses variantes ne changent que dans une copie.
+            preset = Variants.Count == 0 ? preset : PresetSerializer.Load(PresetSerializer.Save(preset)).Preset;
+            if (linux is null || ChooseVariants(preset, linux).Count > 0)
+            {
+                return [];
+            }
+        }
+
+        return BuildOutputs.Of(new PlanContext(preset, ToRequest(linux: linux), new WorkspaceLayout(Workspace), SecretResolver.Basic)).Select(o => o.Path).ToList();
+    }
 
     internal BuildQueueItem Copy() => JsonSerializer.Deserialize<BuildQueueItem>(JsonSerializer.Serialize(this, NtlikeJson.Options), NtlikeJson.Options)!;
 }
@@ -183,6 +216,20 @@ public sealed class BuildQueue(string? path = null)
         {
             throw new InvalidDataException($"Liste de constructions illisible : {Path}", ex);
         }
+    }
+
+    /// <summary>Constructions, dont l'état est celui d'aujourd'hui : une construction « en cours » dont le programme n'est plus là devient annulée.</summary>
+    /// <exception cref="InvalidDataException">Fichier illisible : il n'est pas effacé.</exception>
+    public IReadOnlyList<BuildQueueItem> LoadCurrent()
+    {
+        var items = Load();
+        if (items.All(i => i.State != BuildQueueState.Running) || TryRun() is not { } free)
+        {
+            return items;
+        }
+
+        free.Dispose();
+        return Load();
     }
 
     /// <summary>Change la liste ; deux programmes ne se marchent pas dessus.</summary>
@@ -290,12 +337,14 @@ public sealed class BuildQueue(string? path = null)
     /// <summary>Fichiers écrits par plusieurs constructions : la dernière efface celui des autres.</summary>
     /// <param name="items">Constructions à comparer.</param>
     /// <param name="load">Lit un preset ; null s'il est illisible, ce que sa construction dira.</param>
-    public static IReadOnlyList<(string Path, IReadOnlyList<string> Ids)> FindShared(IEnumerable<BuildQueueItem> items, Func<string, Preset?> load)
+    /// <param name="readLinux">Lit une image Linux ; null si elle est absente ou illisible.</param>
+    public static IReadOnlyList<(string Path, IReadOnlyList<string> Ids)> FindShared(IEnumerable<BuildQueueItem> items, Func<string, Preset?> load, Func<string, LinuxImageInfo?> readLinux)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(load);
-        return items.Select(i => (i.Id, Preset: load(i.Preset), Item: i)).Where(i => i.Preset is { System: PresetSystem.Windows })
-            .SelectMany(i => i.Item.OutputsOf(i.Preset!).Select(path => (i.Id, Path: path)))
+        ArgumentNullException.ThrowIfNull(readLinux);
+        return items.Select(i => (i.Id, Preset: load(i.Preset), Item: i)).Where(i => i.Preset is not null)
+            .SelectMany(i => i.Item.OutputsOf(i.Preset!, i.Preset!.System == PresetSystem.Linux ? readLinux(i.Item.Source) : null).Select(path => (i.Id, Path: path)))
             .GroupBy(o => o.Path, StringComparer.OrdinalIgnoreCase).Where(g => g.Select(o => o.Id).Distinct().Count() > 1)
             .Select(g => (g.Key, (IReadOnlyList<string>)g.Select(o => o.Id).Distinct().ToList())).ToList();
     }
@@ -303,7 +352,10 @@ public sealed class BuildQueue(string? path = null)
     /// <summary>Prochaine construction à faire, ou null.</summary>
     public BuildQueueItem? Next() => Load().FirstOrDefault(i => i.State == BuildQueueState.Waiting);
 
-    /// <summary>Espace de travail propre à une construction : deux d'entre elles ne partagent ni support, ni montage, ni résultat.</summary>
+    /// <summary>
+    /// Espace de travail propre à une construction : deux d'entre elles ne partagent ni support, ni montage, ni résultat, même celui d'une
+    /// construction qui n'est plus dans la liste.
+    /// </summary>
     private static string FreeWorkspace(List<BuildQueueItem> items, string root, string name)
     {
         var stem = IsoOutputPath.SanitizeFileName(string.IsNullOrWhiteSpace(name) ? "Construction" : name);
@@ -311,10 +363,22 @@ public sealed class BuildQueue(string? path = null)
         for (var n = 1; ; n++)
         {
             var folder = JoinLocal(root, "Liste", n == 1 ? stem : $"{stem} {n.ToString(CultureInfo.InvariantCulture)}");
-            if (items.All(i => !WinPath.EqualsPath(i.Workspace, folder)))
+            if (items.All(i => !WinPath.EqualsPath(i.Workspace, folder)) && !HasResult(JoinLocal(folder, "Output")))
             {
                 return folder;
             }
+        }
+    }
+
+    private static bool HasResult(string folder)
+    {
+        try
+        {
+            return Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
         }
     }
 

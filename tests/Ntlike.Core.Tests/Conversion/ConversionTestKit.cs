@@ -13,16 +13,19 @@ namespace Ntlike.Core.Tests.Conversion;
 /// <summary>Test avec le remplaçant de DISM : hors Windows, avec <c>pwsh</c> et wimtools (jamais livré avec le produit).</summary>
 public sealed class WimToolsFactAttribute : FactAttribute
 {
-    public WimToolsFactAttribute()
-    {
-        if (OperatingSystem.IsWindows() || !PwshRunner.IsAvailable || !Has("wimlib-imagex"))
-        {
-            Skip = "Demande pwsh et wimtools, hors Windows.";
-        }
-    }
+    public WimToolsFactAttribute() => Skip = Reason;
+
+    /// <summary>Ce qui manque ici, ou null.</summary>
+    internal static string? Reason { get; } = OperatingSystem.IsWindows() || !PwshRunner.IsAvailable || !Has("wimlib-imagex") ? "Demande pwsh et wimtools, hors Windows." : null;
 
     private static bool Has(string name) =>
         (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).Any(d => File.Exists(Path.Combine(d, name)));
+}
+
+/// <inheritdoc cref="WimToolsFactAttribute"/>
+public sealed class WimToolsTheoryAttribute : TheoryAttribute
+{
+    public WimToolsTheoryAttribute() => Skip = WimToolsFactAttribute.Reason;
 }
 
 /// <summary>Images d'essai et exécution d'un plan de conversion.</summary>
@@ -103,6 +106,16 @@ internal static partial class ConversionTestKit
         esac
         """;
 
+    /// <summary>Compte ce que la mise en place déplace et efface, et l'arrête net au moment voulu.</summary>
+    private const string Cut = """
+        $NtlCutAt = #CUT#
+        $global:NtlCount = 0
+        function Step-NtlikeCut { $global:NtlCount++; if ($global:NtlCount -eq $NtlCutAt) { Write-Host 'coupure'; [Console]::Out.Flush(); [System.Diagnostics.Process]::GetCurrentProcess().Kill() } }
+        function Move-Item { [CmdletBinding()] param($LiteralPath, $Destination, [switch]$Force) Step-NtlikeCut; Microsoft.PowerShell.Management\Move-Item @PSBoundParameters }
+        function Remove-Item { [CmdletBinding()] param($LiteralPath, [switch]$Recurse, [switch]$Force) Step-NtlikeCut; Microsoft.PowerShell.Management\Remove-Item @PSBoundParameters }
+
+        """;
+
     private const string Robocopy = """
         #!/bin/bash
         from="$1"; to="$2"; mkdir -p "$to"; cp -r "$from/." "$to/"; shift 2; x=0
@@ -118,9 +131,12 @@ internal static partial class ConversionTestKit
     /// <param name="folder">Dossier de l'essai.</param>
     /// <param name="mounted">Contenu montré à la place d'un ISO ou d'un disque monté, par rang de source.</param>
     /// <param name="environment">Réglages du remplaçant de DISM.</param>
+    /// <param name="cut">Coupe la mise en place juste avant ce déplacement ou cet effacement (1 : le premier) ; les sources ne sont alors pas fermées.</param>
+    /// <param name="crash">Coupure de courant : rien ne revient en arrière.</param>
+    /// <param name="only">Seule étape jouée, sans son préfixe ; null : toutes.</param>
     /// <returns>Sortie, et message d'erreur ou null.</returns>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416", Justification = "Essais hors Windows.")]
-    public static (string Output, string? Error) Run(BuildPlan plan, string folder, IReadOnlyDictionary<string, string>? mounted = null, IReadOnlyDictionary<string, string>? environment = null)
+    public static (string Output, string? Error) Run(BuildPlan plan, string folder, IReadOnlyDictionary<string, string>? mounted = null, IReadOnlyDictionary<string, string>? environment = null, int cut = 0, bool crash = false, string? only = null)
     {
         Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
         var tools = Directory.CreateDirectory(Path.Combine(folder, "outils", "System32")).FullName;
@@ -128,7 +144,7 @@ internal static partial class ConversionTestKit
         {
             var file = Path.Combine(tools, name);
             File.WriteAllText(file, text.ReplaceLineEndings("\n"));
-            File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            MakeExecutable(file);
         }
 
         var variables = new Dictionary<string, string>(environment ?? new Dictionary<string, string>())
@@ -141,11 +157,16 @@ internal static partial class ConversionTestKit
         foreach (var step in plan.Steps)
         {
             rollback = step.OpensScope?.Rollback ?? rollback;
+            if (only is not null && step.Id != "convert:" + only)
+            {
+                continue;
+            }
+
             foreach (var action in step.Actions)
             {
                 if (Execute(action) is { } error)
                 {
-                    foreach (var undo in rollback)
+                    foreach (var undo in crash ? [] : rollback)
                     {
                         Execute(undo);
                     }
@@ -171,13 +192,26 @@ internal static partial class ConversionTestKit
                         Directory.Delete(path, recursive: true);
                     }
 
-                    File.Delete(path);
+                    if (File.Exists(path))
+                    {
+                        File.Delete(path);
+                    }
+
                     return null;
                 case WriteTextFileAction write:
+                    Directory.CreateDirectory(Path.GetDirectoryName(Local(write.Path))!);
                     File.WriteAllText(Local(write.Path), write.Content);
                     return null;
+                case PowerShellAction { Description: var description } when cut > 0 && description!.StartsWith("Fermer", StringComparison.Ordinal):
+                    return null;
                 case PowerShellAction script:
-                    var result = PwshRunner.Run(Prepare(script.Script, Path.Combine(tools, "dism.exe"), mounted), variables);
+                    var text = Prepare(script.Script, Path.Combine(tools, "dism.exe"), mounted);
+                    if (cut > 0 && script.Description!.StartsWith("Mettre en place", StringComparison.Ordinal))
+                    {
+                        text = Cut.Replace("#CUT#", cut.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal) + text;
+                    }
+
+                    var result = PwshRunner.Run(text, variables);
                     output.AppendLine(result.Output);
                     return result.Succeeded ? null : result.Output;
                 default:
@@ -185,6 +219,9 @@ internal static partial class ConversionTestKit
             }
         }
     }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416", Justification = "Essais hors Windows.")]
+    public static void MakeExecutable(string file) => File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
     public static string Local(string path) => path.Replace('\\', '/');
 
@@ -220,9 +257,12 @@ internal static partial class ConversionTestKit
     }
 
     /// <summary>Vérifie tout le contenu d'un fichier image avec wimtools : « ok », ou ce qu'ils disent.</summary>
-    public static string Verify(string path)
+    public static string Verify(string path) => WimLib(["verify", path, .. path.EndsWith(".swm", StringComparison.Ordinal) ? [$"--ref={Path.ChangeExtension(path, null)}*.swm"] : Array.Empty<string>()]);
+
+    /// <summary>Lance wimtools : « ok », ou ce qu'ils disent.</summary>
+    public static string WimLib(params string[] arguments)
     {
-        using var process = Process.Start(new ProcessStartInfo("wimlib-imagex", ["verify", path, .. path.EndsWith(".swm", StringComparison.Ordinal) ? [$"--ref={Path.ChangeExtension(path, null)}*.swm"] : Array.Empty<string>()]) { RedirectStandardOutput = true, RedirectStandardError = true })!;
+        using var process = Process.Start(new ProcessStartInfo("wimlib-imagex", arguments) { RedirectStandardOutput = true, RedirectStandardError = true })!;
         var text = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEnd();
         process.WaitForExit();

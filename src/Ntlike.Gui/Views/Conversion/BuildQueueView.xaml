@@ -22,17 +22,23 @@
                Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
     <TextBlock DockPanel.Dock="Top" Text="Aucune construction" Style="{StaticResource CaptionText}"
                Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
-    <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Constructions à faire" VerticalAlignment="Top"
+    <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Constructions à faire" VerticalAlignment="Top" Grid.IsSharedSizeScope="True"
              Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
       <ListBox.ItemTemplate>
         <DataTemplate>
-          <DockPanel Background="Transparent" ToolTip="{Binding Item.Preset}">
-            <DockPanel.ContextMenu>
+          <Grid Background="Transparent" ToolTip="{Binding Item.Preset}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" SharedSizeGroup="Links" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.ContextMenu>
               <ContextMenu>
                 <MenuItem Header="Construire malgré les erreurs" IsChecked="{Binding Item.AllowErrors, Mode=OneWay}" Click="OnToggleErrors" />
               </ContextMenu>
-            </DockPanel.ContextMenu>
-            <TextBlock DockPanel.Dock="Left" FontSize="14" Width="24">
+            </Grid.ContextMenu>
+            <TextBlock FontSize="14" Width="24">
               <TextBlock.Style>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource IconText}">
                   <Setter Property="Text" Value="&#xE823;" />
@@ -61,25 +67,27 @@
                 </Style>
               </TextBlock.Style>
             </TextBlock>
-            <Button DockPanel.Dock="Right" Content="&#xE712;" Style="{StaticResource IconButton}" Margin="8,0,0,0" Click="OnMenuButton" ToolTip="Options de la construction" AutomationProperties.Name="Options de la construction" />
-            <Button DockPanel.Dock="Right" Content="Dossier" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
-                    Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                    Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}}" />
-            <Button DockPanel.Dock="Right" Content="Journal" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
-                    Command="{Binding DataContext.OpenFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Log}"
-                    Visibility="{Binding Log, Converter={StaticResource NullToVisibility}}" />
-            <Button DockPanel.Dock="Right" Content="Rapport" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
-                    Command="{Binding DataContext.OpenFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Report}"
-                    Visibility="{Binding Report, Converter={StaticResource NullToVisibility}}" />
-            <StackPanel VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding SourceText}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="380"
+                <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="320" />
+                <TextBlock Text="{Binding SourceText}" Style="{StaticResource CaptionText}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right"
                            VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="{Binding Item.Source}" />
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
               </DockPanel>
               <TextBlock Text="{Binding ResultText}" Style="{StaticResource CaptionText}" Margin="0,2,0,0" />
             </StackPanel>
-          </DockPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button Content="Rapport" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                      Command="{Binding DataContext.OpenFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Report}"
+                      Visibility="{Binding Report, Converter={StaticResource NullToVisibility}}" />
+              <Button Content="Journal" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                      Command="{Binding DataContext.OpenFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Log}"
+                      Visibility="{Binding Log, Converter={StaticResource NullToVisibility}}" />
+              <Button Content="Dossier" Style="{StaticResource LinkButton}" Margin="12,0,0,0"
+                      Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                      Visibility="{Binding IsDone, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
+            <Button Grid.Column="3" Content="&#xE712;" Style="{StaticResource IconButton}" Margin="8,0,0,0" Click="OnMenuButton" ToolTip="Options de la construction" AutomationProperties.Name="Options de la construction" />
+          </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>

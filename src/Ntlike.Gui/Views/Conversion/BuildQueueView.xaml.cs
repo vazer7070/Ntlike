@@ -14,7 +14,7 @@ public partial class BuildQueueView : UserControl
 
     private void OnMenuButton(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Parent: DockPanel { ContextMenu: { } menu } } button)
+        if (sender is Button { Parent: Grid { ContextMenu: { } menu } } button)
         {
             menu.DataContext = button.DataContext;
             menu.PlacementTarget = button;

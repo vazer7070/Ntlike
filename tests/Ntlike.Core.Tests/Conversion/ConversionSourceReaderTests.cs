@@ -45,6 +45,26 @@ public sealed class ConversionSourceReaderTests : IDisposable
         Assert.Equal(["install.swm", "install2.swm", "install3.swm", "install4.swm"], source.Parts.Select(Path.GetFileName));
         Assert.Equal(source.Parts[0], source.Path);
         Assert.Equal(source.Parts.Sum(p => new FileInfo(p).Length), source.ImageBytes);
+        Assert.Equal(source.Parts.Max(p => new FileInfo(p).Length), source.LargestPartBytes);
+    }
+
+    [Fact]
+    public void Read_KeepsTheNameOfTheChosenPart_BesideACopyOfTheSet()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root.FullName, "support", "sources")).FullName;
+        foreach (var part in Directory.GetFiles(Data("swm")))
+        {
+            File.Copy(part, Path.Combine(folder, Path.GetFileName(part)));
+            File.Copy(part, Path.Combine(folder, Path.GetFileName(part).Replace("install", "avant", StringComparison.Ordinal)));
+        }
+
+        Assert.Equal(["install.swm", "install2.swm", "install3.swm", "install4.swm"], ConversionSourceReader.Read(Path.Combine(folder, "install3.swm")).Parts.Select(Path.GetFileName));
+        Assert.Equal(["avant.swm", "avant2.swm", "avant3.swm", "avant4.swm"], ConversionSourceReader.Read(Path.Combine(folder, "avant.swm")).Parts.Select(Path.GetFileName));
+        Assert.Equal(["install.swm", "install2.swm", "install3.swm", "install4.swm"], ConversionSourceReader.Read(Path.Combine(_root.FullName, "support")).Parts);
+
+        // Une partie renommée comble un numéro manquant.
+        File.Delete(Path.Combine(folder, "install2.swm"));
+        Assert.Equal(["install.swm", "avant2.swm", "install3.swm", "install4.swm"], ConversionSourceReader.Read(Path.Combine(_root.FullName, "support")).Parts);
     }
 
     [Fact]
@@ -81,6 +101,8 @@ public sealed class ConversionSourceReaderTests : IDisposable
             Assert.Equal(new SetupVersion(ImageArchitecture.Amd64, 26100, 1742), source.Setup);
             Assert.StartsWith("[EditionID]", source.EditionConfig, StringComparison.Ordinal);
             Assert.True(source.HasProductKeyFile);
+            Assert.Equal(kind == ConversionSourceKind.Iso ? "CCCOMA" : null, source.Label);
+            Assert.Equal(source.ImageBytes, source.LargestPartBytes);
             Assert.Equal(new FileInfo(Data("install.esd")).Length, source.ImageBytes);
             Assert.True(source.OtherBytes > new FileInfo(Data("install.wim")).Length);
             Assert.DoesNotContain("unattend", source.ToString(), StringComparison.Ordinal);
@@ -148,6 +170,35 @@ public sealed class ConversionSourceReaderTests : IDisposable
         using var stream = File.OpenRead(copy);
 
         Assert.False(WimContainer.CheckIntegrity(stream, null!));
+    }
+
+    [WimToolsTheory]
+    [InlineData("install.wim")]
+    [InlineData("install.esd")]
+    public void AddIntegrity_WritesTheTableThatWimToolsWrite(string name)
+    {
+        var copy = _root.Combine(name);
+        File.Copy(Data(name), copy);
+        Assert.False(WimContainer.AddIntegrity(copy, null!));
+        Assert.Equal("ok", WimLib("optimize", copy, "--no-check"));
+        var bare = new FileInfo(copy).Length;
+
+        Assert.True(WimContainer.AddIntegrity(copy, null!));
+
+        using (var stream = File.OpenRead(copy))
+        {
+            Assert.True(WimContainer.CheckIntegrity(stream, null!));
+            Assert.Equal(bare + 12 + 20, stream.Length);
+        }
+
+        Assert.Equal("ok", Verify(copy));
+
+        // wimtools s'arrête sur une table fausse avant toute lecture.
+        Assert.Equal("ok", WimLib("info", copy, "1", "Atelier", "--check"));
+        var bytes = File.ReadAllBytes(copy);
+        bytes[300] ^= 1;
+        File.WriteAllBytes(copy, bytes);
+        Assert.Contains("integrity", WimLib("info", copy, "1", "Autre", "--check"), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

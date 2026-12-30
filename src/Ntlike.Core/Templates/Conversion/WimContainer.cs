@@ -148,6 +148,50 @@ namespace Ntlike.WimFormat
         }
 
         /// <summary>
+        /// Écrit la table d'intégrité d'un fichier qui n'en a pas, à sa fin, comme DISM : une empreinte par bloc de 10 Mio, des données à la fin de la
+        /// table des ressources. À employer sur une copie. Faux si la table existe déjà.
+        /// </summary>
+        public static bool AddIntegrity(string path, Action<double> progress)
+        {
+            const int size = 10 * 1024 * 1024;
+            using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                WimContainer wim = Read(stream);
+                if (wim.HasIntegrity) { return false; }
+                long end = Ends(wim._header, LookupEntry);
+                if (end <= HeaderSize || end > stream.Length) { throw new InvalidDataException("Image WIM incomplète : sa table des ressources manque."); }
+                int count = (int)((end - HeaderSize + size - 1) / size);
+                byte[] table = new byte[12 + (count * 20)];
+                Buffer.BlockCopy(BitConverter.GetBytes(table.Length), 0, table, 0, 4);
+                Buffer.BlockCopy(BitConverter.GetBytes(count), 0, table, 4, 4);
+                Buffer.BlockCopy(BitConverter.GetBytes(size), 0, table, 8, 4);
+                byte[] buffer = new byte[size];
+                stream.Position = HeaderSize;
+                using (SHA1 sha = SHA1.Create())
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        int length = (int)Math.Min(size, end - stream.Position);
+                        if (Fill(stream, buffer, length) < length) { throw new EndOfStreamException(); }
+                        Buffer.BlockCopy(sha.ComputeHash(buffer, 0, length), 0, table, 12 + (i * 20), 20);
+                        if (progress != null) { progress(100.0 * (i + 1) / count); }
+                    }
+                }
+
+                // La table d'abord, l'en-tête qui la désigne ensuite.
+                long start = stream.Length;
+                stream.Position = start;
+                stream.Write(table, 0, table.Length);
+                stream.Flush(true);
+                WriteEntry(wim._header, IntegrityEntry, start, table.Length);
+                stream.Position = 0;
+                stream.Write(wim._header, 0, HeaderSize);
+                stream.Flush(true);
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Change la description d'images : une valeur null garde l'ancienne, une valeur vide la retire. Les données ne bougent pas ; à employer
         /// sur une copie, jamais sur un jeu découpé.
         /// </summary>

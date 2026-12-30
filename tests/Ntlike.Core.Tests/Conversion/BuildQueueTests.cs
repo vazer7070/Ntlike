@@ -2,6 +2,7 @@ using Ntlike.Core.Conversion;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Execution;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Conversion;
 
@@ -30,6 +31,31 @@ public sealed class BuildQueueTests : IDisposable
         Assert.Equal((@"C:\NTLike\Liste\Poste", @"C:\NTLike\Liste\Poste 2"), (first.Workspace, second.Workspace));
         Assert.StartsWith("/home/admin/NTLike/Liste/Ubuntu", linux.Workspace, StringComparison.Ordinal);
         Assert.Equal("Windows 11 Pro", Queue().Load()[0].EditionsText);
+    }
+
+    [Fact]
+    public void Add_LeavesTheResultOfARemovedBuild()
+    {
+        var root = _root.Combine("espace");
+        var queue = Queue();
+        var first = queue.Add(Item(), root);
+        Assert.Equal(root + "/Liste/Poste", first.Workspace.Replace('\\', '/'));
+
+        // Un journal seul ne garde pas le dossier ; un résultat, si.
+        Directory.CreateDirectory(Path.Combine(first.Workspace, "Logs"));
+        File.WriteAllText(Path.Combine(first.Workspace, "Logs", "a.log"), "x");
+        Directory.CreateDirectory(Path.Combine(first.Workspace, "Output"));
+        queue.Remove(["1"]);
+        Assert.Equal(first.Workspace, queue.Add(Item(), root).Workspace);
+        File.WriteAllText(Path.Combine(first.Workspace, "Output", "poste.iso"), "x");
+        queue.Remove(["1"]);
+
+        Assert.Equal(first.Workspace + " 2", queue.Add(Item(), root).Workspace);
+
+        // Refaite, elle garde le sien.
+        queue.Update("1", i => i.State = BuildQueueState.Succeeded);
+        queue.Reset(["1"]);
+        Assert.Equal(first.Workspace + " 2", queue.Next()!.Workspace);
     }
 
     [Fact]
@@ -103,9 +129,50 @@ public sealed class BuildQueueTests : IDisposable
         queue.Add(item, @"C:\NTLike");
         queue.Add(Item("Autre"), @"C:\NTLike");
 
-        var (path, ids) = Assert.Single(BuildQueue.FindShared(queue.Load(), _ => new Preset()));
+        var (path, ids) = Assert.Single(BuildQueue.FindShared(queue.Load(), _ => new Preset(), _ => null));
         Assert.Equal(@"D:\ISO\poste.iso", path);
         Assert.Equal(["1", "2"], ids);
+    }
+
+    [Fact]
+    public void FilesOfALinuxImage_WrittenTwice_AreNamed()
+    {
+        var preset = new Preset { System = PresetSystem.Linux };
+        preset.Linux.Output.Iso.Path = @"D:\ISO\ubuntu.iso";
+        BuildQueueItem[] items = [new() { Id = "1", Source = "a.iso", Workspace = @"C:\A" }, new() { Id = "2", Source = "a.iso", Workspace = @"C:\B" }];
+
+        var (path, ids) = Assert.Single(BuildQueue.FindShared(items, _ => preset, _ => LinuxSamples.UbuntuServer()));
+        Assert.Equal((@"D:\ISO\ubuntu.iso", 2), (path, ids.Count));
+
+        // Une image qui ne se lit pas : rien n'est annoncé, sa construction dira pourquoi.
+        Assert.Empty(BuildQueue.FindShared(items, _ => preset, _ => null));
+    }
+
+    [Fact]
+    public void ChosenVariants_ReplaceThoseOfThePreset()
+    {
+        var image = LinuxSamples.UbuntuServer();
+        var preset = new Preset { System = PresetSystem.Linux };
+        preset.Linux.Image.Variants.Add(image.Variants[0].Id);
+        preset.Linux.Output.Iso.Enabled = false;
+        preset.Linux.Output.Disk.Enabled = true;
+        var item = new BuildQueueItem { Source = "a.iso", Workspace = @"C:\A" };
+
+        Assert.Empty(item.ChooseVariants(preset, image));
+        Assert.Equal([image.Variants[0].Id], preset.Linux.Image.Variants);
+        Assert.Single(item.OutputsOf(preset, image));
+
+        // Par numéro ou par nom, comme « ntlike queue add --index » ; le preset donné ne change pas.
+        item.Variants.AddRange(["2", image.Variants[0].Id]);
+        Assert.Equal(2, item.OutputsOf(preset, image).Count);
+        Assert.Equal([image.Variants[0].Id], preset.Linux.Image.Variants);
+
+        Assert.Empty(item.ChooseVariants(preset, image));
+        Assert.Equal([image.Variants[1].Id, image.Variants[0].Id], preset.Linux.Image.Variants);
+
+        item.Variants.Add("absente");
+        Assert.Equal(["absente"], item.ChooseVariants(preset, image));
+        Assert.Empty(item.OutputsOf(preset, image));
     }
 
     [Fact]

@@ -756,6 +756,7 @@ public class PostSetupSecretsTests
         Assert.Equal(kept, sandbox.Winlogon("DefaultPassword") is not null);
         Assert.Equal(kept, File.Exists(Path.Combine(sandbox.Root, "lsa-DefaultPassword")));
         Assert.Equal(kept, sandbox.Log("Deferred").Contains(@"Secret encore présent : HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon!DefaultPassword", StringComparison.Ordinal));
+        Assert.Equal(kept, sandbox.Log("Deferred").Contains("Secret encore présent : Secret LSA DefaultPassword (ouverture automatique sans fin)", StringComparison.Ordinal));
         Assert.All(sandbox.AllLogs(), l => Assert.DoesNotContain(Secret, l));
     }
 

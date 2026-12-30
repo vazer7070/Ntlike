@@ -225,7 +225,7 @@
             </DockPanel>
             <DockPanel Style="{StaticResource RowPanel}" Visibility="{Binding IsIso, Converter={StaticResource BoolToVisibility}}">
               <TextBlock Text="Étiquette" Style="{StaticResource RowLabel}" />
-              <TextBox Text="{Binding IsoLabel, UpdateSourceTrigger=PropertyChanged}" Width="220" HorizontalAlignment="Left" infra:Placeholder.Text="Celle de la source"
+              <TextBox Text="{Binding IsoLabel, UpdateSourceTrigger=PropertyChanged}" Width="220" HorizontalAlignment="Left" infra:Placeholder.Text="{Binding DefaultIsoLabel}"
                        AutomationProperties.Name="Étiquette" />
             </DockPanel>
             <DockPanel Style="{StaticResource RowPanel}" Visibility="{Binding IsIso, Converter={StaticResource BoolToVisibility}}">

@@ -69,6 +69,12 @@ public sealed record ConversionSource
     /// <summary>Taille des autres fichiers du support.</summary>
     public long OtherBytes { get; init; }
 
+    /// <summary>Taille du plus gros fichier de l'image d'installation.</summary>
+    public long LargestPartBytes { get; init; }
+
+    /// <summary>Étiquette de l'ISO, ou null.</summary>
+    public string? Label { get; init; }
+
     /// <summary>L'image a une table d'intégrité.</summary>
     public bool HasIntegrity { get; init; }
 

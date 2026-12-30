@@ -54,6 +54,12 @@ internal sealed class AnalysisInputs(IPlanInputs inner, CancellationToken cancel
         return inner.WaitsForKey(path);
     }
 
+    public Guid? ReadImageId(string path)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.ReadImageId(path);
+    }
+
     public IReadOnlyList<WimImageInfo>? ReadEditions(string path)
     {
         cancellationToken.ThrowIfCancellationRequested();
