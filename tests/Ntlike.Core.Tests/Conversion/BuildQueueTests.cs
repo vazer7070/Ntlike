@@ -39,7 +39,7 @@ public sealed class BuildQueueTests : IDisposable
         var root = _root.Combine("espace");
         var queue = Queue();
         var first = queue.Add(Item(), root);
-        Assert.Equal(root + "/Liste/Poste", first.Workspace.Replace('\\', '/'));
+        Assert.Equal(root.Replace('\\', '/') + "/Liste/Poste", first.Workspace.Replace('\\', '/'));
 
         // Un journal seul ne garde pas le dossier ; un résultat, si.
         Directory.CreateDirectory(Path.Combine(first.Workspace, "Logs"));

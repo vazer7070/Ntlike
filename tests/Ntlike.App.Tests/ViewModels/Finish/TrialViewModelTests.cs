@@ -40,8 +40,13 @@ public sealed class TrialViewModelTests : IDisposable
     {
         get
         {
+            // Écrite une seule fois : sous Windows, la page qui la lit empêche de la récrire.
             var path = Path.Combine(_folder.FullName, "image.iso");
-            File.WriteAllText(path, "x");
+            if (!File.Exists(path))
+            {
+                File.WriteAllText(path, "x");
+            }
+
             return path;
         }
     }

@@ -161,6 +161,8 @@ public sealed class ConversionCommandTests : IDisposable
     [Fact]
     public void Linux_image_becomes_another_disk_or_archive()
     {
+        // Les chemins sont ceux de l'ordinateur du test : sous Windows, un hôte Linux refuserait « C:\… ».
+        _host.Host.IsWindows = OperatingSystem.IsWindows();
         var root = _directory.File("noble.squashfs");
         File.WriteAllBytes(root, TestSquashFs.Write(new FakeLinuxRoot().File("/etc/os-release", "ID=ubuntu\nVERSION_ID=\"24.04\"\n")));
 
