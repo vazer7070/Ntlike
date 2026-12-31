@@ -146,6 +146,41 @@ public sealed class InstalledScriptTests
         Assert.True(pc.Exists(@"Program Files\Jeu\jeu.exe"));
     }
 
+    /// <summary>DISM refuse la liste des applications sur Server Core, celle des capacités avant Windows 10 : elles y sont vides, et tout le reste est comparé.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("Server Core", "20348", new[] { "apps" }, false)]
+    [InlineData("Server Core", "9600", new[] { "apps", "capabilities" }, false)]
+    [InlineData("Server", "9600", new[] { "capabilities" }, false)]
+    [InlineData("Client", "26200", new[] { "apps" }, true)]
+    [InlineData("Server", "26100", new[] { "capabilities" }, true)]
+    public void AListThatThisWindowsDoesNotHave_IsEmpty(string installation, string build, string[] lists, bool incomplete)
+    {
+        using var pc = new InstalledSandbox();
+        var preset = Fill(pc);
+        pc.Text(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallationType", installation);
+        pc.Text(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber", build);
+        foreach (var list in lists)
+        {
+            pc.Add("lists", list);
+        }
+
+        preset.Components.RemovePaths.Add(@"Windows\SystemApps\ParentalControls_cw5n1h2txyewy");
+
+        var result = pc.Compare(preset);
+
+        var found = result.Differences.Select(d => d.Name.Replace('/', '\\')).ToList();
+        Assert.Equal(incomplete, result.Incomplete);
+        Assert.Equal(!lists.Contains("apps"), found.Contains("Clipchamp.Clipchamp"));
+        Assert.Equal(!lists.Contains("capabilities"), found.Contains("App.StepsRecorder~~~~0.0.1.0"));
+        Assert.Contains("SMB1Protocol", found);
+        Assert.Contains(@"Program Files\Jeu", found);
+        if (!incomplete)
+        {
+            Assert.Empty(result.Notes);
+            Assert.Contains("OpenSSH.Server~~~~0.0.1.0", found);
+        }
+    }
+
     [UnixPowerShellFact]
     public void Apply_MakesTheComputerCompliant_ThenHasNothingToDo()
     {

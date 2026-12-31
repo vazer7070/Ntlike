@@ -156,14 +156,29 @@ function Test-NtlList {
 
 # ----- Lectures de Windows ---------------------------------------------------
 
+# Liste refusée par un Windows qui n'en a pas : vide. Refusée par un autre, c'est une vraie erreur.
+function Assert-NtlListExpected {
+    param([string]$List, $ErrorRecord)
+    $version = $NtlHost.Software + '\Microsoft\Windows NT\CurrentVersion'
+    $build = [int][string][Ntlike.Offline.Registry]::Read($version, 'CurrentBuildNumber')
+    $core = [string][Ntlike.Offline.Registry]::Read($version, 'InstallationType') -in @('Server Core', 'Nano Server')
+    # Applications : Windows 8, jamais Server Core. Capacités : Windows 10.
+    $lacks = $(if ($List -eq 'apps') { $core -or $build -lt 9200 } else { $build -lt 10240 })
+    if (-not $lacks) { throw $ErrorRecord }
+}
+
 function Get-NtlHostPackages {
     # Applications : provisionnées pour les nouveaux comptes, puis installées pour ceux qui existent.
     $image = Get-NtlImage
-    foreach ($app in @(Get-AppxProvisionedPackage @image)) {
+    $provisioned = @()
+    try { $provisioned = @(Get-AppxProvisionedPackage @image) } catch { Assert-NtlListExpected -List 'apps' -ErrorRecord $_ }
+    foreach ($app in $provisioned) {
         @{ Provisioned = $true; Name = [string]$app.DisplayName; Package = [string]$app.PackageName }
     }
     if ($NtlHost.Online) {
-        foreach ($app in @(Get-AppxPackage -AllUsers)) {
+        $installed = @()
+        try { $installed = @(Get-AppxPackage -AllUsers) } catch { Assert-NtlListExpected -List 'apps' -ErrorRecord $_ }
+        foreach ($app in $installed) {
             if ($app.IsFramework -or $app.IsResourcePackage -or ([string]$app.SignatureKind -eq 'System')) { continue }
             @{ Provisioned = $false; Name = [string]$app.Name; Package = [string]$app.PackageFullName }
         }
@@ -172,7 +187,9 @@ function Get-NtlHostPackages {
 
 function Get-NtlHostCapabilities {
     $image = Get-NtlImage
-    foreach ($item in @(Get-WindowsCapability @image -LimitAccess)) { @{ Name = [string]$item.Name; State = [string]$item.State } }
+    $items = @()
+    try { $items = @(Get-WindowsCapability @image -LimitAccess) } catch { Assert-NtlListExpected -List 'capabilities' -ErrorRecord $_ }
+    foreach ($item in $items) { @{ Name = [string]$item.Name; State = [string]$item.State } }
 }
 
 function Get-NtlHostFeatures {

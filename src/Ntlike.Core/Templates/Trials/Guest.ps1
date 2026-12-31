@@ -91,7 +91,11 @@ if (-not $Quick) {
     $facts.events = @(Read-NtlPart 'Journal Système' { Get-NtlEvents })
     $facts.autoLogonPassword = ($null -ne (Get-NtlRegistry -Key ($NtlWindows + '\Winlogon') -Name 'DefaultPassword'))
     $facts.answerFiles = @(foreach ($file in @('Panther\unattend.xml', 'Panther\unattend-original.xml', 'Panther\Unattend\unattend.xml', 'System32\Sysprep\unattend.xml')) { $path = Join-Path $env:SystemRoot $file; if (Test-Path -LiteralPath $path) { $path } })
-    $facts.applications = @(Read-NtlPart 'Applications' { Get-AppxPackage -AllUsers | ForEach-Object { [string]$_.Name } | Sort-Object -Unique })
+    $facts.applications = @(Read-NtlPart 'Applications' {
+            # Server Core n'a pas d'applications.
+            try { Get-AppxPackage -AllUsers | ForEach-Object { [string]$_.Name } | Sort-Object -Unique }
+            catch { if ([string](Get-NtlRegistry -Key $NtlWindows -Name 'InstallationType') -ne 'Server Core') { throw } }
+        })
     $facts.repeated = @(Read-NtlPart 'Étapes' {
             foreach ($file in @(Get-ChildItem -LiteralPath ([Environment]::ExpandEnvironmentVariables('@@LOGS@@')) -Filter '*.result.json' -File -ErrorAction SilentlyContinue)) {
                 @(([System.IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json).steps | Group-Object -Property name | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
