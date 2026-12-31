@@ -202,6 +202,53 @@ public sealed class DomainPlannerTests
         Assert.Equal(DomainJoinMode.Unattend, DomainPlanner.EffectiveJoin(preset.Unattend, domain).Mode);
     }
 
+    /// <summary>Un nom saisi n'est connu qu'une fois demandé : mêmes règles qu'un modèle sans nom de repli.</summary>
+    [Fact]
+    public void An_asked_name_moves_the_join_of_the_answer_file_after_the_installation()
+    {
+        var domain = PostSetupJoin();
+        domain.Mode = DomainJoinMode.Unattend;
+        var preset = PresetWith(domain, u => u.ComputerNameMode = ComputerNameMode.Prompt);
+        var context = TestContexts.Create(preset);
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+
+        var hooks = context.Contributions.SetupCompleteHooks;
+        Assert.Equal([DomainPlanner.ComputerNameLabel, DomainPlanner.PostSetupJoinLabel], hooks.Select(h => h.Label));
+        Assert.All(hooks, h => Assert.Contains("Get-NtlikeAskedName -Root $NtlikeRoot", h.PowerShell, StringComparison.Ordinal));
+        Assert.Equal("La jonction est faite après l'installation, sous le nom saisi.", Assert.Single(context.Issues, i => i.Code == "NTL-DOM-037").Message);
+        Assert.DoesNotContain(context.Issues, i => i.Code is "NTL-DOM-014" or "NTL-DOM-020");
+        Assert.DoesNotContain("UnattendedJoin", UnattendPlanner.EmbedInImage(context).SelectMany(s => s.Actions).OfType<WriteTextFileAction>().Single().Content, StringComparison.Ordinal);
+
+        // Compte pré-créé : pas de compte de jonction, la post-installation ne peut pas joindre.
+        domain.UnsecureJoin = true;
+        context = TestContexts.Create(preset);
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-020" && i.Severity == IssueSeverity.Warning);
+        Assert.Empty(context.Contributions.SetupCompleteHooks);
+    }
+
+    [Theory]
+    [InlineData(DomainJoinMode.None, true)]
+    [InlineData(DomainJoinMode.Workgroup, true)]
+    [InlineData(DomainJoinMode.PostSetup, false)]
+    public void An_asked_name_is_checked_at_the_first_start(DomainJoinMode mode, bool restarts)
+    {
+        var domain = PostSetupJoin();
+        domain.Mode = mode;
+        domain.Workgroup = "COMPTA";
+        domain.RebootAfterJoin = false;
+        var context = TestContexts.Create(PresetWith(domain, u => u.ComputerNameMode = ComputerNameMode.Prompt));
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+
+        var hook = context.Contributions.SetupCompleteHooks[0];
+        Assert.Equal((DomainPlanner.ComputerNameLabel, PostSetupHookStage.Early, DomainPlanner.ComputerNameHookOrder, false), (hook.Label, hook.Stage, hook.Order, hook.ContainsSecret));
+        ScriptChecks.AssertPowerShell40(hook.PowerShell);
+        Assert.Equal(restarts, hook.PowerShell.Contains("Request-NtlikeReboot", StringComparison.Ordinal));
+
+        // Le nom saisi est le plus souvent déjà en service : pas de redémarrage pour rien.
+        Assert.False(context.Contributions.RebootRequired);
+    }
+
     [Fact]
     public void The_check_of_the_account_needs_a_join_after_the_installation()
     {

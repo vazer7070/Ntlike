@@ -228,6 +228,26 @@ public sealed class DomainJoinScriptTests
         Assert.EndsWith("|" + joinedAs, Assert.Single(Joins(output)), StringComparison.Ordinal);
     }
 
+    /// <summary>Le nom saisi pendant l'installation, ou celui du poste si la question n'a pas eu de réponse.</summary>
+    [Theory]
+    [InlineData("name=PC-SAISI", "RENAME|PC-SAISI", "PC-SAISI")]
+    [InlineData("error=console sans clavier", null, "DESKTOP-A1B2C3D")]
+    [InlineData(null, null, "DESKTOP-A1B2C3D")]
+    public void The_computer_joins_under_the_name_typed_during_the_installation(string? answer, string? renamed, string joinedAs)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var setup = "$NtlikeRoot = Join-Path $env:SystemRoot 'NTLike'"
+            + (answer is null ? string.Empty : $"\n$null = New-Item -ItemType Directory -Path (Join-Path $NtlikeRoot 'State') -Force\n[System.IO.File]::WriteAllLines((Join-Path $NtlikeRoot 'State/ComputerName.txt'), [string[]]@('{answer}', 'clone='))");
+        var output = Run(Settings(ComputerNameMode.Prompt, null), string.Empty, setup);
+
+        Assert.Equal(renamed, output.SingleOrDefault(l => l.StartsWith("RENAME|", StringComparison.Ordinal)));
+        Assert.EndsWith("|" + joinedAs, Assert.Single(Joins(output)), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_member_of_the_domain_is_left_alone()
     {
@@ -447,6 +467,7 @@ public sealed class DomainJoinScriptTests
     [InlineData(ComputerNameMode.Fixed, "PC-0042")]
     [InlineData(ComputerNameMode.Pattern, "PC-{SERIAL:6}")]
     [InlineData(ComputerNameMode.Random, null)]
+    [InlineData(ComputerNameMode.Prompt, null)]
     public void The_script_reads_no_localized_tool_output_and_does_not_trigger_automatic_logging(ComputerNameMode mode, string? name)
     {
         var script = DomainJoinScripts.PostSetupJoin(Settings(mode, name));

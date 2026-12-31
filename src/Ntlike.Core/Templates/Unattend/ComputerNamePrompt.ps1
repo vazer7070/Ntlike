@@ -1,5 +1,6 @@
-# Passe specialize : demande le nom de l'ordinateur et le garde pour le premier démarrage. Le script reste sur le poste : un poste
-# copié d'une machine de référence demande son propre nom.
+# Passe specialize : demande le nom de l'ordinateur, l'écrit dans le fichier de réponses que Windows est en train de lire et le garde
+# pour le premier démarrage, qui renomme l'ordinateur si Windows n'en a pas tenu compte. Le script reste sur le poste : un poste copié
+# d'une machine de référence demande son propre nom.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $ntlTitle = 'Nom de l''ordinateur'
@@ -105,6 +106,48 @@ function Save-NtlAnswer([string]$Key, [string]$Value) {
     [System.IO.File]::WriteAllLines($ntlAnswer, [string[]]@(($Key + '=' + $Value), ('clone=' + $ntlClone)))
 }
 
+function Set-NtlAnswerFile([string]$Path, [string]$Name) {
+    # Nom de la passe specialize ; le reste du fichier et son encodage ne changent pas. Faux si le fichier ne donne aucun nom.
+    $document = New-Object System.Xml.XmlDocument
+    $document.PreserveWhitespace = $true
+    $document.Load($Path)
+    $names = New-Object System.Xml.XmlNamespaceManager($document.NameTable)
+    $names.AddNamespace('u', 'urn:schemas-microsoft-com:unattend')
+    $nodes = @($document.SelectNodes('/u:unattend/u:settings[@pass="specialize"]/u:component[@name="Microsoft-Windows-Shell-Setup"]/u:ComputerName', $names))
+    if ($nodes.Count -eq 0) { return $false }
+    foreach ($node in $nodes) { $node.InnerText = $Name }
+    $start = [System.IO.File]::ReadAllBytes($Path)
+    $settings = New-Object System.Xml.XmlWriterSettings
+    $settings.NewLineChars = "`r`n"
+    if (($start[0] -eq 0xFF) -and ($start[1] -eq 0xFE)) { $settings.Encoding = [System.Text.Encoding]::Unicode }
+    elseif (($start[0] -eq 0xFE) -and ($start[1] -eq 0xFF)) { $settings.Encoding = [System.Text.Encoding]::BigEndianUnicode }
+    else { $settings.Encoding = New-Object System.Text.UTF8Encoding(($start[0] -eq 0xEF)) }
+    $stream = New-Object System.IO.MemoryStream
+    $writer = [System.Xml.XmlWriter]::Create($stream, $settings)
+    $document.Save($writer)
+    $writer.Close()
+    # Copié d'un support, le fichier peut être en lecture seule.
+    [System.IO.File]::SetAttributes($Path, 'Normal')
+    [System.IO.File]::WriteAllBytes($Path, $stream.ToArray())
+    return $true
+}
+
+function Set-NtlAnswerFiles([string]$Name) {
+    # Fichier désigné par le registre, puis endroits où Windows cherche ses réponses une fois installé (documentation de Microsoft).
+    $places = @([Environment]::ExpandEnvironmentVariables([string](Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\Setup' -Name UnattendFile -ErrorAction SilentlyContinue).UnattendFile))
+    foreach ($relative in @('Panther\unattend.xml', 'Panther\Unattend\unattend.xml', 'Panther\Unattend\autounattend.xml', 'System32\Sysprep\unattend.xml')) { $places += Join-Path $env:SystemRoot $relative }
+    $written = @()
+    foreach ($place in $places) {
+        # Un support d'installation reste tel quel.
+        if ((-not $place) -or ($written -contains $place) -or (-not $place.StartsWith($env:SystemRoot, [System.StringComparison]::OrdinalIgnoreCase))) { continue }
+        if (-not (Test-Path -LiteralPath $place -PathType Leaf)) { continue }
+        try { if (Set-NtlAnswerFile $place $Name) { $written += $place } }
+        catch { Write-NtlikeLog -Message ('{0} : {1}' -f $place, $_.Exception.Message) -Level Warning }
+    }
+    if ($written.Count -gt 0) { Write-NtlikeLog -Message ('Nom écrit dans {0}.' -f ($written -join ', ')) }
+    else { Write-NtlikeLog -Message 'Aucun fichier de réponses ne reçoit le nom : le premier démarrage le donnera.' }
+}
+
 $ntlClone = ''
 try {
     # Date de la préparation de Windows (sysprep) : un redémarrage au milieu de la passe ne repose pas la question, une copie si.
@@ -114,7 +157,8 @@ try {
         foreach ($ntlLine in [System.IO.File]::ReadAllLines($ntlAnswer)) { if ($ntlLine -match '^(\w+)=(.*)$') { $ntlKept[$Matches[1]] = $Matches[2] } }
     }
     if ($ntlKept['name'] -and ($ntlKept['clone'] -eq $ntlClone)) {
-        Write-NtlikeLog -Message ('Nom déjà saisi : {0}.' -f $ntlKept['name'])
+        $ntlName = $ntlKept['name']
+        Write-NtlikeLog -Message ('Nom déjà saisi : {0}.' -f $ntlName)
     }
     else {
         try { $ntlName = Read-NtlName 'Show-NtlWindow' }
@@ -125,6 +169,8 @@ try {
         Save-NtlAnswer 'name' $ntlName
         Write-NtlikeLog -Message ('Nom saisi : {0}.' -f $ntlName)
     }
+    try { Set-NtlAnswerFiles $ntlName }
+    catch { Write-NtlikeLog -Message ('Fichier de réponses : ' + $_.Exception.Message) -Level Warning }
 }
 catch {
     Write-NtlikeLog -Message ('Nom de l''ordinateur non demandé : ' + $_.Exception.Message) -Level Error

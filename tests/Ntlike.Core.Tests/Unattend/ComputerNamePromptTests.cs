@@ -215,6 +215,96 @@ public sealed class ComputerNamePromptTests : IDisposable
         Assert.Contains("name=PC-03", State.Split(Environment.NewLine));
     }
 
+    private const string AnswerFile = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <!-- Équipe -->
+        <unattend xmlns="urn:schemas-microsoft-com:unattend">
+          <settings pass="oobeSystem"><component name="Microsoft-Windows-Shell-Setup"><ComputerName>AUTRE</ComputerName></component></settings>
+          <settings pass="specialize">
+            <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64"><ComputerName>*</ComputerName><RegisteredOwner>A &amp; B</RegisteredOwner></component>
+          </settings>
+        </unattend>
+        """;
+
+    /// <summary>Le nom remplace celui de la passe specialize, partout où Windows peut lire ses réponses, sans rien changer d'autre.</summary>
+    [Theory]
+    [InlineData("utf-8", false)]
+    [InlineData("utf-8", true)]
+    [InlineData("utf-16", false)]
+    [InlineData("utf-16", true)]
+    [InlineData("utf-16BE", false)]
+    public void The_name_is_written_in_the_answer_files_that_windows_reads(string encoding, bool prefix)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var text = AnswerFile.ReplaceLineEndings("\r\n").Replace("utf-8", encoding, StringComparison.Ordinal);
+        if (prefix)
+        {
+            text = System.Text.RegularExpressions.Regex.Replace(text, "<(/?)(?=[a-zA-Z])", "<$1u:").Replace("xmlns=", "xmlns:u=", StringComparison.Ordinal);
+        }
+
+        Encoding bytes = encoding switch { "utf-8" => new UTF8Encoding(encoderShouldEmitUTF8Identifier: prefix), "utf-16" => Encoding.Unicode, _ => Encoding.BigEndianUnicode };
+        string[] places = [@"Panther\unattend.xml", @"Panther\Unattend\unattend.xml", @"System32\Sysprep\unattend.xml", @"Panther\pointe.xml"];
+        var files = places.Select(p => Path.Combine([Windows, .. p.Split('\\')])).ToList();
+        foreach (var file in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text, bytes);
+        }
+
+        File.SetAttributes(files[0], FileAttributes.ReadOnly);
+        Run(Asked(), $"$global:UnattendFile = '{files[3]}'\n" + Pass("'PC-01'"));
+
+        Assert.All(files, file =>
+        {
+            Assert.Equal(text.Replace("*", "PC-01", StringComparison.Ordinal), File.ReadAllText(file, bytes), ignoreCase: true);
+            Assert.Equal(bytes.GetPreamble(), File.ReadAllBytes(file).Take(bytes.GetPreamble().Length));
+        });
+        Assert.Contains("Nom écrit dans " + files[3], Log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_missing_or_foreign_answer_file_leaves_the_name_to_the_first_start()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(Path.Combine(Windows, "Panther", "Unattend"));
+        File.WriteAllText(Path.Combine(Windows, "Panther", "unattend.xml"), "<unattend xmlns=\"urn:schemas-microsoft-com:unattend\" />");
+        File.WriteAllText(Path.Combine(Windows, "Panther", "Unattend", "unattend.xml"), "<unattend");
+        var support = Path.Combine(_root, "autounattend.xml");
+        File.WriteAllText(support, AnswerFile);
+
+        Run(Asked(), $"$global:UnattendFile = '{support}'\n" + Pass("'PC-01'"));
+
+        Assert.Contains("name=PC-01", State.Split(Environment.NewLine));
+        Assert.Equal(AnswerFile, File.ReadAllText(support));
+        Assert.Contains("Aucun fichier de réponses ne reçoit le nom", Log, StringComparison.Ordinal);
+        Assert.Contains("[WARNING]", Log, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_restart_writes_the_same_name_again()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var panther = Path.Combine(Windows, "Panther", "unattend.xml");
+        Directory.CreateDirectory(Path.GetDirectoryName(panther)!);
+        File.WriteAllText(panther, AnswerFile);
+
+        Run(Asked(), Pass("'PC-01'") + $"[System.IO.File]::WriteAllText('{panther}', '{AnswerFile.Replace("'", "''", StringComparison.Ordinal)}')\n" + Pass("'PC-02'"));
+
+        Assert.Contains("<ComputerName>PC-01</ComputerName>", File.ReadAllText(panther), StringComparison.Ordinal);
+    }
+
     /// <summary>La vraie fenêtre, dans Windows PowerShell 5.1 : le texte arrive et le bouton le rend.</summary>
     [Fact]
     public void The_real_window_gives_the_typed_text()

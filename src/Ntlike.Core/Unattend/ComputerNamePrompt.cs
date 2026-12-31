@@ -12,7 +12,8 @@ namespace Ntlike.Core.Unattend;
 
 /// <summary>
 /// Nom demandé pendant l'installation (<see cref="ComputerNameMode.Prompt"/>) : Windows ne pose plus la question depuis Windows 10. Un
-/// script de l'image la pose pendant la passe specialize et garde la réponse pour le premier démarrage.
+/// script de l'image la pose pendant la passe specialize, écrit la réponse dans le fichier que Windows est en train de lire et la garde
+/// pour le premier démarrage, qui renomme l'ordinateur si Windows n'en a pas tenu compte.
 /// </summary>
 /// <remarks>
 /// Le script reste sur le poste, comme ceux des cartes réseau : un poste copié d'une machine de référence demande son propre nom. Sans
@@ -26,10 +27,27 @@ internal static class ComputerNamePrompt
     public const string ScriptName = "ComputerName.ps1";
 
     /// <summary>
-    /// Réponse, relative à <c>C:\Windows</c> : lignes <c>name=</c> (nom saisi) ou <c>error=</c> (question impossible), et <c>clone=</c>
+    /// Réponse, relative à la charge utile : lignes <c>name=</c> (nom saisi) ou <c>error=</c> (question impossible), et <c>clone=</c>
     /// (préparation de Windows à laquelle elle répond).
     /// </summary>
-    public const string AnswerFile = @"Setup\NTLike\State\ComputerName.txt";
+    public const string AnswerFile = @"State\ComputerName.txt";
+
+    /// <summary>Réponse gardée, lue sur le poste : <c>Name</c> et <c>Error</c>, vides sans question.</summary>
+    public const string AnswerFunction = $$"""
+        function Get-NtlikeAskedName {
+            # Nom saisi pendant l'installation, ou raison pour laquelle il n'a pas pu l'être. Root : charge utile sur le poste.
+            param([string]$Root)
+            $found = @{ Name = ''; Error = '' }
+            try {
+                foreach ($line in [System.IO.File]::ReadAllLines((Join-Path $Root '{{AnswerFile}}'))) {
+                    if ($line -match '^name=(\S+)$') { $found.Name = $Matches[1] }
+                    elseif ($line -match '^error=(.+)$') { $found.Error = $Matches[1] }
+                }
+            }
+            catch { }
+            return $found
+        }
+        """;
 
     /// <summary>Raison du refus d'un nom déjà pris par un compte local du preset : Windows ne pourrait pas créer ce compte.</summary>
     public const string AccountProblem = "nom déjà utilisé par un compte local";

@@ -143,6 +143,67 @@ public sealed class ComputerNameRuntimeTests
         Assert.Contains("JOIN COMPTA-ABCDEF", log);
     }
 
+    /// <summary>Nom saisi que Windows n'a pas pris : renommé avant les logiciels, puis un redémarrage ; déjà en service, rien à faire.</summary>
+    [Theory]
+    [InlineData("name=COMPTA-7", "RENAME COMPTA-7", true)]
+    [InlineData("name=win-7q2kd81lp0a", null, false)]
+    public void The_name_typed_during_the_installation_is_given_at_the_first_start(string answer, string? renamed, bool restarts)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = CreateAsked(answer);
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        var log = sandbox.Log();
+        Assert.Equal(renamed is not null, log.Contains("RENAME ", StringComparison.Ordinal));
+        Assert.Contains((renamed is null ? "Script 02 : Provisoire" : "Script 01 : Sage", "Succeeded"), sandbox.Steps());
+        Assert.Equal(restarts, log.Contains("demandé : True", StringComparison.Ordinal));
+        if (renamed is not null)
+        {
+            Assert.True(IndexOf(log, renamed) < IndexOf(log, ">>> Script 01 : Sage"));
+        }
+    }
+
+    [Fact]
+    public void A_question_that_could_not_be_asked_is_a_failed_step()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = CreateAsked("error=console sans clavier");
+
+        sandbox.Run();
+
+        Assert.Contains(("Nom de l'ordinateur", "Failed"), sandbox.Steps().Select(s => (s.Item1.Split(" : ")[^1], s.Item2)));
+        Assert.Contains("nom non demandé, WIN-7Q2KD81LP0A gardé : console sans clavier", sandbox.Log(), StringComparison.Ordinal);
+        Assert.DoesNotContain("RENAME ", sandbox.Log(), StringComparison.Ordinal);
+    }
+
+    private static PostSetupSandbox CreateAsked(string answer)
+    {
+        var context = Context(NewPreset(p =>
+        {
+            p.PostSetup.WaitForNetwork = false;
+            p.PostSetup.CleanupAnswerFiles = false;
+            p.PostSetup.RebootWhenDone = false;
+            p.Unattend.Enabled = true;
+            p.Unattend.ComputerNameMode = ComputerNameMode.Prompt;
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Sage", Content = "Write-Output ok", Conditions = new DeploymentConditions { ComputerNames = ["COMPTA-*"] } });
+            p.PostSetup.Scripts.Add(new ScriptItem { Name = "Provisoire", Content = "Write-Output ok", Conditions = new DeploymentConditions { ComputerNames = ["WIN-*"] } });
+        }));
+        _ = DomainPlanner.ApplyOffline(context).ToList();
+        var sandbox = new PostSetupSandbox(context, Computer);
+        sandbox.Write(@"State\ComputerName.txt", answer + "\r\nclone=\r\n");
+        return sandbox;
+    }
+
     private static PostSetupSandbox Create(DomainJoinMode mode, string pattern, RestartBehavior restart = RestartBehavior.AtEnd)
     {
         var context = Context(NewPreset(p =>

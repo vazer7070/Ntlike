@@ -25,7 +25,8 @@ namespace Ntlike.Core.Domain;
 /// <item>Modèle de nom (<see cref="ComputerNameMode.Pattern"/>) sans jonction, en groupe de travail ou avec une jonction après
 /// l'installation : extrait SetupComplete initial qui calcule le nom et renomme le poste (<c>Rename-Computer</c>, redémarrage).</item>
 /// <item>Nom demandé à l'installation (<see cref="ComputerNameMode.Prompt"/>) : script de la question
-/// (<see cref="ComputerNamePrompt"/>), copié dans l'image.</item>
+/// (<see cref="ComputerNamePrompt"/>), copié dans l'image, et extrait SetupComplete initial qui renomme le poste si Windows ne porte pas
+/// le nom saisi.</item>
 /// </list>
 /// </remarks>
 public static class DomainPlanner
@@ -123,7 +124,7 @@ public static class DomainPlanner
     /// <summary>
     /// Jonction réellement faite. Un modèle sans nom de repli (<see cref="ComputerNameFallback.None"/>) n'est connu qu'une fois
     /// Windows installé : le fichier de réponses joindrait le poste sous un nom aléatoire, et la post-installation s'en charge à sa
-    /// place, avec le même compte. Un compte ordinateur pré-créé (<see cref="DomainJoinOptions.UnsecureJoin"/>) n'a pas de compte de
+    /// place, avec le même compte. Il en va de même d'un nom demandé à l'installation (<see cref="ComputerNameMode.Prompt"/>). Un compte ordinateur pré-créé (<see cref="DomainJoinOptions.UnsecureJoin"/>) n'a pas de compte de
     /// jonction : rien n'est changé.
     /// </summary>
     public static DomainJoinOptions EffectiveJoin(UnattendOptions? unattend, DomainJoinOptions domain)
@@ -135,24 +136,33 @@ public static class DomainPlanner
     /// <summary>La jonction par le fichier de réponses est remplacée par une jonction après l'installation.</summary>
     internal static bool IsMovedToPostSetup(UnattendOptions? unattend, DomainJoinOptions domain) =>
         domain is { Mode: DomainJoinMode.Unattend, UnsecureJoin: false }
-        && unattend is { Enabled: true, ComputerNameFallback: ComputerNameFallback.None }
-        && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
-        && ComputerNameRule.FromOptions(unattend) is not null;
+        && (ComputerNamePrompt.IsAsked(unattend)
+            || (unattend is { Enabled: true, ComputerNameFallback: ComputerNameFallback.None }
+                && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
+                && ComputerNameRule.FromOptions(unattend) is not null));
 
     /// <summary>Signalé par le plan, et par le fichier de réponses, qui peut être créé seul.</summary>
-    internal static ValidationIssue JoinMovedIssue { get; } =
-        new(IssueSeverity.Info, DomainIssueCodes.JoinMoved, "La jonction est faite après l'installation, sous le nom du modèle.")
+    internal static ValidationIssue JoinMovedIssue(UnattendOptions unattend)
+    {
+        var isAsked = ComputerNamePrompt.IsAsked(unattend);
+        return new ValidationIssue(
+            IssueSeverity.Info,
+            DomainIssueCodes.JoinMoved,
+            isAsked ? "La jonction est faite après l'installation, sous le nom saisi." : "La jonction est faite après l'installation, sous le nom du modèle.")
         {
             Path = "domain.mode",
-            Detail = "Le fichier de réponses joindrait l'ordinateur avant que son adresse ou son numéro de série soit lu.",
+            Detail = isAsked
+                ? "Le fichier de réponses joindrait l'ordinateur avant que son nom soit saisi."
+                : "Le fichier de réponses joindrait l'ordinateur avant que son adresse ou son numéro de série soit lu.",
         };
+    }
 
     /// <summary>Ce que le nom change à la jonction choisie dans le preset.</summary>
     private static void PlanNameIssues(PlanContext context, DomainJoinOptions domain)
     {
         if (IsMovedToPostSetup(context.Preset.Unattend, context.Preset.Domain))
         {
-            PlanIssues.AddOnce(context, JoinMovedIssue);
+            PlanIssues.AddOnce(context, JoinMovedIssue(context.Preset.Unattend));
         }
 
         if (domain.CheckExistingAccount && domain.Mode is not (DomainJoinMode.PostSetup or DomainJoinMode.None or DomainJoinMode.Workgroup))
@@ -176,8 +186,25 @@ public static class DomainPlanner
     /// </summary>
     private static void PlanComputerNamePattern(PlanContext context, DomainJoinOptions domain)
     {
-        if (domain.Mode is not (DomainJoinMode.None or DomainJoinMode.Workgroup or DomainJoinMode.PostSetup)
-            || ResolveComputerName(context) is not { Mode: ComputerNameMode.Pattern, Name: { } }
+        if (domain.Mode is not (DomainJoinMode.None or DomainJoinMode.Workgroup or DomainJoinMode.PostSetup))
+        {
+            return;
+        }
+
+        if (ComputerNamePrompt.IsAsked(context.Preset.Unattend))
+        {
+            // Le redémarrage n'est demandé que si Windows n'a pas pris le nom saisi.
+            context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
+            {
+                Label = ComputerNameLabel,
+                PowerShell = DomainJoinScripts.RenameFromAnswer(reboot: domain.Mode != DomainJoinMode.PostSetup),
+                Stage = PostSetupHookStage.Early,
+                Order = ComputerNameHookOrder,
+            });
+            return;
+        }
+
+        if (ResolveComputerName(context) is not { Mode: ComputerNameMode.Pattern, Name: { } }
             || ComputerNameRule.FromOptions(context.Preset.Unattend) is not { } rule)
         {
             return;
@@ -198,7 +225,7 @@ public static class DomainPlanner
 
     /// <summary>
     /// Nom fixe ou modèle que la post-installation doit appliquer, vérifié par les règles communes
-    /// (<see cref="ComputerNameRules"/>). Sans nom (mode aléatoire ou saisi, nom invalide signalé par NTL-UNATT-010/011,
+    /// (<see cref="ComputerNameRules"/>). Sans nom (mode aléatoire, nom invalide signalé par NTL-UNATT-010/011,
     /// fichier de réponses désactivé ou personnalisé : ses réglages sont alors ignorés), le poste garde son nom.
     /// </summary>
     private static (ComputerNameMode Mode, string? Name) ResolveComputerName(PlanContext context)
@@ -208,7 +235,7 @@ public static class DomainPlanner
             || !string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
             || unattend.ComputerNameMode is not (ComputerNameMode.Fixed or ComputerNameMode.Pattern))
         {
-            return (ComputerNameMode.Random, null);
+            return (ComputerNamePrompt.IsAsked(unattend) ? ComputerNameMode.Prompt : ComputerNameMode.Random, null);
         }
 
         // Même problème que le générateur : il n'est signalé qu'une fois.

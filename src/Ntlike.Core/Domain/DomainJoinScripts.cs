@@ -10,7 +10,7 @@ namespace Ntlike.Core.Domain;
 /// <param name="Username">Compte de jonction tel qu'il est passé à <c>Add-Computer</c> (<c>DOMAINE\compte</c> ou UPN).</param>
 /// <param name="Password">Mot de passe du compte de jonction (secret).</param>
 /// <param name="OrganizationalUnit">Unité d'organisation (DN LDAP), facultative.</param>
-/// <param name="NameMode">Mode de nommage ; seuls <see cref="ComputerNameMode.Fixed"/> et <see cref="ComputerNameMode.Pattern"/> renomment le poste.</param>
+/// <param name="NameMode">Mode de nommage ; <see cref="ComputerNameMode.Random"/> ne renomme pas le poste.</param>
 /// <param name="ComputerName">Nom fixe ou modèle, déjà vérifié ; null : le poste garde son nom (ou le renommage en attente).</param>
 /// <param name="RetryCount">Nombre de tentatives (découverte du contrôleur et jonction).</param>
 /// <param name="RetryDelaySeconds">Délai entre deux tentatives.</param>
@@ -182,6 +182,12 @@ internal static class DomainJoinScripts
             Block(ComputerNamePatternScript.Definition);
         }
 
+        var isAsked = settings.NameMode == ComputerNameMode.Prompt;
+        if (isAsked)
+        {
+            Block(ComputerNamePrompt.AnswerFunction);
+        }
+
         Block(JoinFunctions);
         if (settings.CheckAccount)
         {
@@ -206,7 +212,7 @@ internal static class DomainJoinScripts
         Line("    }");
         Line();
         Block(DiscoveryBlock, "    ");
-        if (fixedName is not null || namePattern is not null)
+        if (fixedName is not null || namePattern is not null || isAsked)
         {
             Line();
             Line("    # Nom de l'ordinateur : fixé avant la jonction, qui le reprend (JoinWithNewName) ; un seul redémarrage.");
@@ -215,6 +221,11 @@ internal static class DomainJoinScripts
             if (fixedName is not null)
             {
                 Line($"    $ntlDesiredName = {q(fixedName)}");
+            }
+            else if (isAsked)
+            {
+                Line("    $ntlDesiredName = (Get-NtlikeAskedName -Root $NtlikeRoot).Name");
+                Line("    if (-not $ntlDesiredName) { $ntlDesiredName = $ntlPendingName }");
             }
             else
             {
@@ -254,7 +265,7 @@ internal static class DomainJoinScripts
             Block(DomainJoinWait.WaitBlock, "    ");
         }
 
-        if (fixedName is not null || namePattern is not null)
+        if (fixedName is not null || namePattern is not null || isAsked)
         {
             Block(RenameBlock, "    ");
         }
@@ -492,6 +503,42 @@ internal static class DomainJoinScripts
         Line("}");
         return script.ToString();
     }
+
+    /// <summary>
+    /// Extrait qui compare le nom de l'ordinateur au nom saisi pendant l'installation (<see cref="ComputerNamePrompt"/>), et le renomme s'il
+    /// est différent. Une question qui n'a pas pu être posée est un échec de l'étape ; un membre d'un domaine n'est pas renommé.
+    /// </summary>
+    /// <param name="reboot">Demande un redémarrage ; faux si la jonction au domaine s'en charge.</param>
+    public static string RenameFromAnswer(bool reboot)
+    {
+        var script = new StringBuilder("# Nom de l'ordinateur saisi pendant l'installation (NTLike, module Unattend et domaine).\n")
+            .Append(ComputerNamePrompt.AnswerFunction).Append('\n').Append(AnswerBlock).Append('\n');
+        return PostSetup.PowerShellLiteral.NormalizeNewLines(reboot ? script.ToString() : script.Replace("    Request-NtlikeReboot\n", string.Empty).ToString());
+    }
+
+    private const string AnswerBlock = """
+        $ntlAsked = Get-NtlikeAskedName -Root $NtlikeRoot
+        $ntlComputerSystem = Get-CimInstance -ClassName Win32_ComputerSystem
+        $ntlActiveName = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName' -Name ComputerName).ComputerName
+        $ntlPendingName = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName' -Name ComputerName).ComputerName
+        if ($ntlAsked.Error) {
+            throw ('nom non demandé, {0} gardé : {1}' -f $ntlActiveName, $ntlAsked.Error)
+        }
+        elseif (-not $ntlAsked.Name) {
+            Write-NtlikeLog -Message "Le nom n'a pas été demandé pendant l'installation : l'ordinateur garde le nom $ntlActiveName." -Level Warning
+        }
+        elseif ($ntlAsked.Name -eq $ntlActiveName) {
+            Write-NtlikeLog -Message "L'ordinateur porte le nom saisi : $ntlActiveName."
+        }
+        elseif ($ntlComputerSystem.PartOfDomain) {
+            Write-NtlikeLog -Message "L'ordinateur est membre du domaine $($ntlComputerSystem.Domain) : il n'est pas renommé $($ntlAsked.Name)." -Level Warning
+        }
+        else {
+            if ($ntlAsked.Name -ne $ntlPendingName) { Rename-Computer -NewName $ntlAsked.Name -Force -ErrorAction Stop }
+            Write-NtlikeLog -Message "Ordinateur renommé $($ntlAsked.Name) (effectif après le redémarrage)."
+            Request-NtlikeReboot
+        }
+        """;
 
     /// <summary>Extrait de changement de groupe de travail (redémarrage nécessaire).</summary>
     public static string Workgroup(string workgroup)

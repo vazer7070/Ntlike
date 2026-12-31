@@ -235,7 +235,7 @@ public sealed partial class UnattendGenerator
         var domain = s.Domain;
         if (s.Request.Domain is { } asked && DomainPlanner.IsMovedToPostSetup(s.Options, asked))
         {
-            s.Issues.Add(DomainPlanner.JoinMovedIssue);
+            s.Issues.Add(DomainPlanner.JoinMovedIssue(s.Options));
         }
 
         if (domain.Mode is DomainJoinMode.Workgroup or DomainJoinMode.Unattend or DomainJoinMode.OfflineBlob)
