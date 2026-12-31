@@ -195,6 +195,20 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Assert.Contains("sources/install.wim", Files(Letters()[0]));
     }
 
+    /// <summary>32 000 Mo ne tiennent pas sur un disque à peine plus grand : la table des partitions et la partition réservée de GPT prennent leur place.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(32_010, "create partition primary")]
+    [InlineData(32_768, "create partition primary size=32000")]
+    public void Partition_of_a_32_GB_key_fits(int megabytes, string expected)
+    {
+        Media();
+        var disk = UsbTestData.Key(size: megabytes * 1024L * 1024) with { DevicePath = DevicePath };
+        Succeeds(Run("source", UsbKeyLayout.GptFat32, disk: disk));
+        Succeeds(Run("disk", UsbKeyLayout.GptFat32, disk: disk));
+
+        Assert.Contains(expected, File.ReadAllLines(PathOf("diskpart.txt")));
+    }
+
     [UnixPowerShellFact]
     public void Install_wim_above_4_GB_is_split_on_the_key()
     {
