@@ -506,12 +506,13 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         return ends.FirstOrDefault(e => texts.Any(t => t.StartsWith(e, StringComparison.Ordinal))) ?? "rien : " + string.Join(" / ", texts.Take(10));
     }
 
-    private void ShowSteps()
+    /// <param name="last">Dernières lignes montrées.</param>
+    private void ShowSteps(int last = 60)
     {
         if (user.Has<ItemsControl>("Étapes de l'exécution"))
         {
             // Avec une durée, un détail ou une erreur : les autres n'ont rien duré, ou n'ont pas eu lieu.
-            log.Evidence("étapes", user.Rows("Étapes de l'exécution", 60).Where(r => r.Contains(" | ", StringComparison.Ordinal)).Select(r => Short(r, 150)));
+            log.Evidence("étapes", user.Rows("Étapes de l'exécution", 60).Where(r => r.Contains(" | ", StringComparison.Ordinal)).TakeLast(last).Select(r => Short(r, 150)));
         }
     }
 
@@ -573,8 +574,8 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         var clock = Stopwatch.StartNew();
         user.Click("Annuler");
         user.Wait("arrêt", () => !IsRunning(), TimeSpan.FromMinutes(15));
-        log.Check("construction arrêtée", State() == "Exécution annulée", $"{State()}, {clock.Elapsed.TotalSeconds:0} s");
-        ShowSteps();
+        var isStopped = log.Check("construction arrêtée", State() == "Exécution annulée", $"{State()}, {clock.Elapsed.TotalSeconds:0} s");
+        ShowSteps(isStopped ? 2 : 60);
         ConfirmNothingLeft();
         log.Check("reprise proposée", user.Buttons.Any(b => b.StartsWith("Reprendre", StringComparison.Ordinal)), string.Join(" / ", user.Buttons));
         log.Check("pas d'ISO inachevée", !machine.FileExists(plan.StoppedIso));
