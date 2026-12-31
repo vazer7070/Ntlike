@@ -481,6 +481,7 @@ function Invoke-NtlJob {
             $text = $process.StandardOutput.ReadToEndAsync()
             if (-not $process.WaitForExit($box.limit * 1000)) {
                 # Avec les scripts qu'il a lancés : ils tiennent le dossier.
+                $ErrorActionPreference = 'Continue'
                 try { $null = & (Join-Path $env:SystemRoot 'System32\taskkill.exe') /PID $process.Id /T /F 2>&1 } catch { $null = $_ }
                 if (-not $process.WaitForExit(15000)) { try { $process.Kill() } catch { $null = $_ } }
                 return @{ late = $true }
