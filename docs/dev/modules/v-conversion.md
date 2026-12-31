@@ -82,7 +82,8 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 
 - `ConversionTestKit` : images réelles de `TestData/Conversion` (faites par wimtools, sur la machine de développement seulement) et un faux DISM qui se conduit comme le
   vrai : ajout à la fin, nom déjà pris, ESD, découpage. Les scripts exportés s'exécutent avec `pwsh`.
-- `tests/EndToEnd/Test-Convert.ps1`, mode `convertir` de l'essai complet : tout avec le vrai DISM. Jamais lancé à ce jour.
+- `tests/EndToEnd/Test-Convert.ps1`, mode `convertir` de l'essai complet : tout avec le vrai DISM. Jamais lancé à ce jour sur un vrai Windows. Ses lectures qui se passent de DISM
+  (en-tête d'un fichier WIM, `ei.cfg`, programmes lancés par une conversion) sont dans `TestConvertTests`.
 
 ## Limites
 
