@@ -34,15 +34,24 @@ try {
         $NtlSpeech = Join-Path $NtlRoot ('WinPE-Speech-TTS-{0}.cab' -f $NtlLanguage.Tag)
         if (Test-Path -LiteralPath $NtlSpeech -PathType Leaf) { $NtlFiles += @((Join-Path $NtlRoot 'WinPE-Speech-TTS.cab'), $NtlSpeech) }
 
+        # Une langue n'est ajoutée que si tous ses paquets le sont : le rapport nomme les autres.
         $NtlDone = 0
+        $NtlRefused = @()
         foreach ($NtlFile in $NtlFiles) {
             $NtlCode = Invoke-NtlikeDism ('/Add-Package /PackagePath:{0}' -f (ConvertTo-NtlikeArgument $NtlFile))
             if (Test-NtlikeDismSuccess $NtlCode) { $NtlDone++; continue }
-            Write-Warning ('{0} : refusé par DISM ({1})' -f (Split-Path -Leaf $NtlFile), (Format-NtlikeCode $NtlCode))
-            if ((Split-Path -Leaf $NtlFile) -eq 'lp.cab') { break }
+            if ((Split-Path -Leaf $NtlFile) -eq 'lp.cab') {
+                $NtlRefused = @('DISM : {0}' -f (Format-NtlikeCode $NtlCode))
+                break
+            }
+            $NtlRefused += ('{0} (DISM : {1})' -f (Split-Path -Leaf $NtlFile), (Format-NtlikeCode $NtlCode))
         }
-        if ($NtlDone -gt 0) { Write-NtlikeEntry -Status 'added' -Name $NtlLanguage.Name -Detail ('{0} paquet(s), {1}' -f $NtlDone, $NtlFolder) }
-        else { Write-NtlikeEntry -Status 'refused' -Name $NtlLanguage.Name -Detail ('DISM : {0}' -f (Format-NtlikeCode $NtlCode)) }
+        if ($NtlRefused.Count -eq 0) {
+            Write-NtlikeEntry -Status 'added' -Name $NtlLanguage.Name -Detail ('{0} paquet(s), {1}' -f $NtlDone, $NtlFolder)
+            continue
+        }
+        Write-NtlikeEntry -Status 'refused' -Name $NtlLanguage.Name -Detail ($NtlRefused -join ', ')
+        Write-Warning ('{0} : refusé, {1}' -f $NtlLanguage.Name, ($NtlRefused -join ', '))
     }
 
     foreach ($NtlSetting in $NtlSettings) {

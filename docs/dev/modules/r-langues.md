@@ -47,7 +47,7 @@ fonctionnalités, mise à jour cumulative, applications (modules d'interface de 
 - `ServicedImages` : langues et fonctionnalités entrent dans l'empreinte (étapes, taille et date des sources) ; `lang.ini` et la relecture viennent après.
 
 Dans un script : langue, composants (`Basic`, puis `OCR`, `Handwriting`, `TextToSpeech`, enfin `Speech`), réglages.
-Windows PE : `lp.cab`, langue de chaque composant présent, polices, synthèse vocale.
+Windows PE : `lp.cab`, langue de chaque composant présent, polices, synthèse vocale. Une langue dont DISM refuse un paquet n'est pas dite ajoutée.
 
 Le retrait est une autre étape (`languages-remove`, `Remove.ps1`), qui suit : composants dans l'ordre inverse, textes des fonctionnalités (paquets
 dont le champ de langue est la langue retirée), module, application. Quand l'image a une maintenance à finir (`pending.xml`, `reboot.xml`, état

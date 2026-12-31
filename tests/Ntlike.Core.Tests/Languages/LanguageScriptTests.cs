@@ -357,6 +357,27 @@ public sealed class LanguageScriptTests : IDisposable
         Assert.Contains("\"status\":\"refused\",\"name\":\"Allemand (Allemagne) (de-DE)\",\"detail\":\"DISM : 87\"", result.Output, StringComparison.Ordinal);
     }
 
+    /// <summary>La langue n'est pas annoncée ajoutée quand DISM refuse celle d'un composant : le rapport nomme le paquet.</summary>
+    [UnixPowerShellFact]
+    public void WinPE_NamesTheComponentThatDismRefuses()
+    {
+        const string folder = @"Windows Preinstallation Environment\x64\WinPE_OCs\de-de\";
+        AddSource(folder + "lp.cab", folder + "WinPE-WMI_de-DE.cab", folder + "WinPE-NetFx_de-DE.cab");
+        File.WriteAllLines(State("paquets"), ["WinPE-WMI-Package~31bf3856ad364e35~amd64~~10.0.26100.1", "WinPE-NetFx-Package~31bf3856ad364e35~amd64~~10.0.26100.1"]);
+        File.WriteAllText(State("refus"), "WinPE-WMI_de-DE");
+
+        var result = Run(ImageTargetKind.WinRE, LanguagePlanner.Add, p =>
+        {
+            p.Languages.Add = ["de-DE"];
+            p.Languages.Default = "de-DE";
+            p.Languages.Recovery = true;
+        });
+
+        Assert.Equal([("refused", "Allemand (Allemagne) (de-DE)", "WinPE-WMI_de-DE.cab (DISM : 87)")], Report(result));
+        Assert.Equal(4, Calls.Length);
+        Assert.Equal("/Set-AllIntl:de-DE", Calls[^1]);
+    }
+
     [UnixPowerShellFact]
     public void Setup_CopiesTheTextsOfTheImage_AndTheSameLangIni()
     {
