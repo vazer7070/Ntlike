@@ -240,6 +240,57 @@ public sealed class SecureBootPreparationTests
     }
 
     [UnixPowerShellFact]
+    public void A_key_that_the_manufacturer_did_not_sign_ends_the_restarts_once_the_rest_is_done()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+        Set(computer, "nokek", "x");
+        Set(computer, "event", "1803 2026-12-01T10:00:00");
+        Set(computer, "boot", "2026-12-01T08:00:00");
+        Assert.Contains("redémarrage nécessaire", Prepare(computer, "Deploy", expected: 3010 & 0xFF).StandardOutput, StringComparison.Ordinal);
+
+        // Le gestionnaire de démarrage a eu son redémarrage : il ne manque plus que la KEK, que Windows ne peut pas écrire.
+        File.WriteAllText(Path.Combine(computer.Root, "restarts.txt"), "1\n");
+        Set(computer, "boot", "2026-12-02T08:00:00");
+        Set(computer, "event", "1799 2026-12-02T08:06:00\n1803 2026-12-02T08:05:00\n1803 2026-12-01T10:00:00");
+        var refused = Prepare(computer, "Deploy", expected: 1);
+        Assert.Equal("4004", int.Parse(Text(computer, "AvailableUpdates")!, CultureInfo.InvariantCulture).ToString("X", CultureInfo.InvariantCulture));
+        Assert.Contains("(événement 1803)", refused.StandardError, StringComparison.Ordinal);
+        Assert.DoesNotContain("redémarrage", refused.StandardOutput + refused.StandardError, StringComparison.Ordinal);
+        Assert.InRange(refused.StandardError.Trim().Length, 1, 120);
+        Assert.Contains("(événement 1803)", Prepare(computer, "Deploy -Last", expected: 1).StandardError, StringComparison.Ordinal);
+
+        // Une mise à jour du micrologiciel, ou de Windows, apporte la clé signée.
+        File.WriteAllBytes(Path.Combine(computer.Root, "firmware", "KEK.bin"), TestSignatureList.Certificates(BootAuthorities.Certificates[BootAuthority.MicrosoftKek2023]));
+        Set(computer, "UEFICA2023Status", "Updated");
+        Assert.Contains("en place", Prepare(computer, "Deploy").StandardOutput, StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData(1795)]
+    [InlineData(1796)]
+    [InlineData(1802)]
+    [InlineData(1803)]
+    public void A_refusal_that_a_restart_did_not_change_is_not_answered_by_another_restart(int id)
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+        Set(computer, "refuses", "x");
+        Set(computer, "event", $"{id} 2026-12-01T10:00:00");
+        Set(computer, "boot", "2026-12-01T08:00:00");
+        Prepare(computer, "Deploy", expected: 3010 & 0xFF);
+        Prepare(computer, "Deploy", expected: 3010 & 0xFF);
+
+        Set(computer, "boot", "2026-12-02T08:00:00");
+        Set(computer, "event", $"{id} 2026-12-02T08:05:00\n{id} 2026-12-01T10:00:00");
+        var refused = Prepare(computer, "Deploy", expected: 1).StandardError.Trim();
+        Assert.Contains($"(événement {id})", refused, StringComparison.Ordinal);
+        Assert.InRange(refused.Length, 1, 120);
+
+        // Le micrologiciel a accepté quelque chose depuis : Windows avance, un redémarrage a de nouveau un sens.
+        Set(computer, "event", $"1043 2026-12-02T09:00:00\n{id} 2026-12-02T08:05:00\n{id} 2026-12-01T10:00:00");
+        Prepare(computer, "Deploy", expected: 3010 & 0xFF);
+    }
+
+    [UnixPowerShellFact]
     public async Task A_step_refused_before_anything_is_written_ends_like_a_failed_check()
     {
         using var computer = Computer(new SecureBootOptions { Revoke2011 = true });

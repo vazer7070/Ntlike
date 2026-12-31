@@ -47,6 +47,36 @@ function Assert-NtlikeSbReady {
     if (-not (Test-NtlikeSbDone -State $State -Action 'Deploy')) { throw 'Les certificats de 2023 ne sont pas tous en place.' }
 }
 
+function Get-NtlikeSbObstacle {
+    # Pourquoi Windows ne finira pas les certificats de 2023, ou $null : il réessaie à chaque démarrage, mais un refus que rien n'a suivi depuis le
+    # démarrage précédent se répétera au suivant.
+    param([Parameter(Mandatory = $true)]$State, [switch]$Asked)
+    $reasons = @{
+        1795 = 'mise à jour refusée par le micrologiciel'
+        1796 = 'même erreur après un redémarrage'
+        1802 = 'problème connu de ce micrologiciel'
+        1803 = 'KEK non signé par le constructeur'
+    }
+    try {
+        $filter = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-TPM-WMI'; Id = @(1036, 1043, 1044, 1045, 1799, 1808) + @($reasons.Keys) }
+        $events = @(Get-WinEvent -FilterHashtable $filter -MaxEvents 500 -ErrorAction Stop | Sort-Object -Property TimeCreated -Descending)
+        $boot = (Get-CimInstance -ClassName 'Win32_OperatingSystem' -OperationTimeoutSec 15 -ErrorAction Stop).LastBootUpTime
+    }
+    catch { return $null }
+    # Tout est fait sauf la KEK : le redémarrage n'a plus rien à terminer.
+    $id = $(if ((($State.pending -band 0x1944) -eq 4) -and @($events | Where-Object { $_.Id -eq 1803 }).Count) { 1803 } else { 0 })
+    if ((-not $id) -and (-not $Asked)) {
+        $refusals = @()
+        foreach ($entry in $events) {
+            if (-not $reasons.ContainsKey([int]$entry.Id)) { break }
+            $refusals += $entry
+        }
+        if ($refusals.Count -and ($refusals[-1].TimeCreated -lt $boot)) { $id = [int]$refusals[0].Id }
+    }
+    if ($id) { return ('Windows ne finira pas, {0} (événement {1})' -f $reasons[$id], $id) }
+    return $null
+}
+
 function Suspend-NtlikeSbBitLocker {
     if (Get-Command -Name 'Get-BitLockerVolume' -ErrorAction SilentlyContinue) {
         if ([string](Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop).ProtectionStatus -eq 'On') {
@@ -118,6 +148,7 @@ function Invoke-NtlikeSbPrepare {
     $null = Get-NtlikeSbTask
     $script:NtlSbTouched = $true
     if (($Action -ne 'Deploy') -or (Test-NtlikeSbBitLockerBlocks -State $state)) { Suspend-NtlikeSbBitLocker }
+    $ask = $false
     if (($state.pending -band $step.Bits) -ne $step.Bits) {
         # Un passage suivant n'ajoute rien à une demande que Windows a commencée.
         $ask = $(if ($Action -eq 'Deploy') { (($state.pending -band 0x1944) -eq 0) -or ($state.status -eq 'NotStarted') } else { -not $Last })
@@ -129,6 +160,7 @@ function Invoke-NtlikeSbPrepare {
         Write-Host ('{0} : en place.' -f $step.Name)
         return 0
     }
+    if (($Action -eq 'Deploy') -and ($obstacle = Get-NtlikeSbObstacle -State $state -Asked:$ask)) { throw ('{0} : {1}.' -f $step.Name, $obstacle) }
     $reason = ''
     if ($state.events.Count -gt 0) { $reason = ' (dernier événement : {0})' -f $state.events[0].id }
     if ($Last) { throw ('{0} : pas terminé{1}. Windows continue aux démarrages suivants.' -f $step.Name, $reason) }

@@ -3657,7 +3657,8 @@ ntlike secureboot host --json
 ### `ntlike secureboot prepare`
 
 Fait une étape de Microsoft sur cet ordinateur ; relancée après un redémarrage, elle reprend où elle en est. Code 11 tant qu'un redémarrage
-est nécessaire, 0 quand l'étape est en place, 10 si elle est refusée (ordinateur pas prêt, Windows trop ancien). Voir
+est nécessaire, 0 quand l'étape est en place, 10 si elle est refusée (ordinateur pas prêt, Windows trop ancien), 4 si Windows ne peut pas la finir :
+l'événement affiché dit pourquoi. Voir
 [`secureBoot`](presets.md#secureboot--certificats-des-ordinateurs-installés) pour les contrôles faits avant.
 
 | Étape | Effet |
