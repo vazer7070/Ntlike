@@ -1,3 +1,5 @@
+using System.Text;
+using Ntlike.Core.Tests.Media;
 using Ntlike.Core.Tests.Presets;
 using Ntlike.Core.Tests.TestSupport;
 
@@ -54,7 +56,7 @@ public sealed class TestOtherImagesTests
             foreach (var (name, models, size) in new[] { ("recent", "NTamd64.10.0...22000", 10), ("ancien", "NTamd64.6.1", 200), ("autre", "NTx86", 1), ("double", "NTamd64.10.0...26100, NTamd64.10.0...17763", 100) })
             {
                 var driver = folder.CreateSubdirectory(name).FullName;
-                File.WriteAllText(Path.Combine(driver, name + ".inf"), $"[Manufacturer]\r\n%M%=Std,{models}\r\n[I.Services]\r\nAddService = {name}svc, 0x2, S\r\n", System.Text.Encoding.Unicode);
+                File.WriteAllText(Path.Combine(driver, name + ".inf"), $"[Manufacturer]\r\n%M%=Std,{models}\r\n[I.Services]\r\nAddService = {name}svc, 0x2, S\r\n", Encoding.Unicode);
                 File.WriteAllBytes(Path.Combine(driver, name + ".sys"), new byte[size * 1000]);
             }
 
