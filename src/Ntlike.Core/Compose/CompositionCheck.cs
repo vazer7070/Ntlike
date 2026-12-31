@@ -172,9 +172,9 @@ internal sealed class CompositionCheck(ComposeServices services)
         try
         {
             // Le fichier ne dit que la base (26100) : l'image de NTLike est de la version qu'il a notée (26200).
-            var known = isOurs ? Downloads.MediaCatalogParser.BuildKey(state.Version).Build : 0;
+            var known = isOurs ? KnownBuild(state, source) : null;
             var editions = await Task.Run(() => WindowsImageReader.ReadEditions(LocalPathFileSystem.PathForThisComputer(path)), cancellationToken).ConfigureAwait(false);
-            return known > 0 ? [.. editions.Select(i => i.WithInstalledBuild(known))] : editions;
+            return [.. editions.Select(i => i.WithInstalledBuild(known))];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
         {
@@ -185,18 +185,27 @@ internal sealed class CompositionCheck(ComposeServices services)
 
             issues.Add(Unread(ex.Message));
             var parts = state.Version.Split('.');
-            int? known = int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var build) ? build : null;
             return [new WimImageInfo
             {
                 Index = 1,
-                Build = known,
-                InstalledBuild = known,
+                Build = int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var build) ? build : null,
+                InstalledBuild = KnownBuild(state, source),
                 ServicePackBuild = parts.Length > 1 && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var revision) ? revision : null,
                 Architecture = source.Images.Select(i => i.Architecture).FirstOrDefault(),
                 InstallationType = source.Images.Select(i => i.InstallationType).FirstOrDefault(),
             }];
         }
     }
+
+    /// <summary>
+    /// Build de Windows de l'image gardée ; null si la version notée n'est que celle d'une base partagée (26100 pour un support 25H2 donné par la
+    /// personne) et que l'image de départ n'en dit pas plus.
+    /// </summary>
+    private static int? KnownBuild(CompositionState state, CompositionSource source) =>
+        Downloads.MediaCatalogParser.BuildKey(state.Version).Build is > 0 and var build
+        && (!WindowsReleases.IsShared(build) || (source.Base.Id == state.Base?.Id && source.Images.Any(i => i.InstalledBuild == build)))
+            ? build
+            : null;
 
     /// <summary>
     /// Une autre version de Windows, ou un support qui contient plus que l'image gardée. Microsoft refait aussi ses supports avec des mises à jour
