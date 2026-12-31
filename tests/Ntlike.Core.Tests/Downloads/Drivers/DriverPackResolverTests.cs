@@ -78,7 +78,7 @@ public sealed class DriverPackResolverTests : IAsyncLifetime
         var result = await ResolveAsync(Create(new DriverPackReference { Model = "ThinkPad T14 Gen 5" }));
         var issue = Assert.Single(result.Issues);
         Assert.Equal((IssueSeverity.Warning, DriverIssueCodes.PackClosestVersion, "drivers.packs[0]"), (issue.Severity, issue.Code, issue.Path));
-        Assert.Equal("Lenovo ThinkPad T14 Gen 5 Type 21ML 21MM : pas de pack Windows 11 24H2, celui de Windows 11 23H2 est utilisé.", issue.Message);
+        Assert.Equal("Lenovo ThinkPad T14 Gen 5 Type 21ML 21MM : pas de pack Windows 11 24H2 à 26H2, celui de Windows 11 23H2 est utilisé.", issue.Message);
         Assert.Single(result.Preset.Drivers.Sources);
 
         result = await ResolveAsync(Create(new DriverPackReference { Model = "ThinkPad T14 Gen 5" }), build: null);

@@ -118,7 +118,7 @@ public sealed class UpdateComponentsViewModelTests : IDisposable
         var online = (await OpenAsync()).Online;
         online.Time = new Fixed(new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero));
         Assert.Null(online.SupportText);
-        _host.Session.SelectedEdition!.Build = 19045;
+        (_host.Session.SelectedEdition!.Build, _host.Session.SelectedEdition.InstalledBuild) = (19041, 19045);
         Assert.Contains("(ESU) ne s'intègrent pas à une image", online.SupportText);
         Assert.Contains("14/10/2025", online.SupportAdvice);
     });

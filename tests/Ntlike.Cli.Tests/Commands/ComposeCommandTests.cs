@@ -51,8 +51,9 @@ public sealed class ComposeCommandTests : IDisposable
         var made = Run("compose", "Bureautique", "--source", _folder.File("support"), "--edition", "Professional", "--yes");
         Assert.True(made.ExitCode == ExitCodes.Success, made.All);
         Assert.Contains("Construite", made.Output);
+        // Le support donné ne dit que la base, pas la version.
         Assert.Contains("Du nouveau", Run("compose", "Bureautique", "--updates", "none", "--what-if", "--if-newer").Output);
-        Assert.Contains($"{Image} (26200.8037", made.Output);
+        Assert.Contains($"{Image} (26100.8037", made.Output);
         Assert.Contains("KB5100001", made.Output);
         Assert.True(File.Exists(Image));
 
@@ -71,7 +72,7 @@ public sealed class ComposeCommandTests : IDisposable
         Assert.Empty(_tools.Commands);
 
         var again = Json("compose", "build", "--all", "--if-newer", "--json");
-        Assert.Equal(("built", Second), (again[0].GetProperty("state").GetString(), again[0].GetProperty("version").GetString()));
+        Assert.Equal(("built", FakeWindowsTools.Written(Second)), (again[0].GetProperty("state").GetString(), again[0].GetProperty("version").GetString()));
 
         // Le catalogue ne répond pas : jamais « à jour ».
         _host.Updates.Failure = new UpdateCatalogException(CatalogErrorKind.Network, "Catalogue injoignable.", "https://catalogue.test/");

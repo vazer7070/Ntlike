@@ -82,7 +82,7 @@ public sealed class AssistantComposeTests : IDisposable
         Assert.Contains("--if-newer", session.Questions[^1]);
         Assert.True(File.Exists(Image));
         var shown = await session.CallAsync("compose", new { action = "show", nom = "Bureautique", workspace = Workspace });
-        Assert.Equal(Build, (string?)shown.Data!["version"]);
+        Assert.Equal(FakeWindowsTools.Written(Build), (string?)shown.Data!["version"]);
 
         // La question dit quelle image sera remplacée ; oublier la composition laisse l'image.
         session.Answer = "decline";
