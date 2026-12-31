@@ -312,8 +312,8 @@ function Get-ReportSecrets {
 }
 
 function Get-ReportJournal {
-    # Dernières lignes d'erreur et d'avertissement des journaux ; avant un échec, ce que le programme a écrit sur sa sortie d'erreur (la
-    # post-installation n'écrit pas dans ses journaux la sortie d'un programme qui a reçu un secret).
+    # Dernières lignes d'erreur et d'avertissement des journaux ; avant l'échec d'une étape, ce que son programme a écrit sur sa sortie
+    # d'erreur (la post-installation n'écrit pas dans ses journaux la sortie d'un programme qui a reçu un secret).
     param([string]$Since)
     $found = New-Object System.Collections.ArrayList
     foreach ($name in @('PostSetup', 'FirstLogon', 'Deferred', 'DomainJoin', 'ComputerName', 'CloneSetup')) {
@@ -325,7 +325,7 @@ function Get-ReportJournal {
             $level = $Matches[2]
             $text = $Matches[3]
             if ($level -eq 'INFO') {
-                if ($text -like 'Exécution : *') { $said = @(); $reading = $false }
+                if (($text -like 'Exécution : *') -or ($text -like '>>> *')) { $said = @(); $reading = $false }
                 elseif ($text -like 'Sortie * (fin) :') { $reading = $text -like 'Sortie d''erreur*' }
                 elseif ($reading -and ($text -match '^\s+\| (.*\w.*)$')) { $said = @(@($said) + $Matches[1] | Select-Object -Last 3) }
                 continue

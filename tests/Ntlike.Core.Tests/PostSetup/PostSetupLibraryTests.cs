@@ -699,7 +699,7 @@ public class PostSetupLibraryTests
         }
 
         Assert.Equal(
-            ["Sortie (fin) :", "    | Accès refusé à l'élément.", "    | 10 %", "    | Terminé."],
+            ["Sortie (fin) :", "    | Accès refusé à l'élément.", "    | Terminé."],
             result.GetProperty("Log").EnumerateArray().Select(l => l.GetString()!));
     }
 
@@ -1074,7 +1074,7 @@ public class PostSetupLibraryTests
             Measure-TestStep -Name 'Erreur choisie' -ScriptBlock { Write-Error 'montrée' -ErrorAction Continue; Write-Error 'tue' -ErrorAction SilentlyContinue; Write-Warning 'attention'; Write-Host 'hôte'; 'fin' }
             Measure-TestStep -Name 'Applet' -ScriptBlock { 'avant'; Get-Item -LiteralPath (Join-Path $TestRoot 'absent'); 'jamais' }
             Measure-TestStep -Name 'Exception' -ScriptBlock { throw 'non' }
-            Measure-TestStep -Name 'Sensible' -Sensitive -ScriptBlock { & /bin/sh -c 'echo secret; echo secret 1>&2'; Write-Error 'secret' -ErrorAction Continue; Write-Warning 'secret'; 'secret' }
+            Measure-TestStep -Name 'Sensible' -Sensitive -ScriptBlock { & /bin/sh -c 'echo secret; echo secret 1>&2'; Write-Error 'secret' -ErrorAction Continue; Write-Warning 'secret'; 'secret'; [pscustomobject]@{ Mot = 'secret' } | Format-Table }
             """, out var console);
 
         Assert.Equal(["Succeeded", "Info intact", "Info code 3"], Lines(result, "Programme"));
@@ -1084,6 +1084,44 @@ public class PostSetupLibraryTests
         Assert.Equal(["Succeeded"], Lines(result, "Sensible"));
         Assert.DoesNotContain("secret", console, StringComparison.Ordinal);
     }
+
+    private const string FormattedSteps = """
+        $script:Rows = 1..2 | ForEach-Object { [pscustomobject]@{ Nom = "n$_"; Valeur = $_ } }
+        Measure-TestStep -Name 'Tableau' -ScriptBlock { $script:Rows | Format-Table -AutoSize; 'suite' }
+        Measure-TestStep -Name 'Liste' -ScriptBlock { $script:Rows[0] | Format-List; 'suite' }
+        Measure-TestStep -Name 'Affiché' -ScriptBlock { $script:Rows | Format-Table -AutoSize | Out-Default; 'suite' }
+        Measure-TestStep -Name 'Texte' -ScriptBlock { 'texte' | Format-Table; 'suite' }
+        Measure-TestStep -Name 'Objet' -ScriptBlock { $script:Rows[1]; 'suite' }
+        Measure-TestStep -Name 'Coupé' -ScriptBlock { & { $script:Rows[0]; throw 'non' } | Format-Table -Property Nom }
+        Measure-TestStep -Name 'Après' -ScriptBlock { 'suite' }
+        Measure-TestStep -Name 'Morceau' -ScriptBlock { $script:Rows | Format-Table | Select-Object -Skip 2; 'suite' }
+
+        """;
+
+    private static void AssertFormatted(JsonElement result)
+    {
+        static string[] Words(JsonElement all, string step) => [.. Lines(all, step).Select(l => string.Join(' ', l.Split(' ', StringSplitOptions.RemoveEmptyEntries)))];
+        Assert.Equal(["Succeeded", "Info Nom Valeur", "Info --- ------", "Info n1 1", "Info n2 2", "Info suite"], Words(result, "Tableau"));
+        Assert.Equal(["Succeeded", "Info Nom : n1", "Info Valeur : 1", "Info suite"], Words(result, "Liste"));
+        Assert.Equal(["Succeeded", "Info Nom Valeur", "Info --- ------", "Info n1 1", "Info n2 2", "Info suite"], Words(result, "Affiché"));
+        Assert.Equal(["Succeeded", "Info texte", "Info suite"], Words(result, "Texte"));
+        Assert.Equal(["Succeeded", "Info Nom Valeur", "Info --- ------", "Info n2 2", "Info suite"], Words(result, "Objet"));
+        Assert.Equal(["Failed", "Info Nom", "Info ---", "Info n1"], Words(result, "Coupé"));
+        Assert.Equal(["Succeeded", "Info suite"], Words(result, "Après"));
+        Assert.Equal(("Succeeded", "Info suite"), (Words(result, "Morceau")[0], Words(result, "Morceau")[^1]));
+    }
+
+    /// <summary>
+    /// Un tableau mis en forme arrive en morceaux que PowerShell refuse un par un : il est écrit en entier, et l'étape va au bout, même quand un
+    /// script n'en garde qu'un morceau.
+    /// </summary>
+    [UnixPowerShellFact]
+    public void Step_WritesAFormattedTableInItsLog() => AssertFormatted(RunLibrary(MeasureStep + FormattedSteps));
+
+    [WindowsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Step_WritesAFormattedTableInItsLogOnWindows(bool windowsPowerShell) => AssertFormatted(RunLibrary(MeasureStep + FormattedSteps, out _, windowsPowerShell));
 
     /// <summary>Avec les vrais PowerShell de Windows : les lignes d'erreur sont au journal, le code de sortie décide.</summary>
     [WindowsTheory]
@@ -1097,15 +1135,20 @@ public class PostSetupLibraryTests
             Measure-TestStep -Name 'Programme' -ScriptBlock { & cmd.exe /c 'echo sortie& echo avertissement 1>&2& exit 0'; & cmd.exe /c 'echo refus 1>&2& exit 5'; "code $LASTEXITCODE" }
             Measure-TestStep -Name 'Imbriquée' -ScriptBlock { Invoke-NtlikeStep -Name 'Dedans' -ScriptBlock { & cmd.exe /c 'echo dedans 1>&2' }; & cmd.exe /c 'echo dehors 1>&2' }
             Measure-TestStep -Name 'Applet' -ScriptBlock { & cmd.exe /c 'echo avertissement 1>&2'; Get-Item -LiteralPath (Join-Path $TestRoot 'absent'); 'jamais' }
+            [System.IO.File]::WriteAllText((Join-Path $TestRoot 'progression.txt'), ((1..99 | ForEach-Object { "$_ %`r" }) -join '') + "100 %`r`n")
+            Set-Location -LiteralPath $TestRoot
+            Measure-TestStep -Name 'Progression' -ScriptBlock { & cmd.exe /c 'type progression.txt 1>&2' }
+            Set-Location -LiteralPath $env:SystemRoot
             Measure-TestStep -Name 'Sensible' -Sensitive -ScriptBlock { & cmd.exe /c 'echo secret& echo secret 1>&2'; Write-Error 'secret' -ErrorAction Continue; 'secret'; $script:TestReached = $true }
             $script:Results.Reached = [bool]$script:TestReached
             $script:Results.Left = @(Get-ChildItem -LiteralPath $TestRoot -Filter 'ntlike-*.err').Count
             """, out var console, windowsPowerShell);
 
-        Assert.Equal(["Succeeded", "Info sortie", "Info code 5", "Warning avertissement", "Warning refus"], Lines(result, "Programme"));
-        Assert.Contains("Warning dedans", Lines(result, "Imbriquée"));
-        Assert.Contains("Warning dehors", Lines(result, "Imbriquée"));
-        Assert.Equal(["Failed", "Warning avertissement"], Lines(result, "Applet"));
+        Assert.Equal(["Succeeded", "Info sortie", "Info code 5", "Info | avertissement", "Info | refus"], Lines(result, "Programme"));
+        Assert.Contains("Info | dedans", Lines(result, "Imbriquée"));
+        Assert.Contains("Info | dehors", Lines(result, "Imbriquée"));
+        Assert.Equal(["Failed", "Info | avertissement"], Lines(result, "Applet"));
+        Assert.Equal(["Succeeded", "Info | 100 %"], Lines(result, "Progression"));
         Assert.Equal(["Succeeded"], Lines(result, "Sensible"));
         Assert.True(result.GetProperty("Reached").GetBoolean());
         Assert.Equal(0, result.GetProperty("Left").GetInt32());

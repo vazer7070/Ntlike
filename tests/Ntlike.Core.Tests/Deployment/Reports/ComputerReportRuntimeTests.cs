@@ -351,6 +351,21 @@ public class ComputerReportRuntimeTests
         Assert.Equal(["Post-installation en cours"], ComputerReport.ParseOutput(run.StandardOutput)!.Waiting);
     }
 
+    /// <summary>Ce qu'un programme a écrit sur sa sortie d'erreur n'est dit qu'avec l'échec de son étape.</summary>
+    [UnixPowerShellFact]
+    public void Journal_ShowsTheErrorOutputOfTheStepThatFailed()
+    {
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Phase("PostSetup", 2, ("Imprimante", "Failed", "code 5", 1));
+        string[] steps = [">>> Téléchargement", "Sortie d'erreur (fin) :", "    | 100 %", "<<< Téléchargement : réussie (3 s)", ">>> Imprimante"];
+        computer.Log("PostSetup", [.. steps.Select(s => "2026-12-28 10:05:00 [INFO] " + s), "2026-12-28 10:05:01 [ERREUR] Échec de « Imprimante » : code 5"]);
+        Assert.Equal(["2026-12-28 10:05:01 PostSetup : Échec de « Imprimante » : code 5"], computer.Report().Journal);
+
+        steps = [.. steps, "Sortie d'erreur (fin) :", "    | pilote introuvable"];
+        computer.Log("PostSetup", [.. steps.Select(s => "2026-12-28 10:05:00 [INFO] " + s), "2026-12-28 10:05:01 [ERREUR] Échec de « Imprimante » : code 5"]);
+        Assert.Equal(["2026-12-28 10:05:01 PostSetup : pilote introuvable", "2026-12-28 10:05:01 PostSetup : Échec de « Imprimante » : code 5"], computer.Report().Journal);
+    }
+
     /// <summary>
     /// Redémarrage final programmé à l'instant : FOG attend, même si l'horloge vient d'être remise à l'heure. Sans clé volatile, un témoin daté du
     /// futur est celui d'un redémarrage passé.

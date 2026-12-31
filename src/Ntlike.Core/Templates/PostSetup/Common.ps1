@@ -27,6 +27,7 @@ $script:NtlikeRebootReasons = New-Object System.Collections.Generic.List[string]
 $script:NtlikeSteps = New-Object System.Collections.Generic.List[object]
 $script:NtlikeCurrentStep = $null
 $script:NtlikeHookSecrets = @()
+$script:NtlikeFormatRecords = $null
 $script:NtlikeItemSecret = $null
 $script:NtlikeWarningCount = 0
 $script:NtlikeErrorCount = 0
@@ -84,6 +85,17 @@ function Write-NtlikeOutputRecord {
     param($Record)
 
     if ($null -eq $Record) { return }
+    # Format-Table et ses voisins donnent une suite d'enregistrements, que PowerShell refuse un par un.
+    if ($Record.GetType().Namespace -eq 'Microsoft.PowerShell.Commands.Internal.Format') {
+        $kind = $Record.GetType().Name
+        if ($kind -eq 'FormatStartData') { $script:NtlikeFormatRecords = New-Object System.Collections.ArrayList }
+        if ($null -ne $script:NtlikeFormatRecords) {
+            $null = $script:NtlikeFormatRecords.Add($Record)
+            if ($kind -eq 'FormatEndData') { Write-NtlikeFormatRecords }
+            return
+        }
+    }
+
     if ($Record -is [System.Management.Automation.ErrorRecord]) {
         Write-NtlikeLog -Message ('    ' + $Record.ToString()) -Level Warning
         return
@@ -102,12 +114,24 @@ function Write-NtlikeOutputRecord {
         $text = $Record.Message
     }
     else {
-        $text = ($Record | Out-String).TrimEnd()
+        # Largeur fixée : celle d'une console absente peut être nulle, et rien ne serait écrit.
+        try { $text = ($Record | Out-String -Width 120).TrimEnd() }
+        catch {
+            Write-NtlikeLog -Message ('    Sortie illisible : {0}' -f $_.Exception.Message) -Level Warning
+            return
+        }
     }
 
     foreach ($line in ($text -split "`r?`n")) {
-        if ($line.Trim()) { Write-NtlikeLog -Message ('    ' + $line) }
+        if ($line.Trim()) { Write-NtlikeLog -Message ('    ' + $line.TrimEnd()) }
     }
+}
+
+function Write-NtlikeFormatRecords {
+    # Journalise le tableau en attente, même coupé par une erreur.
+    $records = $script:NtlikeFormatRecords
+    $script:NtlikeFormatRecords = $null
+    if ($null -ne $records) { Write-NtlikeOutputRecord -Record $records.ToArray() }
 }
 
 function ConvertTo-NtlikeQuoted {
@@ -332,24 +356,13 @@ public static class NtlikeErrorOutput
 }
 
 function Stop-NtlikeErrorCapture {
-    # Rend sa sortie d'erreur au processus et recopie dans le journal ce que les programmes y ont écrit.
+    # Rend sa sortie d'erreur au processus et recopie dans le journal la fin de ce que les programmes y ont écrit.
     param($Capture)
 
     if ($null -eq $Capture) { return }
     [NtlikeErrorOutput]::Restore($Capture.Previous)
-    try {
-        if ($Capture.Path -ne 'NUL') {
-            foreach ($line in ((Read-NtlikeOutputTail -Path $Capture.Path -Limit 4194304) -split "`r?`n|`r")) {
-                if ($line.Trim()) { Write-NtlikeLog -Message ('    ' + $line) -Level Warning }
-            }
-        }
-    }
-    catch {
-        Write-NtlikeLog -Message ('Sortie d''erreur illisible : {0}' -f $_.Exception.Message) -Level Warning
-    }
-    finally {
-        [NtlikeErrorOutput]::Close($Capture.File)
-    }
+    try { if ($Capture.Path -ne 'NUL') { Write-NtlikeProcessOutput -Path $Capture.Path -Label 'Sortie d''erreur' } }
+    finally { [NtlikeErrorOutput]::Close($Capture.File) }
 }
 
 function Invoke-NtlikeStepBlock {
@@ -386,6 +399,7 @@ function Invoke-NtlikeStepBlock {
         }
     }
     finally {
+        Write-NtlikeFormatRecords
         Stop-NtlikeErrorCapture -Capture $ntlCapture
     }
 }
@@ -657,14 +671,19 @@ function Read-NtlikeOutputTail {
     }
 }
 
+function Get-NtlikeOutputLines {
+    # Lignes d'une sortie redirigée ; d'une progression, réécrite sur place par des retours chariot, son dernier état.
+    param([string]$Path)
+    foreach ($line in ((Read-NtlikeOutputTail -Path $Path) -split "`r?`n")) { $line -split "`r" | Where-Object { $_.Trim() } | Select-Object -Last 1 }
+}
+
 function Write-NtlikeProcessOutput {
     # Recopie la fin d'une sortie redirigée dans le journal.
     param([string]$Path, [string]$Label)
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
-    try {
-        $lines = @((Read-NtlikeOutputTail -Path $Path) -split "`r?`n|`r" | Where-Object { $_.Trim() } | Select-Object -Last 40)
-    }
+    try { $lines = @(Get-NtlikeOutputLines -Path $Path | Select-Object -Last 40) }
     catch {
+        Write-NtlikeLog -Message ('{0} illisible : {1}' -f $Label, $_.Exception.Message) -Level Warning
         return
     }
 
@@ -676,7 +695,7 @@ function Write-NtlikeProcessOutput {
 function Get-NtlikeLastOutputLine {
     # Dernière ligne d'une sortie redirigée : pour un script de NTLike, la raison de son échec.
     param([string]$Path)
-    try { return [string](@((Read-NtlikeOutputTail -Path $Path) -split "`r?`n|`r" | Where-Object { $_.Trim() }) | Select-Object -Last 1) }
+    try { return [string](Get-NtlikeOutputLines -Path $Path | Select-Object -Last 1) }
     catch { return '' }
 }
 
