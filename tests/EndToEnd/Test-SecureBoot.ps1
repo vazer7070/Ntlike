@@ -519,7 +519,7 @@ function New-SystemDisk {
             if ($code -ne 0) { throw "diskpart : code $code" }
         }
 
-        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $timer = [Diagnostics.Stopwatch]::StartNew()
         $language = Use-Iso {
             param($sources)
             $wim = 'install.wim', 'install.esd' | ForEach-Object { Join-Path $sources $_ } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -547,7 +547,7 @@ function New-SystemDisk {
             }
             $language
         }
-        Write-Host ('Windows appliqué en {0:N1} min, langue « {1} », {2:N1} Go sur le disque virtuel' -f $clock.Elapsed.TotalMinutes, $language, ((Get-Item -LiteralPath $disk).Length / 1GB))
+        Write-Host ('Windows appliqué en {0:N1} min, langue « {1} », {2:N1} Go sur le disque virtuel' -f $timer.Elapsed.TotalMinutes, $language, ((Get-Item -LiteralPath $disk).Length / 1GB))
         New-Item -ItemType Directory -Force -Path "$root\Windows\Panther" | Out-Null
         [IO.File]::WriteAllText("$root\Windows\Panther\unattend.xml", (Get-AnswerText "$language"), $utf8)
         # NTLike entre avec le disque : rien à copier par une session.
@@ -598,12 +598,12 @@ function Test-NewBoot([string] $Boot, [string] $After) {
 # Attend Windows de la machine en suivant son état, son battement et son écran. Rend l'état lu par Windows, ou rien après le délai.
 # $After : démarrage à ne plus compter, quand on attend la fin d'un redémarrage.
 function Wait-Guest([double] $Minutes, [Parameter(Mandatory)] [string] $Label, [string] $After) {
-    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $refusals = 0
     $picture = 0.0
     $shown = ''
     $reason = ''
-    while ($clock.Elapsed.TotalMinutes -lt $Minutes) {
+    while ($timer.Elapsed.TotalMinutes -lt $Minutes) {
         Start-Sleep -Seconds 10
         # Un refus passager de Hyper-V ne fait pas perdre l'essai : le tour suivant recommence.
         try {
@@ -617,18 +617,18 @@ function Wait-Guest([double] $Minutes, [Parameter(Mandatory)] [string] $Label, [
             continue
         }
         $now = '{0}, {1}' -f $vm.State, $vm.Heartbeat
-        if ($now -ne $shown) { Write-Host ('  [{0:N1} min] {1}' -f $clock.Elapsed.TotalMinutes, $now); $shown = $now }
+        if ($now -ne $shown) { Write-Host ('  [{0:N1} min] {1}' -f $timer.Elapsed.TotalMinutes, $now); $shown = $now }
         if ("$($vm.Heartbeat)" -like 'Ok*') {
             try {
                 $state = Invoke-Command -VMName $vmName -Credential $credential -ScriptBlock $readState -ErrorAction Stop
                 if ($state -and (Test-NewBoot "$($state.Boot)" $After)) {
-                    Write-Host ('  Windows répond après {0:N1} min' -f $clock.Elapsed.TotalMinutes)
+                    Write-Host ('  Windows répond après {0:N1} min' -f $timer.Elapsed.TotalMinutes)
                     return $state
                 }
             }
             catch { if ("$($_.Exception.Message)" -ne $reason) { $reason = "$($_.Exception.Message)"; Write-Host "  pas encore de session ($reason)" } }
         }
-        if ($clock.Elapsed.TotalMinutes - $picture -ge 4) { $picture = $clock.Elapsed.TotalMinutes; $null = Get-Screen ('{0}-{1:00}-min' -f $Label, [int]$picture) -Show }
+        if ($timer.Elapsed.TotalMinutes - $picture -ge 4) { $picture = $timer.Elapsed.TotalMinutes; $null = Get-Screen ('{0}-{1:00}-min' -f $Label, [int]$picture) -Show }
     }
     Write-Host ('  aucune réponse de Windows en {0:N0} min' -f $Minutes)
     $null = Get-Screen "$Label-fin" -Show
@@ -649,7 +649,7 @@ function Restart-Guest([Parameter(Mandatory)] [string] $Label) {
 # Lance NTLike dans la machine, et rend son code, sa sortie et ses messages.
 function Invoke-GuestProgram([string[]] $Arguments) {
     Write-Host ('machine > ntlike {0}' -f ($Arguments -join ' '))
-    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $run = Invoke-Guest {
         param($File, $List)
         $ErrorActionPreference = 'Continue'
@@ -659,7 +659,7 @@ function Invoke-GuestProgram([string[]] $Arguments) {
         $lines = @(& $File @items 2> $errors)
         [pscustomobject]@{ Code = $LASTEXITCODE; Text = $lines -join "`r`n"; Errors = "$(Get-Content -LiteralPath $errors -Raw -ErrorAction SilentlyContinue)".Trim() }
     } @((Join-Path $guestFolder (Split-Path -Leaf $Program)), $Arguments) -Tries 2
-    Write-Host ('code {0}, {1:N0} s' -f $run.Code, $clock.Elapsed.TotalSeconds)
+    Write-Host ('code {0}, {1:N0} s' -f $run.Code, $timer.Elapsed.TotalSeconds)
     foreach ($text in $run.Text, $run.Errors) { if ($text) { Write-Host $text } }
     $run
 }
@@ -690,12 +690,12 @@ function Test-IsoStart([Parameter(Mandatory)] [string] $Iso, [Parameter(Mandator
     $null = Invoke-Again 'ISO dans le lecteur' { Get-VMDvdDrive -VMName $vmName | Set-VMDvdDrive -Path $Iso }
     $null = Invoke-Again 'Ordre de démarrage' { Set-VMFirmware -VMName $vmName -FirstBootDevice (Get-VMDvdDrive -VMName $vmName) }
     Start-TestMachine $vmName $trial.Memory
-    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $verdict = ''
     $bright = 0
     $measured = $false
     $refusals = 0
-    while (-not $verdict -and $clock.Elapsed.TotalMinutes -lt 6) {
+    while (-not $verdict -and $timer.Elapsed.TotalMinutes -lt 6) {
         Start-Sleep -Seconds 15
         try {
             $vm = Get-VM -Name $vmName
@@ -715,7 +715,7 @@ function Test-IsoStart([Parameter(Mandatory)] [string] $Iso, [Parameter(Mandator
     }
     # Sans mesure de l'écran, six minutes sans Windows du disque valent un démarrage sur l'ISO ; un écran resté noir ne prouve rien.
     if (-not $verdict) { $verdict = if ($measured) { 'ni l''ISO ni le disque en 6 min' } else { 'démarre' } }
-    Write-Host ('  {0} : {1} après {2:N1} min' -f (Split-Path -Leaf $Iso), $verdict, $clock.Elapsed.TotalMinutes)
+    Write-Host ('  {0} : {1} après {2:N1} min' -f (Split-Path -Leaf $Iso), $verdict, $timer.Elapsed.TotalMinutes)
     $null = Get-Screen $Label -Show
     if ($verdict -eq 'refusée') { $trial.Guest = Wait-Guest 10 "$Label-disque" }
     else {
@@ -786,9 +786,9 @@ if ($withMachine) {
 Invoke-Part 'Image' {
     if (-not (Test-Path -LiteralPath $Image)) {
         if (-not $address) { throw "$Image est absente." }
-        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $timer = [Diagnostics.Stopwatch]::StartNew()
         Save-Download $address $Image
-        Write-Host ('Image téléchargée en {0:N1} min' -f $clock.Elapsed.TotalMinutes)
+        Write-Host ('Image téléchargée en {0:N1} min' -f $timer.Elapsed.TotalMinutes)
     }
     Write-Host ('{0} : {1:N0} Mo' -f $Image, ((Get-Item -LiteralPath $Image).Length / 1MB))
 }

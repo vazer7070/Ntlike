@@ -173,6 +173,58 @@ public sealed class TestSecureBootTests
         Assert.Equal("7.3", SignatureDatabase.Read(forbidden).SecurityVersions.Where(v => v.Kind == BootManagerKind.BootManager).Max(v => v.Version).ToString());
     }
 
+    /// <summary>
+    /// Les fichiers communs sont chargés dans la portée du script, et PowerShell ignore la casse : une variable du script qui prend le nom d'une des
+    /// leurs (<c>$script:Checks</c>, <c>$script:Clock</c>) la remplace, et le compte des échecs ou l'heure des parties sont perdus sans un mot.
+    /// </summary>
+    [PowerShellFact]
+    public void No_variable_takes_the_name_of_one_of_the_shared_files()
+    {
+        var run = Run("""
+            function Test-InFunction($node) {
+                for ($parent = $node.Parent; $parent; $parent = $parent.Parent) { if ($parent -is [System.Management.Automation.Language.FunctionDefinitionAst]) { return $true } }
+                $false
+            }
+            # Tout ce qui reçoit une valeur : affectations, variables de boucle, paramètres.
+            function Get-Target($tree) {
+                $found = $tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -or $n -is [System.Management.Automation.Language.ForEachStatementAst] -or
+                        $n -is [System.Management.Automation.Language.ParameterAst] }, $true)
+                foreach ($node in $found) {
+                    $left = switch ($node.GetType().Name) { 'AssignmentStatementAst' { $node.Left } 'ForEachStatementAst' { $node.Variable } default { $node.Name } }
+                    while ($left -is [System.Management.Automation.Language.AttributedExpressionAst]) { $left = $left.Child }
+                    if ($left -is [System.Management.Automation.Language.VariableExpressionAst]) {
+                        [pscustomobject]@{ Name = ($left.VariablePath.UserPath -replace '^\w+:', ''); Line = $left.Extent.StartLineNumber; InFunction = (Test-InFunction $node) }
+                    }
+                }
+            }
+            # Les fichiers que le script charge, et leurs variables de la portée du script : écrites avec « script: », ou affectées hors de toute fonction.
+            $files = @([regex]::Matches($ast.Extent.Text, '(?m)^\. \(Join-Path \$PSScriptRoot ''([^'']+)''\)') | ForEach-Object { $_.Groups[1].Value })
+            $shared = @{}
+            foreach ($file in $files) {
+                $tree = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $env:SCRIPT) $file), [ref]$null, [ref]$null)
+                foreach ($node in $tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] -and $n.VariablePath.IsScript }, $true)) {
+                    $shared[($node.VariablePath.UserPath -replace '^\w+:', '')] = $file
+                }
+                foreach ($target in Get-Target $tree) { if (-not $target.InFunction) { $shared[$target.Name] = $file } }
+            }
+            'files;{0}' -f ($files -join ',')
+            'shared;{0}' -f (($shared.Keys | Sort-Object) -join ',')
+            # Les préférences de PowerShell se règlent exprès dans une fonction.
+            foreach ($target in Get-Target $ast) {
+                if (-not $shared.ContainsKey($target.Name) -or $target.Name -match 'Preference$|^OutputEncoding$') { continue }
+                'taken;${0} ligne {1}, de {2}' -f $target.Name, $target.Line, $shared[$target.Name]
+            }
+            """, new());
+
+        var rows = run.Select(line => line.Split(';', 2)).ToLookup(p => p[0], p => p[1]);
+
+        Assert.Equal("Common.ps1,Image.ps1", rows["files"].Single());
+        var shared = rows["shared"].Single().Split(',');
+        Assert.Contains("Checks", shared, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("Clock", shared, StringComparer.OrdinalIgnoreCase);
+        Assert.Empty(rows["taken"]);
+    }
+
     /// <summary>Lance un fragment après les fonctions de lecture du script ; <paramref name="files"/> sont posés dans le dossier <c>$env:FILES</c>.</summary>
     private static string[] Run(string script, Dictionary<string, byte[]> files)
     {
