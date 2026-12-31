@@ -344,13 +344,13 @@ try {
             Show-Build $workspace ($answer.Code -ne 0)
             Confirm-Equal 'WIM construit' '0 built' (Get-State $answer)
             if ($answer.Code -ne 0) { return }
+            $script:first = $answer.Result
             Confirm-Equal 'Image de départ intacte' $script:published.Stamp (Get-FileState $departure)
             $content = Read-Composed $answer.Result.image 1 'postes'
             Confirm-Equal "Construction inscrite dans l'image" (Get-Journal $workspace).id $content.Build
             Confirm-Equal 'Même édition, même langue, même version' "$($script:published.Edition) $($script:published.Language) $($script:published.Version)" "$($content.Edition) $($content.Language) $($content.Version)"
             Confirm-None "Mêmes paquets que l'image de départ, WinRE compris" (@(Compare-List $script:published.Packages $content.Packages) + @(Compare-List $script:published.Recovery $content.Recovery)) $script:published.Packages.Count 'paquets'
             Confirm-None 'Mêmes applications' (Compare-List $script:published.Apps $content.Apps) $script:published.Apps.Count 'applications'
-            $script:first = $answer.Result
         }
 
         Invoke-Part 'Mise à jour coupée' -Possible ($null -ne $script:first) {
@@ -369,6 +369,9 @@ try {
             $isCut = $answer.Cut -match ':appx-remove:'
             Confirm-Equal 'Coupée au milieu' 'running' $(if ($isCut) { $journal.state } elseif ($answer.Cut) { $answer.Cut } else { "finie avant : $(Get-State $answer)" })
             if (-not $isCut) { Show-Build $workspace $true; return }
+            # Gardée aussitôt : un contrôle impossible ici n'empêche pas de la reprendre.
+            Add-Member -InputObject $script:first -NotePropertyName Stamp -NotePropertyValue $before
+            $script:stopped = $journal
             Confirm-Equal 'DISM arrêté avec NTLike' '' (@($left | ForEach-Object { "$($_.ProcessName) $($_.Id)" }) -join ', ')
             Write-Host "Images restées montées : $(@(Get-MountUnder $workspace | ForEach-Object { "$($_.Path) $($_.MountStatus)" }) -join ', ')"
             Write-Host "Ruches restées chargées : $(@(Get-HiveUnder $workspace) -join ', ')"
@@ -378,8 +381,6 @@ try {
             Confirm-Equal 'Construction coupée laissée telle quelle' "$($journal.id) running" "$((Get-Journal $workspace).id) $((Get-Journal $workspace).state)"
             # Si elle a été gardée avant d'être refusée, elle serait construite avec les autres à la fin.
             $null = Confirm-Program 'Autre composition oubliée' @('compose', 'delete', 'Autre', '--yes', '--workspace', $workspace) 0, 2
-            Add-Member -InputObject $script:first -NotePropertyName Stamp -NotePropertyValue $before
-            $script:stopped = $journal
         }
 
         Invoke-Part 'Mise à jour reprise' -Possible ($null -ne $script:stopped) {
@@ -417,16 +418,18 @@ try {
         $free = Get-FreeSpace $WorkDirectory
         Write-Host ('Annoncés : {0:N1} Go à recevoir, {1:N0} Go de place, {2:N0} min' -f ((Get-JsonValue $planned.Result 'downloadBytes') / 1GB), ((Get-JsonValue $planned.Result 'diskBytes') / 1GB), ((Get-JsonValue $planned.Result 'durationSeconds') / 60))
         $answer = Invoke-Compose 'iso' ($ask + '--yes')
-        Show-Build $workspace ($answer.Code -ne 0)
         Confirm-Equal 'ISO construite' '0 built' (Get-State $answer)
+        # Gardée aussitôt : un contrôle impossible ici n'empêche pas de la relire.
+        if ($answer.Code -eq 0) {
+            Write-Host ('Mesurés : {0:N0} min, {1:N0} Go gardés' -f $answer.Minutes, ($free - (Get-FreeSpace $WorkDirectory)))
+            Add-Member -InputObject $answer.Result -NotePropertyMembers @{ Stamp = Get-FileState $answer.Result.image; Planned = $planned.Result; Id = (Get-Journal $workspace).id }
+            $script:disc = $answer.Result
+        }
+        Show-Build $workspace ($answer.Code -ne 0)
         if (-not $answer.Cut) {
             Confirm-Released "Après l'ISO"
             Confirm-Equal 'ISO de départ encore attachée' 'False' (Get-DiskImage -ImagePath $Image).Attached
         }
-        if ($answer.Code -ne 0) { return }
-        Write-Host ('Mesurés : {0:N0} min, {1:N0} Go gardés' -f $answer.Minutes, ($free - (Get-FreeSpace $WorkDirectory)))
-        Add-Member -InputObject $answer.Result -NotePropertyMembers @{ Stamp = Get-FileState $answer.Result.image; Planned = $planned.Result; Id = (Get-Journal $workspace).id }
-        $script:disc = $answer.Result
     }
 
     Invoke-Part 'ISO relue par DISM' -Possible ($null -ne $script:disc) {
