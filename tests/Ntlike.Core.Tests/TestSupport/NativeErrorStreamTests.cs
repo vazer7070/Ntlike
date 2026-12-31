@@ -51,7 +51,7 @@ public sealed class NativeErrorStreamTests
             Assert.True(run.ExitCode == 0, run.Output);
             var calls = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             Assert.Contains(calls, c => c.StartsWith("ok ", StringComparison.Ordinal));
-            Assert.Empty(calls.Where(c => !c.StartsWith("ok ", StringComparison.Ordinal) && !c.Contains(OnItsOwn, StringComparison.Ordinal)));
+            Assert.DoesNotContain(calls, c => !c.StartsWith("ok ", StringComparison.Ordinal) && !c.Contains(OnItsOwn, StringComparison.Ordinal));
             Assert.DoesNotContain("ErrorActionPreference", EmbeddedTemplates.ReadText(OnItsOwn), StringComparison.Ordinal);
         }
         finally
