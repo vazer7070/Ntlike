@@ -45,6 +45,10 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 - **Table d'intégrité** : DISM l'écrit quand il exporte ou découpe. `WimContainer.AddIntegrity` l'ajoute à une image seulement copiée qui n'en a pas
   (celles de Microsoft, le plus souvent), par blocs de 10 Mio ; `CheckIntegrity` relit tout le résultat, image gardée d'un support comprise. Changer un
   nom garde la table : elle ne couvre pas le XML.
+- **Édition qui démarre** (`boot.wim`, `Winre.wim`) : une copie garde l'en-tête, donc la marque. `/Export-Image` ne la remet que sur demande : l'édition
+  qui démarrait dans sa source (`ConversionSource.BootIndex`) est exportée avec `/Bootable`, une seule fois. Un ESD ne démarre pas : jamais de
+  `/Bootable` avec `recovery`, et la marque ne revient pas d'un ESD. Après `/Split-Image`, elle est ce que DISM écrit dans la première partie ; la
+  relecture (`Verify.ps1`) ne la contrôle pas.
 - **Source changée** depuis la lecture : refusée avant toute écriture.
 - **Copie plutôt qu'export** quand rien ne change ; un WIM se découpe sans copie intermédiaire. Un ESD repasse par la compression `recovery`.
 - **Place** : `DiskSpaceNeed` de chaque étape, contrôlé comme pour une construction. Aucune durée n'est annoncée : elle dépend de la machine.
@@ -78,7 +82,8 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 
 - `ConversionTestKit` : images réelles de `TestData/Conversion` (faites par wimtools, sur la machine de développement seulement) et un faux DISM qui se conduit comme le
   vrai : ajout à la fin, nom déjà pris, ESD, découpage. Les scripts exportés s'exécutent avec `pwsh`.
-- `tests/EndToEnd/Test-Convert.ps1`, mode `convertir` de l'essai complet : tout avec le vrai DISM. Jamais lancé à ce jour.
+- `tests/EndToEnd/Test-Convert.ps1`, mode `convertir` de l'essai complet : tout avec le vrai DISM. Jamais lancé à ce jour sur un vrai Windows. Ses lectures qui se passent de DISM
+  (en-tête d'un fichier WIM, `ei.cfg`, programmes lancés par une conversion) sont dans `TestConvertTests`.
 
 ## Limites
 

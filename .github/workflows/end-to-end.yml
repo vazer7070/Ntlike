@@ -371,7 +371,8 @@ jobs:
     name: Images converties
     if: inputs.mode == 'convertir'
     runs-on: windows-latest
-    timeout-minutes: 120
+    # Un quart d'heure pour la variante leger, une heure et quart sinon : voir tests/EndToEnd/README.md.
+    timeout-minutes: ${{ inputs.variante == 'leger' && 45 || 120 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -379,17 +380,18 @@ jobs:
           global-json-file: global.json
       - name: Publish CLI (ntlike.exe)
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
+      # Le script reçoit l'adresse de l'ISO : il ne la télécharge qu'après les contrôles qui s'en passent.
       - name: Conversions
         shell: pwsh
+        timeout-minutes: ${{ inputs.variante == 'leger' && 35 || 105 }}
         env:
           LANGUE: ${{ inputs.langue }}
           IMAGE: ${{ inputs.image }}
           VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          . ./tests/EndToEnd/Common.ps1
-          Save-Download $(if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }) D:\image.iso
-          ./tests/EndToEnd/Test-Convert.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\conversion -ReportDirectory D:\ntlike\rapport -Quick:($env:VARIANTE -eq 'leger')
+          $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
+          ./tests/EndToEnd/Test-Convert.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\conversion -ReportDirectory D:\ntlike\rapport -Quick:($env:VARIANTE -eq 'leger')
           exit $LASTEXITCODE
       - name: Upload report
         if: always()

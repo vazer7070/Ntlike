@@ -56,6 +56,30 @@ public sealed class ConversionPlannerTests
     }
 
     [Fact]
+    public void BootEdition_IsMarkedAgain_WhenDismWritesTheImage()
+    {
+        var boot = Source(@"D:\boot.wim", images: [Image(1, "Microsoft Windows PE (amd64)"), Image(2, "Microsoft Windows Setup (amd64)")]) with { BootIndex = 2 };
+
+        Assert.Equal([false, true], Marked(Request(boot) with { Compression = CompressionKind.Fast }));
+        Assert.Equal([true], Marked(Request(boot) with { Editions = [new(0, 2)] }));
+        Assert.Equal([true, false, false], Marked(Request(boot) with { Editions = [new(0, 2), new(0, 1), new(0, 2) { Name = "Copie" }] }));
+        Assert.Equal([false, true], Marked(Request(boot, @"D:\Sortie\b.swm", format: InstallImageFormat.Swm) with { Editions = [new(0, 1) { Name = "A" }, new(0, 2)] }));
+        Assert.Equal([false, true, false, false], Marked(Request(boot) with { Sources = [boot, boot with { Path = @"D:\autre\boot.wim", Parts = [@"D:\autre\boot.wim"] }] }));
+
+        // Sans édition de démarrage dans le résultat, ou dans un ESD, qui ne démarre pas : aucune marque.
+        Assert.Equal([false], Marked(Request(boot) with { Editions = [new(0, 1)] }));
+        Assert.Equal([false, false], Marked(Request(boot with { BootIndex = 0 }) with { Compression = CompressionKind.Fast }));
+        Assert.Equal([false, false], Marked(Request(boot, @"D:\Sortie\b.esd", format: InstallImageFormat.Esd)));
+
+        static bool[] Marked(ConversionRequest request)
+        {
+            var plan = ConversionPlanner.BuildPlan(request);
+            Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
+            return [.. plan.Steps.Where(s => s.Id.StartsWith("convert:edition-", StringComparison.Ordinal)).Select(s => Assert.Single(s.Actions.OfType<PowerShellAction>()).Script!.Contains("$NtlBootable = $true", StringComparison.Ordinal))];
+        }
+    }
+
+    [Fact]
     public void Iso_IsMadeByTheMediaPlanner()
     {
         var plan = ConversionPlanner.BuildPlan(Request(Media(), @"D:\Sortie\neuf.iso", ConversionResult.Iso, InstallImageFormat.Swm) with { IsoLabel = "ATELIER", IsoBootMode = IsoBootMode.UefiOnly });

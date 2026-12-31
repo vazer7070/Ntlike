@@ -357,6 +357,9 @@ public static partial class ConversionPlanner
         else
         {
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // DISM ne garde la marque de démarrage (boot.wim, Winre.wim) que si on la lui demande, pour une seule édition ; un ESD ne démarre pas.
+            var boot = job.Format == InstallImageFormat.Esd ? 0 : job.Editions.FirstOrDefault(e => request.Sources[e.Edition.Source] is { Kind: not ConversionSourceKind.VirtualDisk, BootIndex: > 0 } from && from.BootIndex == e.Edition.Index)?.Index ?? 0;
             foreach (var edition in job.Editions)
             {
                 var origin = request.Sources[edition.Edition.Source];
@@ -385,7 +388,7 @@ public static partial class ConversionPlanner
                     };
                     if (!direct)
                     {
-                        yield return ExportStep(job, scripts, edition, -1, wim, null, 1, image, null, first, 0, new DeletePathAction(wim) { Description = "Capture provisoire" });
+                        yield return ExportStep(job, scripts, edition, -1, wim, null, 1, image, null, first, bootable: false, 0, new DeletePathAction(wim) { Description = "Capture provisoire" });
                     }
 
                     continue;
@@ -398,7 +401,7 @@ public static partial class ConversionPlanner
                     placeholders.Add(edition.Index);
                 }
 
-                yield return ExportStep(job, scripts, edition, edition.Edition.Source, ImageOf(origin), PatternOf(origin), edition.Edition.Index, image, temporary, first, needs);
+                yield return ExportStep(job, scripts, edition, edition.Edition.Source, ImageOf(origin), PatternOf(origin), edition.Edition.Index, image, temporary, first, edition.Index == boot, needs);
             }
         }
 
@@ -437,7 +440,8 @@ public static partial class ConversionPlanner
     private static string Placeholder(ConvertedEdition edition) => "NTLike-" + ScriptText.Int(edition.Index);
 
     private static PlanStep ExportStep(
-        Job job, ConversionScripts scripts, ConvertedEdition edition, int source, string image, string? pattern, int index, string target, string? temporary, bool first, long needs, PlanAction? after = null) => new()
+        Job job, ConversionScripts scripts, ConvertedEdition edition, int source, string image, string? pattern, int index, string target, string? temporary, bool first, bool bootable, long needs,
+        PlanAction? after = null) => new()
     {
         Id = Prefix + $"edition-{ScriptText.Int(edition.Index)}",
         Title = $"Édition {ScriptText.Int(edition.Index)} sur {ScriptText.Int(job.Editions.Count)} : {edition.Name}",
@@ -455,6 +459,7 @@ public static partial class ConversionPlanner
                 ("NtlTarget", target),
                 ("NtlTemporaryName", temporary),
                 ("NtlCompression", job.Format == InstallImageFormat.Esd ? "recovery" : Keyword(job.Compression)),
+                ("NtlBootable", bootable),
                 ("NtlCheckIntegrity", job.Request.CheckIntegrity),
                 ("NtlFirst", first)),
             .. after is null ? Array.Empty<PlanAction>() : [after],

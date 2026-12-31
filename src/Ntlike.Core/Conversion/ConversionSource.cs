@@ -78,6 +78,9 @@ public sealed record ConversionSource
     /// <summary>L'image a une table d'intégrité.</summary>
     public bool HasIntegrity { get; init; }
 
+    /// <summary>Numéro de l'édition qui démarre (boot.wim, Winre.wim), ou 0.</summary>
+    public int BootIndex { get; init; }
+
     /// <summary>Contenu de <c>sources\ei.cfg</c>, ou null.</summary>
     public string? EditionConfig { get; init; }
 
