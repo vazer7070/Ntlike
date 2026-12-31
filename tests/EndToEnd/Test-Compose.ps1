@@ -237,13 +237,14 @@ function Read-Composed([string] $File, [int] $ImageIndex, [string] $Name) {
             Pending = @($held | Where-Object { "$($_.PackageState)" -eq 'InstallPending' } | ForEach-Object PackageName)
             Apps = @(Get-AppxProvisionedPackage -Path $folder | ForEach-Object DisplayName | Sort-Object)
             Build = "$(Read-Safely "construction inscrite ($Name)" { Get-BuildIdentity $folder })"
+            HasRecovery = $false
             Recovery = @()
         }
         $repair = @(Read-Safely "WinRE ($Name)" {
             [IO.File]::Copy((Join-Path $folder 'Windows\System32\Recovery\Winre.wim'), $recovery, $true)
             [IO.File]::SetAttributes($recovery, 'Normal')
             Mount-Install $recovery 1 "$folder-winre" -ReadOnly
-            try { Get-UpdatePackage "$folder-winre" } finally { Dismount-Install }
+            try { Get-UpdatePackage "$folder-winre"; $content.HasRecovery = $true } finally { Dismount-Install }
             Write-Host "  révision de WinRE : $((Get-WindowsImage -ImagePath $recovery -Index 1).SPBuild)"
             Remove-Item -LiteralPath $recovery -Force
         })
@@ -478,7 +479,7 @@ try {
                         'safeOS' {
                             # De la cumulative, WinRE ne reçoit que la pile de maintenance.
                             $changes = @(Compare-List $script:published.Recovery $content.Recovery | Where-Object { $_ -notmatch "ServicingStack|RollupFix.*\.$revision\." })
-                            Confirm-Added $update.name 'WinRE' ([bool] ($script:published.Recovery -and $changes -like '+ *')) (-not $changes) ($changes -join ', ')
+                            Confirm-Added $update.name 'WinRE' ([bool] ($script:published.HasRecovery -and $changes -like '+ *')) (-not $changes) ($changes -join ', ')
                         }
                         'setupDynamicUpdate' {
                             $cabinet = Get-ChildItem -LiteralPath (Join-Path $workspace 'Updates') -Recurse -File -Filter "*$($update.name.Split(' ')[0])*.cab" | Select-Object -First 1
