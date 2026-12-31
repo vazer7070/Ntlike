@@ -6,7 +6,8 @@
      « secureboot prepare deploy » simulé, puis lancé seulement quand Secure Boot est inactif, où il ne doit rien demander à Windows.
   2. « secureboot check » sur l'ISO : signataire, empreinte et numéro de version (SVN) de chaque chargeur comparés avec la signature lue par
      Windows, avec AppLocker et avec la ressource du fichier ; ceux de boot.wim et d'install.wim dans une image montée par DISM.
-  3. « secureboot loader » sur le dossier, puis une ISO par choix de certificat (pca2011, uefica2023, both) : chaque résultat est relu sans NTLike.
+  3. « secureboot loader » sur le dossier, puis une ISO par choix de certificat (pca2011, uefica2023, both) : chaque résultat est relu sans NTLike,
+     jusqu'à l'image d'amorçage de l'ISO, qui ne doit pas attendre de touche.
   4. Avec -Machine : Windows est appliqué sur un disque virtuel et démarré dans une machine Hyper-V avec Secure Boot. « secureboot host » y est
      comparé de la même façon, « secureboot prepare deploy » y est suivi de redémarrage en redémarrage, et les ISO y sont démarrées.
      Avec -Revoke : 2011 y est révoqué ; l'ISO de 2011 doit alors être refusée, et celle de 2023 démarrer encore.
@@ -59,7 +60,7 @@ $withMachine = [bool]$Machine -or [bool]$Revoke
 $guestFolder = 'C:\essai-ntlike'
 $guestSpace = "$guestFolder\espace"
 # Ce que les parties se passent : l'ISO lue par NTLike, les chargeurs de boot.wim, les ISO créées, la machine.
-$trial = @{ Audit = $null; Loader = 'efi\boot\bootx64.efi'; Loaders = @{}; HasMedia = $false; Isos = @{}; Blocked = @{}; Svn = @{}; HyperV = $false; Memory = 0; Guest = $null; Started = @{} }
+$trial = @{ Audit = $null; Loader = 'efi\boot\bootx64.efi'; Loaders = @{}; HasMedia = $false; Isos = @{}; Blocked = @{}; Svn = @{}; Waits = @{}; HyperV = $false; Memory = 0; Guest = $null; Started = @{} }
 
 # Propriété d'un objet JSON, ou rien : NTLike n'écrit pas celles qui sont vides.
 function Get-Field($Object, [string] $Name) {
@@ -218,6 +219,75 @@ function Confirm-File([Parameter(Mandatory)] [string] $Label, $Row, [Parameter(M
 
 # Ouvre une autre ISO que celle d'origine : Use-Iso lit $Image de qui l'appelle.
 function Use-OtherIso([Parameter(Mandatory)] [string] $Image, [Parameter(Mandatory)] [scriptblock] $Reading) { Use-Iso $Reading }
+
+# Image d'amorçage UEFI d'une ISO, lue dans le fichier sans NTLike ni Windows : un enregistrement d'amorçage (secteur 17) désigne le catalogue
+# El Torito. Rend le nom de chaque efisys*.bin du support dont elle est la copie, « inconnue » si aucun ne lui ressemble, rien sans catalogue.
+# Écrit aussi les descripteurs de volume : sans l'ADK, l'ISO est faite par Windows (IMAPI2) et n'a que l'UDF.
+function Get-BootImage([Parameter(Mandatory)] [string] $Iso, [Parameter(Mandatory)] [string] $Folder) {
+    $stream = [IO.File]::OpenRead($Iso)
+    try {
+        $read = {
+            param([long] $Sector, [int] $Length)
+            $bytes = New-Object byte[] $Length
+            $stream.Position = $Sector * 2048
+            $done = 0
+            while ($done -lt $Length) {
+                $count = $stream.Read($bytes, $done, $Length - $done)
+                if ($count -le 0) { break }
+                $done += $count
+            }
+            , $bytes
+        }
+        $ascii = [Text.Encoding]::ASCII
+        $record = $null
+        $seen = @()
+        foreach ($sector in 16..23) {
+            $descriptor = & $read $sector 2048
+            $seen += '{0} {1}/{2}' -f $sector, ($ascii.GetString($descriptor, 1, 5) -replace '[^A-Z0-9]', '.'), $descriptor[0]
+            if (-not $record -and $ascii.GetString($descriptor, 1, 5) -eq 'CD001' -and $ascii.GetString($descriptor, 7, 23) -eq 'EL TORITO SPECIFICATION') { $record = $descriptor }
+        }
+        Write-Host "  descripteurs de volume de $(Split-Path -Leaf $Iso) : $($seen -join ' ; ')"
+        if (-not $record) { return }
+        $catalog = & $read ([BitConverter]::ToUInt32($record, 0x47)) 2048
+        if ($catalog[0] -ne 1 -or $catalog[30] -ne 0x55 -or $catalog[31] -ne 0xAA) { return }
+        # L'entrée par défaut a la plate-forme de l'entrée de validation ; les suivantes, celle de leur section. 0xEF : UEFI ; 0x88 : amorçable.
+        $entries = @()
+        if ($catalog[1] -eq 0xEF -and $catalog[32] -eq 0x88) { $entries += 32 }
+        $at = 64
+        while ($at + 32 -le 2048 -and ($catalog[$at] -eq 0x90 -or $catalog[$at] -eq 0x91)) {
+            $platform = $catalog[$at + 1]
+            $count = [BitConverter]::ToUInt16($catalog, $at + 2)
+            $last = $catalog[$at] -eq 0x91
+            $at += 32
+            for ($i = 0; $i -lt $count -and $at + 32 -le 2048; $i++) {
+                if ($platform -eq 0xEF -and $catalog[$at] -eq 0x88) { $entries += $at }
+                $at += 32
+            }
+            if ($last) { break }
+        }
+        if (-not $entries.Count) { return }
+        $first = [long][BitConverter]::ToUInt32($catalog, $entries[0] + 8)
+        $names = @()
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try {
+            foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $Folder 'efi\microsoft\boot') -Filter 'efisys*.bin' -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+                if ($file.Length -le 0 -or $file.Length -gt 32MB) { continue }
+                $written = & $read $first ([int]$file.Length)
+                if ([BitConverter]::ToString($sha.ComputeHash($written)) -eq [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($file.FullName)))) { $names += $file.Name }
+            }
+        }
+        finally { $sha.Dispose() }
+        if ($names.Count) { $names } else { 'inconnue' }
+    }
+    finally { $stream.Dispose() }
+}
+
+# Une ISO dont l'image d'amorçage attend une touche rend la main au micrologiciel, qui passe au disque : rien ne la distinguerait d'une ISO refusée.
+function Test-Waiting([Parameter(Mandatory)] [string] $Certificate, [Parameter(Mandatory)] [string] $Label) {
+    if (-not $trial.Waits[$Certificate]) { return $false }
+    Add-Check $Label 'IGNORE' 'l''image d''amorçage de l''ISO attend une touche : ce démarrage ne dit rien du micrologiciel'
+    $true
+}
 
 # « install.wim #1-3 · Windows/Boot/EFI » : le fichier est-il dans cette image, hors de son WinRE ?
 function Test-Place([string] $Place, [int] $Number) {
@@ -885,7 +955,9 @@ try {
                 if (Test-Path -LiteralPath $iso) { Remove-Item -LiteralPath $iso -Force }
                 $made = Invoke-Program @('iso', 'create', $media, '-o', $iso, '--certificate', $certificate, '--no-prompt', '-w', $space)
                 Confirm-That "ISO $certificate : créée" { $made.Code -eq 0 -and (Test-Path -LiteralPath $iso) } ('code {0}, {1:N0} s' -f $made.Code, $made.Seconds)
-                if ($made.Code -ne 0 -or -not (Test-Path -LiteralPath $iso)) { Write-Host $made.Text; Show-Log $space; continue }
+                # Ce que NTLike a écrit : ses avertissements disent ce qu'il a remplacé.
+                Write-Host $made.Text
+                if ($made.Code -ne 0 -or -not (Test-Path -LiteralPath $iso)) { Show-Log $space; continue }
                 # Seules celles de 2011 et de 2023 démarrent ensuite la machine.
                 if ($withMachine -and $certificate -ne 'both') { $trial.Isos[$certificate] = $iso }
                 $year = if ($certificate -eq 'pca2011') { '2011' } else { '2023' }
@@ -897,7 +969,22 @@ try {
                     # Le SVN du chargeur de l'ISO, lu par Windows : c'est lui qui dit ce que « --require revoked » doit répondre.
                     $trial.Svn[$certificate] = "$(Get-WindowsSvn (Join-Path $root $trial.Loader))"
                 }
-                $files = @(Get-Field (Read-Audit @($iso)) 'files')
+                # « --no-prompt » : l'image d'amorçage est celle qui n'attend pas de touche. Lue dans le fichier, sans NTLike.
+                $written = @()
+                $why = ''
+                try { $written = @(Get-BootImage $iso $media) } catch { $why = "lecture impossible : $($_.Exception.Message)" }
+                if (-not $why -and -not $written.Count) { $why = 'pas de catalogue El Torito' }
+                if (-not $why -and $written[0] -eq 'inconnue') { $why = 'aucun efisys*.bin du support ne lui ressemble' }
+                $wanted = if ($certificate -eq 'pca2011') { 'efisys_noprompt.bin' } else { 'efisys_noprompt_EX.bin' }
+                $name = "ISO $certificate : image d'amorçage UEFI sans attente d'une touche"
+                if ($why) { Add-Check $name 'IGNORE' "l'essai ne l'a pas reconnue ($why)" }
+                else {
+                    Confirm-That $name { $written -contains $wanted } "$wanted attendue ; image écrite : $($written -join ' = ')"
+                    $trial.Waits[$certificate] = @($written | Where-Object { $_ -like 'efisys_noprompt*' }).Count -eq 0
+                }
+                $read = Read-Audit @($iso)
+                Show-Audit $read
+                $files = @(Get-Field $read 'files')
                 $first = $files | Where-Object { $_.place -like 'El Torito*' } | Select-Object -First 1
                 Confirm-That "ISO $certificate : chargeur de l'image El Torito" { $null -ne $first -and (Get-AuditYear $first) -contains $year } "$(if ($first) { (Get-AuditYear $first) -join ', ' })"
                 $code = (Invoke-Program @('secureboot', 'check', $iso, '--require', 'revoked')).Code
@@ -961,6 +1048,7 @@ try {
             foreach ($certificate in 'pca2011', 'uefica2023') {
                 $label = if ($certificate -eq 'pca2011') { 'L''ISO de 2011 démarre' } else { 'L''ISO de 2023 démarre' }
                 if (-not $trial.Isos[$certificate]) { Add-Check $label 'IGNORE' 'l''ISO n''a pas été créée'; continue }
+                if (Test-Waiting $certificate $label) { continue }
                 if ($certificate -eq 'uefica2023' -and $trusted -notcontains $new) { Write-Host "L'ISO de 2023 attend que le micrologiciel ait le certificat de 2023."; continue }
                 if ($certificate -eq 'pca2011' -and $forbidden -contains $old) { Add-Check $label 'IGNORE' '2011 est déjà révoqué dans cette machine'; continue }
                 Confirm-Equal $label 'démarre' (Test-IsoStart $trial.Isos[$certificate] "iso-$certificate")
@@ -1021,6 +1109,7 @@ try {
 
         Invoke-Part 'ISO de 2023 après les certificats' {
             if ($trial.Started['uefica2023']) { Write-Host 'Déjà démarrée.'; return }
+            if ($trial.Waits['uefica2023']) { Write-Host 'Déjà écartée : son image d''amorçage attend une touche.'; return }
             if (-not $trial.Guest -or -not $trial.Isos['uefica2023']) { Add-Check 'L''ISO de 2023 démarre' 'IGNORE' 'sans machine ou sans ISO'; return }
             if ((Get-List $trial.Guest.Db) -notcontains $new) { Add-Check 'L''ISO de 2023 démarre' 'IGNORE' 'le micrologiciel de la machine n''a pas reçu le certificat de 2023'; return }
             Confirm-Equal 'L''ISO de 2023 démarre' 'démarre' (Test-IsoStart $trial.Isos['uefica2023'] 'iso-uefica2023')
@@ -1082,12 +1171,12 @@ try {
                 Confirm-GuestState 'Machine révoquée' $state
                 if (-not $revoked) { return }
                 # Le micrologiciel juge : il refuse le chargeur de 2011 et passe au disque, dont le gestionnaire de démarrage est celui de 2023.
-                if ($trial.Isos['pca2011']) {
+                if ($trial.Isos['pca2011'] -and -not (Test-Waiting 'pca2011' 'L''ISO de 2011 est refusée, et Windows démarre de son disque')) {
                     Confirm-Equal 'L''ISO de 2011 est refusée, et Windows démarre de son disque' 'refusée' (Test-IsoStart $trial.Isos['pca2011'] 'iso-pca2011-revoque')
                     if ($trial.Blocked.ContainsKey('pca2011')) { Confirm-Equal '« --require revoked » avait prévu ce refus' $true $trial.Blocked['pca2011'] }
                     else { Add-Check '« --require revoked » avait prévu ce refus' 'IGNORE' 'la prévision n''a pas été obtenue' }
                 }
-                if ($trial.Isos['uefica2023']) {
+                if ($trial.Isos['uefica2023'] -and -not (Test-Waiting 'uefica2023' 'L''ISO de 2023 après la révocation')) {
                     # Le chargeur de 2023 démarre encore, sauf si son SVN est plus ancien que celui que Windows vient d'écrire dans dbx.
                     $minimum = "$($state.Svn)"
                     $svn = "$($trial.Svn['uefica2023'])"
