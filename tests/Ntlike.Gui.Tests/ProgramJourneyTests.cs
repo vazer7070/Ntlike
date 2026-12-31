@@ -60,6 +60,7 @@ internal sealed class ProgramBench : IJourneyMachine, IDisposable
             StoppedIso = string.Empty,
             Preset = string.Empty,
             Workspace = Path.Combine(_folder, "espace"),
+            FrozenAfter = Heartbeat.Stuck,
         };
 
         // Signature d'une image Windows, le reste au hasard.

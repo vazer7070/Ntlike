@@ -64,6 +64,7 @@ internal sealed class JourneyBench : IJourneyMachine, IDisposable
             Workspace = Path.Combine(_folder, "espace"),
             ReadTime = TimeSpan.FromSeconds(10),
             StopAfter = TimeSpan.FromMilliseconds(300),
+            FrozenAfter = Heartbeat.Stuck,
         };
         Log = new JourneyLog(TextWriter.Synchronized(_text), Plan.Password);
         _programs = new SlowPrograms(_files, Plan);

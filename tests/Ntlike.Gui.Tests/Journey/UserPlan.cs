@@ -115,6 +115,8 @@ internal sealed record UserPlan
     /// <summary>Temps laissé à la seconde construction une fois l'image montée, avant de l'arrêter.</summary>
     public TimeSpan StopAfter { get; init; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>Attente à partir de laquelle la fenêtre est dite figée, ce qui est un échec.</summary>
+    public TimeSpan FrozenAfter { get; init; } = Heartbeat.Frozen;
 }
 
 /// <summary>L'ordinateur, vu par l'essai et non par NTLike.</summary>

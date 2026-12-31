@@ -80,7 +80,11 @@ internal sealed class RealJourney : IJourneyMachine
         File.WriteAllText(Path.Combine(report, $"prevu-{part}.json"), JsonSerializer.Serialize(
             new { apps = plan.Apps.Take(2), kept = plan.Apps[^1], plan.Capability, plan.Feature, plan.Service, plan.ComputerName, plan.Account, plan.DriverFolder, plan.File, plan.FileDestination, plan.Iso, plan.StoppedIso, plan.Preset },
             new JsonSerializerOptions(JsonSerializerDefaults.Web)));
-        return new RealJourney(work, isDownload && esd is null, isDownload && esd is not null).Run(plan, facts, log, part, isQuick, esd);
+        var code = new RealJourney(work, isDownload && esd is null, isDownload && esd is not null).Run(plan, facts, log, part, isQuick, esd);
+
+        // Un programme qui s'arrête en route peut rendre 0 : sans ce fichier, l'appelant sait que le parcours n'est pas allé au bout.
+        File.WriteAllText(Path.Combine(report, $"bilan-{part}.txt"), code.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return code;
     }
 
     private int Run(UserPlan plan, ImageFacts facts, JourneyLog log, string part, bool isQuick, string? esd)

@@ -54,6 +54,8 @@ function Invoke-Window([string] $Part, [int] $Minutes, [string[]] $More = @()) {
     $arguments = @('--real', '--part', $Part, '--work', $window, '--report', $ReportDirectory) + $More
     Write-Host ('> {0} {1}' -f (Split-Path -Leaf $Program), ($arguments -join ' '))
     $quoted = foreach ($argument in $arguments) { if ($argument -match '\s') { '"' + $argument + '"' } else { $argument } }
+    $summary = Join-Path $ReportDirectory "bilan-$Part.txt"
+    if (Test-Path -LiteralPath $summary) { Remove-Item -LiteralPath $summary -Force }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $process = Start-Process -FilePath $Program -ArgumentList $quoted -WorkingDirectory $WorkDirectory -NoNewWindow -PassThru
     # Sans cette lecture, PowerShell perd le code de sortie.
@@ -65,6 +67,8 @@ function Invoke-Window([string] $Part, [int] $Minutes, [string[]] $More = @()) {
         return
     }
     Write-Host ('code {0}, {1:N1} min' -f $process.ExitCode, $clock.Elapsed.TotalMinutes)
+    # Un programme arrêté en route peut rendre 0.
+    if ($process.ExitCode -eq 0 -and -not (Test-Path -LiteralPath $summary)) { return 'arrêtée avant son bilan' }
     $process.ExitCode
 }
 

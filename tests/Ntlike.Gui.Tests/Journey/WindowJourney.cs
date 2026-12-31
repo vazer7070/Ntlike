@@ -16,6 +16,8 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
 {
     public const string Opened = "L'ISO s'ouvre", Mounted = "L'édition se monte", Changed = "Modifications", Built = "Construction";
 
+    private const string Output = "Sortie de l'exécution";
+
     /// <summary>Pages que le parcours n'ouvre pas : elles lisent aussitôt une liste sur internet.</summary>
     private static readonly string[] Online = ["Télécharger"];
 
@@ -57,9 +59,21 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         try
         {
             run();
+            // Une boîte s'ouvre parfois un instant après le clic.
+            if (dialogs.IsWaiting)
+            {
+                user.IsTrueWithin(() => !dialogs.IsWaiting, TimeSpan.FromSeconds(5));
+            }
+
+            foreach (var title in dialogs.TakeUnused())
+            {
+                log.Fail("question jamais posée", title);
+            }
         }
         finally
         {
+            // Après un échec, une réponse restée là servirait à une autre étape.
+            dialogs.TakeUnused();
             Look();
             if (_stepFreezes.Count > 0)
             {
@@ -220,7 +234,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
             times.Add($"{page} {time.TotalMilliseconds:0}");
         }
 
-        foreach (var line in times.Chunk(6))
+        foreach (var line in times.Chunk(9))
         {
             log.Line("ms : " + string.Join(", ", line));
         }
@@ -439,11 +453,12 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         WaitForPlan();
         user.Click("Appliquer");
         user.Wait("construction en route", IsRunning, TimeSpan.FromMinutes(3));
+        user.Check("Sortie des commandes");
         Watch(plan.BuildTime, visit: true);
         Go("Appliquer");
         var state = State();
-        log.Check("fin de la construction", state == "Exécution réussie", state);
-        ShowSteps();
+        var isBuilt = log.Check("fin de la construction", state == "Exécution réussie", state);
+        ShowSteps(perLine: isBuilt ? 3 : 1);
         log.Check("ISO construite", machine.FileExists(plan.Iso), plan.Iso);
         ConfirmNothingLeft();
     }
@@ -455,6 +470,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
     {
         var clock = Stopwatch.StartNew();
         var (last, moves, backs) = (-1.0, 0, 0);
+        var (lines, growths) = (0, 0);
         while (user.Progress("Progression de l'exécution") is { } value)
         {
             if (value < last - 0.01)
@@ -468,6 +484,11 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
             }
 
             last = value;
+            if (user.Read(() => user.Has<ListBox>(Output) ? user.Count(Output) : 0) is var count && count > lines)
+            {
+                (lines, growths) = (count, growths + 1);
+            }
+
             if (visit && clock.Elapsed > plan.StopAfter)
             {
                 visit = false;
@@ -483,6 +504,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         }
 
         log.Check("la progression avance", moves > 1 && backs == 0, $"{moves} valeurs, {clock.Elapsed.TotalMinutes:0.0} min");
+        log.Check("la sortie des commandes avance", growths > 1, $"{lines} lignes, vues en {growths} fois");
         log.Check("autres pages ouvertes pendant la construction", !visit, visit ? "construction finie avant" : null);
     }
 
@@ -507,12 +529,14 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
     }
 
     /// <param name="last">Dernières lignes montrées.</param>
-    private void ShowSteps(int last = 60)
+    /// <param name="perLine">Étapes par ligne : plusieurs quand tout va bien, une seule pour comprendre un échec.</param>
+    private void ShowSteps(int last = 60, int perLine = 1)
     {
         if (user.Has<ItemsControl>("Étapes de l'exécution"))
         {
             // Avec une durée, un détail ou une erreur : les autres n'ont rien duré, ou n'ont pas eu lieu.
-            log.Evidence("étapes", user.Rows("Étapes de l'exécution", 60).Where(r => r.Contains(" | ", StringComparison.Ordinal)).TakeLast(last).Select(r => Short(r, 150)));
+            log.Evidence("étapes", user.Rows("Étapes de l'exécution", 60).Where(r => r.Contains(" | ", StringComparison.Ordinal)).TakeLast(last)
+                .Select(r => Short(r, perLine == 1 ? 150 : 80)).Chunk(perLine).Select(c => string.Join(" ; ", c)));
         }
     }
 
@@ -529,7 +553,8 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         }
 
         var report = machine.ReadText(file!);
-        log.Check("le rapport nomme le preset", report.Length > 1000, $"{report.Length} caractères");
+        var preset = (string?)JsonNode.Parse(machine.ReadText(plan.Preset))?["name"] ?? "sans nom";
+        log.Check("le rapport nomme le preset", report.Contains(preset, StringComparison.Ordinal), $"« {preset} », {report.Length} caractères");
         log.Check("aucun mot de passe dans le rapport", !report.Contains(plan.Password, StringComparison.Ordinal));
         user.Tab("Historique");
         log.Check("construction dans l'historique", user.Count("Exécutions terminées") == 1, Short(user.Rows("Exécutions terminées", 1).FirstOrDefault() ?? "vide"));
@@ -667,7 +692,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         var freezes = heart.Take();
         _freezes.AddRange(freezes);
         _stepFreezes.AddRange(freezes);
-        foreach (var freeze in freezes.Where(f => f.Length - f.Machine > Heartbeat.Frozen))
+        foreach (var freeze in freezes.Where(f => f.Length - f.Machine > plan.FrozenAfter))
         {
             log.Fail("fenêtre figée", $"{freeze.Length.TotalSeconds:0.0} s ({freeze.Where})");
         }
@@ -680,7 +705,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         log.Evidence("mesures",
         [
             $"{heart.Beats} battements, {_freezes.Count} attentes de plus de {Heartbeat.Noticeable.TotalMilliseconds:0} ms, la plus longue {(_freezes.Count == 0 ? 0 : _freezes.Max(f => f.Length.TotalMilliseconds)):0} ms",
-            .. _freezes.OrderByDescending(f => f.Length).Take(8).Select(f => $"{f.Length.TotalMilliseconds:0} ms : {f.Where}{(f.Machine > Heartbeat.Noticeable ? $" (ordinateur en retard de {f.Machine.TotalMilliseconds:0} ms)" : string.Empty)}"),
+            .. _freezes.OrderByDescending(f => f.Length).Take(5).Select(f => $"{f.Length.TotalMilliseconds:0} ms : {f.Where}{(f.Machine > Heartbeat.Noticeable ? $" (ordinateur en retard de {f.Machine.TotalMilliseconds:0} ms)" : string.Empty)}"),
             $"mémoire : {process.WorkingSet64 >> 20} Mo, dont {GC.GetTotalMemory(forceFullCollection: true) >> 20} Mo d'objets ; au plus {process.PeakWorkingSet64 >> 20} Mo ; {process.HandleCount} poignées",
         ]);
         if (user.Unnamed.Count > 0)
