@@ -84,6 +84,29 @@ public sealed class ComposerReviewTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Avec un preset qui ne cherche pas la mise à jour cumulative, le build que la composition demande est atteint quand même. Celui que le
+    /// preset fige ne fait que dater ses autres mises à jour : l'image n'est pas refusée, une fois construite, pour être restée à celui du support.
+    /// </summary>
+    [Theory]
+    [InlineData(ComposeWorld.Second, null, 8037)]
+    [InlineData("KB5100001", null, 8037)]
+    [InlineData(null, ComposeWorld.Second, 8000)]
+    [InlineData(null, "KB5100001", 8000)]
+    public async Task A_preset_without_the_cumulative_update_never_fails_a_build_that_is_chosen(string? chosen, string? frozen, int revision)
+    {
+        var file = _world.At("parc.json");
+        var preset = new Preset { Name = "Parc" };
+        (preset.Updates.Online.Kinds, preset.Updates.Online.Build) = ([UpdateKind.DotNet], frozen);
+        PresetSerializer.SaveFile(file, preset);
+        var composition = ComposeWorld.Sample(c => c with { Name = "Parc", Preset = file, Updates = chosen is null ? CompositionUpdates.Latest : CompositionUpdates.Build, Build = chosen });
+
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.Equal(revision, Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Parc.iso"))).ServicePackBuild);
+        var next = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true });
+        Assert.True(next.State == CompositionOutcomeState.NothingToDo, string.Join(" ; ", next.Look?.Reasons ?? []));
+    }
+
+    /// <summary>
     /// Le contrôle attend le build de la mise à jour cumulative choisie, pas celui du support : une image restée en deçà, sans la langue
     /// demandée, ou qui ne se lit pas, ne remplace pas la précédente.
     /// </summary>

@@ -42,6 +42,11 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(100, steps[^1].Percent);
         Assert.Contains(steps, s => s.Title.StartsWith("Téléchargement : Windows 11 25H2", StringComparison.Ordinal));
         Assert.Contains(steps, s => s.Title == "Préparation du support");
+
+        // Les vérifications faites avant la première étape ne sont pas la fin de la construction.
+        var share = steps.SkipWhile(s => s.Title != "Vérifications").ToList();
+        Assert.True(share[0].Percent < 10 && share[0].Detail is null, $"{share[0]}");
+        Assert.True(share.Select(s => Math.Floor(s.Percent)).Distinct().Count() > 10, string.Join(" ; ", share));
     }
 
     [Fact]
@@ -391,6 +396,8 @@ public sealed class ComposerTests : IAsyncLifetime
     [InlineData("source", ComposeIssueCodes.InvalidSource)]
     [InlineData("preset", ComposeIssueCodes.InvalidPreset)]
     [InlineData("language", ComposeIssueCodes.InvalidLanguage)]
+    [InlineData("KB1234567", ComposeIssueCodes.NotPublished)]
+    [InlineData("26200.9999", ComposeIssueCodes.NotPublished)]
     public async Task An_impossible_request_is_refused_with_its_reason(string part, string code)
     {
         var outcome = await _world.BuildAsync(ComposeWorld.Sample(c => part switch
@@ -399,7 +406,8 @@ public sealed class ComposerTests : IAsyncLifetime
             "published" => c with { Languages = ["ca-ES"] },
             "source" => c with { Source = _world.At("absente.iso") },
             "preset" => c with { Preset = _world.At("absent.json") },
-            _ => c with { Languages = ["xx-QQ"] },
+            "language" => c with { Languages = ["xx-QQ"] },
+            _ => c with { Updates = CompositionUpdates.Build, Build = part },
         }));
         Assert.Equal((CompositionOutcomeState.Refused, code), (outcome.State, Assert.Single(outcome.Issues).Code));
         Assert.True(outcome.Error!.Length <= 120, outcome.Error);

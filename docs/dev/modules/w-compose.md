@@ -76,7 +76,8 @@ Jamais une date. Une image est à refaire si :
 - Linux : un paquet installé a une version plus récente dans ses dépôts. Ceux que leur dépôt retenait déjà à la construction ne comptent pas ;
 - le fichier gardé est absent ou n'est plus celui de NTLike (`FileStamp`).
 
-Un catalogue muet est une erreur (`Unreachable`, code 8), jamais « rien de nouveau ».
+Un catalogue muet est une erreur (`Unreachable`, code 8), jamais « rien de nouveau ». Celui qui répond ne pas avoir le build ou le numéro KB
+choisi refuse la composition (`NTL-CMP-006`, code 3) : attendre n'y changerait rien.
 
 ## Reprise
 

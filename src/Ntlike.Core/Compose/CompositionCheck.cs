@@ -254,7 +254,10 @@ internal sealed class CompositionCheck(ComposeServices services)
     {
         if (advices.FirstOrDefault(a => a.State == UpdateAdviceState.Failed) is { } failed)
         {
-            throw new CompositionException(CompositionOutcomeState.Unreachable, ComposeIssueCodes.Unreachable, "Catalogue Microsoft Update non lu.", failed.Error?.Message);
+            // Le catalogue a répondu qu'il n'a pas le build demandé : réessayer plus tard n'y changera rien, la composition est à corriger.
+            throw failed.Error is { Kind: CatalogErrorKind.NotPublished } absent
+                ? new CompositionException(CompositionOutcomeState.Refused, ComposeIssueCodes.NotPublished, absent.Message, $"Recherche : {absent.Address}", "updates")
+                : new CompositionException(CompositionOutcomeState.Unreachable, ComposeIssueCodes.Unreachable, "Catalogue Microsoft Update non lu.", failed.Error?.Message);
         }
     }
 

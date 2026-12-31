@@ -843,8 +843,10 @@ public sealed class Composer(ComposeServices services, string workspace)
         var chosen = request.KnownImages.Where(i => request.Indexes.Count == 0 || request.Indexes.Contains(i.Index)).ToList();
         var lowest = chosen.Where(i => i.Build is not null).MinBy(i => (i.Build, i.ServicePackBuild ?? 0));
 
-        // La mise à jour cumulative choisie porte l'image à sa révision : une image restée à celle du support n'est pas celle demandée.
-        var isUpdated = level is not null && lowest is not null && level.Build == lowest.Build && level.Revision > (lowest.ServicePackBuild ?? 0);
+        // La mise à jour cumulative choisie porte l'image à sa révision : une image restée à celle du support n'est pas celle demandée. Un preset
+        // qui fige un build sans chercher la cumulative ne fait que dater les autres mises à jour.
+        var isUpdated = level is not null && lowest is not null && level.Build == lowest.Build && level.Revision > (lowest.ServicePackBuild ?? 0)
+            && preset.Updates.Online.Kinds?.Contains(UpdateKind.Cumulative) == true;
         IReadOnlyList<string> asked = [.. composition.Languages.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
         return new CompositionExpectation(
             composition.Editions.Count == 0 || !string.IsNullOrWhiteSpace(preset.Settings?.Edition) ? [] : [.. chosen.Select(i => i.EditionId).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)],
@@ -969,7 +971,9 @@ public sealed class Composer(ComposeServices services, string workspace)
         public void StepStarted(PlanStep step, int stepNumber, int stepCount)
         {
             (_number, _count, _title) = (stepNumber, stepCount, step.Title);
-            (_before, _weight) = (plan.Steps.TakeWhile(s => s != step).Sum(Weight), Weight(step));
+
+            // Les vérifications et la remise en état (étape 0) se font avant la première étape du plan, dont elles ne sont pas.
+            (_before, _weight) = stepNumber == 0 ? (0, 0) : (plan.Steps.TakeWhile(s => s != step).Sum(Weight), Weight(step));
             progress.Build(_title, _before / _total, Position);
             inner?.StepStarted(step, stepNumber, stepCount);
         }
@@ -990,6 +994,6 @@ public sealed class Composer(ComposeServices services, string workspace)
 
         private static double Weight(PlanStep step) => step.IsLongRunning ? 10 : 1;
 
-        private string Position => string.Create(CultureInfo.InvariantCulture, $"Étape {_number} sur {_count}");
+        private string? Position => _number == 0 ? null : string.Create(CultureInfo.InvariantCulture, $"Étape {_number} sur {_count}");
     }
 }

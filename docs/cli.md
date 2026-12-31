@@ -1871,7 +1871,7 @@ JSON : `name`, `state` (`built`, `nothingToDo`, `planned`, `refused`, `unreachab
 | `NTL-CMP-003` | Erreur | Édition absente du support. |
 | `NTL-CMP-004` | Erreur | Langue non valable. |
 | `NTL-CMP-005` | Erreur | Build ou numéro KB illisible. |
-| `NTL-CMP-006` | Erreur | Aucun support publié ne répond à la demande. |
+| `NTL-CMP-006` | Erreur | Aucun support publié ne répond à la demande, ou le catalogue Microsoft Update n'a pas la mise à jour choisie. |
 | `NTL-CMP-007` | Erreur | Catalogue ou dépôt injoignable : impossible de dire s'il y a du nouveau. |
 | `NTL-CMP-008` | Erreur | Preset absent, illisible ou d'un autre système. |
 | `NTL-CMP-009` | Erreur | Image de départ absente ou illisible. |
