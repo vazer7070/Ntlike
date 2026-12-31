@@ -95,6 +95,7 @@ internal sealed class RealJourney : IJourneyMachine
         AppDomain.CurrentDomain.UnhandledException += (_, e) => log.Fail("exception", e.ExceptionObject.ToString() ?? "?");
         TaskScheduler.UnobservedTaskException += (_, e) => Note("exception oubliée : " + e.Exception);
 
+        var publisher = esd is null ? null : new LocalPublisher(esd, SpeedFor(esd));
         App? app = null;
         var ready = new ManualResetEventSlim();
         var start = Stopwatch.StartNew();
@@ -103,7 +104,7 @@ internal sealed class RealJourney : IJourneyMachine
             try
             {
                 _bindings = BindingErrorListener.Attach();
-                app = new App(services => Redirect(services, _work, plan, dialogs, _shell, esd, SpeedFor(esd)), plan.Image.Length > 0 && part != "telechargement" ? [plan.Image] : []);
+                app = new App(services => Redirect(services, _work, plan, dialogs, _shell, publisher), plan.Image.Length > 0 && part != "telechargement" ? [plan.Image] : []);
                 app.DispatcherUnhandledException += (_, e) => Note("exception : " + e.Exception);
                 app.InitializeComponent();
                 app.Activated += (_, _) => ready.Set();
@@ -169,7 +170,7 @@ internal sealed class RealJourney : IJourneyMachine
         switch (part)
         {
             case "telechargement":
-                new DownloadJourney(journey, user, log).Run(TimeSpan.FromMinutes(70));
+                new DownloadJourney(journey, user, log, publisher).Run(TimeSpan.FromMinutes(70));
                 break;
             case "coupure":
                 journey.Step("Reprise d'une construction arrêtée", journey.ResumeAndLeave, opening);
@@ -187,7 +188,7 @@ internal sealed class RealJourney : IJourneyMachine
                 journey.Step("Fermeture", journey.Close);
                 break;
             default:
-                journey.Run(builds: !isQuick);
+                journey.Run(builds: !isQuick, leaves: isQuick);
                 break;
         }
 
@@ -222,13 +223,11 @@ internal sealed class RealJourney : IJourneyMachine
     }
 
     /// <summary>Débit de l'image servie ici : 40 Mo/s, mais jamais moins de cinq secondes, le temps de voir la barre avancer.</summary>
-    private static long SpeedFor(string? esd) => esd is null ? 0 : Math.Min(40 << 20, Math.Max(1, new FileInfo(esd).Length / 5));
+    private static long SpeedFor(string esd) => Math.Min(40 << 20, Math.Max(1, new FileInfo(esd).Length / 5));
 
     /// <summary>Les seuls services remplacés : ce qui demande une main, et l'endroit où le programme range ses fichiers.</summary>
-    /// <param name="esd">Image donnée à la place de celles de Microsoft ; null : les vrais serveurs, si la page « Télécharger » est ouverte.</param>
-    /// <param name="bytesPerSecond">Débit de cette image.</param>
-    internal static void Redirect(
-        IServiceCollection services, string work, UserPlan plan, IDialogService dialogs, IShellService shell, string? esd, long bytesPerSecond)
+    /// <param name="publisher">Répond à la place de Microsoft ; null : les vrais serveurs, si la page « Télécharger » est ouverte.</param>
+    internal static void Redirect(IServiceCollection services, string work, UserPlan plan, IDialogService dialogs, IShellService shell, LocalPublisher? publisher)
     {
         string At(string name) => Path.Combine(work, "profil", name);
         var settings = new JsonAppSettingsStore(At("settings.json"));
@@ -246,9 +245,9 @@ internal sealed class RealJourney : IJourneyMachine
         services.AddSingleton(_ => new BuildQueue(At("constructions.json")));
         services.AddSingleton(sp => new PresetHistory(At("Historique"), sp.GetServices<ISecretProtector>()));
         services.AddSingleton(sp => new PresetAutosave(At("En cours"), sp.GetServices<ISecretProtector>()));
-        if (esd is not null)
+        if (publisher is not null)
         {
-            var client = DownloadHttp.Configure(new HttpClient(new LocalPublisher(esd, bytesPerSecond)));
+            var client = DownloadHttp.Configure(new HttpClient(publisher));
             services.AddSingleton(sp => new DownloadCatalogService(client, sp.GetRequiredService<IProcessRunner>(), At("Catalogues"), tools: sp.GetService<IToolLocator>(), direct: client));
             services.AddSingleton(sp => new ImageDownloader(new FileDownloader(client), new MediaPreparer(sp.GetRequiredService<IDismService>())));
         }

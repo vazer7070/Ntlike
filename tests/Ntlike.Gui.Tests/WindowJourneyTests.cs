@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
@@ -27,7 +28,7 @@ public class WindowJourneyTests
     public void The_window_opens_changes_builds_and_stops_an_image()
     {
         using var bench = new JourneyBench();
-        bench.Journey.Run(builds: true);
+        bench.Journey.Run(builds: true, leaves: true);
         bench.Journey.Summarize();
         Assert.True(bench.Log.Finish() == 0, bench.Text);
     }
@@ -62,12 +63,12 @@ internal sealed class JourneyBench : IJourneyMachine, IDisposable
             StoppedIso = @"D:\Sortie\arretee.iso",
             Preset = Path.Combine(_folder, "fenetre.ntlike.json"),
             Workspace = Path.Combine(_folder, "espace"),
-            ReadTime = TimeSpan.FromSeconds(10),
+            LeaveAfter = TimeSpan.Zero,
             StopAfter = TimeSpan.FromMilliseconds(300),
             FrozenAfter = Heartbeat.Stuck,
         };
         Log = new JourneyLog(TextWriter.Synchronized(_text), Plan.Password);
-        _programs = new SlowPrograms(_files, Plan);
+        _programs = new SlowPrograms(_files, Plan, () => Journey);
         var dialogs = new PlannedDialogs(Log);
         var inputs = new InMemoryPlanInputs();
         inputs.AddBytes(Iso, new byte[4096]);
@@ -126,7 +127,7 @@ internal sealed class JourneyBench : IJourneyMachine, IDisposable
         Journey = new WindowJourney(user, Log, dialogs, _heart, Plan, Facts(), this);
     }
 
-    public WindowJourney Journey { get; }
+    public WindowJourney Journey { get; private set; }
 
     public JourneyLog Log { get; }
 
@@ -196,12 +197,19 @@ internal sealed class JourneyBench : IJourneyMachine, IDisposable
         public long? GetFreeBytes(string path) => 200L << 30;
     }
 
-    /// <summary>Programmes simulés : chacun dure un instant et s'arrête quand on l'annule ; les montages sont tenus à jour.</summary>
-    private sealed class SlowPrograms(FakeFileSystem files, UserPlan plan) : IProcessRunner
+    /// <summary>
+    /// Programmes simulés : chacun dure un instant et s'arrête quand on l'annule ; les montages sont tenus à jour. Aux moments que
+    /// l'utilisateur doit voir, ils attendent qu'il les ait vus : la vitesse de l'ordinateur ne change pas le résultat.
+    /// </summary>
+    private sealed class SlowPrograms(FakeFileSystem files, UserPlan plan, Func<WindowJourney?> journey) : IProcessRunner
     {
+        /// <summary>Un utilisateur qui ne voit jamais le moment attendu : l'essai continue, et le dit.</summary>
+        private static readonly TimeSpan Longest = TimeSpan.FromMinutes(3);
+
         private readonly Lock _gate = new();
         private readonly List<string> _mounted = [];
         private readonly List<string> _running = [];
+        private volatile bool _isStopped;
 
         public IReadOnlyList<string> Mounted => Copy(_mounted);
 
@@ -224,6 +232,7 @@ internal sealed class JourneyBench : IJourneyMachine, IDisposable
 
             try
             {
+                await WaitForUserAsync(arguments, cancellationToken).ConfigureAwait(false);
                 var folder = CommandLineValue(arguments, "/MountDir:");
                 if (folder is not null && arguments.Contains("/Mount-", StringComparison.OrdinalIgnoreCase))
                 {
@@ -272,6 +281,34 @@ internal sealed class JourneyBench : IJourneyMachine, IDisposable
                 {
                     change(_mounted);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Première construction : l'image n'est enregistrée qu'une fois un avancement et une sortie vus, et d'autres pages ouvertes. Seconde
+        /// construction : l'image montée, le travail dure jusqu'à l'annulation ; le nettoyage qui suit n'attend rien.
+        /// </summary>
+        private async Task WaitForUserAsync(string arguments, CancellationToken cancellationToken)
+        {
+            var isUnmount = arguments.Contains("/Unmount-", StringComparison.OrdinalIgnoreCase);
+            var isWork = arguments.Contains("/Image:", StringComparison.OrdinalIgnoreCase);
+            var isSecond = files.FileExists(plan.Iso);
+            if ((!isWork && !isUnmount) || journey() is not { } user || !Mounted.Any(m => !m.Contains("Browse", StringComparison.Ordinal)))
+            {
+                return;
+            }
+
+            Func<bool> isSeen = (isSecond, isUnmount) switch
+            {
+                (true, false) => () => _isStopped,
+                (false, false) => () => user.Moves > 0 && user.Growths > 0,
+                (false, true) => () => user is { HasVisited: true, Moves: > 1, Growths: > 1 },
+                _ => () => true,
+            };
+            using var stop = cancellationToken.Register(() => _isStopped = true);
+            for (var clock = Stopwatch.StartNew(); !isSeen() && clock.Elapsed < Longest;)
+            {
+                await Task.Delay(20, cancellationToken).ConfigureAwait(false);
             }
         }
 

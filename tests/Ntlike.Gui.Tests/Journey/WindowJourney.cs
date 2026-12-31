@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -23,12 +24,25 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
 
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
 
+    /// <summary>« 1 erreur », « 3 erreurs » : ce que la page « Appliquer » dit d'un plan qui en a.</summary>
+    private static readonly Regex ErrorCount = new(@"^[\d\s]+erreurs?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private readonly List<Freeze> _freezes = [];
     private readonly List<Freeze> _stepFreezes = [];
 
+    /// <summary>Avancements vus pendant la construction ; un essai ordinaire les attend avant de la laisser finir.</summary>
+    public int Moves { get; private set; }
+
+    /// <summary>Fois où la sortie des commandes s'est allongée.</summary>
+    public int Growths { get; private set; }
+
+    /// <summary>D'autres pages ont été ouvertes pendant la construction.</summary>
+    public bool HasVisited { get; private set; }
+
     /// <summary>Toutes les étapes. Une image par étape et par page va dans <see cref="UserPlan.Pictures"/>.</summary>
     /// <param name="builds">Faux : aucune construction.</param>
-    public void Run(bool builds)
+    /// <param name="leaves">Quitte une page pendant que DISM lit l'image ; un échec empêcherait de la démonter, donc de construire.</param>
+    public void Run(bool builds, bool leaves)
     {
         Step(Opened, Open);
         Step(Mounted, Mount, Opened);
@@ -43,6 +57,11 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         Step(Changed, Change, Mounted);
         Step("Preset", KeepPreset, Changed);
         Step("Vérification du plan", Check, Changed);
+        if (leaves)
+        {
+            Step("Page quittée pendant sa lecture", Leave, Mounted);
+        }
+
         if (builds)
         {
             Step(Built, Build, Changed);
@@ -62,7 +81,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
             // Une boîte s'ouvre parfois un instant après le clic.
             if (dialogs.IsWaiting)
             {
-                user.IsTrueWithin(() => !dialogs.IsWaiting, TimeSpan.FromSeconds(5));
+                user.IsTrueWithin(() => !dialogs.IsWaiting);
             }
 
             foreach (var title in dialogs.TakeUnused())
@@ -161,7 +180,8 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         user.Wait("pilotes de Windows", () => user.Count("Pilotes de l'image") > 0, plan.ReadTime);
         log.Line("pilotes de Windows : " + string.Join(" / ", user.Texts().Where(t => t.Contains(" pilotes", StringComparison.Ordinal)).Take(2)));
         Go("Langues");
-        user.Wait("langues", () => user.Has<ItemsControl>("Langues"), plan.ReadTime);
+        user.Wait("langues", () => user.Has<ItemsControl>("Langues") && user.Count("Langues") > 0, plan.ReadTime);
+        user.WaitForRest(plan.ReadTime);
         var languages = string.Join(" / ", user.Rows("Langues", 5));
         log.Check("langue de l'image", facts.Languages.All(l => languages.Contains(l, StringComparison.OrdinalIgnoreCase)), languages);
     }
@@ -174,6 +194,8 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
             user.Choose(selector, kind!);
         }
 
+        // Une liste pas encore lue est vide, ce qui peut être le nombre attendu.
+        user.WaitForRest(plan.ReadTime);
         var wanted = count ?? expected.Count;
         var isRead = user.IsTrueWithin(() => user.Has<ItemsControl>(list) && (isExact ? user.Count(list) == wanted : user.Count(list) > 0), plan.ReadTime);
         var shown = user.Has<ItemsControl>(list) ? user.Count(list) : 0;
@@ -201,13 +223,15 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
             // Une tâche se cherche par son nom, le reste par son identité ; la version d'un paquet n'est pas affichée partout.
             var text = name.Contains('\\', StringComparison.Ordinal) ? name[(name.LastIndexOf('\\') + 1)..] : name.Split('~')[0];
             user.Type("Rechercher", text);
-            var isFound = user.IsTrueWithin(() => user.Count(list) > 0, TimeSpan.FromSeconds(10));
+
+            // Moins de lignes qu'avant : la page peut montrer un autre nom que celui de DISM, mais elle a filtré.
+            var isFound = user.IsTrueWithin(() => user.Count(list) > 0 && (user.Count(list) < shown || user.Rows(list, 5).Any(r => r.Contains(text, StringComparison.CurrentCultureIgnoreCase))));
             found.Add((isFound ? user.Rows(list, 5).OrderByDescending(r => r.Contains(text, StringComparison.CurrentCultureIgnoreCase)).First() : text, isFound));
+            user.Type("Rechercher", string.Empty);
+            found.Add(($"{shown} lignes sans recherche", user.IsTrueWithin(() => user.Count(list) == shown)));
         }
 
-        CheckAll($"{what}, cherchés dans la page", found);
-
-        user.Type("Rechercher", string.Empty);
+        CheckAll($"{what}, cherchés dans la page", found.DistinctBy(f => f.Item1));
     }
 
     /// <summary>Deux noms de la liste ; un seul dans les tests ordinaires.</summary>
@@ -230,6 +254,17 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         foreach (var page in pages)
         {
             var time = Go(page);
+
+            // Une page quittée arrête le DISM qui la lit : l'image, elle, sert encore. Leave l'essaie à part.
+            try
+            {
+                user.WaitForRest(plan.ReadTime);
+            }
+            catch (UserException exception)
+            {
+                log.Fail("page qui ne finit pas de lire", exception.Message);
+            }
+
             Take("page-" + page);
             times.Add($"{page} {time.TotalMilliseconds:0}");
         }
@@ -240,6 +275,22 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         }
     }
 
+    /// <summary>Une lecture demandée, puis une autre page aussitôt : l'image se lit encore, et se démontera.</summary>
+    private void Leave()
+    {
+        Go("Fonctionnalités");
+        user.WaitForRest(plan.ReadTime);
+        user.Click("Actualiser");
+        var isReading = user.IsTrueWithin(() => user.Bars().Any(b => b.Value is null), TimeSpan.FromSeconds(5));
+        Thread.Sleep(plan.LeaveAfter);
+        Go("Accueil");
+        user.WaitForRest(plan.ReadTime);
+        Go("Fonctionnalités");
+        user.WaitForRest(plan.ReadTime);
+        var count = user.Count("Fonctionnalités");
+        log.Check("fonctionnalités relues ensuite", count == facts.Features.Count, $"{count} lignes, {facts.Features.Count} d'après DISM ; {(isReading ? "lecture en cours au départ" : "lecture finie avant le départ")}");
+    }
+
     // ----- c. Recherche -----
 
     private void Search()
@@ -247,7 +298,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         Go("Accueil");
         const string box = "Rechercher dans toutes les pages";
         var isTyped = user.Shortcut('F');
-        log.Check("Ctrl+F", !isTyped || user.FocusedField == box, isTyped ? $"clavier dans « {user.FocusedField} »" : "Windows ne donne pas le clavier à la fenêtre : champ choisi directement");
+        log.Check("Ctrl+F", !isTyped || user.IsTrueWithin(() => user.FocusedField == box), isTyped ? $"clavier dans « {user.FocusedField} »" : "la frappe n'arrive pas à la fenêtre : champ choisi directement");
         var app = plan.Apps[0];
         user.Type(box, app, inWindow: true);
         user.Wait("résultats", () => user.Has<ListBox>("Résultats", inWindow: true), TimeSpan.FromMinutes(1));
@@ -351,8 +402,8 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
             user.Click("Annuler la modification", inWindow: true);
         }
 
-        log.Check(isTyped ? "Ctrl+Z" : "bouton « Annuler la modification » (la fenêtre n'a pas le clavier)",
-            user.IsTrueWithin(() => user.IsRowChecked("Composants", row) == false, TimeSpan.FromSeconds(5)), "la dernière case est décochée");
+        log.Check(isTyped ? "Ctrl+Z" : "bouton « Annuler la modification » (la frappe n'arrive pas à la fenêtre)",
+            user.IsTrueWithin(() => user.IsRowChecked("Composants", row) == false), "la dernière case est décochée");
         ConfirmChecked(plan.Apps[1]);
     }
 
@@ -438,10 +489,12 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
 
     private void WaitForPlan()
     {
-        user.Wait("plan vérifié", () => !user.Shows("Vérification…") && user.Buttons.Contains("Appliquer"), plan.ReadTime);
+        // L'onglet « Exécution » montrerait les étapes et la sortie de la construction d'avant.
+        user.Tab("Vérification");
+        user.Wait("plan vérifié", () => !user.Texts().Contains("Vérification…") && user.Buttons.Contains("Appliquer"), plan.ReadTime);
         var texts = user.Texts();
-        var bad = texts.Where(t => t.Contains("erreur", StringComparison.OrdinalIgnoreCase) || t is "Exécution impossible" or "Aucune source" || t.StartsWith("Le plan n'a pas", StringComparison.Ordinal)).ToList();
-        if (!log.Check("plan sans erreur", bad.Count == 0, bad.Count == 0 ? texts.FirstOrDefault() : string.Join(" / ", bad)))
+        var bad = texts.Where(t => ErrorCount.IsMatch(t) || t is "Exécution impossible" or "Aucune source" || t.StartsWith("Le plan n'a pas", StringComparison.Ordinal)).ToList();
+        if (!log.Check("plan sans erreur", bad.Count == 0, string.Join(" / ", bad.Count == 0 ? texts.Where(t => t == "Prêt" || t.Contains("avertissement", StringComparison.Ordinal) || t.Contains(" étapes", StringComparison.Ordinal)).Take(2) : bad)))
         {
             log.Evidence("page « Appliquer »", texts.Take(40).Chunk(5).Select(c => string.Join(" / ", c)));
         }
@@ -480,13 +533,14 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
             }
             else if (value > last + 0.01)
             {
-                moves++;
+                Moves = ++moves;
             }
 
             last = value;
             if (user.Read(() => user.Has<ListBox>(Output) ? user.Count(Output) : 0) is var count && count > lines)
             {
                 (lines, growths) = (count, growths + 1);
+                Growths = growths;
             }
 
             if (visit && clock.Elapsed > plan.StopAfter)
@@ -513,11 +567,14 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         log.Line("pendant la construction : " + string.Join(" / ", user.Texts().Where(t => t.Length > 2).Take(8)));
         Take("construction");
         var times = new[] { "Composants", "Services", "Réglages" }.Select(p => $"{p} {Go(p).TotalMilliseconds:0} ms").ToList();
+        user.Wait("réglages", () => user.Count("Réglages") > 0);
+        var all = user.Count("Réglages");
         user.Type("Rechercher", "télémétrie");
-        var rows = user.Count("Réglages");
+        var isFiltered = user.IsTrueWithin(() => user.Count("Réglages") is > 0 and var rows && rows < all);
         user.Type("Rechercher", string.Empty);
-        log.Check("une page répond pendant la construction", rows > 0 && user.IsTrueWithin(() => user.Count("Réglages") > rows, TimeSpan.FromSeconds(5)), string.Join(", ", times));
+        log.Check("une page répond pendant la construction", isFiltered && user.IsTrueWithin(() => user.Count("Réglages") == all), string.Join(", ", times));
         Go("Appliquer");
+        HasVisited = true;
     }
 
     /// <summary>Titre de l'exécution finie, sans sa durée.</summary>
@@ -610,7 +667,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
     {
         // Sur le fil de l'essai : la question est posée à Windows, pas à la fenêtre.
         var clock = Stopwatch.StartNew();
-        while (BuildMounts().Count == 0 || user.Texts().Any(t => t.StartsWith("Montage ", StringComparison.Ordinal)))
+        while (BuildMounts().Count == 0 || CurrentStep().StartsWith("Montage ", StringComparison.Ordinal))
         {
             if (clock.Elapsed > TimeSpan.FromMinutes(20) || !IsRunning())
             {
@@ -623,6 +680,9 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         Thread.Sleep(plan.StopAfter);
         log.Line("en cours : " + string.Join(" / ", user.Texts().Where(t => t.Length > 2).Take(8)));
     }
+
+    /// <summary>Étape en cours : le texte qui suit « Étape 7 sur 26 ». La sortie, plus bas, garde les lignes des étapes passées.</summary>
+    private string CurrentStep() => user.Texts().SkipWhile(t => !t.StartsWith("Étape ", StringComparison.Ordinal)).Skip(1).FirstOrDefault() ?? string.Empty;
 
     /// <summary>« Reprendre » de l'historique, puis plus rien : l'appelant arrête le processus quand l'image est montée.</summary>
     public void ResumeAndLeave()
@@ -659,6 +719,9 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
     /// <summary>Ferme la fenêtre comme sa croix ; l'appelant vérifie que le programme se termine.</summary>
     public void Close()
     {
+        // Fermer pendant une opération demande confirmation, à juste titre : l'utilisateur attend qu'elle finisse.
+        user.WaitForRest();
+
         // L'essai a pu laisser un preset modifié : la question est normale, et peut ne pas venir.
         dialogs.Expect("Preset non enregistré", true);
         user.CloseWindow();

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -15,6 +16,18 @@ namespace Ntlike.Gui.Tests.Journey;
 /// <param name="bytesPerSecond">Débit, pour que la barre ait le temps d'être vue.</param>
 internal sealed class LocalPublisher(string esd, long bytesPerSecond) : HttpMessageHandler
 {
+    /// <summary>La fin du fichier n'attend pas au-delà un utilisateur qui ne voit pas la barre avancer.</summary>
+    private static readonly TimeSpan Longest = TimeSpan.FromMinutes(2);
+
+    private volatile int _seen;
+
+    /// <summary>Avancements que l'utilisateur a vus : le dernier tiers du fichier attend le deuxième, quelle que soit la vitesse de l'ordinateur.</summary>
+    public int Seen
+    {
+        get => _seen;
+        set => _seen = value;
+    }
+
     private const string Name = "26200.6584.250915-1905.25h2_ge_release_svc_refresh_CLIENTCONSUMER_RET_x64FRE_fr-fr.esd";
     private const string Address = "http://dl.delivery.mp.microsoft.com/filestreamingservice/files/essai/" + Name;
 
@@ -46,7 +59,7 @@ internal sealed class LocalPublisher(string esd, long bytesPerSecond) : HttpMess
             var stream = File.OpenRead(esd);
             var from = request.Headers.Range?.Ranges.First().From ?? 0;
             stream.Position = from;
-            content = new StreamContent(new SlowStream(stream, bytesPerSecond));
+            content = new StreamContent(new SlowStream(stream, bytesPerSecond, () => Seen > 1));
             content.Headers.ContentLength = stream.Length - from;
             if (from > 0)
             {
@@ -62,8 +75,10 @@ internal sealed class LocalPublisher(string esd, long bytesPerSecond) : HttpMess
     }
 
     /// <summary>Fichier lu à un débit donné.</summary>
-    private sealed class SlowStream(Stream inner, long bytesPerSecond) : Stream
+    private sealed class SlowStream(Stream inner, long bytesPerSecond, Func<bool> isSeen) : Stream
     {
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+
         public override bool CanRead => true;
 
         public override bool CanSeek => false;
@@ -76,6 +91,11 @@ internal sealed class LocalPublisher(string esd, long bytesPerSecond) : HttpMess
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
+            while (inner.Position > inner.Length * 2 / 3 && !isSeen() && _clock.Elapsed < Longest)
+            {
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
+
             var count = await inner.ReadAsync(buffer[..(int)Math.Min(buffer.Length, Math.Max(1, bytesPerSecond / 20))], cancellationToken).ConfigureAwait(false);
             await Task.Delay(TimeSpan.FromSeconds((double)count / bytesPerSecond), cancellationToken).ConfigureAwait(false);
             return count;

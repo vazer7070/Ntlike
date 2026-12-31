@@ -11,6 +11,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Ntlike.App.ViewModels;
 
 namespace Ntlike.Gui.Tests.Journey;
 
@@ -29,7 +30,8 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
     /// <summary>Désigne la ligne qui reste seule après une recherche.</summary>
     public const string OnlyRow = "";
 
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+    /// <summary>Un ordinateur occupé prend son temps : ce délai ne coûte qu'à une attente qui échoue.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromMinutes(1);
 
     private readonly HashSet<string> _unnamed = new(StringComparer.Ordinal);
     private long _ownTicks;
@@ -74,12 +76,12 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
     }
 
     /// <summary>Vrai dès que la condition l'est, faux après le délai.</summary>
-    public bool IsTrueWithin(Func<bool> condition, TimeSpan timeout)
+    public bool IsTrueWithin(Func<bool> condition, TimeSpan? timeout = null)
     {
         var clock = Stopwatch.StartNew();
         while (!Read(condition))
         {
-            if (clock.Elapsed > timeout)
+            if (clock.Elapsed > (timeout ?? Patience))
             {
                 return false;
             }
@@ -90,6 +92,17 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
 
         return true;
     }
+
+    /// <summary>Attend la fin de ce que la fenêtre fait : une lecture de la page, ou l'opération de la barre d'état.</summary>
+    public void WaitForRest(TimeSpan? timeout = null)
+    {
+        if (!IsTrueWithin(() => !IsBusy(), timeout ?? TimeSpan.FromMinutes(5)))
+        {
+            throw new UserException($"page « {Page} » toujours occupée : {Read(() => (Main().DataContext as MainViewModel)?.Busy.Message) ?? "lecture en cours"}");
+        }
+    }
+
+    private bool IsBusy() => Main().DataContext is MainViewModel { Busy.IsBusy: true } || Visible(PageRoot()).OfType<ProgressBar>().Any(b => b.IsIndeterminate);
 
     /// <summary>Textes affichés sous un nom de contrôle, ou dans toute la page.</summary>
     public IReadOnlyList<string> Texts(string? within = null) => Read(() => TextsOf(within is null ? PageRoot() : Find<FrameworkElement>(within))
@@ -279,25 +292,33 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
     });
 
     /// <summary>
-    /// Ctrl et une lettre, tapés pour de bon ; faux si Windows ne donne pas le clavier à la fenêtre (l'appelant prend alors le bouton).
+    /// Ctrl et une lettre, tapés pour de bon ; faux si Windows ne donne pas le clavier à la fenêtre ou garde la frappe (l'appelant prend
+    /// alors le bouton).
     /// </summary>
     public bool Shortcut(char letter)
     {
         Action = $"Ctrl+{letter}";
+        var isReceived = false;
+        KeyEventHandler note = (_, e) => isReceived |= e.Key.ToString().Equals(letter.ToString(), StringComparison.OrdinalIgnoreCase);
         var hasKeyboard = On(DispatcherPriority.Input, () =>
         {
             var main = Main();
             main.Activate();
+            main.AddHandler(Keyboard.PreviewKeyDownEvent, note, handledEventsToo: true);
             return NativeWindows.IsForeground(new WindowInteropHelper(main).Handle);
         });
         if (hasKeyboard)
         {
             NativeWindows.TypeWithControl(letter);
-            Thread.Sleep(200);
+            IsTrueWithin(() => isReceived, TimeSpan.FromSeconds(10));
             Settle();
         }
 
-        return hasKeyboard;
+        return On(DispatcherPriority.Input, () =>
+        {
+            Main().RemoveHandler(Keyboard.PreviewKeyDownEvent, note);
+            return isReceived;
+        });
     }
 
     /// <summary>Page « Source » : les éditions sont là, et leur détail, lu après, aussi.</summary>
@@ -468,19 +489,34 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
             return list.Items.Count == 1 && Container(list, 0) is { } only ? only : throw new UserException($"« {NameOf(list)} » a {list.Items.Count} lignes au lieu d'une");
         }
 
-        var rows = new List<(FrameworkElement Row, List<string> Texts)>();
+        // Une ligne sortie de l'écran prête son conteneur à une autre : seul celui qui vient d'être lu est sûr.
+        var (near, read) = (-1, new List<string>());
         for (var i = 0; i < Math.Min(list.Items.Count, 200); i++)
         {
-            if (Container(list, i) is { } row)
+            if (Container(list, i) is not { } row)
             {
-                rows.Add((row, [NameOf(row), .. TextsOf(row).Where(t => t.Length > 0)]));
+                continue;
+            }
+
+            List<string> texts = [NameOf(row), .. TextsOf(row).Where(t => t.Length > 0)];
+            if (texts.Contains(text, StringComparer.CurrentCultureIgnoreCase))
+            {
+                return row;
+            }
+
+            if (near < 0 && texts.Any(t => t.Contains(text, StringComparison.CurrentCultureIgnoreCase)))
+            {
+                near = i;
+            }
+
+            if (read.Count < 6)
+            {
+                read.Add(string.Join(" | ", texts.Where(t => t.Length > 0).Distinct().Take(3)));
             }
         }
 
-        var found = rows.FirstOrDefault(r => r.Texts.Contains(text, StringComparer.CurrentCultureIgnoreCase)).Row
-            ?? rows.FirstOrDefault(r => r.Texts.Any(t => t.Contains(text, StringComparison.CurrentCultureIgnoreCase))).Row;
-        return found ?? throw new UserException($"« {text} » absent de « {NameOf(list)} » ({list.Items.Count} lignes) : "
-            + string.Join(" / ", rows.Take(6).Select(r => string.Join(" | ", r.Texts.Where(t => t.Length > 0).Distinct().Take(3)))));
+        return (near < 0 ? null : Container(list, near))
+            ?? throw new UserException($"« {text} » absent de « {NameOf(list)} » ({list.Items.Count} lignes) : {string.Join(" / ", read)}");
     }
 
     /// <summary>Conteneur d'un élément, amené à l'écran s'il n'existe pas encore.</summary>

@@ -115,6 +115,9 @@ internal sealed record UserPlan
     /// <summary>Temps laissé à la seconde construction une fois l'image montée, avant de l'arrêter.</summary>
     public TimeSpan StopAfter { get; init; } = TimeSpan.FromSeconds(15);
 
+    /// <summary>Temps laissé à DISM avant de quitter la page qu'il lit.</summary>
+    public TimeSpan LeaveAfter { get; init; } = TimeSpan.FromSeconds(2);
+
     /// <summary>Attente à partir de laquelle la fenêtre est dite figée, ce qui est un échec.</summary>
     public TimeSpan FrozenAfter { get; init; } = Heartbeat.Frozen;
 }
