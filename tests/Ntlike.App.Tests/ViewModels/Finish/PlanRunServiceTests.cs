@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Finish;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 
 namespace Ntlike.App.Tests.ViewModels.Finish;
@@ -41,6 +42,19 @@ public class PlanRunServiceTests
         Assert.Equal((run.LogFile, PlanRunState.SucceededWithWarnings), (summary.LogFile, summary.State));
         Assert.Contains(host.Get<ActivityLog>().Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("Rien à supprimer", StringComparison.Ordinal));
         Assert.False(host.Get<BusyService>().IsBusy);
+    }
+
+    /// <summary>La page est ouverte avant la fin : sans annonce, le bouton « Rapport » n'y apparaît jamais.</summary>
+    [Fact]
+    public void Complete_AnnouncesTheResult()
+    {
+        var run = new PlanRun(SamplePlans.Edition(@"C:\NTLike"), new PlanRunOptions(), DateTimeOffset.UnixEpoch);
+        var changes = new List<string?>();
+        run.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+
+        run.Complete(new ExecutionResult { Completed = true, Success = true, ReportFile = @"C:\NTLike\rapport.html" });
+
+        Assert.Contains(nameof(PlanRun.Result), changes);
     }
 
     [Fact]
