@@ -34,7 +34,7 @@
               </Style>
             </DataGridTextColumn.ElementStyle>
           </DataGridTextColumn>
-          <DataGridTextColumn Header="Donnée" Width="*" Binding="{Binding Data, Mode=OneWay}" ElementStyle="{StaticResource MonoCell}" />
+          <DataGridTextColumn Header="Donnée" Width="*" Binding="{Binding Data, Mode=OneWay}" SortMemberPath="DataOrder" ElementStyle="{StaticResource MonoCell}" />
         </DataGrid.Columns>
       </DataGrid>
     </Expander>

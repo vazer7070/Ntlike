@@ -96,6 +96,9 @@ public sealed partial class LinuxSettingRow : ObservableObject
         }
     }
 
+    /// <summary>Tri de la colonne « Valeur » : ce que la ligne montre, et non sa forme dans le preset.</summary>
+    public NaturalText? ValueOrder => NaturalText.Of(HasChoices ? SelectedChoice?.Label : HasText ? Text : null);
+
     /// <summary>Le réglage vise la distribution de l'image.</summary>
     public bool Concerns { get; internal set; } = true;
 

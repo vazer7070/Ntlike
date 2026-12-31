@@ -97,7 +97,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="Valeur" Width="170" SortMemberPath="Value">
+            <DataGridTemplateColumn Header="Valeur" Width="170" SortMemberPath="ValueOrder">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <Grid>

@@ -1,5 +1,6 @@
 using System.Xml;
 using System.Xml.Linq;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
@@ -15,7 +16,11 @@ namespace Ntlike.App.Services.Desktop;
 public sealed record WifiFact(string Ssid, string Security);
 
 /// <summary>Valeur de registre d'une stratégie.</summary>
-public sealed record PolicyValueFact(string Key, string Name, string Data);
+public sealed record PolicyValueFact(string Key, string Name, string Data)
+{
+    /// <summary>Tri de la colonne « Donnée » : 9 avant 10.</summary>
+    public NaturalText? DataOrder => NaturalText.Of(Data);
+}
 
 /// <summary>Contenu d'une stratégie de groupe.</summary>
 /// <param name="Name">Nom de la GPO sauvegardée, ou null.</param>
