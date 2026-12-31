@@ -45,6 +45,11 @@ Images de Windows depuis Microsoft, et de Linux depuis chaque distribution : [te
 **Image à jour** : choisir le système, la version, les éditions, la langue et les mises à jour, puis **Ajouter** et **Construire**. **Mettre à jour** refait
 l'image quand l'éditeur publie du nouveau ; la précédente reste en place jusque-là. Détail : [telechargement.md](telechargement.md#image-à-jour).
 
+Deux compositions au même emplacement se remplacent l'une l'autre, et chacune refait son image à son tour (`NTL-CMP-106`) : donnez-leur des noms
+différents. Le build qu'un preset fige (`updates.online.build`) vaut pour une composition aux dernières mises à jour (`NTL-CMP-107`) ; celle qui
+choisit un build garde le sien. Une définition modifiée à la main qui ne se lit plus est listée **Illisible**, et `ntlike compose build --all` finit
+par le code 3 : corrigez le fichier, ou oubliez-la avec `ntlike compose delete`.
+
 ### Espace de travail
 
 ![Espace de travail](images/espace-de-travail.png)
