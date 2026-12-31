@@ -224,6 +224,46 @@ public sealed partial class InstalledLanguageScriptTests
         Assert.Equal(isRefused ? ["Français (France) (fr-FR)|Present||"] : [], Lines(pc.Compare(preset)));
     }
 
+    /// <summary>
+    /// Sans module, l'application est l'interface de la langue : si Windows la garde, provisionnée ou installée pour un compte, ses composants
+    /// restent.
+    /// </summary>
+    [UnixPowerShellTheory]
+    [InlineData("rien")]
+    [InlineData("provisionnée")]
+    [InlineData("installée")]
+    public void AnInterfaceThatIsAnApplication_LeavesWhole_OrNotAtAll(string refused)
+    {
+        const string provisioned = "Microsoft.LanguageExperiencePackcy-GB_1.0_neutral__8wekyb3d8bbwe";
+        const string installed = "Microsoft.LanguageExperiencePackcy-GB_2.0_neutral__8wekyb3d8bbwe";
+        const string welsh = "Gallois (Royaume-Uni) (cy-GB)";
+        const string reason = "refusé par Windows (0x80073CFA)";
+        using var pc = French("en-GB");
+        pc.Add("provisioned", provisioned);
+        pc.Add("installed", new JsonObject { ["name"] = installed, ["kind"] = "Store", ["folder"] = string.Empty });
+        string[] features = [.. new[] { "OCR", "Basic" }.Select(k => $"Language.{k}~~~cy-GB~0.0.1.0")];
+        foreach (var feature in features)
+        {
+            pc.Add("capabilities", new JsonObject { ["Name"] = feature, ["State"] = "Installed" });
+        }
+
+        pc.State["refused"] = refused switch { "provisionnée" => new JsonArray(provisioned), "installée" => new JsonArray(installed), _ => new JsonArray() };
+        var preset = new Preset { Name = "Poste" };
+        preset.Languages.Remove = ["cy-GB"];
+
+        var run = pc.Run(preset, "Apply", "-Section languages -Report");
+
+        var report = InstalledSandbox.ReportOf(run);
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Equal(
+            refused switch { "provisionnée" => [], "installée" => [(welsh, provisioned)], _ => [(welsh, provisioned), (welsh, installed), .. features.Select(f => (f, (string?)null))] },
+            report.Where(r => r.Status == ReportStatus.Removed).Select(r => (r.Name, r.Detail)));
+        Assert.Equal(
+            refused switch { "provisionnée" => [(welsh, "rien n'a été retiré : " + reason)], "installée" => [(welsh, reason)], _ => [] },
+            report.Where(r => r.Status == ReportStatus.Refused).Select(r => (r.Name, r.Detail)));
+        Assert.Equal(refused == "rien" ? [] : [welsh + "|Present||"], Lines(pc.Compare(preset)));
+    }
+
     /// <summary>Un composant parti avec le module n'est pas un refus.</summary>
     [UnixPowerShellFact]
     public void FeaturesThatLeaveWithTheirLanguage_AreNotRefused()

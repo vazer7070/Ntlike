@@ -13,7 +13,7 @@ try {
         if ($NtlServer) { $NtlKinds = @('Server') }
         foreach ($NtlLanguage in $NtlAdd) {
             if (-not $NtlLanguage.IsPackage) { continue }
-            if (@($NtlInstalled | Where-Object { $_.Language -eq $NtlLanguage.Tag -and $_.Name -match 'Language-?Pack' }).Count -gt 0) {
+            if (@($NtlInstalled | Where-Object { $_.Language -eq $NtlLanguage.Tag -and $_.Name -match $NtlMainPack }).Count -gt 0) {
                 Write-NtlikeEntry -Status 'info' -Name $NtlLanguage.Name -Detail 'Déjà dans l''image'
                 continue
             }

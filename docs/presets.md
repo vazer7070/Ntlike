@@ -165,7 +165,7 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | Propriété | Défaut | Description |
 |---|---|---|
 | `add` | `[]` | Langues à ajouter (`de-DE`, `ca-ES`). Une langue de base est ajoutée avec un module d'interface qui en dépend. |
-| `features` | toutes | Composants ajoutés avec chaque langue, quand elle les a : `basic` (saisie et orthographe), `fonts`, `ocr`, `handwriting`, `textToSpeech`, `speech`. |
+| `features` | toutes | Composants ajoutés avec chaque langue, quand elle les a (Windows 10 et suivants) : `basic` (saisie et orthographe), `fonts`, `ocr`, `handwriting`, `textToSpeech`, `speech`. |
 | `remove` | `[]` | Langues à retirer, ou motif : `["*", "!fr-FR"]` ne garde que le français. Un motif ne retire ni une langue ajoutée, ni la langue par défaut. |
 | `default` | — | Langue par défaut : interface, formats, clavier et programmes non Unicode ; absente : celle de l'image. |
 | `retailDefaults` | `false` | La langue par défaut règle aussi le fuseau horaire et le clavier que Microsoft lui associe. |

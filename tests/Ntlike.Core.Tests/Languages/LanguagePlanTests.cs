@@ -523,6 +523,22 @@ public class LanguagePlanTests
         Assert.Contains("$NtlServer = $true", Script(accepted, "languages-add"), StringComparison.Ordinal);
     }
 
+    /// <summary>Avant Windows 10, une langue n'a pas de composants : rien n'est demandé à DISM, qui ne les connaît pas, ni cherché dans les sources.</summary>
+    [Theory]
+    [InlineData(9600, false)]
+    [InlineData(14393, true)]
+    public void BeforeWindows10_ALanguageHasNoFeatures(int build, bool hasFeatures)
+    {
+        var plan = Build(
+            p => (p.Languages.Add, p.Languages.Remove) = (["de-DE"], ["fr-FR"]),
+            Inputs().AddImage(Iso, [LanguageFiles.Pack("de-DE", "Server")]),
+            Image(build: build, edit: i => (i.InstallationType, i.ProductType, i.EditionId, i.Languages) = ("Server", "ServerNT", "ServerStandard", ["en-US", "fr-FR"])));
+
+        Assert.Equal(hasFeatures, plan.Steps.Exists(s => s.Id.Contains(":languages-features:", StringComparison.Ordinal)));
+        Assert.Equal(hasFeatures, plan.Issues.Exists(i => i.Code == LanguageIssueCodes.FeatureNotFound));
+        Assert.Contains("$NtlHasCapabilities = $" + (hasFeatures ? "true" : "false"), Script(plan, "languages-remove"), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void MissingFiles_AreDownloadedFromMicrosoft_OrAsked()
     {

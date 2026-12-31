@@ -41,7 +41,8 @@ public sealed class LanguageScriptTests : IDisposable
     /// <summary>
     /// DISM simulé : /Get-… lit l'état, /Add-… et /Remove-… l'écrivent ; ce qui contient « refus », ou une ligne de ce fichier, échoue. Les
     /// paquets de « attente » restent à finir : tant qu'il y en a, ou que pending.xml existe, aucun module ne part, sauf si « accepte » existe.
-    /// Avec « ensemble », les composants partent avec le module, et DISM ne les connaît plus.
+    /// Avec « ensemble », les composants et les autres paquets « LanguagePack » partent avec le module, et DISM ne les connaît plus. Une ligne de
+    /// « sans » est une lecture que DISM refuse à ce Windows.
     /// </summary>
     private string Dism()
     {
@@ -51,6 +52,7 @@ public sealed class LanguageScriptTests : IDisposable
             S='{{Path.Combine(_root, "etat")}}'
             has() { [ -f "$S/$1" ] && grep -qiF -- "$2" "$S/$1"; }
             list() { [ -f "$S/$1" ] && while read -r l; do echo "$2 : $l"; if has attente "$l"; then echo 'State : Install Pending'; else echo 'State : Installed'; fi; echo; done < "$S/$1"; }
+            [ -f "$S/sans" ] && while read -r r || [ -n "$r" ]; do case "$*" in *"$r"*) exit 50;; esac; done < "$S/sans"
             case "$*" in
               *Get-Packages*) list paquets 'Package Identity'; exit 0;;
               *Get-Capabilities*) list capacites 'Capability Identity'; echo 'Capability Identity : App.Absente~~~~0.0.1.0'; echo 'State : Not Present'; exit 0;;
@@ -70,13 +72,20 @@ public sealed class LanguageScriptTests : IDisposable
               /Remove-Capability)
                 has capacites "$name" || exit 87
                 grep -vxF -- "$name" "$S/capacites" > "$S/reste"; mv "$S/reste" "$S/capacites";;
+              /Remove-ProvisionedAppxPackage)
+                has applis "$name" || exit 87
+                grep -vxF -- "$name" "$S/applis" > "$S/reste"; mv "$S/reste" "$S/applis";;
               /Remove-Package)
-                case "$name" in *LanguagePack*)
+                has paquets "$name" || exit 87
+                case "$name" in *Client-LanguagePack-Package~*)
                   if [ ! -f "$S/accepte" ]; then
                     { [ -f "$S/attente" ] || [ -f '{{Path.Combine(_root, "image")}}/Windows/WinSxS/pending.xml' ]; } && exit 47
                     case "$name" in *"~$(cat "$S/langue" 2>/dev/null || echo fr-FR)~"*) exit 87;; esac
                   fi
-                  [ -f "$S/ensemble" ] && : > "$S/capacites";;
+                  if [ -f "$S/ensemble" ]; then
+                    : > "$S/capacites"
+                    grep -v "LanguagePack.*~$(echo "$name" | cut -d'~' -f4)~" "$S/paquets" > "$S/reste"; mv "$S/reste" "$S/paquets"
+                  fi;;
                 esac
                 grep -vxF -- "$name" "$S/paquets" > "$S/reste"; mv "$S/reste" "$S/paquets";;
               /Gen-LangINI) { printf '[Available UI Languages]\r\n'; { cat "$S/ini" 2>/dev/null || echo 'fr-FR = 3'; } | sed 's/$/\r/'; printf '\r\n[Fallback Languages]\r\nfr-FR = en-us\r\n'; } > "${1#*:}/sources/lang.ini";;
@@ -91,12 +100,12 @@ public sealed class LanguageScriptTests : IDisposable
         return path;
     }
 
-    private PwshResult Run(ImageTargetKind kind, Func<PlanContext, IEnumerable<PlanStep>> steps, Action<Preset> edit, int build = 26200)
+    private PwshResult Run(ImageTargetKind kind, Func<PlanContext, IEnumerable<PlanStep>> steps, Action<Preset> edit, int build = 26200, WimImageInfo? info = null)
     {
         var preset = new Preset { Name = "Test" };
         preset.Languages.Sources = [@"D:\Langues"];
         edit(preset);
-        var context = TestContexts.Create(preset, kind: kind, build: build, tools: new TestTools { DismPath = Dism() });
+        var context = TestContexts.Create(preset, kind: kind, build: build, tools: new TestTools { DismPath = Dism() }, info: info);
 
         // Toutes les étapes, même après un échec, comme avec « poursuivre malgré les erreurs ».
         var results = steps(context).ToList().ConvertAll(s => PwshRunner.Run(((PowerShellAction)s.Actions[0]).Script
@@ -234,10 +243,10 @@ public sealed class LanguageScriptTests : IDisposable
         Assert.Equal(
             [
                 "/Remove-Package /PackageName:Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~de-DE~10.0.26100.6584",
+                "/Remove-ProvisionedAppxPackage /PackageName:Microsoft.LanguageExperiencePackca-ES_26100.1.1.0_neutral__8wekyb3d8bbwe",
                 "/Remove-Capability /CapabilityName:Language.Speech~~~de-DE~0.0.1.0",
                 "/Remove-Capability /CapabilityName:Language.TextToSpeech~~~de-DE~0.0.1.0",
                 "/Remove-Capability /CapabilityName:Language.Basic~~~de-DE~0.0.1.0",
-                "/Remove-ProvisionedAppxPackage /PackageName:Microsoft.LanguageExperiencePackca-ES_26100.1.1.0_neutral__8wekyb3d8bbwe",
             ],
             Calls);
     }
@@ -354,6 +363,94 @@ public sealed class LanguageScriptTests : IDisposable
         Assert.DoesNotContain(Calls[2..], c => c.Contains("~es-ES~", StringComparison.Ordinal));
         Assert.Equal(["es-ES"], Report(result).Where(l => l.Status == "refused").Select(l => l.Name));
         Assert.Equal(["fr-FR", "Language.OCR~~~fr-FR~0.0.1.0", "Language.Basic~~~fr-FR~0.0.1.0", Notepad, NotepadWow64], Report(result).Where(l => l.Status == "removed").Select(l => l.Name));
+    }
+
+    /// <summary>
+    /// Avec <c>components.unhidePackages</c>, DISM montre trois paquets « LanguagePack » par langue (noms lus dans une vraie image). Un seul est son
+    /// module : un autre, parti avec lui ou refusé, ne fait pas dire que la langue est restée.
+    /// </summary>
+    [UnixPowerShellTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Remove_OnlyTheMainPack_DecidesForTheLanguage(bool leavesTogether)
+    {
+        const string wrapper = "Microsoft-Windows-Client-LanguagePack-Package-Wrapper~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584";
+        const string foundation = "Microsoft-Windows-WindowsFoundation-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.1";
+        French();
+        File.WriteAllLines(State("paquets"), [wrapper, .. File.ReadAllLines(State("paquets")), foundation]);
+        File.WriteAllText(State(leavesTogether ? "ensemble" : "refus"), leavesTogether ? string.Empty : foundation);
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.Add, p => p.Languages.Remove = ["fr-FR"]);
+
+        string[] features = ["Language.OCR~~~fr-FR~0.0.1.0", "Language.Basic~~~fr-FR~0.0.1.0"];
+        Assert.Equal(leavesTogether, result.Succeeded);
+        Assert.Equal(
+            leavesTogether ? ["fr-FR", .. features, wrapper, Notepad, NotepadWow64, foundation] : ["fr-FR", .. features, wrapper, Notepad, NotepadWow64],
+            Report(result).Where(l => l.Status == "removed").Select(l => l.Name));
+        Assert.Equal(leavesTogether ? [] : [(foundation, "DISM : 87")], Report(result).Where(l => l.Status == "refused").Select(l => (l.Name, l.Detail)));
+
+        // Ce qui est parti avec le module n'est plus demandé à DISM.
+        Assert.Equal(leavesTogether ? 3 : 7, Calls.Length);
+        Assert.Equal("/Remove-Package /PackageName:" + Pack, Calls[0]);
+    }
+
+    /// <summary>
+    /// Sans module, l'application est l'interface de la langue : si DISM la garde, ses composants restent. À côté d'un module, elle ne décide de rien.
+    /// </summary>
+    [UnixPowerShellTheory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Remove_AnInterfaceThatIsAnApplication_LeavesWhole_OrNotAtAll(bool hasPack, bool isRefused)
+    {
+        French();
+        var tag = hasPack ? "fr-FR" : "ca-ES";
+        var app = $"Microsoft.LanguageExperiencePack{tag}_26100.1.1.0_neutral__8wekyb3d8bbwe";
+        File.WriteAllLines(State("applis"), [app, "Microsoft.Paint_1.0_neutral__8wekyb3d8bbwe"]);
+        File.WriteAllLines(State("capacites"), [$"Language.Basic~~~{tag}~0.0.1.0", $"Language.OCR~~~{tag}~0.0.1.0"]);
+        if (isRefused)
+        {
+            File.WriteAllText(State("refus"), app);
+        }
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.Add, p => p.Languages.Remove = [tag]);
+
+        string[] whole = [tag, $"Language.OCR~~~{tag}~0.0.1.0", $"Language.Basic~~~{tag}~0.0.1.0", .. hasPack ? [Notepad, NotepadWow64] : (string[])[]];
+        Assert.Equal(!isRefused, result.Succeeded);
+        Assert.Equal(
+            hasPack && !isRefused ? [.. whole, app] : hasPack || !isRefused ? whole : [],
+            Report(result).Where(l => l.Status == "removed").Select(l => l.Name));
+        Assert.Equal(
+            !isRefused ? [] : hasPack ? [(app, "DISM : 87")] : [(tag, "rien n'a été retiré (DISM : 87)")],
+            Report(result).Where(l => l.Status == "refused").Select(l => (l.Name, l.Detail)));
+        Assert.Equal(isRefused && !hasPack, Calls.Length == 1);
+    }
+
+    /// <summary>
+    /// Windows Server 2012 R2 n'a pas de fonctionnalités à la demande, ni Server Core d'applications : DISM en refuse la liste, qui ne lui est pas
+    /// demandée. Une liste d'applications refusée sans raison connue ne retient pas les langues non plus.
+    /// </summary>
+    [UnixPowerShellTheory]
+    [InlineData(9600, "Server", "Get-Capabilities")]
+    [InlineData(20348, "Server Core", "Get-ProvisionedAppxPackages")]
+    [InlineData(20348, "Server", "Get-ProvisionedAppxPackages")]
+    public void Remove_AWindowsWithoutAppsOrCapabilities_LosesItsLanguages(int build, string installation, string refused)
+    {
+        French();
+        File.WriteAllText(State("sans"), refused);
+
+        var result = Run(
+            ImageTargetKind.Install,
+            LanguagePlanner.Add,
+            p => p.Languages.Remove = ["fr-FR"],
+            info: new WimImageInfo { Index = 1, Name = "Windows Server", Build = build, EditionId = "ServerStandard", InstallationType = installation, Languages = ["es-ES", "fr-FR"] });
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Contains("/Remove-Package /PackageName:" + Pack, Calls);
+        Assert.Contains("/Remove-Package /PackageName:" + Notepad, Calls);
+        Assert.Equal(build != 9600, Calls.Contains("/Remove-Capability /CapabilityName:Language.Basic~~~fr-FR~0.0.1.0"));
+        Assert.Equal((build, installation) == (20348, "Server"), result.Output.Contains("Applications non lues", StringComparison.Ordinal));
     }
 
     [UnixPowerShellFact]

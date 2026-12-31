@@ -14,7 +14,7 @@ internal sealed record LanguageRequest
     /// <summary>Langues à ajouter, base comprise, dans l'ordre d'ajout.</summary>
     public IReadOnlyList<string> Add { get; init; } = [];
 
-    /// <summary>Composants à ajouter, tous ceux d'un genre avant le suivant.</summary>
+    /// <summary>Composants à ajouter, tous ceux d'un genre avant le suivant ; aucun avant Windows 10, qui les a apportés.</summary>
     public IReadOnlyList<LanguageCapability> Features { get; init; } = [];
 
     /// <summary>Motifs des langues à retirer.</summary>
@@ -116,7 +116,7 @@ internal sealed record LanguageRequest
         {
             Installed = present,
             Add = [.. add.Where(t => LanguageCatalog.Find(t)?.Kind != LanguageKind.Region)],
-            Features = [.. capabilities.OrderBy(c => c.Feature == LanguageFeature.Fonts ? -1 : LanguageCapability.Order.ToList().IndexOf(c.Feature))],
+            Features = build < PlanningSupport.FirstCapabilityBuild ? [] : [.. capabilities.OrderBy(c => c.Feature == LanguageFeature.Fonts ? -1 : LanguageCapability.Order.ToList().IndexOf(c.Feature))],
             Remove = [.. patterns.Where(p => !p.StartsWith('!')).Select(p => Wildcard.HasWildcards(p) ? p : LanguageCatalog.Normalize(p)).Distinct(StringComparer.OrdinalIgnoreCase)],
             Keep = [.. patterns.Where(p => p.StartsWith('!')).Select(p => p[1..].Trim()).Concat(wildcard ? needed : add).Distinct(StringComparer.OrdinalIgnoreCase)],
             Default = main,

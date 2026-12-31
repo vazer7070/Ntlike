@@ -1,5 +1,6 @@
 # --- Langues retirées d'une édition ---
-# $NtlRemove : motifs des langues retirées ; $NtlKeep : langues qui restent ; $NtlWanted : langue demandée pour le système, ou vide.
+# $NtlRemove : motifs des langues retirées ; $NtlKeep : langues qui restent ; $NtlWanted : langue demandée pour le système, ou vide ;
+# $NtlHasCapabilities et $NtlHasApps : ce Windows a des capacités, des applications. DISM refuse d'en faire la liste sur les autres.
 
 $NtlFailures = @()
 
@@ -27,57 +28,96 @@ if ($NtlSystem -and $NtlWanted -and $NtlSystem -ne $NtlWanted -and (Test-NtlikeR
 }
 elseif ($NtlSystem -and $NtlHasPattern) { $NtlKeep += $NtlSystem }
 
-$NtlPresent = @(Get-NtlikeCapabilities)
+function Get-NtlikeLanguageApps {
+    # Modules d'interface livrés en application.
+    if (-not $NtlHasApps -or $NtlState.NoApps) { return }
+    try { $lines = @(Read-NtlikeDism '/Get-ProvisionedAppxPackages') }
+    catch {
+        $NtlState.NoApps = $true
+        Write-Warning ('Applications non lues : ' + $_.Exception.Message)
+        return
+    }
+    foreach ($line in $lines) {
+        $match = [regex]::Match($line, '^\s*PackageName\s*:\s*(Microsoft\.LanguageExperiencePack([A-Za-z0-9-]+)_\S+)')
+        if ($match.Success) { [pscustomobject]@{ Identity = $match.Groups[1].Value; Language = $match.Groups[2].Value } }
+    }
+}
+
+function Get-NtlikeInstalled {
+    # Identités de ce que l'image a encore.
+    if ($NtlHasCapabilities) { Get-NtlikeCapabilities }
+    foreach ($item in @(Get-NtlikePackages) + @(Get-NtlikeLanguageApps)) { $item.Identity }
+}
+
+function New-NtlikeRemoval([string]$Option, [string]$Identity, [string]$Name) {
+    return [pscustomobject]@{ Arguments = ('{0}:{1}' -f $Option, $Identity); Identity = $Identity; Name = $Name }
+}
+
+$NtlPresent = @()
+if ($NtlHasCapabilities) { $NtlPresent = @(Get-NtlikeCapabilities) }
 $NtlPackages = @(Get-NtlikePackages | Where-Object { Test-NtlikeRemoved $_.Language })
-$NtlPacks = @($NtlPackages | Where-Object { $_.Name -match 'Language-?Pack' })
+$NtlApps = @(Get-NtlikeLanguageApps | Where-Object { Test-NtlikeRemoved $_.Language })
 foreach ($NtlFile in @('pending.xml', 'reboot.xml')) {
     if (Test-Path -LiteralPath (Join-Path $NtlImage ('Windows\WinSxS\' + $NtlFile)) -PathType Leaf) { $NtlState.Pending = $true }
 }
 
-# DISM peut garder une langue : son module passe toujours le premier, et s'il reste, rien d'autre ne part. La cause connue ne sert qu'à le dire.
-foreach ($NtlPackage in $NtlPacks) {
-    if ($NtlKeep -contains $NtlPackage.Language) { continue }
-    $NtlCode = Invoke-NtlikeDism ('/Remove-Package /PackageName:{0}' -f $NtlPackage.Identity)
-    if (Test-NtlikeDismSuccess $NtlCode) {
-        Write-NtlikeEntry -Status 'removed' -Name $NtlPackage.Language
+# DISM peut garder une langue : son interface passe toujours la première, et si elle reste, rien d'autre ne part. C'est son module ou, sans
+# module, son application. La cause connue ne sert qu'à le dire.
+$NtlPacks = @($NtlPackages | Where-Object { $_.Name -match $NtlMainPack })
+$NtlWithPack = @($NtlPacks | ForEach-Object { $_.Language })
+$NtlInterfaces = @($NtlPacks | ForEach-Object { New-NtlikeRemoval '/Remove-Package /PackageName' $_.Identity $_.Language })
+$NtlInterfaces += @($NtlApps | Where-Object { $NtlWithPack -notcontains $_.Language } | ForEach-Object { New-NtlikeRemoval '/Remove-ProvisionedAppxPackage /PackageName' $_.Identity $_.Language })
+foreach ($NtlItem in $NtlInterfaces) {
+    if ($NtlKeep -contains $NtlItem.Name) { continue }
+    $NtlCode = Invoke-NtlikeDism $NtlItem.Arguments
+    if ((Test-NtlikeDismSuccess $NtlCode) -or @(Get-NtlikeInstalled) -notcontains $NtlItem.Identity) {
+        Write-NtlikeEntry -Status 'removed' -Name $NtlItem.Name
         continue
     }
     $NtlReason = 'rien n''a été retiré'
-    if ($NtlPackage.Language -eq $NtlSystem) { $NtlReason += ' : c''est la langue du système' }
-    elseif ($NtlState.Pending) { $NtlReason += ' : l''image a une maintenance à finir à son premier démarrage' }
+    if ($NtlWithPack -contains $NtlItem.Name) {
+        if ($NtlItem.Name -eq $NtlSystem) { $NtlReason += ' : c''est la langue du système' }
+        elseif ($NtlState.Pending) { $NtlReason += ' : l''image a une maintenance à finir à son premier démarrage' }
+    }
     $NtlReason += ' (DISM : {0})' -f (Format-NtlikeCode $NtlCode)
-    Write-NtlikeEntry -Status 'refused' -Name $NtlPackage.Language -Detail $NtlReason
-    $NtlFailures += ('{0} : {1}' -f $NtlPackage.Language, $NtlReason)
-    $NtlKeep += $NtlPackage.Language
+    Write-NtlikeEntry -Status 'refused' -Name $NtlItem.Name -Detail $NtlReason
+    $NtlFailures += ('{0} : {1}' -f $NtlItem.Name, $NtlReason)
+    $NtlKeep += $NtlItem.Name
 }
 
-# Puis ses composants, dans l'ordre inverse de l'ajout (la reconnaissance vocale demande la synthèse, qui demande les composants de base), et
-# les textes des fonctionnalités.
+# Puis ses composants, dans l'ordre inverse de l'ajout (la reconnaissance vocale demande la synthèse, qui demande les composants de base), les
+# textes des fonctionnalités, et l'application qui doublait le module.
 $NtlItems = @()
 foreach ($NtlKind in @('Speech', 'TextToSpeech', 'Handwriting', 'OCR', 'Basic')) {
     foreach ($NtlIdentity in $NtlPresent) {
         $NtlParts = $NtlIdentity -split '~'
         if ($NtlParts[0] -ne "Language.$NtlKind" -or $NtlParts.Count -lt 4 -or -not (Test-NtlikeRemoved $NtlParts[3])) { continue }
-        $NtlItems += [pscustomobject]@{ Arguments = ('/Remove-Capability /CapabilityName:{0}' -f $NtlIdentity); Name = $NtlIdentity; Identity = $NtlIdentity }
+        $NtlItems += New-NtlikeRemoval '/Remove-Capability /CapabilityName' $NtlIdentity $NtlIdentity
     }
 }
 foreach ($NtlPackage in $NtlPackages) {
-    if ($NtlPackage.Name -match 'Language-?Pack' -or -not (Test-NtlikeRemoved $NtlPackage.Language)) { continue }
-    $NtlItems += [pscustomobject]@{ Arguments = ('/Remove-Package /PackageName:{0}' -f $NtlPackage.Identity); Name = $NtlPackage.Identity; Identity = $NtlPackage.Identity }
+    if ($NtlPackage.Name -match $NtlMainPack -or -not (Test-NtlikeRemoved $NtlPackage.Language)) { continue }
+    $NtlItems += New-NtlikeRemoval '/Remove-Package /PackageName' $NtlPackage.Identity $NtlPackage.Identity
 }
-foreach ($NtlLine in (Read-NtlikeDism '/Get-ProvisionedAppxPackages')) {
-    $NtlMatch = [regex]::Match($NtlLine, '^\s*PackageName\s*:\s*(Microsoft\.LanguageExperiencePack([A-Za-z0-9-]+)_\S+)')
-    if (-not $NtlMatch.Success -or -not (Test-NtlikeRemoved $NtlMatch.Groups[2].Value)) { continue }
-    $NtlItems += [pscustomobject]@{ Arguments = ('/Remove-ProvisionedAppxPackage /PackageName:{0}' -f $NtlMatch.Groups[1].Value); Name = $NtlMatch.Groups[2].Value; Identity = $null }
+foreach ($NtlApp in $NtlApps) {
+    if ($NtlWithPack -notcontains $NtlApp.Language -or -not (Test-NtlikeRemoved $NtlApp.Language)) { continue }
+    $NtlItems += New-NtlikeRemoval '/Remove-ProvisionedAppxPackage /PackageName' $NtlApp.Identity $NtlApp.Identity
 }
+$NtlInstalled = @()
+if ($NtlItems.Count -gt 0) { $NtlInstalled = @(Get-NtlikeInstalled) }
 foreach ($NtlItem in $NtlItems) {
-    $NtlCode = Invoke-NtlikeDism $NtlItem.Arguments
     # Un composant ou un texte peut être parti avec un autre paquet : DISM ne le connaît plus.
-    if ((Test-NtlikeDismSuccess $NtlCode) -or ($NtlItem.Identity -and (@(Get-NtlikeCapabilities) + @(Get-NtlikePackages | ForEach-Object { $_.Identity })) -notcontains $NtlItem.Identity)) {
-        Write-NtlikeEntry -Status 'removed' -Name $NtlItem.Name
-        continue
+    if ($NtlInstalled -contains $NtlItem.Identity) {
+        $NtlCode = Invoke-NtlikeDism $NtlItem.Arguments
+        if (-not (Test-NtlikeDismSuccess $NtlCode)) {
+            $NtlInstalled = @(Get-NtlikeInstalled)
+            if ($NtlInstalled -contains $NtlItem.Identity) {
+                Write-NtlikeEntry -Status 'refused' -Name $NtlItem.Name -Detail ('DISM : {0}' -f (Format-NtlikeCode $NtlCode))
+                $NtlFailures += ('{0} : retrait refusé ({1})' -f $NtlItem.Name, (Format-NtlikeCode $NtlCode))
+                continue
+            }
+        }
     }
-    Write-NtlikeEntry -Status 'refused' -Name $NtlItem.Name -Detail ('DISM : {0}' -f (Format-NtlikeCode $NtlCode))
-    $NtlFailures += ('{0} : retrait refusé ({1})' -f $NtlItem.Name, (Format-NtlikeCode $NtlCode))
+    Write-NtlikeEntry -Status 'removed' -Name $NtlItem.Name
 }
 if ($NtlFailures.Count -gt 0) { throw ($NtlFailures -join ' ; ') }

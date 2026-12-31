@@ -6,6 +6,9 @@
 # Langue du système que le preset demande, quand « default » n'est plus dans la référence (« Again »).
 $script:NtlAwaitedLanguage = ''
 
+# Module d'une langue. D'autres paquets s'appellent « LanguagePack » : masqués, ou d'un autre produit, ils ne décident de rien.
+$script:NtlMainPack = '^Microsoft-Windows-((Client|Server|Lip)-Language-?Pack|LanguagePack).*-Package$'
+
 function Test-NtlServer { return ([string][Ntlike.Offline.Registry]::Read($NtlHost.Software + '\Microsoft\Windows NT\CurrentVersion', 'InstallationType') -like 'Server*') }
 
 function Get-NtlLanguageInterfaces {
@@ -13,7 +16,7 @@ function Get-NtlLanguageInterfaces {
     $key = $NtlHost.Software + '\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'
     foreach ($name in [Ntlike.Offline.Registry]::SubKeys($key)) {
         $parts = $name -split '~'
-        if ($parts.Count -lt 4 -or -not $parts[3] -or $parts[0] -notmatch '^Microsoft-Windows-((Client|Server|Lip)-Language-?Pack|LanguagePack).*-Package$') { continue }
+        if ($parts.Count -lt 4 -or -not $parts[3] -or $parts[0] -notmatch $script:NtlMainPack) { continue }
         if (Test-NtlPackageInstalled -Package $name) { @{ Tag = $parts[3]; Package = $name } }
     }
     if (Test-NtlServer) { return }
@@ -162,7 +165,7 @@ function Get-NtlLanguageTexts {
     $key = $NtlHost.Software + '\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'
     foreach ($name in [Ntlike.Offline.Registry]::SubKeys($key)) {
         $parts = $name -split '~'
-        if ($parts.Count -lt 4 -or -not $parts[3] -or $parts[0] -match 'Language-?Pack') { continue }
+        if ($parts.Count -lt 4 -or -not $parts[3] -or $parts[0] -match $script:NtlMainPack) { continue }
         if ([Ntlike.Offline.Registry]::Read($key + '\' + $name, 'Visibility') -ne 1) { continue }
         if (Test-NtlPackageInstalled -Package $name) { @{ Tag = $parts[3]; Package = $name } }
     }
@@ -219,24 +222,29 @@ function Sync-NtlRemovedLanguages {
         }
         return
     }
-    # Windows peut garder une langue : son module passe le premier, et s'il reste, rien d'autre ne part.
-    foreach ($item in @($interfaces | Where-Object { $_.Package })) {
+    # Windows peut garder une langue : son interface passe la première, et si elle reste, rien d'autre ne part. C'est son module ou, sans
+    # module, son application.
+    $image = Get-NtlImage
+    $packs = @($interfaces | Where-Object { $_.Package } | ForEach-Object { $_.Tag })
+    $gone = @()
+    foreach ($item in $interfaces) {
+        if ($keep -contains $item.Tag) { continue }
         $removal = @{ Done = $false }
-        Invoke-NtlChange -NtlArea 'features' -NtlStatus 'removed' -NtlName (Get-NtlLanguageName -Tag $item.Tag) -NtlDetail $item.Package -NtlChange {
-            try { Remove-NtlLanguagePackage -Package $item.Package }
-            catch { throw ('rien n''a été retiré : ' + (Get-NtlMessage $_)) }
+        Invoke-NtlChange -NtlArea 'features' -NtlStatus 'removed' -NtlName (Get-NtlLanguageName -Tag $item.Tag) -NtlDetail $(if ($item.Package) { $item.Package } else { $item.App.Package }) -NtlChange {
+            try {
+                if ($item.Package) { Remove-NtlLanguagePackage -Package $item.Package }
+                elseif ($item.App.Provisioned) { $null = Remove-AppxProvisionedPackage @image -PackageName $item.App.Package }
+                else { Remove-AppxPackage -Package $item.App.Package -AllUsers }
+            }
+            catch {
+                if ($gone -contains $item.Tag) { throw }
+                throw ('rien n''a été retiré : ' + (Get-NtlMessage $_))
+            }
             $removal.Done = $true
         }
-        if (-not $removal.Done) { $keep += $item.Tag }
+        if ($removal.Done) { $gone += $item.Tag }
+        elseif ($item.Package -or $packs -notcontains $item.Tag) { $keep += $item.Tag }
     }
-    foreach ($item in @($interfaces | Where-Object { $_.App -and $keep -notcontains $_.Tag })) {
-        Invoke-NtlChange -NtlArea 'features' -NtlStatus 'removed' -NtlName (Get-NtlLanguageName -Tag $item.Tag) -NtlDetail $item.App.Package -NtlChange {
-            $image = Get-NtlImage
-            if ($item.App.Provisioned) { $null = Remove-AppxProvisionedPackage @image -PackageName $item.App.Package }
-            else { Remove-AppxPackage -Package $item.App.Package -AllUsers }
-        }
-    }
-    $image = Get-NtlImage
     # Ordre inverse de l'ajout : la reconnaissance vocale demande la synthèse, qui demande les composants de base.
     foreach ($kind in @('Speech', 'TextToSpeech', 'Handwriting', 'OCR', 'Basic')) {
         foreach ($item in @($features | Where-Object { $_.Kind -eq $kind -and $keep -notcontains $_.Tag })) {

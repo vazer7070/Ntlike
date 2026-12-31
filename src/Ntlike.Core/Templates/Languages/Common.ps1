@@ -2,8 +2,11 @@
 
 # ISO montés par ce script, démontés à la fin.
 $NtlDiscs = New-Object System.Collections.ArrayList
-# Ce que les lectures de l'image ont appris : « Pending », une maintenance reste à finir à son premier démarrage.
-$NtlState = @{ Pending = $false }
+# Ce que les lectures de l'image ont appris : « Pending », une maintenance reste à finir à son premier démarrage ; « NoApps », DISM ne donne pas ses
+# applications.
+$NtlState = @{ Pending = $false; NoApps = $false }
+# Module d'une langue. D'autres paquets s'appellent « LanguagePack » : masqués, ou d'un autre produit, ils ne décident de rien.
+$NtlMainPack = '^Microsoft-Windows-((Client|Server|Lip)-Language-?Pack|LanguagePack).*-Package$'
 
 function Write-NtlikeEntry {
     # Ligne du rapport de construction.
