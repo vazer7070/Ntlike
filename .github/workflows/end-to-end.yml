@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; compose : mise à jour d'une image coupée et reprise, puis ISO à jour en une demande, redemandée ; installe : import, puis correction et réparation de la machine d'essai ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; convertir : une image convertie, modifiée et réunie, chaque résultat relu par DISM ; fenetre : la vraie fenêtre, conduite par un programme sur une vraie image ; disques : choix du disque cible, avec deux disques ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; images : l'image choisie plus bas, téléchargée par NTLike, modifiée, relue par DISM et installée ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; compose : mise à jour d'une image coupée et reprise, puis ISO à jour en une demande, redemandée ; installe : import, puis correction et réparation de la machine d'essai ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; convertir : une image convertie, modifiée et réunie, chaque résultat relu par DISM ; fenetre : la vraie fenêtre, conduite par un programme sur une vraie image ; disques : choix du disque cible, avec deux disques ; cle : clés USB d'installation écrites par NTLike, coupées, comparées à l'ISO puis démarrées ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; images : l'image choisie plus bas, téléchargée par NTLike, modifiée, relue par DISM et installée ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, installation, retraits, correctifs, pilotes, langues, compose, installe, secureboot, convertir, fenetre, disques, essai, images, fog, linux, inventaire, machine]
+        options: [complet, installation, retraits, correctifs, pilotes, langues, compose, installe, secureboot, convertir, fenetre, disques, cle, essai, images, fog, linux, inventaire, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -480,6 +480,39 @@ jobs:
         with:
           name: rapport-essai-disques
           path: D:\disques\rapport
+          retention-days: 14
+
+  cle:
+    name: Clé USB d'installation
+    if: inputs.mode == 'cle'
+    runs-on: windows-latest
+    timeout-minutes: ${{ inputs.variante == 'leger' && 65 || 110 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish CLI (ntlike.exe)
+        run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
+      - name: Clés
+        shell: pwsh
+        timeout-minutes: ${{ inputs.variante == 'leger' && 55 || 100 }}
+        env:
+          LANGUE: ${{ inputs.langue }}
+          IMAGE: ${{ inputs.image }}
+          VARIANTE: ${{ inputs.variante }}
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
+          $quick = $env:VARIANTE -eq 'leger'
+          ./tests/EndToEnd/Test-UsbKey.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\cle -TimeLimit $(if ($quick) { 42 } else { 80 }) -Quick:$quick
+          exit $LASTEXITCODE
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-cle
+          path: D:\cle\rapport
           retention-days: 14
 
   essai:
