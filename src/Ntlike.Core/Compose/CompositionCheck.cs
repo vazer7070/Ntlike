@@ -52,6 +52,9 @@ internal sealed record CompositionCheckOptions
 
     /// <summary>Relit le catalogue même s'il vient d'être lu.</summary>
     public bool Refresh { get; init; }
+
+    /// <summary>Mises à jour que la prochaine construction ajouterait ; null si la recherche n'a pas pu toutes les donner.</summary>
+    public IReadOnlyList<string>? Wanted { get; init; }
 }
 
 /// <summary>
@@ -129,7 +132,7 @@ internal sealed class CompositionCheck(ComposeServices services)
 
         if (composition.Updates != CompositionUpdates.AsPublished)
         {
-            reasons.AddRange(await CompareUpdatesAsync(preset, state, path, images, isOurs, workspace, options.Refresh, issues, cancellationToken).ConfigureAwait(false));
+            reasons.AddRange(await CompareUpdatesAsync(preset, state, path, images, isOurs, workspace, options, issues, cancellationToken).ConfigureAwait(false));
         }
 
         // Le fichier d'une autre composition au même emplacement peut avoir les mêmes éditions et les mêmes langues : ce n'est pas cette image.
@@ -209,7 +212,7 @@ internal sealed class CompositionCheck(ComposeServices services)
     }
 
     private async Task<IReadOnlyList<string>> CompareUpdatesAsync(
-        Preset preset, CompositionState state, string path, IReadOnlyList<WimImageInfo> images, bool isOurs, string workspace, bool refresh, List<ValidationIssue> issues, CancellationToken cancellationToken)
+        Preset preset, CompositionState state, string path, IReadOnlyList<WimImageInfo> images, bool isOurs, string workspace, CompositionCheckOptions options, List<ValidationIssue> issues, CancellationToken cancellationToken)
     {
         var online = preset.Updates.Online;
         var advisor = new UpdateAdvisor(services.Updates);
@@ -229,15 +232,16 @@ internal sealed class CompositionCheck(ComposeServices services)
             var key = $"{target.Name}|{target.Revision}|{read is null}";
             if (read is not null || !asked.TryGetValue(key, out var advices))
             {
-                asked[key] = advices = await advisor.AdviseAsync(target, kinds, online.IncludePreviews, refresh ? CatalogRead.Refresh : CatalogRead.Normal, null, cancellationToken).ConfigureAwait(false);
+                asked[key] = advices = await advisor.AdviseAsync(target, kinds, online.IncludePreviews, options.Refresh ? CatalogRead.Refresh : CatalogRead.Normal, null, cancellationToken).ConfigureAwait(false);
             }
 
             Check(advices);
 
-            // La révision lue dans l'image prouve la cumulative ; les autres types n'y laissent pas toujours de trace, l'état les garde. Une
-            // image au-delà de la cumulative choisie la contient, même si son magasin ne la nomme plus.
+            // La révision lue dans l'image prouve la cumulative : une image au-delà de celle choisie la contient, même si son magasin ne la nomme
+            // plus. Les autres types n'y laissent pas toujours de trace : l'état les garde, et celle qu'aucune construction n'ajouterait n'est pas une
+            // nouveauté (un fichier .wim n'a pas de programme d'installation, le preset peut donner la sienne).
             reasons.AddRange(advices.Where(a => a is { State: UpdateAdviceState.Missing, Update: { } update } && !known.Contains(update.Id)
-                    && !(a is { Kind: UpdateKind.Cumulative, Title.Revision: { } level } && image.ServicePackBuild >= level))
+                    && (a.Kind == UpdateKind.Cumulative ? !(a.Title?.Revision is { } level && image.ServicePackBuild >= level) : options.Wanted?.Contains(update.Id) != false))
                 .Select(a => $"Mise à jour publiée : {(a.Title?.Kb is { } kb ? $"KB{kb}" : a.Title?.Short ?? a.Update!.Title)} ({UpdateClassifier.KindLabel(a.Kind)})."));
         }
 

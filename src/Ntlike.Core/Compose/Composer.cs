@@ -399,6 +399,7 @@ public sealed class Composer(ComposeServices services, string workspace)
                 // Seul le build du preset sépare cette empreinte de celle de l'image gardée : ni la composition ni le preset n'ont changé.
                 FrozenBuild = !ReferenceEquals(written, composition) && state.Fingerprint is { } kept && kept == written.Fingerprint(content) ? composition.Build : null,
                 Refresh = refresh && source.Base.Id != state.Base?.Id,
+                Wanted = issues.Exists(i => i.Code is UpdateIssueCodes.OnlineLastFilesUsed or UpdateIssueCodes.OnlineUnavailable) ? null : wanted,
             };
             check = await _check.RunAsync(composition, state, fingerprint, source, preset, _root, options, cancellationToken).ConfigureAwait(false);
             issues.AddRange(check.Issues);

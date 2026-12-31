@@ -107,6 +107,59 @@ public sealed class ComposerReviewTests : IAsyncLifetime
     }
 
     /// <summary>
+    /// Rien dans l'image ne dit quelle mise à jour du programme d'installation elle a reçue. Celle qu'aucune construction n'ajouterait (un fichier
+    /// .wim n'a pas ce programme, ou le preset donne déjà la sienne) la ferait refaire chaque nuit ; une autre, publiée ensuite, est une nouveauté.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_setup_update_that_no_build_adds_is_never_news(bool isFile)
+    {
+        PublishSetup(60, 5100060, "11/10/2026");
+        var preset = new Preset { Name = "Parc" };
+        preset.Updates.Packages.Add(new UpdatePackage { Path = _world.At("windows11.0-kb5100060-x64.cab"), Kind = UpdateKind.SetupDynamicUpdate });
+        await File.WriteAllBytesAsync(preset.Updates.Packages[0].Path, [1, 2, 3]);
+        PresetSerializer.SaveFile(_world.At("parc.json"), preset);
+        var composition = isFile
+            ? ComposeWorld.Sample(c => c with
+            {
+                Name = "Parc", Version = null, Result = CompositionResult.Wim,
+                Source = FakeWindowsTools.Install(ComposeWorld.First, "fr-FR", "Core", "Professional").Save(_world.At("gardee/install.wim")),
+            })
+            : ComposeWorld.Sample(c => c with { Name = "Parc", Preset = _world.At("parc.json") });
+
+        AssertBuilt(await _world.BuildAsync(composition));
+        var next = await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true });
+        Assert.True(next.State == CompositionOutcomeState.NothingToDo, string.Join(" ; ", next.Look?.Reasons ?? []));
+
+        PublishSetup(61, 5100061, "12/8/2026");
+        _world.Time.Advance(TimeSpan.FromDays(1));
+        var look = await _world.CreateComposer().LookAsync(composition);
+        Assert.Equal(isFile ? string.Empty : "Mise à jour publiée : KB5100061 (mise à jour dynamique du programme d'installation).", string.Join(" ; ", look.Reasons));
+    }
+
+    /// <summary>Une mise à jour que le catalogue nomme sans en donner les fichiers ne peut pas être ajoutée, mais l'image n'est pas dite à jour.</summary>
+    [Fact]
+    public async Task An_update_without_its_files_is_still_news()
+    {
+        PublishSetup(60, 5100060, "11/10/2026");
+        var composition = ComposeWorld.Sample(c => c with { Name = "Parc" });
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.Empty((await _world.CreateComposer().LookAsync(composition)).Reasons);
+
+        PublishSetup(61, 5100061, "12/8/2026", isWhole: false);
+        _world.Time.Advance(TimeSpan.FromDays(1));
+        Assert.Contains("KB5100061", Assert.Single((await _world.CreateComposer().LookAsync(composition)).Reasons), StringComparison.Ordinal);
+    }
+
+    private void PublishSetup(int id, int kb, string date, bool isWhole = true) => _world.Site.Updates.Add(
+        new Downloads.Updates.SiteUpdate(Downloads.Updates.CatalogSite.Id(id), $"2026-{date.Split('/')[0]} Setup Dynamic Update for Windows 11 Version 25H2 for x64-based Systems (KB{kb})", date)
+        {
+            Products = "Windows 11 and later Dynamic Update",
+            Files = isWhole ? [($"windows11.0-kb{kb}-x64_{id:d40}.cab", [1, 2, 3])] : [],
+        });
+
+    /// <summary>
     /// Le contrôle attend le build de la mise à jour cumulative choisie, pas celui du support : une image restée en deçà, sans la langue
     /// demandée, ou qui ne se lit pas, ne remplace pas la précédente.
     /// </summary>
