@@ -57,7 +57,8 @@ internal static class DomainJoinWait
                     $null = $text.AppendLine($line)
                 }
                 foreach ($function in @('Read-NtlikeHookSecrets', 'Test-NtlikeNetwork', 'Wait-NtlikeNetwork', 'Open-NtlikeRegistryKey', 'Get-NtlikeRegistryValue', 'Get-NtlikeLogonValue',
-                    'Set-NtlikeLogonValue', 'Get-NtlikeAutoLogon', 'Restore-NtlikeAutoLogon', 'Get-NtlikeSystemAccountName', 'Register-NtlikeAdministratorRetry')) {
+                    'Set-NtlikeLogonValue', 'Get-NtlikeAutoLogon', 'Restore-NtlikeAutoLogon', 'Get-NtlikeSystemAccountName', 'ConvertTo-NtlikeQuoted', 'Add-NtlikeAdministrator',
+                    'Register-NtlikeAdministratorRetry')) {
                     $command = Get-Command -Name $function -CommandType Function -ErrorAction SilentlyContinue
                     if ($command) { $null = $text.AppendLine('function ' + $function + ' {').AppendLine($command.Definition).AppendLine('}') }
                 }
