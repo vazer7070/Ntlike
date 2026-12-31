@@ -42,6 +42,8 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 - **Jeu découpé** : seules les parties nommées d'après le résultat sont remplacées ; une copie du jeu, qui a le même identifiant, reste. Les parties d'une
   autre image au même nom arrêtent le plan sans `--force`, et sont nommées dans la confirmation (`FindForeignParts`).
 - **Une image n'est jamais modifiée sur place** : supprimer une édition est exporter les autres, dans l'ordre voulu.
+- **Deux noms** : une image traduite a un nom (`NAME`), celui des scripts, et un nom montré (`DISPLAYNAME`), celui de DISM. `ConversionImage.Info` garde le
+  premier ; `ConversionImage.AsShown()` rend l'édition comme DISM (`Name` montré, `ImageName` écrit) aux essais, à la file et à `compose`.
 - **Noms** : `/Export-Image` refuse (code 183) un nom déjà pris ; l'édition reçoit un nom provisoire, puis le bon. DISM ne sait changer ni le nom montré, ni la
   description montrée, ni l'identifiant : `WimContainer.cs` réécrit le XML à la fin du fichier provisoire. Il est compilé par `Add-Type`, donc en C# 5.
 - **Table d'intégrité** : DISM l'écrit quand il exporte ou découpe. `WimContainer.AddIntegrity` l'ajoute à une image seulement copiée qui n'en a pas

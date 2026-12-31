@@ -135,6 +135,28 @@ public sealed class TrialCommandTests : IDisposable
     }
 
     [Fact]
+    public void An_edition_has_the_name_that_info_shows()
+    {
+        // Image traduite : elle porte un nom, DISM en montre un autre.
+        var image = _directory.File("install.wim");
+        File.WriteAllBytes(image, TestWim.CreateTranslated(("Windows 11 Home", "Windows 11 Famille", "Core"), ("Windows 11 Enterprise Evaluation", "Version d'évaluation de Windows 11 Entreprise", "EnterpriseEval")));
+        var preset = TrialSamples.Preset(Password);
+        Assert.Contains("(Windows 11 Famille) essayée", Run("run", Preset(preset), image, "--what-if").All);
+        foreach (var name in new[] { "Version d'évaluation de Windows 11 Entreprise", "Windows 11 Enterprise Evaluation" })
+        {
+            preset.Unattend.EditionName = name;
+            var text = Run("run", Preset(preset), image, "--what-if").All;
+            Assert.Contains("2 Version d'évaluation de Windows 11 Entreprise", text);
+            Assert.DoesNotContain("Enterprise", text);
+            Assert.DoesNotContain(TrialIssues.Edition, text);
+        }
+
+        var edition = JsonNode.Parse(Run("run", Preset(preset), image, "--what-if", "--json").Output)!["edition"]!;
+        Assert.Equal("Version d'évaluation de Windows 11 Entreprise", (string?)edition["name"]);
+        Assert.Equal("Windows 11 Enterprise Evaluation", (string?)edition["imageName"]);
+    }
+
+    [Fact]
     public void The_password_of_another_administrator_comes_from_the_environment()
     {
         _host.Host.Variables["ESSAI_MDP"] = Password;

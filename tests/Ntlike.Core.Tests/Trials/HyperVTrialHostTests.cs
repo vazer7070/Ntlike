@@ -336,6 +336,27 @@ public sealed class HyperVTrialHostTests : IDisposable
         Assert.False((await Host.ReadAsync(machine, accounts, Layout)).Exists);
     }
 
+    [UnixPowerShellFact]
+    public async Task GuestScriptThatDoesNotEnd_IsStopped_SaidAsItIs_AndLeavesNothing()
+    {
+        var machine = Machine();
+        await Host.CreateAsync(machine, Layout);
+        await Host.StartAsync(machine, fromMedia: false, Layout);
+        var job = new TrialGuestJob
+        {
+            Main = "main.ps1",
+            Files = new Dictionary<string, string> { ["main.ps1"] = "[System.IO.File]::WriteAllText('" + _folder.FullName + "/numero', [string]$PID); [System.Threading.Thread]::Sleep(60000)" },
+            Timeout = TimeSpan.FromSeconds(4),
+        };
+        var error = await Assert.ThrowsAsync<TrialHostException>(() => Host.RunAsync(machine, [new("admin", "Secret-9876")], job, Layout));
+        Assert.Equal("Le script de la machine n'était pas fini après 4 s.", error.Message);
+        Assert.DoesNotContain(Directory.GetDirectories(_folder.FullName), d => Path.GetFileName(d).StartsWith(TrialMachine.Prefix, StringComparison.Ordinal));
+        Assert.Throws<ArgumentException>(() => System.Diagnostics.Process.GetProcessById(int.Parse(File.ReadAllText(Path.Combine(_folder.FullName, "numero")), System.Globalization.CultureInfo.InvariantCulture)));
+
+        // Hyper-V a plus de temps que le script de la machine : c'est à lui de l'arrêter et d'effacer son dossier.
+        Assert.True(_world.Timeouts[^1] > job.Timeout + TimeSpan.FromMinutes(5));
+    }
+
     private TrialMachine Machine(int number = 1) => new()
     {
         Name = $"{TrialMachine.Prefix}20261229-100000-ABCDEF-{number}",
@@ -411,7 +432,12 @@ internal sealed partial class HyperVWorld : IProcessRunner
             // Windows PowerShell de la machine.
             var shell = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "System32", "WindowsPowerShell", "v1.0")).FullName, "powershell.exe");
             File.WriteAllText(shell, "#!/bin/sh\nexec pwsh \"$@\"\n");
-            File.SetUnixFileMode(shell, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var kill = Path.Combine(root, "System32", "taskkill.exe");
+            File.WriteAllText(kill, "#!/bin/sh\nkill -9 \"$2\"\n");
+            foreach (var program in new[] { shell, kill })
+            {
+                File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
         }
     }
 
@@ -422,6 +448,9 @@ internal sealed partial class HyperVWorld : IProcessRunner
     /// <summary>Scripts lancés.</summary>
     public List<string> Scripts { get; } = [];
 
+    /// <summary>Leurs limites de temps.</summary>
+    public List<TimeSpan?> Timeouts { get; } = [];
+
     public string Windows(string name) => Path.Combine(_root, name).Replace('/', '\\');
 
     public string Local(string path) => LocalPathFileSystem.PathForThisComputer(path);
@@ -431,6 +460,7 @@ internal sealed partial class HyperVWorld : IProcessRunner
         var path = Local(Regex.Match(request.Arguments, "-File \"([^\"]+)\"").Groups[1].Value);
         var script = File.ReadAllText(path);
         Scripts.Add(script + request.Arguments);
+        Timeouts.Add(request.Timeout);
         var prefix = Regex.Escape(_root.Replace('/', '\\'));
         script = Regex.Replace(script, prefix + @"[^'\r\n]*", m => m.Value.Replace('\\', '/'));
         script = script.Replace(@"'C:\Windows\Temp\NTLike-Essai-'", $"'{_root}/NTLike-Essai-'", StringComparison.Ordinal);

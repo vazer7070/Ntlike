@@ -115,8 +115,8 @@ public sealed class TestTrialTests
     }
 
     /// <summary>
-    /// DISM montre le nom traduit d'une édition, NTLike prévoit celui que l'image porte : le script, qui comparait l'un à l'autre, lit les
-    /// deux dans l'image, et celui de NTLike doit en être.
+    /// DISM montre le nom traduit d'une édition, et l'image en porte un autre : le script lit les deux dans l'image, et celui de NTLike, le même
+    /// que DISM, doit en être.
     /// </summary>
     [PowerShellFact]
     public void Script_ReadsInTheImageTheNameNtlikePlans_BesideTheOneDismShows()
@@ -147,7 +147,8 @@ public sealed class TestTrialTests
 
             Assert.True(run.Succeeded, run.Output);
             Assert.Equal([$"2 : {Carried} | {Shown}", "3 : Windows 11 Entreprise", "4 :"], run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd()));
-            Assert.Equal(Carried, Assert.Single(WimEditions.Read(image)!, e => e.Index == 2).Name);
+            var planned = Assert.Single(WimEditions.Read(image)!, e => e.Index == 2);
+            Assert.Equal((Shown, Carried), (planned.Name, planned.ImageName));
             Assert.Contains("$script:edition.Names -contains", Script, StringComparison.Ordinal);
         }
         finally

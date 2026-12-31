@@ -444,14 +444,14 @@ public static partial class ConversionPlanner
         PlanAction? after = null) => new()
     {
         Id = Prefix + $"edition-{ScriptText.Int(edition.Index)}",
-        Title = $"Édition {ScriptText.Int(edition.Index)} sur {ScriptText.Int(job.Editions.Count)} : {edition.Name}",
+        Title = $"Édition {ScriptText.Int(edition.Index)} sur {ScriptText.Int(job.Editions.Count)} : {edition.ShownName}",
         Phase = PlanPhase.Export,
         IsLongRunning = true,
         DiskSpace = first && needs > 0 ? [new DiskSpaceNeed(target, needs)] : [],
         Actions =
         [
             scripts.Create(
-                $"Exporter {edition.Name}", ConversionScripts.Library.Dism, "Export.ps1",
+                $"Exporter {edition.ShownName}", ConversionScripts.Library.Dism, "Export.ps1",
                 ("NtlSource", source),
                 ("NtlImage", image),
                 ("NtlSwmPattern", pattern),
@@ -504,7 +504,7 @@ public static partial class ConversionPlanner
             [
                 remove,
                 scripts.CreateDisk(
-                    $"{WinPath.GetFileName(job.Destination)} : {ScriptText.Int(request.DiskSizeGb)} Go, {edition.Name}", edition.Edition.Source, ImageOf(job.Only), PatternOf(job.Only),
+                    $"{WinPath.GetFileName(job.Destination)} : {ScriptText.Int(request.DiskSizeGb)} Go, {edition.ShownName}", edition.Edition.Source, ImageOf(job.Only), PatternOf(job.Only),
                     ("NtlDiskPath", job.Destination),
                     ("NtlWorkPath", disk),
                     ("NtlSizeMb", request.DiskSizeGb * 1024),

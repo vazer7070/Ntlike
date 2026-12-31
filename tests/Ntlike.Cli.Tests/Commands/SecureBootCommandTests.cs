@@ -116,5 +116,20 @@ public sealed class SecureBootCommandTests : IDisposable
         Assert.Contains("retirez --target", _host.Run("secureboot", "prepare", "deploy", "--target", @"E:\").All, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Prepare_EndsWithTheCodeOfWhatHappened()
+    {
+        Assert.Equal((ExitCodes.Success, ExitCodes.RestartRequired), (End(0), End(3010)));
+
+        // Refusée avant d'avoir rien changé, comme les autres vérifications ; puis demandée, mais que Windows ne finira pas.
+        Assert.Equal((ExitCodes.ChecksFailed, ExitCodes.ExecutionFailed), (End(10), End(1)));
+
+        int End(int code)
+        {
+            _host.Runner.Handler = r => r.Arguments.Contains("secureboot", StringComparison.OrdinalIgnoreCase) ? FakeProcessRunner.Ok("Refusé.", code) : FakeProcessRunner.Ok();
+            return _host.Run("secureboot", "prepare", "revoke", "--yes").ExitCode;
+        }
+    }
+
     private void Answer(string json) => _host.Runner.Handler = _ => FakeProcessRunner.Ok("##ntlike result " + Convert.ToBase64String(Encoding.UTF8.GetBytes(json)) + "\n");
 }

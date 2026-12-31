@@ -82,6 +82,14 @@ if (-not $NtlUse2023) {
         foreach ($NtlImageName in @('efisys.bin', 'efisys_noprompt.bin')) {
             [void](Copy-NtlikeBootFile -Source (Join-Path $NtlBootFiles "DVD\EFI\en-US\$NtlImageName") -Name "efi\microsoft\boot\$NtlImageName")
         }
+        # Une image 2023 laissée là ferait démarrer l'ISO avec elle, ou resterait dans le support.
+        $NtlImages = Join-Path $NtlMedia 'efi\microsoft\boot'
+        if (@('efisys.bin', 'efisys_noprompt.bin') | Where-Object { Test-Path -LiteralPath (Join-Path $NtlImages $_) -PathType Leaf }) {
+            foreach ($NtlImageName in @('efisys_EX.bin', 'efisys_noprompt_EX.bin')) {
+                $NtlTarget = Join-Path $NtlImages $NtlImageName
+                if (Test-Path -LiteralPath $NtlTarget -PathType Leaf) { Remove-Item -LiteralPath $NtlTarget -Force }
+            }
+        }
     }
     elseif ($NtlChoice -eq 'Pca2011') {
         Write-Warning 'boot.wim n''a pas pu être lu : le support garde son chargeur UEFI.'

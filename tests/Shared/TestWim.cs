@@ -19,10 +19,16 @@ internal sealed class TestWim
     public string InstallationType { get; init; } = "Client";
 
     /// <summary>En-tête et description d'un .wim, sans contenu ; les tailles sont celles que la description annonce.</summary>
-    public static byte[] Create(params (string Name, string EditionId, string Language, long Size)[] editions)
+    public static byte[] Create(params (string Name, string EditionId, string Language, long Size)[] editions) => Create(editions.Select(e => (e.Name, string.Empty, e.EditionId, e.Language, e.Size)));
+
+    /// <summary>Le même d'une image traduite : le nom qu'elle porte (<c>NAME</c>) n'est pas celui que DISM montre (<c>DISPLAYNAME</c>).</summary>
+    public static byte[] CreateTranslated(params (string Name, string DisplayName, string EditionId)[] editions) => Create(editions.Select(e => (e.Name, e.DisplayName, e.EditionId, "fr-FR", 1L)));
+
+    private static byte[] Create(IEnumerable<(string Name, string DisplayName, string EditionId, string Language, long Size)> editions)
     {
         var images = editions.Select((e, i) => $"<IMAGE INDEX=\"{i + 1}\"><DIRCOUNT>1</DIRCOUNT><TOTALBYTES>{e.Size}</TOTALBYTES><WINDOWS><ARCH>9</ARCH><EDITIONID>{e.EditionId}</EDITIONID>"
-            + $"<INSTALLATIONTYPE>Client</INSTALLATIONTYPE><LANGUAGES><LANGUAGE>{e.Language}</LANGUAGE><DEFAULT>{e.Language}</DEFAULT></LANGUAGES></WINDOWS><NAME>{e.Name}</NAME></IMAGE>");
+            + $"<INSTALLATIONTYPE>Client</INSTALLATIONTYPE><LANGUAGES><LANGUAGE>{e.Language}</LANGUAGE><DEFAULT>{e.Language}</DEFAULT></LANGUAGES></WINDOWS><NAME>{e.Name}</NAME>"
+            + (e.DisplayName.Length > 0 ? $"<DISPLAYNAME>{e.DisplayName}</DISPLAYNAME>" : string.Empty) + "</IMAGE>");
         byte[] xml = [0xFF, 0xFE, .. Encoding.Unicode.GetBytes($"<WIM><TOTALBYTES>1</TOTALBYTES>{string.Concat(images)}</WIM>")];
         var header = new byte[HeaderSize];
         "MSWIM\0\0\0"u8.CopyTo(header);

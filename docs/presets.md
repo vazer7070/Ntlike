@@ -639,7 +639,7 @@ Lu par `ntlike trial` et par la page Essai. Rien de ceci ne change l'image.
 | `secureBoot` | `auto` | `auto` (selon l'image), `windows`, `microsoftUefiCa` ou `off`. |
 | `tpm` | `true` | Puce TPM 2.0 virtuelle. |
 | `switch` | — | Commutateur Hyper-V. Absent = réseau isolé : domaine, logiciels à télécharger et activation ne sont pas contrôlés. |
-| `timeoutMinutes` | `180` | Durée maximale d'un scénario. |
+| `timeoutMinutes` | `180` | Durée maximale d'un scénario, sans le contrôle dans la machine (45 min au plus). |
 | `keepMachine` | `false` | Garde la machine à la fin. |
 | `ignoredChecks` | `[]` | Contrôles sans effet sur le résultat : nom ou partie, `*` et `?` acceptés. |
 | `update` | — | `maintenance` : fichier .msu ou .cab à installer. |

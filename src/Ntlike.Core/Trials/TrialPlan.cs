@@ -520,7 +520,7 @@ public static class TrialPlanner
         var source = unattend?.EditionIndex;
         if (source is null && unattend?.EditionName?.Trim() is { Length: > 0 } name)
         {
-            if (editions.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)) is { } named)
+            if (editions.FirstOrDefault(e => e.IsNamed(name)) is { } named)
             {
                 return named;
             }

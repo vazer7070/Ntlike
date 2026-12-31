@@ -301,7 +301,7 @@ peut rester montée. `ntlike build … --resume` continue la construction, `ntli
 | 7 | Terminé, avec des étapes ou des éléments en échec. |
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
-| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément, ou une partie de l'image est illisible ; `secureboot check --require` : un chargeur est refusé, ou il n'y en a aucun ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature ; `trial run` : un contrôle échoue ; `trial compare` : le second essai est moins bon. |
+| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément, ou une partie de l'image est illisible ; `secureboot check --require` : un chargeur est refusé, ou il n'y en a aucun ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature ; `secureboot prepare` : étape refusée ; `trial run` : un contrôle échoue ; `trial compare` : le second essai est moins bon. |
 | 11 | Windows doit redémarrer : `trial host` ; après `host apply`, `keep`, `repair`, `upgrade` ou `updates`, c'est fait ; après `secureboot prepare`, redémarrez puis relancez l'étape ; après l'installation de WSL, relancez la commande. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
@@ -947,7 +947,8 @@ ntlike trial run poste.ntlike.json --scenario maintenance --update-file D:\MAJ\w
 ```
 
 Le code de sortie est 10 quand un contrôle échoue ; « à regarder » ne fait pas échouer l'essai. Chaque nuit, dans un script : `if ($LASTEXITCODE -eq 0)` entre
-la construction et l'essai. `--json` écrit le rapport entier.
+la construction et l'essai. `--json` écrit le rapport entier. Avec `--what-if`, `edition.name` est le nom que montre `ntlike info`, et
+`edition.imageName` celui qui est écrit dans l'image, quand il est différent.
 
 | Code | Gravité | Signification |
 |---|---|---|
@@ -3656,7 +3657,8 @@ ntlike secureboot host --json
 ### `ntlike secureboot prepare`
 
 Fait une étape de Microsoft sur cet ordinateur ; relancée après un redémarrage, elle reprend où elle en est. Code 11 tant qu'un redémarrage
-est nécessaire, 0 quand l'étape est en place. Voir
+est nécessaire, 0 quand l'étape est en place, 10 si elle est refusée (ordinateur pas prêt, Windows trop ancien), 4 si Windows ne peut pas la finir :
+l'événement affiché dit pourquoi. Voir
 [`secureBoot`](presets.md#secureboot--certificats-des-ordinateurs-installés) pour les contrôles faits avant.
 
 | Étape | Effet |
@@ -3684,8 +3686,8 @@ ntlike secureboot prepare revoke --what-if
 
 ### `ntlike iso create`
 
-Crée un ISO amorçable à partir d'un dossier de support, avec `oscdimg` (ADK) ou IMAPI2 (Windows). Sauf avec `pca2011`, les
-fichiers de démarrage choisis sont copiés dans ce dossier.
+Crée un ISO amorçable à partir d'un dossier de support, avec `oscdimg` (ADK) ou IMAPI2 (Windows). Les fichiers de
+démarrage choisis sont copiés de `boot.wim` dans ce dossier ; avec `pca2011`, seulement s'il a le chargeur de 2023.
 
 | Option | Description |
 |---|---|

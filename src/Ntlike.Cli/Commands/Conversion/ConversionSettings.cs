@@ -232,7 +232,7 @@ internal sealed class ConversionRunner(IAnsiConsole console, ErrorConsole errors
 
         var table = ConsoleOutput.CreatePropertyTable();
         table.AddTextRow("Résultat", request.Destination);
-        table.AddTextRow("Éditions", string.Join(", ", ConversionNames.Resolve(request).Select(e => $"{e.Index} — {e.Name}")));
+        table.AddTextRow("Éditions", string.Join(", ", ConversionNames.Resolve(request).Select(e => $"{e.Index} — {e.ShownName}")));
         console.WriteFull(table);
         if (!settings.WhatIf && !settings.Yes && question is not null)
         {

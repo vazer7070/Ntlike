@@ -92,6 +92,11 @@ public sealed record PowerShellAction(string Script) : PlanAction
 
     public bool AllowFailure { get; init; }
 
+    /// <summary>
+    /// Code de sortie par lequel le script dit qu'il refuse, avant d'avoir rien modifié : l'exécution finit alors comme après une vérification en échec.
+    /// </summary>
+    public int? RefusalExitCode { get; init; }
+
     /// <summary>Fichiers et dossiers de l'ordinateur que le script lit : s'ils changent, une reprise refait l'étape.</summary>
     public IReadOnlyList<string> Reads { get; init; } = [];
 

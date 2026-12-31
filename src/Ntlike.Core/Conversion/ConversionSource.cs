@@ -32,6 +32,19 @@ public sealed record ConversionImage(WimImageInfo Info)
 
     /// <summary>Identifiant d'édition que lit le programme d'installation (<c>FLAGS</c>), ou null.</summary>
     public string? Flags { get; init; }
+
+    /// <summary>L'édition sous le nom que DISM montre, comme <c>ntlike info</c> ; une conversion garde les deux séparés.</summary>
+    public WimImageInfo AsShown()
+    {
+        if (string.IsNullOrWhiteSpace(DisplayName) || DisplayName == Info.Name)
+        {
+            return Info;
+        }
+
+        var shown = Info.Copy();
+        (shown.Name, shown.ImageName) = (DisplayName, Info.Name.Length > 0 ? Info.Name : null);
+        return shown;
+    }
 }
 
 /// <summary>Programme d'installation d'un support, d'après boot.wim.</summary>

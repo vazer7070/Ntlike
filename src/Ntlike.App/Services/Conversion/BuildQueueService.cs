@@ -249,7 +249,7 @@ public sealed partial class BuildQueueService : ObservableObject
                     : (preset, item.ToRequest(linux: linux));
             }
 
-            var images = _read(item.Source).Images.Select(i => i.Info).ToList();
+            var images = _read(item.Source).Images.Select(i => i.AsShown()).ToList();
             var indexes = item.FindIndexes(images, out var missing);
             return missing.Count == 0
                 ? (preset, item.ToRequest(indexes, images))

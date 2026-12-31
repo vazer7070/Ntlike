@@ -38,7 +38,8 @@ et celui de `wdsmgfw.efi` sont à part (`BootFile.Kind`). `ComputerSecureBoot.Fa
 ## Chargeur d'un support
 
 `BootLoaderSwitch.Apply(racine, choix)` prend dans `boot.wim` les fichiers de `Windows\Boot\EFI` ou `EFI_EX`. `Both` ajoute celui de 2011 dans
-`efi\boot2011` ; une ISO n'en démarre qu'un (`NTL-SB-001`), et `bcdboot` n'en écrit qu'un.
+`efi\boot2011` ; une ISO n'en démarre qu'un (`NTL-SB-001`), et `bcdboot` n'en écrit qu'un. Revenir à 2011 retire aussi les images `efisys*_EX.bin`,
+dont une ISO démarrerait.
 
 ## Ordinateurs
 
@@ -49,7 +50,11 @@ et celui de `wdsmgfw.efi` sont à part (`BootFile.Kind`). `ComputerSecureBoot.Fa
 - `Templates/SecureBoot/Prepare.ps1` pose `AvailableUpdates` et lance la tâche `Secure-Boot-Update` de Windows : `0x5944`, puis `0x80`, puis `0x200`
   (KB5025885, KB5085046). NTLike n'écrit jamais dans `db` ou `dbx`.
 - La tâche est cherchée avant de suspendre BitLocker et de poser la demande : sans elle, rien n'est écrit. Sur cet ordinateur, l'étape finit par 3010
-  tant qu'un redémarrage est attendu : `secureboot prepare` rend alors le code 11, et 0 quand elle est en place.
+  tant qu'un redémarrage est attendu : `secureboot prepare` rend alors le code 11, et 0 quand elle est en place. Un refus décidé avant d'avoir rien
+  modifié finit par 10 (`PowerShellAction.RefusalExitCode`), un échec par 4.
+- Certificats de 2023 : pas de redémarrage de plus quand Windows ne finira pas (`Get-NtlikeSbObstacle`). C'est le cas s'il ne reste à écrire que la KEK
+  (`AvailableUpdates` à `0x4004`) et que l'événement 1803 dit qu'elle n'est pas signée, ou si un refus (1795, 1796, 1802, 1803) date d'avant le
+  démarrage et que rien n'a été accepté depuis (1036, 1043 à 1045, 1799, 1808). La demande reste : Windows la finit si le constructeur la débloque.
 - Les certificats sont en place quand « Windows UEFI CA 2023 » est dans `db` et que `UEFICA2023Status` vaut `Updated` (KB5025885). Un Windows qui n'écrit
   pas cette valeur : KEK et gestionnaire de démarrage de 2023, rien en attente. Rien d'attendu et pas `Updated` : la demande est refaite.
 - Avant une révocation ou le SVN, le script refuse si ces certificats ne sont pas en place, si le gestionnaire de démarrage n'est pas celui de 2023,

@@ -147,6 +147,9 @@ public sealed partial class PlanExecutor
         /// <summary>Portées annulées, de la plus externe à la plus interne.</summary>
         private readonly List<OpenScope> _rolledBack = new();
         private readonly HashSet<string> _scriptNames = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Étape dont le script a refusé avant d'avoir rien modifié (<see cref="PowerShellAction.RefusalExitCode"/>).</summary>
+        private string? _refusedStepId;
         private readonly HashSet<string> _restricted = new(StringComparer.OrdinalIgnoreCase);
         private string? _pendingRightsNote;
         private bool _rightsNoted;
@@ -460,7 +463,7 @@ public sealed partial class PlanExecutor
             else
             {
                 var failedResult = _result.Steps.Last(s => s.StepId == stoppedStep!.Id);
-                _result.ErrorCode = ExecutionErrorCodes.StepFailed;
+                _result.ErrorCode = _refusedStepId == stoppedStep!.Id ? ExecutionErrorCodes.ChecksFailed : ExecutionErrorCodes.StepFailed;
                 _result.Error = $"L'étape « {stoppedStep!.Title} » [{stoppedStep.Id}] a échoué : {failedResult.Error}" + rollbackText;
             }
         }

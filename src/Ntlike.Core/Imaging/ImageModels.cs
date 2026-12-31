@@ -22,7 +22,17 @@ public sealed class WimImageInfo
 
     public int Index { get; set; }
 
+    /// <summary>Nom montré par DISM et par le programme d'installation.</summary>
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Nom écrit dans l'image (<c>NAME</c>), celui des scripts, quand une image traduite en montre un autre ; null s'il est le même ou n'a pas été lu.
+    /// </summary>
+    public string? ImageName { get; set; }
+
+    /// <summary>L'édition a ce nom : celui qui est montré, ou celui qui est écrit dans l'image.</summary>
+    public bool IsNamed(string? name) =>
+        name?.Trim() is { Length: > 0 } text && (text.Equals(Name, StringComparison.OrdinalIgnoreCase) || text.Equals(ImageName, StringComparison.OrdinalIgnoreCase));
 
     public string? Description { get; set; }
 

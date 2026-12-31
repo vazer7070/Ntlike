@@ -52,6 +52,9 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
 {
     private const string Library = "Trials/HyperV.ps1";
 
+    /// <summary>Ce que le script de l'ordinateur a de plus que celui de la machine : ouvrir la session, copier, arrêter le script, effacer.</summary>
+    private static readonly TimeSpan AroundJob = TimeSpan.FromMinutes(15);
+
     /// <summary>Le programme qui a créé cette machine travaille encore. Remplaçable dans les tests.</summary>
     internal Func<TrialMark, bool> IsAlive { get; init; } = mark => BuildJournals.Lives(mark.Computer, mark.ProcessId, mark.ProcessStarted, mark.Created);
 
@@ -177,7 +180,9 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
                 ["NtlMain"] = job.Main,
                 ["NtlArguments"] = job.Arguments,
                 ["NtlCopies"] = job.Copies.ToArray(),
-            }, cancellationToken, job.Timeout, environment: environment).ConfigureAwait(false);
+                ["NtlLimitSeconds"] = (int)job.Timeout.TotalSeconds,
+                ["NtlLimitText"] = TrialText.Duration((int)job.Timeout.TotalSeconds),
+            }, cancellationToken, job.Timeout + AroundJob, environment: environment).ConfigureAwait(false);
             return result!.Value.GetRawText();
         }
         finally
@@ -285,7 +290,7 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
     {
         // Une variable qu'aucune action n'a donnée vaut $null, même sous Set-StrictMode ou venue du profil.
         var all = new Dictionary<string, object?>(StringComparer.Ordinal) { ["NtlAction"] = action };
-        foreach (var name in new[] { "NtlName", "NtlFolder", "NtlMark", "NtlMedia", "NtlMediaPath", "NtlCopyDisk", "NtlSystemDisk", "NtlDiskGb", "NtlDataDisk", "NtlDataGb", "NtlDataFirst", "NtlAnswerFile", "NtlAnswerDisc", "NtlExtraIso", "NtlSwitch", "NtlMemoryMb", "NtlProcessors", "NtlSecureBoot", "NtlTpm", "NtlFromMedia", "NtlKeys", "NtlLeastMb", "NtlCut", "NtlLogs", "NtlJob", "NtlMain", "NtlArguments", "NtlCopies" })
+        foreach (var name in new[] { "NtlName", "NtlFolder", "NtlMark", "NtlMedia", "NtlMediaPath", "NtlCopyDisk", "NtlSystemDisk", "NtlDiskGb", "NtlDataDisk", "NtlDataGb", "NtlDataFirst", "NtlAnswerFile", "NtlAnswerDisc", "NtlExtraIso", "NtlSwitch", "NtlMemoryMb", "NtlProcessors", "NtlSecureBoot", "NtlTpm", "NtlFromMedia", "NtlKeys", "NtlLeastMb", "NtlCut", "NtlLogs", "NtlJob", "NtlMain", "NtlArguments", "NtlCopies", "NtlLimitSeconds", "NtlLimitText" })
         {
             all[name] = variables.GetValueOrDefault(name);
         }

@@ -474,18 +474,18 @@ public sealed partial class ConversionViewModel : ObservableObject
         }
 
         var number = 2;
-        while (Editions.Any(e => e.Name.Equals(NameOf(number), StringComparison.OrdinalIgnoreCase)))
+        while (Editions.Any(e => e.Name.Equals(row.Name + Suffix(), StringComparison.OrdinalIgnoreCase)))
         {
             number++;
         }
 
-        var copy = row.Duplicate(NameOf(number));
+        var copy = row.Duplicate(Suffix());
         copy.PropertyChanged += OnEditionChanged;
         Editions.Insert(Editions.IndexOf(row) + 1, copy);
         SelectedEdition = copy;
         OnEditionsChanged();
 
-        string NameOf(int n) => $"{row.Name} ({n.ToString(CultureInfo.InvariantCulture)})";
+        string Suffix() => $" ({number.ToString(CultureInfo.InvariantCulture)})";
     }
 
     [RelayCommand]

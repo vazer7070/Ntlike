@@ -51,7 +51,11 @@ du moteur, de la ligne de commande et de la page.
 
 - Vers PowerShell de l'ordinateur : environnement du processus enfant. Vers la machine : table passée par la session PowerShell Direct. Jamais dans un script,
   un paramètre de cmdlet, une ligne de commande ou le rapport.
-- `Find-Secrets.ps1` cherche dans la machine les secrets du preset, sous toutes leurs formes, et dit où, jamais lesquels.
+- `Find-Secrets.ps1` cherche dans la machine les secrets du preset, sous toutes leurs formes, et dit où, jamais lesquels. `Guest.ps1` lui donne
+  `-Since` : la construction de l'image (`HKLM\SOFTWARE\NTLike\Build`, `Date`), ou douze heures plus tôt si elle est plus récente. Sans cette date, rien ne
+  dit de quand datent les fichiers de l'image : tout est lu.
+- Un script de la machine a sa limite (`TrialGuestJob.Timeout`), hors de `trial.timeoutMinutes` : `HyperV.ps1` l'arrête avec ses enfants et efface
+  `C:\Windows\Temp\NTLike-Essai-*`. Le script de l'ordinateur a quinze minutes de plus ; s'il les dépasse, c'est Hyper-V qui ne répond pas.
 
 ## Limites
 

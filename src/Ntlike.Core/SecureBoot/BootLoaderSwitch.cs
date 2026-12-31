@@ -19,6 +19,9 @@ public static class BootLoaderSwitch
 
     private const string Boot = "Windows/Boot/";
 
+    /// <summary>Images qu'une ISO fait démarrer ; celles de 2023 ont le même nom, suivi de <c>_EX</c>.</summary>
+    private static readonly string[] ElTorito = ["efi/microsoft/boot/efisys.bin", "efi/microsoft/boot/efisys_noprompt.bin"];
+
     /// <summary>Écrit les fichiers ; ceux qui sont déjà les bons ne sont pas réécrits.</summary>
     /// <param name="root">Racine de la clé ou du support.</param>
     /// <param name="choice">Chargeur ; <see cref="IsoBootCertificate.Auto"/> : 2023 si boot.wim l'a, sinon 2011.</param>
@@ -51,6 +54,19 @@ public static class BootLoaderSwitch
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             AtomicFile.Write(path, content);
             changed.Add(name.Replace('/', '\\'));
+        }
+
+        // Une ISO démarrerait par une image de 2023 laissée là.
+        if (!files.Exists(f => f.Name.EndsWith("_EX.bin", StringComparison.Ordinal)) && ElTorito.Any(n => Find(root, n) is not null))
+        {
+            foreach (var name in ElTorito.Select(n => n.Replace(".bin", "_EX.bin", StringComparison.Ordinal)))
+            {
+                if (Find(root, name) is { } image2023)
+                {
+                    File.Delete(image2023);
+                    changed.Add(name.Replace('/', '\\'));
+                }
+            }
         }
 
         // L'autre chargeur reste seulement si les deux sont demandés.
@@ -138,6 +154,12 @@ public static class BootLoaderSwitch
         ImageArchitecture.X86 => "bootia32.efi",
         _ => "bootx64.efi",
     };
+
+    /// <summary>Le premier chargeur du support est celui de 2023, que les PC restés à 2011 refusent.</summary>
+    internal static bool Has2023Only(string root, BootFileReader reader) =>
+        Find(root, "efi/boot") is { } folder
+        && Directory.EnumerateFiles(folder, "boot*.efi", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive })
+            .Any(f => reader.Read(f)?.Authorities is { } signers && signers.Contains(BootAuthority.WindowsUefiCa2023) && !signers.Contains(BootAuthority.WindowsPca2011));
 
     /// <summary>Chemin existant ; null s'il manque.</summary>
     private static string? Find(string root, string name) => Resolve(root, name) is var path && Path.Exists(path) ? path : null;

@@ -126,6 +126,9 @@ public sealed record ConvertedEdition(int Index, ConversionEdition Edition, Conv
     /// <summary>Nom montré par le programme d'installation, final.</summary>
     public string? DisplayName { get; init; }
 
+    /// <summary>Nom de l'édition dans les textes : celui que DISM montrera.</summary>
+    public string ShownName => string.IsNullOrWhiteSpace(DisplayName) ? Name : DisplayName;
+
     /// <summary>Le nom a été complété pour rester unique.</summary>
     public bool IsRenamed { get; init; }
 

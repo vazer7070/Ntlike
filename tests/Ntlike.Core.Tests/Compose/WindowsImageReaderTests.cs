@@ -43,6 +43,19 @@ public sealed class WindowsImageReaderTests : IDisposable
             ("Windows/System32/Recovery/Winre.wim", new TestWim().Image("WindowsPE", "26200.1", Edition("Package_for_SafeOSDU~31bf3856ad364e35~amd64~~26200.7900.1.1")).ToArray()),
         ]);
 
+    [Fact]
+    public void Editions_have_the_name_that_dism_shows()
+    {
+        var path = _sandbox.At("traduite.wim");
+        File.WriteAllBytes(path, TestWim.CreateTranslated(("Windows 11 Pro", "Windows 11 Professionnel", "Professional"), ("Atelier", string.Empty, "Enterprise")));
+
+        Assert.Equal(["Windows 11 Professionnel", "Atelier"], WindowsImageReader.ReadEditions(path).Select(e => e.Name));
+        Assert.Equal(["Windows 11 Professionnel", "Atelier"], WimEditions.Read(path)!.Select(e => e.Name));
+
+        // Une conversion écrit les deux : elle les garde séparés.
+        Assert.Equal(["Windows 11 Pro", "Atelier"], ConversionSourceReader.Read(path).Images.Select(e => e.Info.Name));
+    }
+
     [Theory]
     [InlineData("wim")]
     [InlineData("folder")]
