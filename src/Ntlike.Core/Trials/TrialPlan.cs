@@ -229,6 +229,8 @@ public static class TrialPlanner
     /// <summary>Mémoire que l'installation de Windows 11 exige.</summary>
     internal const int RequiredMemoryMb = 4096;
 
+    private const int FirstWindows11Build = 22000;
+
     /// <summary>Place qu'un Windows installé prend au moins, quand l'image ne dit pas la sienne.</summary>
     private const long InstalledWindows = 12L << 30;
 
@@ -280,15 +282,17 @@ public static class TrialPlanner
             Report(IssueSeverity.Error, TrialIssues.Network, "Démarrage par le réseau : choisissez un commutateur.", "trial.switch");
         }
 
-        CheckHardware(request, hardware, media, Warn);
-        var (answer, isEmbedded) = AnswerOf(request, media, inputs);
         var editions = windows && media is TrialMediaKind.Iso or TrialMediaKind.Wim ? inputs.ReadEditions(request.Image) ?? [] : [];
+        var isServer = editions.Count > 0 && editions.All(e => e.IsServer);
+        var needsHardware = media == TrialMediaKind.Iso && windows && !preset.Unattend.BypassHardwareRequirements && IsWindows11(editions);
+        CheckHardware(request, hardware, media, needsHardware, Warn);
+        var (answer, isEmbedded) = AnswerOf(request, media, inputs);
         var chooses = windows && (media == TrialMediaKind.Wim || (media == TrialMediaKind.Iso && answer == TrialAnswer.Minimal));
         var (index, edition) = EditionOf(request, chooses, editions, Report);
         CheckSpace(request, media, size ?? 0, edition, inputs, Warn);
         if (windows)
         {
-            CheckAnswer(request, media, answer, isEmbedded, hardware, Warn);
+            CheckAnswer(request, media, answer, isEmbedded, hardware, isServer, Warn);
         }
         else if (media == TrialMediaKind.Iso && preset.Linux?.Install is not { Enabled: true })
         {
@@ -319,7 +323,7 @@ public static class TrialPlanner
                 MediaIndex = index,
                 AsksForKey = media == TrialMediaKind.Iso && windows && inputs.WaitsForKey(request.Image) != false,
                 Hardware = hardware,
-                LeastMemoryMb = media == TrialMediaKind.Iso && windows && answer != TrialAnswer.Minimal && !preset.Unattend.BypassHardwareRequirements ? RequiredMemoryMb : TrialMachine.LowestMemoryMb,
+                LeastMemoryMb = needsHardware && answer != TrialAnswer.Minimal ? RequiredMemoryMb : TrialMachine.LowestMemoryMb,
                 LogDirectory = TrialRunner.LogDirectory(preset),
                 DataDisk = scenario == TrialScenario.TwoDisks ? DataDisk(answer == TrialAnswer.Minimal ? new UnattendOptions() : preset.Unattend, hardware.DiskSizeGb) : null,
                 ExtraIso = scenario == TrialScenario.Maintenance ? request.FileOf(options.CapabilitySource) : null,
@@ -395,7 +399,11 @@ public static class TrialPlanner
         };
     }
 
-    private static void CheckHardware(TrialRequest request, TrialHardware hardware, TrialMediaKind media, Action<string, string, string?, string?> warn)
+    /// <summary>L'installation vérifie la puce TPM, Secure Boot et la mémoire : ni Windows 10 ni Windows Server ne le font. Sans éditions lues, oui.</summary>
+    private static bool IsWindows11(IReadOnlyList<WimImageInfo> editions) =>
+        editions.Count == 0 || editions.Any(e => !e.IsServer && (e.Build is null or >= FirstWindows11Build));
+
+    private static void CheckHardware(TrialRequest request, TrialHardware hardware, TrialMediaKind media, bool needsHardware, Action<string, string, string?, string?> warn)
     {
         var preset = request.Preset;
         if (preset is { System: PresetSystem.Linux, Linux: { } linux })
@@ -426,12 +434,12 @@ public static class TrialPlanner
             warn(TrialIssues.Hardware, $"Disque de {hardware.DiskSizeGb} Go : Windows n'y tient pas.", "trial.diskSizeGb", null);
         }
 
-        if (media == TrialMediaKind.Iso && !preset.Unattend.BypassHardwareRequirements && (!hardware.Tpm || hardware.SecureBoot == TrialSecureBoot.Off))
+        if (needsHardware && (!hardware.Tpm || hardware.SecureBoot == TrialSecureBoot.Off))
         {
             warn(TrialIssues.Requirements, $"Sans {(hardware.Tpm ? "Secure Boot" : "puce TPM")}, l'installation de Windows 11 refuse cette machine.", hardware.Tpm ? "trial.secureBoot" : "trial.tpm", null);
         }
 
-        if (media == TrialMediaKind.Iso && !preset.Unattend.BypassHardwareRequirements && hardware.MemoryMb is >= MinimumMemoryMb and < RequiredMemoryMb)
+        if (needsHardware && hardware.MemoryMb is >= MinimumMemoryMb and < RequiredMemoryMb)
         {
             warn(TrialIssues.Requirements, $"Avec {hardware.MemoryMb} Mo de mémoire, l'installation de Windows 11 refuse cette machine.", "trial.memoryMb", $"Elle exige {RequiredMemoryMb} Mo.");
         }
@@ -570,7 +578,7 @@ public static class TrialPlanner
         return isEmbedded ? (TrialAnswer.None, true) : (exists && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile) ? TrialAnswer.Preset : TrialAnswer.Minimal, false);
     }
 
-    private static void CheckAnswer(TrialRequest request, TrialMediaKind media, TrialAnswer answer, bool isEmbedded, TrialHardware hardware, Action<string, string, string?, string?> warn)
+    private static void CheckAnswer(TrialRequest request, TrialMediaKind media, TrialAnswer answer, bool isEmbedded, TrialHardware hardware, bool isServer, Action<string, string, string?, string?> warn)
     {
         var unattend = request.Preset.Unattend;
         var own = answer != TrialAnswer.Minimal && unattend.Enabled && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile);
@@ -586,7 +594,7 @@ public static class TrialPlanner
             }
         }
 
-        if (own && !UnattendAccounts.AreProvided(unattend, request.Preset.Domain, isServer: false))
+        if (own && !UnattendAccounts.AreProvided(unattend, request.Preset.Domain, isServer))
         {
             warn(TrialIssues.Unanswered, "Aucun compte dans le fichier de réponses : le premier démarrage attendra quelqu'un.", "unattend.localAccounts", null);
         }
