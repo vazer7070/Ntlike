@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 
 namespace Ntlike.Gui.Infrastructure;
 
@@ -19,8 +20,12 @@ public static class PasswordBoxAssistant
     private static readonly DependencyProperty IsUpdatingProperty = DependencyProperty.RegisterAttached(
         "IsUpdating", typeof(bool), typeof(PasswordBoxAssistant));
 
-    private static readonly DependencyProperty IsAttachedProperty = DependencyProperty.RegisterAttached(
-        "IsAttached", typeof(bool), typeof(PasswordBoxAssistant));
+    /// <summary>
+    /// Une saisie est suivie dans tout champ lié. Attendre un premier changement de la valeur liée ne suffit pas : vide au départ, elle ne
+    /// change pas, et le mot de passe tapé n'irait nulle part.
+    /// </summary>
+    static PasswordBoxAssistant() =>
+        EventManager.RegisterClassHandler(typeof(PasswordBox), PasswordBox.PasswordChangedEvent, new RoutedEventHandler(OnPasswordChanged));
 
     public static string GetBoundPassword(DependencyObject element) => (string)element.GetValue(BoundPasswordProperty);
 
@@ -33,12 +38,6 @@ public static class PasswordBoxAssistant
             return;
         }
 
-        if (!(bool)box.GetValue(IsAttachedProperty))
-        {
-            box.SetValue(IsAttachedProperty, true);
-            box.PasswordChanged += OnPasswordChanged;
-        }
-
         if (!(bool)box.GetValue(IsUpdatingProperty))
         {
             box.Password = e.NewValue as string ?? string.Empty;
@@ -48,6 +47,11 @@ public static class PasswordBoxAssistant
     private static void OnPasswordChanged(object sender, RoutedEventArgs e)
     {
         var box = (PasswordBox)sender;
+        if (!BindingOperations.IsDataBound(box, BoundPasswordProperty))
+        {
+            return;
+        }
+
         box.SetValue(IsUpdatingProperty, true);
         try
         {
