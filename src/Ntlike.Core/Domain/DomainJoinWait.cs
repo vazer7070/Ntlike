@@ -70,7 +70,9 @@ internal static class DomainJoinWait
             exit 0
         }
         Write-NtlikeLog -Message 'Nouvel essai au démarrage.'
-        try { $null = & $ntlStep *>&1 }
+        # PowerShell ne redirige pas le flux d'erreur d'un programme vers une commande nommée Out-Default : sa première ligne n'arrête pas l'étape.
+        function Out-Default { param([Parameter(ValueFromPipeline = $true)]$InputObject) process { } }
+        try { . { $null = & $ntlStep 3>&1 4>&1 5>&1 6>&1 } 2>&1 | Out-Default }
         catch { Write-NtlikeLog -Message ('Échec : {0}' -f $_.Exception.Message) -Level Error }
         if ($script:ntlRestart) {
             $user = ''

@@ -102,8 +102,12 @@ public sealed class HyperVTrialHostTests : IDisposable
         var machine = Machine() with { DataDisk = new TrialDataDisk(120, First: true) };
         _world.Set("Offline", "$true");
         await Host.CreateAsync(machine, Layout);
-        Assert.Equal(["attacher donnees.vhdx ReadWrite", "en ligne", "détacher donnees.vhdx"], _world.Calls().Skip(2).Take(3));
+        Assert.Equal(["attacher donnees.vhdx ReadWrite", "en ligne", "inscriptible", "détacher donnees.vhdx"], _world.Calls().Skip(2).Take(4));
+
+        // Lu seulement, il garde sa protection.
+        _world.ClearCalls();
         Assert.Contains("temoin.bin", await Host.FingerprintAsync(machine, Layout), StringComparison.Ordinal);
+        Assert.Equal(["attacher donnees.vhdx ReadOnly", "en ligne", "détacher donnees.vhdx"], _world.Calls());
 
         _world.Fail = "Set-Disk";
         var error = await Assert.ThrowsAsync<TrialHostException>(() => Host.FingerprintAsync(machine, Layout));

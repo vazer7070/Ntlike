@@ -18,6 +18,7 @@
 
 $script:NtlikeLaunchService = 'HKLM:\SYSTEM\CurrentControlSet\Services\NTLikeLaunch'
 $script:NtlikeRestartMarkKey = 'SOFTWARE\NTLikeRestartOwed'
+$script:NtlikeFinalRestartKey = 'SOFTWARE\NTLikeFinalRestart'
 $script:NtlikeFirstBootKeys = @('HKLM:\SYSTEM\Setup\FirstBoot\PostOobe', 'HKLM:\SYSTEM\Setup\FirstBoot\PreOobe')
 
 function Get-NtlikeSetupValue {
@@ -134,7 +135,8 @@ function Test-NtlikeBeforeOobe {
 function Set-NtlikeRestartMark {
     # Clé volatile : elle disparaît au redémarrage, mais pas à un arrêt hybride (démarrage rapide), qui n'en est pas un.
     # -Progress : redémarrage intermédiaire de ce script ; sans élévation, la clé est celle de l'utilisateur.
-    param([switch]$Progress)
+    # -Final : dernier redémarrage de la phase système, avec la durée de fonctionnement au moment où il est programmé.
+    param([switch]$Progress, [switch]$Final)
     $name = $script:NtlikeRestartMarkKey
     $root = [Microsoft.Win32.Registry]::LocalMachine
     if ($Progress) {
@@ -142,7 +144,18 @@ function Set-NtlikeRestartMark {
         if (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))) { $root = [Microsoft.Win32.Registry]::CurrentUser }
     }
 
-    $root.CreateSubKey($name, [Microsoft.Win32.RegistryKeyPermissionCheck]::Default, [Microsoft.Win32.RegistryOptions]::Volatile).Close()
+    if ($Final) { $name = $script:NtlikeFinalRestartKey }
+
+    $key = $root.CreateSubKey($name, [Microsoft.Win32.RegistryKeyPermissionCheck]::Default, [Microsoft.Win32.RegistryOptions]::Volatile)
+    try { if ($Final) { $key.SetValue('Uptime', [int](Get-NtlikeUptime), [Microsoft.Win32.RegistryValueKind]::DWord) } }
+    finally { $key.Close() }
+}
+
+function Get-NtlikeFinalRestartUptime {
+    # Durée de fonctionnement au moment où le dernier redémarrage a été programmé, ou $null si Windows a redémarré depuis.
+    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($script:NtlikeFinalRestartKey)
+    if ($null -eq $key) { return $null }
+    try { return $key.GetValue('Uptime') } finally { $key.Close() }
 }
 
 function Test-NtlikeRestartMark {

@@ -43,7 +43,8 @@ public sealed class ImageVerifyCommandTests : IDisposable
         Assert.Empty(before.Output);
         Assert.True(complete.ExitCode == ExitCodes.Success, complete.All);
         Assert.Contains("Conservé pour l'impression : Spooler.", complete.Output);
-        Assert.Contains("Impression : rien ne manque.", complete.Output);
+        // Sans DISM, les applications, capacités et fonctionnalités ne sont pas lues.
+        Assert.Contains("Impression : rien ne manque dans ce qui a pu être lu.", complete.Output);
         Assert.Equal(ExitCodes.ChecksFailed, incomplete.ExitCode);
         using var document = JsonDocument.Parse(incomplete.Output);
         var function = document.RootElement.GetProperty("functions")[0];
@@ -61,6 +62,13 @@ public sealed class ImageVerifyCommandTests : IDisposable
 
         Assert.Equal(ExitCodes.ChecksFailed, result.ExitCode);
         Assert.Matches("non contrôlé : .*services", result.Errors);
+        Assert.Contains("dans ce qui a pu être lu.", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("rien ne manque.", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("dans l'image d'origine", result.Output, StringComparison.Ordinal);
+
+        using var document = JsonDocument.Parse(Run("--json").Output);
+        Assert.Contains("services", document.RootElement.GetProperty("unread").EnumerateArray().Select(l => l.GetString()));
+        Assert.Contains("services", document.RootElement.GetProperty("functions")[0].GetProperty("unread").EnumerateArray().Select(l => l.GetString()));
     }
 
     [Fact]

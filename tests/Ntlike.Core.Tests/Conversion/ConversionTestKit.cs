@@ -252,7 +252,7 @@ internal static partial class ConversionTestKit
         stubs.Append("""
             }
             $NtlMounts = Join-Path $env:SystemRoot 'mounts.txt'
-            function Get-DiskImage { param($ImagePath) [pscustomobject]@{ ImagePath = $ImagePath; Attached = ((Test-Path $NtlMounts) -and @(Get-Content $NtlMounts) -contains $ImagePath) } }
+            function Get-DiskImage { param($ImagePath) [pscustomobject]@{ ImagePath = $ImagePath; Attached = ($env:NTL_FAKE_OFFLINE -eq 'attaché') -or ((Test-Path $NtlMounts) -and @(Get-Content $NtlMounts) -contains $ImagePath) } }
             function Mount-DiskImage { param($ImagePath, $Access, [switch]$PassThru) if ($Access -ne 'ReadOnly') { throw 'ecriture' }; Add-Content $NtlMounts $ImagePath }
             function Dismount-DiskImage { param($ImagePath) Set-Content $NtlMounts @(Get-Content $NtlMounts | Where-Object { $_ -ne $ImagePath }) }
             function Get-Volume { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$Image) process { [pscustomobject]@{ DriveLetter = 'Z'; Path = 'x' } } }

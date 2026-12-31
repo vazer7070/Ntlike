@@ -226,9 +226,11 @@ FirstLogon :
   l'horloge ; après deux minutes de fonctionnement (`Uptime` de l'avancement), le redémarrage a été annulé et la suite reprend. Deferred.ps1 ne fait rien tant que la phase SetupComplete n'est pas terminée.
 - FirstLogon.ps1 attend la fin d'une phase SetupComplete en cours ou interrompue, tant que son avancement existe ou que son
   verrou `NTLike-PostSetup` est tenu (240 min au plus, 15 min si elle ne tourne plus). Si la session s'ouvre pendant les 30 s du
-  redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et reprend à l'ouverture de session suivante du même
-  utilisateur. L'horloge peut être remise à l'heure entre-temps : l'attente est comptée en tours de dix secondes, et un témoin daté
-  du futur est celui d'un redémarrage déjà fait. Les commandes `unattend.firstLogonCommands`, lancées par Windows,
+  redémarrage final (`Test-NtlikeFinalRestartPending`), il ne commence rien et reprend à l'ouverture de session suivante du même
+  utilisateur. L'horloge peut être remise à l'heure entre-temps : l'attente de la phase est comptée en tours de dix secondes, celle du
+  redémarrage avec la clé volatile `HKLM\SOFTWARE\NTLikeFinalRestart`, que Windows perd en redémarrant ; elle garde la durée de fonctionnement
+  du moment où il a été programmé : après deux minutes, il a été annulé. Le témoin `State\PostSetup.restart` ne sert plus qu'au rapport de
+  l'ordinateur et à l'essai dans une machine virtuelle. Les commandes `unattend.firstLogonCommands`, lancées par Windows,
   n'ont pas cette protection (`NTL-POST-049`).
 - L'ouverture de session automatique dure jusqu'à la fin de la phase FirstLogon (`Protect-NtlikeAutoLogon`, au début de chaque
   passage des deux scripts et avant chaque redémarrage) : le nombre à rendre (`logonCount` du preset moins la première
@@ -267,6 +269,12 @@ Chaque élément est une étape `Invoke-NtlikeStep` (try/catch propre, journal, 
 reprise, sauf celles marquées `-Always` (nettoyage, redémarrage). Les extraits sont triés par étape, `Order`, puis ordre de contribution ;
 leur code est inclus tel quel (here-string) ou en base64 s'il contient la fin de here-string, puis compilé à l'exécution :
 une erreur de syntaxe n'échoue que cet extrait.
+
+Une étape échoue si son code lève une exception, si une applet échoue (`$ErrorActionPreference = 'Stop'`) ou par le code de sortie que le
+preset contrôle, jamais parce qu'un programme écrit sur sa sortie d'erreur. Sous Windows PowerShell 5.1, avec `Stop`, une ligne de ce flux
+devient une exception dès qu'il est redirigé : `Invoke-NtlikeStepBlock` ne le redirige pas (PowerShell excepte une commande nommée
+`Out-Default`), et donne plutôt au processus, le temps de l'étape, un autre fichier comme sortie d'erreur (`SetStdHandle`), recopié dans le
+journal à la fin de l'étape ; pour une étape sensible, `NUL`. Un script qui écrit lui-même `programme 2>&1` garde la règle de PowerShell 5.1.
 
 ### Conditions et détection (`Conditions.ps1`)
 

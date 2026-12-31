@@ -42,6 +42,9 @@ public sealed record ProtectedFunctionResult(string Id, string Name, ProtectionS
 
     public IReadOnlyList<MissingProtectedItem> Missing { get; init; } = [];
 
+    /// <summary>Listes de la fonction que l'image n'a pas laissé lire.</summary>
+    public IReadOnlyList<RemovalList> Unread { get; init; } = [];
+
     /// <summary>Capacités et fonctionnalités que l'image connaît sans qu'elles soient installées.</summary>
     public IReadOnlyList<string> NotInstalled { get; init; } = [];
 
@@ -58,8 +61,10 @@ public sealed record ProtectedFunctionResult(string Id, string Name, ProtectionS
         return State switch
         {
             ProtectionState.Incomplete => $"il manque {PlanningSupport.FormatList(Missing.Select(m => m.ToString()).ToList(), 5)}",
+            ProtectionState.Absent when Unread.Count > 0 => "rien dans ce qui a pu être lu",
             ProtectionState.Absent => "rien dans l'image d'origine",
             ProtectionState.Present => $"{ItemCount} éléments présents" + installed,
+            _ when Unread.Count > 0 => "rien ne manque dans ce qui a pu être lu" + installed,
             _ => "rien ne manque" + installed,
         };
     }

@@ -94,16 +94,23 @@ public sealed class UpdatePresenceTests : IDisposable
         Assert.Same(action, await Recovery(alone).PrepareAsync(action, new RealContext(new PackagesOnly(), cache), default));
     }
 
-    /// <summary>Le .msu de Windows 11 24H2 et ultérieurs est une image WIM : la pile de maintenance que WinRE a déjà y est reconnue.</summary>
+    /// <summary>Un .msu différentiel est une image WIM (Windows 11 24H2 et ultérieurs) ou un cabinet : la pile de maintenance que WinRE a déjà y est reconnue.</summary>
     [CabinetTheory]
-    [InlineData("26100.5074.1.7", false)]
-    [InlineData("26100.7010.1.3", true)]
-    public async Task TheRecoveryImage_KeepsTheServicingStackOfAWimPackage(string version, bool added)
+    [InlineData("wim", "26100.5074.1.7", false)]
+    [InlineData("wim", "26100.7010.1.3", true)]
+    [InlineData("cabinet", "26100.5074.1.7", false)]
+    [InlineData("cabinet", "26100.7010.1.3", true)]
+    public async Task TheRecoveryImage_KeepsTheServicingStackOfADifferentialPackage(string container, string version, bool added)
     {
-        var file = new TestWim().Image("Update", "26100.7462",
+        (string, byte[])[] content =
+        [
             ("DesktopDeployment.cab", RealFiles.Cabinet(("a.txt", "a"u8.ToArray()), ("b.txt", "b"u8.ToArray()))),
             ("SSU-26100-x64.cab", RealFiles.Package("Package_for_ServicingStack_1", version, "KB5072033")),
-            ("Windows11.0-KB5072033-x64.psf", "différences"u8.ToArray())).Save(Path.Combine(_directory.FullName, "windows11.0-kb5072033-x64.msu"));
+            ("Windows11.0-KB5072033-x64.psf", "différences"u8.ToArray()),
+        ];
+        var file = container == "wim"
+            ? new TestWim().Image("Update", "26100.7462", content).Save(Path.Combine(_directory.FullName, "windows11.0-kb5072033-x64.msu"))
+            : Save("windows11.0-kb5072033-x64.msu", RealFiles.Cabinet(content));
         var guard = new UpdatePackageGuard("/image", [new PackageCall(Info(file) with { Kind = UpdateKind.ServicingStack }, Arguments(file))]);
         var cache = Cache();
         var context = new RealContext(new PackagesOnly(Stack), cache);
@@ -117,7 +124,11 @@ public sealed class UpdatePresenceTests : IDisposable
 
         Assert.Equal(added ? [] : ["KB5072033 (pile de maintenance)"], context.Entries.Select(e => e.Name));
         Assert.All(context.Entries, e => Assert.StartsWith("Déjà présent, installé", e.Detail));
-        Assert.False(Directory.Exists(cache.Folder) && Directory.EnumerateFileSystemEntries(cache.Folder).Any());
+
+        // Rien n'en est gardé ; la réponse d'un cabinet l'est, avec son empreinte.
+        var kept = Directory.Exists(cache.Folder) ? Directory.EnumerateFileSystemEntries(cache.Folder, "*", SearchOption.AllDirectories).Select(Path.GetFileName).ToList() : [];
+        Assert.Equal(container == "wim" ? 0 : 2, kept.Count);
+        Assert.DoesNotContain(kept, f => f!.EndsWith(".mum", StringComparison.Ordinal) || f.EndsWith(".psf", StringComparison.Ordinal));
     }
 
     /// <summary>Le vrai script, avec un DISM simulé : la pile de maintenance seule ne fait pas une mise à jour cumulative.</summary>

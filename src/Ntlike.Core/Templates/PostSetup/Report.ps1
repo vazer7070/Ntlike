@@ -426,6 +426,9 @@ function New-Report {
     $restart = Get-Item -LiteralPath (Join-Path $stateFolder 'PostSetup.restart') -Force -ErrorAction SilentlyContinue
     # Daté du futur, ce redémarrage a eu lieu : l'horloge a été remise à l'heure depuis.
     $restarting = $restart -and ($restart.LastWriteTime -gt (Get-ReportBoot)) -and ([Math]::Abs(((Get-Date).ToUniversalTime() - $restart.LastWriteTimeUtc).TotalMinutes) -lt 10)
+    # Clé volatile de PostSetup.ps1 : tant qu'elle existe, Windows n'a pas redémarré, quelle que soit l'horloge.
+    $since = Get-ReportValue -Key 'HKLM\SOFTWARE\NTLikeFinalRestart' -Name 'Uptime'
+    if ($null -ne $since) { $running = [Environment]::TickCount - [int]$since; $restarting = ($running -ge 0) -and ($running -lt 600000) }
     if ($restarting -or (Test-Path -LiteralPath (Join-Path $stateFolder 'PostSetup.restart-owed') -PathType Leaf)) { $script:ReportRunning = $true }
     $script:ReportUnfinished = $script:ReportRunning
 

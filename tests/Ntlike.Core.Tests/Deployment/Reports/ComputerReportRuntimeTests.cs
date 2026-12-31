@@ -351,7 +351,10 @@ public class ComputerReportRuntimeTests
         Assert.Equal(["Post-installation en cours"], ComputerReport.ParseOutput(run.StandardOutput)!.Waiting);
     }
 
-    /// <summary>Redémarrage final programmé à l'instant : FOG attend. Daté du futur, il est passé : l'horloge a été remise à l'heure depuis.</summary>
+    /// <summary>
+    /// Redémarrage final programmé à l'instant : FOG attend, même si l'horloge vient d'être remise à l'heure. Sans clé volatile, un témoin daté du
+    /// futur est celui d'un redémarrage passé.
+    /// </summary>
     [UnixPowerShellFact]
     public void Snapin_WaitsForTheFinalRestartOnlyOnce()
     {
@@ -361,6 +364,10 @@ public class ComputerReportRuntimeTests
         Assert.NotEqual(0, computer.Run("Snapin").ExitCode);
 
         File.SetLastWriteTimeUtc(Path.Combine(computer.Payload, "State", "PostSetup.restart"), DateTime.UtcNow.AddHours(7));
+        computer.Registry["NTLikeFinalRestart|Uptime"] = Environment.TickCount;
+        Assert.NotEqual(0, computer.Run("Snapin").ExitCode);
+
+        computer.Registry.Remove("NTLikeFinalRestart|Uptime");
         Assert.Equal(0, computer.Run("Snapin").ExitCode);
     }
 

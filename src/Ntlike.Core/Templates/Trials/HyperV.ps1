@@ -122,6 +122,8 @@ function Use-NtlDisk {
             # Un disque neuf n'a pas de partition ; les autres paraissent un instant après.
             for ($try = 0; ($try -lt 20) -and ([string]$disk.PartitionStyle -ne 'RAW') -and (-not (Get-Partition -DiskNumber $number -ErrorAction SilentlyContinue)); $try++) { Start-Sleep -Milliseconds 500 }
         }
+        # Windows met aussi en lecture seule un disque qu'il laisse hors connexion.
+        if ($Write -and (Get-Disk -Number $number).IsReadOnly) { Set-Disk -Number $number -IsReadOnly $false -ErrorAction Stop }
         return (& $Block $number)
     }
     finally { $null = Dismount-DiskImage -ImagePath $Path -ErrorAction SilentlyContinue }
@@ -481,6 +483,7 @@ function Invoke-NtlJob {
             $text = $process.StandardOutput.ReadToEndAsync()
             if (-not $process.WaitForExit($box.limit * 1000)) {
                 # Avec les scripts qu'il a lancés : ils tiennent le dossier.
+                $ErrorActionPreference = 'Continue'
                 try { $null = & (Join-Path $env:SystemRoot 'System32\taskkill.exe') /PID $process.Id /T /F 2>&1 } catch { $null = $_ }
                 if (-not $process.WaitForExit(15000)) { try { $process.Kill() } catch { $null = $_ } }
                 return @{ late = $true }

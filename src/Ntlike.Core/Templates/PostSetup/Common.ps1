@@ -256,6 +256,129 @@ function Read-NtlikeHookSecrets {
     return $values
 }
 
+function Start-NtlikeErrorCapture {
+    # Sortie d'erreur des programmes d'une étape : un fichier temporaire que Windows supprime à sa fermeture, ou NUL (-Discard).
+    # $null si elle ne peut pas être changée.
+    param([switch]$Discard)
+
+    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { return $null }
+    try {
+        if (-not ('NtlikeErrorOutput' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+public static class NtlikeErrorOutput
+{
+    private const int StandardError = -12;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SecurityAttributes { public int Length; public IntPtr Descriptor; public int Inherit; }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetStdHandle(int name);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetStdHandle(int name, IntPtr handle);
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateFile(string path, uint access, uint share, ref SecurityAttributes security, uint creation, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    public static IntPtr[] Redirect(string path)
+    {
+        SecurityAttributes security = new SecurityAttributes();
+        security.Length = Marshal.SizeOf(typeof(SecurityAttributes));
+        security.Inherit = 1;
+        IntPtr file = CreateFile(path, 0x40000000, 7, ref security, 2, path == "NUL" ? 0x80u : 0x04000100u, IntPtr.Zero);
+        if (file == new IntPtr(-1)) { throw new Win32Exception(); }
+        IntPtr previous = GetStdHandle(StandardError);
+        if (!SetStdHandle(StandardError, file))
+        {
+            Win32Exception error = new Win32Exception();
+            CloseHandle(file);
+            throw error;
+        }
+
+        return new IntPtr[] { previous, file };
+    }
+
+    public static void Restore(IntPtr previous) { SetStdHandle(StandardError, previous); }
+
+    public static void Close(IntPtr file) { CloseHandle(file); }
+}
+'@
+        }
+
+        # Ouvert avant le changement : ce que PowerShell écrit lui-même garde sa destination.
+        $null = [Console]::Error
+        $path = 'NUL'
+        if (-not $Discard) { $path = Join-Path ([System.IO.Path]::GetTempPath()) ('ntlike-{0:N}.err' -f [Guid]::NewGuid()) }
+        $handles = [NtlikeErrorOutput]::Redirect($path)
+        return (New-Object psobject -Property @{ Path = $path; Previous = $handles[0]; File = $handles[1] })
+    }
+    catch {
+        return $null
+    }
+}
+
+function Stop-NtlikeErrorCapture {
+    # Rend sa sortie d'erreur au processus et recopie dans le journal ce que les programmes y ont écrit.
+    param($Capture)
+
+    if ($null -eq $Capture) { return }
+    [NtlikeErrorOutput]::Restore($Capture.Previous)
+    try {
+        if ($Capture.Path -ne 'NUL') {
+            foreach ($line in ((Read-NtlikeOutputTail -Path $Capture.Path -Limit 4194304) -split "`r?`n|`r")) {
+                if ($line.Trim()) { Write-NtlikeLog -Message ('    ' + $line) -Level Warning }
+            }
+        }
+    }
+    catch {
+        Write-NtlikeLog -Message ('Sortie d''erreur illisible : {0}' -f $_.Exception.Message) -Level Warning
+    }
+    finally {
+        [NtlikeErrorOutput]::Close($Capture.File)
+    }
+}
+
+function Invoke-NtlikeStepBlock {
+    # Exécute l'étape. Elle ne s'arrête que si son code lève une exception ou si une applet échoue : sous Windows PowerShell 5.1, avec
+    # « Stop », rediriger le flux d'erreur d'un programme arrêterait l'étape à la première ligne qu'il y écrit, même s'il réussit.
+    # PowerShell ne redirige pas ce flux vers une commande nommée Out-Default : celle-ci reçoit seulement les erreurs des applets.
+    param([scriptblock]$Block, [switch]$Sensitive)
+
+    $ntlCapture = Start-NtlikeErrorCapture -Discard:$Sensitive
+    try {
+        if (-not $Sensitive) {
+            function Out-Default {
+                param([Parameter(ValueFromPipeline = $true)]$InputObject)
+                process { Write-NtlikeOutputRecord -Record $InputObject }
+            }
+
+            . { & $Block 3>&1 4>&1 5>&1 6>&1 | ForEach-Object { Write-NtlikeOutputRecord -Record $_ } } 2>&1 | Out-Default
+        }
+        elseif ($ntlCapture) {
+            function Out-Default {
+                param([Parameter(ValueFromPipeline = $true)]$InputObject)
+                process { }
+            }
+
+            . { $null = & $Block 3>&1 4>&1 5>&1 6>&1 } 2>&1 | Out-Default
+        }
+        else {
+            # Sans autre destination, ce flux finirait dans le journal de la console : il est redirigé, et perdu.
+            $null = & $Block *>&1
+        }
+    }
+    finally {
+        Stop-NtlikeErrorCapture -Capture $ntlCapture
+    }
+}
+
 function Invoke-NtlikeStep {
     <#
     .SYNOPSIS
@@ -394,11 +517,8 @@ function Invoke-NtlikeStep {
                 throw 'interrompue par un redémarrage de l''ordinateur'
             }
         }
-        elseif ($Sensitive) {
-            $null = & $block *>&1
-        }
         else {
-            & $block *>&1 | ForEach-Object { Write-NtlikeOutputRecord -Record $_ }
+            Invoke-NtlikeStepBlock -Block $block -Sensitive:$Sensitive
         }
 
         if ($step.Status -eq 'Pending') { $step.Status = 'Succeeded' }
@@ -490,13 +610,13 @@ function Get-NtlikeConsoleEncoding {
 }
 
 function Read-NtlikeOutputTail {
-    # Fin d'une sortie redirigée (64 Kio) : UTF-16, UTF-8 s'il est valide, sinon page de codes de la console.
-    param([string]$Path)
+    # Fin d'une sortie redirigée (64 Kio par défaut) : UTF-16, UTF-8 s'il est valide, sinon page de codes de la console.
+    param([string]$Path, [int]$Limit = 65536)
 
     $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
     $stream = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
     try {
-        $start = [Math]::Max([long]0, [long]($stream.Length - 65536))
+        $start = [Math]::Max([long]0, [long]($stream.Length - $Limit))
         $start -= $start % 2
         $bytes = New-Object byte[] ([int]($stream.Length - $start))
         $null = $stream.Seek($start, [System.IO.SeekOrigin]::Begin)

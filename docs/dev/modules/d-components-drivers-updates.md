@@ -428,8 +428,8 @@ laisse souvent un paquet ajouté à une image). Même nom, même architecture, m
 dit « Déjà présent ». Une construction reprise n'ajoute donc rien deux fois. Les paquets masqués (`Visibility` = 2, comme
 `Package_for_KB5066613_GM`), que DISM ne montre pas, sont laissés de côté.
 
-- `.msu` au format WIM (Windows 11 24H2 et ultérieurs) : pour WinRE, qui n'en reçoit que la pile de maintenance, ses `SSU-*.cab` sont lus sans DISM
-  (`PackageCache.ServicingStacksAsync`) ; une pile déjà présente n'est ni copiée, ni ajoutée de nouveau.
+- `.msu` différentiel (image WIM de Windows 11 24H2 et ultérieurs, ou cabinet avec un `.psf` ou un `.wim`) : pour WinRE, qui n'en reçoit que la pile
+  de maintenance, ses `SSU-*.cab` sont lus sans DISM (`PackageCache.ServicingStacksAsync`) ; une pile déjà présente n'est ni copiée, ni ajoutée de nouveau.
 - Sans identité lisible (paquet différentiel, `cabextract` absent), le numéro KB du manifeste installé décide, puis la révision du titre.
   Sans preuve, le paquet est ajouté : DISM refuse lui-même un doublon.
 - La seconde passe d'une mise à jour cumulative n'est jamais sautée : elle sert ce que la première ne connaissait pas (langue, capacité, .NET 3.5).
