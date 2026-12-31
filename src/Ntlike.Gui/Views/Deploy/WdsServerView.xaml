@@ -65,7 +65,7 @@
                 <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource CellText}" />
                 <DataGridTextColumn Header="Groupe" Binding="{Binding Group}" Width="*" ElementStyle="{StaticResource CellText}" />
                 <DataGridTextColumn Header="Fichier" Binding="{Binding FileName}" Width="1.4*" ElementStyle="{StaticResource CellText}" />
-                <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="110" ElementStyle="{StaticResource CellText}" />
+                <DataGridTextColumn Header="Version" Binding="{Binding Version}" SortMemberPath="VersionOrder" Width="110" ElementStyle="{StaticResource CellText}" />
                 <DataGridTextColumn Header="État" Binding="{Binding StateText}" Width="90" ElementStyle="{StaticResource CellText}" />
               </DataGrid.Columns>
             </DataGrid>
@@ -91,7 +91,7 @@
                 <DataGridTextColumn Header="Nom" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource CellText}" />
                 <DataGridTextColumn Header="Architecture" Binding="{Binding Architecture}" Width="*" ElementStyle="{StaticResource CellText}" />
                 <DataGridTextColumn Header="Fichier" Binding="{Binding FileName}" Width="1.4*" ElementStyle="{StaticResource CellText}" />
-                <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="110" ElementStyle="{StaticResource CellText}" />
+                <DataGridTextColumn Header="Version" Binding="{Binding Version}" SortMemberPath="VersionOrder" Width="110" ElementStyle="{StaticResource CellText}" />
                 <DataGridTextColumn Header="État" Binding="{Binding StateText}" Width="90" ElementStyle="{StaticResource CellText}" />
               </DataGrid.Columns>
             </DataGrid>

@@ -5,6 +5,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.ViewModels.Remove;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Linux.Packages;
 
@@ -25,6 +26,9 @@ public sealed partial class LinuxAvailablePackageRow(LinuxAvailablePackage packa
     public string Name => Package.Name;
 
     public string Version => Package.Version;
+
+    /// <summary>Ordre de la colonne : les nombres comme des nombres.</summary>
+    public NaturalText? VersionOrder => NaturalText.Of(Version);
 
     public string Section => Package.Section;
 

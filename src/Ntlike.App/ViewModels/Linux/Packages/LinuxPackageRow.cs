@@ -59,6 +59,9 @@ public sealed class LinuxPackageRow : ObservableObject
 
     public string Version => Package.Version;
 
+    /// <summary>Ordre de la colonne : les nombres comme des nombres.</summary>
+    public NaturalText? VersionOrder => NaturalText.Of(Version);
+
     public long Size => Package.Size;
 
     public string ToolTip => string.Join(Environment.NewLine, new[] { $"{Name} {Version}", Package.Summary, Danger?.Notes }.Where(t => !string.IsNullOrEmpty(t)));

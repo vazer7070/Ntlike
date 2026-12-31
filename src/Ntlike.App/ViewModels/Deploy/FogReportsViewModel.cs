@@ -48,6 +48,9 @@ public sealed partial class FogReportRow(ComputerReportEntry entry, Action check
 
     public string Software => ComputerReportText.SoftwareCount(Entry);
 
+    /// <summary>Ordre de la colonne : les nombres comme des nombres.</summary>
+    public NaturalText? SoftwareOrder => NaturalText.Of(Software);
+
     /// <summary>« 2011 et 2023 » ; l'état quand les certificats n'ont pas été lus.</summary>
     public string SecureBoot => Entry.Report?.SecureBoot?.Family?.Name ?? Entry.SecureBoot;
 

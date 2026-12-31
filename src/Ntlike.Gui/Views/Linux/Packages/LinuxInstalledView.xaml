@@ -77,7 +77,7 @@
                 </Style>
               </DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
-            <DataGridTextColumn Header="Version" Width="130" Binding="{Binding Version, Mode=OneWay}"
+            <DataGridTextColumn Header="Version" Width="130" Binding="{Binding Version, Mode=OneWay}" SortMemberPath="VersionOrder"
                                 Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=1000}">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource TrimmedCell}">

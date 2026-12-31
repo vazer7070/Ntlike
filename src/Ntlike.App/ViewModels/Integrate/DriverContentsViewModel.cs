@@ -44,6 +44,9 @@ public sealed record DriverLine(
     /// <summary>Texte de recherche, sans casse ni accents.</summary>
     internal string SearchKey { get; init; } = string.Empty;
 
+    /// <summary>Ordre de la colonne : les nombres comme des nombres.</summary>
+    public NaturalText? VersionOrder => NaturalText.Of(Version);
+
     public string? StatusGlyph => Severity is { } severity ? IssueLine.GlyphFor(severity) : null;
 }
 

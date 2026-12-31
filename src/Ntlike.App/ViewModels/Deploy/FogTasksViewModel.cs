@@ -35,6 +35,12 @@ public sealed partial class FogTaskRow : ObservableObject
     /// <summary>Début, planification ou date de l'événement.</summary>
     public string When { get; init; } = string.Empty;
 
+    /// <summary>La même date, si FOG en donne une ; null pour une planification répétée.</summary>
+    public DateTimeOffset? Start { get; init; }
+
+    /// <summary>Ordre de la colonne « Date ».</summary>
+    public NaturalText? WhenOrder => NaturalText.Of(Start?.UtcDateTime.ToString("s", CultureInfo.InvariantCulture) ?? When);
+
     public bool IsFailed { get; init; }
 
     [ObservableProperty]
@@ -312,6 +318,7 @@ public sealed partial class FogTasksViewModel : FogSectionViewModel
                     Type = "Multicast",
                     Image = FogInventory.Number(s.Extra, "image") is { } image ? NameOf(lists.Images, image) : string.Empty,
                     When = Date(s.StartTime),
+                    Start = s.StartTime,
                     State = Capitalize(FogTaskStates.Describe(s.StateId)),
                     Percent = s.Percent is >= 0 and <= 100 ? s.Percent : null,
                     Detail = s.Clients is { } clients ? FinishText.Count(clients, "poste") : string.Empty,
@@ -345,6 +352,7 @@ public sealed partial class FogTasksViewModel : FogSectionViewModel
                     Type = FrenchType(t.TaskTypeName),
                     Image = t.ImageName ?? string.Empty,
                     When = Date(t.CreatedTime),
+                    Start = t.CreatedTime,
                     State = Capitalize(FogTaskStates.Describe(t.StateId)),
                     IsFailed = t.StateId == FogTaskStates.Failed,
                 }).ToList();
@@ -357,6 +365,7 @@ public sealed partial class FogTasksViewModel : FogSectionViewModel
                     Type = TypeName(lists, t.TypeId, t.Name),
                     Image = t.ImageName ?? string.Empty,
                     When = Date(t.CreatedTime),
+                    Start = t.CreatedTime,
                     State = Capitalize(FogTaskStates.Describe(t.StateId)),
                     Percent = Progress(t),
                     Detail = Transfer(t),

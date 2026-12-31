@@ -11,6 +11,7 @@ using Ntlike.App.Services.Conversion;
 using Ntlike.App.Services.Linux;
 using Ntlike.App.Services.Source;
 using Ntlike.App.ViewModels.Linux.Source;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Linux.Images;
@@ -67,6 +68,9 @@ public sealed partial class EditionRowViewModel : ObservableObject
 
     /// <summary>Version de Windows et build (ex. « 24H2 (26100.1742) »).</summary>
     public string Version => Release is { } release ? $"{release.Label} ({Build})" : Build;
+
+    /// <summary>Ordre de la colonne « Version » : build, puis révision.</summary>
+    public NaturalText? BuildOrder => NaturalText.Of(Build);
 
     /// <summary>Nom complet de la version (ex. « Windows 11 24H2 »), ou null si le build n'est pas répertorié.</summary>
     public string? ReleaseName => Release?.Name;

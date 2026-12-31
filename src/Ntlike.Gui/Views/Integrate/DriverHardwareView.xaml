@@ -110,7 +110,7 @@
             <DataGridTextColumn Header="Identifiant" Width="1.6*" MinWidth="172" Binding="{Binding Id, Mode=OneWay}" ElementStyle="{StaticResource ListMonoCell}" />
             <DataGridTemplateColumn Header="État" Width="140" SortMemberPath="State" CellTemplate="{StaticResource DeviceStateCell}" />
             <DataGridTextColumn Header="Pilote" Width="*" MinWidth="80" Binding="{Binding Driver, Mode=OneWay}" ElementStyle="{StaticResource ListCell}" />
-            <DataGridTextColumn Header="Version" Width="*" MinWidth="76" Binding="{Binding Version, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
+            <DataGridTextColumn Header="Version" Width="*" MinWidth="76" Binding="{Binding Version, Mode=OneWay}" SortMemberPath="VersionOrder" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
             <DataGridTextColumn Header="Signature" Width="*" MinWidth="80" Binding="{Binding Signature, Mode=OneWay}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />

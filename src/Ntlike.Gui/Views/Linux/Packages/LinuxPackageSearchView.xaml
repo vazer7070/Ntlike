@@ -56,7 +56,7 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTextColumn Header="Version" Width="*" MinWidth="80" Binding="{Binding Version, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
+          <DataGridTextColumn Header="Version" Width="*" MinWidth="80" Binding="{Binding Version, Mode=OneWay}" SortMemberPath="VersionOrder" ElementStyle="{StaticResource TrimmedCell}" />
           <DataGridTextColumn Header="Section" Width="1.1*" MinWidth="90" Binding="{Binding Section, Mode=OneWay}" ElementStyle="{StaticResource TrimmedCell}" />
           <DataGridTextColumn Header="Taille" Width="76" Binding="{Binding SizeText, Mode=OneWay}" SortMemberPath="Size" ElementStyle="{StaticResource RightCell}" />
           <DataGridTextColumn Header="Résumé" Width="2*" MinWidth="100" Binding="{Binding Summary, Mode=OneWay}">
