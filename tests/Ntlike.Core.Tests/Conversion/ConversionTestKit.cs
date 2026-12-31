@@ -64,8 +64,9 @@ internal static partial class ConversionTestKit
         }) { Flags = edition };
 
     /// <summary>
-    /// Remplaçant de dism.exe, fait avec wimtools : ajoute à la suite, refuse un nom déjà présent (183), une compression « recovery » hors d'un
-    /// .esd et le découpage d'un ESD (87), et ne marque l'édition de démarrage que sur demande (<c>/Bootable</c>), comme le vrai.
+    /// Remplaçant de dism.exe, fait avec wimtools : comme le vrai, ajoute à la suite et retire le nom affiché d'une édition exportée sous un autre
+    /// nom (<c>/DestinationName</c>). Plus strict que lui (10.0.15063) : refuse un nom déjà présent (183), une compression « recovery » hors d'un
+    /// .esd et le découpage d'un ESD (87), et ne marque l'édition de démarrage que sur demande (<c>/Bootable</c>).
     /// </summary>
     private const string Dism = """
         #!/bin/bash
@@ -95,6 +96,10 @@ internal static partial class ConversionTestKit
             if [ -f "$dst" ] && wimlib-imagex info "$dst" | grep -qxE "Name: +$(printf %s "$name" | sed 's/[][().*^$+?{}|\\]/\\&/g')"; then echo "Error: 183"; exit 183; fi
             echo "[==========================50.0%                          ]"
             wimlib-imagex export "$src" "${o[sourceindex]}" "$dst" "$name" "${ref[@]}" "${comp[@]}" "${boot[@]}" $check >/dev/null || exit 13
+            if [ -n "${o[destinationname]}" ]; then
+              last=$(wimlib-imagex info "$dst" | sed -n 's/^Image Count: *//p')
+              wimlib-imagex info "$dst" "$last" --image-property DISPLAYNAME= $check >/dev/null || exit 13
+            fi
             [ -n "$NTL_DISM_FAIL_AFTER" ] && [ "$(wc -l < "$NTL_DISM_LOG")" -ge "$NTL_DISM_FAIL_AFTER" ] && { echo "Error: 112"; exit 112; }
             exit 0;;
           split-image)

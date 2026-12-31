@@ -104,6 +104,24 @@ public sealed class ConversionRunTests : IDisposable
     }
 
     [WimToolsFact]
+    public void SameNameInTwoSources_KeepsTheNameShownBySetup()
+    {
+        var target = _root.Combine("deux.wim");
+        var request = Request(ConversionSourceReader.Read(Data("install.wim")), target) with
+        {
+            Sources = [ConversionSourceReader.Read(Data("install.wim")), ConversionSourceReader.Read(Data("install.esd"))],
+            Editions = [new(0, 2) { Name = "Ancienne version" }, new(1, 2)],
+        };
+
+        Run(request);
+
+        var images = ConversionSourceReader.Read(target).Images;
+        Assert.Equal([("Ancienne version", "Ancienne version"), ("Windows 11 Professionnel", "Windows 11 Professionnel")], images.Select(i => (i.Info.Name, i.DisplayName)));
+        Assert.Contains(File.ReadLines(_root.Combine("dism.txt")), l => l.Contains("/DestinationName:NTLike-2", StringComparison.Ordinal));
+        Assert.Equal("ok", Verify(target));
+    }
+
+    [WimToolsFact]
     public void Rename_OfAnEsd_CopiesItWithoutDism()
     {
         var target = _root.Combine("b.esd");

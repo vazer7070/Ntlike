@@ -394,7 +394,7 @@ public static partial class ConversionPlanner
                     continue;
                 }
 
-                // DISM refuse d'ajouter un nom que l'image contient déjà : le vrai nom vient ensuite.
+                // Un nom que l'image contient déjà, que certains DISM acceptent, n'est jamais demandé : le vrai nom vient ensuite.
                 var temporary = names.Add(edition.Image.Info.Name) ? null : Placeholder(edition);
                 if (temporary is not null)
                 {
@@ -431,8 +431,10 @@ public static partial class ConversionPlanner
 
         static object?[] Values(ConvertedEdition edition, bool hasPlaceholder)
         {
+            // Avec un nom provisoire, DISM efface aussi le nom que montre le programme d'installation.
             var values = edition.Changes.Cast<object?>().ToArray();
             values[0] ??= hasPlaceholder ? edition.Name : null;
+            values[2] ??= hasPlaceholder ? edition.DisplayName : null;
             return values;
         }
     }

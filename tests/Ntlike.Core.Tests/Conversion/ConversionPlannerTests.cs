@@ -229,6 +229,19 @@ public sealed class ConversionPlannerTests
     }
 
     [Theory]
+    [InlineData(26100, 26200, false)]
+    [InlineData(19041, 19045, false)]
+    [InlineData(22621, 26200, true)]
+    [InlineData(26100, 28000, true)]
+    public void SetupOlder_IsNotSaidOfTheMediaThatMicrosoftMakes(int setup, int edition, bool expected)
+    {
+        // L'ISO de 25H2 : DISM dit 26200 d'install.wim et 26100 de boot.wim.
+        var media = Media(images: Image(1, "Windows 11 Pro", build: edition)) with { Setup = new SetupVersion(ImageArchitecture.Amd64, setup, 1) };
+
+        Assert.Equal(expected, ConversionPlanner.BuildPlan(Request(media, @"D:\tout", ConversionResult.Folder)).Issues.Any(i => i.Code == ConversionIssues.SetupOlder));
+    }
+
+    [Theory]
     [InlineData(null, false, true)]
     [InlineData("[Channel]\r\nRetail\r\n", false, false)]
     [InlineData(null, true, false)]
