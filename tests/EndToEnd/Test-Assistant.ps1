@@ -10,6 +10,7 @@ param([Parameter(Mandatory)] [string] $Program, [Parameter(Mandatory)] [string] 
 . (Join-Path $PSScriptRoot 'Common.ps1')
 $work = Join-Path ([IO.Path]::GetTempPath()) ('ntlike-essai-assistant-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 $password = 'Mot#de-passe-2026'
+$changing = 'build_run', 'compose_run', 'download_get', 'fog_run', 'host_run', 'preset_edit', 'trial_run'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $opened = New-Object 'System.Collections.Generic.List[object]'
 
@@ -79,7 +80,7 @@ try {
     Write-Section 'Avec le droit de changer'
     $writer = Open-Assistant @('--allow-changes')
     $names = @((Send-Request $writer 'tools/list' @{}).result.tools | ForEach-Object { $_.name })
-    Confirm-That 'Outils qui changent' { @($names | Where-Object { $_ -match '_' }).Count -eq 5 } ($names -join ', ')
+    Confirm-Equal 'Outils qui changent' ($changing -join ', ') (@($names | Where-Object { $_ -match '_' } | Sort-Object) -join ', ')
     $change = @{ action = 'edit'; preset = $preset; operations = @(@{ op = 'replace'; path = 'unattend.timeZone'; value = 'Tokyo Standard Time' }) }
     Confirm-That 'Preset modifié' { -not (Test-Failure (Invoke-Tool $writer 'preset_edit' $change)) -and ([IO.File]::ReadAllText($preset) | ConvertFrom-Json).unattend.timeZone -eq 'Tokyo Standard Time' }
     Confirm-That 'Mot de passe gardé dans le fichier' { ([IO.File]::ReadAllText($preset) | ConvertFrom-Json).unattend.localAccounts[0].password.data -eq $password }

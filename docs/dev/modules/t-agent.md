@@ -39,7 +39,7 @@ L'interface est décrite dans `docs/dev/ui/history.md`.
   fermée, et un fichier ne change dans son dos qu'avec l'accord de la personne. La fenêtre prévient si son fichier a changé quand elle l'enregistre.
 - L'écriture porte la version lue : si la personne a changé le preset entre-temps, elle est refusée et l'assistant relit.
 - Essayé sous Wine avec les programmes publiés : preset de la fenêtre lu, modifié, annulé. `tests/EndToEnd/Test-Assistant.ps1 -Window` refait la même
-  chose sous Windows.
+  chose sous Windows, à la fin de la CI ; `AssistantTrialTests` le joue sans la fenêtre à chaque suite. Un outil ajouté s'inscrit aussi dans sa liste.
 - La modification s'appelle « Assistant : … » dans « Annuler ». L'assistant n'annule que la sienne, et seulement si c'est la dernière.
 
 ## Annulation
