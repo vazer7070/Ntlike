@@ -526,7 +526,8 @@ public sealed partial class BashScriptExporter
                     break;
 
                 case DeletePathAction delete:
-                    Line($"rm -rf -- {LinuxShell.HostPath(delete.Path)}");
+                    Line($"rm -rf -- {LinuxShell.HostPath(delete.Path)}"
+                        + (delete.AllowFailure ? $" || printf '##ntlike warning %s\\n' {LinuxShell.Quote(delete.Path + " n'a pas pu être supprimé.")}" : string.Empty));
                     break;
 
                 case MessageAction message:

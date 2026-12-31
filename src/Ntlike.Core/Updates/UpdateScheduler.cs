@@ -766,7 +766,7 @@ internal static class UpdateScheduler
         // Sans autre mise à jour cumulative dans le preset, le dossier préparé pour install.wim ne contient aussi que ce
         // paquet : le même nom évite de copier une seconde fois un fichier de plusieurs gigaoctets.
         var alone = !all.Any(f => !f.IsFolder && IsCumulative(f.Kind) && !WinPath.EqualsPath(f.Path, target.Path));
-        return WinPath.Combine(context.Layout.TempDirectory, "Updates", StagingName(target) + (alone ? string.Empty : "-WinRE"));
+        return WinPath.Combine(CopiesDirectory(context), StagingName(target) + (alone ? string.Empty : "-WinRE"));
     }
 
     // ----- boot.wim -----
@@ -1097,7 +1097,7 @@ internal static class UpdateScheduler
             return new CumulativePlan(target, ascending, Procedure: true, StagingDirectory: null);
         }
 
-        var staging = WinPath.Combine(context.Layout.TempDirectory, "Updates", StagingName(target));
+        var staging = WinPath.Combine(CopiesDirectory(context), StagingName(target));
         issues.Add(Issue(
             IssueSeverity.Info,
             UpdateIssueCodes.CheckpointStaging,
@@ -1143,6 +1143,9 @@ internal static class UpdateScheduler
         return present.Count == group.Count
             && present.All(p => group.Any(f => WinPath.EqualsPath(f.Path, p)));
     }
+
+    /// <summary>Dossier des copies que le plan isole, un sous-dossier par mise à jour cumulative.</summary>
+    internal static string CopiesDirectory(PlanContext context) => WinPath.Combine(context.Layout.TempDirectory, "Updates");
 
     private static string StagingName(UpdateFileInfo target)
     {

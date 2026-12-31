@@ -254,6 +254,9 @@ public sealed class PlanContext
     /// </summary>
     internal List<string> AddedWithoutCumulative { get; } = [];
 
+    /// <summary>Une étape au moins copie des mises à jour dans l'espace de travail (<see cref="UpdatePlanner.ReleaseCopies"/>).</summary>
+    internal bool CopiesUpdates { get; set; }
+
     /// <summary>Éditions reprises d'une construction précédente.</summary>
     internal List<(int Index, string File)> ServicedImages { get; } = [];
 

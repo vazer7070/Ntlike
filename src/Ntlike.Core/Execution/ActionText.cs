@@ -78,7 +78,8 @@ internal static class ActionText
                 AddIfAny(lines, Options(
                     delete.Recurse ? "récursif" : null,
                     delete.TakeOwnership ? "prise de possession (takeown, icacls)" : null,
-                    delete.IgnoreMissing ? null : "erreur si absent"));
+                    delete.IgnoreMissing ? null : "erreur si absent",
+                    delete.AllowFailure ? "échec toléré" : null));
                 break;
             case ApplyRegistryAction registry:
                 lines.AddRange(registry.Operations.Select(op =>

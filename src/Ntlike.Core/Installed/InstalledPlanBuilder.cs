@@ -499,6 +499,7 @@ public static class InstalledPlanBuilder
             PlanningSupport.AddIssuesOnce(copy, UpdateScheduler.MissingCumulative(copy, "les langues") is { } issue ? [issue] : []);
         }
 
+        steps.AddRange(UpdatePlanner.ReleaseCopies(copy));
         PlanningSupport.AddIssuesOnce(context, copy.Issues);
         return [.. steps.Select(s => Reapplied(ToInstalled(s, windows), MarkerPath(context)))];
     }

@@ -1249,8 +1249,18 @@ function Remove-NtlPath {
         [Parameter(Mandatory = $true)][string]$Path,
         [bool]$Recurse = $true,
         [bool]$IgnoreMissing = $true,
-        [switch]$TakeOwnership
+        [switch]$TakeOwnership,
+        [switch]$AllowFailure
     )
+    if ($AllowFailure) {
+        try {
+            Remove-NtlPath -Path $Path -Recurse $Recurse -IgnoreMissing $IgnoreMissing -TakeOwnership:$TakeOwnership
+        }
+        catch {
+            Add-NtlWarning -Message ($Path + ' n''a pas pu être supprimé : ' + $_.Exception.Message)
+        }
+        return
+    }
     $isFile = [System.IO.File]::Exists($Path)
     $isDirectory = (-not $isFile) -and [System.IO.Directory]::Exists($Path)
     if (-not $isFile -and -not $isDirectory) {

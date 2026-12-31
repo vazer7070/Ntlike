@@ -869,7 +869,8 @@ public sealed class PowerShellScriptExporter
                     break;
                 case DeletePathAction delete:
                     code.Line($"Remove-NtlPath -Path {Literal(delete.Path)} -Recurse {Bool(delete.Recurse)} -IgnoreMissing {Bool(delete.IgnoreMissing)}"
-                              + (delete.TakeOwnership ? " -TakeOwnership" : string.Empty));
+                              + (delete.TakeOwnership ? " -TakeOwnership" : string.Empty)
+                              + (delete.AllowFailure ? " -AllowFailure" : string.Empty));
                     break;
                 case MessageAction message:
                     code.Line((message.Level == MessageLevel.Warning ? "Add-NtlWarning" : "Write-NtlLog") + " -Message " + Literal(Mask(message.Message)));

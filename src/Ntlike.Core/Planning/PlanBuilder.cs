@@ -228,6 +228,8 @@ public sealed class PlanBuilder
             Add(ImagePlanner.FinalizeBootImage(context));
         }
 
+        Add(UpdatePlanner.ReleaseCopies(context));
+
         // 5. Support, ISO et artefacts de déploiement.
         Add(UnattendPlanner.WriteMediaAnswerFile(context));
         Add(MediaContentPlanner.Apply(context));

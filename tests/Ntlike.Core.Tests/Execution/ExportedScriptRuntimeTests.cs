@@ -191,6 +191,32 @@ public sealed class ExportedScriptRuntimeTests
         Assert.True(File.Exists(Path.Combine(output, "renommé")));
     }
 
+    [Fact]
+    public void A_refused_deletion_is_a_warning_when_it_is_tolerated()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var full = directory.Combine("plein");
+        Directory.CreateDirectory(Path.Combine(full, "reste"));
+        var order = directory.Combine("ordre.log");
+        BuildPlan Plan(bool tolerated) => TestPlans.Plan(TestPlans.Step("menage", new DeletePathAction(full) { Recurse = false, AllowFailure = tolerated }, Append(order, "suite")));
+
+        var refused = Export(Plan(tolerated: false), directory);
+        Assert.True(refused.ExitCode != 0, refused.ToString());
+        Assert.Empty(Lines(order));
+
+        var run = Export(Plan(tolerated: true), directory);
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.Contains($"{full} n'a pas pu être supprimé : ", run.Output);
+        Assert.Contains("succès avec avertissements", run.Output);
+        Assert.Equal(["suite"], Lines(order));
+        Assert.True(Directory.Exists(full));
+    }
+
     /// <remarks>Le code 3010 (redémarrage requis) n'est pas testable ici : Unix tronque les codes de sortie à 8 bits.</remarks>
     [Fact]
     public void Processes_get_exact_arguments_retries_success_codes_timeouts_and_tolerated_failures()

@@ -42,6 +42,7 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 - Une image `.wim`, `.esd` ou `.swm` du disque est copiée ou convertie dans `Temp\composition\<nom>.wim` (`BuildRequest.WorkingImagePath`, étapes
   `install.copy` et `install.convert`) : le fichier de départ n'est jamais écrit et garde ses éditions, où qu'il soit, et rien n'est écrit dans
   `Output` sous son nom. Seul un résultat qui prendrait la place du fichier de départ est refusé (`NTL-CMP-012`, `ReplacesSource`).
+  `Temp\composition` est supprimé en dernier (`compose:release`), après les commandes de l'utilisateur, sauf si un script d'import WDS le nomme.
 - Une image seule ne donne ni dossier ni ISO (`NTL-CMP-012`, dès `PrepareAsync` : `compose check` et la page le disent) : elle n'a ni programme
   d'installation ni boot.wim.
 - L'emplacement n'est pas dans l'empreinte : `CompositionCheck` compare celui d'aujourd'hui à `state.Path` (`CompositionPlanner.IsAt`, extension
