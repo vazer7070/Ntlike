@@ -15,6 +15,7 @@ public partial class MainWindow : Window
 {
     private readonly AppLifetime? _lifetime;
     private bool _shutdownStarted;
+    private bool _scrollsLog;
     private bool _shutdownCompleted;
 
     public MainWindow()
@@ -218,12 +219,26 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// Suit la dernière ligne du journal, une fois que la liste l'a reçue : la fenêtre est prévenue avant elle, et défiler tout de suite
+    /// romprait la liste pour de bon.
+    /// </summary>
     private void OnLogChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (e.Action == NotifyCollectionChangedAction.Add && LogList.Items.Count > 0 && LogList.IsVisible)
+        if (e.Action != NotifyCollectionChangedAction.Add || _scrollsLog || !LogList.IsVisible)
         {
-            LogList.ScrollIntoView(LogList.Items[^1]);
+            return;
         }
+
+        _scrollsLog = true;
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            _scrollsLog = false;
+            if (LogList is { IsVisible: true, Items.Count: > 0 })
+            {
+                LogList.ScrollIntoView(LogList.Items[^1]);
+            }
+        });
     }
 
     private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
