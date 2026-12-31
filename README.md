@@ -33,7 +33,8 @@ devient utile pour modifier une image plus récente que votre Windows. Une image
 
 1. Ouvrir la dernière exécution réussie de [CI](../../actions/workflows/ci.yml).
 2. Télécharger l'archive `ntlike-win-x64`, en bas de la page, et l'extraire.
-3. Lancer `NTLikeGui.exe`. La ligne de commande est `ntlike.exe`.
+3. Lancer `NTLikeGui.exe`. Le programme n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », choisir **Informations
+   complémentaires**, puis **Exécuter quand même**. La ligne de commande est `ntlike.exe`.
 
 ## Première image
 
