@@ -162,6 +162,9 @@ public sealed record DeletePathAction(string Path) : PlanAction
 
     /// <summary>Prend possession et accorde les droits (takeown/icacls) avant suppression (fichiers système de l'image).</summary>
     public bool TakeOwnership { get; init; }
+
+    /// <summary>Un échec n'interrompt pas l'étape (consigné en avertissement).</summary>
+    public bool AllowFailure { get; init; }
 }
 
 public enum MessageLevel

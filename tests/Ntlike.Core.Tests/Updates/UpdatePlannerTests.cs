@@ -825,6 +825,31 @@ public class UpdatePlannerTests
         Assert.InRange(ids.IndexOf("boot#2:setup-files"), ids.IndexOf("boot#2:updates-cu") + 1, ids.IndexOf("boot#2:unmount") - 1);
     }
 
+    /// <summary>Une copie de plusieurs gigaoctets par mois resterait sinon dans l'espace de travail.</summary>
+    [Fact]
+    public void PlanBuilder_DeletesTheIsolatedCopiesOnceEveryImageIsServiced()
+    {
+        const string copies = @"C:\NTLike\Temp\Updates";
+        var preset = Updates(new UpdatePackage { Path = @"D:\Updates\" + Target, Targets = ImageTargets.All });
+        preset.BootImage.Enabled = true;
+        preset.BootImage.ServiceWinRE = true;
+        preset.Output.CreateIso = true;
+        var request = TestContexts.IsoRequest(1, 6);
+        request.KnownImages = [TestContexts.Windows11Pro(1, 26100), TestContexts.Windows11Pro(6, 26100)];
+
+        var steps = new PlanBuilder().Build(preset, request).Steps;
+        var release = Assert.Single(steps, s => Name(s) == "updates.release");
+        var delete = Assert.IsType<DeletePathAction>(Assert.Single(release.Actions));
+        Assert.Equal((copies, true), (delete.Path, delete.AllowFailure));
+        var uses = Enumerable.Range(0, steps.Count).Where(i => steps[i] != release && steps[i].Actions.Exists(a => a.ToString().Contains(copies, StringComparison.Ordinal))).ToList();
+        Assert.Contains(uses, i => steps[i].Id.StartsWith("boot#2", StringComparison.Ordinal));
+        Assert.InRange(steps.IndexOf(release), uses[^1] + 1, steps.FindIndex(s => Name(s).StartsWith("iso.", StringComparison.Ordinal)) - 1);
+
+        // Aucune copie avant Windows 11 24H2 : rien à supprimer.
+        request.KnownImages = [TestContexts.Windows11Pro(1, 22631), TestContexts.Windows11Pro(6, 22631)];
+        Assert.DoesNotContain(new PlanBuilder().Build(preset, request).Steps, s => Name(s) == "updates.release");
+    }
+
     [Fact]
     public void PlanBuilder_FiltersWinREPackagesOnTheArchitectureOfItsEdition()
     {

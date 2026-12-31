@@ -29,7 +29,7 @@ internal sealed record Staging(string Folder, IReadOnlyDictionary<string, string
 /// </summary>
 public static class CompositionPlanner
 {
-    internal const string CopyId = "compose:copy", CheckId = "compose:check", TrialId = "compose:trial", PlaceId = "compose:place";
+    internal const string CopyId = "compose:copy", CheckId = "compose:check", TrialId = "compose:trial", PlaceId = "compose:place", ReleaseId = "compose:release";
 
     /// <summary>
     /// Le build que le preset fige (<c>updates.online.build</c>) vaut pour une composition qui n'en choisit pas : elle s'y arrête, comme si elle
@@ -331,6 +331,22 @@ public static class CompositionPlanner
             Actions = [new PlaceCompositionAction(outputs, staging) { Publication = publication.Count == 0 ? null : new CompositionPublication(plan.Layout.Root, plan.Identity?.Id ?? string.Empty, publication) }],
         });
         plan.Steps.InsertRange(plan.PublicationIndex, steps);
+
+        // L'image d'un fichier du disque a été modifiée dans une copie : une fois l'image en place, elle ne sert plus qu'au script d'import WDS,
+        // à lancer plus tard, qui la nomme.
+        var working = WinPath.Combine(plan.Layout.TempDirectory, Composer.WorkingFolder);
+        if (named.Exists(o => WinPath.IsUnder(o.Path, working))
+            && !plan.Steps.Exists(s => s.Actions.Exists(a => a is WriteTextFileAction file && file.Content.Contains(working, StringComparison.OrdinalIgnoreCase))))
+        {
+            plan.Steps.Add(new PlanStep
+            {
+                Id = ReleaseId,
+                Title = "Suppression de la copie de travail",
+                Phase = PlanPhase.Cleanup,
+                Actions = [new DeletePathAction(working) { AllowFailure = true }],
+            });
+        }
+
         return outputs;
     }
 }

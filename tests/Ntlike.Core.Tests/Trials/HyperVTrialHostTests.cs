@@ -340,6 +340,34 @@ public sealed class HyperVTrialHostTests : IDisposable
         Assert.False((await Host.ReadAsync(machine, accounts, Layout)).Exists);
     }
 
+    /// <summary>
+    /// Redémarrage final : la clé volatile dit s'il est encore à venir, quelle que soit l'horloge de la machine. Sans elle, un témoin daté du
+    /// futur est celui d'un redémarrage passé : l'essai n'attend pas sa limite de temps.
+    /// </summary>
+    [UnixPowerShellFact]
+    public async Task FinalRestart_IsPendingUntilWindowsRestarts_WhateverTheClockSays()
+    {
+        var machine = Machine();
+        await Host.CreateAsync(machine, Layout);
+        await Host.StartAsync(machine, fromMedia: false, Layout);
+        TrialAccount[] accounts = [new("admin", "Secret-9876")];
+        var mark = Path.Combine(Directory.CreateDirectory(Path.Combine(_folder.FullName, "Setup", "NTLike", "State")).FullName, "PostSetup.restart");
+        File.WriteAllText(mark, "x");
+        async Task<bool> Pending(int? minutes, TimeSpan dated)
+        {
+            File.SetLastWriteTimeUtc(mark, DateTime.UtcNow + dated);
+            _world.Set("Registry", minutes is { } since ? $"@{{ 'SOFTWARE\\NTLikeFinalRestart|Uptime' = ([Environment]::TickCount - {since * 60000}) }}" : "@{}");
+            return (await Host.ReadAsync(machine, accounts, Layout)).Guest!.RestartPending;
+        }
+
+        Assert.True(await Pending(0, TimeSpan.FromHours(-7)));
+        Assert.True(await Pending(0, TimeSpan.FromHours(7)));
+        Assert.False(await Pending(11, TimeSpan.Zero));
+        Assert.True(await Pending(null, TimeSpan.Zero));
+        Assert.False(await Pending(null, TimeSpan.FromHours(7)));
+        Assert.False(await Pending(null, TimeSpan.FromHours(-7)));
+    }
+
     [UnixPowerShellFact]
     public async Task GuestScriptThatDoesNotEnd_IsStopped_SaidAsItIs_AndLeavesNothing()
     {
@@ -471,7 +499,7 @@ internal sealed partial class HyperVWorld : IProcessRunner
 
         // Ce que Linux n'a pas : compte de Windows et registre.
         script = script.Replace("[System.Security.Principal.WindowsIdentity]::GetCurrent()", "$null", StringComparison.Ordinal)
-            .Replace(@"[Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\' + $Key, $Name, $null)", "$null", StringComparison.Ordinal);
+            .Replace(@"[Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\' + $Key, $Name, $null)", "if ($Fake.Registry) { $Fake.Registry[$Key + '|' + $Name] }", StringComparison.Ordinal);
         return await RunTextAsync(_module + "\n" + script, request.Environment, outputLine, cancellationToken);
     }
 

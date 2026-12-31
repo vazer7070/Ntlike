@@ -393,7 +393,8 @@ contenir que ces fichiers. NTLike :
 - utilise le dossier d'origine s'il ne contient (sous-dossiers compris) que la cible et ses points de contrôle ;
 - sinon copie ces fichiers dans `C:\NTLike\Temp\Updates\CU-KB<numéro>[-x64|-x86|-arm64]` (`NTL-UPD-017`) par un script
   idempotent (copie si la taille ou la date diffère, retrait de tout autre élément), puis ajoute la cible depuis ce
-  dossier ;
+  dossier. `C:\NTLike\Temp\Updates` est supprimé une fois toutes les images traitées (`updates.release`, `CopiesUpdates`) ;
+  une construction interrompue le garde pour la reprise ;
 - avant 24H2, ajoute les mises à jour cumulatives une à une par ordre croissant de KB (`NTL-UPD-008` s'il y en a
   plusieurs).
 

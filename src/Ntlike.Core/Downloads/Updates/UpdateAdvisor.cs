@@ -91,8 +91,13 @@ public sealed record UpdateTarget
         _ => "Server",
     } + (Release.Candidates.Count > 0 ? Release.Build.ToString(CultureInfo.InvariantCulture) : Release.Label) + "-" + ArchitectureText(Architecture)).Replace(' ', '-');
 
-    /// <summary>Dossier que NTLike donnait à cette image, d'après la première version possible ; null si c'est le même.</summary>
-    internal string? FormerFolderName => Release.Candidates.Count > 0 ? (this with { Release = Release.Candidates[0] }).FolderName : null;
+    /// <summary>
+    /// Autres dossiers qui peuvent avoir déjà ces mises à jour : celui du build de la base, puis ceux des versions qui la partagent. Lire le registre de
+    /// l'image change le nom de sa version, pas les fichiers qu'il lui faut. Une édition LTSC a les siens.
+    /// </summary>
+    internal IReadOnlyList<string> OtherFolderNames => WindowsReleases.RangeOf(Release) is { } range && !WindowsSupport.IsLongTerm(EditionId)
+        ? [.. new[] { range }.Concat(range.Candidates).Select(r => (this with { Release = r }).FolderName).Where(n => n != FolderName)]
+        : [];
 
     /// <summary>Identifiant d'édition, dont dépend la fin du support.</summary>
     internal string? EditionId { get; init; }

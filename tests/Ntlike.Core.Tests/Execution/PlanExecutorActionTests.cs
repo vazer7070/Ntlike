@@ -356,6 +356,23 @@ public sealed class PlanExecutorActionTests
         Assert.Contains("chemin introuvable (C:\\Absent)", Assert.Single(delete.Steps).Error);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_refused_deletion_stops_the_step_unless_it_is_tolerated(bool tolerated)
+    {
+        _files.AddFile(@"C:\NTLike\Temp\plein\a.txt");
+
+        var result = await Execute(
+            new DeletePathAction(@"C:\NTLike\Temp\plein") { Recurse = false, AllowFailure = tolerated },
+            new CreateDirectoryAction(@"C:\NTLike\Output"));
+
+        var step = Assert.Single(result.Steps);
+        Assert.Equal((tolerated, tolerated ? StepOutcome.SucceededWithWarnings : StepOutcome.Failed), (result.Success, step.Outcome));
+        Assert.Equal(tolerated, _files.DirectoryExists(@"C:\NTLike\Output"));
+        Assert.Equal(tolerated ? 1 : 0, _observer.Warnings.Count(w => w.StartsWith(@"C:\NTLike\Temp\plein n'a pas pu être supprimé", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task TakeOwnership_runs_takeown_and_icacls_with_the_localized_answer()
     {

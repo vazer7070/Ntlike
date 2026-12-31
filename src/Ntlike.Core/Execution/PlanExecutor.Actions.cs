@@ -546,7 +546,16 @@ public sealed partial class PlanExecutor
                 await TakeOwnershipAsync(context, action.Path, recurse, token).ConfigureAwait(false);
             }
 
-            Files.Delete(action.Path, action.Recurse);
+            try
+            {
+                Files.Delete(action.Path, action.Recurse);
+            }
+            catch (Exception ex) when (action.AllowFailure && ex is IOException or UnauthorizedAccessException)
+            {
+                AddWarning(context, $"{action.Path} n'a pas pu être supprimé : {ex.Message}");
+                return;
+            }
+
             Log(ExecutionLogLevel.Info, $"Supprimé : {action.Path}");
         }
 

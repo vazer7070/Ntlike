@@ -49,9 +49,12 @@ fonctionnalités, mise à jour cumulative, applications (modules d'interface de 
 Édition : langues et réglages (`languages-add`), puis composants (`languages-features`, `Basic`, `OCR`, `Handwriting`, `TextToSpeech`, enfin `Speech`).
 Windows PE : `lp.cab`, langue de chaque composant présent, polices, synthèse vocale. Une langue dont DISM refuse un paquet n'est pas dite ajoutée.
 
-Le retrait est une autre étape (`languages-remove`, `Remove.ps1`), qui suit : module, composants dans l'ordre inverse, textes des fonctionnalités
-(paquets dont le champ de langue est la langue retirée), application. Si DISM garde le module, rien d'autre de cette langue ne part ; la cause connue
-(`pending.xml`, `reboot.xml`, état « Pending », langue du système) ne sert qu'à le dire. Un Windows démarré suit la même règle.
+Le retrait est une autre étape (`languages-remove`, `Remove.ps1`), qui suit : interface, composants dans l'ordre inverse, textes des fonctionnalités
+(paquets dont le champ de langue est la langue retirée), application qui doublait le module. L'interface est le module ou, sans module, l'application :
+si DISM la garde, rien d'autre de cette langue ne part ; la cause connue (`pending.xml`, `reboot.xml`, état « Pending », langue du système) ne sert
+qu'à le dire. Un Windows démarré suit la même règle. Avec `components.unhidePackages`, DISM montre aussi
+`Client-LanguagePack-Package-Wrapper` et `WindowsFoundation-LanguagePack-Package` : ils sont retirés comme des textes. Avant Windows 10 (capacités) et
+sur Server Core (applications), DISM refuse ces listes : elles ne lui sont pas demandées.
 
 Une langue de l'édition introuvable ou refusée arrête la construction. Un composant de langue ou un retrait refusé, une langue de Windows PE ou du
 programme d'installation non : l'étape échoue et la construction finit avec des erreurs (code 7). L'édition n'est alors pas gardée

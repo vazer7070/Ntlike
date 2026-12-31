@@ -124,6 +124,30 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
         Assert.DoesNotContain(_directory, File.ReadAllText("/proc/mounts"), StringComparison.Ordinal);
     }
 
+    /// <summary>Le noyau refuse toujours la suppression de ce fichier.</summary>
+    [Fact]
+    public void A_refused_deletion_is_a_warning_when_it_is_tolerated()
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        (int Code, string Text) Run(bool tolerated)
+        {
+            var plan = new BuildPlan { Title = "Essai", System = PresetSystem.Linux, Layout = new WorkspaceLayout(Origin) };
+            plan.Steps.Add(Step("Ranger", new DeletePathAction("/proc/version") { AllowFailure = tolerated }, new MessageAction("la suite")));
+            return Bash($"bash {Export(plan)} --work {_directory}/travail --workspace {_directory}/sortie");
+        }
+
+        var refused = Run(tolerated: false);
+        Assert.True(refused.Code != 0 && !refused.Text.Contains("la suite", StringComparison.Ordinal), refused.Text);
+        var (code, text) = Run(tolerated: true);
+        Assert.True(code == 0, text);
+        Assert.Contains("AVERTISSEMENT : /proc/version n'a pas pu être supprimé.", text, StringComparison.Ordinal);
+        Assert.Contains("la suite", text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Script_for_Windows_carries_the_same_script()
     {

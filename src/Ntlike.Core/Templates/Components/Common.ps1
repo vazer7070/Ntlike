@@ -431,17 +431,37 @@ namespace Ntlike.Offline
         public static void Delete(string path)
         {
             Registry.EnablePrivileges();
-            string full = path.StartsWith("\\\\", StringComparison.Ordinal) ? path : "\\\\?\\" + path;
+            string full = Full(path);
             foreach (FindData item in Find(full))
             {
                 Delete(full, item);
             }
         }
 
+        // Jonction ou lien symbolique.
+        public static bool IsLink(string path)
+        {
+            foreach (FindData item in Find(Full(path)))
+            {
+                return IsLink(item);
+            }
+
+            return false;
+        }
+
+        private static bool IsLink(FindData item)
+        {
+            return (item.Attributes & ReparsePoint) != 0 && (item.ReparseTag & NameSurrogate) != 0;
+        }
+
+        private static string Full(string path)
+        {
+            return path.StartsWith("\\\\", StringComparison.Ordinal) ? path : "\\\\?\\" + path;
+        }
+
         private static void Delete(string path, FindData item)
         {
-            bool link = (item.Attributes & ReparsePoint) != 0 && (item.ReparseTag & NameSurrogate) != 0;
-            if ((item.Attributes & Directory) != 0 && !link)
+            if ((item.Attributes & Directory) != 0 && !IsLink(item))
             {
                 foreach (FindData child in Find(path + "\\*"))
                 {
@@ -582,10 +602,13 @@ function Write-NtlSummary {
     }
 }
 
-# Jonction ou lien symbolique. L'attribut ReparsePoint ne suffit pas : les fichiers d'une image montée le portent aussi.
+# Jonction ou lien symbolique. L'attribut ReparsePoint ne suffit pas : les fichiers d'une image montée le portent aussi. PowerShell 4.0 n'a pas
+# LinkType : sous Windows, l'étiquette du fichier répond.
 function Test-NtlLink {
     param($Item)
-    return [bool]($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -and @('Junction', 'SymbolicLink') -contains $Item.LinkType
+    if (-not ($Item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { return $false }
+    if ($env:OS -eq 'Windows_NT') { return [Ntlike.Offline.Files]::IsLink($Item.FullName) }
+    return @('Junction', 'SymbolicLink') -contains $Item.LinkType
 }
 
 # Clés « Services » de chaque ControlSet d'une ruche SYSTEM chargée.

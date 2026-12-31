@@ -312,6 +312,8 @@ internal static class LanguagePlanner
                         [],
                         ("NtlRemove", request.Remove),
                         ("NtlKeep", request.Keep),
+                        ("NtlHasCapabilities", PlanningSupport.HasCapabilities(context)),
+                        ("NtlHasApps", PlanningSupport.HasApps(context)),
                         ("NtlWanted", settings.Select(SystemLanguage).FirstOrDefault(l => l is not null) ?? string.Empty)),
                 ],
             });

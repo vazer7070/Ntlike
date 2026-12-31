@@ -137,6 +137,27 @@ public static partial class UpdatePlanner
         return context.Target?.Kind == ImageTargetKind.Install ? Render(context, UpdateTiming.Final) : [];
     }
 
+    /// <summary>
+    /// Les mises à jour isolées dans <c>Temp\Updates</c>, plusieurs gigaoctets, ne servent plus une fois toutes les images traitées. Celles
+    /// des constructions précédentes partent avec elles. Une construction interrompue avant garde les siennes pour la reprise.
+    /// </summary>
+    public static IEnumerable<PlanStep> ReleaseCopies(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return !context.CopiesUpdates
+            ? []
+            :
+            [
+                new PlanStep
+                {
+                    Id = context.StepId("updates.release"),
+                    Title = "Suppression des copies des mises à jour",
+                    Phase = PlanPhase.Cleanup,
+                    Actions = [new DeletePathAction(UpdateScheduler.CopiesDirectory(context)) { AllowFailure = true }],
+                },
+            ];
+    }
+
     /// <summary>Vrai si les capacités du preset sont ajoutées par <see cref="IntegrateUpdates"/> (avant la mise à jour cumulative).</summary>
     internal static bool HandlesCapabilities(PlanContext context) =>
         context.Target?.Kind == ImageTargetKind.Install && UpdateScheduler.Compute(context).HandlesCapabilities;
@@ -252,7 +273,7 @@ public static partial class UpdatePlanner
                 actions.AddRange(operation.Files.Select(f => new RunProcessAction(context.Tools.ExpandPath, $"{CommandLine.QuoteAlways(f.Path)} -F:* {CommandLine.QuoteAlways(sources)}")
                 {
                     Description = $"Développe {f.Display} dans {sources}",
-                    Guard = new SetupFilesGuard(f, sources, WinPath.Combine(context.Layout.TempDirectory, "Updates", "SetupDU")),
+                    Guard = new SetupFilesGuard(f, sources, WinPath.Combine(UpdateScheduler.CopiesDirectory(context), "SetupDU")),
                 }));
                 break;
         }
@@ -285,6 +306,7 @@ public static partial class UpdatePlanner
         var path = target.Path;
         if (operation.StagingDirectory is { } staging)
         {
+            context.CopiesUpdates = true;
             yield return StagingAction(operation.StagedFiles, staging) with
             {
                 Guard = operation.CanSkip ? new UpdatePackageGuard(context.RequireTarget().MountDirectory, [new PackageCall(Reported(operation, target), string.Empty)]) { IsPreparation = true } : null,

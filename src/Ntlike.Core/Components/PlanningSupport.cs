@@ -87,6 +87,15 @@ internal static class PlanningSupport
     public static int? ResolveBuild(PlanContext context) =>
         context.Target?.Build ?? context.Request.KnownImages.Select(i => i.Build).FirstOrDefault(b => b is not null);
 
+    /// <summary>Première build qui a des fonctionnalités à la demande : Windows 10.</summary>
+    public const int FirstCapabilityBuild = 10240;
+
+    /// <summary>L'image a des fonctionnalités à la demande ; DISM refuse d'en faire la liste sur une autre.</summary>
+    public static bool HasCapabilities(PlanContext context) => !(ResolveBuild(context) < FirstCapabilityBuild);
+
+    /// <summary>L'image a des applications : Windows 8 et suivants, jamais Server Core. DISM refuse d'en faire la liste sur une autre.</summary>
+    public static bool HasApps(PlanContext context) => context.Target?.Info?.IsServerCore != true && !(ResolveBuild(context) < 9200);
+
     /// <summary>
     /// Architecture connue de l'image courante : celle de l'édition lue par <c>Get-ImageInfo</c>, sinon celle d'une
     /// édition connue de la demande (WinRE, boot.wim) ; Unknown si aucune n'est connue (l'architecture par défaut x64 de

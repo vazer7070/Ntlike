@@ -83,9 +83,10 @@ function Set-TestPreset([bool] $Joined) {
         $content.deployment.fog.generateSnapins = $false
     }
     if ($Joined) {
+        # Windows ajoute lui-même « Domain Admins » en joignant le domaine : l'étape doit l'accepter.
         $content.domain = [pscustomobject]@{
             mode = 'postSetup'; domain = $script:DomainName; organizationalUnit = 'OU=Postes,DC=essai,DC=ntlike,DC=test'
-            username = 'jonction'; password = @{ storage = 'environment'; data = 'NTLIKE_ESSAI_MOTDEPASSE_DOMAINE' }; localAdministrators = @('ESSAI\Support')
+            username = 'jonction'; password = @{ storage = 'environment'; data = 'NTLIKE_ESSAI_MOTDEPASSE_DOMAINE' }; localAdministrators = @('ESSAI\Support', 'ESSAI\Domain Admins')
         }
     }
     [IO.File]::WriteAllText($preset, ($content | ConvertTo-Json -Depth 20), $script:Utf8)

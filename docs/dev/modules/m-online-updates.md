@@ -41,10 +41,12 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 - Recherches à la manière de Microsoft (`-Dynamic Cumulative Update for Windows 11 version 24H2 for x64`), puis filtre sur le titre analysé : type, version,
   architecture, préversion.
 - Versions activées par un petit paquet (25H2 et 26H2 sur 24H2, 22H2 sur 2004…) : la mise à jour de la base sert si le catalogue ne nomme pas la version.
-- Le fichier d'une image dit le build de la base, jamais la version : 19041 pour 2004 à 22H2, 26100 pour 24H2 à 26H2, 22621, 18362. `WindowsReleases.Of` rend
-  alors une étendue (`Candidates`) ; la version la plus récente est cherchée d'abord, et le support est celui qui finit le plus tard. `WimImageInfo.InstalledBuild`
-  dit la version exacte : registre de l'image montée (`ImageVersionReader`), ou description d'une image téléchargée (`ImageLibrary.BuildOf`). La
-  révision écrite dans le fichier ne permet pas de trancher : elle est parfois celle d'une autre version.
+- Le fichier d'une image ne dit souvent que le build de la base : 19041 pour 2004 à 22H2, 26100 pour 24H2 à 26H2, 22621, 18362. L'ISO d'évaluation de
+  Windows 11 25H2, elle, dit 26200 : la version est alors certaine. Sinon `WindowsReleases.Of` rend une étendue (`Candidates`) ; la version la plus récente
+  est cherchée d'abord, et le support est celui qui finit le plus tard. `WimImageInfo.InstalledBuild` dit la version exacte : registre de l'image montée
+  (`ImageVersionReader`), ou description d'une image téléchargée (`ImageLibrary.BuildOf`). La révision écrite dans le fichier ne permet pas de trancher : elle
+  est parfois celle d'une autre version. Le dossier des mises à jour porte ce nom ; un dossier déjà rempli sous un autre nom de la même base sert encore
+  (`UpdateTarget.OtherFolderNames`).
 - **Édition montée en lecture seule** (`updates list --mount`, `ImageUpdateReader`) : les paquets CBS à l'état 112 jugent chaque type, WinRE et boot.wim compris.
 - **Déjà dans l'image** exige une révision suffisante pour la cumulative, une pile couverte par une cumulative connue ou une identité CBS installée de la bonne architecture.
 - **Présence à vérifier** conserve la proposition si la seule indication est la date de création de l'image. Le plan la signale par `NTL-UPD-031` et la CLI par `needsVerification`.

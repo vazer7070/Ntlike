@@ -836,6 +836,37 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.DoesNotContain(named.Issues, i => i.Code == ComposeIssueCodes.InvalidOutput && i.Severity == IssueSeverity.Error);
     }
 
+    /// <summary>
+    /// La copie de travail d'un fichier .wim pèse autant que l'image : elle sert à la reprise, puis disparaît, sauf si un script d'import WDS à
+    /// lancer plus tard la nomme.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_working_copy_leaves_the_disk_once_the_image_is_in_place(bool scripted)
+    {
+        var source = FakeWindowsTools.Install(ComposeWorld.First, "fr-FR", "Core", "Professional").Save(_world.At("gardee/install.wim"));
+        var composition = ComposeWorld.Sample(c => c with { Name = "Du fichier", Source = source, Version = null, Editions = ["Professional"], Result = CompositionResult.Wim });
+        if (scripted)
+        {
+            composition = composition with { Preset = Published(p => (p.Deployment.Wds.RunImport, p.Deployment.Wds.ImportBootImage) = (false, false)).Preset };
+        }
+
+        var copy = Path.Combine(_world.Workspace, "Temp", "composition", "install.wim");
+
+        // Arrêtée après la mise à jour cumulative, la construction garde sa copie.
+        _world.Tools.Fails = c => c.Contains("/Export-Image", StringComparison.Ordinal) ? 5 : null;
+        Assert.Equal(CompositionOutcomeState.Failed, (await _world.BuildAsync(composition)).State);
+        Assert.True(File.Exists(copy));
+
+        _world.Tools.Fails = null;
+        AssertBuilt(await _world.BuildAsync(composition));
+        Assert.Equal((scripted, scripted), (File.Exists(copy), Directory.Exists(Path.GetDirectoryName(copy))));
+        Assert.Equal(scripted, File.Exists(_world.Output("WDS/Import-NtlikeInstallImage.ps1")) && File.ReadAllText(_world.Output("WDS/Import-NtlikeInstallImage.ps1")).Contains(@"\Temp\composition\install.wim'", StringComparison.Ordinal));
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Du fichier.wim"))).ServicePackBuild);
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+    }
+
     /// <summary>Sans langue demandée, une image du disque garde les siennes : le français n'est celle par défaut que d'un téléchargement.</summary>
     [Fact]
     public async Task An_image_of_the_disk_keeps_its_language_unless_one_is_asked()

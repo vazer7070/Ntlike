@@ -391,7 +391,14 @@ $NtlGuestState = {
     $owed = Test-Path -LiteralPath (Join-Path $root 'State\PostSetup.restart-owed')
     $logon = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
     $boot = (Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime
-    $restart = Get-Item -LiteralPath (Join-Path $root 'State\PostSetup.restart') -Force -ErrorAction SilentlyContinue
+    # Clé volatile de PostSetup.ps1 : tant qu'elle existe, Windows n'a pas redémarré, quelle que soit l'horloge ; après dix minutes, le
+    # redémarrage a été annulé. Sans elle, un témoin daté de plus de dix minutes, avant ou après, est celui d'un redémarrage passé.
+    $since = Get-Value 'SOFTWARE\NTLikeFinalRestart' 'Uptime'
+    if ($null -ne $since) { $running = [Environment]::TickCount - [int]$since; $restarting = ($running -ge 0) -and ($running -lt 600000) }
+    else {
+        $restart = Get-Item -LiteralPath (Join-Path $root 'State\PostSetup.restart') -Force -ErrorAction SilentlyContinue
+        $restarting = [bool]$restart -and ($restart.LastWriteTime -gt $boot) -and ([Math]::Abs(((Get-Date) - $restart.LastWriteTime).TotalMinutes) -lt 10)
+    }
     $first = $null
     $result = Join-Path $logs 'FirstLogon.result.json'
     if (Test-Path -LiteralPath $result) { try { $first = [System.IO.File]::ReadAllText($result) | ConvertFrom-Json } catch { $first = $null } }
@@ -407,7 +414,7 @@ $NtlGuestState = {
         firstLogon = (Test-Path -LiteralPath (Join-Path $root 'Scripts\FirstLogon.ps1')) -or [bool]$first
         firstLogonDone = [bool]$first -and (-not [bool]$first.restartPending)
         autoLogon = ([string](Get-Value $logon 'AutoAdminLogon') -eq '1') -or ([int](Get-Value $logon 'NTLikeAutoLogonCount') -gt 0)
-        restartPending = $owed -or [bool]($restart -and ($restart.LastWriteTime -gt $boot))
+        restartPending = $owed -or $restarting
     }
 }
 

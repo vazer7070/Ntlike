@@ -179,7 +179,9 @@ internal sealed class InstalledSandbox : IDisposable
         function Write-TestCall { param([string]$Text) [System.IO.File]::AppendAllText((Join-Path $TestRoot 'appels.txt'), $Text + "`n") }
         function Assert-TestList { param([string]$Name) if (@($TestState.lists) -contains $Name) { throw 'La demande n''est pas prise en charge. (0x80070032)' } }
         function Get-AppxProvisionedPackage { param([switch]$Online, [string]$Path) Assert-TestList 'apps'; foreach ($n in $TestState.provisioned) { [pscustomobject]@{ DisplayName = ($n -split '_')[0]; PackageName = $n } } }
-        function Remove-AppxProvisionedPackage { param([switch]$Online, [string]$Path, [string]$PackageName) $TestState.provisioned = @($TestState.provisioned | Where-Object { $_ -ne $PackageName }); Write-TestCall ('déprovisionne ' + $PackageName) }
+        function Remove-AppxProvisionedPackage { param([switch]$Online, [string]$Path, [string]$PackageName)
+            if (@($TestState.refused) -contains $PackageName) { throw 'refusé par Windows (0x80073CFA)' }
+            $TestState.provisioned = @($TestState.provisioned | Where-Object { $_ -ne $PackageName }); Write-TestCall ('déprovisionne ' + $PackageName) }
         function Get-AppxPackage { param([switch]$AllUsers) Assert-TestList 'apps'; foreach ($a in $TestState.installed) { [pscustomobject]@{ Name = ($a.name -split '_')[0]; PackageFullName = $a.name; IsFramework = $false; IsResourcePackage = $false; SignatureKind = $a.kind; InstallLocation = $a.folder } } }
         function Remove-AppxPackage { param([string]$Package, [switch]$AllUsers)
             if (@($TestState.refused) -contains $Package) { throw 'refusé par Windows (0x80073CFA)' }

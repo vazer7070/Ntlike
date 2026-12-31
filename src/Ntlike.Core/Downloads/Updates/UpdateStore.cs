@@ -104,8 +104,8 @@ public sealed class UpdateStore
         ArgumentNullException.ThrowIfNull(target);
         var folder = Join(root, target.FolderName);
 
-        // Fichiers déjà téléchargés sous le nom d'une version : ils servent encore.
-        return new UpdateStore(target.FormerFolderName is { } former && !Directory.Exists(folder) && Join(root, former) is var kept && Directory.Exists(kept) ? kept : folder);
+        // Fichiers déjà téléchargés sous un autre nom de la même version : ils servent encore.
+        return new UpdateStore(Directory.Exists(folder) ? folder : target.OtherFolderNames.Select(n => Join(root, n)).FirstOrDefault(Directory.Exists) ?? folder);
     }
 
     /// <summary>Racine par défaut dans un espace de travail.</summary>

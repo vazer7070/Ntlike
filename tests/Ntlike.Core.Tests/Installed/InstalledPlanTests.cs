@@ -134,7 +134,7 @@ public sealed class InstalledPlanTests
 
         PlanAssert.WellFormed(plan.Steps, plan.Issues);
         Assert.DoesNotContain(plan.Steps.ActionsOf<PowerShellAction>(), a => a.Script.Contains("NtlSources", StringComparison.Ordinal));
-        Assert.Equal(["prepare", "installed-capabilities", "updates-cu", "cleanup"], plan.Steps.Select(s => s.Id.Split(':')[1]));
+        Assert.Equal(["prepare", "installed-capabilities", "updates-cu", "updates.release", "cleanup"], plan.Steps.Select(s => s.Id.Split(':')[1]));
         Assert.DoesNotContain(plan.Issues, i => i.Path?.StartsWith("features", StringComparison.Ordinal) == true || i.Message.Contains("après", StringComparison.Ordinal));
         Assert.DoesNotContain(plan.Issues, i => i.Code == InstalledIssueCodes.Ignored);
     }
@@ -224,10 +224,16 @@ public sealed class InstalledPlanTests
         const string folder = @"D:\MAJ";
         var preset = new Preset { Name = "Poste", Updates = new UpdateOptions { Packages = [new UpdatePackage { Path = folder + @"\windows11.0-kb5079999-x64.msu", Kind = UpdateKind.Cumulative }] } };
         var inputs = new InMemoryPlanInputs().AddFile(folder + @"\windows11.0-kb5079999-x64.msu", 900L << 20).AddFile(folder + @"\autre-kb5070000-x64.msu", 900L << 20);
-        var actions = Build(preset, inputs: inputs).Steps.Where(s => s.Phase == PlanPhase.Updates).SelectMany(s => s.Actions).ToList();
+        var plan = Build(preset, inputs: inputs);
+        var actions = plan.Steps.Where(s => s.Phase == PlanPhase.Updates).SelectMany(s => s.Actions).ToList();
 
         // La copie dans un dossier à part et l'ajout ont le même contrôle : l'un ne va pas sans l'autre.
         Assert.Contains(actions, a => a.Guard is UpdatePackageGuard { IsPreparation: true });
+
+        // La copie ne reste pas sur le disque du poste.
+        var release = plan.Steps.FindIndex(s => s.Id.Contains(":updates.release:", StringComparison.Ordinal));
+        Assert.InRange(release, plan.Steps.FindLastIndex(s => s.Phase == PlanPhase.Updates) + 1, plan.Steps.Count - 1);
+        Assert.Equal(WinPath.Combine(plan.Layout.TempDirectory, "Updates"), Assert.IsType<DeletePathAction>(Assert.Single(plan.Steps[release].Actions)).Path);
         var present = new PackagesOnly(new ImageCbsPackageInfo("Package_for_RollupFix~31bf3856ad364e35~amd64~~26200.9999.1.1") { State = 112, Kb = 5079999 });
         foreach (var action in actions)
         {
@@ -284,6 +290,25 @@ public sealed class InstalledPlanTests
         Assert.Contains(plan.Issues, i => i.Code == DriverIssueCodes.ForceUnsignedIgnored);
         Assert.DoesNotContain("ForceUnsigned", script, StringComparison.OrdinalIgnoreCase);
         ScriptChecks.AssertPowerShell51(script);
+    }
+
+    /// <summary>pnputil n'a <c>/add-driver</c> que depuis le build 14393 : avant, un appel par pilote.</summary>
+    [Fact]
+    public void Drivers_OfAnOlderWindows_UseTheFormerOptions()
+    {
+        var inputs = new InMemoryPlanInputs()
+            .AddText(@"D:\Pilotes\net\net.inf", HardwareSamples.Inf([@"PCI\VEN_8086&DEV_15FB"]))
+            .AddText(@"D:\Pilotes\audio\audio.inf", HardwareSamples.Inf([@"PCI\VEN_8086&DEV_1111"]))
+            .AddText(@"D:\Un\seul.inf", HardwareSamples.Inf([@"PCI\VEN_8086&DEV_2222"]));
+        static Preset From(string path) => new() { Name = "Poste", Drivers = new DriverOptions { Sources = [new DriverSource { Path = path }] } };
+        var server = Pc with { Build = 9600, EditionId = "ServerStandard", InstallationType = "Server", Release = string.Empty };
+
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(Assert.Single(Build(From(@"D:\Pilotes"), server, inputs: inputs).Steps, s => s.Phase == PlanPhase.Drivers).Actions)).Script;
+        Assert.Contains(@"-i -a ""D:\Pilotes\net\net.inf""", script, StringComparison.Ordinal);
+        Assert.Contains(@"-i -a ""D:\Pilotes\audio\audio.inf""", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("/add-driver", script, StringComparison.Ordinal);
+        Assert.Contains(Build(From(@"D:\Un"), server, inputs: inputs).Steps.CommandLines(), c => c.EndsWith(@"-i -a ""D:\Un\seul.inf""", StringComparison.Ordinal));
+        Assert.Contains(Build(From(@"D:\Un"), inputs: inputs).Steps.CommandLines(), c => c.Contains("/add-driver", StringComparison.Ordinal));
     }
 
     [Fact]

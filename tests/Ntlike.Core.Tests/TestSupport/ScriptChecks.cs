@@ -238,10 +238,18 @@ public static class ScriptChecks
                 'Copy-UserInternationalSettingsToSystem', 'Get-InstalledLanguage', 'Install-Language', 'Set-SystemPreferredUILanguage', 'Uninstall-Language')
             # Fonctions qui savent se passer de la commande : liste vide, présence vérifiée avant, ou autre méthode ensuite.
             $aware = @('Install-NtlikeWingetModulePackage', 'Get-NtlHostCapabilities', 'Sync-NtlCapabilities', 'Add-NtlLanguage', 'Sync-NtlRemovedLanguages',
-                'Sync-NtlLanguages', 'Sync-NtlDefaultLanguage', 'Set-NtlSystemAccountLanguage')
+                'Sync-NtlLanguages', 'Sync-NtlDefaultLanguage', 'Set-NtlSystemAccountLanguage', 'Test-NtlLink')
             $parameters = @('NoNewline', 'InformationAction', 'InformationVariable', 'SkipLast', 'FullyQualifiedModule', 'IncludeInvocationHeader', 'OutputDirectory', 'NoWait')
             $types = @('InformationRecord', 'HostInformationMessage', 'CodeGeneration', 'RuntimeInformation', 'ArgumentCompleter')
             $members = @('new', 'FromUnixTimeSeconds', 'FromUnixTimeMilliseconds', 'ToUnixTimeSeconds', 'ToUnixTimeMilliseconds', 'GetRSAPrivateKey', 'GetRSAPublicKey')
+            # PowerShell 5.0 l'a ajoutée aux fichiers : avant, elle est vide sans erreur. « Target », venue avec elle, est aussi un nom de nos données.
+            $properties = @('LinkType')
+            $isAware = {
+                param($n)
+                $function = $n.Parent
+                while ($function -and ($function -isnot [System.Management.Automation.Language.FunctionDefinitionAst])) { $function = $function.Parent }
+                $function -and ($aware -contains $function.Name)
+            }
             foreach ($node in $ast.FindAll({ param($n) $true }, $true)) {
                 $found = $null
                 $kind = $node.GetType().Name
@@ -249,9 +257,7 @@ public static class ScriptChecks
                 elseif ($kind -eq 'CommandAst') {
                     $name = $node.GetCommandName()
                     if ($commands -contains $name) {
-                        $function = $node.Parent
-                        while ($function -and ($function -isnot [System.Management.Automation.Language.FunctionDefinitionAst])) { $function = $function.Parent }
-                        if ((-not $function) -or ($aware -notcontains $function.Name)) { $found = $name }
+                        if (-not (& $isAware $node)) { $found = $name }
                     }
                     elseif (($name -eq 'Get-ChildItem') -and ($node.Extent.Text -match ' -Depth\b')) { $found = 'Get-ChildItem -Depth' }
                     elseif (($name -eq 'New-Item') -and ($node.Extent.Text -match '\b(SymbolicLink|Junction|HardLink)\b')) { $found = 'New-Item, lien' }
@@ -261,6 +267,7 @@ public static class ScriptChecks
                 elseif (($node -is [System.Management.Automation.Language.RedirectionAst]) -and ([int]$node.FromStream -eq 6)) { $found = 'flux 6' }
                 elseif ((($kind -eq 'TypeExpressionAst') -or ($kind -eq 'TypeConstraintAst')) -and ($types -contains $node.TypeName.FullName.Split('.')[-1])) { $found = '[' + $node.TypeName.FullName + ']' }
                 elseif (($kind -eq 'InvokeMemberExpressionAst') -and $node.Static -and ($members -contains [string]$node.Member.Value)) { $found = '::' + $node.Member.Value + '()' }
+                elseif (($kind -eq 'MemberExpressionAst') -and (-not $node.Static) -and ($properties -contains [string]$node.Member.Value) -and -not (& $isAware $node)) { $found = '.' + $node.Member.Value }
                 if ($found) { $problems.Add("Ligne $($node.Extent.StartLineNumber): absent de PowerShell 4.0 ou de Windows Server 2012 R2 : $found") }
             }
         }
