@@ -340,9 +340,11 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
         private void Iso(ImageSource source, Container? container, int depth)
         {
             var names = new List<(string Path, Func<ImageSource> Open)>();
-            var hasIso = Iso9660Image.IsIso(source);
-            using var iso = hasIso ? Iso9660Image.Open(source, leaveOpen: true) : null;
-            if (UdfImage.Open(source) is { } udf)
+
+            // Avec l'UDF, l'arborescence ISO 9660 ne sert pas : une image amorçable qui n'a que l'UDF peut n'en garder que les descripteurs.
+            var udf = UdfImage.Open(source);
+            using var iso = udf is null && Iso9660Image.IsIso(source) ? Iso9660Image.Open(source, leaveOpen: true) : null;
+            if (udf is not null)
             {
                 names.AddRange(udf.Files().Select(f => (f.Path, f.Open)));
             }
@@ -352,7 +354,7 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
             }
 
             // Le micrologiciel démarre un CD par son image El Torito, une clé écrite avec l'ISO par efi\boot : les deux comptent.
-            foreach (var boot in (iso?.BootImages ?? []).Where(b => b is { Platform: 0xEF, Bootable: true } && b.Offset < source.Length))
+            foreach (var boot in Iso9660Image.BootImagesOf(source).Where(b => b is { Platform: 0xEF, Bootable: true } && b.Offset < source.Length))
             {
                 File(source.Slice(boot.Offset, source.Length - boot.Offset), "El Torito", container, depth: depth);
             }

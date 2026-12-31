@@ -80,7 +80,6 @@ public sealed class Iso9660Image : IDisposable
         _leaveOpen = leaveOpen;
 
         byte[]? primary = null, joliet = null;
-        long bootCatalog = 0;
         for (var sector = 16; sector < 16 + 64 && (sector + 1L) * Sector <= source.Length; sector++)
         {
             var d = ReadBytes((long)sector * Sector, Sector);
@@ -91,9 +90,6 @@ public sealed class Iso9660Image : IDisposable
 
             switch (d[0])
             {
-                case 0 when d.AsSpan(7, 23).SequenceEqual("EL TORITO SPECIFICATION"u8):
-                    bootCatalog = BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(0x47));
-                    break;
                 case 1:
                     primary ??= d;
                     break;
@@ -144,7 +140,7 @@ public sealed class Iso9660Image : IDisposable
             _root = RootOf(joliet);
         }
 
-        BootImages = bootCatalog == 0 || (bootCatalog + 1) * Sector > source.Length ? [] : ReadBootCatalog(bootCatalog * Sector);
+        BootImages = BootImagesOf(source);
     }
 
     public string VolumeId { get; }
@@ -209,6 +205,30 @@ public sealed class Iso9660Image : IDisposable
     internal static Iso9660Image Open(ImageSource source, bool leaveOpen = false) => new(source, leaveOpen);
 
     internal static bool IsIso(ImageSource source) => source.Length >= 17 * Sector && source.Read((16 * Sector) + 1, 5).AsSpan().SequenceEqual("CD001"u8);
+
+    /// <summary>
+    /// Images d'amorçage du catalogue El Torito, trouvées comme le micrologiciel les trouve : par l'enregistrement d'amorçage, que la norme place
+    /// au secteur 17. Une image amorçable qui n'a que l'UDF le garde sans arborescence ISO 9660.
+    /// </summary>
+    internal static IReadOnlyList<IsoBootImage> BootImagesOf(ImageSource source)
+    {
+        long catalog = 0;
+        for (var sector = 16; sector < 16 + 64 && (sector + 1L) * Sector <= source.Length; sector++)
+        {
+            var d = source.Read((long)sector * Sector, Sector);
+            var isDescriptor = d.AsSpan(1, 5).SequenceEqual("CD001"u8);
+            if (isDescriptor && d[0] == 0 && d.AsSpan(7, 23).SequenceEqual("EL TORITO SPECIFICATION"u8))
+            {
+                catalog = BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(0x47));
+            }
+            else if (sector > 16 && (!isDescriptor || d[0] == 255))
+            {
+                break;
+            }
+        }
+
+        return catalog == 0 || (catalog + 1) * Sector > source.Length ? [] : ReadBootCatalog(source, catalog * Sector);
+    }
 
     internal static bool HasUdf(ImageSource source)
     {
@@ -634,10 +654,10 @@ public sealed class Iso9660Image : IDisposable
         return new DirectoryRef((long)record.Extent * _blockSize, record.Size);
     }
 
-    private List<IsoBootImage> ReadBootCatalog(long offset)
+    private static List<IsoBootImage> ReadBootCatalog(ImageSource source, long offset)
     {
         // Entrée de validation, entrée par défaut, puis sections (0x90 : une autre suit ; 0x91 : la dernière).
-        var data = ReadBytes(offset, Sector);
+        var data = source.Read(offset, Sector);
         var images = new List<IsoBootImage>();
         if (data[0] != 1 || data[30] != 0x55 || data[31] != 0xAA)
         {

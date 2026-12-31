@@ -29,6 +29,8 @@ et celui de `wdsmgfw.efi` sont à part (`BootFile.Kind`). `ComputerSecureBoot.Fa
 
 - `BootAuditor.ReadAsync(source)` : fichier, dossier, ISO, WIM, image FAT, `http(s)://`, `tftp://`, et ce qu'ils contiennent. Ni montage, ni droits.
   `Sources/` lit WIM (XPRESS, LZX), FAT et UDF. La compression solide (`.esd`) et les `.swm` donnent un problème dans `BootAudit.Problems`.
+  D'une ISO, les fichiers viennent de l'UDF quand il y en a un, et l'image El Torito de l'enregistrement d'amorçage (`Iso9660Image.BootImagesOf`) :
+  une ISO faite par Windows (IMAPI2) n'a que l'UDF, et peut ne garder de l'ISO 9660 que ses descripteurs.
 - `BootAuditRow.IsEntry` : premier fichier que le micrologiciel ouvre. `BootAudit.Blocked(famille)` ne garde que ceux-là.
 - `BootForecast.Of(preset, audit)` : chargeurs que le preset donnera à l'ISO, au kit réseau et au disque des PC, avant la construction.
 - `VerifyBootFilesAction` relit le support produit (étapes `iso.secureboot`, `net-kit-secureboot`, clé USB) et l'inscrit au rapport.

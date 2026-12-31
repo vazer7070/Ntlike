@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Ntlike.Tests.Shared;
 
-/// <summary>Image UDF 1.02 d'essai, avec un ISO 9660 qui ne montre rien : la forme des ISO de Windows.</summary>
+/// <summary>Image UDF 1.02 d'essai, avec un ISO 9660 qui ne montre rien : la forme des ISO de Windows. Les deux lecteurs d'UDF la lisent.</summary>
 internal sealed class TestUdf
 {
     private const int Block = 2048;
@@ -49,6 +49,9 @@ internal sealed class TestUdf
         var volume = Descriptor(6);
         BinaryPrimitives.WriteInt32LittleEndian(volume.AsSpan(212), Block);
         Address(set).CopyTo(volume, 248);
+        // Une table d'une seule partition, de type 1.
+        BinaryPrimitives.WriteInt32LittleEndian(volume.AsSpan(264), 6);
+        BinaryPrimitives.WriteInt32LittleEndian(volume.AsSpan(268), 1);
         volume[440] = 1;
         volume[441] = 6;
         volume.CopyTo(image, 261 * Block);
@@ -61,11 +64,50 @@ internal sealed class TestUdf
         return image;
     }
 
+    /// <summary>
+    /// La même image, amorçable comme une ISO faite sans ISO 9660 : enregistrement d'amorçage au secteur 17, catalogue d'une seule image UEFI
+    /// au secteur 19, suite de reconnaissance de l'UDF à la place des dossiers ISO 9660, image d'amorçage après l'UDF.
+    /// </summary>
+    public byte[] ToBootableArray(byte[] boot)
+    {
+        var udf = ToArray();
+        var image = new byte[udf.Length + boot.Length];
+        udf.CopyTo(image, 0);
+        boot.CopyTo(image, udf.Length);
+        image.AsSpan(17 * Block, 6 * Block).Clear();
+        var record = image.AsSpan(17 * Block, Block);
+        "CD001"u8.CopyTo(record[1..]);
+        record[6] = 1;
+        "EL TORITO SPECIFICATION"u8.CopyTo(record[7..]);
+        BinaryPrimitives.WriteInt32LittleEndian(record[0x47..], 19);
+        var end = image.AsSpan(18 * Block, Block);
+        end[0] = 255;
+        "CD001"u8.CopyTo(end[1..]);
+        end[6] = 1;
+        var catalog = image.AsSpan(19 * Block, Block);
+        (catalog[0], catalog[1], catalog[30], catalog[31], catalog[32]) = (1, 0xEF, 0x55, 0xAA, 0x88);
+        BinaryPrimitives.WriteInt32LittleEndian(catalog[40..], udf.Length / Block);
+        foreach (var (id, sector) in new[] { ("BEA01", 20), ("NSR02", 21), ("TEA01", 22) })
+        {
+            Encoding.ASCII.GetBytes(id).CopyTo(image, (sector * Block) + 1);
+            image[(sector * Block) + 6] = 1;
+        }
+
+        return image;
+    }
+
     private static byte[] Descriptor(ushort tag)
     {
         var data = new byte[Block];
-        BinaryPrimitives.WriteUInt16LittleEndian(data, tag);
+        Tag(data, tag);
         return data;
+    }
+
+    /// <summary>Étiquette d'un descripteur et sa somme de contrôle ; le reste de l'étiquette reste à zéro.</summary>
+    private static void Tag(Span<byte> data, ushort tag)
+    {
+        BinaryPrimitives.WriteUInt16LittleEndian(data, tag);
+        data[4] = (byte)((tag & 0xFF) + (tag >> 8));
     }
 
     private static byte[] Address(int block)
@@ -132,7 +174,7 @@ internal sealed class TestUdf
     {
         var text = name.Length == 0 ? [] : name.Any(c => c > 255) ? [16, .. Encoding.BigEndianUnicode.GetBytes(name)] : (byte[])[8, .. Encoding.Latin1.GetBytes(name)];
         var data = new byte[(38 + text.Length + 3) & ~3];
-        BinaryPrimitives.WriteUInt16LittleEndian(data, 257);
+        Tag(data, 257);
         data[18] = kind;
         data[19] = (byte)text.Length;
         Address(entry).CopyTo(data, 20);

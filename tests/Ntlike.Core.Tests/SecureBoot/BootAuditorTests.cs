@@ -91,6 +91,45 @@ public sealed class BootAuditorTests : IDisposable
         Assert.StartsWith("install.esd : ", Assert.Single(audit.Problems), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Une ISO amorçable qui n'a que l'UDF garde pour El Torito des descripteurs ISO 9660 sans arborescence, ou aucun : elle se lit, et l'image
+    /// que le micrologiciel démarre aussi.
+    /// </summary>
+    [Theory]
+    [InlineData("racine vide")]
+    [InlineData("sans descripteur primaire")]
+    [InlineData("sans ISO 9660")]
+    public void Bootable_udf_iso_is_read_without_an_iso9660_tree(string layout)
+    {
+        var image = new TestUdf().File("efi/boot/bootx64.efi", Boot2023).File("bootmgr.efi", Boot2023).ToBootableArray(TestFat.Image("bootx64.efi", Boot2011));
+        var primary = image.AsSpan(16 * 2048, 2048);
+        switch (layout)
+        {
+            case "racine vide":
+                primary.Slice(158, 16).Clear();
+                break;
+            case "sans descripteur primaire":
+                primary[0] = 3;
+                break;
+            default:
+                primary.Clear();
+                "BEA01"u8.CopyTo(primary[1..]);
+                break;
+        }
+
+        Write("win.iso", image);
+
+        var audit = Auditor.ReadPath(Path.Combine(_folder, "win.iso"));
+
+        Assert.Equal(
+            """
+            El Torito · EFI/BOOT|BOOTX64.EFI|Windows Production PCA 2011|SVN 5.0|entrée|oon
+            |bootmgr.efi|Windows UEFI CA 2023|SVN 7.0||noo
+            efi/boot|bootx64.efi|Windows UEFI CA 2023|SVN 7.0|entrée|noo
+            """.ReplaceLineEndings("\n"), Table(audit));
+        Assert.Empty(audit.Problems);
+    }
+
     [Fact]
     public void Media_folder_keeps_the_images_of_its_iso_aside()
     {
