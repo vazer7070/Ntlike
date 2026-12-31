@@ -53,6 +53,11 @@ public sealed partial class DiskSectionViewModel : SectionViewModel
         RecoverySize = Number("unattend.recoveryPartitionSizeMb", "Partition de récupération (Mo)", () => Options.RecoveryPartitionSizeMb, v => Options.RecoveryPartitionSizeMb = v);
         LayoutIssue = Slot("unattend.diskLayout");
         WipeIssue = Slot("unattend.wipeDisk");
+        Partitions.CollectionChanged += (_, _) =>
+        {
+            MoveUpCommand.NotifyCanExecuteChanged();
+            MoveDownCommand.NotifyCanExecuteChanged();
+        };
         OnReload(LoadPartitions);
         LoadPartitions();
     }
@@ -198,10 +203,14 @@ public sealed partial class DiskSectionViewModel : SectionViewModel
         }
     }
 
-    [RelayCommand]
+    private bool CanMoveUp(PartitionRowViewModel? row) => row is not null && Partitions.IndexOf(row) > 0;
+
+    private bool CanMoveDown(PartitionRowViewModel? row) => row is not null && Partitions.IndexOf(row) is >= 0 and var index && index < Partitions.Count - 1;
+
+    [RelayCommand(CanExecute = nameof(CanMoveUp))]
     private void MoveUp(PartitionRowViewModel? row) => Move(row, -1);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanMoveDown))]
     private void MoveDown(PartitionRowViewModel? row) => Move(row, 1);
 
     [RelayCommand]

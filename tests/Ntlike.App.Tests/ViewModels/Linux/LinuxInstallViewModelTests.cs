@@ -138,6 +138,9 @@ public sealed class LinuxInstallViewModelTests
         page.Partitions.MoveUpCommand.Execute(row);
         Assert.Equal(["/", "/srv", "/home"], list.Select(p => p.Mount));
         Assert.Same(row, page.Partitions.Rows[1]);
+        Assert.False(page.Partitions.MoveUpCommand.CanExecute(page.Partitions.Rows[0]));
+        Assert.False(page.Partitions.MoveDownCommand.CanExecute(page.Partitions.Rows[2]));
+        Assert.True(page.Partitions.MoveDownCommand.CanExecute(row));
         page.Partitions.MoveUpCommand.Execute(page.Partitions.Rows[0]);
         page.Partitions.MoveDownCommand.Execute(page.Partitions.Rows[2]);
         Assert.Equal(["/", "/srv", "/home"], list.Select(p => p.Mount));

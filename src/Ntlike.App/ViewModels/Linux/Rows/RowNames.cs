@@ -52,6 +52,11 @@ public sealed partial class RowNames : ObservableObject
         Label = label;
         _list = list ?? throw new ArgumentNullException(nameof(list));
         _changed = changed ?? throw new ArgumentNullException(nameof(changed));
+        Rows.CollectionChanged += (_, _) =>
+        {
+            MoveUpCommand.NotifyCanExecuteChanged();
+            MoveDownCommand.NotifyCanExecuteChanged();
+        };
         Load();
     }
 
@@ -171,10 +176,14 @@ public sealed partial class RowNames : ObservableObject
         Store();
     }
 
-    [RelayCommand]
+    private bool CanMoveUp(RowName? row) => row is not null && Rows.IndexOf(row) > 0;
+
+    private bool CanMoveDown(RowName? row) => row is not null && Rows.IndexOf(row) is >= 0 and var index && index < Rows.Count - 1;
+
+    [RelayCommand(CanExecute = nameof(CanMoveUp))]
     private void MoveUp(RowName row) => Move(row, -1);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanMoveDown))]
     private void MoveDown(RowName row) => Move(row, 1);
 
     private void Move(RowName row, int delta)
