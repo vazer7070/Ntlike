@@ -24,8 +24,11 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 - L'ISO (`output.createIso`) et le disque virtuel d'un preset s'y écrivent aussi, quel que soit le résultat ; `compose:place` les met à la place que
   dit le preset (`Staging.Places`), ou à côté de l'image sans chemin.
 - `compose:check` lit le journal (étapes, mises à jour), puis relit la nouvelle image (`CompositionExpectation`). Une autre édition que celles
-  demandées, une autre architecture ou un build d'avant l'image de départ arrêtent tout ; une langue demandée absente, une image illisible sont
-  des avertissements. Une édition que le preset change (`settings.edition`) n'est pas comparée.
+  demandées, une autre architecture, un build d'avant l'image de départ ou d'avant la mise à jour cumulative choisie (`ChosenLevel` : build écrit,
+  ou titre que le catalogue donne au numéro KB), une langue demandée qu'aucune édition n'a, un résultat sans image d'installation lisible arrêtent
+  tout ; les autres défauts trouvés sont des avertissements. Une langue n'est absente que si aucune édition ne l'a (`LacksLanguage` : une édition
+  par langue avec `languages.layout`). La langue par défaut d'un téléchargement, que personne n'a demandée, ne donne qu'un avertissement. Une
+  édition que le preset change (`settings.edition`) n'est pas comparée.
 - L'échec d'une étape que le plan tolère (`FailurePolicy.Continue`, donnée par `CheckCompositionAction.Tolerated`) n'arrête rien : avertissement du
   rapport, gardé dans `CompositionState.Warnings`, et la demande répond « construite ».
 - Une mise à jour absente n'arrête que si la composition l'a choisie (`CheckCompositionAction.Updates`) : un paquet du preset « non applicable », un
@@ -36,18 +39,25 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 - Une publication en échec (serveur éteint, partage plein) arrête `compose:place` : l'image d'avant reste, `Pending` aussi, et la demande suivante
   refait cette publication seule (raison « Publication à refaire. »), puis met l'image en place.
 - Scripts WDS : la nouvelle image entre d'abord sous un autre nom ; l'ancienne n'est retirée qu'ensuite. WDS refuse deux fichiers du même nom.
-- Une image `.wim` du disque est exportée dans `Output` comme un ESD (`SourceKind.Esd`, étape `install.convert`) : le fichier gardé n'est jamais
-  écrit et garde ses éditions. Deux exceptions : la source est déjà ce fichier de `Output` (modifiée sur place, `NTL-DISM-006`), ou le résultat
-  aurait le nom de cette copie (`NTL-CMP-012`, sinon l'image gardée serait remplacée avant le contrôle).
+- Une image `.wim`, `.esd` ou `.swm` du disque est copiée ou convertie dans `Temp\composition\<nom>.wim` (`BuildRequest.WorkingImagePath`, étapes
+  `install.copy` et `install.convert`) : le fichier de départ n'est jamais écrit et garde ses éditions, où qu'il soit, et rien n'est écrit dans
+  `Output` sous son nom. Seul un résultat qui prendrait la place du fichier de départ est refusé (`NTL-CMP-012`, `ReplacesSource`).
+- Une image seule ne donne ni dossier ni ISO (`NTL-CMP-012`, dès `PrepareAsync` : `compose check` et la page le disent) : elle n'a ni programme
+  d'installation ni boot.wim.
 - L'emplacement n'est pas dans l'empreinte : `CompositionCheck` compare celui d'aujourd'hui à `state.Path` (`CompositionPlanner.IsAt`, extension
   mise à part) et donne « Nouvel emplacement » comme raison de construire. L'image est refaite là, pas copiée : l'état ne connaît pas les
   autres fichiers (rapport, ISO ou disque du preset, fichiers Linux).
 - Un fichier qui n'est plus celui de NTLike (taille ou date changée) est comparé à ce qui est demandé (`CompositionCheck.IsAnother` : éditions,
-  langues) : l'image d'une autre composition au même emplacement n'est jamais dite à jour. `NTL-CMP-106` nomme cette autre composition.
+  langues) : l'image d'une autre composition au même emplacement n'est jamais dite à jour. `NTL-CMP-106` nomme cette autre composition. Quand
+  cette autre a construit là (`CompositionCheckOptions.IsShared`), le fichier n'est pas celui de la composition même avec ses éditions et ses langues.
 - Un fichier de définition illisible n'est pas omis : `CompositionStore.ListUnreadable` et `FindUnreadable` le rendent avec l'erreur de lecture.
-  `compose list` et la page l'affichent, `show`, `check` et `build` disent « Composition illisible », `build --all` finit par un code non nul.
+  `compose list` et la page l'affichent, `show`, `check`, `set` et `build` disent « Composition illisible », `build --all` finit par un code non
+  nul. Ni `compose set` ni la page (« Une définition illisible porte ce nom. ») ne le remplacent par une composition neuve ; `compose delete`
+  l'oublie (`CompositionStore.Delete(UnreadComposition)`).
 - Le build que le preset fige vaut pour une composition aux dernières mises à jour (`CompositionPlanner.WithPresetBuild`, appliqué dès
-  `PrepareAsync` : image de départ, recherche, empreinte) ; une composition qui choisit garde son choix. `NTL-CMP-107` dit lequel est retenu.
+  `PrepareAsync` : image de départ, recherche, empreinte) ; une composition qui choisit garde son choix. `NTL-CMP-107` dit lequel est retenu,
+  en avertissement quand l'image gardée est au-delà du build figé. Gardée par une version qui écartait ce build, l'image est refaite avec la
+  raison « Build figé par le preset » (`CompositionCheckOptions.FrozenBuild` : l'empreinte gardée est celle de la composition telle qu'écrite).
   `updates.online.enabled` et `bootImage.*` du preset restent remplacés par la composition.
 - Le résultat WIM est un seul fichier : `Adapt` ôte le découpage du preset (`output.splitImage`), qui reste pour un dossier ou une ISO.
 - Un dossier produit remplace tout ce que contient sa place : `OccupiedFolder` refuse un dossier qui n'est pas l'image gardée, ou qui a changé depuis.
@@ -58,8 +68,9 @@ Un seul avancement : `Meter` donne au téléchargement et à chaque étape sa pa
 Jamais une date. Une image est à refaire si :
 
 - sa définition ou le contenu du preset a changé (`Composition.Fingerprint` ; ni le nom, ni l'essai, ni l'emplacement) ;
-- l'image de départ publiée n'est plus la même (`CompositionBase.Id`). Avec un build choisi, un support refait au-delà de ce build n'en est pas une, et la
-  première construction part du support le plus récent qui ne le dépasse pas ;
+- l'image de départ publiée n'est plus la même (`CompositionBase.Id`). Avec un build choisi, par son numéro ou par un numéro KB (`ChosenLevel`), un
+  support refait au-delà de ce build n'en est pas une, et la construction part du support le plus récent qui ne le dépasse pas : celui du
+  catalogue, sinon celui qui est encore dans la bibliothèque (`Images`). `NTL-UPD-039` ne reste que s'il n'y en a plus ;
 - une mise à jour publiée n'est pas dans l'image. `ImageUpdateReader` lit ses paquets ; une ISO qui n'est plus lisible donne `NTL-CMP-102` et sa liste de
   construction compte ;
 - Linux : un paquet installé a une version plus récente dans ses dépôts. Ceux que leur dépôt retenait déjà à la construction ne comptent pas ;
@@ -77,7 +88,8 @@ Image à jour avec `--if-newer` : la construction arrêtée de cette composition
 dossier `.nouveau` supprimé et `Pending` effacé (`LeaveStoppedAsync`). Elle ne refuse plus les autres compositions la nuit suivante.
 
 Le journal porte le nom de la composition (`BuildJournal.Composition`) : « Reprendre » de la page « Appliquer » et `ntlike build --resume` la
-rendent à `Composer.BuildAsync`. Refait depuis le preset seul, le plan n'aurait ni les mises à jour, ni le contrôle, ni l'essai.
+rendent à `Composer.BuildAsync`. Refait depuis le preset seul, le plan n'aurait ni les mises à jour, ni le contrôle, ni l'essai. Le journal d'une
+version qui ne l'écrivait pas revient à la composition dont `Pending.BuildId` est le sien (`CompositionStore.OwnerOf`).
 
 ## Durée annoncée
 

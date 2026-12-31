@@ -13,14 +13,20 @@ namespace Ntlike.Core.Compose;
 
 /// <summary>Ce que la nouvelle image Windows doit être, d'après la demande et l'image de départ.</summary>
 /// <param name="Editions">Éditions demandées (<c>Professional</c>) ; vide = non comparées.</param>
-/// <param name="Languages">Langues demandées ; vide = celles de l'image de départ.</param>
+/// <param name="Languages">Langues que la composition demande elle-même : chacune doit être dans une édition au moins ; vide = non comparées.</param>
 /// <param name="Architecture">Architecture de l'image de départ.</param>
 /// <param name="Build">Build de l'image de départ.</param>
-/// <param name="Revision">Sa révision.</param>
+/// <param name="Revision">Révision à atteindre : celle de l'image de départ, ou de la mise à jour cumulative que la composition a choisie.</param>
 public sealed record CompositionExpectation(IReadOnlyList<string> Editions, IReadOnlyList<string> Languages, ImageArchitecture Architecture, int? Build, int? Revision)
 {
     /// <summary>Image à relire : fichier ou dossier construit.</summary>
     public string Image { get; init; } = string.Empty;
+
+    /// <summary>Langue d'un téléchargement qui n'en demande pas : son absence reste un avertissement.</summary>
+    public string? DefaultLanguage { get; init; }
+
+    /// <summary><see cref="Revision"/> est celle d'une mise à jour cumulative choisie, au-delà de l'image de départ.</summary>
+    public bool IsUpdated { get; init; }
 }
 
 /// <summary>
@@ -93,7 +99,8 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
 
     /// <summary>
     /// Relit l'image construite : le journal dit ce qui a été fait, pas ce qu'une commande du preset ou un autre programme a mis à sa place.
-    /// Une autre édition, une autre architecture ou un build d'avant l'image de départ font une autre image que celle demandée.
+    /// Une autre édition, une autre architecture, un build d'avant l'image de départ ou d'avant la mise à jour cumulative choisie, une langue
+    /// demandée qu'aucune édition n'a, ou un résultat sans image d'installation lisible font une autre image que celle demandée.
     /// </summary>
     private static void Compare(CompositionExpectation expected, IHostedActionContext context)
     {
@@ -104,36 +111,62 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
         {
-            context.Warn($"Nouvelle image non relue : {ShortText.Cut(ex.Message, 100)}");
+            // Sans image d'installation lisible, rien ne dit que c'est l'image demandée : elle ne remplace pas celle qui marche.
+            var reason = ShortText.Cut(ex.Message.TrimEnd('.', ' '), 50);
+            context.Fail($"Nouvelle image illisible : {reason}{(reason.EndsWith('…') ? " " : ". ")}L'image précédente reste en place.");
             return;
         }
 
-        foreach (var language in expected.Languages.Where(l => images.Any(i => i.Languages.Count > 0 && !i.Languages.Contains(l, StringComparer.OrdinalIgnoreCase))))
+        if (expected.DefaultLanguage is { } usual && LacksLanguage(images, usual))
         {
-            context.Warn($"Langue demandée absente de la nouvelle image : {language}.");
+            context.Warn($"Langue absente de la nouvelle image : {usual}.");
         }
 
         var editions = images.Select(i => i.EditionId).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        string? problem = null;
-        if (expected.Editions.Count > 0 && editions.Count > 0 && !editions.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(expected.Editions))
+        var problems = new List<string>();
+        if (images.Count == 0)
         {
-            problem = $"Éditions de la nouvelle image : {ShortText.Cut(string.Join(", ", editions), 30)}, au lieu de {ShortText.Cut(string.Join(", ", expected.Editions), 30)}.";
+            problems.Add("La nouvelle image ne contient aucune édition.");
         }
-        else if (images.FirstOrDefault(i => i.Architecture != ImageArchitecture.Unknown && expected.Architecture != ImageArchitecture.Unknown && i.Architecture != expected.Architecture) is { } other)
+        else if (expected.Editions.Count > 0 && editions.Count > 0 && !editions.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(expected.Editions))
         {
-            problem = $"Architecture de la nouvelle image : {ImageArchitectures.Tag(other.Architecture)}, au lieu de {ImageArchitectures.Tag(expected.Architecture)}.";
-        }
-        else if (expected.Build is { } build && images.Where(i => i.Build is not null).MinBy(i => (i.Build, i.ServicePackBuild ?? 0)) is { } lowest
-            && (lowest.Build!.Value, lowest.ServicePackBuild ?? 0).CompareTo((build, expected.Revision ?? 0)) < 0)
-        {
-            problem = $"Build de la nouvelle image : {CompositionSources.VersionOf([lowest])}, en deçà de l'image de départ ({build}.{expected.Revision ?? 0}).";
+            problems.Add($"Éditions de la nouvelle image : {ShortText.Cut(string.Join(", ", editions), 30)}, au lieu de {ShortText.Cut(string.Join(", ", expected.Editions), 30)}.");
         }
 
-        if (problem is not null)
+        if (images.FirstOrDefault(i => i.Architecture != ImageArchitecture.Unknown && expected.Architecture != ImageArchitecture.Unknown && i.Architecture != expected.Architecture) is { } other)
         {
-            context.Fail($"{problem} L'image précédente reste en place.");
+            problems.Add($"Architecture de la nouvelle image : {ImageArchitectures.Tag(other.Architecture)}, au lieu de {ImageArchitectures.Tag(expected.Architecture)}.");
+        }
+
+        if (expected.Build is { } build && images.Where(i => i.Build is not null).MinBy(i => (i.Build, i.ServicePackBuild ?? 0)) is { } lowest
+            && (lowest.Build!.Value, lowest.ServicePackBuild ?? 0).CompareTo((build, expected.Revision ?? 0)) < 0)
+        {
+            problems.Add($"Build de la nouvelle image : {CompositionSources.VersionOf([lowest])}, en deçà de {(expected.IsUpdated ? "la mise à jour demandée" : "l'image de départ")} ({build}.{expected.Revision ?? 0}).");
+        }
+
+        if (expected.Languages.Where(l => LacksLanguage(images, l)).ToList() is { Count: > 0 } absent)
+        {
+            problems.Add($"Langue demandée absente de la nouvelle image : {ShortText.Cut(string.Join(", ", absent), 60)}.");
+        }
+
+        // Le premier défaut arrête ; les autres sont dits avec lui.
+        foreach (var problem in problems.Skip(1))
+        {
+            context.Warn(problem);
+        }
+
+        if (problems.Count > 0)
+        {
+            context.Fail($"{problems[0]} L'image précédente reste en place.");
         }
     }
+
+    /// <summary>
+    /// Aucune édition n'a cette langue. Avec une édition par langue (<c>languages.layout</c>), chacune n'en porte qu'une : une langue n'est
+    /// pas absente parce qu'une édition ne l'a pas. Des éditions qui ne disent pas leurs langues ne prouvent rien.
+    /// </summary>
+    internal static bool LacksLanguage(IReadOnlyList<WimImageInfo> images, string language) =>
+        images.Any(i => i.Languages.Count > 0) && !images.Any(i => i.Languages.Contains(language, StringComparer.OrdinalIgnoreCase));
 
     /// <summary>Échecs que le plan tolère, avant la mise en place : l'image est publiée avec eux.</summary>
     internal static IReadOnlyList<string> AcceptedIn(BuildJournal journal, IReadOnlyList<string> tolerated) =>

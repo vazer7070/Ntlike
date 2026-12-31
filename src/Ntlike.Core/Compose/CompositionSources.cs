@@ -38,6 +38,9 @@ internal sealed record CompositionSource
     /// <summary>Version annoncée (<c>26200.6584</c>, <c>24.04</c>).</summary>
     public string? Version { get; init; }
 
+    /// <summary>Build et révision de la mise à jour cumulative choisie, quand la composition en choisit une et que son niveau est connu.</summary>
+    public ChosenLevel? Level { get; init; }
+
     public IReadOnlyList<ValidationIssue> Issues { get; init; } = [];
 
     /// <summary>Fichiers qui seront là après le téléchargement.</summary>
@@ -59,10 +62,41 @@ internal sealed class CompositionSources(ComposeServices services)
 {
     private const string EnglishMedia = "en-US";
 
-    public Task<CompositionSource> FindAsync(Composition composition, string workspace, bool refresh, CancellationToken cancellationToken) =>
-        composition.Source is { Length: > 0 } ? Task.Run(() => FromDisk(composition, cancellationToken), cancellationToken)
-        : composition.System == PresetSystem.Linux ? FindLinuxAsync(composition, workspace, refresh, cancellationToken)
-        : FindWindowsAsync(composition, workspace, refresh, cancellationToken);
+    public async Task<CompositionSource> FindAsync(Composition composition, string workspace, bool refresh, CancellationToken cancellationToken)
+    {
+        if (composition.Source is not { Length: > 0 })
+        {
+            return composition.System == PresetSystem.Linux
+                ? await FindLinuxAsync(composition, workspace, refresh, cancellationToken).ConfigureAwait(false)
+                : await FindWindowsAsync(composition, workspace, refresh, cancellationToken).ConfigureAwait(false);
+        }
+
+        var source = await Task.Run(() => FromDisk(composition, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return composition.System == PresetSystem.Windows ? source with { Level = await LevelOfAsync(composition, source.Images, cancellationToken).ConfigureAwait(false) } : source;
+    }
+
+    /// <summary>
+    /// Niveau de la mise à jour cumulative choisie : écrit dans la composition (<c>26200.8037</c>), ou lu dans le titre que le catalogue donne
+    /// à son numéro KB. Null si la composition n'en choisit pas, ou si le catalogue ne le dit pas (titres de Windows 10, catalogue muet : la
+    /// recherche des mises à jour le dira).
+    /// </summary>
+    private async Task<ChosenLevel?> LevelOfAsync(Composition composition, IReadOnlyList<WimImageInfo> images, CancellationToken cancellationToken)
+    {
+        if (ChosenLevel.Of(composition) is { } written)
+        {
+            return written;
+        }
+
+        if (composition.Updates != CompositionUpdates.Build || UpdateChoice.Parse(composition.Build) is not { Kb: not null } chosen
+            || images.FirstOrDefault(i => i.Build is not null && UpdateTarget.From(i) is not null) is not { } image)
+        {
+            return null;
+        }
+
+        var advices = await new UpdateAdvisor(services.Updates)
+            .AdviseAsync(UpdateTarget.From(image)! with { Chosen = chosen }, [UpdateKind.Cumulative], includePreviews: true, CatalogRead.Normal, null, cancellationToken).ConfigureAwait(false);
+        return advices.FirstOrDefault(a => a.Kind == UpdateKind.Cumulative)?.Title?.Revision is { } revision ? new ChosenLevel(image.Build!.Value, revision) : null;
+    }
 
     /// <summary>Relit l'image une fois sur le disque.</summary>
     public CompositionSource Read(CompositionSource source, string path, Composition composition, CancellationToken cancellationToken)
@@ -191,11 +225,24 @@ internal sealed class CompositionSources(ComposeServices services)
                 "Éditions proposées :\n" + string.Join('\n', published.Select(i => string.Join(", ", i.Editions)).Distinct()), "editions");
         }
 
-        // Un build choisi ne s'atteint que d'un support qui ne l'a pas dépassé : le plus récent de ceux-là, tant que le catalogue en propose.
-        if (composition.Updates == CompositionUpdates.Build && UpdateChoice.Parse(composition.Build) is { Build: { } build, Revision: { } revision }
-            && suited.Where(i => i.Build is not null && MediaCatalogParser.BuildKey(i.Build).CompareTo((build, revision)) <= 0).ToList() is { Count: > 0 } within)
+        // Un build choisi ne s'atteint que d'un support qui ne l'a pas dépassé : le plus récent de ceux-là. Quand le catalogue n'en propose
+        // plus, celui qui est encore dans la bibliothèque sert : l'image gardée en vient, et elle ne se refait pas au-delà de son build.
+        var library = new ImageLibrary(services.ImagesFolder(workspace));
+        var level = await LevelOfAsync(composition, Announced(DownloadCatalog.Newest(suited)[0], composition), cancellationToken).ConfigureAwait(false);
+        if (level is not null)
         {
-            suited = within;
+            var within = suited.Where(i => level.Holds(i.Build)).ToList();
+            if (within.Count == 0)
+            {
+                // Dans la langue que le catalogue donnerait : une autre ferait ajouter la langue demandée à un support qui l'a déjà ailleurs.
+                var latest = DownloadCatalog.Newest(suited);
+                var usual = (latest.FirstOrDefault(i => i.Language.Equals(composition.Language, StringComparison.OrdinalIgnoreCase)) ?? latest.FirstOrDefault(i => i.Language.Equals(EnglishMedia, StringComparison.OrdinalIgnoreCase)))?.Language;
+                within = [.. library.List().Where(i => i.State == LibraryState.Ready).Select(i => i.Entry?.Image).OfType<DownloadableImage>()
+                    .Where(i => i.Family == composition.Family && query.Matches(i) && i.Language.Equals(usual, StringComparison.OrdinalIgnoreCase)
+                        && MediaCatalogParser.BuildKey(i.Build).Build == level.Build && level.Holds(i.Build) && (i.Editions.Count == 0 || named.TrueForAll(e => Holds(i, e))))];
+            }
+
+            suited = within.Count > 0 ? within : suited;
         }
 
         var newest = DownloadCatalog.Newest(suited).OrderBy(i => i.EditionFamily).ToList();
@@ -215,7 +262,6 @@ internal sealed class CompositionSources(ComposeServices services)
             throw new CompositionException(CompositionOutcomeState.Unreachable, ComposeIssueCodes.Unreachable, $"Catalogue de {composition.SystemText} non relu.", errors[0]);
         }
 
-        var library = new ImageLibrary(services.ImagesFolder(workspace));
         var item = library.List().FirstOrDefault(i => i.Entry?.IsSameFile(image) == true);
         var folder = Path.Combine(library.Folder, image.BaseName);
         var source = new CompositionSource
@@ -226,6 +272,7 @@ internal sealed class CompositionSources(ComposeServices services)
             Windows = image,
             Images = Announced(image, composition),
             Version = image.Build,
+            Level = level,
             Issues = issues,
         };
         return item is { State: LibraryState.Ready }

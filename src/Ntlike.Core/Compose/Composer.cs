@@ -341,17 +341,23 @@ public sealed class Composer(ComposeServices services, string workspace)
         }
 
         var (own, content, loaded) = LoadPreset(composition);
-        if (CompositionPlanner.PresetBuildIssue(composition, own) is { } frozen)
-        {
-            issues.Add(frozen);
-        }
+        var frozen = CompositionPlanner.PresetBuildIssue(composition, own);
 
         // Le build du preset compte partout comme un build choisi : image de départ, recherche des nouveautés, empreinte.
+        var written = composition;
         composition = CompositionPlanner.WithPresetBuild(composition, own);
         var source = await _sources.FindAsync(composition, _root, refresh, cancellationToken).ConfigureAwait(false);
         issues.AddRange(source.Issues);
         var preset = CompositionPlanner.Adapt(composition, own, source.Images);
         var request = CreateRequest(composition, source);
+        if (composition is { System: PresetSystem.Windows, Result: not CompositionResult.Wim } && request.ResolveSourceKind() is SourceKind.Wim or SourceKind.Esd or SourceKind.Swm)
+        {
+            // Une image seule n'a ni programme d'installation ni boot.wim : le dossier serait vide, et l'ISO refusé une fois tout téléchargé.
+            throw new CompositionException(CompositionOutcomeState.Refused, ComposeIssueCodes.InvalidOutput,
+                $"{ShortText.Cut(WinPath.GetFileName(source.Path), 40)} n'est pas un support Windows complet : seul le résultat WIM est possible.",
+                "Pour un ISO ou un dossier, partez d'un ISO ou d'un dossier de support.", "result");
+        }
+
         var items = new List<CompositionItem> { new(CompositionItemKind.Image, source.Base.Name, source.Size, source.IsPresent) };
         IReadOnlyList<string> wanted = [];
         if (composition.System == PresetSystem.Windows)
@@ -366,10 +372,35 @@ public sealed class Composer(ComposeServices services, string workspace)
 
         var state = Store.Find(composition.Name)?.State ?? new CompositionState();
         var fingerprint = composition.Fingerprint(content);
+        var output = CompositionPlanner.OutputOf(composition, _root, ExtensionOf(composition));
+        if (ReplacesSource(composition, source, output) is { } replaced)
+        {
+            throw new CompositionException(CompositionOutcomeState.Refused, replaced.Code, replaced.Message, replaced.Detail, replaced.Path);
+        }
+
+        var others = Store.List().Where(k => !k.Composition.FileName.Equals(composition.FileName, StringComparison.OrdinalIgnoreCase)
+            && WinPath.EqualsPath(CompositionPlanner.OutputOf(k.Composition, _root, ExtensionOf(k.Composition)), output)).ToList();
+        if (frozen is not null)
+        {
+            // Au-delà du build figé, l'image gardée sera refaite en deçà : à dire avant, pas seulement par une ligne d'information.
+            issues.Add(frozen.Severity == IssueSeverity.Info && source.Level is { } held && state.Version is { } version && !held.Holds(version)
+                ? new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.PresetBuild, $"Le preset fige le build {composition.Build} : l'image gardée ({ShortText.Cut(version, 20)}) est au-delà.") { Path = "updates" }
+                : frozen);
+        }
+
         var check = new CompositionCheckResult([], []);
         if (compares)
         {
-            check = await _check.RunAsync(composition, state, fingerprint, source, preset, _root, refresh && source.Base.Id != state.Base?.Id, cancellationToken).ConfigureAwait(false);
+            var options = new CompositionCheckOptions
+            {
+                Level = source.Level,
+                IsShared = others.Exists(k => k.State.Path is { } theirs && WinPath.EqualsPath(theirs, output)),
+
+                // Seul le build du preset sépare cette empreinte de celle de l'image gardée : ni la composition ni le preset n'ont changé.
+                FrozenBuild = !ReferenceEquals(written, composition) && state.Fingerprint is { } kept && kept == written.Fingerprint(content) ? composition.Build : null,
+                Refresh = refresh && source.Base.Id != state.Base?.Id,
+            };
+            check = await _check.RunAsync(composition, state, fingerprint, source, preset, _root, options, cancellationToken).ConfigureAwait(false);
             issues.AddRange(check.Issues);
         }
 
@@ -381,11 +412,10 @@ public sealed class Composer(ComposeServices services, string workspace)
             Reasons = reasons,
             Base = source.Base,
             Items = items,
-            Output = CompositionPlanner.OutputOf(composition, _root, ExtensionOf(composition)),
+            Output = output,
             Resumes = stopped is not null,
         };
-        if (Store.List().FirstOrDefault(k => !k.Composition.FileName.Equals(composition.FileName, StringComparison.OrdinalIgnoreCase)
-            && WinPath.EqualsPath(CompositionPlanner.OutputOf(k.Composition, _root, ExtensionOf(k.Composition)), look.Output)) is { } other)
+        if (others.FirstOrDefault() is { } other)
         {
             issues.Add(new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.SharedOutput, $"Même emplacement que « {ShortText.Cut(other.Composition.Name, 40)} » : chacune remplace l'image de l'autre.") { Path = "output" });
         }
@@ -450,10 +480,11 @@ public sealed class Composer(ComposeServices services, string workspace)
         {
             request.SourceKind = image.Format == DownloadFormat.Esd ? SourceKind.MediaFolder : SourceKind.Iso;
         }
-        else if (request.ResolveSourceKind() == SourceKind.Wim && !WinPath.EqualsPath(WorkingCopy(request), WinPath.Normalize(source.Path)))
+        else if (request.ResolveSourceKind() is SourceKind.Wim or SourceKind.Esd or SourceKind.Swm)
         {
-            // Exporté dans l'espace de travail comme un ESD : le fichier gardé sur le disque n'est jamais écrit, et garde ses autres éditions.
-            request.SourceKind = SourceKind.Esd;
+            // Copiée dans un dossier que seule la construction écrit : ni l'image du disque, ni un fichier de Output du même nom n'est remplacé,
+            // et l'image garde ses autres éditions.
+            request.WorkingImagePath = WinPath.Combine(new WorkspaceLayout(request.WorkspaceRoot).TempDirectory, WorkingFolder, WinPath.GetFileNameWithoutExtension(request.SourcePath) + ".wim");
         }
 
         request.Indexes = CompositionSources.Select(composition, source);
@@ -461,9 +492,17 @@ public sealed class Composer(ComposeServices services, string workspace)
         return request;
     }
 
-    /// <summary>Fichier où le plan exporte une image du disque (.wim, .esd, .swm) avant de la modifier.</summary>
-    private static string WorkingCopy(BuildRequest request) =>
-        WinPath.Combine(new WorkspaceLayout(request.WorkspaceRoot).OutputDirectory, WinPath.GetFileNameWithoutExtension(request.SourcePath) + ".wim");
+    /// <summary>Dossier de <c>Temp</c> où l'image d'un fichier du disque (.wim, .esd, .swm) est copiée avant d'être modifiée.</summary>
+    internal const string WorkingFolder = "composition";
+
+    /// <summary>
+    /// Le résultat prendrait la place de l'image de départ du disque : elle serait perdue, et la nuit suivante repartirait du résultat. La copie
+    /// de travail n'étant plus dans <c>Output</c>, c'est le seul nom qui reste refusé.
+    /// </summary>
+    private static ValidationIssue? ReplacesSource(Composition composition, CompositionSource source, string final) =>
+        composition.Source is { Length: > 0 } && (WinPath.EqualsPath(final, WinPath.Normalize(source.Path)) || WinPath.IsUnder(WinPath.Normalize(source.Path), final))
+            ? new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.InvalidOutput, "Le résultat remplacerait l'image de départ : changez son nom ou son emplacement.") { Path = "output", Detail = final }
+            : null;
 
     /// <summary>Mises à jour, langues et pilotes à avoir, sans rien télécharger.</summary>
     /// <returns>Identifiants des mises à jour.</returns>
@@ -609,16 +648,17 @@ public sealed class Composer(ComposeServices services, string workspace)
         [
             new(ReportSections.Updates, ReportStatus.Done, "Image de départ") { Detail = source.Base.Name },
         ];
-        var outputs = plan.HasErrors ? [] : CompositionPlanner.Complete(composition, plan, staging, report, gate, [.. online.Updates.Select(u => u.Kb is { } kb ? $"KB{kb}" : u.Title)], Expect(composition, preset, request));
+        var outputs = plan.HasErrors ? [] : CompositionPlanner.Complete(composition, plan, staging, report, gate, [.. online.Updates.Select(u => u.Kb is { } kb ? $"KB{kb}" : u.Title)], Expect(composition, preset, request, source.Level));
         if (!plan.HasErrors && outputs.Count == 0)
         {
             plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.InvalidOutput, "Aucun fichier à produire avec ce preset.") { Path = "result" });
         }
 
-        if (request.ResolveSourceKind() is SourceKind.Esd or SourceKind.Swm && outputs.Count > 0 && WinPath.EqualsPath(outputs[0].Final, WorkingCopy(request)))
+
+        // L'extension que le plan donne au résultat (.esd, .swm) peut en faire le fichier de départ.
+        if (!plan.HasErrors && outputs.Select(o => ReplacesSource(composition, source, o.Final)).FirstOrDefault(i => i is not null) is { } replaced)
         {
-            // L'export de l'image de départ remplacerait l'image gardée avant tout contrôle.
-            plan.Issues.Add(new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.InvalidOutput, "Ce nom est celui de l'image de départ : sa copie de travail remplacerait l'image gardée.") { Path = "name", Detail = outputs[0].Final });
+            plan.Issues.Add(replaced);
         }
 
         // Les dossiers suivants portent le nom de l'image : à côté de la sienne, ils sont à cette composition.
@@ -793,7 +833,7 @@ public sealed class Composer(ComposeServices services, string workspace)
     }
 
     /// <summary>Ce que la nouvelle image doit être. Une édition que le preset change (<c>settings.edition</c>) n'est pas comparée.</summary>
-    private static CompositionExpectation? Expect(Composition composition, Preset preset, BuildRequest request)
+    private static CompositionExpectation? Expect(Composition composition, Preset preset, BuildRequest request, ChosenLevel? level)
     {
         if (composition.System != PresetSystem.Windows)
         {
@@ -802,12 +842,20 @@ public sealed class Composer(ComposeServices services, string workspace)
 
         var chosen = request.KnownImages.Where(i => request.Indexes.Count == 0 || request.Indexes.Contains(i.Index)).ToList();
         var lowest = chosen.Where(i => i.Build is not null).MinBy(i => (i.Build, i.ServicePackBuild ?? 0));
+
+        // La mise à jour cumulative choisie porte l'image à sa révision : une image restée à celle du support n'est pas celle demandée.
+        var isUpdated = level is not null && lowest is not null && level.Build == lowest.Build && level.Revision > (lowest.ServicePackBuild ?? 0);
+        IReadOnlyList<string> asked = [.. composition.Languages.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
         return new CompositionExpectation(
             composition.Editions.Count == 0 || !string.IsNullOrWhiteSpace(preset.Settings?.Edition) ? [] : [.. chosen.Select(i => i.EditionId).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)],
-            composition.Language is { } language ? [language, .. composition.AddedLanguages] : [],
+            asked,
             chosen.FirstOrDefault()?.Architecture ?? ImageArchitecture.Unknown,
             lowest?.Build,
-            lowest?.ServicePackBuild);
+            isUpdated ? level!.Revision : lowest?.ServicePackBuild)
+        {
+            DefaultLanguage = asked.Count == 0 ? composition.Language : null,
+            IsUpdated = isUpdated,
+        };
     }
 
     private static IReadOnlyList<string> Tolerated(BuildPlan plan) =>

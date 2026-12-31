@@ -803,9 +803,10 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(("Professional", 8037), (edition.EditionId, edition.ServicePackBuild!.Value));
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
 
-        // Du nom de l'image de départ, le résultat serait remplacé par la copie de travail avant tout contrôle.
+        // Du nom de l'image de départ, le résultat n'est plus refusé : la copie de travail n'est plus dans Output.
         var named = await _world.BuildAsync(composition with { Name = "install" }, new ComposeOptions { WhatIf = true });
-        Assert.Contains(named.Issues, i => i.Code == ComposeIssueCodes.InvalidOutput && i.Severity == IssueSeverity.Error && i.Message.Length <= 120);
+        Assert.True(named.State == CompositionOutcomeState.Planned, string.Join('\n', named.Issues));
+        Assert.DoesNotContain(named.Issues, i => i.Code == ComposeIssueCodes.InvalidOutput && i.Severity == IssueSeverity.Error);
     }
 
     /// <summary>Sans langue demandée, une image du disque garde les siennes : le français n'est celle par défaut que d'un téléchargement.</summary>
