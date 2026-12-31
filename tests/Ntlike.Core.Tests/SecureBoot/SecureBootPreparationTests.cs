@@ -131,7 +131,9 @@ public sealed class SecureBootPreparationTests
         using var computer = Computer(new SecureBootOptions { Revoke2011 = true, ApplySvn = true });
         computer.RunWithRestarts();
 
-        Assert.All(computer.Steps().Where(s => s.Name.Contains("Secure Boot", StringComparison.Ordinal)), s => Assert.Equal("Failed", s.Status));
+        // Chaque étape est refusée à ses deux passages : un seul échec, le dernier, avec sa raison.
+        const string Reason = "Windows UEFI CA 2023 n'est pas dans le micrologiciel.";
+        Assert.Equal([("Deferred", Reason), ("Failed", Reason), ("Deferred", Reason), ("Failed", Reason)], Passes(computer));
         Assert.Equal((0, null, null), (computer.Restarts, Text(computer, "asked"), Text(computer, "suspended")));
         Assert.Contains("Windows UEFI CA 2023 n'est pas dans le micrologiciel.", computer.Log(), StringComparison.Ordinal);
 
@@ -291,6 +293,48 @@ public sealed class SecureBootPreparationTests
     }
 
     [UnixPowerShellFact]
+    public void One_refusal_of_Windows_is_one_failed_step_of_the_first_start()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+        Set(computer, "nokek", "x");
+        Set(computer, "event", "1803 2026-12-02T08:05:00\n1803 2026-12-01T10:00:00");
+        Set(computer, "boot", "2026-12-02T08:00:00");
+
+        computer.RunWithRestarts();
+
+        // Premier passage : la demande, puis un redémarrage. Deuxième : tout est fait sauf la KEK. Le dernier le dit, une fois.
+        const string Reason = "Certificats de 2023 : Windows ne finira pas, KEK non signé par le constructeur (événement 1803).";
+        Assert.Equal([("Succeeded", null), ("Deferred", Reason), ("Failed", Reason)], Passes(computer));
+        Assert.Contains("1 en échec, 1 reportée(s)", computer.Log(), StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
+    public void A_restart_that_Windows_asks_for_is_still_useful_after_a_refusal()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+        Set(computer, "refuses", "x");
+        Set(computer, "boot", "2026-12-01T08:00:00");
+        Set(computer, "event", "1803 2026-12-01T10:00:00");
+        Prepare(computer, "Deploy", expected: 3010 & 0xFF);
+
+        // La clé est refusée à chaque passage, mais le gestionnaire de démarrage (0x100) attend encore son redémarrage : l'événement 1800 le dit.
+        Set(computer, "boot", "2026-12-02T08:00:00");
+        const string Refused = "1803 2026-12-02T08:05:00\n1803 2026-12-01T10:00:00";
+        Set(computer, "AvailableUpdates", (0x4104).ToString(CultureInfo.InvariantCulture));
+        Set(computer, "event", "1800 2026-12-02T08:06:00\n" + Refused);
+        Assert.Contains("redémarrage nécessaire", Prepare(computer, "Deploy", expected: 3010 & 0xFF).StandardOutput, StringComparison.Ordinal);
+
+        // Celui d'avant le démarrage a eu son redémarrage : il ne cache pas le refus, qui l'encadre.
+        Set(computer, "event", "1803 2026-12-02T08:05:00\n1800 2026-12-01T10:01:00\n1803 2026-12-01T10:00:00");
+        Assert.Contains("(événement 1803)", Prepare(computer, "Deploy", expected: 1).StandardError, StringComparison.Ordinal);
+
+        // Il ne reste que la KEK : un redémarrage n'a plus rien à terminer.
+        Set(computer, "AvailableUpdates", (0x4004).ToString(CultureInfo.InvariantCulture));
+        Set(computer, "event", "1800 2026-12-02T08:06:00\n" + Refused);
+        Assert.Contains("(événement 1803)", Prepare(computer, "Deploy", expected: 1).StandardError, StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
     public async Task A_step_refused_before_anything_is_written_ends_like_a_failed_check()
     {
         using var computer = Computer(new SecureBootOptions { Revoke2011 = true });
@@ -409,6 +453,10 @@ public sealed class SecureBootPreparationTests
         Assert.True(expected == (run.ExitCode & 0xFF), $"{run.ExitCode} {run.StandardOutput} {run.StandardError}");
         return run;
     }
+
+    /// <summary>État et message de chaque passage des étapes de Secure Boot.</summary>
+    private static IEnumerable<(string Status, string? Message)> Passes(PostSetupSandbox computer) =>
+        computer.Steps().Zip(computer.Messages()).Where(s => s.First.Name.Contains("Secure Boot", StringComparison.Ordinal)).Select(s => (s.First.Status, s.Second));
 
     private static string? Text(PostSetupSandbox computer, string name) => Path.Combine(computer.Root, "firmware", name) is var path && File.Exists(path) ? File.ReadAllText(path) : null;
 

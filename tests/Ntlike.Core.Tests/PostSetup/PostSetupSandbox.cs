@@ -294,6 +294,10 @@ internal sealed class PostSetupSandbox : IDisposable
             .Select(s => (s.GetProperty("name").GetString()!, s.GetProperty("status").GetString()!))
             .ToList();
 
+    /// <summary>Message de chaque étape, dans l'ordre de <see cref="Steps"/>.</summary>
+    public List<string?> Messages(string name = "PostSetup") =>
+        Result(name).GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("message").GetString()).ToList();
+
     /// <summary>Contenu de tous les fichiers du dossier des journaux, transcriptions comprises.</summary>
     public IEnumerable<string> AllLogs() =>
         Directory.EnumerateFiles(Logs, "*", SearchOption.AllDirectories).Select(File.ReadAllText).ToList();

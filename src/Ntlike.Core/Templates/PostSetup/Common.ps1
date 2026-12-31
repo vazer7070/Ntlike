@@ -33,6 +33,7 @@ $script:NtlikeErrorCount = 0
 $script:NtlikeStartTime = Get-Date
 $script:NtlikeProcessIndex = 0
 $script:NtlikeFailedExitCode = 0
+$script:NtlikeProcessError = ''
 $script:NtlikeNetworkAvailable = $null
 $script:NtlikeNetworkMissing = $false
 
@@ -541,6 +542,13 @@ function Write-NtlikeProcessOutput {
     foreach ($line in $lines) { Write-NtlikeLog -Message ('    | ' + $line) }
 }
 
+function Get-NtlikeLastOutputLine {
+    # Dernière ligne d'une sortie redirigée : pour un script de NTLike, la raison de son échec.
+    param([string]$Path)
+    try { return [string](@((Read-NtlikeOutputTail -Path $Path) -split "`r?`n|`r" | Where-Object { $_.Trim() }) | Select-Object -Last 1) }
+    catch { return '' }
+}
+
 # Journaux de Windows où un secret peut être écrit : ligne de commande auditée, ligne de commande de Windows PowerShell (toujours
 # écrite), commandes et blocs de script (selon la stratégie, ou jugés suspects par Windows).
 $script:NtlikeTraceLogs = @(
@@ -619,7 +627,8 @@ function Invoke-NtlikeProcess {
         une autre installation Windows Installer est en cours) sont retentés. Au-delà de -TimeoutMinutes
         (0 = illimité), l'arborescence du processus est arrêtée et une exception est levée.
         Dans une étape sensible (extrait ContainsSecret) ou avec -SensitiveArguments, ni les arguments ni la
-        sortie du processus ne sont journalisés ; son code de sortie l'est toujours.
+        sortie du processus ne sont journalisés ; son code de sortie l'est toujours. Sinon, $NtlikeProcessError
+        garde la dernière ligne de sa sortie d'erreur.
     #>
     [CmdletBinding()]
     param(
@@ -705,9 +714,11 @@ function Invoke-NtlikeProcess {
 
         if (-not $masked) { $process.WaitForExit() }
         $code = [int]$process.ExitCode
+        $script:NtlikeProcessError = ''
         if (-not $masked) {
             Write-NtlikeProcessOutput -Path $stdout -Label 'Sortie standard'
             Write-NtlikeProcessOutput -Path $stderr -Label "Sortie d'erreur"
+            $script:NtlikeProcessError = Get-NtlikeLastOutputLine -Path $stderr
         }
 
         Write-NtlikeLog -Message ('Code de sortie de {0} : {1} (0x{1:X8})' -f $leaf, $code)

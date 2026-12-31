@@ -104,8 +104,9 @@ public static class SecureBootPreparation
     internal const string ExecutionMark = "# ----- Exécution -----";
 
     /// <summary>
-    /// Extraits de la post-installation, après la jonction au domaine. Une étape demande un redémarrage : elle a donc plusieurs passages, et le
-    /// dernier échoue si elle n'est pas terminée. À appeler avant le module Post-installation.
+    /// Extraits de la post-installation, après la jonction au domaine. Une étape demande un redémarrage : elle a donc plusieurs passages, et seul le
+    /// dernier est un échec si elle n'est pas terminée ; un passage refusé avant lui est reporté au suivant. À appeler avant le module
+    /// Post-installation.
     /// </summary>
     internal static void Contribute(PlanContext context)
     {
@@ -127,8 +128,10 @@ public static class SecureBootPreparation
                     Label = Label(step) + (pass == 1 ? string.Empty : $" ({pass})"),
                     Order = order++,
                     RestartAfter = last ? RestartBehavior.AtEnd : RestartBehavior.WhenRequested,
-                    PowerShell = "$null = Invoke-NtlikeProcess -FilePath (Get-NtlikePowerShellPath) -ArgumentList ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{0}\" -Action "
-                        + step + (last ? " -Last" : string.Empty) + "' -f (Join-Path $NtlikeRoot " + PowerShellLiteral.Quote(RelativePath) + ")) -RetryExitCodes @() -TimeoutMinutes 10",
+                    PowerShell = "$ntlCode = Invoke-NtlikeProcess -FilePath (Get-NtlikePowerShellPath) -ArgumentList ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{0}\" -Action "
+                        + step + (last ? " -Last" : string.Empty) + "' -f (Join-Path $NtlikeRoot " + PowerShellLiteral.Quote(RelativePath) + ")) -RetryExitCodes @() -TimeoutMinutes 10 -NoThrow" + NewLine
+                        + "if (@(0, 3010) -notcontains $ntlCode) { Set-NtlikeStepStatus -Status '" + (last ? "Failed" : "Deferred")
+                        + "' -Message $(if ($NtlikeProcessError) { $NtlikeProcessError } else { 'code {0}' -f $ntlCode }) }",
                 });
             }
         }

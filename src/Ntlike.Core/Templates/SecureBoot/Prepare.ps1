@@ -58,16 +58,18 @@ function Get-NtlikeSbObstacle {
         1803 = 'KEK non signé par le constructeur'
     }
     try {
-        $filter = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-TPM-WMI'; Id = @(1036, 1043, 1044, 1045, 1799, 1808) + @($reasons.Keys) }
+        $filter = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-TPM-WMI'; Id = @(1036, 1043, 1044, 1045, 1799, 1800, 1808) + @($reasons.Keys) }
         $events = @(Get-WinEvent -FilterHashtable $filter -MaxEvents 500 -ErrorAction Stop | Sort-Object -Property TimeCreated -Descending)
         $boot = (Get-CimInstance -ClassName 'Win32_OperatingSystem' -OperationTimeoutSec 15 -ErrorAction Stop).LastBootUpTime
     }
     catch { return $null }
     # Tout est fait sauf la KEK : le redémarrage n'a plus rien à terminer.
     $id = $(if ((($State.pending -band 0x1944) -eq 4) -and @($events | Where-Object { $_.Id -eq 1803 }).Count) { 1803 } else { 0 })
-    if ((-not $id) -and (-not $Asked)) {
+    # 1800 : Windows demande un redémarrage avant de poser le gestionnaire de démarrage (0x100). Ce n'est ni un refus, ni un progrès.
+    $restarts = @($events | Where-Object { ($_.Id -eq 1800) -and ($_.TimeCreated -gt $boot) }).Count -and (($State.pending -band 0x100) -ne 0)
+    if ((-not $id) -and (-not $Asked) -and (-not $restarts)) {
         $refusals = @()
-        foreach ($entry in $events) {
+        foreach ($entry in @($events | Where-Object { $_.Id -ne 1800 })) {
             if (-not $reasons.ContainsKey([int]$entry.Id)) { break }
             $refusals += $entry
         }
