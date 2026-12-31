@@ -104,9 +104,13 @@ if (-not $Quick) {
     }
     $facts.secretsSearched = $secrets.Count
     if ($secrets.Count -gt 0) {
-        $facts.secrets = @(Read-NtlPart 'Recherche des secrets' { & (Join-Path $PSScriptRoot 'Find-Secrets.ps1') -Secrets $secrets | ForEach-Object { [ordered]@{ secret = [string]$_.Secret; place = [string]$_.Lieu; form = [string]$_.Forme } } })
+        # Les fichiers de Windows et des logiciels datent d'avant la construction de l'image. Sans son identité, tout est lu.
+        $search = @{ Secrets = $secrets }
+        $built = [string](Get-NtlRegistry -Key 'SOFTWARE\NTLike\Build' -Name 'Date') -as [DateTimeOffset]
+        if ($built) { $search.Since = @($built.LocalDateTime, [DateTime]::Now.AddHours(-12)) | Sort-Object | Select-Object -First 1 }
+        $facts.secrets = @(Read-NtlPart 'Recherche des secrets' { & (Join-Path $PSScriptRoot 'Find-Secrets.ps1') @search | ForEach-Object { [ordered]@{ secret = [string]$_.Secret; place = [string]$_.Lieu; form = [string]$_.Forme } } })
     }
-    $secrets = $null
+    $secrets = $search = $null
 
     $comparison = Join-Path $PSScriptRoot 'comparaison.json'
     $code = Read-NtlPart 'Comparaison' { Invoke-NtlScript -File 'Installed.ps1' -Arguments @('-Action', 'Check', '-Output', $comparison) }

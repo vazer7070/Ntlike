@@ -436,14 +436,14 @@ function Get-NtlState {
 }
 
 function Invoke-NtlJob {
-    # Fichiers posés dans un dossier temporaire de la machine, script lancé, dossier effacé.
+    # Fichiers posés dans un dossier temporaire de la machine, script lancé, dossier effacé. Le script a sa limite de temps, plus courte que celle d'ici.
     $vm = Get-NtlMachine -Name $NtlName
     $session = Open-NtlSession -Vm $vm
     if (-not $session) { throw ('Aucune session dans la machine. ' + $script:NtlAnswerDetail) }
     $folder = 'C:\Windows\Temp\NTLike-Essai-' + [guid]::NewGuid().ToString('N')
     try {
         # Une table n'est pas détaillée dans le journal des commandes ; un texte le serait.
-        $box = @{ folder = $folder; files = @{}; main = $NtlMain; arguments = $NtlArguments; secrets = @{} }
+        $box = @{ folder = $folder; files = @{}; main = $NtlMain; arguments = $NtlArguments; secrets = @{}; limit = [int]$NtlLimitSeconds }
         foreach ($file in @(Get-ChildItem -LiteralPath $NtlJob -File)) { $box.files[$file.Name] = [System.IO.File]::ReadAllBytes($file.FullName) }
         for ($i = 0; ; $i++) {
             $name = [Environment]::GetEnvironmentVariable('NTL_SECRET_NAME_' + $i)
@@ -471,17 +471,31 @@ function Invoke-NtlJob {
             foreach ($name in @($box.secrets.Keys)) { $start.EnvironmentVariables[$name] = [string]$box.secrets[$name] }
             $process = [System.Diagnostics.Process]::Start($start)
             $errors = $process.StandardError.ReadToEndAsync()
-            $output = $process.StandardOutput.ReadToEnd()
+            $text = $process.StandardOutput.ReadToEndAsync()
+            if (-not $process.WaitForExit($box.limit * 1000)) {
+                # Avec les scripts qu'il a lancés : ils tiennent le dossier.
+                try { $null = & (Join-Path $env:SystemRoot 'System32\taskkill.exe') /PID $process.Id /T /F 2>&1 } catch { $null = $_ }
+                if (-not $process.WaitForExit(15000)) { try { $process.Kill() } catch { $null = $_ } }
+                return @{ late = $true }
+            }
             $process.WaitForExit()
+            $output = $text.Result
             $line = @($output -split "`r?`n" | Where-Object { $_.StartsWith('##ntlike result ') }) | Select-Object -Last 1
-            @{ code = $process.ExitCode; line = [string]$line; error = ([string]$errors.Result).Trim(); tail = (@($output -split "`r?`n" | Where-Object { $_ -and ($_ -notlike '##ntlike*') } | Select-Object -Last 5) -join "`n") }
+            @{ late = $false; code = $process.ExitCode; line = [string]$line; error = ([string]$errors.Result).Trim(); tail = (@($output -split "`r?`n" | Where-Object { $_ -and ($_ -notlike '##ntlike*') } | Select-Object -Last 5) -join "`n") }
         }
+        if ($answer.late) { throw ('Le script de la machine n''était pas fini après ' + $NtlLimitText + '.') }
         if (-not $answer.line) { throw (('Le script de la machine n''a rien rendu (code {0}). {1} {2}' -f $answer.code, $answer.error, $answer.tail).Trim()) }
         # Résultat déjà prêt : relayé tel quel.
         [Console]::Out.WriteLine([string]$answer.line)
     }
     finally {
-        try { Invoke-Command -Session $session -ArgumentList $folder -ErrorAction Stop -ScriptBlock { param($folder) if ([System.IO.Directory]::Exists($folder)) { [System.IO.Directory]::Delete($folder, $true) } } }
+        try { Invoke-Command -Session $session -ArgumentList $folder -ErrorAction Stop -ScriptBlock {
+                param($folder)
+                for ($try = 1; [System.IO.Directory]::Exists($folder); $try++) {
+                    try { [System.IO.Directory]::Delete($folder, $true) } catch { if ($try -ge 5) { throw }; [System.Threading.Thread]::Sleep(1000) }
+                }
+            }
+        }
         catch { Write-Host ('Dossier temporaire de la machine non effacé : ' + (Get-NtlText $_)) }
         Remove-PSSession -Session $session -ErrorAction SilentlyContinue
     }
