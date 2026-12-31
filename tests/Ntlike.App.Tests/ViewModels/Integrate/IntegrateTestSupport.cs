@@ -146,7 +146,6 @@ internal sealed class IntegrateHost : IDisposable
             services.AddSingleton<IHostEnvironment>(Machine);
             services.AddSingleton<IFileSystem>(Files);
             services.AddSingleton(inputs ?? new DriveRootPlanInputs(Inputs));
-            services.AddSingleton(UiThread.Dispatcher);
             configure?.Invoke(services);
         });
     }
