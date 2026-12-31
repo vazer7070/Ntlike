@@ -62,8 +62,11 @@ public sealed partial class InstalledSecureBootViewModel : ObservableObject
     private async Task PrepareAsync(SecureBootStep step, string consequence)
     {
         var plan = SecureBootPreparation.Plan(_context.Windows!, step, new BuildRequest { WorkspaceRoot = _context.Build.Layout.Root }, _context.Build.Tools);
-        if (await _context.RunAsync(SecureBootPreparation.Label(step), plan, whatIf: false, consequence).ConfigureAwait(true))
+        var before = _context.Run;
+        await _context.RunAsync(SecureBootPreparation.Label(step), plan, whatIf: false, consequence).ConfigureAwait(true);
+        if (!ReferenceEquals(before, _context.Run))
         {
+            // Même en échec, l'étape a pu changer le micrologiciel.
             await ReadAsync().ConfigureAwait(true);
         }
     }

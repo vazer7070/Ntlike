@@ -357,4 +357,22 @@ public sealed class InstalledViewModelTests : IDisposable
         Assert.True(Page.SecureBoot.IsMissing);
         Assert.Empty(Page.SecureBoot.Lines);
     }
+
+    /// <summary>Une étape en échec a pu changer le micrologiciel : la page montre l'état d'après, pas celui d'avant.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3010)]
+    [InlineData(1)]
+    public async Task SecureBoot_IsReadAgain_AfterEveryStepThatRan(int code)
+    {
+        _host.Host.Installed.SecureBoot = Infrastructure.FakeBootAudits.Computer();
+        await OpenAsync();
+        _host.Runner.Answer(string.Empty, code);
+
+        await Page.SecureBoot.DeployCommand.ExecuteAsync(null);
+
+        Assert.NotNull(Page.Context.Run);
+        Assert.Equal(1, _host.Host.Installed.Calls.Count(c => c == "secureboot"));
+        Assert.NotEmpty(Page.SecureBoot.Lines);
+    }
 }
