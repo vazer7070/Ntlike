@@ -530,9 +530,9 @@ public static class RegistryPlanner
                 context.AddOnce(
                     IssueSeverity.Warning,
                     RegistryIssueCodes.TweakUcpdProtected,
-                    $"Réglage {ShortText.Quote(entry.Id, 44)} : valeur protégée, le script exporté ne pourra pas l'écrire.",
+                    $"Réglage {ShortText.Quote(entry.Id, 44)} : valeur protégée, Windows peut refuser son écriture.",
                     path,
-                    "UCPD (Windows 11 24H2 et suivants) refuse reg.exe et PowerShell. NTLike écrit la valeur lui-même (non vérifié sur un ordinateur protégé).");
+                    "UCPD (Windows 11 24H2 et suivants) ne l'accepte que d'un programme de Microsoft. Un refus est signalé à la construction.");
             }
 
             if (!string.IsNullOrWhiteSpace(entry.ApplyWarning))

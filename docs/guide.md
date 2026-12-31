@@ -237,7 +237,7 @@ Installés sur le poste, après Windows : MSI, EXE, MSIX, winget, Chocolatey, Po
 
 ![Réglages](images/reglages.png)
 
-276 réglages prêts : confidentialité, sécurité, interface, Edge, Windows Update… **Recommandés** choisit ceux que NTLike conseille. **Copier dans
+382 réglages prêts : confidentialité, sécurité, interface, Edge, Windows Update… **Recommandés** choisit ceux que NTLike conseille. **Copier dans
 Registre** transforme un réglage en opérations modifiables.
 
 ### Services

@@ -368,8 +368,8 @@ le « finally » de l'étape et les retours arrière s'exécutent (code 1).
 - `UnhidePackagesAction` : script autonome (`RegistryPlanner.BuildUnhidePackagesScript`, API native par `Add-Type`), car ni
   `reg.exe` ni .NET n'ouvrent ces clés avec les privilèges de sauvegarde et de restauration.
 - Limite : `reg.exe` est **refusé** par les clés réservées à TrustedInstaller, que l'exécuteur natif ouvre avec les privilèges
-  de sauvegarde et de restauration. UCPD (Windows 11 24H2 et suivants) refuse certaines valeurs à une liste de programmes dont
-  fait partie `reg.exe` ; rien ne garantit qu'il laisse écrire un autre programme (non vérifié). L'option `Verify` n'est pas
+  de sauvegarde et de restauration. UCPD (Windows 11 24H2 et suivants) n'accepte certaines valeurs que d'un programme signé par
+  Microsoft, hors de sa liste d'outils : `reg.exe` et NTLike sont refusés là où il filtre. L'option `Verify` n'est pas
   reproduite par le script.
 
 ### 4.6 Contenus sensibles

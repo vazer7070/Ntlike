@@ -108,7 +108,7 @@ Chaque entrée hérite de `CatalogEntry` (`id` stable, `name`/`description` en f
 | `applyWarning` | Mise en garde affichée à la sélection (`NTL-REG-016`). |
 
 - Identifiants : `<catégorie>.<nom>` en kebab-case (ex. `privacy.disable-telemetry`). Les **35 identifiants canoniques**
-  (`TweakCatalog.CanonicalIds`) sont garantis ; le catalogue compte 276 entrées réparties en 20 catégories.
+  (`TweakCatalog.CanonicalIds`) sont garantis ; le catalogue compte 382 entrées réparties en 20 catégories.
 - `GetRevertOperations()` rend les valeurs de Windows : opérations de `revert`, puis suppression des autres valeurs écrites et
   des clés créées. Liste vide si `irreversible`.
 - Chaque entrée cite sa source dans `source`, ou dans `notes` sous la forme « Réf. Rnn » (tableau 4 de
@@ -380,10 +380,10 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 - `DefaultConnectionSettings` n'est pas écrit : son format n'est pas documenté. WinINET lit les valeurs `Proxy*` à défaut.
 - Un profil Wi-Fi n'est ajouté que si une carte est présente pendant la post-installation.
 
-- **UCPD** (24H2 et suivants) : l'export PowerShell du plan passe par `reg.exe`, que UCPD filtre ; il ne peut pas écrire
-  les valeurs protégées (ex. `TaskbarDa` de `shell.hide-widgets-button`). L'écriture native se fait depuis le processus
-  NTLike, absent de la liste filtrée, mais son efficacité face à UCPD n'est pas vérifiée : préférer les réglages par
-  stratégie (`shell.disable-widgets`).
+- **UCPD** (24H2 et suivants) : les valeurs protégées (ex. `TaskbarDa` de `shell.hide-widgets-button`) ne sont acceptées que
+  d'un programme signé par Microsoft, hors de la liste d'outils du pilote (`reg.exe`, `powershell.exe`…). Là où il filtre, NTLike
+  et le script exporté sont refusés ; la relecture après écriture le signale. Qu'il filtre aussi une ruche chargée n'est pas
+  prouvé : préférer les réglages par stratégie (`shell.disable-widgets`).
 - **`HKCU\Software\Classes`** n'existe pas hors ligne : ces valeurs ne s'appliquent qu'à la première ouverture de session
   de chaque utilisateur (pas aux comptes déjà ouverts avant le déploiement).
 - **Fichiers .reg** : lus à la planification uniquement (pas de repli à l'exécution) ; `hex(5)`, `hex(6)`, `hex(8)` à

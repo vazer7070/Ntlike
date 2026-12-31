@@ -9,9 +9,9 @@ namespace Ntlike.Platform.Windows.Registry;
 /// privilèges de sauvegarde/restauration pour modifier les clés protégées (TrustedInstaller) sans toucher à leurs ACL.
 /// </summary>
 /// <remarks>
-/// <para>UCPD (Windows 11) refuse l'écriture de certaines valeurs à une liste de processus qui comprend reg.exe et
-/// powershell.exe. NTLike n'y figure pas à notre connaissance, mais l'absence de blocage n'a pas été vérifiée : la
-/// relecture après écriture (<c>verify</c>) signale une valeur refusée.</para>
+/// <para>UCPD (Windows 11) n'accepte certaines valeurs que d'un programme signé par Microsoft, hors de sa liste d'outils
+/// (reg.exe, powershell.exe). Là où il filtre, NTLike est donc refusé : la relecture après écriture (<c>verify</c>) le signale.
+/// Qu'il filtre aussi une ruche chargée n'est pas prouvé.</para>
 /// <para>Écritures limitées aux montages <c>HKLM\NTLIKE_*</c> : le registre de l'ordinateur de construction n'est jamais
 /// modifié. Les lectures acceptent toute clé de HKLM.</para>
 /// <para>Le lot est entièrement validé avant la première écriture ; le jeton <c>{ControlSet}</c> éventuellement restant est

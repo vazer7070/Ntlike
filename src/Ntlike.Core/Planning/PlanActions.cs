@@ -231,8 +231,8 @@ public sealed record RemoveDriversAction(string ImagePath, IReadOnlyList<string>
 /// <summary>
 /// Applique des opérations de registre directement par l'API Windows, depuis le processus NTLike, avec les privilèges
 /// SeBackupPrivilege et SeRestorePrivilege (ouverture <c>REG_OPTION_BACKUP_RESTORE</c>) : les clés protégées
-/// (propriétaire TrustedInstaller) sont modifiables. UCPD bloque reg.exe et powershell.exe pour certaines valeurs ; qu'il
-/// laisse passer un processus absent de sa liste, comme NTLike, n'est pas vérifié (voir <see cref="Verify"/>).
+/// (propriétaire TrustedInstaller) sont modifiables. UCPD peut refuser certaines valeurs à tout programme que Microsoft n'a
+/// pas signé : <see cref="Verify"/> signale alors l'écart.
 /// Les clés sont <b>déjà traduites</b> vers les ruches montées (<c>HKLM\NTLIKE_SOFTWARE\…</c>) ; le jeton
 /// <see cref="OfflineHives.ControlSetToken"/> est résolu à l'exécution d'après <c>Select\Current</c>.
 /// Les ruches doivent être chargées par une étape précédente (ou la même) et déchargées dans <c>Finally</c>.

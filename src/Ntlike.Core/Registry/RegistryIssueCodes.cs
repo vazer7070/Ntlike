@@ -39,7 +39,7 @@ public static class RegistryIssueCodes
     /// <summary>Réglage non applicable à l'édition de l'image (avertissement, réglage ignoré).</summary>
     public const string TweakEditionNotApplicable = "NTL-REG-013";
 
-    /// <summary>Valeur protégée par UCPD : l'export PowerShell (reg.exe) ne peut pas l'écrire (avertissement).</summary>
+    /// <summary>Valeur protégée par UCPD : Windows peut refuser son écriture (avertissement).</summary>
     public const string TweakUcpdProtected = "NTL-REG-014";
 
     /// <summary>Réglages incompatibles sélectionnés ensemble (avertissement).</summary>
