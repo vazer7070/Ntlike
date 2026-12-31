@@ -59,6 +59,7 @@ $script:oldCapabilities = @()
 $script:files = @()
 $script:setupTexts = @()
 $script:setupBrought = @()
+$script:setupAbsent = $false
 $script:isBuilt = $false
 $script:isAdded = $false
 $script:isPending = $false
@@ -169,6 +170,7 @@ function Read-Source([string] $Root) {
     # Textes du programme d'installation que ces paquets apportent : ceux de Windows PE vont dans boot.wim, et de là dans le support.
     $brought = @()
     $script:setupBrought = @()
+    $script:setupAbsent = -not @($all | Where-Object { $_.Name -match "^WinPE-Setup(-Client|-Server)?_$tag\.cab$" }).Count
     foreach ($file in $all | Where-Object { $_.Name -match "^(Microsoft-Windows-\w+-Language-Pack_\w+|WinPE-Setup(-Client|-Server)?)_$tag\.cab$" }) {
         $names = @(& (Join-Path $env:SystemRoot 'System32\expand.exe') -D $file.FullName | ForEach-Object {
             if (($file.Name -like 'WinPE-*' -or $_ -match '\\sources\\|: [^\\]+$') -and $_ -match '([^\\: ][^\\:]*\.(?:mui|rtf|txt|htm|adml))\s*$') { $Matches[1] }
@@ -178,6 +180,7 @@ function Read-Source([string] $Root) {
         if ($file.Name -like 'WinPE-*') { $script:setupBrought += $names }
     }
     Write-Host "  absents de ces paquets : $(@($script:setupTexts | Where-Object { $brought -notcontains $_ }) -join ', ')"
+    if ($script:setupAbsent) { Write-Host "  aucun paquet WinPE-Setup en $Language : cette source ne donne pas ses textes au programme d'installation" }
 }
 
 # Compare ce que NTLike reconnaît dans la source aux noms que Windows y voit.
@@ -225,7 +228,7 @@ function Read-Text([object[]] $Packages, [string[]] $Tags) {
 
 # Langue d'une image Windows PE construite, et textes de ses composants que la source a.
 function Confirm-WindowsPE([string] $Name, [string] $Path) {
-    $known = Compare-Language $Name $Path
+    $known = Compare-Language "$Name, après l'ajout" $Path
     Confirm-None "$Name : langue ajoutée, les autres gardées" @(@($script:before) + $Language | Where-Object { $known.Languages -notcontains $_ }) ($known.Languages -join ', ')
     if ($known.Interface) { Confirm-Equal "$Name : langue par défaut" $Language $known.Interface } else { Add-Check "$Name : langue par défaut" 'IGNORE' 'DISM ne la donne pas' }
     $packages = @(Read-Package $Path)
@@ -300,7 +303,7 @@ try {
         Invoke-Part 'Édition construite' {
             Write-Host "Langues que donne install.wim : $((Get-WindowsImage -ImagePath $built -Index $Index).Languages -join ', ')"
             Open-Image $built $Index $mount
-            $known = Compare-Language $edition $mount -WithCapability
+            $known = Compare-Language "$edition, après l'ajout" $mount -WithCapability
             if (-not $script:before.Count) { $script:before = @($known.Languages | Where-Object { $_ -ne $Language }) }
             $script:isAdded = $known.Languages -contains $Language
             Confirm-None 'Langue ajoutée, les autres gardées' (Compare-List (@($script:before) + $Language) $known.Languages) ($known.Languages -join ', ')
@@ -345,12 +348,15 @@ try {
                 $onMedia = @(Read-Name (Join-Path $sources $Language))
                 $wanted = @($script:before | ForEach-Object { Read-Name (Join-Path $setup "sources\$_") } | Where-Object { $_ -like '*.mui' } | Sort-Object -Unique)
                 $missing = @($wanted | Where-Object { $inBoot -notcontains $_ })
-                # Un texte que les paquets de la source n'ont pas ne peut pas être ajouté : il est nommé, sans compter pour un échec.
+                # Un texte que les paquets de la source n'ont pas ne peut pas être ajouté : il est nommé, sans compter pour un échec. Une source sans aucun
+                # paquet du programme d'installation ne laisse rien à comparer : le rapport de NTLike doit alors dire ces textes introuvables.
                 $absent = @(if ($script:setupBrought.Count) { $missing | Where-Object { $script:setupBrought -notcontains $_ } })
                 $detail = "$($inBoot.Count) fichiers" + $(if ($absent.Count) { " ; $($absent.Count) que la source n'a pas : $($absent -join ', ')" })
-                if ($wanted.Count) { Confirm-None 'Textes du programme d''installation dans boot.wim' @($missing | Where-Object { $absent -notcontains $_ }) $detail }
-                else { Add-Check 'Textes du programme d''installation dans boot.wim' 'IGNORE' 'aucun dans la langue d''origine' }
-                Confirm-None 'Textes du programme d''installation dans le support' @($inBoot | Where-Object { $onMedia -notcontains $_ }) "$($onMedia.Count) fichiers"
+                if (-not $wanted.Count) { Add-Check 'Textes du programme d''installation dans boot.wim' 'IGNORE' 'aucun dans la langue d''origine' }
+                elseif ($script:setupAbsent -and -not $inBoot.Count) { Add-Check 'Textes du programme d''installation dans boot.wim' 'IGNORE' "la source n'a aucun paquet WinPE-Setup en $Language" }
+                else { Confirm-None 'Textes du programme d''installation dans boot.wim' @($missing | Where-Object { $absent -notcontains $_ }) $detail }
+                if ($inBoot.Count) { Confirm-None 'Textes du programme d''installation dans le support' @($inBoot | Where-Object { $onMedia -notcontains $_ }) "$($onMedia.Count) fichiers" }
+                else { Add-Check 'Textes du programme d''installation dans le support' 'IGNORE' "boot.wim n'en a aucun en $Language" }
                 Write-Host "  absents de sources\$Language : $(@($script:before | ForEach-Object { Read-Name (Join-Path $sources $_) } | Where-Object { $onMedia -notcontains $_ }) -join ', ')"
 
                 $ini = [IO.File]::ReadAllText((Join-Path $sources 'lang.ini'))
