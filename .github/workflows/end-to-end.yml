@@ -62,6 +62,11 @@ on:
         type: choice
         options: [automatic, setupComplete, afterOobe, beforeOobe, firstLogon]
         default: automatic
+      nom:
+        description: "Nom de l'ordinateur ; demande : une fenêtre le demande pendant l'installation, l'essai le tape au clavier de la machine virtuelle"
+        type: choice
+        options: [modele, demande]
+        default: modele
       coupure:
         description: "Éteindre la machine installée au milieu de cette phase, puis la rallumer ; mode compose complet : couper aussi une construction et la reprendre, ce que leger fait toujours"
         type: boolean
@@ -573,10 +578,11 @@ jobs:
           DOMAINE: ${{ inputs.domaine }}
           LANCEMENT: ${{ inputs.lancement }}
           COUPURE: ${{ inputs.coupure }}
+          NOM: ${{ inputs.nom }}
           COURT: ${{ inputs.mode == 'installation' }}
         run: |
           $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
-          ./tests/EndToEnd/Invoke-FullTest.ps1 -Image $image -DownloadWithProgram:($env:TELECHARGEMENT -eq 'true') -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike -Variant $env:VARIANTE -ExportedScript:($env:SCRIPT -eq 'true') -Quick:($env:COURT -eq 'true') -Wds:($env:WDS -eq 'true' -and $env:COURT -ne 'true') -Install:($env:INSTALLER -eq 'true') -Domain:($env:INSTALLER -eq 'true' -and $env:DOMAINE -eq 'true') -Launch $env:LANCEMENT -PowerCut:($env:COUPURE -eq 'true')
+          ./tests/EndToEnd/Invoke-FullTest.ps1 -Image $image -DownloadWithProgram:($env:TELECHARGEMENT -eq 'true') -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike -Variant $env:VARIANTE -ExportedScript:($env:SCRIPT -eq 'true') -Quick:($env:COURT -eq 'true') -Wds:($env:WDS -eq 'true' -and $env:COURT -ne 'true') -Install:($env:INSTALLER -eq 'true') -Domain:($env:INSTALLER -eq 'true' -and $env:DOMAINE -eq 'true') -Launch $env:LANCEMENT -PowerCut:($env:COUPURE -eq 'true') -Naming $env:NOM
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4

@@ -6,6 +6,8 @@
   minute et demie : aucune page ne doit réclamer Internet, et cette phase doit attendre, puis continuer.
   Avec -WithoutNetwork, elle n'est jamais raccordée : seule la fin de l'installation, sans personne, est contrôlée.
   Avec -PowerCut, le courant est coupé pendant l'étape « Étape coupée » de la phase système, que Invoke-FullTest.ps1 active.
+  Avec -AskedName, le preset fait demander le nom pendant l'installation : un nom refusé, puis celui-ci, sont tapés au clavier de la
+  machine. Seulement des lettres placées de même sur les claviers français, anglais et allemand : la disposition de cette passe est inconnue.
 .DESCRIPTION
   La machine n'a ni TPM ni démarrage sécurisé exigé : le contournement des vérifications de Windows 11 est donc essayé pour de vrai.
   Le poste est interrogé par PowerShell Direct avec le compte créé par le fichier de réponses.
@@ -25,6 +27,7 @@ param(
     [switch] $LateNetwork,
     [switch] $WithoutNetwork,
     [switch] $PowerCut,
+    [ValidatePattern('^[B-LN-PR-VX]*$')] [string] $AskedName = '',
     [switch] $KeepMachine
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
@@ -57,6 +60,7 @@ $script:Running = $script:Reachable = $script:Finished = $false
 $script:Shared = $script:Restarted = $script:LastLogon = $false
 $script:Awaited = $false              # carte raccordée pendant que la phase système l'attendait
 $script:Cut = ''                      # coupure faite par l'essai, ou étape déjà interrompue par Windows
+$script:Named = -not $AskedName        # question du nom finie, ou absente
 $script:Build = 0                     # version de Windows installée
 $script:Removed = @()                 # ensembles que le preset y retire
 $script:Facts = $null
@@ -127,6 +131,32 @@ function Show-GuestIdentity {
         }
     }
     catch { Write-Host "  Informations de la machine illisibles : $($_.Exception.Message)" }
+}
+
+# Valeur que la machine publie pour Hyper-V, sans ouvrir de session ; vide si elle n'est pas là.
+function Get-GuestValue([string] $Name) {
+    try {
+        $computer = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_ComputerSystem -Filter "ElementName='$vmName'"
+        foreach ($item in (Get-CimAssociatedInstance -InputObject $computer -ResultClassName Msvm_KvpExchangeComponent).GuestExchangeItems) {
+            $values = @{}
+            foreach ($property in ([xml]$item).INSTANCE.PROPERTY) { $values[$property.NAME] = $property.VALUE }
+            if ($values.Name -eq $Name) { return "$($values.Data)" }
+        }
+    }
+    catch { Write-Host "  Valeurs de la machine illisibles : $($_.Exception.Message)" }
+    ''
+}
+
+# Remplace le contenu de la case (Fin, puis Retour arrière) et le valide avec Entrée.
+function Send-Name([string] $Name, [string] $Label) {
+    $id = (Get-VM -Name $vmName).Id.ToString()
+    $keyboard = Get-CimInstance -Namespace root\virtualization\v2 -ClassName Msvm_Keyboard -Filter "SystemName='$id'"
+    $press = { param([int[]] $Codes) foreach ($code in $Codes) { Invoke-CimMethod -InputObject $keyboard -MethodName TypeKey -Arguments @{ keyCode = [uint32]$code } | Out-Null; Start-Sleep -Milliseconds 60 } }
+    & $press (@(35) + @(8) * 20 + @($Name.ToUpperInvariant().ToCharArray() | ForEach-Object { [int]$_ }))
+    Start-Sleep -Seconds 1
+    Show-Screen "$Label-saisi" -Always
+    & $press 13
+    Start-Sleep -Seconds 2
 }
 
 # Aucune session possible : les journaux sont lus sur le disque de la machine éteinte, monté en écriture pour que NTFS répare ce que
@@ -428,6 +458,7 @@ function Confirm-Report {
         if ($seen.Count -eq @($answer.Devices).Count) { $true } else { "rapport : $($seen -join ', ') ; Windows : $($answer.Devices -join ', ')" }
     } "$(@($answer.Devices).Count)"
     Confirm-Equal 'Rapport du poste : nom' $answer.Computer $report.name.current
+    if ($AskedName) { Confirm-Equal 'Rapport du poste : nom attendu, celui qui a été saisi' $AskedName $report.name.expected }
     Confirm-That 'Rapport du poste : image' { if ($answer.Image -and $report.image.id -eq $answer.Image) { $true } else { "« $($report.image.id) » au lieu de « $($answer.Image) »" } }
     foreach ($phase in 'PostSetup', 'FirstLogon') { Confirm-That "Rapport du poste : phase $phase" { $phase -in @($report.phases | ForEach-Object name) } }
     Confirm-That 'Rapport du poste : logiciels' {
@@ -476,6 +507,8 @@ try {
         $lastState = $lastLogon = $lastRefusal = $activity = ''
         $refusals = 0                                        # refus de Hyper-V de suite
         $unplugged = [bool]$LateNetwork -and -not $WithoutNetwork
+        $asked = $typed = $null                              # question du nom : minute du premier essai (négative tant que Windows n'a pas répondu à Hyper-V, le délai repart ensuite), et du dernier
+        $tries = 0
         $closed = New-Object System.Collections.Generic.List[string]
         while ($script:Minutes -lt $TimeoutMinutes) {
             Start-Sleep -Seconds 15
@@ -499,6 +532,22 @@ try {
                 $answered = $true
                 try { $guest = Invoke-Guest $readState }
                 catch { if ($_.Exception.Message -ne $lastRefusal) { $lastRefusal = $_.Exception.Message; Write-Step "pas de session ($lastRefusal)" } }
+            }
+            if (-not $script:Named) {
+                # Une session n'est possible qu'une fois les comptes créés, bien après la question.
+                if ($guest -or ($answered -and (Get-GuestValue 'NTLikeNom'))) { $script:Named = $true; Write-Step "question du nom finie, après $tries réponses" }
+                # La fenêtre ne se voit pas d'ici : la réponse est retapée chaque minute dès que Windows a démarré, ou aurait dû le faire.
+                elseif ($answered -or $script:Minutes -ge $(if ($VirtualDisk) { 3 } else { 9 })) {
+                    if ($null -eq $asked -or ($answered -and $asked -lt 0)) { $asked = if ($answered) { $script:Minutes } else { -$script:Minutes } }
+                    if ($script:Minutes - [Math]::Abs($asked) -ge 10) { Write-Step "question du nom toujours sans réponse après 10 minutes et $tries essais : arrêt"; Show-Screen 'question-absente' -Always; break }
+                    if ($null -eq $typed -or $script:Minutes - $typed -ge 1) {
+                        $typed = $script:Minutes
+                        $tries++
+                        Show-Screen "question-$tries" -Always
+                        try { Send-Name 'B' "question-$tries-refus"; Send-Name $AskedName "question-$tries-nom" }
+                        catch { Write-Step "clavier de la machine refusé ($($_.Exception.Message))" }
+                    }
+                }
             }
             if (-not $guest) {
                 if (-not $answered) {
@@ -570,6 +619,7 @@ try {
             elseif ($script:Minutes - $moved -ge 15) { Write-Step 'plus rien ne change depuis 15 minutes : arrêt'; break }
         }
         Show-Screen 'fin' -Always
+        if ($AskedName) { Confirm-That "Nom demandé pendant l'installation" { if ($script:Named) { $true } else { "aucune réponse prise en $tries essais ; état de la machine : $lastState" } } "$tries essais" }
         Confirm-That 'Windows est installé et la première session est terminée' { $script:Finished } ('en {0:N0} min' -f $script:Minutes)
         Confirm-That 'Session ouverte sans personne après chaque redémarrage' { if ($closed.Count) { $closed -join ' ; ' } elseif ($null -eq $opened) { 'aucune session' } else { $true } }
         if ($PowerCut) {
@@ -657,7 +707,15 @@ try {
         $known = $null -ne $script:Facts
 
         Invoke-Part 'Identité' {
-            Confirm-That "Nom de l'ordinateur" { if ($facts.Ordinateur -match '^ESSAI-[A-Z0-9]{5}$') { $true } else { $facts.Ordinateur } } $facts.Ordinateur
+            if ($AskedName) {
+                Confirm-Equal "Nom de l'ordinateur, celui qui a été saisi" $AskedName $facts.Ordinateur
+                $texts = @{}
+                foreach ($log in @($facts.Journaux)) { $texts[$log.Nom] = "$($log.Texte)" }
+                Confirm-That 'Nom refusé, puis demandé de nouveau' { if ($texts['ComputerName.log'] -match 'Nom refusé : b ') { $true } else { "ComputerName.log : $($texts['ComputerName.log'])" } }
+                Confirm-Equal 'Question du nom posée une seule fois' 1 ([regex]::Matches("$($texts['ComputerName.log'])", 'Nom saisi : ').Count)
+                Write-Host "MESURE : nom saisi $(if ($texts['PostSetup.log'] -match 'porte le nom saisi') { "pris par Windows pendant l'installation" } else { 'donné au premier démarrage' })"
+            }
+            else { Confirm-That "Nom de l'ordinateur" { if ($facts.Ordinateur -match '^ESSAI-[A-Z0-9]{5}$') { $true } else { $facts.Ordinateur } } $facts.Ordinateur }
             if ($joins) {
                 Confirm-Equal 'Poste membre du domaine' $options.domain.domain $facts.Domaine
                 Confirm-Equal 'Canal sécurisé avec le domaine' $true $facts.CanalSecurise

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Ntlike.Core.Tests.Presets;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Tests.EndToEnd;
 
@@ -43,6 +44,22 @@ public sealed partial class InstallationTrialScriptTests
 
         Assert.Contains(named, n => n.Name == "Invoke-FullTest.ps1 : Test-Installation.ps1");
         Assert.Empty(named.Where(n => !Path.Exists(n.Path)).Select(n => n.Name));
+    }
+
+    /// <summary>Nom tapé au clavier de la machine virtuelle : lettres placées de même sur les claviers français, anglais et allemand.</summary>
+    [Fact]
+    public void The_typed_name_does_not_depend_on_the_keyboard()
+    {
+        var name = Regex.Match(File.ReadAllText(Path.Combine(Folder, "Invoke-FullTest.ps1")), "AskedName = .*'demande'\\) \\{ '([^']+)' \\}").Groups[1].Value;
+        var installation = File.ReadAllText(Path.Combine(Folder, "Test-Installation.ps1"));
+
+        Assert.Null(ComputerNameRules.Check(name));
+        Assert.DoesNotContain(name + "B", c => "AMQWYZ-0123456789".Contains(c, StringComparison.Ordinal));
+        Assert.Matches(Regex.Match(installation, "ValidatePattern\\('([^']+)'\\)\\] \\[string\\] \\$AskedName").Groups[1].Value, name);
+
+        // Le premier nom tapé doit être refusé.
+        Assert.Contains("Send-Name 'B' ", installation, StringComparison.Ordinal);
+        Assert.NotNull(ComputerNameRules.Check("B"));
     }
 
     [GeneratedRegex(@"(?:Join-Path (?<from>\$PSScriptRoot|\$repository|\$tests|\(Split-Path -Parent \$PSScriptRoot\))|Invoke-Script) '(?<file>[^']+)'")]
