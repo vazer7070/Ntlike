@@ -85,7 +85,7 @@
 
         <Button DockPanel.Dock="Bottom" Style="{StaticResource QuietButton}" Margin="12" Padding="10,8"
                 Background="{StaticResource SidebarHoverBrush}" Tag="{StaticResource SidebarSelectedBrush}"
-                Command="{Binding ShowSourceCommand}" ToolTip="{Binding Session.Mounted.MountDirectory}"
+                Command="{Binding ShowSourceCommand}" ToolTip="{Binding Session.Mounted.MountDirectory}" AutomationProperties.Name="{Binding Session.Mounted.StatusText}"
                 Visibility="{Binding Session.IsMounted, Converter={StaticResource BoolToVisibility}}">
           <StackPanel>
             <TextBlock Text="{Binding Session.Mounted.StatusText}" Foreground="{StaticResource SidebarMutedTextBrush}" FontSize="11" />
@@ -98,7 +98,7 @@
         </Button>
 
         <Button DockPanel.Dock="Bottom" Style="{StaticResource QuietButton}" Tag="{StaticResource SidebarHoverBrush}" Margin="12,8,12,0"
-                Command="{Binding ShowWorkspaceCommand}"
+                Command="{Binding ShowWorkspaceCommand}" AutomationProperties.Name="{Binding LeftoversText}"
                 Visibility="{Binding LeftoversText, Converter={StaticResource NullToVisibility}}">
           <DockPanel>
             <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="14" Margin="0,0,10,0"
@@ -151,44 +151,44 @@
       <!-- Barre d'outils -->
       <Border Grid.Row="0" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="12,6">
         <DockPanel>
-          <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Command="{Binding ToggleLogCommand}" ToolTip="F12">
+          <Button DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}" Command="{Binding ToggleLogCommand}" ToolTip="F12" AutomationProperties.Name="Journal">
             <StackPanel Orientation="Horizontal">
               <TextBlock Text="&#xE9D9;" Style="{StaticResource IconText}" FontSize="14" />
               <TextBlock Text="Journal" Margin="6,0,0,0" />
             </StackPanel>
           </Button>
           <StackPanel Orientation="Horizontal">
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding NewPresetCommand}" ToolTip="Ctrl+N">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding NewPresetCommand}" ToolTip="Ctrl+N" AutomationProperties.Name="Nouveau">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE8A5;" Style="{StaticResource IconText}" FontSize="14" />
                 <TextBlock Text="Nouveau" Margin="6,0,0,0" />
               </StackPanel>
             </Button>
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding NewPresetFromTemplateCommand}" ToolTip="Ctrl+Maj+N">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding NewPresetFromTemplateCommand}" ToolTip="Ctrl+Maj+N" AutomationProperties.Name="Modèles…">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE8F1;" Style="{StaticResource IconText}" FontSize="14" />
                 <TextBlock Text="Modèles…" Margin="6,0,0,0" />
               </StackPanel>
             </Button>
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding OpenPresetCommand}" ToolTip="Ctrl+O">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding OpenPresetCommand}" ToolTip="Ctrl+O" AutomationProperties.Name="Ouvrir">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE8E5;" Style="{StaticResource IconText}" FontSize="14" />
                 <TextBlock Text="Ouvrir" Margin="6,0,0,0" />
               </StackPanel>
             </Button>
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding SavePresetCommand}" ToolTip="Ctrl+S">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding SavePresetCommand}" ToolTip="Ctrl+S" AutomationProperties.Name="Enregistrer">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE74E;" Style="{StaticResource IconText}" FontSize="14" />
                 <TextBlock Text="Enregistrer" Margin="6,0,0,0" />
               </StackPanel>
             </Button>
-            <Button Style="{StaticResource ToolbarButton}" Command="{Binding SavePresetAsCommand}" ToolTip="Ctrl+Maj+S">
+            <Button Style="{StaticResource ToolbarButton}" Command="{Binding SavePresetAsCommand}" ToolTip="Ctrl+Maj+S" AutomationProperties.Name="Enregistrer sous…">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="&#xE792;" Style="{StaticResource IconText}" FontSize="14" />
                 <TextBlock Text="Enregistrer sous…" Margin="6,0,0,0" />
               </StackPanel>
             </Button>
-            <Button x:Name="PresetMenuButton" Style="{StaticResource ToolbarButton}" Click="OnPresetMenu">
+            <Button x:Name="PresetMenuButton" Style="{StaticResource ToolbarButton}" Click="OnPresetMenu" AutomationProperties.Name="Preset">
               <Button.ContextMenu>
                 <ContextMenu>
                   <MenuItem Header="Importer un fichier…" InputGestureText="Ctrl+I" Command="{Binding Exchange.ImportFileCommand}" />
@@ -262,6 +262,11 @@
           <ListBox x:Name="SearchList" ItemsSource="{Binding Search.Results}" SelectedItem="{Binding Search.Selected}" BorderThickness="0" Margin="4"
                    HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="OnSearchSelection" MouseLeftButtonUp="OnSearchClick"
                    AutomationProperties.Name="Résultats" Visibility="{Binding Search.Results.Count, Converter={StaticResource CountToVisibility}}">
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+              </Style>
+            </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <DockPanel ToolTip="{Binding ToolTip}">
@@ -304,7 +309,7 @@
       <Border Grid.Row="5" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,2,8,2">
         <DockPanel>
           <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Tag="{StaticResource WindowBackgroundBrush}" Padding="8,2" Margin="12,0,0,0"
-                  Command="{Binding ShowSourceCommand}" ToolTip="{Binding SourceToolTip}">
+                  Command="{Binding ShowSourceCommand}" ToolTip="{Binding SourceToolTip}" AutomationProperties.Name="{Binding SourceText}">
             <TextBlock Text="{Binding SourceText}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="340" />
           </Button>
           <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Activities}" Focusable="False">
@@ -316,6 +321,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <Button Style="{StaticResource QuietButton}" Tag="{StaticResource WindowBackgroundBrush}" Padding="8,2" Margin="12,0,0,0" ToolTip="{Binding Text}"
+                        AutomationProperties.Name="{Binding Text}"
                         Command="{Binding DataContext.ShowActivityCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
                         Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}">
                   <StackPanel Orientation="Horizontal">
