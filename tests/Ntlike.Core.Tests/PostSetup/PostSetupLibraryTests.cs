@@ -327,7 +327,7 @@ public class PostSetupLibraryTests
 
     /// <summary>
     /// L'horloge est souvent remise à l'heure à l'arrivée du réseau (poste réglé sur un autre fuseau) : le réseau et la phase système sont
-    /// attendus le temps prévu, ni moins ni plus, et un redémarrage déjà passé ne l'est plus.
+    /// attendus le temps prévu, ni moins ni plus.
     /// </summary>
     [Fact]
     public void Waits_LastAsLongWhenTheClockIsCorrected()
@@ -368,14 +368,6 @@ public class PostSetupLibraryTests
                 $script:Results["Réseau tardif, $jump h"] = Measure-TestWait -End 60 -Jump $jump -Wait { Wait-NtlikeNetwork -TimeoutSeconds 180 }
                 $script:Results["Sans réseau, $jump h"] = Measure-TestWait -End 9999 -Jump $jump -Wait { Wait-NtlikeNetwork -TimeoutSeconds 180 }
             }
-
-            $path = Get-NtlikeFinalRestartPath
-            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
-            [System.IO.File]::WriteAllText($path, 'x')
-            foreach ($minutes in @(0, -1, -3, 420)) {
-                [System.IO.File]::SetLastWriteTimeUtc($path, $script:TestClock.ToUniversalTime().AddMinutes($minutes))
-                $script:Results["Redémarrage, $minutes min"] = [string](Test-NtlikeFinalRestartPending)
-            }
             """);
 
         const string Finished = "90 s : La phase SetupComplete est terminée.";
@@ -386,7 +378,6 @@ public class PostSetupLibraryTests
             [
                 ("Finie, 0 h", Finished), ("Trop longue, 0 h", TooLong), ("Finie, 7 h", Finished), ("Trop longue, 7 h", TooLong), ("Finie, -7 h", Finished), ("Trop longue, -7 h", TooLong),
                 ("Réseau tardif, 0 h", Late), ("Sans réseau, 0 h", Missing), ("Réseau tardif, 7 h", Late), ("Sans réseau, 7 h", Missing), ("Réseau tardif, -7 h", Late), ("Sans réseau, -7 h", Missing),
-                ("Redémarrage, 0 min", "True"), ("Redémarrage, -1 min", "True"), ("Redémarrage, -3 min", "False"), ("Redémarrage, 420 min", "False"),
             ],
             result.EnumerateObject().Select(p => (p.Name, p.Value.GetString()!)));
     }
@@ -428,6 +419,38 @@ public class PostSetupLibraryTests
                 ("Après", false), ("Après, une heure de retard", false), ("Après, ordinateur lent", false),
                 ("Annulé", false),
             ],
+            result.EnumerateObject().Select(p => (p.Name, p.Value.GetBoolean())));
+    }
+
+    /// <summary>Le redémarrage final est attendu de même : la date de son témoin ne dit rien.</summary>
+    [Fact]
+    public void FinalRestart_IsAwaitedUntilWindowsRestartsWhateverTheClockSays()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $saved = [DateTime]::Now
+            $path = Get-NtlikeFinalRestartPath
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
+            [System.IO.File]::WriteAllText($path, 'x')
+            function Get-Date { return $script:TestNow }
+            function Get-NtlikeUptime { return $script:TestUptime }
+            function Get-NtlikeFinalRestartUptime { return $script:TestSince }
+            foreach ($case in @(
+                    @('Avant', 20, 3615, 3595000), @('Avant, sept heures d''avance', 25220, 3615, 3595000), @('Avant, sept heures de retard', -25180, 3615, 3595000),
+                    @('Après, moins de deux minutes', 60, 55, $null), @('Annulé', 200, 3795, 3595000))) {
+                $script:TestNow = $saved.AddSeconds($case[1])
+                $script:TestUptime = 1000 * $case[2]
+                $script:TestSince = $case[3]
+                $script:Results[$case[0]] = Test-NtlikeFinalRestartPending
+            }
+            """);
+
+        Assert.Equal(
+            [("Avant", true), ("Avant, sept heures d'avance", true), ("Avant, sept heures de retard", true), ("Après, moins de deux minutes", false), ("Annulé", false)],
             result.EnumerateObject().Select(p => (p.Name, p.Value.GetBoolean())));
     }
 

@@ -226,9 +226,11 @@ FirstLogon :
   l'horloge ; après deux minutes de fonctionnement (`Uptime` de l'avancement), le redémarrage a été annulé et la suite reprend. Deferred.ps1 ne fait rien tant que la phase SetupComplete n'est pas terminée.
 - FirstLogon.ps1 attend la fin d'une phase SetupComplete en cours ou interrompue, tant que son avancement existe ou que son
   verrou `NTLike-PostSetup` est tenu (240 min au plus, 15 min si elle ne tourne plus). Si la session s'ouvre pendant les 30 s du
-  redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et reprend à l'ouverture de session suivante du même
-  utilisateur. L'horloge peut être remise à l'heure entre-temps : l'attente est comptée en tours de dix secondes, et un témoin daté
-  du futur est celui d'un redémarrage déjà fait. Les commandes `unattend.firstLogonCommands`, lancées par Windows,
+  redémarrage final (`Test-NtlikeFinalRestartPending`), il ne commence rien et reprend à l'ouverture de session suivante du même
+  utilisateur. L'horloge peut être remise à l'heure entre-temps : l'attente de la phase est comptée en tours de dix secondes, celle du
+  redémarrage avec la clé volatile `HKLM\SOFTWARE\NTLikeFinalRestart`, que Windows perd en redémarrant ; elle garde la durée de fonctionnement
+  du moment où il a été programmé : après deux minutes, il a été annulé. Le témoin `State\PostSetup.restart` ne sert plus qu'au rapport de
+  l'ordinateur et à l'essai dans une machine virtuelle. Les commandes `unattend.firstLogonCommands`, lancées par Windows,
   n'ont pas cette protection (`NTL-POST-049`).
 - L'ouverture de session automatique dure jusqu'à la fin de la phase FirstLogon (`Protect-NtlikeAutoLogon`, au début de chaque
   passage des deux scripts et avant chaque redémarrage) : le nombre à rendre (`logonCount` du preset moins la première
