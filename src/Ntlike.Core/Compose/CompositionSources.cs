@@ -95,7 +95,7 @@ internal sealed class CompositionSources(ComposeServices services)
 
         var advices = await new UpdateAdvisor(services.Updates)
             .AdviseAsync(UpdateTarget.From(image)! with { Chosen = chosen }, [UpdateKind.Cumulative], includePreviews: true, CatalogRead.Normal, null, cancellationToken).ConfigureAwait(false);
-        return advices.FirstOrDefault(a => a.Kind == UpdateKind.Cumulative)?.Title?.Revision is { } revision ? new ChosenLevel(image.Build!.Value, revision) : null;
+        return advices.FirstOrDefault(a => a.Kind == UpdateKind.Cumulative)?.Title?.Revision is { } revision ? new ChosenLevel(image.InstalledBuild ?? image.Build!.Value, revision) : null;
     }
 
     /// <summary>Relit l'image une fois sur le disque.</summary>
@@ -115,7 +115,8 @@ internal sealed class CompositionSources(ComposeServices services)
                 };
             }
 
-            return source with { Path = path, IsPresent = true, Images = WindowsImageReader.ReadEditions(local) };
+            var build = source.Windows is { } published ? published.WindowsBuild : ImageLibrary.BuildOf(local);
+            return source with { Path = path, IsPresent = true, Images = [.. WindowsImageReader.ReadEditions(local).Select(i => i.WithInstalledBuild(build))] };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
         {
@@ -314,7 +315,6 @@ internal sealed class CompositionSources(ComposeServices services)
     private static List<WimImageInfo> Announced(DownloadableImage image, Composition composition)
     {
         var parts = (image.Build ?? string.Empty).Split('.');
-        var build = int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : WindowsReleases.All.FirstOrDefault(r => r.Family == image.Family && r.Label == image.Version)?.Build;
         int? revision = parts.Length > 1 && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var service) ? service : null;
         var editions = image.Editions.Count > 0 ? image.Editions : [image.Family == WindowsFamily.Server ? "ServerStandard" : "Professional"];
         var highest = composition.Editions.Select(e => int.TryParse(e, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? index : 0).Append(editions.Count).Max();
@@ -324,7 +324,8 @@ internal sealed class CompositionSources(ComposeServices services)
             Name = image.Name,
             EditionId = editions[Math.Min(i, editions.Count) - 1],
             Architecture = image.Architecture,
-            Build = build,
+            Build = image.WindowsBuild,
+            InstalledBuild = image.WindowsBuild,
             ServicePackBuild = revision,
             Languages = [image.Language],
             DefaultLanguage = image.Language,
@@ -332,10 +333,10 @@ internal sealed class CompositionSources(ComposeServices services)
         })];
     }
 
-    /// <summary>« 26200.6584 » : la plus haute révision des éditions.</summary>
+    /// <summary>« 26200.6584 » : la plus haute révision des éditions ; le build installé, s'il est connu, plutôt que celui du fichier.</summary>
     internal static string? VersionOf(IEnumerable<WimImageInfo> images) =>
-        images.Where(i => i.Build is not null).MaxBy(i => (i.Build, i.ServicePackBuild)) is { } image
-            ? image.ServicePackBuild is { } revision ? string.Create(CultureInfo.InvariantCulture, $"{image.Build}.{revision}") : image.Build!.Value.ToString(CultureInfo.InvariantCulture)
+        images.Where(i => i.Build is not null).MaxBy(i => (i.InstalledBuild ?? i.Build, i.ServicePackBuild)) is { } image && (image.InstalledBuild ?? image.Build) is { } build
+            ? image.ServicePackBuild is { } revision ? string.Create(CultureInfo.InvariantCulture, $"{build}.{revision}") : build.ToString(CultureInfo.InvariantCulture)
             : null;
 
     private static CompositionException NotPublished(string message, string? detail, string path) => new(CompositionOutcomeState.Refused, ComposeIssueCodes.NotPublished, message, detail, path);

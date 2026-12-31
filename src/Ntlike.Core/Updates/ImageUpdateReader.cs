@@ -11,6 +11,9 @@ namespace Ntlike.Core.Updates;
 /// <param name="Setup">Programme d'installation (boot.wim, index 2) ; null sans support complet.</param>
 public sealed record SourceUpdates(ImageUpdates Edition, ImageUpdates? Recovery, ImageUpdates? Setup)
 {
+    /// <summary>Build de l'édition d'après son registre ; null s'il n'a pas été lu.</summary>
+    internal int? InstalledBuild { get; init; }
+
     public IEnumerable<ImageUpdates> All => new[] { Edition, Recovery, Setup }.OfType<ImageUpdates>();
 }
 
@@ -33,14 +36,16 @@ public sealed class ImageUpdateReader(IDismService dism, IImageInventory invento
         try
         {
             ImageUpdates? recovery = null;
+            int? build = null;
             var edition = await ReadImageAsync(imageFile, index, "edition", $"install.wim #{index}", async mount =>
             {
+                build = await ImageVersionReader.ReadBuildAsync(inventory, mount, cancellationToken).ConfigureAwait(false);
                 var file = Combine(mount, ImagePaths.WinRE);
                 recovery = File.Exists(file) ? await ReadImageAsync(file, 1, "winre", "WinRE", null).ConfigureAwait(false) : null;
             }).ConfigureAwait(false);
             var boot = Path.Combine(Path.GetDirectoryName(imageFile) ?? string.Empty, "boot.wim");
             var setup = File.Exists(boot) ? await ReadImageAsync(boot, 2, "boot", "boot.wim #2", null).ConfigureAwait(false) : null;
-            return new SourceUpdates(edition, recovery, setup);
+            return new SourceUpdates(edition, recovery, setup) { InstalledBuild = build };
         }
         finally
         {

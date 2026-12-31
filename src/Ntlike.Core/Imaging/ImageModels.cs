@@ -46,6 +46,25 @@ public sealed class WimImageInfo
     /// <summary>Numéro de build (ex. 26100), extrait de <see cref="Version"/>.</summary>
     public int? Build { get; set; }
 
+    /// <summary>
+    /// Build du Windows que l'image contient, lu dans son registre ou donné par le catalogue dont elle vient ; null si seul le fichier parle. Il
+    /// dépasse <see cref="Build"/> pour une version activée au-dessus d'une autre (<c>19045</c> pour <c>19041</c>).
+    /// </summary>
+    public int? InstalledBuild { get; set; }
+
+    /// <summary>Même image, dont le build installé est connu ; inchangée si ce n'est pas lui (autre base de maintenance).</summary>
+    public WimImageInfo WithInstalledBuild(int? build)
+    {
+        if (build is not { } known || Build is not { } written || Dism.DismCompatibility.ServicingBaseBuild(known) != Dism.DismCompatibility.ServicingBaseBuild(written))
+        {
+            return this;
+        }
+
+        var copy = Copy();
+        copy.InstalledBuild = known;
+        return copy;
+    }
+
     /// <summary>« ServicePack Build » (UBR, ex. 1742).</summary>
     public int? ServicePackBuild { get; set; }
 

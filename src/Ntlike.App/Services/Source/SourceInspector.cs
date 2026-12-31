@@ -1,4 +1,5 @@
 using Ntlike.Core.Conversion;
+using Ntlike.Core.Downloads;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -207,7 +208,8 @@ public sealed class SourceInspector
         // Le résumé ne donne pas l'identifiant d'édition : l'édition proposée est revue une fois les détails lus, sauf si
         // l'utilisateur en a choisi une autre entre-temps.
         var proposed = previous.Choose(summary)?.Index;
-        await ReadDetailsAsync(inspection.InstallImage.Path, summary, progress, cancellationToken).ConfigureAwait(false);
+        var build = await Task.Run(() => ImageLibrary.BuildOf(inspection.Path), cancellationToken).ConfigureAwait(false);
+        await ReadDetailsAsync(inspection.InstallImage.Path, build, summary, progress, cancellationToken).ConfigureAwait(false);
         await _dispatcher.InvokeAsync(() =>
         {
             if (!previous.HasEdition && (_session.SelectedEdition is null || _session.SelectedEdition.Index == proposed))
@@ -304,6 +306,7 @@ public sealed class SourceInspector
 
     private async Task ReadDetailsAsync(
         string imageFile,
+        int? build,
         IReadOnlyList<WimImageInfo> summary,
         IProgress<SourceProgress>? progress,
         CancellationToken cancellationToken)
@@ -321,7 +324,7 @@ public sealed class SourceInspector
             try
             {
                 var details = await _dism.GetImageInfoAsync(imageFile, edition.Index, cancellationToken).ConfigureAwait(false);
-                await _dispatcher.InvokeAsync(() => ReplaceEdition(details)).ConfigureAwait(false);
+                await _dispatcher.InvokeAsync(() => ReplaceEdition(imageFile, details, build)).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -335,24 +338,11 @@ public sealed class SourceInspector
         }
     }
 
-    private void ReplaceEdition(WimImageInfo details)
+    /// <summary>Une image encore montée garde le build lu dans son registre.</summary>
+    private void ReplaceEdition(string imageFile, WimImageInfo details, int? build)
     {
-        for (var i = 0; i < _session.Editions.Count; i++)
-        {
-            if (_session.Editions[i].Index != details.Index)
-            {
-                continue;
-            }
-
-            var wasSelected = _session.SelectedEdition?.Index == details.Index;
-            _session.Editions[i] = details;
-            if (wasSelected)
-            {
-                _session.SelectedEdition = details;
-            }
-
-            return;
-        }
+        var mounted = _session.Mounted is { } image && image.Index == details.Index && WinPath.EqualsPath(image.ImageFile, imageFile) ? image.Info?.InstalledBuild : null;
+        _session.ReplaceEdition(details.WithInstalledBuild(mounted ?? build));
     }
 
     /// <summary>

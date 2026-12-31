@@ -31,6 +31,20 @@ public sealed class WindowsSupportTests
         Assert.Equal(isExtended ? support!.End : null, support?.IntegrableUntil);
     }
 
+    /// <summary>Un support qui dure peut-être n'est pas dit terminé : la fin la plus tardive des versions possibles.</summary>
+    [Theory]
+    [InlineData(19041, "Professional", "2025-10-14")]
+    [InlineData(19041, null, null)]
+    [InlineData(19041, "EnterpriseS", "2027-01-12")]
+    [InlineData(18362, "Professional", null)]
+    [InlineData(22621, "Enterprise", "2026-11-10")]
+    [InlineData(26100, "Professional", "2028-10-10")]
+    public void AnUncertainVersion_HasTheLatestEnd(int build, string? edition, string? end)
+    {
+        var image = new WimImageInfo { Index = 1, Build = build, EditionId = edition, Architecture = ImageArchitecture.Amd64 };
+        Assert.Equal(end, UpdateTarget.From(image)!.Support?.End.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     [Fact]
     public void ASupportedVersion_IsNotCommented()
     {

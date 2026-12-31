@@ -50,6 +50,7 @@ public static class WindowsImageReader
             var recovery = Path.Combine(folder, "winre");
             var found = await Task.Run(() => Extract(image, index, edition, cancellationToken), cancellationToken).ConfigureAwait(false);
             var installed = await ImageUpdates.ReadAsync($"install.wim #{index}", edition, inventory, cancellationToken).ConfigureAwait(false);
+            var build = await ImageVersionReader.ReadBuildAsync(inventory, edition, cancellationToken).ConfigureAwait(false);
             ImageUpdates? repair = null;
             if (found is not null)
             {
@@ -57,7 +58,7 @@ public static class WindowsImageReader
                 repair = await ImageUpdates.ReadAsync("WinRE", recovery, inventory, cancellationToken).ConfigureAwait(false);
             }
 
-            return new SourceUpdates(installed, repair, null);
+            return new SourceUpdates(installed, repair, null) { InstalledBuild = build };
         }
         catch (NotSupportedException)
         {

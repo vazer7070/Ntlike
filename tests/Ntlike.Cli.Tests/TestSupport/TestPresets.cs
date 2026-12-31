@@ -67,6 +67,7 @@ internal static class TestPresets
         Architecture = ImageArchitecture.Amd64,
         Version = "10.0.26100",
         Build = 26100,
+        InstalledBuild = 26100,
         ServicePackBuild = 4946,
         EditionId = editionId,
         InstallationType = "Client",

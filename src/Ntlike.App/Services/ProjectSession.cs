@@ -98,6 +98,28 @@ public sealed partial class ProjectSession : ObservableObject
     /// <summary>Éditions du fichier image.</summary>
     public ObservableCollection<WimImageInfo> Editions { get; } = new();
 
+    /// <summary>Remplace l'édition du même index, sélection comprise.</summary>
+    internal void ReplaceEdition(WimImageInfo edition)
+    {
+        ArgumentNullException.ThrowIfNull(edition);
+        for (var i = 0; i < Editions.Count; i++)
+        {
+            if (Editions[i].Index != edition.Index)
+            {
+                continue;
+            }
+
+            var wasSelected = SelectedEdition?.Index == edition.Index;
+            Editions[i] = edition;
+            if (wasSelected)
+            {
+                SelectedEdition = edition;
+            }
+
+            return;
+        }
+    }
+
     /// <summary>Index des éditions à traiter lors de l'application (vide = édition sélectionnée).</summary>
     public ObservableCollection<int> SelectedIndexes { get; } = new();
 
@@ -202,6 +224,10 @@ public sealed class ImageContentsCache
     }
 
     public event EventHandler? Invalidated;
+
+    /// <summary>Build du Windows de l'image, d'après son registre ; null s'il n'est pas lisible.</summary>
+    internal Task<int?> ReadBuildAsync(string mountDirectory, CancellationToken cancellationToken = default) =>
+        Task.Run(() => ImageVersionReader.ReadBuildAsync(_inventory, mountDirectory, cancellationToken), cancellationToken);
 
     public Task<IReadOnlyList<AppxPackageInfo>> GetAppxAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
         GetAsync("appx", image, refresh, ct => _dism.GetProvisionedAppxAsync(image, ct), cancellationToken);

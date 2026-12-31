@@ -164,7 +164,7 @@ public static partial class DriverPackFinder
         }
 
         var same = candidates.Where(p => p.Os!.Name == os.Name).ToList();
-        if ((same.Find(p => os.Version is null || p.Os!.Version == os.Version) ?? same.Find(p => p.Os!.Version is null)) is { } exact)
+        if ((same.Find(p => os.Covers(p.Os!.Version)) ?? same.Find(p => p.Os!.Version is null)) is { } exact)
         {
             return new DriverPackChoice(exact, DriverPackFit.Exact);
         }

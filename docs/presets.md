@@ -234,7 +234,7 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 | `kinds` | tous | Types cherchés : `cumulative`, `dotNet`, `servicingStack` (avant Windows 11 et Windows Server 2022), `safeOS` (seulement si `bootImage.serviceWinRE` est activé) `setupDynamicUpdate` (seulement avec un support) et `oobe` (Windows 11). |
 | `includePreviews` | `false` | Accepte les préversions. |
 | `build` | `null` | Build à atteindre (`26100.4349`) ou article de sa mise à jour cumulative (`KB5060842`), au lieu du plus récent. Les autres mises à jour sont celles publiées au plus tard le même jour. |
-| `folder` | `{workspace}\Updates` | Dossier des fichiers, un sous-dossier par version et architecture (`Windows11-25H2-x64`). |
+| `folder` | `{workspace}\Updates` | Dossier des fichiers, un sous-dossier par version et architecture (`Windows11-25H2-x64`, ou `Windows11-26100-x64` si l'image ne dit que son build). |
 
 - Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes, qui le vérifient de nouveau.
   Un aperçu et `ntlike validate` se contentent de sa taille et de sa date.

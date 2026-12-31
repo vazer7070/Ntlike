@@ -5,10 +5,13 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Conversion;
 using Ntlike.App.Services.Source;
+using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Inventory;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.Tests.ViewModels.Source;
@@ -113,7 +116,7 @@ public sealed class SourceViewModelTests
         var row = page.Editions[^1];
         Assert.Equal((6, "Windows 11 Professionnel", "Professional", "x64", "26100.1742", "fr-FR", "15,8 Go"),
             (row.Index, row.Name, row.EditionId, row.Architecture, row.Build, row.Languages, row.Size));
-        Assert.Equal(("24H2 (26100.1742)", "Windows 11 24H2"), (row.Version, row.ReleaseName));
+        Assert.Equal(("24H2 à 26H2 (26100.1742)", "Windows 11 24H2 à 26H2"), (row.Version, row.ReleaseName));
         Assert.Same(row, page.SelectedEdition);
     });
 
@@ -234,6 +237,26 @@ public sealed class SourceViewModelTests
         Assert.True(page.CanOfferMount);
         Assert.Empty(bench.Dialogs.Messages);
         Assert.Equal(2, bench.ContentsChangedCount);
+    });
+
+    /// <summary>Le fichier d'un support 25H2 dit 26100 : la version n'est affirmée qu'une fois le registre de l'image lu.</summary>
+    [Fact]
+    public void MountingTellsTheVersionThatTheFileDoesNot() => UiThread.Run(async () =>
+    {
+        var inventory = new FakeImageInventory().AddKey(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", new OfflineRegistryValue("CurrentBuildNumber", RegistryValueType.String, "26200"));
+        using var bench = new SourceTestBench(s => s.AddSingleton<IImageInventory>(inventory)).AddMedia();
+        var page = await LoadedAsync(bench);
+        Assert.Equal("Windows 11 24H2 à 26H2", page.SelectedEdition!.ReleaseName);
+
+        await page.MountCommand.ExecuteAsync(null);
+        Assert.Equal(("25H2 (26200.1742)", "Windows 11 25H2"), (page.SelectedEdition!.Version, page.SelectedEdition.ReleaseName));
+        Assert.Equal((26100, 26200), (bench.Session.Mounted!.Info!.Build, bench.Session.Mounted.Info.InstalledBuild));
+        Assert.Same(bench.Session.Mounted.Info, bench.Session.SelectedEdition);
+
+        // Relire la source ne l'oublie pas ; les autres éditions du même fichier restent incertaines.
+        await page.RefreshCommand.ExecuteAsync(null);
+        Assert.Equal("25H2 (26200.1742)", page.SelectedEdition!.Version);
+        Assert.Equal("24H2 à 26H2 (26100.1742)", page.Editions[0].Version);
     });
 
     [Fact]

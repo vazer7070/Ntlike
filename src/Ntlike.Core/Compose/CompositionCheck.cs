@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
@@ -31,8 +32,16 @@ internal sealed record ChosenLevel(int Build, int Revision)
     /// <summary>Un support de ce build (<c>26200.8000</c>) ne l'a pas dépassé.</summary>
     public bool Holds(string? build) => build is not null && Downloads.MediaCatalogParser.BuildKey(build).CompareTo((Build, Revision)) <= 0;
 
+    /// <summary>L'image gardée (<c>26200.8246</c>) est au-delà. Un build tiré du fichier est celui de sa base : 26100 pour 26200.</summary>
+    public bool IsPassedBy(string version) =>
+        Downloads.MediaCatalogParser.BuildKey(version) is var kept && DismCompatibility.ServicingBaseBuild(kept.Build) == DismCompatibility.ServicingBaseBuild(Build) ? kept.Revision > Revision : kept.Build > Build;
+
+    /// <summary>L'édition est de ce build, autant que son fichier le dit.</summary>
+    public bool IsOf(WimImageInfo image) => image.InstalledBuild is { } known ? known == Build
+        : image.Build is { } written && (written == Build || (written == DismCompatibility.ServicingBaseBuild(Build) && !image.IsServer));
+
     /// <summary>Toutes ces éditions l'ont atteint.</summary>
-    public bool IsReachedBy(IReadOnlyList<WimImageInfo> images) => images.All(i => i.Build == Build && (i.ServicePackBuild ?? 0) >= Revision);
+    public bool IsReachedBy(IReadOnlyList<WimImageInfo> images) => images.All(i => IsOf(i) && (i.ServicePackBuild ?? 0) >= Revision);
 }
 
 /// <summary>Ce que la comparaison doit savoir en plus de la composition et de son image.</summary>
@@ -159,7 +168,10 @@ internal sealed class CompositionCheck(ComposeServices services)
     {
         try
         {
-            return await Task.Run(() => WindowsImageReader.ReadEditions(LocalPathFileSystem.PathForThisComputer(path)), cancellationToken).ConfigureAwait(false);
+            // Le fichier ne dit que la base (26100) : l'image de NTLike est de la version qu'il a notée (26200).
+            var known = isOurs ? Downloads.MediaCatalogParser.BuildKey(state.Version).Build : 0;
+            var editions = await Task.Run(() => WindowsImageReader.ReadEditions(LocalPathFileSystem.PathForThisComputer(path)), cancellationToken).ConfigureAwait(false);
+            return known > 0 ? [.. editions.Select(i => i.WithInstalledBuild(known))] : editions;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
         {
@@ -170,10 +182,12 @@ internal sealed class CompositionCheck(ComposeServices services)
 
             issues.Add(Unread(ex.Message));
             var parts = state.Version.Split('.');
+            int? known = int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var build) ? build : null;
             return [new WimImageInfo
             {
                 Index = 1,
-                Build = int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var build) ? build : null,
+                Build = known,
+                InstalledBuild = known,
                 ServicePackBuild = parts.Length > 1 && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var revision) ? revision : null,
                 Architecture = source.Images.Select(i => i.Architecture).FirstOrDefault(),
                 InstallationType = source.Images.Select(i => i.InstallationType).FirstOrDefault(),
@@ -204,8 +218,8 @@ internal sealed class CompositionCheck(ComposeServices services)
             return false;
         }
 
-        var published = source.Images.Where(i => i.Build is not null).MaxBy(i => (i.Build, i.ServicePackBuild));
-        return published is null || kept.Any(k => k.Build != published.Build || (k.ServicePackBuild ?? 0) < (published.ServicePackBuild ?? 0));
+        var published = source.Images.Where(i => i.Build is not null).MaxBy(i => (i.InstalledBuild ?? i.Build, i.ServicePackBuild));
+        return published is null || kept.Any(k => (k.InstalledBuild ?? k.Build) != (published.InstalledBuild ?? published.Build) || (k.ServicePackBuild ?? 0) < (published.ServicePackBuild ?? 0));
     }
 
     private async Task<IReadOnlyList<string>> CompareUpdatesAsync(

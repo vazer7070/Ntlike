@@ -62,6 +62,11 @@ public sealed partial record UpdateTitle
     public bool IsFor(WindowsRelease release, ImageArchitecture architecture)
     {
         ArgumentNullException.ThrowIfNull(release);
+        if (release.Candidates.Count > 0)
+        {
+            return release.Candidates.Any(r => IsFor(r, architecture));
+        }
+
         if (Family != release.Family || Architecture != architecture)
         {
             return false;

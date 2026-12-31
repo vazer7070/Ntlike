@@ -102,7 +102,10 @@ public sealed class UpdateStore
     public static UpdateStore For(string root, UpdateTarget target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return new UpdateStore(Join(root, target.FolderName));
+        var folder = Join(root, target.FolderName);
+
+        // Fichiers déjà téléchargés sous le nom d'une version : ils servent encore.
+        return new UpdateStore(target.FormerFolderName is { } former && !Directory.Exists(folder) && Join(root, former) is var kept && Directory.Exists(kept) ? kept : folder);
     }
 
     /// <summary>Racine par défaut dans un espace de travail.</summary>
