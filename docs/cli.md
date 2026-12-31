@@ -302,7 +302,7 @@ peut rester montée. `ntlike build … --resume` continue la construction, `ntli
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
 | 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément, ou une partie de l'image est illisible ; `secureboot check --require` : un chargeur est refusé, ou il n'y en a aucun ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature ; `trial run` : un contrôle échoue ; `trial compare` : le second essai est moins bon. |
-| 11 | Windows doit redémarrer : `trial host` ; après `host apply`, `keep`, `repair`, `upgrade` ou `updates`, c'est fait ; après l'installation de WSL, relancez la commande. |
+| 11 | Windows doit redémarrer : `trial host` ; après `host apply`, `keep`, `repair`, `upgrade` ou `updates`, c'est fait ; après `secureboot prepare`, redémarrez puis relancez l'étape ; après l'installation de WSL, relancez la commande. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
 Le script exporté par `export-script` a ses propres codes :
@@ -3655,7 +3655,8 @@ ntlike secureboot host --json
 
 ### `ntlike secureboot prepare`
 
-Fait une étape de Microsoft sur cet ordinateur ; relancée après un redémarrage, elle reprend où elle en est. Voir
+Fait une étape de Microsoft sur cet ordinateur ; relancée après un redémarrage, elle reprend où elle en est. Code 11 tant qu'un redémarrage
+est nécessaire, 0 quand l'étape est en place. Voir
 [`secureBoot`](presets.md#secureboot--certificats-des-ordinateurs-installés) pour les contrôles faits avant.
 
 | Étape | Effet |

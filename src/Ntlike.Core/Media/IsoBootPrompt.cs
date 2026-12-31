@@ -46,8 +46,7 @@ internal static class IsoBootPrompt
         try
         {
             using var source = new FileSource(path);
-            using var iso = Iso9660Image.Open(source, leaveOpen: true);
-            var boots = iso.BootImages.Where(b => b is { Platform: 0xEF, Bootable: true } && b.Offset < source.Length).ToList();
+            var boots = Iso9660Image.BootImagesOf(source).Where(b => b is { Platform: 0xEF, Bootable: true } && b.Offset < source.Length).ToList();
             if (boots.Count == 0)
             {
                 return null;

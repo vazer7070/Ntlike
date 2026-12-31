@@ -64,6 +64,12 @@ function Read-NtlikeSbDatabase {
     return $result
 }
 
+function Get-NtlikeSbEmbeddedSigner {
+    # Certificat de la signature écrite dans le fichier : celle que lit le micrologiciel.
+    param([Parameter(Mandatory = $true)][string]$Path)
+    return New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 ([System.Security.Cryptography.X509Certificates.X509Certificate]::CreateFromSignedFile($Path))
+}
+
 function Get-NtlikeSbBootManager {
     # Autorité qui a signé le gestionnaire de démarrage de la partition EFI, lu sans lui donner de lettre.
     $copy = $null
@@ -72,8 +78,11 @@ function Get-NtlikeSbBootManager {
         $root = @($partition.AccessPaths | Where-Object { $_ -like '\\?\Volume*' })[0]
         $copy = Join-Path ([System.IO.Path]::GetTempPath()) ('ntlike-' + [guid]::NewGuid().ToString('N') + '.efi')
         Copy-Item -LiteralPath ($root + 'EFI\Microsoft\Boot\bootmgfw.efi') -Destination $copy -ErrorAction Stop
-        $signature = Get-AuthenticodeSignature -LiteralPath $copy -ErrorAction Stop
-        return [string]$signature.SignerCertificate.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $true)
+        # Get-AuthenticodeSignature rend la signature du catalogue de Windows quand le fichier en a une : toujours la même autorité, quel que soit le chargeur.
+        $signer = $null
+        try { $signer = Get-NtlikeSbEmbeddedSigner -Path $copy } catch { $signer = $null }
+        if (-not $signer) { $signer = (Get-AuthenticodeSignature -LiteralPath $copy -ErrorAction Stop).SignerCertificate }
+        return [string]$signer.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $true)
     }
     catch { return '' }
     finally { if ($copy) { Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue } }

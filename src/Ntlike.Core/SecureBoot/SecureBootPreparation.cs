@@ -151,7 +151,7 @@ public static class SecureBootPreparation
         return plan;
     }
 
-    /// <summary>Étape sur l'ordinateur démarré.</summary>
+    /// <summary>Étape sur l'ordinateur démarré ; son script finit par 3010 quand un redémarrage est nécessaire, comme les autres étapes.</summary>
     internal static PlanStep OnlineStep(PlanContext context, SecureBootStep step) => new()
     {
         Id = context.StepId("installed-secureboot"),
@@ -159,7 +159,7 @@ public static class SecureBootPreparation
         Phase = PlanPhase.Registry,
         OnFailure = FailurePolicy.Continue,
         IsLongRunning = true,
-        Actions = [new PowerShellAction("$ErrorActionPreference = 'Stop'" + NewLine + Functions() + "if ((Invoke-NtlikeSbPrepare -Action " + step + ") -eq 3010) { Write-Warning 'Redémarrez cet ordinateur pour terminer.' }" + NewLine) { Description = Label(step) }],
+        Actions = [new PowerShellAction("$ErrorActionPreference = 'Stop'" + NewLine + Functions() + "if ((Invoke-NtlikeSbPrepare -Action " + step + ") -eq 3010) { exit 3010 }" + NewLine) { Description = Label(step) }],
     };
 
     /// <summary>Dit une fois ce qui ne se défait pas.</summary>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
@@ -51,6 +52,13 @@ public sealed class SecureBootPreparationTests
         }
         function Get-Partition { [CmdletBinding()] param() return [pscustomobject]@{ GptType = '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'; IsSystem = $true; AccessPaths = @('\\?\Volume{0}\') } }
         function Copy-Item { [CmdletBinding()] param([string]$LiteralPath, [string]$Destination) [System.IO.File]::WriteAllText($Destination, $LiteralPath) }
+        function Get-NtlikeSbEmbeddedSigner {
+            param([string]$Path)
+            $signer = [pscustomobject]@{ Issuer = [string](Read-TestText 'embedded') }
+            if (-not $signer.Issuer) { throw 'Lecture impossible hors de Windows' }
+            $signer | Add-Member -MemberType ScriptMethod -Name 'GetNameInfo' -Value { param($Type, $ForIssuer) if ($ForIssuer) { $this.Issuer } }
+            return $signer
+        }
         function Get-AuthenticodeSignature {
             [CmdletBinding()] param([string]$LiteralPath)
             if ([System.IO.File]::ReadAllText($LiteralPath) -ne '\\?\Volume{0}\EFI\Microsoft\Boot\bootmgfw.efi') { throw 'Fichier inattendu' }
@@ -150,6 +158,23 @@ public sealed class SecureBootPreparationTests
     }
 
     [UnixPowerShellFact]
+    public void Nothing_is_asked_when_windows_has_no_task_to_do_it()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true, Revoke2011 = true });
+        Set(computer, "notask", "x");
+
+        Assert.Contains("Windows est trop ancien", Prepare(computer, "Deploy", expected: 1).StandardError, StringComparison.Ordinal);
+        Assert.Equal((null, null), (Text(computer, "asked"), Text(computer, "suspended")));
+
+        // Prêt pour la révocation : une demande laissée là serait faite, sans retour possible, le jour où une mise à jour apporte la tâche.
+        File.Copy(Path.Combine(computer.Root, "firmware", "db-2023"), Path.Combine(computer.Root, "firmware", "db.bin"), overwrite: true);
+        Set(computer, "manager", "Windows UEFI CA 2023");
+        Set(computer, "UEFICA2023Status", "Updated");
+        Assert.Contains("Windows est trop ancien", Prepare(computer, "Revoke", expected: 1).StandardError, StringComparison.Ordinal);
+        Assert.Equal((null, null), (Text(computer, "asked"), Text(computer, "suspended")));
+    }
+
+    [UnixPowerShellFact]
     public void A_computer_with_a_part_of_the_2023_files_is_not_done_and_revokes_nothing()
     {
         using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
@@ -171,6 +196,49 @@ public sealed class SecureBootPreparationTests
         Assert.Contains("Certificats de 2023 : en place.", Prepare(computer, "Deploy").StandardOutput, StringComparison.Ordinal);
         Prepare(computer, "Revoke", expected: 3010 & 0xFF);
         Assert.Equal("0x5944 0x80 ", Text(computer, "asked"));
+    }
+
+    [UnixPowerShellFact]
+    public void A_step_asked_on_this_computer_says_by_its_code_that_a_restart_is_needed()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+        var step = SecureBootPreparation.OnlineStep(TestContexts.Create(new Preset { Name = "Poste" }), SecureBootStep.Deploy);
+        var action = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions));
+        var script = "$TestRoot = '" + computer.Root + "'\r\n" + Doubles.ReplaceLineEndings("\r\n") + "\r\n" + ScriptWarnings.Wrap(action.Script);
+
+        // 3010 : l'exécution note le redémarrage, et « secureboot prepare » finit par le code 11 au lieu de 0.
+        var asked = PowerShellRunner.Run(script);
+        Assert.True((3010 & 0xFF) == (asked.ExitCode & 0xFF), $"{asked.ExitCode} {asked.StandardOutput} {asked.StandardError}");
+        Assert.Contains("redémarrage nécessaire", asked.StandardOutput, StringComparison.Ordinal);
+        Assert.Equal("0x5944 ", Text(computer, "asked"));
+
+        File.Copy(Path.Combine(computer.Root, "firmware", "db-2023"), Path.Combine(computer.Root, "firmware", "db.bin"), overwrite: true);
+        File.WriteAllBytes(Path.Combine(computer.Root, "firmware", "KEK.bin"), TestSignatureList.Certificates(BootAuthorities.Certificates[BootAuthority.MicrosoftKek2023]));
+        Set(computer, "manager", "Windows UEFI CA 2023");
+        Set(computer, "UEFICA2023Status", "Updated");
+        Set(computer, "AvailableUpdates", "0");
+        var done = PowerShellRunner.Run(script);
+        Assert.True(done.ExitCode == 0, $"{done.ExitCode} {done.StandardOutput} {done.StandardError}");
+        Assert.Contains("Certificats de 2023 : en place.", done.StandardOutput, StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
+    public void The_boot_manager_is_judged_by_the_signature_written_in_it_not_by_the_catalogue_of_Windows()
+    {
+        using var computer = Computer(new SecureBootOptions { Revoke2011 = true });
+        File.Copy(Path.Combine(computer.Root, "firmware", "db-2023"), Path.Combine(computer.Root, "firmware", "db.bin"), overwrite: true);
+        Set(computer, "UEFICA2023Status", "Updated");
+
+        // Get-AuthenticodeSignature rend le signataire du catalogue de Windows pour un fichier du système : celui de 2011, quel que soit le fichier.
+        Set(computer, "manager", "Microsoft Windows Production PCA 2011");
+        Set(computer, "embedded", "Windows UEFI CA 2023");
+        Prepare(computer, "Revoke", expected: 3010 & 0xFF);
+        Assert.Equal("0x80 ", Text(computer, "asked"));
+
+        // Sans signature lisible dans le fichier, celle que Windows donne reste la seule.
+        File.Delete(Path.Combine(computer.Root, "firmware", "embedded"));
+        Set(computer, "AvailableUpdates", "0");
+        Assert.Contains("Le gestionnaire de démarrage n'est pas celui de 2023.", Prepare(computer, "Revoke", expected: 1).StandardError, StringComparison.Ordinal);
     }
 
     [UnixPowerShellFact]
