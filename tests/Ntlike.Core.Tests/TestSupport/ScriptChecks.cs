@@ -257,6 +257,8 @@ public static class ScriptChecks
                     elseif (($name -eq 'New-Item') -and ($node.Extent.Text -match '\b(SymbolicLink|Junction|HardLink)\b')) { $found = 'New-Item, lien' }
                 }
                 elseif (($kind -eq 'CommandParameterAst') -and ($parameters -contains $node.ParameterName)) { $found = '-' + $node.ParameterName }
+                # Spécification de PowerShell 3.0, § 7.12 : opérateur réservé, le script entier est refusé.
+                elseif (($node -is [System.Management.Automation.Language.RedirectionAst]) -and ([int]$node.FromStream -eq 6)) { $found = 'flux 6' }
                 elseif ((($kind -eq 'TypeExpressionAst') -or ($kind -eq 'TypeConstraintAst')) -and ($types -contains $node.TypeName.FullName.Split('.')[-1])) { $found = '[' + $node.TypeName.FullName + ']' }
                 elseif (($kind -eq 'InvokeMemberExpressionAst') -and $node.Static -and ($members -contains [string]$node.Member.Value)) { $found = '::' + $node.Member.Value + '()' }
                 if ($found) { $problems.Add("Ligne $($node.Extent.StartLineNumber): absent de PowerShell 4.0 ou de Windows Server 2012 R2 : $found") }

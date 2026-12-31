@@ -50,6 +50,8 @@ public class ScriptChecksTests
             "if ($x -is [System.Management.Automation.InformationRecord]) { 1 }",
             "enum Etat { A }",
             "Get-WindowsCapability -Online",
+            "& { 'x' } 6>&1",
+            "& { 'x' } 6> 'y'",
         ];
         if (!ScriptChecks.PowerShellAvailable && !ScriptChecks.WindowsPowerShellAvailable)
         {

@@ -358,6 +358,10 @@ function Invoke-NtlikeStepBlock {
     # PowerShell ne redirige pas ce flux vers une commande nommée Out-Default : celle-ci reçoit seulement les erreurs des applets.
     param([scriptblock]$Block, [switch]$Sensitive)
 
+    # PowerShell 4.0 ne connaît pas le flux 6 et refuse tout un script où il est écrit : l'appel est compilé ici.
+    $ntlCall = '& $Block 3>&1 4>&1 5>&1'
+    if ($PSVersionTable.PSVersion.Major -ge 5) { $ntlCall += ' 6>&1' }
+    $ntlCall = [scriptblock]::Create($ntlCall)
     $ntlCapture = Start-NtlikeErrorCapture -Discard:$Sensitive
     try {
         if (-not $Sensitive) {
@@ -366,7 +370,7 @@ function Invoke-NtlikeStepBlock {
                 process { Write-NtlikeOutputRecord -Record $InputObject }
             }
 
-            . { & $Block 3>&1 4>&1 5>&1 6>&1 | ForEach-Object { Write-NtlikeOutputRecord -Record $_ } } 2>&1 | Out-Default
+            . { . $ntlCall | ForEach-Object { Write-NtlikeOutputRecord -Record $_ } } 2>&1 | Out-Default
         }
         elseif ($ntlCapture) {
             function Out-Default {
@@ -374,7 +378,7 @@ function Invoke-NtlikeStepBlock {
                 process { }
             }
 
-            . { $null = & $Block 3>&1 4>&1 5>&1 6>&1 } 2>&1 | Out-Default
+            . { $null = . $ntlCall } 2>&1 | Out-Default
         }
         else {
             # Sans autre destination, ce flux finirait dans le journal de la console : il est redirigé, et perdu.
