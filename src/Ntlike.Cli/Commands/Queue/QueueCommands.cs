@@ -126,7 +126,7 @@ internal sealed class QueueAddCommand(IAnsiConsole console, IHostEnvironment hos
 
         try
         {
-            var images = ConversionSourceReader.Read(host.ToLocalPath(source) ?? source).Images.Select(i => i.Info).ToList();
+            var images = ConversionSourceReader.Read(host.ToLocalPath(source) ?? source).Images.Select(i => i.AsShown()).ToList();
             return Image.ImageArguments.Select(images, indexes, source).Select(i => new BuildQueueEdition(i.Index, i.Name, i.EditionId)).ToList();
         }
         catch (ConversionSourceException)
@@ -392,7 +392,7 @@ internal sealed class QueueRunCommand(IAnsiConsole console, ErrorConsole errors,
         IReadOnlyList<Core.Imaging.WimImageInfo> images;
         try
         {
-            images = ConversionSourceReader.Read(host.ToLocalPath(item.Source) ?? item.Source).Images.Select(i => i.Info).ToList();
+            images = ConversionSourceReader.Read(host.ToLocalPath(item.Source) ?? item.Source).Images.Select(i => i.AsShown()).ToList();
         }
         catch (ConversionSourceException ex)
         {

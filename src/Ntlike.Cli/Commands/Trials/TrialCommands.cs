@@ -318,7 +318,7 @@ internal sealed class TrialRunCommand(IAnsiConsole console, ErrorConsole errors,
     {
         if (json)
         {
-            console.WriteJson(new { plan.Image, Edition = plan.Edition is { } chosen ? new { chosen.Index, chosen.Name } : null, plan.Hardware, Scenarios = plan.Scenarios.Select(s => s.Scenario), plan.Additions, Issues = IssueReport.ToJson(plan.Issues, new SecretMasker()) });
+            console.WriteJson(new { plan.Image, Edition = plan.Edition is { } chosen ? new { chosen.Index, chosen.Name, chosen.ImageName } : null, plan.Hardware, Scenarios = plan.Scenarios.Select(s => s.Scenario), plan.Additions, Issues = IssueReport.ToJson(plan.Issues, new SecretMasker()) });
             return;
         }
 

@@ -172,12 +172,12 @@ public static class EditionMatch
     {
         ArgumentNullException.ThrowIfNull(images);
         var same = images.FirstOrDefault(i => i.Index == index);
-        if (string.IsNullOrWhiteSpace(name) || (same is not null && Is(same.Name, name)))
+        if (string.IsNullOrWhiteSpace(name) || (same is not null && same.IsNamed(name)))
         {
             return same?.Index;
         }
 
-        return images.FirstOrDefault(i => Is(i.Name, name))?.Index
+        return images.FirstOrDefault(i => i.IsNamed(name))?.Index
             ?? (editionId is { Length: > 0 } && images.Where(i => Is(i.EditionId, editionId)).ToList() is [var only] ? only.Index : null);
 
         static bool Is(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

@@ -125,7 +125,7 @@ internal sealed class ImageEditCommand(ConversionRunner conversions) : AsyncComm
         return [.. settings.Order.Distinct().Concat(source.Images.Select(i => i.Info.Index).Except(settings.Order)).Except(settings.Delete).Select(i => editions[i]), .. copies];
 
         ConversionEdition Find(int index) => editions.GetValueOrDefault(index)
-            ?? throw new CliException(ExitCodes.InvalidArguments, $"Aucune édition {index} dans {source.Path}.", $"Éditions : {string.Join(", ", source.Images.Select(i => $"{i.Info.Index} ({i.Info.Name})"))}.");
+            ?? throw new CliException(ExitCodes.InvalidArguments, $"Aucune édition {index} dans {source.Path}.", $"Éditions : {string.Join(", ", source.Images.Select(i => $"{i.Info.Index} ({i.AsShown().Name})"))}.");
 
         void Change(string[] values, Func<ConversionEdition, string, ConversionEdition> change)
         {

@@ -56,6 +56,25 @@ public sealed class ConversionPlannerTests
     }
 
     [Fact]
+    public void TranslatedEdition_IsNamedAsDismShowsIt()
+    {
+        var pro = Image(1, "Windows 11 Pro") with { DisplayName = "Windows 11 Professionnel" };
+        var plan = ConversionPlanner.BuildPlan(Request(Source(@"D:\a.wim", images: pro), @"D:\b.esd", format: InstallImageFormat.Esd));
+        Assert.Equal("Édition 1 sur 1 : Windows 11 Professionnel", Assert.Single(plan.Steps, s => s.Id == "convert:edition-1").Title);
+
+        // Deux fois le même nom : ce qui les distingue complète chacun de leurs deux noms.
+        var older = Image(1, "Windows 11 Pro", build: 22631) with { DisplayName = "Windows 11 Professionnel" };
+        var request = Request(Source(@"D:\a.wim", images: pro)) with { Sources = [Source(@"D:\a.wim", images: pro), Source(@"D:\c.wim", images: older)] };
+        Assert.Equal(
+            [("Windows 11 Pro (26100)", "Windows 11 Professionnel (26100)"), ("Windows 11 Pro (22631)", "Windows 11 Professionnel (22631)")],
+            ConversionNames.Resolve(request).Select(e => (e.Name, e.DisplayName!)));
+        Assert.Contains("« Windows 11 Professionnel (22631) »", ConversionPlanner.BuildPlan(request).Issues.Last(i => i.Code == ConversionIssues.Renamed).Message, StringComparison.Ordinal);
+
+        // Un nom choisi vaut pour les deux.
+        Assert.Equal("Poste", Assert.Single(ConversionNames.Resolve(Request(Source(@"D:\a.wim", images: pro)) with { Editions = [new(0, 1) { Name = "Poste" }] })).DisplayName);
+    }
+
+    [Fact]
     public void BootEdition_IsMarkedAgain_WhenDismWritesTheImage()
     {
         var boot = Source(@"D:\boot.wim", images: [Image(1, "Microsoft Windows PE (amd64)"), Image(2, "Microsoft Windows Setup (amd64)")]) with { BootIndex = 2 };

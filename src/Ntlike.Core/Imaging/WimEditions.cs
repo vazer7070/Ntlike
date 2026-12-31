@@ -53,7 +53,7 @@ internal static class WimEditions
         try
         {
             // L'édition d'un disque virtuel n'est écrite que dans son Windows.
-            return ConversionSourceReader.Read(path) is { Kind: not ConversionSourceKind.VirtualDisk } source ? [.. source.Images.Select(i => i.Info).Where(i => i.Index > 0).OrderBy(i => i.Index)] : null;
+            return ConversionSourceReader.Read(path) is { Kind: not ConversionSourceKind.VirtualDisk } source ? [.. source.Images.Select(i => i.AsShown()).Where(i => i.Index > 0).OrderBy(i => i.Index)] : null;
         }
         catch (ConversionSourceException ex) when (ex.InnerException is null or InvalidDataException or NotSupportedException)
         {

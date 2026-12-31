@@ -87,7 +87,7 @@ internal sealed class ImageConvertCommand(
     {
         // L'ordre des options est celui du résultat : pas de tri.
         var indexes = settings.Editions.SelectMany(e => ImageArguments.ToIndexes([e])).ToList();
-        ImageArguments.Select(source.Images.Select(i => i.Info).ToList(), indexes, source.Path);
+        ImageArguments.Select(source.Images.Select(i => i.AsShown()).ToList(), indexes, source.Path);
         var editions = (indexes.Count == 0 ? source.Images.Select(i => i.Info.Index) : indexes).Select(i => new ConversionEdition(0, i)).ToList();
         if (string.IsNullOrWhiteSpace(settings.Name))
         {

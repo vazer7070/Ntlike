@@ -226,7 +226,7 @@ public static class UnattendPlanner
         {
             var name = options.EditionName.Trim();
             requested = final.Editions.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase))?.SourceIndex
-                ?? known.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase))?.Index;
+                ?? known.FirstOrDefault(i => i.IsNamed(name))?.Index;
             if (requested is null)
             {
                 PlanIssues.AddOnce(

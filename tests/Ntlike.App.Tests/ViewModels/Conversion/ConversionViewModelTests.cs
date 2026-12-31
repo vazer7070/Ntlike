@@ -10,6 +10,7 @@ using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Conversion;
 using Ntlike.Core.Conversion;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Linux.Images;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
@@ -115,6 +116,25 @@ public sealed class ConversionViewModelTests : IDisposable
         box.SelectedEdition.DisplayName = "Poste";
         box.SelectedEdition.Name = "Salle 13";
         Assert.Equal("Poste", box.SelectedEdition.DisplayName);
+    });
+
+    [Fact]
+    public void TranslatedEdition_IsRenamedAndCopiedUnderBothNames() => UiThread.Run(async () =>
+    {
+        _change = source => source with { Images = [.. source.Images.Select(i => i.Info.Index == 2 ? new ConversionImage(new WimImageInfo { Index = 2, Name = "Windows 11 Pro" }) { DisplayName = "Windows 11 Professionnel" } : i)] };
+        var box = await OpenAsync(new ConversionStart(Wim));
+        box.SelectedEdition = box.Editions[1];
+        Assert.Equal("Windows 11 Professionnel", box.SelectedEdition.ShownName);
+        box.DuplicateCommand.Execute(null);
+        Assert.Equal(("Windows 11 Pro (2)", "Windows 11 Professionnel (2)"), (box.SelectedEdition!.Name, box.SelectedEdition.DisplayName));
+
+        // Le nom montré suit celui qu'on tape, et revient avec lui.
+        var row = box.Editions[1];
+        row.Name = "Salle 12";
+        Assert.Equal("Salle 12", row.DisplayName);
+        row.Name = "Windows 11 Pro";
+        Assert.Equal("Windows 11 Professionnel", row.DisplayName);
+        Assert.Equal((null, null), (row.ToEdition(0).Name, row.ToEdition(0).DisplayName));
     });
 
     [Theory]

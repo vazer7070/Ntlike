@@ -947,7 +947,8 @@ ntlike trial run poste.ntlike.json --scenario maintenance --update-file D:\MAJ\w
 ```
 
 Le code de sortie est 10 quand un contrôle échoue ; « à regarder » ne fait pas échouer l'essai. Chaque nuit, dans un script : `if ($LASTEXITCODE -eq 0)` entre
-la construction et l'essai. `--json` écrit le rapport entier.
+la construction et l'essai. `--json` écrit le rapport entier. Avec `--what-if`, `edition.name` est le nom que montre `ntlike info`, et
+`edition.imageName` celui qui est écrit dans l'image, quand il est différent.
 
 | Code | Gravité | Signification |
 |---|---|---|

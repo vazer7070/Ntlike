@@ -24,7 +24,7 @@ public static class WindowsImageReader
     /// <summary>Éditions, avec leur version, leur architecture et leurs langues.</summary>
     /// <exception cref="ConversionSourceException">Image absente, illisible ou d'une autre nature.</exception>
     public static IReadOnlyList<WimImageInfo> ReadEditions(string path) => ConversionSourceReader.Read(path) is { Kind: not ConversionSourceKind.VirtualDisk } source
-        ? [.. source.Images.Select(i => i.Info).Where(i => i.Index > 0).OrderBy(i => i.Index)]
+        ? [.. source.Images.Select(i => i.AsShown()).Where(i => i.Index > 0).OrderBy(i => i.Index)]
         : throw new ConversionSourceException("Un disque virtuel n'est pas une image d'installation : " + WinPath.GetFileName(path));
 
     /// <summary>
