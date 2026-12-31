@@ -46,6 +46,7 @@ foreach ($NtlJob in $NtlJobs) {
         if ($NtlOutput) { $NtlOutput.Dispose() }
         if ($NtlInput) { $NtlInput.Dispose() }
     }
-    [System.IO.File]::SetLastWriteTimeUtc($NtlJob.Target, $NtlJob.File.Date)
+    # FAT32 refuse une date d'avant 1980 : le fichier garde alors celle de sa copie.
+    try { [System.IO.File]::SetLastWriteTimeUtc($NtlJob.Target, $NtlJob.File.Date) } catch { Write-Verbose $_.Exception.Message }
 }
 Write-Host ('{0} fichiers copiés.' -f $NtlJobs.Count)

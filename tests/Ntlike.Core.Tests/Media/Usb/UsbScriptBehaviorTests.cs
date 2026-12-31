@@ -177,6 +177,24 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Assert.Equal([$"label {letters[1]} Été", $"label {letters[0]} Été"], File.ReadAllLines(PathOf("appels.txt")));
     }
 
+    /// <summary>FAT32 refuse une date d'avant 1980 (ISO aux dates effacées) : le fichier est copié, à la date du jour.</summary>
+    [UnixPowerShellFact]
+    public void Date_refused_by_the_key_does_not_stop_the_copy()
+    {
+        Media();
+        Succeeds(Run("source"));
+        Succeeds(Run("disk"));
+
+        var result = Run("copy", extra: """
+            $script:list = ${function:Get-NtlikeUsbFiles}
+            function Get-NtlikeUsbFiles { param([string]$Root) foreach ($file in @(& $script:list -Root $Root)) { if ($file.Relative -eq 'setup.exe') { $file.Date = 'refusée' }; $file } }
+            """);
+
+        Succeeds(result);
+        Assert.Contains("7 fichiers copiés.", result.Output);
+        Assert.Contains("sources/install.wim", Files(Letters()[0]));
+    }
+
     [UnixPowerShellFact]
     public void Install_wim_above_4_GB_is_split_on_the_key()
     {
