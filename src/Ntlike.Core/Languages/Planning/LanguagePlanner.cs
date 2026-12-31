@@ -199,6 +199,7 @@ internal static class LanguagePlanner
                 Title = "Langues du programme d'installation",
                 Phase = PlanPhase.Media,
                 TargetLabel = target.Label,
+                OnFailure = FailurePolicy.Continue,
                 Actions =
                 [
                     LanguageScripts.Create(
@@ -221,7 +222,9 @@ internal static class LanguagePlanner
     private static List<string> MediaLanguages(PlanContext context) =>
         [.. context.EditionLanguages.OrderBy(l => l.Key).Select(l => l.Value).Concat(context.Request.KnownImages.Where(i => !context.EditionLanguages.ContainsKey(i.Index)).SelectMany(i => i.Languages)).Distinct(StringComparer.OrdinalIgnoreCase)];
 
-    private static string? SetupLanguage(LanguageRequest request) => request.Default is not { } tag ? null : LanguageRequest.BaseOf(tag, request.Installed) ?? tag;
+    /// <summary>Langue de Windows PE et du programme d'installation ; null pour une simple région (<c>fr-BE</c>), que DISM y refuse.</summary>
+    private static string? SetupLanguage(LanguageRequest request) =>
+        request.Default is not { } tag || LanguageCatalog.Find(tag)?.Kind == LanguageKind.Region ? null : LanguageRequest.BaseOf(tag, request.Installed) ?? tag;
 
     private static List<PlanStep> Install(PlanContext context, PlanPhase phase)
     {
@@ -306,6 +309,7 @@ internal static class LanguagePlanner
                 Phase = PlanPhase.Updates,
                 TargetLabel = target.Label,
                 IsLongRunning = true,
+                OnFailure = FailurePolicy.Continue,
                 Actions =
                 [
                     LanguageScripts.Create(

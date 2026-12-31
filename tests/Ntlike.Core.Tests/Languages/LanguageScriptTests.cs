@@ -353,7 +353,7 @@ public sealed class LanguageScriptTests : IDisposable
             p.Languages.Recovery = true;
         });
 
-        Assert.True(result.Succeeded, result.Output);
+        Assert.False(result.Succeeded);
         Assert.Contains("\"status\":\"refused\",\"name\":\"Allemand (Allemagne) (de-DE)\",\"detail\":\"DISM : 87\"", result.Output, StringComparison.Ordinal);
     }
 
@@ -373,9 +373,53 @@ public sealed class LanguageScriptTests : IDisposable
             p.Languages.Recovery = true;
         });
 
+        Assert.False(result.Succeeded);
         Assert.Equal([("refused", "Allemand (Allemagne) (de-DE)", "WinPE-WMI_de-DE.cab (DISM : 87)")], Report(result));
         Assert.Equal(4, Calls.Length);
         Assert.Equal("/Set-AllIntl:de-DE", Calls[^1]);
+    }
+
+    /// <summary>Une langue de Windows PE qu'aucune source n'a : les autres sont ajoutées, et l'étape échoue.</summary>
+    [UnixPowerShellFact]
+    public void WinPE_AMissingLanguage_FailsTheStep_AfterTheOthers()
+    {
+        AddSource(LanguageFiles.Media("es-ES"));
+
+        var result = Run(ImageTargetKind.WinRE, LanguagePlanner.Add, p =>
+        {
+            p.Languages.Add = ["de-DE", "es-ES"];
+            p.Languages.Default = "de-DE";
+            p.Languages.Recovery = true;
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(("notFound", "Allemand (Allemagne) (de-DE)"), Report(result).Select(r => (r.Status, r.Name)));
+        Assert.Contains(("added", "Espagnol (Espagne) (es-ES)"), Report(result).Select(r => (r.Status, r.Name)));
+        Assert.DoesNotContain(Calls, c => c.StartsWith("/Set-AllIntl", StringComparison.Ordinal));
+    }
+
+    /// <summary>Sans textes, l'étape échoue, et lang.ini est écrit quand même.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("de-DE", new[] { "/Gen-LangINI /Distribution:/media", "/Set-SetupUILang:de-DE /Distribution:/media" })]
+    public void Setup_WithoutTexts_FailsTheStep(string main, string[] calls)
+    {
+        var french = Path.Combine(_root, "media", "sources", "fr-FR", "setup.exe.mui");
+        Directory.CreateDirectory(Path.GetDirectoryName(french)!);
+        File.WriteAllText(french, "x");
+        Directory.CreateDirectory(Path.Combine(_root, "image", "sources"));
+        AddSource(LanguageFiles.Media("de-DE", "es-ES"));
+
+        var result = Run(ImageTargetKind.BootSetup, LanguagePlanner.Setup, p =>
+        {
+            p.Languages.Add = ["de-DE", "es-ES"];
+            p.Languages.Default = main;
+            p.Languages.Setup = true;
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(("notFound", "Allemand (Allemagne) (de-DE)", "Textes du programme d'installation"), Report(result));
+        Assert.Equal(calls, Calls);
+        Assert.True(File.Exists(Path.Combine(_root, "image", "sources", "lang.ini")));
     }
 
     [UnixPowerShellFact]

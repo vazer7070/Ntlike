@@ -2,6 +2,7 @@
 # L'image est l'index 2 de boot.wim. $NtlAdd : langues (Tag, Name) ; $NtlMedia : support ; $NtlSetupLanguage : langue au démarrage ;
 # $NtlLangIniFromImage : le support a une édition par langue, dont aucune ne connaît toutes les langues.
 
+$NtlFailures = @()
 try {
     $NtlOpened = @(Open-NtlikeSources)
     $NtlImageSources = Join-Path $NtlImage 'sources'
@@ -19,7 +20,7 @@ try {
         if (-not $NtlFrom) { $NtlFrom = Join-Path $NtlImageSources $NtlLanguage.Tag }
         if (-not (Test-Path -LiteralPath $NtlFrom -PathType Container)) {
             if (-not (Test-Path -LiteralPath $NtlTo -PathType Container)) {
-                Write-Warning ('{0} : textes du programme d''installation introuvables' -f $NtlLanguage.Name)
+                $NtlFailures += ('{0} : textes du programme d''installation introuvables' -f $NtlLanguage.Name)
                 Write-NtlikeEntry -Status 'notFound' -Name $NtlLanguage.Name -Detail 'Textes du programme d''installation'
             }
             continue
@@ -37,7 +38,10 @@ try {
     }
     if ($NtlSetupLanguage) {
         $NtlCode = Invoke-NtlikeDism ('/Set-SetupUILang:{0} /Distribution:{1}' -f $NtlSetupLanguage, (ConvertTo-NtlikeArgument $NtlMedia))
-        if (-not (Test-NtlikeDismSuccess $NtlCode)) { Write-Warning ('Langue du programme d''installation refusée : code {0}' -f (Format-NtlikeCode $NtlCode)) }
+        if (-not (Test-NtlikeDismSuccess $NtlCode)) {
+            $NtlText = 'Langue au démarrage du programme d''installation refusée (DISM : {0})' -f (Format-NtlikeCode $NtlCode)
+            if (@($NtlAdd | ForEach-Object { $_.Tag }) -contains $NtlSetupLanguage) { $NtlFailures += $NtlText } else { Write-Warning $NtlText }
+        }
     }
     if (Test-Path -LiteralPath $NtlMediaIni -PathType Leaf) {
         if (Test-Path -LiteralPath $NtlImageIni -PathType Leaf) { [System.IO.File]::SetAttributes($NtlImageIni, [System.IO.FileAttributes]::Normal) }
@@ -48,3 +52,4 @@ try {
 finally {
     Dismount-NtlikeDiscs
 }
+if ($NtlFailures.Count -gt 0) { throw ($NtlFailures -join ' ; ') }

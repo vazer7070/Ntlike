@@ -53,8 +53,8 @@ Le retrait est une autre étape (`languages-remove`, `Remove.ps1`), qui suit : c
 dont le champ de langue est la langue retirée), module, application. Quand l'image a une maintenance à finir (`pending.xml`, `reboot.xml`, état
 « Pending ») ou que c'est la langue du système, le module passe le premier : si DISM le garde, rien d'autre ne part.
 
-Une langue de l'édition introuvable ou refusée arrête la construction. Un retrait non : l'étape échoue et la construction finit avec
-des erreurs (code 7). L'édition n'est alors pas gardée (`PlanStep.CleanSince`).
+Une langue de l'édition introuvable ou refusée arrête la construction. Un retrait, une langue de Windows PE ou du programme d'installation non : l'étape
+échoue et la construction finit avec des erreurs (code 7). L'édition n'est alors pas gardée (`PlanStep.CleanSince`).
 
 ## `lang.ini`
 

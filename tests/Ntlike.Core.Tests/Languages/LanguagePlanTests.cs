@@ -198,6 +198,26 @@ public class LanguagePlanTests
         Assert.Equal(["mise à jour 5072033", "langues", "mise à jour 5072033"], Order(plan, "boot#1"));
         Assert.Contains("/Set-AllIntl:de-DE", Script(plan, "boot#2:languages-add"), StringComparison.Ordinal);
         Assert.Contains("Tag = 'es-ES'", Script(plan, "languages.setup"), StringComparison.Ordinal);
+
+        // Une langue de Windows PE ou du programme d'installation n'arrête jamais la construction.
+        Assert.All(
+            plan.Steps.Where(s => !s.Id.StartsWith("install", StringComparison.Ordinal) && s.Id.Contains(":languages", StringComparison.Ordinal)),
+            s => Assert.Equal(FailurePolicy.Continue, s.OnFailure));
+    }
+
+    /// <summary>Une simple région n'est pas une langue de Windows PE : DISM la refuserait.</summary>
+    [Fact]
+    public void ARegion_IsNotTheLanguageOfWindowsPE()
+    {
+        var plan = Build(p =>
+        {
+            p.Languages.Add = ["de-DE"];
+            p.Languages.Default = "fr-BE";
+            p.Languages.Setup = p.BootImage.Enabled = p.BootImage.ProcessSetup = true;
+        });
+
+        Assert.DoesNotContain("fr-BE", Script(plan, "boot#2:languages-add"), StringComparison.Ordinal);
+        Assert.DoesNotContain("fr-BE", Script(plan, "languages.setup"), StringComparison.Ordinal);
     }
 
     [Fact]
