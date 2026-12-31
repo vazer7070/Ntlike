@@ -44,7 +44,12 @@ public static partial class UnattendValidation
     /// longueur compte pour un caractère). Un résultat d'un seul caractère, numérique ou réservé est corrigé sur le poste
     /// (<see cref="ComputerNamePatternScript"/>).
     /// </summary>
-    public static string? CheckComputerNamePattern(string? pattern)
+    public static string? CheckComputerNamePattern(string? pattern) => CheckPattern(pattern, needsToken: true);
+
+    /// <summary>Texte proposé quand le nom est demandé à l'installation : un modèle, ou un texte sans jeton que la saisie complète.</summary>
+    public static string? CheckProposedName(string? text) => CheckPattern(text, needsToken: false);
+
+    private static string? CheckPattern(string? pattern, bool needsToken)
     {
         if (string.IsNullOrWhiteSpace(pattern))
         {
@@ -78,7 +83,7 @@ public static partial class UnattendValidation
             minimumLength += length;
         }
 
-        if (tokens == 0)
+        if (tokens == 0 && needsToken)
         {
             return "le modèle ne contient aucun jeton : utilisez le mode « nom fixe »";
         }

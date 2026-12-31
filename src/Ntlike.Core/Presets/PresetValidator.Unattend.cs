@@ -283,13 +283,19 @@ public static partial class PresetValidator
             switch (u.ComputerNameMode)
             {
                 case ComputerNameMode.Random:
-                case ComputerNameMode.Prompt:
-                    if (Has(name) && (name != "*" || u.ComputerNameMode == ComputerNameMode.Prompt))
+                    if (Has(name) && name != "*")
                     {
-                        var mode = u.ComputerNameMode == ComputerNameMode.Random ? "nom aléatoire" : "nom demandé pendant l'installation";
-                        WarningDetailed("NTL-UNATT-119", path, $"Nom {Brief(name)} ignoré : {mode}.");
+                        WarningDetailed("NTL-UNATT-119", path, $"Nom {Brief(name)} ignoré : nom aléatoire.");
                     }
 
+                    break;
+
+                case ComputerNameMode.Prompt when name == "*":
+                    WarningDetailed("NTL-UNATT-119", path, "Nom « * » ignoré : nom demandé pendant l'installation.");
+                    break;
+
+                case ComputerNameMode.Prompt when Has(name):
+                    CheckNamePattern(name, isProposal: true);
                     break;
 
                 case ComputerNameMode.Fixed:
@@ -330,42 +336,49 @@ public static partial class PresetValidator
                         break;
                     }
 
-                    var tokens = NameToken().Matches(name);
-                    var length = NameToken().Replace(name, string.Empty).Length;
-                    foreach (Match token in tokens)
-                    {
-                        var format = NameTokenFormat().Match(token.Groups[1].Value);
-                        if (!format.Success)
-                        {
-                            ErrorDetailed("NTL-UNATT-120", path, $"Jeton {Brief(token.Value, 30)} inconnu : {{SERIAL:n}}, {{MAC:n}} ou {{RANDOM:n}} attendu.");
-                            continue;
-                        }
-
-                        var count = format.Groups[3].Success ? int.Parse(format.Groups[3].Value, CultureInfo.InvariantCulture) : 1;
-                        if (count is < 1 or > 15)
-                        {
-                            ErrorDetailed("NTL-UNATT-120", path, $"Jeton {Brief(token.Value, 30)} : 1 à 15 caractères attendus.");
-                        }
-
-                        length += Math.Clamp(count, 1, 15);
-                    }
-
-                    if (tokens.Count == 0)
-                    {
-                        ErrorDetailed("NTL-UNATT-121", path, $"Modèle {Brief(name, 30)} sans jeton {{SERIAL:n}}, {{MAC:n}} ou {{RANDOM:n}}.");
-                    }
-
-                    if (length > ComputerNameRules.MaxLength)
-                    {
-                        ErrorDetailed(
-                            "NTL-UNATT-114",
-                            path,
-                            $"Le modèle donne des noms de {Number(length)} caractères : {Number(ComputerNameRules.MaxLength)} au maximum.");
-                    }
-
-                    CheckComputerNameCharacters(NameToken().Replace(name, string.Empty));
+                    CheckNamePattern(name, isProposal: false);
                     break;
             }
+        }
+
+        /// <summary>Modèle de nom, ou texte proposé quand le nom est demandé : celui-ci peut n'avoir aucun jeton.</summary>
+        private void CheckNamePattern(string name, bool isProposal)
+        {
+            const string path = "unattend.computerName";
+            var tokens = NameToken().Matches(name);
+            var length = NameToken().Replace(name, string.Empty).Length;
+            foreach (Match token in tokens)
+            {
+                var format = NameTokenFormat().Match(token.Groups[1].Value);
+                if (!format.Success)
+                {
+                    ErrorDetailed("NTL-UNATT-120", path, $"Jeton {Brief(token.Value, 30)} inconnu : {{SERIAL:n}}, {{MAC:n}} ou {{RANDOM:n}} attendu.");
+                    continue;
+                }
+
+                var count = format.Groups[3].Success ? int.Parse(format.Groups[3].Value, CultureInfo.InvariantCulture) : 1;
+                if (count is < 1 or > 15)
+                {
+                    ErrorDetailed("NTL-UNATT-120", path, $"Jeton {Brief(token.Value, 30)} : 1 à 15 caractères attendus.");
+                }
+
+                length += Math.Clamp(count, 1, 15);
+            }
+
+            if (tokens.Count == 0 && !isProposal)
+            {
+                ErrorDetailed("NTL-UNATT-121", path, $"Modèle {Brief(name, 30)} sans jeton {{SERIAL:n}}, {{MAC:n}} ou {{RANDOM:n}}.");
+            }
+
+            if (length > ComputerNameRules.MaxLength)
+            {
+                ErrorDetailed(
+                    "NTL-UNATT-114",
+                    path,
+                    $"{(isProposal ? "Le nom proposé a" : "Le modèle donne des noms de")} {Number(length)} caractères : {Number(ComputerNameRules.MaxLength)} au maximum.");
+            }
+
+            CheckComputerNameCharacters(NameToken().Replace(name, string.Empty));
         }
 
         /// <summary>Carte de référence, adresses ignorées et nom de repli d'un modèle.</summary>
@@ -383,7 +396,8 @@ public static partial class PresetValidator
                 }
             }
 
-            if (u.ComputerNameMode != ComputerNameMode.Pattern)
+            var isProposal = u.ComputerNameMode == ComputerNameMode.Prompt && u.ComputerName?.Contains('{') == true;
+            if (u.ComputerNameMode != ComputerNameMode.Pattern && !isProposal)
             {
                 if (u.ComputerNameAddress != ComputerNameAddress.BuiltInWiredFirst || u.ComputerNameFallback != ComputerNameFallback.OtherIdentifier)
                 {
@@ -402,6 +416,7 @@ public static partial class PresetValidator
                         ? "Sans accès SSH, le script qui donne au poste l'adresse de FOG est à installer à la main."
                         : "L'adresse de l'hôte FOG ne sera pas connue du poste : l'intégration FOG est désactivée.",
                     u.ComputerNameFallback != ComputerNameFallback.None ? "Sans elle, le nom vient de la carte filaire intégrée."
+                    : isProposal ? "Sans elle, aucun nom n'est proposé."
                     : JoinMovedToPostSetup || P.Domain?.Mode == DomainJoinMode.PostSetup ? "Sans elle, le poste n'est ni renommé ni joint."
                     : "Sans elle, le poste n'est pas renommé.");
             }

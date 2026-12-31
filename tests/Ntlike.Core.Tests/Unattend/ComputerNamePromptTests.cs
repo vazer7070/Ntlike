@@ -215,6 +215,54 @@ public sealed class ComputerNamePromptTests : IDisposable
         Assert.Contains("name=PC-03", State.Split(Environment.NewLine));
     }
 
+    [Theory]
+    [InlineData("PC-", "PC-")]
+    [InlineData(" L'atelier ", "")]
+    [InlineData("*", "")]
+    [InlineData(null, "")]
+    public void The_box_starts_with_the_proposed_name(string? proposal, string text)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var preset = Asked(p => p.Unattend.ComputerName = proposal);
+        Assert.DoesNotContain("Get-NtlikeComputerNameFromPattern", ScriptOf(preset), StringComparison.Ordinal);
+
+        Assert.Equal([$"Fenetre [{text}] []"], Run(preset, Pass("'PC-01'")));
+    }
+
+    /// <summary>Le modèle proposé se calcule sur l'ordinateur, avec sa carte de référence ; sans identifiant ni nom de repli, la case est vide.</summary>
+    [Fact]
+    public void A_proposed_pattern_is_computed_on_the_computer()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        const string computer = """
+            function global:Get-CimInstance {
+                [CmdletBinding()] param([string]$Namespace, [string]$ClassName, [string]$Filter)
+                if ($ClassName -eq 'Win32_BIOS') { return [pscustomobject]@{ SerialNumber = $global:Serial } }
+                if ($ClassName -eq 'Win32_NetworkAdapter') { return [pscustomobject]@{ PNPDeviceID = 'USB\\DOCK'; MACAddress = '00:50:B6:01:02:03'; NetConnectionStatus = 2; Index = 1; Name = 'Dock' } }
+            }
+            $global:Serial = 'ABCD12345678'
+
+            """;
+        var preset = Asked(p => p.Unattend.ComputerName = "PC-{SERIAL:8}");
+        Assert.Equal(["Fenetre [PC-12345678] []"], Run(preset, computer + Pass("'PC-01'")));
+
+        File.Delete(Path.Combine(Windows, "Setup", "NTLike", "State", "ComputerName.txt"));
+        Assert.Equal(["Fenetre [PC-010203] []"], Run(preset, computer + "$global:Serial = ''\n" + Pass("'PC-01'")));
+
+        preset.Unattend.ComputerNameFallback = ComputerNameFallback.None;
+        preset.Unattend.ComputerNameIgnoredAddresses = ["00:50:B6"];
+        File.Delete(Path.Combine(Windows, "Setup", "NTLike", "State", "ComputerName.txt"));
+        Assert.Equal(["Fenetre [] []"], Run(preset, computer + "$global:Serial = ''\n" + Pass("'PC-01'")));
+    }
+
     private const string AnswerFile = """
         <?xml version="1.0" encoding="utf-8"?>
         <!-- Équipe -->

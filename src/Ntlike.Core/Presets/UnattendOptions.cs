@@ -32,7 +32,7 @@ public enum ComputerNameMode
     /// <summary>Nom fixe (<see cref="UnattendOptions.ComputerName"/>).</summary>
     Fixed,
 
-    /// <summary>Nom demandé pendant l'OOBE (aucun nom imposé).</summary>
+    /// <summary>Nom demandé pendant l'installation ; <see cref="UnattendOptions.ComputerName"/> est proposé.</summary>
     Prompt,
 
     /// <summary>Modèle calculé après l'installation, ex. <c>PC-{SERIAL:8}</c>, <c>LAB-{MAC:6}</c>, <c>WS-{RANDOM:5}</c>.</summary>
@@ -151,7 +151,7 @@ public sealed class UnattendOptions
     // ----- Spécialisation -----
     public ComputerNameMode ComputerNameMode { get; set; } = ComputerNameMode.Random;
 
-    /// <summary>Nom fixe ou modèle selon <see cref="ComputerNameMode"/>.</summary>
+    /// <summary>Nom fixe, modèle, ou texte proposé (nom ou modèle, facultatif), selon <see cref="ComputerNameMode"/>.</summary>
     public string? ComputerName { get; set; }
 
     /// <summary>Modèle : carte dont l'adresse remplace <c>{MAC}</c>.</summary>

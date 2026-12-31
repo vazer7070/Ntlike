@@ -449,7 +449,10 @@ public sealed partial class UnattendGenerator
             if (ComputerNameOption.Check(Options) is { } issue)
             {
                 Issues.Add(issue);
-                return "*";
+                if (Options.ComputerNameMode != ComputerNameMode.Prompt)
+                {
+                    return "*";
+                }
             }
 
             switch (Options.ComputerNameMode)

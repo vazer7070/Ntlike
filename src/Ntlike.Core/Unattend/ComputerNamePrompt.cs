@@ -64,6 +64,14 @@ internal static class ComputerNamePrompt
     public static bool IsAsked(UnattendOptions? unattend) =>
         unattend is { Enabled: true, ComputerNameMode: ComputerNameMode.Prompt } && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile);
 
+    /// <summary>Texte proposé dans la question, nom ou modèle ; null s'il n'y en a pas, ou s'il est refusé.</summary>
+    public static string? Proposal(UnattendOptions? unattend) =>
+        IsAsked(unattend) && unattend!.ComputerName?.Trim() is { Length: > 0 } text && text != "*" && UnattendValidation.CheckProposedName(text) is null ? text : null;
+
+    /// <summary>Règle du modèle proposé ; null si rien n'est proposé, ou un texte sans jeton.</summary>
+    public static ComputerNameRule? ProposedRule(UnattendOptions? unattend) =>
+        Proposal(unattend) is { } text && text.Contains('{') ? new ComputerNameRule(text, unattend!.ComputerNameAddress, NetworkAddress.Prefixes(unattend.ComputerNameIgnoredAddresses), unattend.ComputerNameFallback) : null;
+
     /// <summary>Copie du script dans l'édition montée ; null si le nom n'est pas demandé.</summary>
     public static PlanStep? CreateStep(PlanContext context)
     {
@@ -100,9 +108,22 @@ internal static class ComputerNamePrompt
         var script = new StringBuilder(PostSetup.PowerShellLiteral.Requirement).Append("\n\n")
             .Append("$NtlLogDirectory = ").Append(PowerShellLiteral.Quote(logDirectory)).Append('\n')
             .Append("$NtlAccounts = ").Append(PowerShellLiteral.Array(accounts)).Append("\n\n")
-            .Append(ProblemFunction).Append("\n\n")
+            .Append(ProblemFunction).Append("\n\n");
+        if (ProposedRule(preset.Unattend) is { } rule)
+        {
+            script.Append(ComputerNamePatternScript.Definition).Append("\n\n");
+            AppendProposal(ComputerNamePatternScript.Invocation(rule));
+        }
+        else
+        {
+            AppendProposal(PowerShellLiteral.Quote(Proposal(preset.Unattend) ?? string.Empty));
+        }
+
+        script
             .Append(EmbeddedTemplates.ReadText("Unattend/ComputerNamePrompt.ps1").TrimEnd()).Append('\n');
         return MediaScripts.ToCrLf(script.ToString());
+
+        void AppendProposal(string value) => script.Append("function Get-NtlProposal { return ").Append(value).Append(" }\n\n");
     }
 
     /// <summary>Raison du refus d'un nom, avec les règles et les mots de <see cref="ComputerNameRules"/> ; rien si le nom convient.</summary>

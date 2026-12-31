@@ -109,7 +109,7 @@
               <ComboBox Grid.Column="1" Margin="0,3" ItemsSource="{Binding NameModes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding NameMode}"
                         infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="Choix du nom" />
               <TextBox Grid.Column="2" Margin="8,3,0,3" Text="{Binding ComputerName, UpdateSourceTrigger=PropertyChanged}" infra:Placeholder.Text="{Binding ComputerNameExample}"
-                       AutomationProperties.Name="Nom de l'ordinateur" Visibility="{Binding HasComputerName, Converter={StaticResource BoolToVisibility}}" />
+                       AutomationProperties.Name="{Binding ComputerNameLabel}" Visibility="{Binding HasComputerName, Converter={StaticResource BoolToVisibility}}" />
               <ContentControl Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Content="{Binding ComputerNameIssue}" ContentTemplate="{StaticResource IssueTemplate}" Focusable="False"
                               Visibility="{Binding ComputerNameIssue, Converter={StaticResource NullToVisibility}}" />
             </Grid>

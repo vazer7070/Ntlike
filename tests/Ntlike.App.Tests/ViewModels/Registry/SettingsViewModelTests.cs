@@ -266,6 +266,21 @@ public class SettingsViewModelTests
     // ----- Ordinateur -----
 
     [Fact]
+    public void TheNameAskedDuringTheInstallationCanBeProposed() => UiThread.Run(async () =>
+    {
+        using var host = CreateHost();
+        var page = await ShowAsync(host);
+
+        page.NameMode = ComputerNameMode.Prompt;
+        page.ComputerName = "PC-";
+
+        Assert.Equal((true, "Nom proposé"), (page.HasComputerName, page.ComputerNameLabel));
+        Assert.Equal("PC-", host.Session.Preset.Unattend.ComputerName);
+        page.NameMode = ComputerNameMode.Random;
+        Assert.False(page.HasComputerName);
+    });
+
+    [Fact]
     public void TheComputerNameAndOwnerAreWrittenInTheAnswerFileSection() => UiThread.Run(async () =>
     {
         using var host = CreateHost();

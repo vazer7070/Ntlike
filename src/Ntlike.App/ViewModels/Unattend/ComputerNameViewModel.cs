@@ -17,7 +17,11 @@ public sealed partial class ComputerNameViewModel : SectionViewModel
     public ComputerNameViewModel(ProjectSession session, SecretStore secrets, Action changed)
         : base(session, secrets, changed)
     {
-        Name = Text("unattend.computerName", "Nom", () => Options.ComputerName, v => Options.ComputerName = v);
+        Name = Text("unattend.computerName", "Nom", () => Options.ComputerName, v =>
+        {
+            Options.ComputerName = v;
+            OnPropertyChanged(nameof(IsComputed));
+        });
         ModeIssue = Slot("unattend.computerNameMode");
         AddressIssue = Slot("unattend.computerNameAddress");
         IgnoredAddresses = Text(
@@ -45,12 +49,12 @@ public sealed partial class ComputerNameViewModel : SectionViewModel
         }
     }
 
-    /// <summary>Nom fixe ou modèle.</summary>
+    /// <summary>Nom fixe, modèle, ou nom proposé.</summary>
     public TextFieldViewModel Name { get; }
 
     public IssueSlot ModeIssue { get; }
 
-    /// <summary>Jetons d'un modèle, ajoutés d'un clic à la fin du nom.</summary>
+    /// <summary>Jetons d'un modèle ou d'un nom proposé, ajoutés d'un clic à la fin du nom.</summary>
     public IReadOnlyList<Choice<string>> Tokens { get; } =
     [
         new("{SERIAL:8}", "Fin du numéro de série"),
@@ -94,15 +98,21 @@ public sealed partial class ComputerNameViewModel : SectionViewModel
         return own.Count == 0 ? rest : rest.Except(own).ToList();
     }
 
-    public bool IsPattern => Mode == ComputerNameMode.Pattern;
+    /// <summary>Le nom peut contenir des jetons.</summary>
+    public bool HasTokens => Mode is ComputerNameMode.Pattern or ComputerNameMode.Prompt;
+
+    /// <summary>Le nom se calcule sur l'ordinateur : modèle, ou nom proposé avec un jeton.</summary>
+    public bool IsComputed => Mode == ComputerNameMode.Pattern || (Mode == ComputerNameMode.Prompt && Options.ComputerName?.Contains('{') == true);
 
     [RelayCommand]
     private void AddToken(string? token) => Name.Text += token;
 
     private void Refresh()
     {
-        Name.IsVisible = Mode is ComputerNameMode.Fixed or ComputerNameMode.Pattern;
-        Name.Placeholder = IsPattern ? "PC-{SERIAL:8}" : "PC-0001";
-        OnPropertyChanged(nameof(IsPattern));
+        Name.IsVisible = Mode != ComputerNameMode.Random;
+        Name.Label = Mode == ComputerNameMode.Prompt ? "Nom proposé" : "Nom";
+        Name.Placeholder = HasTokens ? "PC-{SERIAL:8}" : "PC-0001";
+        OnPropertyChanged(nameof(HasTokens));
+        OnPropertyChanged(nameof(IsComputed));
     }
 }

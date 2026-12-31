@@ -82,7 +82,7 @@ function Read-NtlConsole([string]$Text, [string]$Reason) {
 
 function Read-NtlName([string]$Ask) {
     # La question revient jusqu'à un nom qui convient ; une fenêtre qui se ferme toute seule n'arrête pas l'installation.
-    $text = ''
+    $text = $ntlProposal
     $reason = ''
     $closed = 0
     while ($true) {
@@ -161,6 +161,9 @@ try {
         Write-NtlikeLog -Message ('Nom déjà saisi : {0}.' -f $ntlName)
     }
     else {
+        $ntlProposal = ''
+        try { $ntlProposal = [string](Get-NtlProposal) }
+        catch { Write-NtlikeLog -Message ('Nom proposé : ' + $_.Exception.Message) -Level Warning }
         try { $ntlName = Read-NtlName 'Show-NtlWindow' }
         catch {
             Write-NtlikeLog -Message ('Fenêtre impossible : ' + $_.Exception.Message) -Level Warning
