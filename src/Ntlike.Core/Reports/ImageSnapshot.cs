@@ -189,6 +189,8 @@ public sealed record ImageSnapshotAction(string Image, string MountDirectory, st
 
     public override bool CanRepeat => true;
 
+    public override bool OnlyReads => true;
+
     public override async Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);

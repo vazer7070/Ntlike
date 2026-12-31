@@ -550,7 +550,8 @@ inventaires, le point de reprise et le rapport.
 - **Empreinte d'une étape** (`StepFingerprint`) : commandes, scripts, fichiers et opérations de registre. Un contenu sensible n'y entre
   pas, même haché : la reprise ne voit donc pas qu'un mot de passe a changé. Une nouvelle `HostedAction` donne dans `Definition` ce qui
   change son effet (`StepFingerprint.Describe` écrit des réglages sans leurs secrets), dans `Reads` les fichiers de l'ordinateur qu'elle
-  lit, et `CanRepeat` dit si elle peut être recommencée dans une image déjà modifiée. `PowerShellAction.Reads` fait de même pour un script.
+  lit, et `CanRepeat` dit si elle peut être recommencée dans une image déjà modifiée. `OnlyReads` : elle ne change rien à l'image ; les listes
+  de DISM (applications, capacités, fonctionnalités) lues par une telle opération servent à la suivante, jusqu'à la première autre action (`DismListCache`). `PowerShellAction.Reads` fait de même pour un script.
 - **Reprise** (`BuildResume.AnalyzeAsync`) : le plan est refait avec la date, l'identifiant et l'espace de travail de la construction
   (`BuildJournal.Continue`, quelle que soit la façon dont ce dossier est écrit), comparé étape par étape, puis
   confronté aux fichiers sources et à `dism /Get-MountedWimInfo`. L'image montée est gardée si elle est intacte (ou remontable) et si

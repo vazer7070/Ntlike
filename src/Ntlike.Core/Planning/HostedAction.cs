@@ -76,6 +76,11 @@ public abstract record HostedAction : PlanAction
     /// <summary>L'opération, coupée au milieu, peut être refaite dans une image déjà modifiée (ex. simple lecture).</summary>
     public virtual bool CanRepeat => false;
 
+    /// <summary>
+    /// L'opération ne change rien à l'image et n'en lit que les listes de DISM : celles qu'une autre vient de lire lui servent encore.
+    /// </summary>
+    public virtual bool OnlyReads => false;
+
     /// <summary>Faux si <see cref="CheckAsync"/> n'a rien à contrôler : l'opération n'est alors pas annoncée parmi les vérifications.</summary>
     public virtual bool HasChecks => true;
 }

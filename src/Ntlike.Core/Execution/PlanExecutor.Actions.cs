@@ -81,8 +81,17 @@ public sealed partial class PlanExecutor
             }
         }
 
+        /// <summary>Listes de DISM lues depuis la dernière action qui a pu changer l'image.</summary>
+        private readonly DismListCache _lists = new();
+
         private async Task RunActionAsync(StepContext context, PlanAction action, CancellationToken token)
         {
+            var lists = action is HostedAction { OnlyReads: true } ? _lists : null;
+            if (lists is null)
+            {
+                _lists.Clear();
+            }
+
             try
             {
                 switch (action)
@@ -133,7 +142,7 @@ public sealed partial class PlanExecutor
                         await RunDismPatternAsync(context, dynamic, token).ConfigureAwait(false);
                         break;
                     case HostedAction hosted:
-                        await hosted.RunAsync(new HostedActionContext(this, context), token).ConfigureAwait(false);
+                        await hosted.RunAsync(new HostedActionContext(this, context, lists: lists), token).ConfigureAwait(false);
                         break;
                     default:
                         throw new ExecutionActionException($"Type d'action non pris en charge par l'exécuteur : {action.GetType().Name}.");
