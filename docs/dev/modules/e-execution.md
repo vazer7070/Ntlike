@@ -249,7 +249,8 @@ dans deux espaces de travail (la seconde déchargerait les ruches de la premièr
 - Annulation : arborescence terminée puis `OperationCanceledException` ; un jeton déjà annulé lève l'exception sans lancer
   le processus.
 - Programme introuvable : `InvalidOperationException` « Impossible de démarrer « … » : … ».
-- Un petit-enfant détaché qui garde les tubes ouverts est attendu au plus 10 s après la fin du processus ; les lignes déjà
+- Un petit-enfant détaché qui garde les tubes ouverts est attendu environ 10 s après la fin du processus, puis la lecture s'arrête dès que
+  les tubes sont vides : en retard (ordinateur chargé, appelant lent), elle va à son terme ; les lignes déjà
   lues sont conservées.
 - `Environment` : variables ajoutées ou remplacées ; `WorkingDirectory` facultatif.
 
