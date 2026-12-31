@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using System.Xml;
 using System.Xml.Linq;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels;
@@ -8,7 +10,7 @@ namespace Ntlike.App.Tests.Gui;
 /// Garde-fous sur les vues WPF : la compilation XAML vérifie les types et propriétés, mais pas les clés de ressources
 /// ni les chemins de liaison, qui échoueraient silencieusement (ou à l'exécution) sous Windows.
 /// </summary>
-public class XamlStaticTests
+public partial class XamlStaticTests
 {
     private const string ViewModelNamespace = "Ntlike.App.ViewModels.";
 
@@ -116,6 +118,36 @@ public class XamlStaticTests
         Assert.All(styles.Where(s => s.Style != theme.Style), s => Assert.True(s.Style.Attribute("BasedOn") is not null, $"{s.File} : style de liste déroulante sans BasedOn"));
     }
 
+    /// <summary>
+    /// Les liaisons des lignes d'une grille forment un groupe : sans <c>UpdateSourceTrigger</c>, WPF n'écrit qu'à la fin d'une édition
+    /// de la ligne, qui ne vient jamais dans une grille en lecture seule. La case se coche et la page n'en sait rien.
+    /// </summary>
+    [Fact]
+    public void EveryChoiceOfAGridRowIsWrittenAtOnce()
+    {
+        var documents = Files.Select(f => (File: f, Document: XamlInspector.Load(f))).ToList();
+        var templates = documents.SelectMany(d => d.Document.Descendants().Where(IsGridPart))
+            .SelectMany(e => e.DescendantsAndSelf().Attributes())
+            .Select(a => ResourceReference().Match(a.Value))
+            .Where(m => m.Success)
+            .Select(m => m.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
+        var choices = documents.SelectMany(d => d.Document.Descendants()
+                .Where(e => e.AncestorsAndSelf().Any(a => IsGridPart(a) || (a.Name.LocalName is "DataTemplate" or "Style" && a.Attribute(XamlInspector.XamlNs + "Key") is { } key && templates.Contains(key.Value))))
+                .SelectMany(e => e.Attributes().Where(a => IsChoice(e.Name.LocalName, a.Name.LocalName) && a.Value.StartsWith("{Binding", StringComparison.Ordinal)))
+                .Where(a => !a.Value.Contains("OneWay", StringComparison.Ordinal) && !a.Value.Contains("RelativeSource", StringComparison.Ordinal) && !a.Value.Contains("ElementName", StringComparison.Ordinal))
+                .Select(a => (Use: $"{Relative(d.File)}:{((IXmlLineInfo)a).LineNumber} {a.Name.LocalName}=\"{a.Value}\"", a.Value)))
+            .ToList();
+
+        Assert.True(choices.Count > 40, $"{choices.Count} choix seulement.");
+        var waiting = choices.Where(c => !c.Value.Contains("UpdateSourceTrigger=", StringComparison.Ordinal)).Select(c => c.Use).ToList();
+        Assert.True(waiting.Count == 0, string.Join(Environment.NewLine, waiting));
+
+        static bool IsGridPart(XElement element) => element.Name.LocalName is "DataGrid" or "DataGridTemplateColumn";
+        static bool IsChoice(string control, string property) => (control, property) is
+            ("CheckBox" or "RadioButton" or "ToggleButton", "IsChecked") or ("ComboBox" or "ListBox", "SelectedItem" or "SelectedValue" or "SelectedIndex") or ("ComboBox" or "TextBox", "Text");
+    }
+
     [Fact]
     public void BindingPathParser()
     {
@@ -132,6 +164,9 @@ public class XamlStaticTests
         Assert.Null(XamlInspector.FindMissingSegment(typeof(MainViewModel), "Session.Mounted.MountDirectory"));
         Assert.Equal("Nope", XamlInspector.FindMissingSegment(typeof(MainViewModel), "Session.Nope"));
     }
+
+    [GeneratedRegex(@"^\{(?:Static|Dynamic)Resource (\w+)\}$")]
+    private static partial Regex ResourceReference();
 
     private static bool IsGlobalResourceFile(string file)
     {

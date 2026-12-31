@@ -19,6 +19,10 @@
     <ProjectReference Include="..\Ntlike.Platform.Windows\Ntlike.Platform.Windows.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ntlike.Gui.Tests" />
+  </ItemGroup>
+
   <!-- Fichiers livrés à côté de l'exécutable par « dotnet publish ». -->
   <ItemGroup>
     <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" />

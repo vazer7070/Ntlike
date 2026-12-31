@@ -53,7 +53,7 @@
             <DataGridTemplateColumn Header="" Width="34" CanUserResize="False" SortMemberPath="IsRemoved">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding IsRemoved}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+                  <CheckBox IsChecked="{Binding IsRemoved, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>

@@ -37,7 +37,7 @@
             <DataGridTemplateColumn Header="Par défaut" Width="82" CanUserResize="False" SortMemberPath="IsDefault">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <RadioButton Margin="0" HorizontalAlignment="Center" VerticalAlignment="Center" IsChecked="{Binding IsDefault}"
+                  <RadioButton Margin="0" HorizontalAlignment="Center" VerticalAlignment="Center" IsChecked="{Binding IsDefault, UpdateSourceTrigger=PropertyChanged}"
                                AutomationProperties.Name="{Binding Name}"
                                Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                 </DataTemplate>

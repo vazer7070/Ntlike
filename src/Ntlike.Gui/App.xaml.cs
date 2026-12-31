@@ -25,6 +25,22 @@ namespace Ntlike.Gui;
 
 public partial class App : Application
 {
+    private readonly Action<IServiceCollection>? _replace;
+    private readonly IReadOnlyList<string>? _files;
+
+    public App()
+    {
+    }
+
+    /// <summary>Programme complet pour un essai, avec ses propres dossiers et des réponses prévues aux boîtes de dialogue.</summary>
+    /// <param name="replace">Remplace des services.</param>
+    /// <param name="files">Fichiers ouverts au démarrage, au lieu de ceux de la ligne de commande.</param>
+    internal App(Action<IServiceCollection> replace, IReadOnlyList<string> files)
+    {
+        _replace = replace;
+        _files = files;
+    }
+
     public static IServiceProvider Services { get; private set; } = null!;
 
     protected override async void OnStartup(StartupEventArgs e)
@@ -48,11 +64,24 @@ public partial class App : Application
         }
 
         // « Ouvrir avec NTLike » ou relance en administrateur : le preset ou l'image passé en argument est ouvert d'abord.
-        viewModel.OpenStartupFile(e.Args);
+        viewModel.OpenStartupFile(_files ?? e.Args);
         await viewModel.InitializeAsync();
     }
 
     private MainViewModel ShowMainWindow()
+    {
+        Services = CreateServices(_replace);
+        var viewModel = Services.GetRequiredService<MainViewModel>();
+        var window = new MainWindow(Services.GetRequiredService<AppLifetime>()) { DataContext = viewModel };
+        MainWindow = window;
+        window.Show();
+        Services.GetRequiredService<AssistantLinkService>().Start();
+        return viewModel;
+    }
+
+    /// <summary>Services de l'application.</summary>
+    /// <param name="replace">Services qui remplacent les précédents, pour un essai.</param>
+    internal static ServiceProvider CreateServices(Action<IServiceCollection>? replace = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<IUiDispatcher, WpfDispatcher>();
@@ -72,14 +101,8 @@ public partial class App : Application
         services.AddSingleton<IWslMachine, WindowsWslMachine>();
         services.AddSingleton<IHostEnvironment>(_ => new HostEnvironment(Elevation.IsElevated));
         services.AddNtlikeApp();
-        Services = services.BuildServiceProvider();
-
-        var viewModel = Services.GetRequiredService<MainViewModel>();
-        var window = new MainWindow(Services.GetRequiredService<AppLifetime>()) { DataContext = viewModel };
-        MainWindow = window;
-        window.Show();
-        Services.GetRequiredService<AssistantLinkService>().Start();
-        return viewModel;
+        replace?.Invoke(services);
+        return services.BuildServiceProvider();
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

@@ -262,7 +262,7 @@ public sealed partial class PlanRun : ObservableObject
     private RunStep? _resumeStep;
 
     /// <summary>Résultat du moteur, null tant que l'exécution n'est pas terminée ou si elle n'a pas pu commencer.</summary>
-    public ExecutionResult? Result { get; private set; }
+    public ExecutionResult? Result { get; private set => SetProperty(ref field, value); }
 
     public bool IsRunning => State == PlanRunState.Running;
 

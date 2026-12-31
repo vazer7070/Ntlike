@@ -113,14 +113,14 @@
         <DataGridTemplateColumn Header="Appliquer" Width="78" CanUserResize="False" SortMemberPath="IsApplied">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
-              <CheckBox IsChecked="{Binding IsApplied}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+              <CheckBox IsChecked="{Binding IsApplied, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>
         <DataGridTemplateColumn Header="Désactiver" Width="84" CanUserResize="False" SortMemberPath="IsReverted">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
-              <CheckBox IsChecked="{Binding IsReverted}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}"
+              <CheckBox IsChecked="{Binding IsReverted, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}"
                         Visibility="{Binding CanRevert, Converter={StaticResource BoolToVisibility}}" />
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>

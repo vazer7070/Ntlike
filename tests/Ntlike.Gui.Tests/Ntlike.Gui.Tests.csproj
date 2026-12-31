@@ -26,7 +26,7 @@
     <Compile Include="..\Ntlike.App.Tests\Infrastructure\*.cs" Exclude="..\Ntlike.App.Tests\Infrastructure\*Tests.cs" LinkBase="Shared" />
     <!-- Images Linux d'exemple et système racine d'essai. -->
     <Compile Include="..\Ntlike.Core.Tests\Import\PresetFiller.cs" LinkBase="Shared" />
-    <Compile Include="..\Shared\*Linux*.cs;..\Shared\TestIso.cs;..\Shared\TestWim.cs;..\Shared\ComputerReportSamples.cs;..\Shared\FakeTrialHost.cs;..\Shared\TrialSamples.cs" LinkBase="Shared" />
+    <Compile Include="..\Shared\*Linux*.cs;..\Shared\TestIso.cs;..\Shared\TestFolder.cs;..\Shared\TestWim.cs;..\Shared\ComputerReportSamples.cs;..\Shared\FakeTrialHost.cs;..\Shared\TrialSamples.cs" LinkBase="Shared" />
     <!-- Liste des thèmes fusionnés par l'application (App.xaml n'est pas chargeable seul). -->
     <EmbeddedResource Include="..\..\src\Ntlike.Gui\App.xaml" LogicalName="App.xaml" />
   </ItemGroup>

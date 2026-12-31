@@ -87,7 +87,7 @@
         <DataGridTemplateColumn Header="" Width="34" CanUserResize="False">
           <DataGridTemplateColumn.CellTemplate>
             <DataTemplate>
-              <CheckBox IsChecked="{Binding IsEnabled}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Source}" />
+              <CheckBox IsChecked="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Source}" />
             </DataTemplate>
           </DataGridTemplateColumn.CellTemplate>
         </DataGridTemplateColumn>

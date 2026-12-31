@@ -46,7 +46,7 @@
             <DataGridTemplateColumn Header="" Width="34" CanUserResize="False" SortMemberPath="IsRemoved">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding IsRemoved}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+                  <CheckBox IsChecked="{Binding IsRemoved, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
@@ -54,7 +54,7 @@
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <DockPanel ToolTip="{Binding Notes}">
-                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding IsExpanded}" Style="{StaticResource ChevronToggle}" Margin="-4,0,4,0"
+                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding IsExpanded, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ChevronToggle}" Margin="-4,0,4,0"
                                   AutomationProperties.Name="Détail" />
                     <TextBlock Text="{Binding Name}" Style="{StaticResource TrimmedCell}" />
                   </DockPanel>

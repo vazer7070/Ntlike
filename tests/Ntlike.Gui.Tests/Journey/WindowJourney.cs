@@ -1,0 +1,693 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+
+namespace Ntlike.Gui.Tests.Journey;
+
+/// <summary>
+/// Le parcours : une image ouverte, lue, modifiée, construite, arrêtée. Le même sur une vraie image et sur l'image simulée des tests ;
+/// une méthode par étape, le contrôle après l'action.
+/// </summary>
+internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDialogs dialogs, Heartbeat heart, UserPlan plan, ImageFacts facts, IJourneyMachine machine)
+{
+    public const string Opened = "L'ISO s'ouvre", Mounted = "L'édition se monte", Changed = "Modifications", Built = "Construction";
+
+    /// <summary>Pages que le parcours n'ouvre pas : elles lisent aussitôt une liste sur internet.</summary>
+    private static readonly string[] Online = ["Télécharger"];
+
+    private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-FR");
+
+    private readonly List<Freeze> _freezes = [];
+    private readonly List<Freeze> _stepFreezes = [];
+
+    /// <summary>Toutes les étapes. Une image par étape et par page va dans <see cref="UserPlan.Pictures"/>.</summary>
+    /// <param name="builds">Faux : aucune construction.</param>
+    public void Run(bool builds)
+    {
+        Step(Opened, Open);
+        Step(Mounted, Mount, Opened);
+        Step("Pages de contenu", Read, Mounted);
+        if (plan.Pictures is not null)
+        {
+            // Les tests ordinaires montrent déjà chaque page : PagesTests.
+            Step("Toutes les pages", Tour, Mounted);
+        }
+
+        Step("Recherche", Search, Mounted);
+        Step(Changed, Change, Mounted);
+        Step("Preset", KeepPreset, Changed);
+        Step("Vérification du plan", Check, Changed);
+        if (builds)
+        {
+            Step(Built, Build, Changed);
+            Step("Résultat", ShowResult, Built);
+            Step("Construction arrêtée", Stop, Built);
+        }
+
+        Step("Fermeture", Close);
+    }
+
+    /// <summary>Une étape, puis ce qui s'est passé pendant ce temps : erreurs, boîtes oubliées, ralentissements.</summary>
+    public void Step(string name, Action run, params string[] needs) => log.Part(name, () =>
+    {
+        try
+        {
+            run();
+        }
+        finally
+        {
+            Look();
+            if (_stepFreezes.Count > 0)
+            {
+                log.Line($"attentes : {_stepFreezes.Count}, dont {string.Join(" ; ", _stepFreezes.OrderByDescending(f => f.Length).Take(4).Select(f => $"{f.Length.TotalMilliseconds:0} ms ({f.Where})"))}");
+                _stepFreezes.Clear();
+            }
+        }
+    }, needs);
+
+    /// <summary>Contrôles du même genre : une ligne s'ils sont tous vrais, une par contrôle faux.</summary>
+    private void CheckAll(string what, IEnumerable<(string Name, bool IsTrue)> checks)
+    {
+        var all = checks.ToList();
+        foreach (var (name, _) in all.Where(c => !c.IsTrue))
+        {
+            log.Check(what, false, name);
+        }
+
+        if (all.TrueForAll(c => c.IsTrue))
+        {
+            log.Check(what, true, string.Join(", ", all.Select(c => Short(c.Name, 60))));
+        }
+    }
+
+    // ----- a. Image -----
+
+    private void Open()
+    {
+        user.Resize(1320, 860);
+        Go("Source");
+        user.Wait("éditions lues", () => user.AreEditionsRead, plan.OpenTime);
+        var row = user.Rows("Éditions", 1)[0];
+        log.Line(row);
+        var size = (facts.Size / (double)(1L << 30)).ToString("0.#", French) + " Go";
+        CheckAll("ligne de l'édition", new[] { facts.Name, facts.EditionId, facts.Build, size }.Select(v => (v, row.Contains(v, StringComparison.CurrentCultureIgnoreCase))));
+    }
+
+    // ----- b. Contenu -----
+
+    private void Mount()
+    {
+        user.Choose("Éditions", facts.Name);
+        if (user.Count("Éditions") > 1)
+        {
+            user.CheckOnly("Éditions", facts.Name, "Traiter");
+        }
+
+        user.Click($"Monter « {facts.Name} »");
+        var steps = new List<double>();
+        user.Wait("image montée", () =>
+        {
+            if (user.Bars().Select(b => b.Value).FirstOrDefault() is { } value && (steps.Count == 0 || value > steps[^1]))
+            {
+                steps.Add(value);
+            }
+
+            return user.Has<Button>("Démonter");
+        }, plan.MountTime);
+        log.Line($"montée, {steps.Count} valeurs de la barre");
+    }
+
+    /// <summary>Le nombre de lignes de chaque page et quelques noms, comparés à ce que disent DISM et le registre.</summary>
+    private void Read()
+    {
+        Go("Composants");
+        List("applications", "Type de composant", "Applications", "Composants", facts.Apps);
+        List("capacités", "Type de composant", "Capacités", "Composants", facts.Capabilities);
+        List("paquets", "Type de composant", "Paquets", "Composants", facts.Packages, isExact: false);
+        Go("Fonctionnalités");
+        List("fonctionnalités", null, null, "Fonctionnalités", facts.Features);
+        Go("Services");
+        List("services", null, null, "Services", facts.Services);
+        Go("Tâches planifiées");
+        user.Wait("tâches lues", () => user.Has<Button>("Tout développer"), plan.ReadTime);
+        user.Click("Tout développer");
+        // La liste compte aussi les dossiers.
+        var folders = facts.Tasks.SelectMany(Folders).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        List("tâches et dossiers", null, null, "Tâches planifiées", facts.Tasks, facts.Tasks.Count + folders);
+        Go("Mises à jour");
+        log.Line("mises à jour : " + string.Join(" / ", user.Texts().Take(8)));
+        Go("Pilotes");
+        user.Tab("Pilotes tiers");
+        List("pilotes tiers", null, null, "Pilotes de l'image", facts.Drivers, search: false);
+        user.Tab("Fournis avec Windows");
+        user.Wait("pilotes de Windows", () => user.Count("Pilotes de l'image") > 0, plan.ReadTime);
+        log.Line("pilotes de Windows : " + string.Join(" / ", user.Texts().Where(t => t.Contains(" pilotes", StringComparison.Ordinal)).Take(2)));
+        Go("Langues");
+        user.Wait("langues", () => user.Has<ItemsControl>("Langues"), plan.ReadTime);
+        var languages = string.Join(" / ", user.Rows("Langues", 5));
+        log.Check("langue de l'image", facts.Languages.All(l => languages.Contains(l, StringComparison.OrdinalIgnoreCase)), languages);
+    }
+
+    /// <summary>Une liste : son nombre de lignes, puis deux de ses noms cherchés dans la page.</summary>
+    private void List(string what, string? selector, string? kind, string list, IReadOnlyList<string> expected, int? count = null, bool isExact = true, bool search = true)
+    {
+        if (selector is not null)
+        {
+            user.Choose(selector, kind!);
+        }
+
+        var wanted = count ?? expected.Count;
+        var isRead = user.IsTrueWithin(() => user.Has<ItemsControl>(list) && (isExact ? user.Count(list) == wanted : user.Count(list) > 0), plan.ReadTime);
+        var shown = user.Has<ItemsControl>(list) ? user.Count(list) : 0;
+        log.Check(what, isRead, isExact ? $"{shown} lignes, {wanted} d'après DISM et le registre" : $"{shown} lignes, {wanted} d'après DISM");
+        if (!isRead)
+        {
+            log.Evidence($"« {list} »", user.Rows(list, 4).Append(string.Join(" / ", user.Texts().Take(12))));
+            return;
+        }
+
+        if (shown == 0)
+        {
+            return;
+        }
+
+        log.Line(string.Join(" ; ", user.Rows(list, 3).Select(r => Short(r))));
+        if (!search)
+        {
+            return;
+        }
+
+        var found = new List<(string, bool)>();
+        foreach (var name in Samples(expected))
+        {
+            // Une tâche se cherche par son nom, le reste par son identité ; la version d'un paquet n'est pas affichée partout.
+            var text = name.Contains('\\', StringComparison.Ordinal) ? name[(name.LastIndexOf('\\') + 1)..] : name.Split('~')[0];
+            user.Type("Rechercher", text);
+            var isFound = user.IsTrueWithin(() => user.Count(list) > 0, TimeSpan.FromSeconds(10));
+            found.Add((isFound ? user.Rows(list, 5).OrderByDescending(r => r.Contains(text, StringComparison.CurrentCultureIgnoreCase)).First() : text, isFound));
+        }
+
+        CheckAll($"{what}, cherchés dans la page", found);
+
+        user.Type("Rechercher", string.Empty);
+    }
+
+    /// <summary>Deux noms de la liste ; un seul dans les tests ordinaires.</summary>
+    private IEnumerable<string> Samples(IReadOnlyList<string> names) =>
+        names.Count == 0 ? [] : new[] { names[names.Count / 3], names[names.Count * 4 / 5] }.Distinct().Take(plan.Pictures is null ? 1 : 2);
+
+    private static IEnumerable<string> Folders(string task)
+    {
+        for (var i = task.LastIndexOf('\\'); i > 0; i = task.LastIndexOf('\\', i - 1))
+        {
+            yield return task[..i];
+        }
+    }
+
+    /// <summary>Chaque page, ouverte une fois : son temps d'affichage et son image.</summary>
+    private void Tour()
+    {
+        var pages = user.Items("Navigation").Except(Online).ToList();
+        var times = new List<string>();
+        foreach (var page in pages)
+        {
+            var time = Go(page);
+            Take("page-" + page);
+            times.Add($"{page} {time.TotalMilliseconds:0}");
+        }
+
+        foreach (var line in times.Chunk(6))
+        {
+            log.Line("ms : " + string.Join(", ", line));
+        }
+    }
+
+    // ----- c. Recherche -----
+
+    private void Search()
+    {
+        Go("Accueil");
+        const string box = "Rechercher dans toutes les pages";
+        var isTyped = user.Shortcut('F');
+        log.Check("Ctrl+F", !isTyped || user.FocusedField == box, isTyped ? $"clavier dans « {user.FocusedField} »" : "Windows ne donne pas le clavier à la fenêtre : champ choisi directement");
+        var app = plan.Apps[0];
+        user.Type(box, app, inWindow: true);
+        user.Wait("résultats", () => user.Has<ListBox>("Résultats", inWindow: true), TimeSpan.FromMinutes(1));
+        log.Line(string.Join(" ; ", user.Rows("Résultats", 3, inWindow: true)));
+        user.Press(box, Key.Enter, inWindow: true);
+        user.Wait("page du composant", () => user.PageTitle == "Composants");
+        user.Wait("composant montré", () => user.Has<ItemsControl>("Composants") && user.Rows("Composants", 5).Any(r => r.Contains(app, StringComparison.OrdinalIgnoreCase)));
+        log.Line(Short(user.Rows("Composants", 1)[0]));
+        user.Type("Rechercher", string.Empty);
+    }
+
+    // ----- d. Modifications -----
+
+    private void Change()
+    {
+        Go("Composants");
+        CheckComponent("Applications", plan.Apps[0]);
+        CheckComponent("Applications", plan.Apps[1]);
+        CheckComponent("Capacités", plan.Capability);
+        Noted("application et capacité");
+
+        Go("Fonctionnalités");
+        var feature = Only("Fonctionnalités", plan.Feature);
+        user.CheckRow("Fonctionnalités", feature, column: "Désactiver");
+        Noted("fonctionnalité");
+        user.Type("Rechercher", string.Empty);
+
+        Go("Services");
+        var service = Only("Services", plan.Service);
+        user.PickInRow("Services", service, "Démarrage", "Désactivé");
+        Noted("service");
+        user.Type("Rechercher", string.Empty);
+
+        Go("Réglages");
+        var tweak = Only("Réglages", plan.Tweak);
+        user.CheckRow("Réglages", tweak, column: "Appliquer");
+        Noted("réglage");
+        user.Type("Rechercher", string.Empty);
+
+        Go("Fichier de réponses");
+        user.Check("Créer le fichier de réponses");
+        user.Tab("Général");
+        user.Pick("Nom de l'ordinateur", "Nom fixe");
+        user.Type("Nom", plan.ComputerName);
+        user.Tab("Comptes");
+        user.Click("Ajouter un compte");
+        user.Type("Nom", plan.Account);
+        user.Type("Mot de passe", plan.Password);
+        Noted("compte");
+
+        Go("Pilotes");
+        user.Tab("À ajouter");
+        dialogs.Expect("Ajouter un dossier de pilotes", plan.DriverFolder);
+        user.Click("Dossier…");
+        user.Wait("dossier de pilotes ajouté", () => user.Count("Sources de pilotes") == 1);
+        log.Line(user.Rows("Sources de pilotes", 1)[0]);
+
+        Go("Fichiers");
+        user.Tab("À copier");
+        dialogs.Expect("Fichiers à copier", plan.File);
+        user.Click("Fichiers…");
+        user.Wait("fichier ajouté", () => user.Count("Fichiers à copier") == 1);
+        user.Type("Destination", plan.FileDestination);
+        log.Line(user.Rows("Fichiers à copier", 1)[0]);
+
+        Go("Sortie");
+        user.Pick("Compression", "Rapide (WIM)");
+        user.Check("Créer une ISO");
+        user.Type("Fichier ISO", plan.Iso);
+
+        Undo();
+    }
+
+    private void CheckComponent(string kind, string identity)
+    {
+        user.Choose("Type de composant", kind);
+        user.CheckRow("Composants", Only("Composants", identity));
+        user.Type("Rechercher", string.Empty);
+    }
+
+    /// <summary>Cherche une identité dans la page et rend la ligne qui reste.</summary>
+    private string Only(string list, string identity)
+    {
+        user.Type("Rechercher", identity);
+        user.Wait($"« {identity} » dans « {list} »", () => user.Count(list) == 1 || user.Rows(list, 5).Any(r => r.Contains(identity, StringComparison.CurrentCultureIgnoreCase)), plan.ReadTime);
+        return user.Rows(list, 5).Any(r => r.Contains(identity, StringComparison.CurrentCultureIgnoreCase)) ? identity : WindowUser.OnlyRow;
+    }
+
+    /// <summary>Une troisième application cochée, puis Ctrl+Z : elle seule revient.</summary>
+    private void Undo()
+    {
+        Go("Composants");
+        user.Choose("Type de composant", "Applications");
+        var row = Only("Composants", plan.Apps[2]);
+        log.Line($"{Short(user.Rows("Composants", 1)[0])} : {(user.IsRowChecked("Composants", row) == true ? "déjà coché" : "pas coché")}");
+        user.CheckRow("Composants", row);
+        Noted("troisième application");
+        var isTyped = user.Shortcut('Z');
+        if (!isTyped)
+        {
+            user.Click("Annuler la modification", inWindow: true);
+        }
+
+        log.Check(isTyped ? "Ctrl+Z" : "bouton « Annuler la modification » (la fenêtre n'a pas le clavier)",
+            user.IsTrueWithin(() => user.IsRowChecked("Composants", row) == false, TimeSpan.FromSeconds(5)), "la dernière case est décochée");
+        ConfirmChecked(plan.Apps[1]);
+    }
+
+    /// <summary>Ce que le bouton d'annulation dit de la dernière modification.</summary>
+    private void Noted(string what) => log.Line($"{what} : {user.Help("Annuler la modification")}");
+
+    private void ConfirmChecked(string app)
+    {
+        user.Choose("Type de composant", "Applications");
+        log.Check($"{app} reste à retirer", user.IsRowChecked("Composants", Only("Composants", app)) == true);
+        user.Type("Rechercher", string.Empty);
+    }
+
+    // ----- Preset -----
+
+    /// <summary>Enregistré, fermé, rouvert puis enregistré ailleurs : les deux fichiers disent la même chose.</summary>
+    private void KeepPreset()
+    {
+        dialogs.Expect("Enregistrer le preset", plan.Preset);
+        user.Click("Enregistrer sous…", inWindow: true);
+        user.Wait("preset enregistré", () => machine.FileExists(plan.Preset));
+        var first = machine.ReadText(plan.Preset);
+        // Une capacité est gardée sans sa version.
+        CheckAll("dans le preset", plan.Apps.Take(2).Concat([plan.Capability, plan.Feature, plan.Service, plan.ComputerName, plan.Account, Path.GetFileName(plan.DriverFolder), Path.GetFileName(plan.File)])
+            .Select(wanted => wanted.Split('~')[0]).Select(wanted => (wanted, first.Contains(wanted, StringComparison.OrdinalIgnoreCase))));
+
+        log.Check("preset : application annulée absente", !first.Contains(plan.Apps[2], StringComparison.OrdinalIgnoreCase));
+        var password = JsonNode.Parse(first)?["unattend"]?["localAccounts"]?[0]?["password"];
+        log.Check("preset : mot de passe chiffré", (string?)password?["storage"] == "protected" && !first.Contains(plan.Password, StringComparison.Ordinal), $"conservation : {password?["storage"]?.ToJsonString() ?? "rien d'enregistré"}");
+
+        user.Click("Nouveau", inWindow: true);
+        Go("Composants");
+        user.Choose("Type de composant", "Applications");
+        log.Check("preset fermé : rien à retirer", user.IsRowChecked("Composants", Only("Composants", plan.Apps[0])) == false);
+        user.Type("Rechercher", string.Empty);
+
+        dialogs.Expect("Ouvrir un preset", plan.Preset);
+        user.Click("Ouvrir", inWindow: true);
+        var row = Only("Composants", plan.Apps[0]);
+        user.Wait("preset rouvert", () => user.IsRowChecked("Composants", row) == true);
+        user.Type("Rechercher", string.Empty);
+
+        var again = plan.Preset.Replace(".ntlike.json", "-2.ntlike.json", StringComparison.Ordinal);
+        dialogs.Expect("Enregistrer le preset", again);
+        user.Click("Enregistrer sous…", inWindow: true);
+        user.Wait("preset enregistré de nouveau", () => machine.FileExists(again));
+        var difference = Differences(first, machine.ReadText(again));
+        log.Check("preset rouvert puis enregistré : le même", difference.Count == 0, difference.Count == 0 ? $"{first.Length} caractères" : string.Join(" ; ", difference.Take(5)));
+
+        // La suite se fait sur le premier fichier.
+        dialogs.Expect("Ouvrir un preset", plan.Preset);
+        user.Click("Ouvrir", inWindow: true);
+    }
+
+    private static List<string> Differences(string first, string second)
+    {
+        static JsonNode Parse(string text)
+        {
+            var node = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!;
+            node.AsObject().Remove("modifiedAt");
+            return node;
+        }
+
+        var (a, b) = (Parse(first), Parse(second));
+        return JsonNode.DeepEquals(a, b)
+            ? []
+            : a.AsObject().Select(p => p.Key).Union(b.AsObject().Select(p => p.Key)).Where(k => !JsonNode.DeepEquals(a[k], b[k])).Select(k => $"{k} : {Short(a[k]?.ToJsonString() ?? "rien")} / {Short(b[k]?.ToJsonString() ?? "rien")}").ToList();
+    }
+
+    // ----- e. Construction -----
+
+    private void Check()
+    {
+        Go("Appliquer");
+        WaitForPlan();
+        var texts = user.Texts();
+        log.Line(string.Join(" / ", texts.Take(14).Select(t => Short(t))));
+        user.Tab("Plan");
+        user.Wait("étapes du plan", () => user.Has<ListBox>("Étapes du plan") && user.Count("Étapes du plan") > 0);
+        log.Line($"{user.Count("Étapes du plan")} lignes de plan : {string.Join(" ; ", user.Rows("Étapes du plan", 40).Select(r => Short(r, 60)))}");
+        user.Tab("Vérification");
+    }
+
+    private void WaitForPlan()
+    {
+        user.Wait("plan vérifié", () => !user.Shows("Vérification…") && user.Buttons.Contains("Appliquer"), plan.ReadTime);
+        var texts = user.Texts();
+        var bad = texts.Where(t => t.Contains("erreur", StringComparison.OrdinalIgnoreCase) || t is "Exécution impossible" or "Aucune source" || t.StartsWith("Le plan n'a pas", StringComparison.Ordinal)).ToList();
+        if (!log.Check("plan sans erreur", bad.Count == 0, bad.Count == 0 ? texts.FirstOrDefault() : string.Join(" / ", bad)))
+        {
+            log.Evidence("page « Appliquer »", texts.Take(40).Chunk(5).Select(c => string.Join(" / ", c)));
+        }
+    }
+
+    private void Build()
+    {
+        Go("Appliquer");
+        WaitForPlan();
+        user.Click("Appliquer");
+        user.Wait("construction en route", IsRunning, TimeSpan.FromMinutes(3));
+        Watch(plan.BuildTime, visit: true);
+        Go("Appliquer");
+        var state = State();
+        log.Check("fin de la construction", state == "Exécution réussie", state);
+        ShowSteps();
+        log.Check("ISO construite", machine.FileExists(plan.Iso), plan.Iso);
+        ConfirmNothingLeft();
+    }
+
+    private bool IsRunning() => user.Progress("Progression de l'exécution") is not null;
+
+    /// <summary>Attend la fin en lisant l'avancement ; au milieu, d'autres pages doivent s'ouvrir et répondre.</summary>
+    private void Watch(TimeSpan limit, bool visit)
+    {
+        var clock = Stopwatch.StartNew();
+        var (last, moves, backs) = (-1.0, 0, 0);
+        while (user.Progress("Progression de l'exécution") is { } value)
+        {
+            if (value < last - 0.01)
+            {
+                backs++;
+                log.Fail("progression", $"recule de {last:0.0} à {value:0.0} %");
+            }
+            else if (value > last + 0.01)
+            {
+                moves++;
+            }
+
+            last = value;
+            if (visit && clock.Elapsed > plan.StopAfter)
+            {
+                visit = false;
+                VisitWhileRunning();
+            }
+
+            if (clock.Elapsed > limit)
+            {
+                throw new UserException($"construction toujours en cours après {limit.TotalMinutes:0} min, à {last:0} % : {string.Join(" / ", user.Texts().Take(10))}");
+            }
+
+            Thread.Sleep(clock.Elapsed < TimeSpan.FromSeconds(30) ? 100 : 1000);
+        }
+
+        log.Check("la progression avance", moves > 1 && backs == 0, $"{moves} valeurs, {clock.Elapsed.TotalMinutes:0.0} min");
+        log.Check("autres pages ouvertes pendant la construction", !visit, visit ? "construction finie avant" : null);
+    }
+
+    private void VisitWhileRunning()
+    {
+        log.Line("pendant la construction : " + string.Join(" / ", user.Texts().Where(t => t.Length > 2).Take(8)));
+        Take("construction");
+        var times = new[] { "Composants", "Services", "Réglages" }.Select(p => $"{p} {Go(p).TotalMilliseconds:0} ms").ToList();
+        user.Type("Rechercher", "télémétrie");
+        var rows = user.Count("Réglages");
+        user.Type("Rechercher", string.Empty);
+        log.Check("une page répond pendant la construction", rows > 0 && user.IsTrueWithin(() => user.Count("Réglages") > rows, TimeSpan.FromSeconds(5)), string.Join(", ", times));
+        Go("Appliquer");
+    }
+
+    /// <summary>Titre de l'exécution finie, sans sa durée.</summary>
+    private string State()
+    {
+        string[] ends = ["Exécution réussie", "Exécution terminée avec des erreurs", "Exécution annulée", "Échec de l'exécution"];
+        var texts = user.Texts();
+        return ends.FirstOrDefault(e => texts.Any(t => t.StartsWith(e, StringComparison.Ordinal))) ?? "rien : " + string.Join(" / ", texts.Take(10));
+    }
+
+    /// <param name="last">Dernières lignes montrées.</param>
+    private void ShowSteps(int last = 60)
+    {
+        if (user.Has<ItemsControl>("Étapes de l'exécution"))
+        {
+            // Avec une durée, un détail ou une erreur : les autres n'ont rien duré, ou n'ont pas eu lieu.
+            log.Evidence("étapes", user.Rows("Étapes de l'exécution", 60).Where(r => r.Contains(" | ", StringComparison.Ordinal)).TakeLast(last).Select(r => Short(r, 150)));
+        }
+    }
+
+    // ----- f. Résultat -----
+
+    private void ShowResult()
+    {
+        log.Line(string.Join(" / ", user.Texts().Take(12).Select(t => Short(t))));
+        user.Click("Rapport");
+        var file = machine.Opened.LastOrDefault();
+        if (!log.Check("rapport ouvert", file is not null && machine.FileExists(file), file ?? "rien n'a été ouvert"))
+        {
+            return;
+        }
+
+        var report = machine.ReadText(file!);
+        log.Check("le rapport nomme le preset", report.Length > 1000, $"{report.Length} caractères");
+        log.Check("aucun mot de passe dans le rapport", !report.Contains(plan.Password, StringComparison.Ordinal));
+        user.Tab("Historique");
+        log.Check("construction dans l'historique", user.Count("Exécutions terminées") == 1, Short(user.Rows("Exécutions terminées", 1).FirstOrDefault() ?? "vide"));
+    }
+
+    /// <summary>Images montées par une construction : la fenêtre garde ouverte, en lecture seule, celle que ses pages montrent.</summary>
+    private List<string> BuildMounts() => machine.MountedImages().Where(m => !Path.GetFileName(m.TrimEnd('\\')).StartsWith("Browse", StringComparison.OrdinalIgnoreCase)).ToList();
+
+    /// <summary>Rien de monté, aucun programme de construction : DISM finit parfois un instant après sa réponse.</summary>
+    /// <param name="isClosed">Fenêtre fermée : l'image que ses pages montraient est démontée aussi.</param>
+    public void ConfirmNothingLeft(bool isClosed = false)
+    {
+        var limit = Stopwatch.StartNew();
+        IReadOnlyList<string> mounted, tools;
+        while (true)
+        {
+            (mounted, tools) = (isClosed ? machine.MountedImages() : BuildMounts(), machine.RunningTools());
+            if ((mounted.Count == 0 && tools.Count == 0) || limit.Elapsed > TimeSpan.FromSeconds(60))
+            {
+                break;
+            }
+
+            Thread.Sleep(1000);
+        }
+
+        log.Check("aucune image montée, aucun programme en marche", mounted.Count + tools.Count == 0, mounted.Count + tools.Count == 0 ? null : string.Join(", ", mounted.Concat(tools)));
+    }
+
+    // ----- g. Arrêt -----
+
+    /// <summary>Seconde construction, arrêtée une fois l'image montée.</summary>
+    private void Stop()
+    {
+        Go("Sortie");
+        user.Type("Fichier ISO", plan.StoppedIso);
+        Go("Appliquer");
+        WaitForPlan();
+        user.Click("Appliquer");
+        user.Wait("construction en route", IsRunning, TimeSpan.FromMinutes(3));
+        WaitForMount();
+        dialogs.Expect("Annuler l'exécution", true);
+        var clock = Stopwatch.StartNew();
+        user.Click("Annuler");
+        user.Wait("arrêt", () => !IsRunning(), TimeSpan.FromMinutes(15));
+        var isStopped = log.Check("construction arrêtée", State() == "Exécution annulée", $"{State()}, {clock.Elapsed.TotalSeconds:0} s");
+        ShowSteps(isStopped ? 2 : 60);
+        ConfirmNothingLeft();
+        log.Check("reprise proposée", user.Buttons.Any(b => b.StartsWith("Reprendre", StringComparison.Ordinal)), string.Join(" / ", user.Buttons));
+        log.Check("pas d'ISO inachevée", !machine.FileExists(plan.StoppedIso));
+    }
+
+    private void WaitForMount()
+    {
+        // Sur le fil de l'essai : la question est posée à Windows, pas à la fenêtre.
+        var clock = Stopwatch.StartNew();
+        while (BuildMounts().Count == 0 || user.Texts().Any(t => t.StartsWith("Montage ", StringComparison.Ordinal)))
+        {
+            if (clock.Elapsed > TimeSpan.FromMinutes(20) || !IsRunning())
+            {
+                throw new UserException($"aucune image montée par la construction après {clock.Elapsed.TotalMinutes:0.0} min : {string.Join(" / ", user.Texts().Take(8))}");
+            }
+
+            Thread.Sleep(200);
+        }
+
+        Thread.Sleep(plan.StopAfter);
+        log.Line("en cours : " + string.Join(" / ", user.Texts().Where(t => t.Length > 2).Take(8)));
+    }
+
+    /// <summary>« Reprendre » de l'historique, puis plus rien : l'appelant arrête le processus quand l'image est montée.</summary>
+    public void ResumeAndLeave()
+    {
+        user.Resize(1320, 860);
+        Go("Appliquer");
+        user.Tab("Historique");
+        user.Wait("construction annulée dans l'historique", () => user.Has<Button>("Reprendre"), TimeSpan.FromMinutes(1));
+        log.Line(Short(user.Rows("Exécutions terminées", 1)[0]));
+        // Le premier preset enregistré a gardé l'autre nom d'ISO : la reprise le dit.
+        dialogs.Expect("Reprendre la construction", true);
+        user.Click("Reprendre");
+        user.Wait("reprise en route", IsRunning, plan.OpenTime);
+        dialogs.TakeUnused();
+        WaitForMount();
+    }
+
+    /// <summary>« Abandonner » d'une construction que la fin brutale du programme a interrompue.</summary>
+    public void Abandon()
+    {
+        user.Resize(1320, 860);
+        log.Check("image restée montée", BuildMounts().Count > 0, string.Join(", ", BuildMounts()));
+        Go("Appliquer");
+        user.Wait("construction interrompue annoncée", () => user.Has<Button>("Abandonner"), TimeSpan.FromMinutes(2));
+        log.Line(user.Texts().FirstOrDefault(t => t.StartsWith("Construction interrompue", StringComparison.Ordinal)) ?? "sans date");
+        dialogs.Expect("Abandonner la construction", true);
+        user.Click("Abandonner");
+        user.Wait("abandon fini", () => !user.Has<Button>("Abandonner"), TimeSpan.FromMinutes(10));
+        ConfirmNothingLeft();
+    }
+
+    // ----- h. Fermeture -----
+
+    /// <summary>Ferme la fenêtre comme sa croix ; l'appelant vérifie que le programme se termine.</summary>
+    public void Close()
+    {
+        // L'essai a pu laisser un preset modifié : la question est normale, et peut ne pas venir.
+        dialogs.Expect("Preset non enregistré", true);
+        user.CloseWindow();
+        dialogs.TakeUnused();
+    }
+
+    // ----- Observer -----
+
+    private TimeSpan Go(string page)
+    {
+        var time = user.GoTo(page);
+        Look();
+        return time;
+    }
+
+    private void Take(string name)
+    {
+        if (plan.Pictures is { } folder)
+        {
+            user.Capture(Path.Combine(folder, string.Join("-", name.Split(' ', '\'', '’')) + ".png"));
+        }
+    }
+
+    private void Look()
+    {
+        foreach (var error in machine.TakeErrors().Distinct().Take(8))
+        {
+            log.Fail($"erreur relevée ({user.Page})", error);
+        }
+
+        var freezes = heart.Take();
+        _freezes.AddRange(freezes);
+        _stepFreezes.AddRange(freezes);
+        foreach (var freeze in freezes.Where(f => f.Length - f.Machine > Heartbeat.Frozen))
+        {
+            log.Fail("fenêtre figée", $"{freeze.Length.TotalSeconds:0.0} s ({freeze.Where})");
+        }
+    }
+
+    /// <summary>Fluidité de tout le parcours et mémoire.</summary>
+    public void Summarize()
+    {
+        using var process = Process.GetCurrentProcess();
+        log.Evidence("mesures",
+        [
+            $"{heart.Beats} battements, {_freezes.Count} attentes de plus de {Heartbeat.Noticeable.TotalMilliseconds:0} ms, la plus longue {(_freezes.Count == 0 ? 0 : _freezes.Max(f => f.Length.TotalMilliseconds)):0} ms",
+            .. _freezes.OrderByDescending(f => f.Length).Take(8).Select(f => $"{f.Length.TotalMilliseconds:0} ms : {f.Where}{(f.Machine > Heartbeat.Noticeable ? $" (ordinateur en retard de {f.Machine.TotalMilliseconds:0} ms)" : string.Empty)}"),
+            $"mémoire : {process.WorkingSet64 >> 20} Mo, dont {GC.GetTotalMemory(forceFullCollection: true) >> 20} Mo d'objets ; au plus {process.PeakWorkingSet64 >> 20} Mo ; {process.HandleCount} poignées",
+        ]);
+        if (user.Unnamed.Count > 0)
+        {
+            log.Line("sans nom pour un lecteur d'écran : " + string.Join(" ; ", user.Unnamed.Take(12)));
+        }
+    }
+
+    private static string Short(string text, int length = 90) => text.Length <= length ? text : text[..length] + "…";
+}

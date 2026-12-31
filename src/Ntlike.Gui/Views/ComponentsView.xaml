@@ -41,7 +41,7 @@
                       <ColumnDefinition Width="*" />
                       <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <CheckBox IsChecked="{Binding IsIncluded}" IsEnabled="{Binding CanKeep}" Style="{StaticResource RowCheckBox}" HorizontalAlignment="Left"
+                    <CheckBox IsChecked="{Binding IsIncluded, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanKeep}" Style="{StaticResource RowCheckBox}" HorizontalAlignment="Left"
                               AutomationProperties.Name="{Binding Text}" />
                     <TextBlock Grid.Column="1" Text="{Binding Type}" Style="{StaticResource CaptionText}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="2" Text="{Binding Text}" Style="{StaticResource MonoCell}" ToolTip="{Binding Text}" />
@@ -153,7 +153,7 @@
             <DataGridTemplateColumn Header="" Width="34" CanUserResize="False" CanUserSort="False">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding IsRemoved}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+                  <CheckBox IsChecked="{Binding IsRemoved, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
@@ -161,7 +161,7 @@
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <DockPanel ToolTip="{Binding ToolTip}">
-                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding IsExpanded}" Style="{StaticResource ChevronToggle}" Margin="-4,0,4,0"
+                    <ToggleButton DockPanel.Dock="Left" IsChecked="{Binding IsExpanded, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ChevronToggle}" Margin="-4,0,4,0"
                                   AutomationProperties.Name="Détail" />
                     <TextBlock DockPanel.Dock="Right" Text="&#xED1A;" Style="{StaticResource IconText}" FontSize="12" Margin="6,0,0,0"
                                Foreground="{StaticResource TextSecondaryBrush}" ToolTip="Paquet masqué"

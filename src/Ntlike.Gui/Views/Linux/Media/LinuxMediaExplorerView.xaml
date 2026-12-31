@@ -38,7 +38,7 @@
           <DataGridTemplateColumn Header="" Width="34" CanUserResize="False">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
-                <CheckBox IsChecked="{Binding IsRemoved}" Style="{StaticResource RowCheckBox}" ToolTip="Retirer" AutomationProperties.Name="{Binding Name}"
+                <CheckBox IsChecked="{Binding IsRemoved, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" ToolTip="Retirer" AutomationProperties.Name="{Binding Name}"
                           Visibility="{Binding IsInImage, Converter={StaticResource BoolToVisibility}}" />
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
@@ -48,7 +48,7 @@
               <DataTemplate>
                 <DockPanel x:Name="Cell" ToolTip="{Binding Path}" Margin="{Binding Level, Converter={StaticResource LevelToMargin}}">
                   <Grid x:Name="Chevron" DockPanel.Dock="Left" Width="22" Margin="-4,0,4,0">
-                    <ToggleButton IsChecked="{Binding IsExpanded}" Style="{StaticResource ChevronToggle}" AutomationProperties.Name="Contenu"
+                    <ToggleButton IsChecked="{Binding IsExpanded, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ChevronToggle}" AutomationProperties.Name="Contenu"
                                   Visibility="{Binding Entry.IsFolder, Converter={StaticResource BoolToVisibility}}" />
                   </Grid>
                   <TextBlock DockPanel.Dock="Left" Style="{StaticResource IconText}" FontSize="14" Margin="0,0,6,0" VerticalAlignment="Center"

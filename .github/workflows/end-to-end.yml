@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; compose : image à jour en une demande, redemandée, puis une mise à jour coupée et reprise ; installe : import, puis correction et réparation de la machine d'essai ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; convertir : une image convertie, modifiée et réunie, chaque résultat relu par DISM ; disques : choix du disque cible, avec deux disques ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; images : l'image choisie plus bas, téléchargée par NTLike, modifiée, relue par DISM et installée ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; compose : image à jour en une demande, redemandée, puis une mise à jour coupée et reprise ; installe : import, puis correction et réparation de la machine d'essai ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; convertir : une image convertie, modifiée et réunie, chaque résultat relu par DISM ; fenetre : la vraie fenêtre, conduite par un programme sur une vraie image ; disques : choix du disque cible, avec deux disques ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; images : l'image choisie plus bas, téléchargée par NTLike, modifiée, relue par DISM et installée ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, installation, retraits, correctifs, pilotes, langues, compose, installe, secureboot, convertir, disques, essai, images, fog, linux, inventaire, machine]
+        options: [complet, installation, retraits, correctifs, pilotes, langues, compose, installe, secureboot, convertir, fenetre, disques, essai, images, fog, linux, inventaire, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -407,6 +407,42 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rapport-essai-convertir
+          path: D:\ntlike\rapport
+          retention-days: 14
+
+  fenetre:
+    name: Fenêtre sur une vraie image
+    if: inputs.mode == 'fenetre'
+    runs-on: windows-latest
+    # Trois quarts d'heure pour la variante leger, une heure et quart sinon, une heure de plus pour recevoir et préparer l'image : voir
+    # tests/EndToEnd/README.md.
+    timeout-minutes: ${{ inputs.variante == 'leger' && 90 || inputs.telechargement && 250 || 165 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      # Pas un projet de test ici : un programme, publié comme les autres.
+      - name: Publish window trial (Ntlike.Gui.Tests.exe)
+        run: dotnet publish tests/Ntlike.Gui.Tests/Ntlike.Gui.Tests.csproj -c Release -r win-x64 --self-contained true -p:IsTestProject=false -o D:/ntlike/fenetre
+      - name: Fenêtre
+        shell: pwsh
+        timeout-minutes: ${{ inputs.variante == 'leger' && 80 || inputs.telechargement && 235 || 150 }}
+        env:
+          LANGUE: ${{ inputs.langue }}
+          IMAGE: ${{ inputs.image }}
+          VARIANTE: ${{ inputs.variante }}
+          TELECHARGEMENT: ${{ inputs.telechargement }}
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
+          ./tests/EndToEnd/Test-Window.ps1 -Program D:/ntlike/fenetre/Ntlike.Gui.Tests.exe -Image $image -WorkDirectory D:\fenetre -ReportDirectory D:\ntlike\rapport -Quick:($env:VARIANTE -eq 'leger') -Download:($env:TELECHARGEMENT -eq 'true' -and $env:VARIANTE -ne 'leger')
+          exit $LASTEXITCODE
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-fenetre
           path: D:\ntlike\rapport
           retention-days: 14
 
