@@ -42,8 +42,12 @@ et celui de `wdsmgfw.efi` sont à part (`BootFile.Kind`). `ComputerSecureBoot.Fa
 
 - `Templates/SecureBoot/State.ps1` (`Get-NtlikeSecureBoot`) lit variables, registre, tâche et événements TPM-WMI. Le même script sert au rapport des
   ordinateurs, à `secureboot host` et à la préparation.
+- Le gestionnaire de démarrage de la partition EFI est jugé par la signature écrite dans le fichier : `Get-AuthenticodeSignature` rend celle du catalogue
+  de Windows quand le fichier en a une, la même quelle que soit l'autorité du chargeur.
 - `Templates/SecureBoot/Prepare.ps1` pose `AvailableUpdates` et lance la tâche `Secure-Boot-Update` de Windows : `0x5944`, puis `0x80`, puis `0x200`
   (KB5025885, KB5085046). NTLike n'écrit jamais dans `db` ou `dbx`.
+- La tâche est cherchée avant de suspendre BitLocker et de poser la demande : sans elle, rien n'est écrit. Sur cet ordinateur, l'étape finit par 3010
+  tant qu'un redémarrage est attendu : `secureboot prepare` rend alors le code 11, et 0 quand elle est en place.
 - Les certificats sont en place quand « Windows UEFI CA 2023 » est dans `db` et que `UEFICA2023Status` vaut `Updated` (KB5025885). Un Windows qui n'écrit
   pas cette valeur : KEK et gestionnaire de démarrage de 2023, rien en attente. Rien d'attendu et pas `Updated` : la demande est refaite.
 - Avant une révocation ou le SVN, le script refuse si ces certificats ne sont pas en place, si le gestionnaire de démarrage n'est pas celui de 2023,
