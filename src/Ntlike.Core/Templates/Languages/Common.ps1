@@ -166,3 +166,33 @@ function Find-NtlikeFile {
     }
     return $null
 }
+
+function Test-NtlikeSetupText {
+    # Le programme d'installation du support a des textes dans cette langue.
+    param([Parameter(Mandatory = $true)][string]$Media, [Parameter(Mandatory = $true)][string]$Tag)
+    return (Test-Path -LiteralPath (Join-Path $Media ('sources\{0}\setup.exe.mui' -f $Tag)) -PathType Leaf)
+}
+
+function Set-NtlikeSetupLanguage {
+    # Langue au démarrage du programme d'installation, dans lang.ini. Rend le code de DISM.
+    param([Parameter(Mandatory = $true)][string]$Media, [Parameter(Mandatory = $true)][string]$Tag)
+    return (Invoke-NtlikeDism ('/Set-SetupUILang:{0} /Distribution:{1}' -f $Tag, (ConvertTo-NtlikeArgument $Media)))
+}
+
+function Repair-NtlikeSetupLanguage {
+    # Quand la langue par défaut de lang.ini n'a pas de textes, une autre qui en a prend sa place. Rend le code de DISM.
+    param([Parameter(Mandatory = $true)][string]$Media)
+    $current = ''
+    $other = ''
+    foreach ($line in ([System.IO.File]::ReadAllText((Join-Path $Media 'sources\lang.ini')) -split '\r?\n')) {
+        if ($line -match '^\s*\[Fallback') { break }
+        if ($line -notmatch '^\s*([A-Za-z0-9-]+)\s*=\s*(\d+)') { continue }
+        $tag = $Matches[1]
+        # 3 : langue par défaut.
+        if ($Matches[2] -eq '3') { $current = $tag }
+        if (-not $other -and (Test-NtlikeSetupText -Media $Media -Tag $tag)) { $other = $tag }
+    }
+    if (-not $current -or -not $other -or (Test-NtlikeSetupText -Media $Media -Tag $current)) { return 0 }
+    Write-Host ('lang.ini : {0} par défaut, {1} n''a pas de textes' -f $other, $current)
+    return (Set-NtlikeSetupLanguage -Media $Media -Tag $other)
+}

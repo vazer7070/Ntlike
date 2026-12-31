@@ -175,7 +175,7 @@ public class LanguagePlanTests
         Assert.Equal(expected, expected.OrderBy(e => script.IndexOf(e, StringComparison.Ordinal)));
         Assert.Contains(Iso, script, StringComparison.Ordinal);
         Assert.Contains("'/Set-SKUIntlDefaults:de-DE', '/Set-UILangFallback:en-US'", script.ReplaceLineEndings(" "), StringComparison.Ordinal);
-        Assert.Contains("/Gen-LangINI", plan.Steps.CommandLines().Single(c => c.Contains("LangINI", StringComparison.OrdinalIgnoreCase)), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/Gen-LangINI", Script(plan, "languages.media"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -218,6 +218,31 @@ public class LanguagePlanTests
 
         Assert.DoesNotContain("fr-BE", Script(plan, "boot#2:languages-add"), StringComparison.Ordinal);
         Assert.DoesNotContain("fr-BE", Script(plan, "languages.setup"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Le plan ne promet pas des textes qu'aucune source n'a : ni WinPE-Setup, ni support traduit.</summary>
+    [Theory]
+    [InlineData(null, "de-DE", true, true)]
+    [InlineData(null, "fr-FR", true, false)]
+    [InlineData(@"x64\WinPE_OCs\de-de\WinPE-Setup-Client_de-de.cab", "de-DE", false, false)]
+    [InlineData(@"arm64\WinPE_OCs\de-de\WinPE-Setup_de-de.cab", "de-DE", true, true)]
+    [InlineData(@"sources\de-de\setup.exe.mui", "de-DE", false, false)]
+    public void SetupTextsThatNoSourceHolds_AreTold(string? file, string main, bool isTold, bool isDefault)
+    {
+        BuildPlan Plan(bool setup) => Build(
+            p =>
+            {
+                p.Languages.Add = ["de-DE"];
+                p.Languages.Default = main;
+                p.Languages.Setup = p.BootImage.Enabled = p.BootImage.ProcessSetup = setup;
+            },
+            Inputs().AddImage(Iso, [.. LanguageFiles.Media("de-DE"), .. file is null ? [] : (string[])[file]]));
+
+        var issues = Plan(true).Issues.Where(i => i.Code == "NTL-LANG-019").ToList();
+        Assert.Equal(isTold ? 1 : 0, issues.Count);
+        Assert.All(issues, i => Assert.Equal((IssueSeverity.Warning, "Textes du programme d'installation absents des sources : de-DE.", "languages.setup"), (i.Severity, i.Message, i.Path)));
+        Assert.All(issues, i => Assert.Equal(isDefault, i.Detail!.Contains("de-DE reste la langue par défaut demandée", StringComparison.Ordinal)));
+        Assert.DoesNotContain(Plan(false).Issues, i => i.Code == "NTL-LANG-019");
     }
 
     [Fact]

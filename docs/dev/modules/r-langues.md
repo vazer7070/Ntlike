@@ -62,6 +62,10 @@ Le support et l'index 2 de boot.wim ont le même fichier. Édition multilingue :
 aucune édition ne connaît toutes les langues, il est écrit d'après boot.wim s'il les reçoit (`languages.setup`), sinon d'après la première édition,
 complété par les langues des autres. `/Set-SetupUILang` choisit la langue au démarrage du programme.
 
+Les textes viennent d'un support traduit, ou des fichiers `WinPE-Setup*_<langue>.cab` ajoutés à boot.wim. Sans eux, le plan le dit
+(`NTL-LANG-019`, avertissement) et la langue ne devient celle du démarrage que si le preset la nomme
+(`languages.default` avec `languages.setup`) ; sinon `lang.ini` garde une langue dont le support a les textes.
+
 ## .NET Framework 3.5
 
 - Jusqu'à la build 27999 : fonctionnalité `NetFx3`, fichiers dans `sources\sxs`.

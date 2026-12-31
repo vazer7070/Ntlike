@@ -26,3 +26,5 @@ foreach ($NtlLanguage in $NtlLanguages) {
 [System.IO.File]::SetAttributes($NtlIni, [System.IO.FileAttributes]::Normal)
 [System.IO.File]::WriteAllText($NtlIni, (($NtlLines -join "`r`n") + "`r`n"), $NtlEncoding)
 Write-Host ($NtlLines -join "`n")
+$NtlCode = Repair-NtlikeSetupLanguage -Media $NtlMedia
+if (-not (Test-NtlikeDismSuccess $NtlCode)) { Write-Warning ('Langue au démarrage du programme d''installation refusée (DISM : {0})' -f (Format-NtlikeCode $NtlCode)) }

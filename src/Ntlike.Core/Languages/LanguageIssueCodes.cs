@@ -56,4 +56,7 @@ public static class LanguageIssueCodes
 
     /// <summary>Avertissement : capacité prévue pour un autre type d'installation (Server Core).</summary>
     public const string CapabilityForOtherSystem = "NTL-LANG-018";
+
+    /// <summary>Avertissement : textes du programme d'installation absents des sources.</summary>
+    public const string SetupTextsNotFound = "NTL-LANG-019";
 }

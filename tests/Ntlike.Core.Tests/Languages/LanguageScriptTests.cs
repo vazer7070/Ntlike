@@ -74,7 +74,7 @@ public sealed class LanguageScriptTests : IDisposable
                   fi;;
                 esac
                 grep -vxF -- "$name" "$S/paquets" > "$S/reste"; mv "$S/reste" "$S/paquets";;
-              /Gen-LangINI) printf '[Available UI Languages]\r\nfr-FR = 3\r\n\r\n[Fallback Languages]\r\nfr-FR = en-us\r\n' > "${1#*:}/sources/lang.ini";;
+              /Gen-LangINI) { printf '[Available UI Languages]\r\n'; { cat "$S/ini" 2>/dev/null || echo 'fr-FR = 3'; } | sed 's/$/\r/'; printf '\r\n[Fallback Languages]\r\nfr-FR = en-us\r\n'; } > "${1#*:}/sources/lang.ini";;
             esac
             exit 0
             """.ReplaceLineEndings("\n"));
@@ -398,10 +398,11 @@ public sealed class LanguageScriptTests : IDisposable
         Assert.DoesNotContain(Calls, c => c.StartsWith("/Set-AllIntl", StringComparison.Ordinal));
     }
 
-    /// <summary>Sans textes, l'étape échoue, et lang.ini est écrit quand même.</summary>
+    /// <summary>Sans textes, une langue ne devient celle du programme d'installation que si le preset la nomme ; l'étape échoue dans tous les cas.</summary>
     [UnixPowerShellTheory]
     [InlineData("de-DE", new[] { "/Gen-LangINI /Distribution:/media", "/Set-SetupUILang:de-DE /Distribution:/media" })]
-    public void Setup_WithoutTexts_FailsTheStep(string main, string[] calls)
+    [InlineData("ca-ES", new[] { "/Gen-LangINI /Distribution:/media" })]
+    public void Setup_WithoutTexts_OnlyFollowsTheNamedDefault(string main, string[] calls)
     {
         var french = Path.Combine(_root, "media", "sources", "fr-FR", "setup.exe.mui");
         Directory.CreateDirectory(Path.GetDirectoryName(french)!);
@@ -420,6 +421,36 @@ public sealed class LanguageScriptTests : IDisposable
         Assert.Contains(("notFound", "Allemand (Allemagne) (de-DE)", "Textes du programme d'installation"), Report(result));
         Assert.Equal(calls, Calls);
         Assert.True(File.Exists(Path.Combine(_root, "image", "sources", "lang.ini")));
+    }
+
+    /// <summary>L'édition passe à l'allemand sans changer le programme d'installation : lang.ini garde une langue dont le support a les textes.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("fr-FR", "/Set-SetupUILang:fr-FR /Distribution:/media")]
+    [InlineData("de-DE", null)]
+    [InlineData(null, null)]
+    public void Media_KeepsADefaultLanguageThatHasTexts(string? texts, string? expected)
+    {
+        if (texts is not null)
+        {
+            var file = Path.Combine(_root, "media", "sources", texts, "setup.exe.mui");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "x");
+        }
+
+        File.WriteAllLines(State("ini"), ["fr-FR = 0", "de-DE = 3"]);
+        var preset = new Preset { Name = "Test" };
+        preset.Languages.Add = ["de-DE"];
+        preset.Languages.Default = "de-DE";
+        var request = TestContexts.IsoRequest([1]);
+        request.KnownImages = [TestContexts.Windows11Pro(1)];
+        var plan = new PlanBuilder(new TestTools { DismPath = Dism() }).Build(preset, request);
+        var step = plan.Steps.Single(s => s.Id.Contains("languages.media", StringComparison.Ordinal));
+        var script = Assert.IsType<PowerShellAction>(step.Actions[0]).Script.Replace(plan.Layout.MediaDirectory, Path.Combine(_root, "media"), StringComparison.Ordinal);
+
+        var result = PwshRunner.Run(script);
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal(["/Gen-LangINI /Distribution:/media", .. expected is null ? [] : (string[])[expected]], Calls);
     }
 
     [UnixPowerShellFact]

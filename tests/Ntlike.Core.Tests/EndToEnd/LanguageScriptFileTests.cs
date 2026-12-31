@@ -131,7 +131,7 @@ public sealed class LanguageScriptFileTests : IDisposable
         request.KnownImages = [image];
         var inputs = new InMemoryPlanInputs()
             .AddFile(request.SourcePath, 5L << 30)
-            .AddImage(Iso, [.. LanguageFiles.Media("de-DE"), @"LanguagesAndOptionalFeatures\Microsoft-Windows-DNS-Tools-FoD-Package" + LanguageFiles.Token]);
+            .AddImage(Iso, [.. LanguageFiles.Media("de-DE"), @"x64\WinPE_OCs\de-de\WinPE-Setup_de-de.cab", @"LanguagesAndOptionalFeatures\Microsoft-Windows-DNS-Tools-FoD-Package" + LanguageFiles.Token]);
         var plan = new PlanBuilder(inputs: inputs).Build(load.Preset, request);
         Assert.Empty(plan.Issues.Where(i => i.Severity != Validation.IssueSeverity.Info).Select(i => i.Message));
         return [.. plan.Steps.Select(s => s.Id)];
