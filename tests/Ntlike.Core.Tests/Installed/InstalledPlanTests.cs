@@ -286,6 +286,25 @@ public sealed class InstalledPlanTests
         ScriptChecks.AssertPowerShell51(script);
     }
 
+    /// <summary>pnputil n'a <c>/add-driver</c> que depuis le build 14393 : avant, un appel par pilote.</summary>
+    [Fact]
+    public void Drivers_OfAnOlderWindows_UseTheFormerOptions()
+    {
+        var inputs = new InMemoryPlanInputs()
+            .AddText(@"D:\Pilotes\net\net.inf", HardwareSamples.Inf([@"PCI\VEN_8086&DEV_15FB"]))
+            .AddText(@"D:\Pilotes\audio\audio.inf", HardwareSamples.Inf([@"PCI\VEN_8086&DEV_1111"]))
+            .AddText(@"D:\Un\seul.inf", HardwareSamples.Inf([@"PCI\VEN_8086&DEV_2222"]));
+        static Preset From(string path) => new() { Name = "Poste", Drivers = new DriverOptions { Sources = [new DriverSource { Path = path }] } };
+        var server = Pc with { Build = 9600, EditionId = "ServerStandard", InstallationType = "Server", Release = string.Empty };
+
+        var script = Assert.IsType<PowerShellAction>(Assert.Single(Assert.Single(Build(From(@"D:\Pilotes"), server, inputs: inputs).Steps, s => s.Phase == PlanPhase.Drivers).Actions)).Script;
+        Assert.Contains(@"-i -a ""D:\Pilotes\net\net.inf""", script, StringComparison.Ordinal);
+        Assert.Contains(@"-i -a ""D:\Pilotes\audio\audio.inf""", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("/add-driver", script, StringComparison.Ordinal);
+        Assert.Contains(Build(From(@"D:\Un"), server, inputs: inputs).Steps.CommandLines(), c => c.EndsWith(@"-i -a ""D:\Un\seul.inf""", StringComparison.Ordinal));
+        Assert.Contains(Build(From(@"D:\Un"), inputs: inputs).Steps.CommandLines(), c => c.Contains("/add-driver", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Packs_AreIgnoredOnlyWhenTheirDriversAreNotThere()
     {

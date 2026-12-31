@@ -531,7 +531,7 @@ public static class InstalledPlanBuilder
             context.Secrets,
             context.Tools,
             context.Inputs);
-        var steps = DriverPlanner.AddDrivers(copy, windows.Online ? PnpUtil : null).Select(s => windows.Online ? ToPnpUtil(s) : ToInstalled(s, windows)).ToList();
+        var steps = DriverPlanner.AddDrivers(copy, windows.Online ? PnpUtil : null).Select(s => windows.Online ? ToPnpUtil(s, windows.Build, context.Inputs) : ToInstalled(s, windows)).ToList();
         if (windows.Online && drivers.ForceUnsigned && steps.Count > 0)
         {
             context.AddIssue(IssueSeverity.Warning, DriverIssueCodes.ForceUnsignedIgnored, "Un Windows démarré n'installe que des pilotes signés.", "drivers.forceUnsigned");
@@ -553,18 +553,37 @@ public static class InstalledPlanBuilder
         };
     }
 
-    /// <summary>Une source dont une partie est écartée demande plusieurs appels : un refus n'empêche pas les suivants, et chacun a sa ligne.</summary>
-    private static PlanStep ToPnpUtil(PlanStep step)
+    /// <summary>Chemin donné à pnputil par <see cref="PnpUtil"/>.</summary>
+    private static string PathOf(RunProcessAction call) => call.Arguments.Split('"')[1];
+
+    /// <summary>Avant Windows 10 1607 et Server 2016, pnputil n'a que ses anciennes options : un pilote par appel, sans sous-dossiers.</summary>
+    private static IEnumerable<RunProcessAction> WithFormerOptions(RunProcessAction call, IPlanInputs inputs)
     {
-        var calls = step.Actions.OfType<RunProcessAction>().ToList();
+        var path = PathOf(call);
+        IReadOnlyList<string> found = path.EndsWith(@"\*.inf", StringComparison.Ordinal)
+            ? inputs.EnumerateFiles(WinPath.GetDirectoryName(path)!, "*.inf", call.Arguments.Contains(" /subdirs", StringComparison.Ordinal))
+            : [path];
+        return (found.Count > 0 ? found : [path]).Select(f => call with
+        {
+            Arguments = "-i -a " + CommandLine.QuoteAlways(f),
+            Description = f == path ? call.Description : $"Installe le pilote {WinPath.GetFileName(f)}",
+        });
+    }
+
+    /// <summary>Une source dont une partie est écartée demande plusieurs appels : un refus n'empêche pas les suivants, et chacun a sa ligne.</summary>
+    private static PlanStep ToPnpUtil(PlanStep step, int build, IPlanInputs inputs)
+    {
+        var calls = step.Actions.OfType<RunProcessAction>().SelectMany(c => build < 14393 ? WithFormerOptions(c, inputs) : [c]).ToList();
         if (calls.Count <= 1)
         {
-            return With(step, step.Actions, calls.Count == 0 ? step.Report : [.. step.Report, new ReportEntry(ReportSections.Drivers, ReportStatus.Added, step.Title[DriverPlanner.TitlePrefix.Length..])]);
+            return calls.Count == 0
+                ? With(step, step.Actions, step.Report)
+                : With(step, [.. step.Actions.Where(a => a is not RunProcessAction), .. calls], [.. step.Report, new ReportEntry(ReportSections.Drivers, ReportStatus.Added, step.Title[DriverPlanner.TitlePrefix.Length..])]);
         }
 
         static string Line(ReportStatus status, RunProcessAction call)
         {
-            var path = call.Arguments.Split('"')[1];
+            var path = PathOf(call);
             var name = path.EndsWith(@"\*.inf", StringComparison.Ordinal) ? WinPath.GetDirectoryName(path)! : WinPath.GetFileName(path);
             return new ReportEntry(ReportSections.Drivers, status, name) { Detail = status == ReportStatus.Refused ? "@CODE@" : null }.ToLine();
         }

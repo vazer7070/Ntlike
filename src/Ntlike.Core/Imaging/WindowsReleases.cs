@@ -68,8 +68,8 @@ public static class WindowsReleases
     ];
 
     /// <summary>
-    /// Versions activées par un petit paquet au-dessus d'une autre : le fichier de leur image donne le build de cette autre. Un support 22H2 de
-    /// Windows 10 y est écrit 19041, un support 25H2 de Windows 11 26100 ; seul le registre de l'image a le vrai.
+    /// Versions activées par un petit paquet au-dessus d'une autre : le fichier de leur image donne souvent le build de cette autre. Un support 22H2 de
+    /// Windows 10 y est écrit 19041, un support 25H2 de Windows 11 parfois 26100 ; seul le registre de l'image a toujours le vrai.
     /// </summary>
     private static readonly Dictionary<int, WindowsRelease> Shared = All
         .Where(r => r.Family != WindowsFamily.Server)
@@ -80,6 +80,10 @@ public static class WindowsReleases
 
     /// <summary>Ce build d'un Windows client est celui d'une base que d'autres versions partagent : à lui seul, il n'en dit aucune.</summary>
     internal static bool IsShared(int build) => Shared.ContainsKey(build);
+
+    /// <summary>Ensemble des versions qui partagent la base de celle-ci ; null si elle est seule.</summary>
+    internal static WindowsRelease? RangeOf(WindowsRelease release) =>
+        release.Candidates.Count > 0 ? release : Shared.Values.FirstOrDefault(r => r.Candidates.Contains(release));
 
     /// <summary>Nom d'une famille (ex. <c>Windows Server</c>).</summary>
     public static string NameOf(WindowsFamily family) => family switch

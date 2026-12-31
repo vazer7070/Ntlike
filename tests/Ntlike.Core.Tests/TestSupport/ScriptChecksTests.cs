@@ -52,6 +52,7 @@ public class ScriptChecksTests
             "Get-WindowsCapability -Online",
             "& { 'x' } 6>&1",
             "& { 'x' } 6> 'y'",
+            "if ($item.LinkType) { 1 }",
         ];
         if (!ScriptChecks.PowerShellAvailable && !ScriptChecks.WindowsPowerShellAvailable)
         {

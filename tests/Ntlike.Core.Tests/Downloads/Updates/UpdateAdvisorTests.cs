@@ -270,6 +270,16 @@ public sealed class UpdateAdvisorTests : IDisposable
             Assert.Equal(Path.Combine(root, "Windows11-24H2-x64"), UpdateStore.For(root, target).Folder);
             Directory.CreateDirectory(Path.Combine(root, "Windows11-26100-x64"));
             Assert.Equal(Path.Combine(root, "Windows11-26100-x64"), UpdateStore.For(root, target).Folder);
+
+            // Monter l'image dit laquelle : ses fichiers sont toujours là. Un LTSC, un serveur ou une autre base ont les leurs.
+            var read = target.WithInstalledBuild(26200);
+            Assert.Equal("Windows11-25H2-x64", read.FolderName);
+            Assert.Equal(Path.Combine(root, "Windows11-26100-x64"), UpdateStore.For(root, read).Folder);
+            Assert.Equal(Path.Combine(root, "Windows11-24H2-x64"), UpdateStore.For(root, Target(26100)).Folder);
+            Assert.Equal(Path.Combine(root, "Windows11-26100-x64"), UpdateStore.For(root, Target(26300)).Folder);
+            Assert.Equal(Path.Combine(root, "Windows11-23H2-x64"), UpdateStore.For(root, Target(22631)).Folder);
+            Assert.Equal(Path.Combine(root, "Windows11-25H2-x64"), UpdateStore.For(root, Target(26200) with { EditionId = "EnterpriseS" }).Folder);
+            Assert.Equal(Path.Combine(root, "Server2025-x64"), UpdateStore.For(root, new UpdateTarget { Release = Find(26100, server: true), Architecture = ImageArchitecture.Amd64 }).Folder);
         }
         finally
         {
