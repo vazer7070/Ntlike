@@ -181,7 +181,7 @@ function Read-Source([string] $Root) {
         if ($file.Name -like 'WinPE-*') { $script:setupBrought += $names }
     }
     Write-Host "  absents de ces paquets : $(@($script:setupTexts | Where-Object { $brought -notcontains $_ }) -join ', ')"
-    if ($script:setupAbsent) { Write-Host "  aucun paquet WinPE-Setup en $Language : cette source ne donne pas ses textes au programme d'installation" }
+    if ($script:setupAbsent) { Write-Host "  aucun paquet WinPE-Setup en $Language dans cette source" }
 }
 
 # Compare ce que NTLike reconnaît dans la source aux noms que Windows y voit.
@@ -357,7 +357,7 @@ try {
                 $detail = "$($inBoot.Count) fichiers" + $(if ($absent.Count) { " ; $($absent.Count) que la source n'a pas : $($absent -join ', ')" })
                 if (-not $wanted.Count) { Add-Check 'Textes du programme d''installation dans boot.wim' 'IGNORE' 'aucun dans la langue d''origine' }
                 elseif ($script:setupAbsent -and $script:setupNotFound -and -not $inBoot.Count) {
-                    Add-Check 'Textes du programme d''installation dans boot.wim' 'IGNORE' "la source n'a aucun paquet WinPE-Setup en $Language, et le rapport le dit"
+                    Add-Check 'Textes du programme d''installation dans boot.wim' 'IGNORE' "la source n'a aucun paquet WinPE-Setup en $Language, et le rapport dit ces textes introuvables"
                 }
                 else { Confirm-None 'Textes du programme d''installation dans boot.wim' @($missing | Where-Object { $absent -notcontains $_ }) $detail }
                 if ($inBoot.Count) { Confirm-None 'Textes du programme d''installation dans le support' @($inBoot | Where-Object { $onMedia -notcontains $_ }) "$($onMedia.Count) fichiers" }
