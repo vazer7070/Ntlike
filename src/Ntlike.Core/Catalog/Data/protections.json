@@ -837,7 +837,7 @@
       ],
       "systemApps": [
         "Microsoft.UI.Xaml.CBS_*",
-        "Microsoft.WindowsAppRuntime.CBS_*"
+        "Microsoft.WindowsAppRuntime.*CBS_*"
       ],
       "paths": [
         "ProgramData\\Microsoft\\Windows\\AppRepository"
@@ -1275,7 +1275,7 @@
         "ShellExperienceHost_*",
         "Microsoft.Windows.Search_*",
         "Microsoft.UI.Xaml.CBS_*",
-        "Microsoft.WindowsAppRuntime.CBS_*",
+        "Microsoft.WindowsAppRuntime.*CBS_*",
         "MicrosoftWindows.UndockedDevKit_*"
       ],
       "features": [

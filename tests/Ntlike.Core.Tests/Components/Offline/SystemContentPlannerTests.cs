@@ -150,6 +150,7 @@ public class SystemContentPlannerTests
         image.AddFile(@"Windows\SystemApps\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy\AppxManifest.xml");
         image.AddFile(@"Windows\SystemApps\Microsoft.BioEnrollment_cw5n1h2txyewy\Assets\a.png");
         image.AddFile(@"Windows\SystemApps\Microsoft.Sans.Inscription_cw5n1h2txyewy\b.txt");
+        image.AddFile(@"Windows\SystemApps\SxS\MicrosoftWindows.1.Essai_cw5n1h2txyewy\AppxManifest.xml");
         image.AddFile(@"Windows\SystemApps\Shared\c.dll");
         image.AddFile(@"Windows\ImmersiveControlPanel\AppxManifest.xml");
         image.AddText(Store + @"\InboxApplications\" + aad, "Path", @"C:\Windows\SystemApps\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy\Appxmanifest.xml");
@@ -167,6 +168,7 @@ public class SystemContentPlannerTests
                 @"Windows\SystemApps\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy\AppxManifest.xml",
                 @"Windows\SystemApps\Shared",
                 @"Windows\SystemApps\Shared\c.dll",
+                @"Windows\SystemApps\SxS",
             ],
             result.Files);
         Assert.DoesNotContain(result.Registry, l => l.Contains(bio, StringComparison.Ordinal) || l.Contains(settings, StringComparison.Ordinal));
@@ -174,7 +176,8 @@ public class SystemContentPlannerTests
         Assert.Contains(Store + @"\Deprovisioned\Microsoft.BioEnrollment_cw5n1h2txyewy", result.Registry);
         Assert.Contains(Store + @"\Deprovisioned\windows.immersivecontrolpanel_cw5n1h2txyewy", result.Registry);
         Assert.Contains(Store + @"\Deprovisioned\Microsoft.Sans.Inscription_cw5n1h2txyewy", result.Registry);
-        Assert.Contains("3 éléments retirés.", result.Output, StringComparison.Ordinal);
+        Assert.Contains(Store + @"\Deprovisioned\MicrosoftWindows.1.Essai_cw5n1h2txyewy", result.Registry);
+        Assert.Contains("4 éléments retirés.", result.Output, StringComparison.Ordinal);
         Assert.Contains("Motifs sans correspondance : Contoso*.", result.Output, StringComparison.Ordinal);
     }
 

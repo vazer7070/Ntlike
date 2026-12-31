@@ -17,7 +17,8 @@ public static class CriticalContent
     private static readonly IReadOnlyDictionary<string, string> SystemApps = Map(
         (NoShell, "MicrosoftWindows.Client.CBS_cw5n1h2txyewy MicrosoftWindows.Client.Core_cw5n1h2txyewy "
             + "Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy ShellExperienceHost_cw5n1h2txyewy Microsoft.Windows.ShellExperienceHost_cw5n1h2txyewy "
-            + "Microsoft.UI.Xaml.CBS_8wekyb3d8bbwe MicrosoftWindows.UndockedDevKit_cw5n1h2txyewy Microsoft.WindowsAppRuntime.CBS_8wekyb3d8bbwe"),
+            + "Microsoft.UI.Xaml.CBS_8wekyb3d8bbwe MicrosoftWindows.UndockedDevKit_cw5n1h2txyewy Microsoft.WindowsAppRuntime.CBS_8wekyb3d8bbwe "
+            + "Microsoft.WindowsAppRuntime.vNext.CBS_8wekyb3d8bbwe"),
         ("pas de recherche ni de menu Démarrer", "Microsoft.Windows.Search_cw5n1h2txyewy"),
         ("l'Explorateur de fichiers est incomplet", "MicrosoftWindows.Client.FileExp_cw5n1h2txyewy"),
         ("le premier démarrage reste bloqué", "Microsoft.Windows.CloudExperienceHost_cw5n1h2txyewy MicrosoftWindows.Client.OOBE_cw5n1h2txyewy "

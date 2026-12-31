@@ -114,6 +114,16 @@ public class ProtectionCatalogTests
             ProtectionCatalog.Default.Needing(list, element).Select(f => f.Id),
             ProtectionCatalog.Default.Needing(RemovalList.Packages, package + "~31bf3856ad364e35~amd64~~10.0.26100.1").Select(f => f.Id));
 
+    /// <summary>Les deux environnements d'exécution de l'interface de Windows 11 25H2 (26200.6584) sont gardés et leur retrait est signalé.</summary>
+    [Theory]
+    [InlineData("Microsoft.WindowsAppRuntime.CBS_8wekyb3d8bbwe")]
+    [InlineData("Microsoft.WindowsAppRuntime.vNext.CBS_8wekyb3d8bbwe")]
+    public void WindowsAppRuntimes_OfTheInterfaceAreKept(string folder)
+    {
+        Assert.Equal(["app-install", "search"], ProtectionCatalog.Default.Needing(RemovalList.SystemApps, folder).Select(f => f.Id).Order(StringComparer.Ordinal));
+        Assert.True(Ntlike.Core.Components.System.CriticalContent.For(RemovalList.SystemApps).ContainsKey(folder));
+    }
+
     /// <summary>Tous les pilotes de classe Net livrés avec Windows 11 25H2 (26200.6584) : chaque carte réseau a sa fonction.</summary>
     [Theory]
     [InlineData("network", NetworkDrivers)]

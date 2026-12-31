@@ -4,16 +4,20 @@ $store = $software + '\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore'
 $inbox = $store + '\InboxApplications'
 
 function New-NtlSystemApp {
-    param([string]$Folder)
-    return @{ Folder = $Folder; Packages = @() }
+    return @{ Folders = @(); Packages = @() }
 }
 
 $apps = @{}
 $root = Join-Path (Join-Path $mount 'Windows') 'SystemApps'
-foreach ($item in @(Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue)) {
-    # Shared et SxS, sans éditeur dans leur nom, ne sont pas des applications.
-    if ($item.PSIsContainer -and $item.Name -match '_[0-9a-z]{13}$') {
-        $apps[$item.Name] = New-NtlSystemApp -Folder $item.FullName
+foreach ($parent in @($root, (Join-Path $root 'SxS'))) {
+    foreach ($item in @(Get-ChildItem -LiteralPath $parent -Force -ErrorAction SilentlyContinue)) {
+        # Shared et SxS, sans éditeur dans leur nom, ne sont pas des applications.
+        if ($item.PSIsContainer -and $item.Name -match '_[0-9a-z]{13}$') {
+            if (-not $apps.ContainsKey($item.Name)) {
+                $apps[$item.Name] = New-NtlSystemApp
+            }
+            $apps[$item.Name]['Folders'] += $item.FullName
+        }
     }
 }
 foreach ($package in [Ntlike.Offline.Registry]::SubKeys($inbox)) {
@@ -29,7 +33,10 @@ foreach ($package in [Ntlike.Offline.Registry]::SubKeys($inbox)) {
         }
     }
     if (-not $apps.ContainsKey($name)) {
-        $apps[$name] = New-NtlSystemApp -Folder $folder
+        $apps[$name] = New-NtlSystemApp
+    }
+    if ($folder -and $apps[$name]['Folders'] -notcontains $folder) {
+        $apps[$name]['Folders'] += $folder
     }
     $apps[$name]['Packages'] += $package
 }
@@ -64,8 +71,8 @@ foreach ($name in @($apps.Keys | Sort-Object)) {
             }
             [Ntlike.Offline.Registry]::CreateKey($store + '\Deprovisioned\' + $family)
         }
-        if ($app['Folder']) {
-            [void](Remove-NtlItem -Path $app['Folder'])
+        foreach ($folder in $app['Folders']) {
+            [void](Remove-NtlItem -Path $folder)
         }
     }
 }
