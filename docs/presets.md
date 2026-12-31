@@ -189,7 +189,7 @@ Les réglages de `settings` et du fichier de réponses sont appliqués après, e
 | `updates.startComponentCleanup` | `false` | Nettoie le magasin de composants après l'intégration. |
 | `updates.resetBase` | `false` | Avec `startComponentCleanup` : image plus petite, mais mises à jour intégrées impossibles à désinstaller. |
 | `updates.resetBaseAtFirstStart` | `false` | Le poste installé fait ce nettoyage lui-même, en arrière-plan, dix minutes après l'ouverture de session. Interrompu, il reprend au démarrage suivant ; journal : `ResetBase.log`. |
-| `updates.keepServicedImage` | `false` | Garde chaque édition une fois ses retraits, mises à jour et pilotes faits (`{workspace}\Images\Gardees`). La construction suivante repart d'elle si rien de cela n'a changé, ni la source, ni les commandes lancées avant le montage. |
+| `updates.keepServicedImage` | `false` | Garde chaque édition une fois ses retraits, mises à jour et pilotes faits (`{workspace}\Images\Gardees`). La construction suivante repart d'elle si rien de cela n'a changé, ni la source, ni les commandes lancées avant le montage. Une édition dont une étape a échoué, même facultative, n'est pas gardée. |
 | `updates.defender.inImage` | `false` | Met à jour la plateforme, le moteur et les définitions de Microsoft Defender dans l'image, si elles y sont plus anciennes. |
 | `updates.defender.kit` | téléchargé | Kit de Microsoft : `defender-update-kit-*.zip`, ou le `defender-dism-*.cab` qu'il contient. |
 | `updates.defender.atFirstStart` | `false` | Installe les dernières définitions au premier démarrage. |

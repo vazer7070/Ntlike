@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
@@ -384,9 +385,9 @@ public sealed partial class PlanExecutor
                     continue;
                 }
 
-                if (step.CleanSince is { } since && FailedSteps().Exists(f => steps.FindIndex(s => s.Id == f) >= steps.FindIndex(s => s.Id == since)))
+                if (step.CleanSince is { } since && FailedSteps() is var failures && steps.Skip(steps.FindIndex(s => s.Id == since)).FirstOrDefault(s => failures.Contains(s.Id)) is { } cause)
                 {
-                    MarkDiscarded(i, $"{step.Title} : non faite, une étape a échoué");
+                    MarkDiscarded(i, $"{step.Title} : non faite, échec de {ShortText.Quote(cause.Title, 60)}");
                     continue;
                 }
 

@@ -41,6 +41,7 @@ public sealed class LanguageScriptTests : IDisposable
     /// <summary>
     /// DISM simulé : /Get-… lit l'état, /Add-… et /Remove-… l'écrivent ; ce qui contient « refus », ou une ligne de ce fichier, échoue. Les
     /// paquets de « attente » restent à finir : tant qu'il y en a, ou que pending.xml existe, aucun module ne part, sauf si « accepte » existe.
+    /// Avec « ensemble », les composants partent avec le module, et DISM ne les connaît plus.
     /// </summary>
     private string Dism()
     {
@@ -66,12 +67,16 @@ public sealed class LanguageScriptTests : IDisposable
               /Add-Capability) echo "$name" >> "$S/capacites";;
               /Add-Package) echo "$name" >> "$S/ajouts";;
               /Set-AllIntl:*) has paquets "~${verb#*:}~" || has ajouts "${verb#*:}" || exit 87; echo "${verb#*:}" > "$S/langue";;
+              /Remove-Capability)
+                has capacites "$name" || exit 87
+                grep -vxF -- "$name" "$S/capacites" > "$S/reste"; mv "$S/reste" "$S/capacites";;
               /Remove-Package)
                 case "$name" in *LanguagePack*)
                   if [ ! -f "$S/accepte" ]; then
                     { [ -f "$S/attente" ] || [ -f '{{Path.Combine(_root, "image")}}/Windows/WinSxS/pending.xml' ]; } && exit 47
                     case "$name" in *"~$(cat "$S/langue" 2>/dev/null || echo fr-FR)~"*) exit 87;; esac
-                  fi;;
+                  fi
+                  [ -f "$S/ensemble" ] && : > "$S/capacites";;
                 esac
                 grep -vxF -- "$name" "$S/paquets" > "$S/reste"; mv "$S/reste" "$S/paquets";;
               /Gen-LangINI) { printf '[Available UI Languages]\r\n'; { cat "$S/ini" 2>/dev/null || echo 'fr-FR = 3'; } | sed 's/$/\r/'; printf '\r\n[Fallback Languages]\r\nfr-FR = en-us\r\n'; } > "${1#*:}/sources/lang.ini";;
@@ -127,14 +132,37 @@ public sealed class LanguageScriptTests : IDisposable
         Assert.Equal(
             [
                 "/Add-Package /PackagePath:/source/LanguagesAndOptionalFeatures/" + LanguageFiles.Pack("de-DE"),
+                "/Set-AllIntl:de-DE",
                 "/Add-Capability /CapabilityName:Language.Basic~~~de-DE~0.0.1.0 /Source:/source/LanguagesAndOptionalFeatures",
                 "/Add-Capability /CapabilityName:Language.OCR~~~de-DE~0.0.1.0 /Source:/source/LanguagesAndOptionalFeatures",
-                "/Set-AllIntl:de-DE",
             ],
             Calls);
         Assert.Contains("\"status\":\"added\",\"name\":\"Allemand (Allemagne) (de-DE)\"", result.Output, StringComparison.Ordinal);
         Assert.Contains("\"status\":\"notFound\",\"name\":\"Allemand (Allemagne) : reconnaissance vocale\"", result.Output, StringComparison.Ordinal);
         Assert.Contains("Déjà dans l'image", result.Output.Replace("\\u0027", "'", StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    /// <summary>Un composant que DISM refuse est au rapport et fait échouer son étape, que la construction dépasse ; les autres sont ajoutés.</summary>
+    [UnixPowerShellFact]
+    public void Install_AComponentThatDismRefuses_FailsItsOwnStep()
+    {
+        AddSource(LanguageFiles.Media("de-DE"));
+        File.WriteAllText(State("refus"), "Language.OCR");
+
+        var steps = new List<PlanStep>();
+        var result = Run(ImageTargetKind.Install, c => steps = [.. LanguagePlanner.Add(c)], p =>
+        {
+            p.Languages.Add = ["de-DE"];
+            p.Languages.Features = [LanguageFeature.Basic, LanguageFeature.Ocr, LanguageFeature.Speech];
+            p.Languages.Default = "de-DE";
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Equal([FailurePolicy.Abort, FailurePolicy.Continue], steps.ConvertAll(s => s.OnFailure));
+        Assert.Contains("OCR", steps[1].Actions.OfType<PowerShellAction>().Single().Script, StringComparison.Ordinal);
+        Assert.Contains("/Set-AllIntl:de-DE", Calls);
+        Assert.Contains(("refused", "Allemand (Allemagne) : reconnaissance de caractères", "DISM : 87"), Report(result));
+        Assert.Contains(Report(result), l => l is { Status: "added", Name: "Allemand (Allemagne) : reconnaissance vocale" });
     }
 
     [UnixPowerShellFact]
@@ -187,7 +215,7 @@ public sealed class LanguageScriptTests : IDisposable
         Assert.Equal(failure != "rien", result.Output.Contains("\"status\":\"info\",\"name\":\"fr-FR\"", StringComparison.Ordinal));
     }
 
-    /// <summary>Un motif garde la langue d'interface de l'image ; les composants partent dans l'ordre inverse de leur ajout.</summary>
+    /// <summary>Un motif garde la langue d'interface de l'image ; après le module, les composants partent dans l'ordre inverse de leur ajout.</summary>
     [UnixPowerShellFact]
     public void Remove_ByPattern_KeepsTheLanguageOfTheImage()
     {
@@ -205,10 +233,10 @@ public sealed class LanguageScriptTests : IDisposable
         Assert.True(result.Succeeded, result.Output);
         Assert.Equal(
             [
+                "/Remove-Package /PackageName:Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~de-DE~10.0.26100.6584",
                 "/Remove-Capability /CapabilityName:Language.Speech~~~de-DE~0.0.1.0",
                 "/Remove-Capability /CapabilityName:Language.TextToSpeech~~~de-DE~0.0.1.0",
                 "/Remove-Capability /CapabilityName:Language.Basic~~~de-DE~0.0.1.0",
-                "/Remove-Package /PackageName:Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~de-DE~10.0.26100.6584",
                 "/Remove-ProvisionedAppxPackage /PackageName:Microsoft.LanguageExperiencePackca-ES_26100.1.1.0_neutral__8wekyb3d8bbwe",
             ],
             Calls);
@@ -230,7 +258,7 @@ public sealed class LanguageScriptTests : IDisposable
         File.WriteAllLines(State("capacites"), ["Language.Basic~~~fr-FR~0.0.1.0", "Language.OCR~~~fr-FR~0.0.1.0"]);
     }
 
-    /// <summary>Les textes des fonctionnalités partent avec leur langue, avant le module, et le rapport les nomme.</summary>
+    /// <summary>Les textes des fonctionnalités partent avec leur langue, et le rapport les nomme.</summary>
     [UnixPowerShellTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -246,7 +274,7 @@ public sealed class LanguageScriptTests : IDisposable
 
         Assert.Equal(!isRefused, result.Succeeded);
         Assert.Equal(
-            ["/Remove-Capability /CapabilityName:Language.OCR~~~fr-FR~0.0.1.0", "/Remove-Capability /CapabilityName:Language.Basic~~~fr-FR~0.0.1.0", "/Remove-Package /PackageName:" + Notepad, "/Remove-Package /PackageName:" + NotepadWow64, "/Remove-Package /PackageName:" + Pack],
+            ["/Remove-Package /PackageName:" + Pack, "/Remove-Capability /CapabilityName:Language.OCR~~~fr-FR~0.0.1.0", "/Remove-Capability /CapabilityName:Language.Basic~~~fr-FR~0.0.1.0", "/Remove-Package /PackageName:" + Notepad, "/Remove-Package /PackageName:" + NotepadWow64],
             Calls);
         Assert.Contains(("removed", Notepad, null), Report(result));
         Assert.Contains((isRefused ? "refused" : "removed", NotepadWow64, isRefused ? "DISM : 87" : null), Report(result));
@@ -254,13 +282,14 @@ public sealed class LanguageScriptTests : IDisposable
     }
 
     /// <summary>
-    /// DISM garde le module d'une image qui a une maintenance à finir, et celui de la langue du système : rien d'autre ne part, l'étape échoue
-    /// et le rapport le dit. S'il l'accepte, tout part.
+    /// DISM garde le module, pour une cause connue (maintenance à finir, langue du système) ou non : rien d'autre ne part, l'étape échoue et le
+    /// rapport le dit. S'il l'accepte, tout part.
     /// </summary>
     [UnixPowerShellTheory]
     [InlineData("fichier", false)]
     [InlineData("paquet", false)]
     [InlineData("système", false)]
+    [InlineData("autre", false)]
     [InlineData("fichier", true)]
     [InlineData("système", true)]
     public void Remove_WhenDismKeepsThePack_LeavesTheLanguageWhole(string reason, bool isAccepted)
@@ -274,6 +303,9 @@ public sealed class LanguageScriptTests : IDisposable
                 break;
             case "paquet":
                 File.WriteAllText(State("attente"), Notepad);
+                break;
+            case "autre":
+                File.WriteAllText(State("refus"), Pack);
                 break;
             default:
                 File.WriteAllText(State("langue"), "fr-FR");
@@ -294,9 +326,34 @@ public sealed class LanguageScriptTests : IDisposable
         {
             var (status, name, detail) = Assert.Single(Report(result));
             Assert.Equal(("refused", "fr-FR"), (status, name));
-            Assert.Contains("rien n'a été retiré", detail, StringComparison.Ordinal);
-            Assert.Contains(reason == "système" ? "langue du système (DISM : 87)" : "premier démarrage (DISM : 47)", detail, StringComparison.Ordinal);
+            Assert.Equal(
+                reason switch
+                {
+                    "système" => "rien n'a été retiré : c'est la langue du système (DISM : 87)",
+                    "autre" => "rien n'a été retiré (DISM : 87)",
+                    _ => "rien n'a été retiré : l'image a une maintenance à finir à son premier démarrage (DISM : 47)",
+                },
+                detail);
         }
+    }
+
+    /// <summary>Une langue gardée n'empêche pas les autres de partir ; ce qui est parti avec un module n'est pas un refus.</summary>
+    [UnixPowerShellFact]
+    public void Remove_ALanguageThatStays_DoesNotKeepTheOthers()
+    {
+        French();
+        var spanish = Pack.Replace("fr-FR", "es-ES", StringComparison.Ordinal);
+        File.WriteAllText(State("langue"), "en-US");
+        File.WriteAllText(State("refus"), spanish);
+        File.WriteAllText(State("ensemble"), string.Empty);
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.Add, p => p.Languages.Remove = ["es-ES", "fr-FR"]);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(["/Remove-Package /PackageName:" + Pack, "/Remove-Package /PackageName:" + spanish], Calls[..2]);
+        Assert.DoesNotContain(Calls[2..], c => c.Contains("~es-ES~", StringComparison.Ordinal));
+        Assert.Equal(["es-ES"], Report(result).Where(l => l.Status == "refused").Select(l => l.Name));
+        Assert.Equal(["fr-FR", "Language.OCR~~~fr-FR~0.0.1.0", "Language.Basic~~~fr-FR~0.0.1.0", Notepad, NotepadWow64], Report(result).Where(l => l.Status == "removed").Select(l => l.Name));
     }
 
     [UnixPowerShellFact]

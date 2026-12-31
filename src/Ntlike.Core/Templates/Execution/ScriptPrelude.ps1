@@ -2187,8 +2187,16 @@ function Invoke-NtlStep {
         $script:NtlAbandonedUntil = Get-NtlLastStepOfScope -Number $Number -Id $OpensScope
         return
     }
-    if ($CleanSince -gt 0 -and @($script:NtlFailedSteps | Where-Object { $_['Number'] -ge $CleanSince }).Count -gt 0) {
-        Add-NtlWarning -Message ($Title + ' : non faite, une étape a échoué')
+    $cause = $null
+    if ($CleanSince -gt 0) {
+        $cause = $script:NtlFailedSteps | Where-Object { $_['Number'] -ge $CleanSince } | Select-Object -First 1
+    }
+    if ($cause) {
+        $name = $cause['Title']
+        if ($name.Length -gt 60) {
+            $name = $name.Substring(0, 59).TrimEnd() + '…'
+        }
+        Add-NtlWarning -Message ($Title + ' : non faite, échec de « ' + $name + ' »')
         Add-NtlResult -Number $Number -Id $Id -Title $Title -Outcome 'NotRun'
         return
     }
@@ -2272,7 +2280,7 @@ function Invoke-NtlStep {
         return
     }
     if ($outcome -eq 'Failed') {
-        [void]$script:NtlFailedSteps.Add(@{ Number = $Number; Id = $Id })
+        [void]$script:NtlFailedSteps.Add(@{ Number = $Number; Id = $Id; Title = $Title })
         if ($OnFailure -eq 'Abort' -and -not $ContinueOnError) {
             Stop-NtlRun -Reason 'Failed' -Id $Id -Title $Title -Failure $failure
             return

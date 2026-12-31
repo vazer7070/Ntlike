@@ -173,6 +173,7 @@ public sealed class PlanExecutorTests
         Assert.Equal(isKept, _runner.CommandLines.Contains("tool.exe keep"));
         Assert.Equal(isKept ? StepOutcome.Succeeded : StepOutcome.NotRun, result.Steps[3].Outcome);
         Assert.Contains("tool.exe last", _runner.CommandLines);
+        Assert.Equal(isKept ? [] : ["Garder : non faite, échec de « inside »"], _observer.Warnings.Where(w => w.Contains("non faite", StringComparison.Ordinal)));
     }
 
     [Fact]

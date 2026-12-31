@@ -244,10 +244,11 @@ internal static class LanguagePlanner
             }
         }
 
-        Part("ajout de", request.Packages.Count > 0 ? request.Packages : [.. request.Features.Select(f => f.Tag).Distinct()]);
+        var addsPacks = request.Packages.Any(t => !request.Installed.Contains(t, StringComparer.OrdinalIgnoreCase));
+        Part("ajout de", addsPacks ? request.Packages : []);
         Part("par défaut", request.Default is { } tag ? [tag] : []);
         var steps = new List<PlanStep>();
-        if (request.AddsPackages || settings.Count > 0)
+        if (addsPacks || settings.Count > 0)
         {
             steps.Add(new PlanStep
             {
@@ -261,9 +262,32 @@ internal static class LanguagePlanner
                     LanguageScripts.Create(
                         context,
                         "Install.ps1",
-                        "Langues, composants de langue et réglages internationaux",
-                        request.AddsPackages ? context.LanguageNeeds.Paths : [],
-                        Variables(request, context, settings: settings)),
+                        "Langues et réglages internationaux",
+                        addsPacks ? context.LanguageNeeds.Paths : [],
+                        Variables(request with { Features = [] }, context, settings: settings)),
+                ],
+            });
+        }
+
+        if (request.Features.Count > 0)
+        {
+            // Un composant que DISM refuse n'arrête pas la construction : elle se termine avec des erreurs.
+            steps.Add(new PlanStep
+            {
+                Id = context.StepId("languages-features"),
+                Title = $"Composants de langue : {PlanningSupport.FormatList([.. request.Features.Select(f => f.Tag).Distinct()], 4)}",
+                Phase = phase,
+                TargetLabel = context.RequireTarget().Label,
+                IsLongRunning = true,
+                OnFailure = FailurePolicy.Continue,
+                Actions =
+                [
+                    LanguageScripts.Create(
+                        context,
+                        "Install.ps1",
+                        "Composants de langue",
+                        context.LanguageNeeds.Paths,
+                        Variables(request with { Add = [] }, context)),
                 ],
             });
         }
@@ -557,11 +581,17 @@ internal static class LanguagePlanner
         if (options.Setup)
         {
             var withoutTexts = request.Packages.Where(t => !request.Installed.Contains(t, StringComparer.OrdinalIgnoreCase) && !sources.Exists(s => s.FindSetup(t, architecture) is not null)).ToList();
+            if (withoutTexts.Count > 0 && context is { MediaRoot: not null, Inputs.IsAvailable: true, Request.SourcePath: { Length: > 0 } path } && LanguageSource.Read(context.Inputs, WinPath.Normalize(path)) is { } media)
+            {
+                withoutTexts.RemoveAll(media.HasSetupTexts);
+            }
+
             if (withoutTexts.Count > 0)
             {
                 add(IssueSeverity.Warning, LanguageIssueCodes.SetupTextsNotFound, $"Textes du programme d'installation absents des sources : {PlanningSupport.FormatList(withoutTexts, 4)}.", "languages.setup",
                     "Ils viennent d'un support de Windows dans cette langue, ou des fichiers WinPE-Setup du dossier WinPE_OCs."
-                    + (AsksSetupLanguage(request) && withoutTexts.Contains(request.Default!, StringComparer.OrdinalIgnoreCase) ? $"\n{request.Default} reste la langue par défaut demandée." : string.Empty));
+                    + (AsksSetupLanguage(request) && request.Default!.Equals(LanguageCatalog.Normalize(options.Default ?? string.Empty), StringComparison.OrdinalIgnoreCase) && withoutTexts.Contains(request.Default, StringComparer.OrdinalIgnoreCase)
+                        ? $"\n{request.Default} reste la langue par défaut demandée." : string.Empty));
             }
         }
 
