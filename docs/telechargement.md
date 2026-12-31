@@ -47,7 +47,7 @@ tâches ; elle ne fait rien quand rien n'est nouveau.
 | Windows 10 et 11 Entreprise, LTSC | Versions d'évaluation | `.iso` | **Évaluations…**, en bas de la liste des éditions |
 | Windows Server | 2025, 2022, 2019, 2016, 2012 R2, 2008 R2 SP1 : versions d'évaluation | `.iso` | Pages d'évaluation de Microsoft, lues quand Windows Server est choisi |
 
-Au 23 décembre 2026, la version la plus récente publiée était Windows 11 26H2 (build 26300).
+Au 23 décembre 2026, la version la plus récente publiée était Windows 11 26H2 (build 26300). Les versions Insider ne sont pas proposées.
 
 Les fichiers `.esd` existent pour chaque langue de Windows, en deux familles :
 

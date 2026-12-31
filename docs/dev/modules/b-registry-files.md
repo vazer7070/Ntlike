@@ -108,7 +108,7 @@ Chaque entrée hérite de `CatalogEntry` (`id` stable, `name`/`description` en f
 | `applyWarning` | Mise en garde affichée à la sélection (`NTL-REG-016`). |
 
 - Identifiants : `<catégorie>.<nom>` en kebab-case (ex. `privacy.disable-telemetry`). Les **35 identifiants canoniques**
-  (`TweakCatalog.CanonicalIds`) sont garantis ; le catalogue compte 382 entrées réparties en 20 catégories.
+  (`TweakCatalog.CanonicalIds`) sont garantis ; le catalogue compte 383 entrées réparties en 20 catégories.
 - `GetRevertOperations()` rend les valeurs de Windows : opérations de `revert`, puis suppression des autres valeurs écrites et
   des clés créées. Liste vide si `irreversible`.
 - Chaque entrée cite sa source dans `source`, ou dans `notes` sous la forme « Réf. Rnn » (tableau 4 de
