@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Ntlike.Core.Registry;
 
@@ -76,6 +77,13 @@ internal sealed class PolicyDefinitions
         // 0 au lieu d'une valeur absente : la stratégie est désactivée dans les deux cas.
         return known.Any(v => v.Type == operation.Type) && PolicyValue.Number(operation.Data) == 0 ? (PolicyVerdict.Doubtful, expected) : (PolicyVerdict.Wrong, expected);
     }
+
+    /// <summary>Les valeurs dont la stratégie, la clé ou le nom contient le motif : à lire avant d'ajouter un réglage.</summary>
+    public IEnumerable<string> Search(string pattern) =>
+        from values in _values
+        from value in values
+        where Regex.IsMatch($"{value.Policy} {values.Key}", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+        select $"{value.File}, {value.Policy} : {values.Key} = {value.Expected}";
 
     private List<PolicyValue> Find(string key, string? name) => [.. _values[key + "\\" + name], .. _values[key + "\\" + AnyName]];
 

@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Installed;
 using Ntlike.Core.Registry;
@@ -86,12 +87,46 @@ public class PolicyDefinitionsTests
             .ToList();
         var lines = written.GroupBy(w => w.Answer.Verdict).OrderBy(g => g.Key).SelectMany(g => new[] { $"== {g.Key} : {g.Count()}" }
             .Concat(g.Key == PolicyVerdict.Known ? [] : g.Select(w => $"{w.Id} : {w.Operation} — {w.Answer.Detail}"))).ToList();
-        if (Environment.GetEnvironmentVariable("NTLIKE_POLICY_REPORT") is { Length: > 0 } report)
+        if (Environment.GetEnvironmentVariable("NTLIKE_POLICY_WORDS") is { Length: > 0 } words)
         {
-            File.WriteAllLines(report, lines);
+            lines.AddRange([$"== {words}", .. windows.Search(words)]);
         }
+
+        Report(lines);
 
         Assert.True(written.Count(w => w.Answer.Verdict == PolicyVerdict.Known) > 50, string.Join(Environment.NewLine, lines));
         Assert.True(written.TrueForAll(w => w.Answer.Verdict != PolicyVerdict.Wrong), string.Join(Environment.NewLine, lines));
+    }
+
+    /// <summary>Chaque icône du Bureau du catalogue est un dossier que ce Windows connaît.</summary>
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public void The_desktop_icons_of_the_catalogue_exist()
+    {
+        const string Desktop = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Desktop\NameSpace\";
+        var icons = TweakCatalog.Default.Entries
+            .SelectMany(e => e.Operations.Where(o => o.Key.EndsWith(@"\HideDesktopIcons\NewStartPanel", StringComparison.OrdinalIgnoreCase)).Select(o => (e.Id, Folder: o.Name!)))
+            .Select(i => (i.Id, i.Folder, Known: Exists(@"SOFTWARE\Classes\CLSID\" + i.Folder), OnDesktop: Exists(Desktop + i.Folder)))
+            .ToList();
+        var lines = icons.Select(i => $"{i.Id} {i.Folder} : dossier {(i.Known ? "connu" : "inconnu")}, {(i.OnDesktop ? "inscrit" : "non inscrit")} sur le Bureau").ToList();
+        Report(["== Icônes du Bureau", .. lines]);
+
+        Assert.True(icons.Count > 10);
+        Assert.True(icons.TrueForAll(i => i.Known), string.Join(Environment.NewLine, lines));
+
+        static bool Exists(string key)
+        {
+            using var found = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(key);
+            return found is not null;
+        }
+    }
+
+    /// <summary>Lignes imprimées à la fin des essais par <c>ci.yml</c>.</summary>
+    private static void Report(IEnumerable<string> lines)
+    {
+        if (Environment.GetEnvironmentVariable("NTLIKE_POLICY_REPORT") is { Length: > 0 } report)
+        {
+            File.AppendAllLines(report, lines);
+        }
     }
 }

@@ -89,6 +89,7 @@ jobs:
           NTLIKE_RUN_DISM_TESTS: "1"
           # Stratégies du catalogue que ce Windows ne connaît pas.
           NTLIKE_POLICY_REPORT: ${{ github.workspace }}/strategies.txt
+          NTLIKE_POLICY_WORDS: Deadline|Agent|Copilot|ExecutionPolicy|FindMyFiles|Prelaunch|MostUsed|SmartScreen
         run: |
           $only = if ($env:FILTRE) { @('--filter', $env:FILTRE) } else { @() }
           dotnet test Ntlike.sln -c Release --no-build --logger 'trx;LogFilePrefix=tests' --results-directory TestResults @only
