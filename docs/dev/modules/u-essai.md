@@ -23,6 +23,7 @@ du moteur, de la ligne de commande et de la page.
 - La marque dit quel programme a créé la machine. `BuildJournals.Lives` compare numéro et date de départ : un essai en cours n'est pas un reste.
 - Les disques sont dans le dossier de la machine. Aucun commutateur ni point de contrôle n'est créé ; les points de contrôle automatiques sont arrêtés.
 - Une machine gardée (`Kept`) n'est effacée que sur demande.
+- `TrialFolders.DeleteAsync` efface la marque en dernier, après plusieurs essais : un disque encore tenu par Hyper-V serait sinon perdu de vue.
 
 ## Fin de l'installation
 

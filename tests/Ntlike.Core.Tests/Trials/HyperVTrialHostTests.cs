@@ -117,6 +117,57 @@ public sealed class HyperVTrialHostTests : IDisposable
         Assert.DoesNotContain("touche 32", _world.Calls());
     }
 
+    [Fact]
+    public async Task PowerShellThatCannotStart_IsSaid()
+    {
+        // Absent, ou interdit par une stratégie : le vrai lanceur en fait la même exception.
+        var host = new HyperVTrialHost(new ProcessRunner(), _world.Files, new TestTools { PowerShellPath = Path.Combine(_folder.FullName, "absent") });
+        var error = await Assert.ThrowsAsync<TrialHostException>(() => host.ReadStatusAsync(Layout));
+        Assert.Equal("Windows PowerShell n'a pas pu être lancé.", error.Message);
+        Assert.Contains("absent", error.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DiskStillHeld_IsErasedAMomentLater_AndKeepsItsMarkOtherwise()
+    {
+        // Juste après l'effacement de la machine, Hyper-V ou un antivirus peut tenir un disque encore un instant.
+        var folder = Path.Combine(_folder.FullName, "Essais", "x", "1");
+        var files = new HeldFiles(_world.Files) { Held = "systeme.vhdx", Tries = 2 };
+        var waits = 0;
+        Task Wait(TimeSpan time)
+        {
+            waits++;
+            return Task.CompletedTask;
+        }
+
+        void Prepare()
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "Virtual Machines"));
+            foreach (var name in new[] { "donnees.vhdx", "systeme.vhdx", Path.Combine("Virtual Machines", "x.vmcx") })
+            {
+                File.WriteAllText(Path.Combine(folder, name), "x");
+            }
+
+            File.WriteAllText(Path.Combine(folder, TrialMark.FileName), new TrialMark { Name = Machine().Name, Folder = Machine().Folder }.ToJson());
+        }
+
+        Prepare();
+        await TrialFolders.DeleteAsync(files, Machine().Folder, Wait);
+        Assert.Equal(2, waits);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(folder)));
+
+        // Toujours tenu : le reste est effacé, et la marque permet de le retrouver.
+        Prepare();
+        files.Tries = int.MaxValue;
+        await Assert.ThrowsAsync<TrialHostException>(() => TrialFolders.DeleteAsync(files, Machine().Folder, Wait));
+        Assert.Equal([TrialMark.FileName, "systeme.vhdx"], Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(Machine().Name, Assert.Single(TrialFolders.Find(files, Layout)).Name);
+
+        files.Tries = 0;
+        await TrialFolders.DeleteAsync(files, Machine().Folder, Wait);
+        Assert.False(Directory.Exists(folder));
+    }
+
     [UnixPowerShellFact]
     public async Task AnotherMachine_IsNeverTouched_EvenWithTheNameOfATrial()
     {
@@ -284,6 +335,41 @@ public sealed class HyperVTrialHostTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, text);
         return _world.Windows(name);
+    }
+
+    /// <summary>Un fichier résiste à ses premiers effacements ; celui d'un dossier efface tout le reste avant d'échouer, comme sous Windows.</summary>
+    private sealed class HeldFiles(IFileSystem inner) : IFileSystem
+    {
+        public required string Held { get; init; }
+
+        public int Tries { get; set; }
+
+        public bool FileExists(string path) => inner.FileExists(path);
+
+        public bool DirectoryExists(string path) => inner.DirectoryExists(path);
+
+        public void CreateDirectory(string path) => inner.CreateDirectory(path);
+
+        public void WriteAllText(string path, string content, TextFileEncoding encoding) => inner.WriteAllText(path, content, encoding);
+
+        public string ReadAllText(string path) => inner.ReadAllText(path);
+
+        public void Copy(string source, string destination, bool recurse, bool overwrite) => inner.Copy(source, destination, recurse, overwrite);
+
+        public IEnumerable<string> EnumerateFiles(string directory, string searchPattern, bool recurse) => inner.EnumerateFiles(directory, searchPattern, recurse);
+
+        public void Delete(string path, bool recurse)
+        {
+            var contents = inner.DirectoryExists(path) ? inner.EnumerateFiles(path, "*", recurse: true).ToList() : [path];
+            if (Tries > 0 && contents.Exists(f => f.EndsWith(Held, StringComparison.Ordinal)))
+            {
+                Tries--;
+                contents.Where(f => !f.EndsWith(Held, StringComparison.Ordinal)).ToList().ForEach(f => inner.Delete(f, recurse: false));
+                throw new IOException("Le fichier est utilisé par un autre processus : " + Held);
+            }
+
+            inner.Delete(path, recurse);
+        }
     }
 
     private sealed class NoDisk : ITrialDiskReader

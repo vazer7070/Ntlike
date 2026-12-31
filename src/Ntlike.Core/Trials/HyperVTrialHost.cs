@@ -232,7 +232,7 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
         }
 
         await RunAsync<DoneResult>(layout, "Remove", new() { ["NtlName"] = leftover.Name, ["NtlFolder"] = leftover.Folder }, cancellationToken).ConfigureAwait(false);
-        TrialFolders.Delete(files, leftover.Folder);
+        await TrialFolders.DeleteAsync(files, leftover.Folder, Task.Delay).ConfigureAwait(false);
     }
 
     private TrialLeftover Describe(TrialMark mark, string id) => new()
@@ -320,7 +320,7 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
                     cancellationToken).ConfigureAwait(false);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             throw new TrialHostException("Windows PowerShell n'a pas pu être lancé.", ex.Message, ex);
         }
@@ -392,6 +392,9 @@ internal static class TrialActivity
 /// <summary>Dossiers des machines d'essai dans l'espace de travail ; un dossier sans marque n'est pas à NTLike.</summary>
 internal static class TrialFolders
 {
+    /// <summary>Essais d'effacement, deux secondes entre deux.</summary>
+    private const int DeleteTries = 6;
+
     public static IReadOnlyList<TrialMark> Find(IFileSystem files, WorkspaceLayout layout)
     {
         try
@@ -408,25 +411,63 @@ internal static class TrialFolders
     }
 
     /// <summary>Efface le dossier d'une machine, puis celui de l'essai s'il est vide.</summary>
-    public static void Delete(IFileSystem files, string folder)
+    /// <param name="files">Système de fichiers.</param>
+    /// <param name="folder">Dossier de la machine.</param>
+    /// <param name="delay">Attente entre deux essais : Hyper-V ou un antivirus peut tenir un disque un instant après la machine.</param>
+    public static async Task DeleteAsync(IFileSystem files, string folder, Func<TimeSpan, Task> delay)
     {
         if (!files.FileExists(WinPath.Combine(folder, TrialMark.FileName)))
         {
             return;
         }
 
+        for (var tries = 1; Refusal(files, folder) is { } refusal; tries++)
+        {
+            if (tries == DeleteTries)
+            {
+                throw new TrialHostException($"Dossier d'essai non effacé : {ShortText.Path(folder)}", refusal.Message, refusal);
+            }
+
+            await delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Efface ce qui peut l'être ; rend le premier refus. La marque part la dernière : sans elle, un disque resté là ne serait plus retrouvé.</summary>
+    private static Exception? Refusal(IFileSystem files, string folder)
+    {
+        Exception? refusal = null;
         try
         {
+            var mark = WinPath.Combine(folder, TrialMark.FileName);
+            foreach (var file in files.EnumerateFiles(folder, "*", recurse: true).Where(f => !WinPath.EqualsPath(f, mark)).ToList())
+            {
+                try
+                {
+                    files.Delete(file, recurse: false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    refusal ??= ex;
+                }
+            }
+
+            if (refusal is not null)
+            {
+                return refusal;
+            }
+
             files.Delete(folder, recurse: true);
             var parent = WinPath.GetDirectoryName(folder);
             if (parent is not null && WinPath.GetFileName(WinPath.GetDirectoryName(parent) ?? string.Empty) == TrialPlanner.FolderName && !files.EnumerateFiles(parent, "*", recurse: true).Any())
             {
                 files.Delete(parent, recurse: true);
             }
+
+            return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new TrialHostException($"Dossier d'essai non effacé : {ShortText.Path(folder)}", ex.Message, ex);
+            return ex;
         }
     }
 

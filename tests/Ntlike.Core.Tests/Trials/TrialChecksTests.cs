@@ -386,6 +386,21 @@ public sealed class TrialChecksTests
         Assert.True(TrialLinuxStart.HasStarted(TrialLinuxStart.Traces(new FakeLinuxRoot().File("/var/log/syslog", "Linux version")), null));
     }
 
+    /// <summary>Un disque installé depuis l'image d'un autre preset : le nom attendu est celui du preset essayé, pas celui que l'image se donnait.</summary>
+    [Fact]
+    public void FixedNameOfTheTriedPreset_IsExpected_WhateverTheImageExpected()
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Unattend.ComputerName = "PC-AUTRE";
+        var byRule = TrialRunnerTests.Preset();
+        byRule.Unattend.ComputerNameMode = ComputerNameMode.Random;
+
+        TrialCheck Name(Preset tried) => Assert.Single(TrialChecks.Windows(Plan(tried), TrialScenario.Normal, Facts()), c => c is { Section: "Nom et domaine", Name: "Nom" });
+
+        Assert.Equal((TrialCheckState.Failed, "PC-AUTRE", "PC-ESSAI"), (Name(preset).State, Name(preset).Expected, Name(preset).Actual));
+        Assert.Equal((TrialCheckState.Right, "PC-ESSAI"), (Name(byRule).State, Name(byRule).Expected));
+    }
+
     private static IEnumerable<string> Lines(IEnumerable<TrialCheck> checks, TrialCheckState state) => checks.Where(c => c.State == state).Select(c => $"{c.State} {c.Name} : {c.Actual}");
 
     private static TrialFacts Facts() => new()

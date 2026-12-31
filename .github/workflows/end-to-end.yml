@@ -455,7 +455,9 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
-          ./tests/EndToEnd/Test-Trial.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\essai -Quick:($env:VARIANTE -eq 'leger')
+          # Le script s'arrête de lui-même avant la limite du travail : ses journaux et ses écrans ne sont lisibles que s'il finit.
+          $quick = $env:VARIANTE -eq 'leger'
+          ./tests/EndToEnd/Test-Trial.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\essai -Quick:$quick -TimeLimit $(if ($quick) { 100 } else { 190 })
           exit $LASTEXITCODE
       - name: Upload report
         if: always()

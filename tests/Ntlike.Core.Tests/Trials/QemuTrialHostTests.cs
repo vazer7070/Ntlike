@@ -174,6 +174,16 @@ public sealed class QemuTrialHostTests : IDisposable
         }
     }
 
+    [NonWindowsFact]
+    public async Task ProgramThatCannotStart_IsSaid()
+    {
+        // L'exception du vrai lanceur.
+        var real = await Assert.ThrowsAsync<InvalidOperationException>(() => new ProcessRunner().RunAsync(new ProcessRequest(Path.Combine(_folder.FullName, "absent"), string.Empty)));
+        _runner.OnAsync(_ => true, (_, _, _) => throw real);
+        var error = await Assert.ThrowsAsync<TrialHostException>(() => Host().CreateAsync(Machine(TrialMediaKind.Iso, "image.iso"), Layout));
+        Assert.Equal("qemu-img ne se lance pas.", error.Message);
+    }
+
     private QemuTrialHost Host(bool secure = true, bool alive = true)
     {
         var (code, variables) = (Path.Combine(_folder.FullName, "code.fd"), Path.Combine(_folder.FullName, "vars.fd"));

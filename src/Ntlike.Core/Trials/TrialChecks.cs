@@ -192,11 +192,13 @@ internal static partial class TrialChecks
     private static IEnumerable<TrialCheck> IdentityOf(TrialPlan plan, TrialFacts facts, ComputerReport? report)
     {
         var preset = plan.Request.Preset;
+
+        // Le nom fixe du preset essayé l'emporte : le rapport de la machine porte celui du preset dont son image est faite.
         if (plan.Answer == TrialAnswer.Minimal)
         {
             yield return new TrialCheck(Identity, "Nom", TrialCheckState.Skipped) { Actual = "installation sans le fichier de réponses du preset" };
         }
-        else if ((report?.Name.Expected is { Length: > 0 } rule ? rule : ComputerReportScript.FixedName(preset)) is { Length: > 0 } expected)
+        else if ((ComputerReportScript.FixedName(preset) is { Length: > 0 } name ? name : report?.Name.Expected) is { Length: > 0 } expected)
         {
             var actual = report is { Name.Current.Length: > 0 } ? report.Name.Current : facts.Name;
             yield return new TrialCheck(Identity, "Nom", string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase) ? TrialCheckState.Right : TrialCheckState.Failed) { Expected = expected, Actual = actual };
