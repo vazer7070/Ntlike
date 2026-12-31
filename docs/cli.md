@@ -3165,7 +3165,7 @@ ntlike image verify poste.ntlike.json --mounted C:\Montage --json
 | `functions` | Une fonction par élément : `id`, `name`, `state` (`complete`, `incomplete`, `absent` de l'image d'origine, ou `present` sans image d'origine), `itemCount`. |
 | `missing` | Ce que la fonction a perdu : `list`, `name`, `disabled` si l'élément est seulement désactivé. |
 | `notInstalled`, `kept` | Capacités et fonctionnalités non installées ; éléments que les retraits du preset auraient pris. |
-| `unread` | Listes que l'image n'a pas laissé lire. |
+| `unread` | Listes que l'image n'a pas laissé lire, pour l'édition et pour chaque fonction : son état ne dit rien d'elles. |
 | `succeeded` | `false` s'il manque un élément. |
 
 ### `ntlike image search`
