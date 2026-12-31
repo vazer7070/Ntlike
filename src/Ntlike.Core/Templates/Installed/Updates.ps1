@@ -1,5 +1,5 @@
 # =============================================================================
-# Mises à jour d'un Windows démarré par l'agent Windows Update (Windows PowerShell 5.1).
+# Mises à jour d'un Windows démarré par l'agent Windows Update (Windows PowerShell 4.0 et suivants).
 #
 # L'agent suit les réglages de l'ordinateur : Windows Update, ou le serveur WSUS d'une stratégie.
 # =============================================================================

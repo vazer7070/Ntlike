@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Bibliothèque NTLike de post-installation : fonctions communes (Windows PowerShell 5.1).
+# Bibliothèque NTLike de post-installation : fonctions communes (Windows PowerShell 4.0 et suivants).
 #
 # Variables définies par l'en-tête généré avant cette bibliothèque :
 #   $NtlikeRoot                 racine de la charge utile sur le poste (%SystemRoot%\Setup\NTLike)
@@ -93,7 +93,8 @@ function Write-NtlikeOutputRecord {
         return
     }
 
-    if ($Record -is [System.Management.Automation.InformationRecord]) {
+    # Type inconnu avant PowerShell 5.0 : comparé par son nom.
+    if ($Record.GetType().FullName -eq 'System.Management.Automation.InformationRecord') {
         $text = [string]$Record.MessageData
     }
     elseif (($Record -is [System.Management.Automation.VerboseRecord]) -or ($Record -is [System.Management.Automation.DebugRecord])) {
@@ -108,13 +109,13 @@ function Write-NtlikeOutputRecord {
     }
 }
 
-function Enable-NtlikeTls12 {
 function ConvertTo-NtlikeQuoted {
     # Chaîne littérale entre apostrophes ; PowerShell ferme aussi une chaîne sur les apostrophes typographiques.
     param([string]$Text)
     return "'" + ($Text -replace "(['\u2018\u2019\u201A\u201B])", '$1$1') + "'"
 }
 
+function Enable-NtlikeTls12 {
     # Windows PowerShell 5.1 (.NET Framework) : ajoute TLS 1.2 aux protocoles autorisés.
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12

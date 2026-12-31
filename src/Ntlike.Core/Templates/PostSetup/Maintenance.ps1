@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Bibliothèque NTLike de post-installation : report, nettoyage et redémarrage (Windows PowerShell 5.1).
+# Bibliothèque NTLike de post-installation : report, nettoyage et redémarrage (Windows PowerShell 4.0 et suivants).
 #
 # Report : les logiciels qui dépendent du réseau (winget, Chocolatey, téléchargements) et la suppression
 # des fichiers de réponses peuvent être confiés à la tâche planifiée SYSTEM \NTLike\PostSetupDeferred

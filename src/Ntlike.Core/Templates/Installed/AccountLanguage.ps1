@@ -1,4 +1,4 @@
-# Langue d'un compte Windows : interface, formats et clavier (Windows PowerShell 5.1). Le compte qui lance ce script est celui qui change.
+# Langue d'un compte Windows : interface, formats et clavier (Windows PowerShell 4.0 et suivants). Le compte qui lance ce script est celui qui change.
 $ntlInterface = '@INTERFACE@'
 $ntlLocale = '@LOCALE@'
 $ntlLanguages = New-WinUserLanguageList -Language $ntlLocale

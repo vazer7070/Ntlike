@@ -1,4 +1,4 @@
-# --- Contrôle d'un Windows installé, de l'intérieur (essai de NTLike, Windows PowerShell 5.1) ---
+# --- Contrôle d'un Windows installé, de l'intérieur (essai de NTLike, Windows PowerShell 4.0 et suivants) ---
 # Lit seulement ; le rapport de l'ordinateur s'écrit dans son dossier de journaux, comme d'habitude.
 param([switch]$Quick)
 $ErrorActionPreference = 'Stop'
@@ -82,7 +82,7 @@ $facts = [ordered]@{
 if (-not $Quick) {
     $facts.userLocale = [string](Read-NtlPart 'Région' { (Get-Culture).Name })
     $facts.systemLocale = [string](Read-NtlPart 'Langue du système' { (Get-WinSystemLocale).Name })
-    $facts.timeZone = [string](Read-NtlPart 'Fuseau horaire' { (Get-TimeZone).Id })
+    $facts.timeZone = [string](Read-NtlPart 'Fuseau horaire' { [TimeZoneInfo]::Local.Id })
     $facts.languages = @(Read-NtlPart 'Langues' { $NtlOs.MUILanguages })
     $facts.accounts = @(Read-NtlPart 'Comptes' { Get-NtlAccounts })
     $facts.services = @(Read-NtlPart 'Services' { Get-NtlServices })

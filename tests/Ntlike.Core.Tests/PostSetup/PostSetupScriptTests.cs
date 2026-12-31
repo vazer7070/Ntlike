@@ -145,7 +145,7 @@ public class PostSetupScriptTests
     {
         var script = Preview(NewPreset(p => p.PostSetup.Software.Add(Exe("7-Zip")))).FileContent("PostSetup.ps1");
 
-        Assert.StartsWith("#Requires -Version 5.1\r\n# " + "Fichier généré par NTLike.", script, StringComparison.Ordinal);
+        Assert.StartsWith("#Requires -Version 4.0\r\n# " + "Fichier généré par NTLike.", script, StringComparison.Ordinal);
         Assert.Contains(PayloadConventions.RootVariable + " = " + PayloadConventions.RootPowerShellExpression + "\r\n", script);
         Assert.Contains(PayloadConventions.LogDirectoryVariable + " = [Environment]::ExpandEnvironmentVariables('%SystemRoot%\\Logs\\NTLike')", script);
         foreach (var function in new[] { PayloadConventions.LogFunction, PayloadConventions.WaitNetworkFunction, PayloadConventions.InvokeProcessFunction, PayloadConventions.RequestRebootFunction })

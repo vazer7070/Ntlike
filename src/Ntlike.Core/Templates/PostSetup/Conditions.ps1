@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Bibliothèque NTLike de post-installation : conditions et détection (Windows PowerShell 5.1).
+# Bibliothèque NTLike de post-installation : conditions et détection (Windows PowerShell 4.0 et suivants).
 #
 # Conditions : table générée (Architectures, Editions, MinimumBuild, MaximumBuild, Manufacturers, Models,
 # ComputerKinds, ComputerNames), évaluée sur le poste ; une image unique sert ainsi à plusieurs modèles.

@@ -171,8 +171,10 @@ namespace Ntlike
 }'
     }
 
+    # IdnHost n'existe qu'à partir de .NET Framework 4.6.
     $hostName = ([Uri]$Server).IdnHost
-    if ($AcceptAny) { return [Ntlike.FogCertificateCheck]::new($null, $hostName) }
+    if (-not $hostName) { $hostName = ([Uri]$Server).DnsSafeHost }
+    if ($AcceptAny) { return (New-Object Ntlike.FogCertificateCheck($null, $hostName)) }
     $authority = $null
     if ($CertificateFile -and (Test-Path -LiteralPath $CertificateFile -PathType Leaf)) {
         $authority = [IO.File]::ReadAllBytes($CertificateFile)
@@ -183,7 +185,7 @@ namespace Ntlike
 
         # L'autorité publiée ne vaut que par son empreinte. Connexion à part : elle ne doit pas resservir aux requêtes suivantes.
         $address = $Server.TrimEnd('/') + '/management/other/ca.cert.der'
-        $response = (New-NtlikeFogRequest -Uri $address -Check ([Ntlike.FogCertificateCheck]::new($null, $hostName)) -Separate).GetResponse()
+        $response = (New-NtlikeFogRequest -Uri $address -Check (New-Object Ntlike.FogCertificateCheck($null, $hostName)) -Separate).GetResponse()
         try {
             $buffer = New-Object IO.MemoryStream
             $response.GetResponseStream().CopyTo($buffer)
@@ -194,7 +196,7 @@ namespace Ntlike
             throw ('L''autorité publiée par {0} n''a pas l''empreinte attendue.' -f $Server)
         }
     }
-    return [Ntlike.FogCertificateCheck]::new($authority, $hostName)
+    return (New-Object Ntlike.FogCertificateCheck($authority, $hostName))
 }
 
 function New-NtlikeFogRequest {

@@ -191,7 +191,7 @@ public sealed class FogModelDriversTests : IDisposable
         }
 
         var folder = ModelFolder();
-        ScriptChecks.AssertPowerShell51(FogDriverKit.InstallScriptOnTarget());
+        ScriptChecks.AssertPowerShell40(FogDriverKit.InstallScriptOnTarget());
         var environment = ComputerEnvironment(code);
 
         var runs = Enumerable.Range(0, 3).AsParallel().WithDegreeOfParallelism(3).Select(_ => PowerShellRunner.Run(InstallScript(), environment)).ToList();

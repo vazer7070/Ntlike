@@ -6,7 +6,12 @@ try {
         try {
             if ($ntlItem.Pfx) {
                 $ntlImport = @{ FilePath = $ntlFile; CertStoreLocation = 'Cert:\LocalMachine\' + $ntlItem.Store; ErrorAction = 'Stop' }
-                if ($ntlItem.Password) { $ntlImport.Password = [System.Net.NetworkCredential]::new('', $ntlItem.Password).SecurePassword }
+                if ($ntlItem.Password) {
+                    # Jamais dans un paramètre d'applet : Windows peut les journaliser.
+                    $ntlSecret = New-Object System.Net.NetworkCredential
+                    $ntlSecret.Password = $ntlItem.Password
+                    $ntlImport.Password = $ntlSecret.SecurePassword
+                }
                 $null = Import-PfxCertificate @ntlImport
             }
             else {

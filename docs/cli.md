@@ -1583,7 +1583,7 @@ ntlike drivers hardware export --output \\serveur\Materiel\accueil.materiel.json
 
 ### `ntlike drivers hardware script`
 
-Écrit `Export-NtlikeHardware.ps1`, à lancer sur un ordinateur sans NTLike (PowerShell 5.1) :
+Écrit `Export-NtlikeHardware.ps1`, à lancer sur un ordinateur sans NTLike (PowerShell 4.0 ou suivant) :
 `powershell -ExecutionPolicy Bypass -File Export-NtlikeHardware.ps1`.
 
 | Option | Description |
@@ -3433,7 +3433,7 @@ ntlike host apply poste.ntlike.json --target E:\ --yes
 
 ### `ntlike host script`
 
-Écrit un script Windows PowerShell 5.1 qui compare ou corrige un poste sans NTLike : clé USB, partage, GPO. Il ne contient aucun secret, donc rien de ce
+Écrit un script Windows PowerShell (4.0 et suivants) qui compare ou corrige un poste sans NTLike : clé USB, partage, GPO. Il ne contient aucun secret, donc rien de ce
 qui en demande un.
 
 | Option | Description |

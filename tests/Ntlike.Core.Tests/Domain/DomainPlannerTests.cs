@@ -125,7 +125,7 @@ public sealed class DomainPlannerTests
         _ = DomainPlanner.ApplyOffline(context).ToList();
         var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
 
-        ScriptChecks.AssertPowerShell51(script);
+        ScriptChecks.AssertPowerShell40(script);
         Assert.Contains("$ntlDomainName = 'corp.contoso.local'", script, StringComparison.Ordinal);
         Assert.Contains("$ntlRetryCount = 5", script, StringComparison.Ordinal);
         Assert.Contains("$ntlRetryDelay = 20", script, StringComparison.Ordinal);
@@ -133,7 +133,7 @@ public sealed class DomainPlannerTests
         Assert.Contains("_ldap._tcp.dc._msdcs.$DomainName", script, StringComparison.Ordinal);
         Assert.DoesNotContain("nltest", script, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(@"$ntlJoinUser = 'CORP\svc-join'", script, StringComparison.Ordinal);
-        Assert.Contains("[System.Net.NetworkCredential]::new('', 'J0in''Secret!').SecurePassword", script, StringComparison.Ordinal);
+        Assert.Contains("$ntlJoinSecret.Password = 'J0in''Secret!'\r\n", script, StringComparison.Ordinal);
         Assert.Contains("$ntlJoinParameters['OUPath'] = 'OU=Postes,DC=corp,DC=contoso,DC=local'", script, StringComparison.Ordinal);
         Assert.Contains("Add-Computer @ntlJoinParameters", script, StringComparison.Ordinal);
         Assert.Contains(@"@('corp.contoso.local\Support', 'CORP\Admins poste')", script, StringComparison.Ordinal);
@@ -159,7 +159,7 @@ public sealed class DomainPlannerTests
         _ = DomainPlanner.ApplyOffline(context).ToList();
         var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
 
-        ScriptChecks.AssertPowerShell51(script);
+        ScriptChecks.AssertPowerShell40(script);
         Assert.Contains("$ntlJoinUser = 'svc-join@corp.contoso.local'", script, StringComparison.Ordinal);
         Assert.DoesNotContain("$ntlJoinParameters['OUPath'] =", script, StringComparison.Ordinal);
         Assert.DoesNotContain("Add-NtlikeAdministrator", script, StringComparison.Ordinal);
@@ -230,7 +230,7 @@ public sealed class DomainPlannerTests
         _ = DomainPlanner.ApplyOffline(context).ToList();
         var script = context.Contributions.SetupCompleteHooks.Single(h => h.Label == DomainPlanner.PostSetupJoinLabel).PowerShell;
 
-        ScriptChecks.AssertPowerShell51(script);
+        ScriptChecks.AssertPowerShell40(script);
         Assert.Contains("Options = @('JoinWithNewName', 'AccountCreate')", script, StringComparison.Ordinal);
         if (expected is null)
         {
@@ -261,7 +261,7 @@ public sealed class DomainPlannerTests
         _ = DomainPlanner.ApplyOffline(context).ToList();
         var script = context.Contributions.SetupCompleteHooks.Single().PowerShell;
 
-        ScriptChecks.AssertPowerShell51(script);
+        ScriptChecks.AssertPowerShell40(script);
         Assert.DoesNotContain("Rename-Computer", script, StringComparison.Ordinal);
         Assert.DoesNotContain("Get-NtlikeComputerNameFromPattern", script, StringComparison.Ordinal);
         Assert.Single(context.Issues, i => i.Code == code && i.Severity == IssueSeverity.Error && i.Path == "unattend.computerName");
@@ -357,7 +357,7 @@ public sealed class DomainPlannerTests
         var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
         Assert.Equal(DomainPlanner.LocalAdministratorsLabel, hook.Label);
         Assert.False(hook.ContainsSecret);
-        ScriptChecks.AssertPowerShell51(hook.PowerShell);
+        ScriptChecks.AssertPowerShell40(hook.PowerShell);
         Assert.Contains(@"@('CORP\Support')", hook.PowerShell, StringComparison.Ordinal);
     }
 
@@ -479,7 +479,7 @@ public sealed class DomainPlannerTests
         _ = DomainPlanner.ApplyOffline(context).ToList();
         var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
 
-        ScriptChecks.AssertPowerShell51(hook.PowerShell);
+        ScriptChecks.AssertPowerShell40(hook.PowerShell);
         Assert.Contains("$ntlWorkgroup = 'COMPTA'", hook.PowerShell, StringComparison.Ordinal);
         Assert.Contains("Add-Computer -WorkgroupName $ntlWorkgroup -Force -ErrorAction Stop", hook.PowerShell, StringComparison.Ordinal);
         Assert.True(context.Contributions.RebootRequired);
@@ -542,7 +542,7 @@ public sealed class DomainPlannerTests
         Assert.Equal(DomainPlanner.ComputerNameHookOrder, hook.Order);
         Assert.False(hook.ContainsSecret);
         Assert.True(context.Contributions.RebootRequired);
-        ScriptChecks.AssertPowerShell51(hook.PowerShell);
+        ScriptChecks.AssertPowerShell40(hook.PowerShell);
         Assert.Contains("function Get-NtlikeComputerNameFromPattern", hook.PowerShell, StringComparison.Ordinal);
         Assert.Contains("$ntlDesiredName = Get-NtlikeComputerNameFromPattern -Pattern 'SALLE-{SERIAL:6}'", hook.PowerShell, StringComparison.Ordinal);
         Assert.Contains("Rename-Computer -NewName $ntlDesiredName -Force -ErrorAction Stop", hook.PowerShell, StringComparison.Ordinal);

@@ -173,7 +173,7 @@ public static class InstalledRepair
         ArgumentNullException.ThrowIfNull(options);
         var s = new StringBuilder();
         void Line(string text = "") => s.Append(text).Append("\r\n");
-        Line("#Requires -Version 5.1");
+        Line(PowerShellLiteral.Requirement);
         Line("# " + PowerShellLiteral.SingleLine(Catalog.EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300));
         Line("# Réparations de Windows. Sans argument : vérifie tout, sans rien modifier ; -Fix répare. Codes : 0, 3010 redémarrage, 7 échec, 10 à réparer.");
         Line("param([string]$Repair = '" + string.Join(',', All.Select(Id)) + "', [switch]$Fix, [switch]$IfNeeded)");

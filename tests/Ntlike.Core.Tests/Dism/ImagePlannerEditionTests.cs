@@ -73,7 +73,7 @@ public class ImagePlannerEditionTests
         Assert.True(context.Contributions.RebootRequired);
         var hook = Assert.Single(context.Contributions.SetupCompleteHooks);
         Assert.Equal(secret, hook.ContainsSecret);
-        ScriptChecks.AssertPowerShell51(hook.PowerShell);
+        ScriptChecks.AssertPowerShell40(hook.PowerShell);
         ScriptChecks.AssertNoAutomaticScriptLogging(hook.PowerShell);
         // La clé est seule entre ses apostrophes : le générateur la sort du script (PostSetupHook.Secrets).
         Assert.Contains($"' /ProductKey:' + '{expected}' + ' /AcceptEula /Quiet /NoRestart'", hook.PowerShell);

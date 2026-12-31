@@ -288,7 +288,7 @@ résultat dans `LocalAdministrators.log` et se supprime une fois tous les membre
 
 ### 4.5 Extraits de post-installation
 
-Tous en Windows PowerShell 5.1, exécutés en SYSTEM dans le script principal du module Post-installation ; des
+Tous en Windows PowerShell 4.0 ou suivant, exécutés en SYSTEM dans le script principal du module Post-installation ; des
 fonctions fournies par ce module, ils n'utilisent que `Write-NtlikeLog`, `Wait-NtlikeNetwork`, `Request-NtlikeReboot` et
 `Register-NtlikeAdministratorRetry`. Ils signalent un échec en levant une exception, n'appellent jamais `exit` ni `return` (ils sont
 insérés dans le script principal) et préfixent leurs variables par `$ntl`.

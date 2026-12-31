@@ -1,5 +1,5 @@
 # =============================================================================
-# Windows installé comparé à un preset, puis ramené à ce preset (Windows PowerShell 5.1).
+# Windows installé comparé à un preset, puis ramené à ce preset (Windows PowerShell 4.0 et suivants).
 #
 # $NtlHost : Mount (racine de Windows, « C:\ »), Online, Software et System (ruches sous HKLM), User (ruche du profil par
 # défaut), Users (comptes existants compris). $NtlReference : ce que le preset demande. Une comparaison n'écrit rien.
@@ -503,8 +503,9 @@ function Sync-NtlDrivers {
             $label = $driver.Original + ' (' + $driver.Name + ')'
             if (-not $script:NtlApply) { Add-NtlDifference -Section 'drivers' -Kind 'present' -Name $label; continue }
             Invoke-NtlChange -NtlArea 'drivers' -NtlStatus 'removed' -NtlName $label -NtlChange {
-                if ($NtlHost.Online) { Invoke-NtlTool -File 'pnputil.exe' -Arguments @('/delete-driver', $driver.Name, '/uninstall', '/force') }
-                else { $null = Remove-WindowsDriver @image -Driver $driver.Name }
+                if (-not $NtlHost.Online) { $null = Remove-WindowsDriver @image -Driver $driver.Name }
+                elseif ([Environment]::OSVersion.Version.Build -lt 14393) { Invoke-NtlTool -File 'pnputil.exe' -Arguments @('-f', '-d', $driver.Name) }
+                else { Invoke-NtlTool -File 'pnputil.exe' -Arguments @('/delete-driver', $driver.Name, '/uninstall', '/force') }
             }
         }
     }
@@ -689,7 +690,7 @@ function Set-NtlOperation {
                 if (-not $bytes) { throw 'valeur secrète non fournie' }
             }
             # Pas de fonction : ses paramètres peuvent finir dans un journal de Windows.
-            $data = [byte[]]::new($bytes.Length / 2)
+            $data = [byte[]](@(0) * ($bytes.Length / 2))
             for ($i = 0; $i -lt $data.Length; $i++) { $data[$i] = [Convert]::ToByte($bytes.Substring($i * 2, 2), 16) }
             [Ntlike.Offline.Registry]::WriteBytes($Key, [string]$Operation.name, [int]$Operation.type, $data)
             # UCPD laisse croire à une écriture réussie.

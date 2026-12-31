@@ -38,7 +38,7 @@ public class AdditionsPlannerTests
 
         foreach (var hook in context.Contributions.SetupCompleteHooks)
         {
-            ScriptChecks.AssertPowerShell51(hook.PowerShell);
+            ScriptChecks.AssertPowerShell40(hook.PowerShell);
             if (hook.ContainsSecret)
             {
                 ScriptChecks.AssertNoAutomaticScriptLogging(hook.PowerShell);

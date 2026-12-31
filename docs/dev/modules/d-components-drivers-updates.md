@@ -508,7 +508,7 @@ source est ignorée pour l'image (`NTL-DRV-008`).
 
 ### Matériel
 
-- **Relevé** : `Export-NtlikeHardware.ps1` (Windows PowerShell 5.1, lecture seule, sans droit d'administrateur) lit `Win32_PnPEntity` et
+- **Relevé** : `Export-NtlikeHardware.ps1` (Windows PowerShell 4.0 et suivants, lecture seule, sans droit d'administrateur) lit `Win32_PnPEntity` et
   `SYSTEM\CurrentControlSet\Enum`, donc aussi ce qui n'est plus branché. Dans WinPE, sans PowerShell, `Materiel.vbs` écrit la même liste (`deployment.network.collectHardware`).
 - **Importation** (`HardwareImporter`) : liste de NTLike, `pnputil` (texte, CSV, XML), `Get-PnpDevice` (CSV), msinfo32 (`.nfo`), NTLite (XML). Le
   format est reconnu au contenu. `pnputil` est lu dans toute langue : par la forme des valeurs, pas par le nom des champs. Sans liste

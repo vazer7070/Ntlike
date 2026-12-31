@@ -229,7 +229,7 @@ public class RegistryPlannerTests
         Assert.Contains(@"CreateSubKey('Software\Classes\MIME\Database\Content Type\text/x-ntlike')", hook.PowerShell);
         Assert.Contains(@"DeleteSubKeyTree('Software\Classes\ntlike.old', $false)", hook.PowerShell);
         Assert.Contains("(3)", Assert.Single(context.WithCode(RegistryIssueCodes.UserClassesDeferred)).Message);
-        ScriptChecks.AssertPowerShell51(hook.PowerShell);
+        ScriptChecks.AssertPowerShell40(hook.PowerShell);
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public class RegistryPlannerTests
         RegistryPlanner.ApplyRegistry(context).ToList();
 
         Assert.NotEmpty(context.Contributions.SetupCompleteHooks);
-        ScriptChecks.AssertPowerShell51(string.Join("\r\n", context.Contributions.SetupCompleteHooks.Select(h => h.PowerShell)));
+        ScriptChecks.AssertPowerShell40(string.Join("\r\n", context.Contributions.SetupCompleteHooks.Select(h => h.PowerShell)));
     }
 
     [Fact]
@@ -402,7 +402,7 @@ public class RegistryPlannerTests
         Assert.All(apply.Operations, o => Assert.StartsWith(@"HKLM\NTLIKE_", o.Key));
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
         Assert.NotEmpty(context.Contributions.UserFirstLogonHooks);
-        ScriptChecks.AssertPowerShell51(context.Contributions.UserFirstLogonHooks.Single().PowerShell);
+        ScriptChecks.AssertPowerShell40(context.Contributions.UserFirstLogonHooks.Single().PowerShell);
     }
 
     [Fact]

@@ -534,7 +534,7 @@ public class LanguagePlanTests
         var values = plan.Steps.ActionsOf<ApplyRegistryAction>().SelectMany(a => a.Operations).ToList();
         Assert.Contains(values, v => v.Name == "BlockCleanupOfUnusedPreinstalledLangPacks" && v.Data == "1");
         Assert.Contains(values, v => v.Name == "AllowLanguageFeaturesUninstall" && v.Data == "0");
-        Assert.Contains(plan.Steps.ActionsOf<WriteTextFileAction>(), a => a.Content.Contains("LPRemove", StringComparison.Ordinal));
+        ScriptChecks.AssertPowerShell51(plan.Steps.ActionsOf<WriteTextFileAction>().First(a => a.Content.Contains("LPRemove", StringComparison.Ordinal)).Content);
     }
 
     [Fact]

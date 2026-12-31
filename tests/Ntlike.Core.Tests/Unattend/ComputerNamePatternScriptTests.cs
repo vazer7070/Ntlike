@@ -11,7 +11,7 @@ namespace Ntlike.Core.Tests.Unattend;
 public sealed class ComputerNamePatternScriptTests
 {
     [Fact]
-    public void Definition_is_windows_powershell_51() => ScriptChecks.AssertPowerShell51(ComputerNamePatternScript.Definition);
+    public void Definition_is_windows_powershell_51() => ScriptChecks.AssertPowerShell40(ComputerNamePatternScript.Definition);
 
     /// <summary>Fonctions données à <c>tests/EndToEnd/Test-ComputerName.ps1</c>, dans le dossier de NTLIKE_WRITE_NAMING_SCRIPTS.</summary>
     [Fact]

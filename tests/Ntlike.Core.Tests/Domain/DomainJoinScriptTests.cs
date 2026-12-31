@@ -451,7 +451,7 @@ public sealed class DomainJoinScriptTests
     {
         var script = DomainJoinScripts.PostSetupJoin(Settings(mode, name));
 
-        ScriptChecks.AssertPowerShell51(script);
+        ScriptChecks.AssertPowerShell40(script);
         ScriptChecks.AssertNoAutomaticScriptLogging(script);
         Assert.DoesNotMatch(@"(?i)\b(nltest|netdom|net|ping|nslookup|ipconfig)(\.exe)?\s", script);
         Assert.Equal(script.Split('\n').Length, script.Split("\r\n").Length);
