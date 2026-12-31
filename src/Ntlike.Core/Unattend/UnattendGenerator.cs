@@ -63,6 +63,9 @@ public sealed class UnattendRequest
     /// <summary>Résolution des mots de passe (comptes, autologon, jonction).</summary>
     public ISecretResolver Secrets { get; init; } = SecretResolver.Basic;
 
+    /// <summary>L'image de ce fichier contient le script qui demande le nom (<see cref="ComputerNameMode.Prompt"/>).</summary>
+    public bool HasNameScript { get; init; }
+
     /// <summary>Contenu du blob djoin (base64) pour <c>Provisioning/AccountData</c>, déjà lu.</summary>
     public string? OfflineDomainBlob { get; init; }
 

@@ -462,11 +462,15 @@ public sealed partial class UnattendGenerator
                     return FixedComputerName;
 
                 case ComputerNameMode.Prompt:
-                    Issues.Info(
-                        UnattendIssueCodes.ComputerNamePrompt,
-                        "Nom de l'ordinateur non imposé : Windows le demande ou en choisit un, selon sa version.",
-                        "unattend.computerNameMode");
-                    return null;
+                    if (!Request.HasNameScript)
+                    {
+                        Issues.Warn(
+                            UnattendIssueCodes.ComputerNamePrompt,
+                            "Le nom n'est demandé que par une image faite avec ce preset ; ailleurs, il est aléatoire.",
+                            "unattend.computerNameMode");
+                    }
+
+                    return "*";
 
                 case ComputerNameMode.Pattern:
                     Issues.Info(

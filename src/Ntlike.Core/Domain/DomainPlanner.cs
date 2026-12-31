@@ -24,6 +24,8 @@ namespace Ntlike.Core.Domain;
 /// <item><see cref="DomainJoinMode.FogClient"/> : validation seulement ; le module Déploiement installe le client FOG.</item>
 /// <item>Modèle de nom (<see cref="ComputerNameMode.Pattern"/>) sans jonction, en groupe de travail ou avec une jonction après
 /// l'installation : extrait SetupComplete initial qui calcule le nom et renomme le poste (<c>Rename-Computer</c>, redémarrage).</item>
+/// <item>Nom demandé à l'installation (<see cref="ComputerNameMode.Prompt"/>) : script de la question
+/// (<see cref="ComputerNamePrompt"/>), copié dans l'image.</item>
 /// </list>
 /// </remarks>
 public static class DomainPlanner
@@ -64,23 +66,27 @@ public static class DomainPlanner
 
         var domain = EffectiveJoin(context.Preset.Unattend, context.Preset.Domain);
         PlanComputerNamePattern(context, domain);
+        var steps = new List<PlanStep>();
+        if (ComputerNamePrompt.CreateStep(context) is { } question)
+        {
+            steps.Add(question);
+        }
+
         if (domain.Mode == DomainJoinMode.None)
         {
-            return [];
+            return steps;
         }
 
         if (!Enum.IsDefined(domain.Mode))
         {
             PlanIssues.AddOnce(context, IssueSeverity.Error, DomainIssueCodes.ModeUnknown, $"Mode de jonction inconnu ({domain.Mode}) : aucune jonction n'est planifiée.", "domain.mode");
-            return [];
+            return steps;
         }
-
 
         // Avec FOG, le compte du preset sert à la publication et à la mise en accord des hôtes.
         var issues = DomainJoinValidator.Validate(domain, context.Preset.Unattend);
         PlanIssues.AddOnce(context, context.Preset.Deployment.Fog.Enabled ? issues.Where(i => i.Code != DomainIssueCodes.FogCredentialsIgnored) : issues);
         PlanNameIssues(context, domain);
-        var steps = new List<PlanStep>();
         switch (domain.Mode)
         {
             case DomainJoinMode.Workgroup:

@@ -238,6 +238,7 @@ internal static class DeploymentSupport
             Architecture = edition?.Architecture is { } architecture && architecture != ImageArchitecture.Unknown ? architecture : Architecture(context),
             Build = Build(context),
             TargetImage = edition,
+            HasNameScript = true,
             Secrets = context.Secrets,
             OfflineDomainBlob = client ? null : UnattendPlanner.ReadBlob(context, out blobReported),
             Wds = wds,

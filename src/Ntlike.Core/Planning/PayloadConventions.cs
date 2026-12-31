@@ -14,6 +14,7 @@ namespace Ntlike.Core.Planning;
 /// <item><c>Windows\Setup\NTLike\Software</c> : installateurs copiés (un sous-dossier par logiciel).</item>
 /// <item><c>Windows\Setup\NTLike\Deploy</c> : fichiers des intégrations de déploiement (agent FOG…).</item>
 /// <item><c>Windows\Setup\NTLike\Network</c> : cartes et lecteurs réseau ; ces scripts restent sur le poste.</item>
+/// <item><c>Windows\Setup\NTLike\Naming</c> : question du nom de l'ordinateur ; ce script reste sur le poste.</item>
 /// <item><c>Windows\Setup\NTLike\Domain</c> : fichiers liés à la jonction au domaine.</item>
 /// </list>
 /// <para>

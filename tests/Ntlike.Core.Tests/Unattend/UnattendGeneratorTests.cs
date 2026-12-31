@@ -93,7 +93,7 @@ public sealed class UnattendGeneratorTests
     [InlineData(ComputerNameMode.Fixed, "PC-0042", "PC-0042")]
     [InlineData(ComputerNameMode.Fixed, " PC-0042 ", "PC-0042")]
     [InlineData(ComputerNameMode.Pattern, "PC-{SERIAL:8}", "*")]
-    [InlineData(ComputerNameMode.Prompt, null, null)]
+    [InlineData(ComputerNameMode.Prompt, null, "*")]
     public void Computer_name_follows_the_mode(ComputerNameMode mode, string? name, string? expected)
     {
         var options = UnattendTestData.Minimal();
@@ -104,6 +104,30 @@ public sealed class UnattendGeneratorTests
 
         Assert.Equal(expected, document.RequiredComponent("specialize", Shell).Value("ComputerName"));
         Assert.False(document.HasErrors);
+    }
+
+    [Theory]
+    [InlineData(UnattendScenario.MediaInstall)]
+    [InlineData(UnattendScenario.ImageEmbedded)]
+    [InlineData(UnattendScenario.Sysprep)]
+    public void The_question_of_the_name_is_the_first_command(UnattendScenario scenario)
+    {
+        var options = UnattendTestData.Minimal();
+        options.ComputerNameMode = ComputerNameMode.Prompt;
+        options.EnableBuiltInAdministrator = true;
+        options.SpecializeCommands.Add(new UnattendCommand { Order = -500, CommandLine = "cmd.exe /c echo user" });
+
+        var document = UnattendTestData.Generate(scenario, options, extraSpecialize: [new UnattendCommand { Order = -500, CommandLine = "cmd.exe /c echo extra" }]);
+
+        var commands = document.RequiredComponent("specialize", "Microsoft-Windows-Deployment").Descendants(UnattendTestData.Ns + "Path").Select(p => p.Value).ToList();
+        Assert.Equal(
+            @"cmd.exe /c if exist ""%SystemRoot%\Setup\NTLike\Naming\ComputerName.ps1"" powershell.exe -NoProfile -ExecutionPolicy Bypass -File ""%SystemRoot%\Setup\NTLike\Naming\ComputerName.ps1""",
+            commands[0]);
+        Assert.True(commands[0].Length <= UnattendValidation.MaxCommandPathLength);
+        Assert.Single(commands, c => c.Contains("Naming", StringComparison.Ordinal));
+
+        // Ce fichier seul ne pose la question que dans une image faite avec le preset.
+        Assert.Contains("NTL-UNATT-013", document.Issues.Codes(IssueSeverity.Warning));
     }
 
     [Theory]
