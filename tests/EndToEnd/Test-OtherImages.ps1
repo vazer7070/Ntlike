@@ -62,6 +62,7 @@ $script:memory = $MemoryMegabytes
 $script:sourcePath = ''
 $script:editionIndex = 0
 $script:chosenEdition = $null
+$script:installedBuild = ''
 $script:language = 'fr-FR'
 $script:installFile = ''
 $script:sourceDisc = ''
@@ -361,7 +362,7 @@ function Get-Asked([string] $Path, $Driver) {
 # Valeurs que les réglages demandés écrivent, recopiées de la documentation de Microsoft et non du catalogue de NTLike.
 $tweakValues = @{
     'server.disable-server-manager' = @('SOFTWARE\Policies\Microsoft\Windows\Server\ServerManager', 'DoNotOpenAtLogon', 1)
-    'consumer.disable-consumer-features' = @('SOFTWARE\Policies\Microsoft\Windows\CloudContent', 'DisableWindowsConsumerFeatures', 1)
+    'shell.disable-widgets' = @('SOFTWARE\Policies\Microsoft\Dsh', 'AllowNewsAndInterests', 0)
     'privacy.disable-telemetry' = @('SOFTWARE\Policies\Microsoft\Windows\DataCollection', 'AllowTelemetry', 1)
     'edge.disable-first-run' = @('SOFTWARE\Policies\Microsoft\Edge', 'HideFirstRunExperience', 1)
 }
@@ -582,7 +583,7 @@ function Confirm-Guest([string] $Name) {
         }
     }
     Confirm-Equal 'Dans la machine : nom' $machineName $guest.Nom
-    Confirm-Equal 'Dans la machine : édition, type, build' "$($script:chosenEdition.EditionId) $($script:chosenEdition.InstallationType) $($script:chosenEdition.Build)" $guest.Edition
+    Confirm-Equal 'Dans la machine : édition, type, build' "$($script:chosenEdition.EditionId) $($script:chosenEdition.InstallationType) $script:installedBuild" $guest.Edition
     Confirm-Equal 'Dans la machine : langue' $script:language $guest.Langue
     Confirm-Equal 'Dans la machine : compte administrateur' "$($script:asked.Accounts[0]) True" $guest.Compte
     Confirm-Equal 'Dans la machine : construction' $script:journal.id $guest.Construction
@@ -681,7 +682,9 @@ try {
         foreach ($one in $seen) {
             $other = $told | Where-Object index -eq $one.ImageIndex
             $tags = @($one.Languages | ForEach-Object { "$_" -replace '\s.*$', '' })
-            $ours = '{0} | {1} | {2} | {3} | {4} | {5}' -f $one.ImageName, $one.EditionId, $one.InstallationType, $one.Version, ($tags -join ','), $one.ImageSize
+            # La révision est le quatrième nombre de la version, ou à part.
+            $version = [version] "$($one.Version)"
+            $ours = '{0} | {1} | {2} | {3}.{4} | {5} | {6}' -f $one.ImageName, $one.EditionId, $one.InstallationType, $version.ToString(3), $(if ($version.Revision -ge 0) { $version.Revision } else { $one.SPBuild }), ($tags -join ','), $one.ImageSize
             $theirs = if ($other) { '{0} | {1} | {2} | {3}.{4} | {5} | {6}' -f $other.name, $other.editionId, $other.installationType, $other.version, (Get-JsonValue $other 'revision'), (@(Get-JsonValue $other 'languages') -join ','), (Get-JsonValue $other 'sizeBytes') } else { 'absente' }
             Confirm-Equal "Édition $($one.ImageIndex)" $ours $theirs
         }
@@ -699,6 +702,9 @@ try {
         Mount-Install $script:installFile $script:editionIndex $mount -ReadOnly
         try {
             $script:before = Read-Content $mount $script:chosenEdition
+            # Un Windows 10 22H2 s'annonce 19041 dans son fichier, et 19045 dans son registre, comme une fois installé.
+            $script:installedBuild = "$(Use-Hive $mount 'SOFTWARE' { param($Root) Get-RegistryValue $Root 'Microsoft\Windows NT\CurrentVersion' 'CurrentBuild' })"
+            Write-Host "Build dans le registre : $script:installedBuild ; annoncée par le fichier : $($script:chosenEdition.Build)"
             Confirm-Inventory $script:chosenEdition.Name $script:before $mount
         }
         finally { Dismount-Install }
@@ -780,13 +786,16 @@ try {
                 $changes.Features = Confirm-Change 'Fonctionnalités' 'Features' $after @() $states $(if ($family) { "^([-+] )?($family)" } else { '^$' })
                 $starts = @{}
                 foreach ($name in $wanted.ServicesOff) { $starts[$name] = '4' }
-                # Services que SMB 1, la télécopie, le lecteur multimédia, les dossiers de travail, OpenSSH ou le pilote ajouté emportent ou apportent.
-                $tied = @('mrxsmb10', 'srv', 'Fax', 'WMPNetworkSvc', 'workfolderssvc', 'simptcp', 'ssh-agent', 'sshd') + @(if ($wanted.Driver) { $wanted.Driver.Services }) | ForEach-Object { [regex]::Escape($_) }
+                # Services que SMB 1, la télécopie, le lecteur multimédia, les dossiers de travail, OpenSSH ou le pilote ajouté emportent ou apportent ;
+                # et celui de NTLike, qui lance la post-installation au premier démarrage puis s'efface.
+                $tied = @('NTLikeLaunch', 'mrxsmb10', 'srv', 'Fax', 'WMPNetworkSvc', 'workfolderssvc', 'simptcp', 'ssh-agent', 'sshd') + @(if ($wanted.Driver) { $wanted.Driver.Services }) | ForEach-Object { [regex]::Escape($_) }
                 $changes.Services = Confirm-Change 'Services' 'Services' $after $wanted.ServicesGone $starts "^([-+] )?($($tied -join '|'))( :|`$)"
                 $changes.SystemApps = Confirm-Change 'Applications système' 'SystemApps' $after $wanted.SystemApps
                 $changes.Tasks = Confirm-Change 'Tâches planifiées' 'Tasks' $after $wanted.Tasks @{} '^- \\Microsoft\\Windows\\(SMB|Windows Media Sharing|Work Folders)\\'
-                # Une capacité ou une fonctionnalité retirée emporte ses paquets ; rien n'en ajoute.
-                $null = Confirm-Change 'Paquets' 'Packages' $after @() @{} $(if ($wanted.Capabilities.Count -or $states.Count) { '^- | : ' } else { '^$' })
+                # Une capacité ou une fonctionnalité retirée emporte ses paquets, jamais ceux de Windows, de sa langue ni de ses mises à jour ;
+                # seule une fonctionnalité activée en ajoute.
+                $lostParts = '^- (?!Package_for_|.*(Foundation|LanguagePack|LanguageFeatures|Licenses|Security-SPP))| : '
+                $null = Confirm-Change 'Paquets' 'Packages' $after @() @{} $(if ($wanted.FeaturesOn.Count) { "$lostParts|^\+ " } elseif ($wanted.Capabilities.Count -or $states.Count) { $lostParts } else { '^$' })
                 $drivers = @(Compare-Name $script:before.Drivers $after.Drivers)
                 Confirm-Equal 'Pilotes ajoutés' $(if ($wanted.Driver) { "+ $($wanted.Driver.Inf)" }) ($drivers -join ', ')
                 foreach ($value in Get-ExpectedValue) {

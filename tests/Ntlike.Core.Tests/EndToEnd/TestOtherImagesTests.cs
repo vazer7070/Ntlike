@@ -1,4 +1,6 @@
 using System.Text;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Tests.Media;
 using Ntlike.Core.Tests.Presets;
 using Ntlike.Core.Tests.TestSupport;
@@ -44,6 +46,35 @@ public sealed class TestOtherImagesTests
         Assert.Contains("windows11-consumer --language fr-FR", lines[0], StringComparison.Ordinal);
         Assert.Contains("Where-Object editionId -eq 'Professional'", lines[1], StringComparison.Ordinal);
         Assert.Contains(@"C:\NTLike\", lines[4], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// L'essai attend du registre des valeurs que NTLike y écrit bien pour l'édition installée : plusieurs réglages du preset du README ne
+    /// visent que Entreprise et Éducation.
+    /// </summary>
+    [PowerShellFact]
+    public void ExpectedValues_AreWrittenForTheEditionsOfTheTrial()
+    {
+        var run = PwshRunner.Run(Functions + """
+            $values = $tree.Find({ $args[0] -is [Management.Automation.Language.AssignmentStatementAst] -and $args[0].Left.Extent.Text -eq '$tweakValues' }, $false)
+            . ([scriptblock]::Create($values.Extent.Text))
+            foreach ($id in $tweakValues.Keys) { Write-Host "$id|HKLM\$($tweakValues[$id] -join '|')" }
+            """, new Dictionary<string, string> { ["SCRIPTS"] = Scripts });
+
+        Assert.True(run.Succeeded, run.Output);
+        var lines = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.NotEmpty(lines);
+        Assert.All(lines, line =>
+        {
+            var parts = line.Split('|');
+            var edition = parts[0].StartsWith("server.", StringComparison.Ordinal)
+                ? new WimImageInfo { EditionId = "ServerStandardEval", InstallationType = "Server" }
+                : new WimImageInfo { EditionId = "Professional", InstallationType = "Client" };
+            var resolution = Assert.IsType<TweakEntry>(TweakCatalog.Default.Find(parts[0])).Resolve(null, edition);
+
+            Assert.Equal(TweakApplicability.Applicable, resolution.Applicability);
+            Assert.Contains(line, resolution.Operations.Select(o => $"{parts[0]}|{o.Key}|{o.Name}|{o.Data}"));
+        });
     }
 
     /// <summary>Le pilote ajouté doit aller à la version de Windows de l'image, d'après les sections de son .inf.</summary>
