@@ -170,7 +170,7 @@ internal sealed class RealJourney : IJourneyMachine
         switch (part)
         {
             case "telechargement":
-                new DownloadJourney(journey, user, log, publisher).Run(TimeSpan.FromMinutes(70));
+                new DownloadJourney(journey, user, log, publisher, plan.Window).Run(TimeSpan.FromMinutes(70));
                 break;
             case "coupure":
                 journey.Step("Reprise d'une construction arrêtée", journey.ResumeAndLeave, opening);

@@ -36,7 +36,7 @@ public class ProgramJourneyTests
         using (var heart = new Heartbeat(window.Dispatcher, () => $"{user.Page}, {user.Action}", () => user.OwnTime))
         {
             var journey = new WindowJourney(user, log, new PlannedDialogs(log), heart, bench.Plan, new ImageFacts(), bench);
-            new DownloadJourney(journey, user, log, bench.Publisher).Run(TimeSpan.FromMinutes(10));
+            new DownloadJourney(journey, user, log, bench.Publisher, bench.Plan.Window).Run(TimeSpan.FromMinutes(10));
         }
 
         Assert.True(log.Finish() == 0, text.ToString());

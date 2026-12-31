@@ -20,6 +20,8 @@
   le DISM qui la lit. La variante **leger** essaie exprès ce départ (`Leave`) et relit ce qui reste monté ou chargé.
 - Un essai ordinaire ne dépend d'aucune durée : ses programmes et son serveur simulés attendent que l'utilisateur ait vu la barre avancer,
   ouvert d'autres pages ou annulé (`SlowPrograms`, `LocalPublisher.Seen`).
+- L'écran d'un ordinateur de GitHub fait 1024 × 768 : des colonnes y sont cachées. Une ligne se reconnaît donc aussi à ce qu'elle reste seule
+  après une recherche (`Only`), pas seulement à son identité ; `The_window_is_used_on_a_small_screen` joue le parcours à cette taille.
 - Le nombre de lignes et les noms attendus (`ImageFacts`) viennent de DISM et du registre, lus par le script, jamais de NTLike.
 
 ## Ce qui est surveillé tout du long

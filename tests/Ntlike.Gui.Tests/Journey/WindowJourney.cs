@@ -121,7 +121,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
 
     private void Open()
     {
-        user.Resize(1320, 860);
+        log.Line(user.Resize(plan.Window));
         Go("Source");
         user.Wait("éditions lues", () => user.AreEditionsRead, plan.OpenTime);
         var row = user.Rows("Éditions", 1)[0];
@@ -305,7 +305,10 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         log.Line(string.Join(" ; ", user.Rows("Résultats", 3, inWindow: true)));
         user.Press(box, Key.Enter, inWindow: true);
         user.Wait("page du composant", () => user.PageTitle == "Composants");
-        user.Wait("composant montré", () => user.Has<ItemsControl>("Composants") && user.Rows("Composants", 5).Any(r => r.Contains(app, StringComparison.OrdinalIgnoreCase)));
+
+        // Une fenêtre étroite cache la colonne de l'identité : la ligne reste alors seule, sous son nom traduit.
+        user.Wait("composant montré", () => user.Has<ItemsControl>("Composants") && (user.Count("Composants") == 1 || user.Rows("Composants", 5).Any(r => r.Contains(app, StringComparison.OrdinalIgnoreCase))));
+        log.Check("la page cherche ce composant", user.Value("Rechercher") == app, user.Value("Rechercher"));
         log.Line(Short(user.Rows("Composants", 1)[0]));
         user.Type("Rechercher", string.Empty);
     }
@@ -687,7 +690,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
     /// <summary>« Reprendre » de l'historique, puis plus rien : l'appelant arrête le processus quand l'image est montée.</summary>
     public void ResumeAndLeave()
     {
-        user.Resize(1320, 860);
+        user.Resize(plan.Window);
         Go("Appliquer");
         user.Tab("Historique");
         user.Wait("construction annulée dans l'historique", () => user.Has<Button>("Reprendre"), TimeSpan.FromMinutes(1));
@@ -703,7 +706,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
     /// <summary>« Abandonner » d'une construction que la fin brutale du programme a interrompue.</summary>
     public void Abandon()
     {
-        user.Resize(1320, 860);
+        user.Resize(plan.Window);
         log.Check("image restée montée", BuildMounts().Count > 0, string.Join(", ", BuildMounts()));
         Go("Appliquer");
         user.Wait("construction interrompue annoncée", () => user.Has<Button>("Abandonner"), TimeSpan.FromMinutes(2));

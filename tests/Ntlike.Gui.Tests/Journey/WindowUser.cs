@@ -162,10 +162,12 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
     // ----- Agir -----
 
     /// <summary>Donne à la fenêtre sa taille habituelle, qu'un petit écran a pu réduire.</summary>
-    public void Resize(double width, double height) => Act("taille de la fenêtre", () =>
+    /// <returns>Taille obtenue et taille de l'écran.</returns>
+    public string Resize(Size size)
     {
-        (Main().WindowState, Main().Width, Main().Height) = (WindowState.Normal, width, height);
-    });
+        Act("taille de la fenêtre", () => (Main().WindowState, Main().Width, Main().Height) = (WindowState.Normal, size.Width, size.Height));
+        return Read(() => $"fenêtre de {Main().ActualWidth:0} × {Main().ActualHeight:0}, écran de {SystemParameters.PrimaryScreenWidth:0} × {SystemParameters.PrimaryScreenHeight:0}");
+    }
 
     /// <summary>Va sur une page par la barre latérale.</summary>
     /// <returns>Temps jusqu'à ce que sa vue soit dessinée.</returns>

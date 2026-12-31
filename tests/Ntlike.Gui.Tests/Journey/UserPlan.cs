@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Windows;
 
 namespace Ntlike.Gui.Tests.Journey;
 
@@ -103,6 +104,9 @@ internal sealed record UserPlan
         var found = wanted.Select(w => names.FirstOrDefault(n => n.StartsWith(w, StringComparison.OrdinalIgnoreCase))).OfType<string>().Distinct().ToList();
         return found.Count > 0 ? found : throw new UserException($"L'image n'a aucun de ces composants : {string.Join(", ", wanted)}");
     }
+
+    /// <summary>Taille demandée à la fenêtre ; un écran plus petit la réduit.</summary>
+    public Size Window { get; init; } = new(1320, 860);
 
     public TimeSpan OpenTime { get; init; } = TimeSpan.FromMinutes(5);
 

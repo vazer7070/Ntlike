@@ -28,7 +28,20 @@ public class WindowJourneyTests
     public void The_window_opens_changes_builds_and_stops_an_image()
     {
         using var bench = new JourneyBench();
-        bench.Journey.Run(builds: true, leaves: true);
+        Play(bench, builds: true);
+    }
+
+    /// <summary>L'écran des ordinateurs de GitHub : les listes y cachent des colonnes.</summary>
+    [Fact]
+    public void The_window_is_used_on_a_small_screen()
+    {
+        using var bench = new JourneyBench(new Size(1024, 740));
+        Play(bench, builds: false);
+    }
+
+    private static void Play(JourneyBench bench, bool builds)
+    {
+        bench.Journey.Run(builds, leaves: true);
         bench.Journey.Summarize();
         Assert.True(bench.Log.Finish() == 0, bench.Text);
     }
@@ -51,10 +64,11 @@ internal sealed class JourneyBench : IJourneyMachine, IDisposable
     private readonly Heartbeat _heart;
     private FakeDismService _dism = null!;
 
-    public JourneyBench()
+    public JourneyBench(Size? window = null)
     {
         Plan = new UserPlan
         {
+            Window = window ?? new Size(1320, 860),
             Image = Iso,
             Feature = "WindowsMediaPlayer",
             DriverFolder = @"D:\Pilotes\essai",
@@ -117,7 +131,7 @@ internal sealed class JourneyBench : IJourneyMachine, IDisposable
                         services.AddSingleton<ISecretProtector, FakeSecretProtector>();
                     },
                 },
-                new Size(1320, 860));
+                Plan.Window);
             return (session, bindings);
         });
         var dispatcher = _session.Window.Dispatcher;
