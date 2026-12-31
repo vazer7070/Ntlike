@@ -47,7 +47,7 @@ public sealed class ConversionRunTests : IDisposable
         foreach (var name in new[] { "a.esd", "b.wim", "c.swm", "d.wim" })
         {
             var next = _root.Combine(name);
-            Run(Request(ConversionSourceReader.Read(current), next), environment: new Dictionary<string, string> { ["NTL_PART_MB"] = "0.0002" });
+            Run(Request(ConversionSourceReader.Read(current) with { ImageBytes = 5L << 30 }, next), environment: new Dictionary<string, string> { ["NTL_PART_MB"] = "0.0002" });
 
             Assert.Equal(names, Names(next));
             Assert.Equal("ok", Verify(next));
@@ -188,6 +188,22 @@ public sealed class ConversionRunTests : IDisposable
         File.Copy(Data("install.esd"), file, overwrite: true);
 
         Assert.Contains("a changé depuis sa lecture", ConversionTestKit.Run(ConversionPlanner.BuildPlan(request), _root.FullName).Error, StringComparison.Ordinal);
+    }
+
+    [WimToolsFact]
+    public void ImageThatFitsInOnePart_IsThatPart()
+    {
+        // Le vrai DISM refuse de découper une image qui tient dans une partie.
+        var image = ConversionSourceReader.Read(Data("install.wim"));
+        Run(Request(image, _root.Combine("copie.swm")));
+        var output = Run(Request(image, _root.Combine("refaite.swm")) with { Editions = [new(0, 2) { Name = "Atelier" }] });
+
+        Assert.Equal(["copie.swm", "refaite.swm"], Directory.GetFiles(_root.FullName, "*.swm").Select(Path.GetFileName).Order());
+        Assert.Equal(Names(Data("install.wim")), Names(_root.Combine("copie.swm")));
+        Assert.Equal(["Atelier"], Names(_root.Combine("refaite.swm")));
+        Assert.All(["copie.swm", "refaite.swm"], name => Assert.Equal("ok", Verify(_root.Combine(name))));
+        Assert.Contains("Une seule partie", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Split-Image", File.ReadAllText(_root.Combine("dism.txt")), StringComparison.Ordinal);
     }
 
     [WimToolsFact]

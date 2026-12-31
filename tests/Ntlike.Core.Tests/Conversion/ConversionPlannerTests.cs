@@ -43,6 +43,8 @@ public sealed class ConversionPlannerTests
         var wim = Source(@"D:\a.wim");
         Assert.Equal(["sources", "copy", "verify", "finish"], Steps(Request(wim)));
         Assert.Equal(["sources", "split", "verify", "finish"], Steps(Request(wim, @"D:\b.swm", format: InstallImageFormat.Swm)));
+        Assert.Equal(["sources", "split", "verify", "finish"], Steps(Request(wim with { ImageBytes = (3800L << 20) + 1 }, @"D:\b.swm", format: InstallImageFormat.Swm)));
+        Assert.Equal(["sources", "copy", "verify", "finish"], Steps(Request(wim with { ImageBytes = 3800L << 20 }, @"D:\b.swm", format: InstallImageFormat.Swm)));
         Assert.Equal(["sources", "edition-1", "edition-2", "verify", "finish"], Steps(Request(wim, @"D:\b.esd", format: InstallImageFormat.Esd)));
         Assert.Equal(["sources", "edition-1", "edition-2", "verify", "finish"], Steps(Request(wim) with { Compression = CompressionKind.Fast }));
         Assert.Equal(["sources", "edition-1", "information", "split", "verify", "finish"], Steps(Request(wim, @"D:\b.swm", format: InstallImageFormat.Swm) with { Editions = [new(0, 2) { Name = "A" }] }));

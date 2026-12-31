@@ -334,8 +334,10 @@ public static partial class ConversionPlanner
         var source = job.Only;
         if (split && job.TakesAll && !changes && source.Format == InstallImageFormat.Wim && request.Compression is null)
         {
-            // Un WIM se découpe sans passer par une copie.
-            yield return SplitStep(job, scripts, job.Editions[0].Edition.Source, ImageOf(source), target, source.ImageBytes, delete: false);
+            // Un WIM se découpe sans passer par une copie ; celui qui tient dans une partie, que DISM refuse de découper, est cette partie.
+            yield return source.ImageBytes > (long)request.PartSizeMb << 20
+                ? SplitStep(job, scripts, job.Editions[0].Edition.Source, ImageOf(source), target, source.ImageBytes, delete: false)
+                : CopyStep(job, scripts, source, target);
             yield break;
         }
 
@@ -344,15 +346,7 @@ public static partial class ConversionPlanner
         var placeholders = new HashSet<int>();
         if (job.CanCopy)
         {
-            yield return new PlanStep
-            {
-                Id = Prefix + "copy",
-                Title = "Copie de " + source.Name,
-                Phase = PlanPhase.Export,
-                IsLongRunning = true,
-                DiskSpace = [new DiskSpaceNeed(image, source.ImageBytes)],
-                Actions = [scripts.Create("Copier l'image", ConversionScripts.Library.Dism, "CopyImage.ps1", ("NtlSource", job.Editions[0].Edition.Source), ("NtlImage", ImageOf(source)), ("NtlTarget", image))],
-            };
+            yield return CopyStep(job, scripts, source, image);
         }
         else
         {
@@ -438,6 +432,16 @@ public static partial class ConversionPlanner
             return values;
         }
     }
+
+    private static PlanStep CopyStep(Job job, ConversionScripts scripts, ConversionSource source, string target) => new()
+    {
+        Id = Prefix + "copy",
+        Title = "Copie de " + source.Name,
+        Phase = PlanPhase.Export,
+        IsLongRunning = true,
+        DiskSpace = [new DiskSpaceNeed(target, source.ImageBytes)],
+        Actions = [scripts.Create("Copier l'image", ConversionScripts.Library.Dism, "CopyImage.ps1", ("NtlSource", job.Editions[0].Edition.Source), ("NtlImage", ImageOf(source)), ("NtlTarget", target))],
+    };
 
     private static string Placeholder(ConvertedEdition edition) => "NTLike-" + ScriptText.Int(edition.Index);
 

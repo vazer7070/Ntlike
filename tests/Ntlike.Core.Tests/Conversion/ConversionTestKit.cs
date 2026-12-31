@@ -64,8 +64,9 @@ internal static partial class ConversionTestKit
         }) { Flags = edition };
 
     /// <summary>
-    /// Remplaçant de dism.exe, fait avec wimtools : comme le vrai, ajoute à la suite et retire le nom affiché d'une édition exportée sous un autre
-    /// nom (<c>/DestinationName</c>). Plus strict que lui (10.0.15063 et 10.0.26100) : refuse un nom déjà présent (183), une compression « recovery » hors d'un
+    /// Remplaçant de dism.exe, fait avec wimtools : comme le vrai, ajoute à la suite, retire le nom affiché d'une édition exportée sous un autre
+    /// nom (<c>/DestinationName</c>) et refuse de découper une image qui tient dans une partie (87) ; <c>NTL_PART_MB</c> découpe une petite image, comme
+    /// une grande. Plus strict que lui (10.0.15063 et 10.0.26100) : refuse un nom déjà présent (183), une compression « recovery » hors d'un
     /// .esd et le découpage d'un ESD (87), et ne marque l'édition de démarrage que sur demande (<c>/Bootable</c>).
     /// </summary>
     private const string Dism = """
@@ -104,6 +105,7 @@ internal static partial class ConversionTestKit
             exit 0;;
           split-image)
             src=$(p "${o[imagefile]}"); [[ "$src" == *.esd ]] && { echo "Error: 87"; exit 87; }
+            [ -z "$NTL_PART_MB" ] && [ "$(wc -c < "$src")" -le $((${o[filesize]} * 1048576)) ] && { echo "Error: 87"; exit 87; }
             wimlib-imagex split "$src" "$(p "${o[swmfile]}")" "${NTL_PART_MB:-${o[filesize]}}" $check >/dev/null || exit 13;;
           capture-image)
             [ "${o[compress]}" = recovery ] && { echo "Error: 87"; exit 87; }

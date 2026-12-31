@@ -38,7 +38,8 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
   avant d'effacer le dossier de travail. L'effacement de l'ancien n'est plus qu'un avertissement s'il échoue. Un ISO et un disque remplacent l'ancien d'un
   seul geste. Ce qu'une conversion tuée a laissé monté est fermé au début de la suivante.
 - **Jeu découpé** : seules les parties nommées d'après le résultat sont remplacées ; une copie du jeu, qui a le même identifiant, reste. Les parties d'une
-  autre image au même nom arrêtent le plan sans `--force`, et sont nommées dans la confirmation (`FindForeignParts`).
+  autre image au même nom arrêtent le plan sans `--force`, et sont nommées dans la confirmation (`FindForeignParts`). DISM refuse (code 87) de
+  découper une image qui tient dans une partie : elle est cette partie, copiée ou renommée.
 - **Une image n'est jamais modifiée sur place** : supprimer une édition est exporter les autres, dans l'ordre voulu.
 - **Noms** : l'édition dont le nom est déjà pris reçoit un nom provisoire, puis le bon. Avec un nom provisoire (`/DestinationName`), DISM efface le nom montré
   (`DISPLAYNAME`) : il est réécrit aussi. DISM ne sait changer ni le nom montré, ni la description montrée, ni l'identifiant : `WimContainer.cs` réécrit le XML
@@ -87,7 +88,8 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 - Deux DISM signés par Microsoft, 10.0.15063 et 10.0.26100 (celui du kit de déploiement, de la famille de la machine d'essai), lancés sous Wine le 31 décembre 2026
   sur de petites images, font de même : `/Export-Image` accepte deux fois la même édition et un nom déjà pris, garde tailles et nombres de fichiers, retire le nom montré avec
   `/DestinationName`, garde la marque de démarrage même sans `/Bootable`, ESD compris, et accepte `recovery` pour un `.wim` ; `/Split-Image` donne le même identifiant à
-  toutes les parties, y écrit toutes les éditions et retire la marque de démarrage ; `/Get-ImageInfo` lit la première partie seule. `/CheckIntegrity` refuse un fichier
+  toutes les parties, y écrit toutes les éditions, retire la marque de démarrage et refuse (code 87, 6.3.9600 aussi) une image qui tient dans une partie ;
+  `/Get-ImageInfo` lit la première partie seule, et un WIM entier nommé `.swm`. `/CheckIntegrity` refuse un fichier
   dont un octet a changé (code 112). `/List-Image` ne fait que lire l'image ; `Get-WindowsImageContent` l'ouvre en écriture et échoue sur une ISO.
 - `tests/EndToEnd/Test-Convert.ps1`, mode `convertir` de l'essai complet : tout avec le vrai DISM. Jamais lancé à ce jour sur un vrai Windows. Ses lectures qui se passent de DISM
   (en-tête d'un fichier WIM, `ei.cfg`, programmes lancés par une conversion) sont dans `TestConvertTests`.
