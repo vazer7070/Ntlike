@@ -95,6 +95,21 @@ public sealed class HyperVTrialHostTests : IDisposable
         Assert.Empty(await Host.FindAsync(Layout));
     }
 
+    /// <summary>Windows peut laisser hors connexion un disque qu'il attache : il est mis en ligne, et son témoin reste lisible ; sinon c'est dit.</summary>
+    [UnixPowerShellFact]
+    public async Task OfflineDisk_IsPutOnline_OrSaid()
+    {
+        var machine = Machine() with { DataDisk = new TrialDataDisk(120, First: true) };
+        _world.Set("Offline", "$true");
+        await Host.CreateAsync(machine, Layout);
+        Assert.Equal(["attacher donnees.vhdx ReadWrite", "en ligne", "détacher donnees.vhdx"], _world.Calls().Skip(2).Take(3));
+        Assert.Contains("temoin.bin", await Host.FingerprintAsync(machine, Layout), StringComparison.Ordinal);
+
+        _world.Fail = "Set-Disk";
+        var error = await Assert.ThrowsAsync<TrialHostException>(() => Host.FingerprintAsync(machine, Layout));
+        Assert.Contains("hors connexion", error.Message + error.Detail, StringComparison.Ordinal);
+    }
+
     [UnixPowerShellTheory]
     [InlineData("'noir', 'message', 'message', 'noir', 'logo'", 3)]
     [InlineData("'logo', 'message', 'logo'", 2)]

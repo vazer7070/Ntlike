@@ -32,6 +32,8 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 | `convert:disk` | celui du disque virtuel d'une construction | VHDX qui démarre |
 | `convert:finish` | `Replace.ps1` ou `ReplaceFolder.ps1` | Ferme les sources et met le résultat à sa place |
 
+- **Disque hors connexion** : Windows y laisse un disque attaché selon sa stratégie, ou si un disque de même identifiant est déjà là. `OpenSources.ps1` le
+  met en ligne ; si Windows refuse, l'erreur le dit.
 - **Rien d'incomplet ne reste** : le résultat naît dans `<destination>.ntlike`, sur le même volume, et prend sa place par un changement de nom. Ce qu'il remplace
   attend à côté, dans `<destination>.ntlike-ancien`, avec la liste de ce qui bouge (`ntlike-liste.json`, écrite avant le premier déplacement) et une marque
   quand tout est en place (`ntlike-complet`) : l'annulation, un échec ou la conversion suivante y retrouvent l'original (`Aside.ps1`, `Recover.ps1`), toujours
