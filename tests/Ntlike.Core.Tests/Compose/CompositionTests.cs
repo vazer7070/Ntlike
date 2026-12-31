@@ -165,7 +165,7 @@ public sealed class CompositionTests : IDisposable
             new(new Composition { Name = "Parc" }, new CompositionState { Pending = new PendingComposition("20260101-010101", "e", "b", []) }),
         ];
 
-        Assert.Equal(owner, CompositionStore.OwnerOf(new BuildJournal { Id = id, Composition = written }, kept));
-        Assert.Null(CompositionStore.OwnerOf(new BuildJournal { Id = id }, []));
+        Assert.Equal(owner, CompositionStore.OwnerOf(new BuildJournal { Workspace = @"D:\NTLike", Id = id, Composition = written }, kept));
+        Assert.Null(CompositionStore.OwnerOf(new BuildJournal { Workspace = @"D:\NTLike", Id = id }, []));
     }
 }
