@@ -218,6 +218,23 @@ public class PostSetupAnalyzerTests
         Assert.DoesNotContain(PostSetupIssueCodes.WingetUnsupportedBuild, Codes(preset, build: null));
     }
 
+    /// <summary>winget n'est livré qu'avec Windows Server 2025, et seulement avec bureau.</summary>
+    [Theory]
+    [InlineData("Server", 17763, true)]
+    [InlineData("Server", 25398, true)]
+    [InlineData("Server Core", 26100, true)]
+    [InlineData("Server", 26100, false)]
+    [InlineData("Client", 17763, false)]
+    public void WingetBuildWarning_KnowsWindowsServer(string installationType, int build, bool expected)
+    {
+        var info = TestContexts.Windows11Pro(build: build);
+        info.InstallationType = installationType;
+
+        var codes = Codes(NewPreset(p => p.PostSetup.Software.Add(Winget("7-Zip", "7zip.7zip"))), info: info);
+
+        Assert.Equal(expected, codes.Contains(PostSetupIssueCodes.WingetUnsupportedBuild));
+    }
+
     [Fact]
     public void ValidItems_RaiseNoWarningOrError()
     {

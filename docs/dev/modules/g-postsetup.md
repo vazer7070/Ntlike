@@ -355,7 +355,7 @@ stade `Early`, donc avant l'attente du réseau ; imprimantes au stade `BeforeSof
   un chemin relatif part de ce dossier.
 - `secretArguments` : remplace `{secret}` dans les arguments, ou s'ajoute à la fin (§ 9).
 - Les identifiants de la source `msstore`, inutilisables en SYSTEM, sont signalés (`NTL-POST-029`) ; winget n'est pas
-  pris en charge sur Windows Server 2022 (build 20348) ni sur Windows 10 antérieur à 1809 (`NTL-POST-036`).
+  pris en charge sur Windows Server antérieur à 2025, sur Server Core ni sur Windows 10 antérieur à 1809 (`NTL-POST-036`).
 
 ### Récupération à la construction (`embed`, `PostSetup/Embedding`)
 
