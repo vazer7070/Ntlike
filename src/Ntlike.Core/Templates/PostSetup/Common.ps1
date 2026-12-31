@@ -109,6 +109,12 @@ function Write-NtlikeOutputRecord {
 }
 
 function Enable-NtlikeTls12 {
+function ConvertTo-NtlikeQuoted {
+    # Chaîne littérale entre apostrophes ; PowerShell ferme aussi une chaîne sur les apostrophes typographiques.
+    param([string]$Text)
+    return "'" + ($Text -replace "(['\u2018\u2019\u201A\u201B])", '$1$1') + "'"
+}
+
     # Windows PowerShell 5.1 (.NET Framework) : ajoute TLS 1.2 aux protocoles autorisés.
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12

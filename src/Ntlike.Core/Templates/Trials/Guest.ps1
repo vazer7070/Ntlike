@@ -21,12 +21,14 @@ function Get-NtlRegistry {
 }
 
 function Get-NtlAccounts {
+    # Le module LocalAccounts date de PowerShell 5.1. Le nom du groupe dépend de la langue.
+    $group = (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')).Translate([System.Security.Principal.NTAccount]).Value
     $administrators = @{}
-    foreach ($member in @(([ADSI]('WinNT://./' + (Get-LocalGroup -SID 'S-1-5-32-544').Name + ',group')).psbase.Invoke('Members'))) {
+    foreach ($member in @(([ADSI]('WinNT://./' + $group.Substring($group.IndexOf('\') + 1) + ',group')).psbase.Invoke('Members'))) {
         $sid = New-Object System.Security.Principal.SecurityIdentifier ([byte[]]$member.GetType().InvokeMember('objectSid', 'GetProperty', $null, $member, $null)), 0
         $administrators[$sid.Value] = $true
     }
-    foreach ($user in @(Get-LocalUser)) { [ordered]@{ name = [string]$user.Name; enabled = [bool]$user.Enabled; administrator = $administrators.ContainsKey($user.SID.Value) } }
+    foreach ($user in @(Get-CimInstance -ClassName Win32_UserAccount -Filter 'LocalAccount=TRUE')) { [ordered]@{ name = [string]$user.Name; enabled = (-not $user.Disabled); administrator = $administrators.ContainsKey([string]$user.SID) } }
 }
 
 function Get-NtlEvents {

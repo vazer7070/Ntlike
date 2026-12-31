@@ -9,8 +9,15 @@ namespace Ntlike.Core.Unattend;
 /// <summary>Passe specialize : nom, propriétaire, fuseau, commandes, Bureau à distance, activation et jonction.</summary>
 public sealed partial class UnattendGenerator
 {
-    /// <summary>Active le compte Administrateur intégré, quel que soit son nom localisé (RID 500).</summary>
+    /// <summary>
+    /// Active le compte Administrateur intégré, quel que soit son nom localisé (RID 500). Par WMI : <c>Enable-LocalUser</c> n'existe pas avant
+    /// PowerShell 5.1.
+    /// </summary>
     internal const string EnableAdministratorCommand =
+        "powershell.exe -NoProfile -NonInteractive -Command \"Get-WmiObject Win32_UserAccount -Filter 'LocalAccount=TRUE' | Where-Object { $_.SID -like 'S-1-5-21-*-500' } | ForEach-Object { $_.Disabled = $false; $_.Put() }\"";
+
+    /// <summary>La même commande dans les fichiers de réponses écrits avant.</summary>
+    internal const string FormerEnableAdministratorCommand =
         "powershell.exe -NoProfile -NonInteractive -Command \"Get-LocalUser | Where-Object { $_.SID.Value -like 'S-1-5-21-*-500' } | Enable-LocalUser\"";
 
     /// <summary>Autorise l'OOBE sans connexion réseau (BypassNRO, efficacité variable selon la build).</summary>

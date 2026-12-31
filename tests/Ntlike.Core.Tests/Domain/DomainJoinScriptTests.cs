@@ -1,6 +1,7 @@
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.PostSetup;
@@ -49,7 +50,7 @@ public sealed class DomainJoinScriptTests
             Write-Output "RENAME|$NewName"
             $machine.Pending = $NewName
         }
-        function Add-LocalGroupMember { param([string]$SID, [string]$Member, $ErrorAction) Write-Output "ADMIN|$Member" }
+        function Add-NtlikeAdministrator { param([string]$Member) [Console]::Out.WriteLine("ADMIN|$Member"); return $true }
         function Add-Computer {
             param([string]$DomainName, [pscredential]$Credential, [string[]]$Options, [string]$OUPath, [switch]$Force, $ErrorAction)
             $code = 0
@@ -115,9 +116,9 @@ public sealed class DomainJoinScriptTests
             function Unregister-ScheduledTask { param($TaskName, $TaskPath, [switch]$Confirm) Write-Output "END|$TaskPath$TaskName" }
             $script:NtlikeUtf8Bom = New-Object System.Text.UTF8Encoding($true)
             $script:resolved = $false
-            function Add-LocalGroupMember { param([string]$SID, [string]$Member, $ErrorAction)
+            function Add-NtlikeAdministrator { param([string]$Member)
                 if (-not $script:resolved) { throw "$Member introuvable" }
-                [Console]::Out.WriteLine("ADMIN|$SID|$Member") }
+                [Console]::Out.WriteLine("ADMIN|$Member"); return $true }
             """;
         const string AfterRestart = """
             $retry = Join-Path $NtlikeRoot 'Scripts/LocalAdministrators.ps1'
@@ -135,12 +136,62 @@ public sealed class DomainJoinScriptTests
 
         var library = EmbeddedTemplates.ReadText("PostSetup/Maintenance.ps1").TrimStart('\uFEFF');
         library = library[library.IndexOf("function Register-NtlikeAdministratorRetry", StringComparison.Ordinal)..library.IndexOf("function Unregister-NtlikeDeferredTask", StringComparison.Ordinal)];
-        var output = Run(Settings(), "0", library + Setup, afterJoin: AfterRestart);
+        var output = Run(Settings(), "0", ScriptChecks.Function("PostSetup/Common.ps1", "ConvertTo-NtlikeQuoted") + library + Setup, afterJoin: AfterRestart);
 
         Assert.Contains(@"LOG|Warning|Impossible d'ajouter CORP\Support aux administrateurs locaux : CORP\Support introuvable", output);
         Assert.Equal(
-            [@"TASK|\NTLike\LocalAdministrators|SYSTEM|True", "SYNTAX|0", @"ADMIN|S-1-5-32-544|CORP\Support", @"END|\NTLike\LocalAdministrators", "LEFT|False", @"LOGFILE|CORP\Support ajouté aux administrateurs locaux."],
+            [@"TASK|\NTLike\LocalAdministrators|SYSTEM|True", "SYNTAX|0", @"ADMIN|CORP\Support", @"END|\NTLike\LocalAdministrators", "LEFT|False", @"LOGFILE|CORP\Support ajouté aux administrateurs locaux."],
             output.Where(l => l.Split('|')[0] is "TASK" or "SYNTAX" or "ADMIN" or "END" or "LEFT" or "LOGFILE"));
+    }
+
+    /// <summary>
+    /// Le module LocalAccounts n'existe pas avant PowerShell 5.1 : le compte est ajouté par ADSI, sous son SID, au groupe trouvé par le sien.
+    /// </summary>
+    [Theory]
+    [InlineData(0, @"WinNT://./Administrateurs,group|WinNT://S-1-5-21-1-2-3-1104", "True")]
+    [InlineData(unchecked((int)0x80070562), @"WinNT://./Administrateurs,group|WinNT://S-1-5-21-1-2-3-1104", "False")]
+    [InlineData(unchecked((int)0x80070005), @"WinNT://./Administrateurs,group|WinNT://S-1-5-21-1-2-3-1104", "refus")]
+    public void Administrators_are_added_without_the_LocalAccounts_module(int code, string call, string result)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var script = $$"""
+            $ErrorActionPreference = 'Stop'
+            Add-Type -TypeDefinition 'public class Groupe { public int Code; public string Path; public Groupe psbase { get { return this; } } public object Invoke(string m, string p) { System.Console.WriteLine(Path + "|" + p); if (Code != 0) { throw new System.Reflection.TargetInvocationException(new System.Runtime.InteropServices.COMException("refus", Code)); } return null; } }'
+            function New-Object { param([string]$TypeName, [object[]]$ArgumentList)
+                $value = [string]$ArgumentList[0]
+                if ($TypeName -eq 'System.DirectoryServices.DirectoryEntry') { $entry = [Groupe]@{ Code = {{code}}; Path = $value }; return $entry }
+                $answer = @{ 'S-1-5-32-544' = 'VORDEFINIERT\Administrateurs'; 'CORP\Support' = 'S-1-5-21-1-2-3-1104' }[$value]
+                $found = [pscustomobject]@{ Value = $answer }
+                $found | Add-Member -MemberType ScriptMethod -Name Translate -Value { param($type) return $this }
+                return $found
+            }
+
+            """
+            + ScriptChecks.Function("PostSetup/Maintenance.ps1", "Add-NtlikeAdministrator")
+            + "try { Write-Output (Add-NtlikeAdministrator -Member 'CORP\\Support') } catch { Write-Output $_.Exception.GetBaseException().Message }\n";
+        var run = PowerShellRunner.Run(script);
+
+        Assert.True(run.ExitCode == 0, run.StandardError + run.StandardOutput);
+        Assert.Equal([call, result], run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    /// <summary>PowerShell ferme aussi une chaîne sur les apostrophes typographiques.</summary>
+    [Fact]
+    public void Quoted_values_come_back_unchanged()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        const string Value = "l'été ‘a’ ‚b‛ $x";
+        var run = PowerShellRunner.Run(ScriptChecks.Function("PostSetup/Common.ps1", "ConvertTo-NtlikeQuoted") + "$v = " + PowerShellLiteral.Quote(Value) + "\nWrite-Output ((& ([scriptblock]::Create((ConvertTo-NtlikeQuoted -Text $v)))) -ceq $v)\n");
+
+        Assert.Equal("True", run.StandardOutput.Trim());
     }
 
     private static IEnumerable<string> Joins(IEnumerable<string> output) => output.Where(l => l.StartsWith("JOIN|", StringComparison.Ordinal));

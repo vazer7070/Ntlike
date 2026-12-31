@@ -281,7 +281,7 @@ fois au plan).
 Comptes de jonction : un UPN (`nom@domaine`) est utilisé tel quel ; sinon `CredentialDomain\nom` (domaine du compte,
 NetBIOS ou DNS, par défaut le domaine joint). Administrateurs locaux (`LocalAdministrators`) : `DOMAINE\Nom`,
 `nom@domaine` ou `Nom` (complété par le domaine joint) ; ajoutés au groupe `S-1-5-32-544` (nom localisé) par
-`Add-LocalGroupMember`, un membre déjà présent n'étant pas une erreur. Juste après la jonction, avant le redémarrage, Windows
+ADSI (`Add-NtlikeAdministrator`, sans le module LocalAccounts de PowerShell 5.1), un membre déjà présent n'étant pas une erreur. Juste après la jonction, avant le redémarrage, Windows
 peut ne pas encore résoudre ces noms : ceux qui manquent sont confiés à la tâche SYSTEM `\NTLike\LocalAdministrators`
 (`Scripts\LocalAdministrators.ps1`, sans secret, au démarrage pendant sept jours au plus), qui réessaie pendant dix minutes, note le
 résultat dans `LocalAdministrators.log` et se supprime une fois tous les membres ajoutés.
@@ -611,7 +611,7 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 - Encodage du blob attendu par `djoin /requestodj /loadfile` : UTF-16 (écrit par `/savefile`) supposé, autre encodage
   signalé (NTL-DOM-034) mais non bloquant.
 - Administrateurs locaux donnés sans domaine (`Nom`) : complétés par le nom **DNS** du domaine
-  (`corp.contoso.local\Nom`), forme non vérifiée avec `Add-LocalGroupMember` et `DomainAccounts` ; préférer
+  (`corp.contoso.local\Nom`), forme non vérifiée avec `Add-NtlikeAdministrator` et `DomainAccounts` ; préférer
   `DOMAINE\Nom` ou `nom@domaine`.
 - Une carte filaire intégrée sans câble est vue par Windows, pas par FOS : avec un dock seul, l'extension d'inscription de FOG et le poste ne
   peuvent pas partir de la même adresse. `fogHost` fait suivre celle de FOG.

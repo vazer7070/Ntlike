@@ -32,6 +32,38 @@ public sealed class GuestScriptTests : IDisposable
     [UnixPowerShellFact]
     public void Secrets_AreAllSearched_WhenTheDateOfTheBuildIsNotOne() => Assert.Equal(DateTime.MinValue, Since("hier"));
 
+    /// <summary>Comptes lus par WMI et ADSI, présents partout : le module LocalAccounts n'existe pas avant PowerShell 5.1.</summary>
+    [UnixPowerShellFact]
+    public void Accounts_AreReadWithoutTheLocalAccountsModule()
+    {
+        const string administrator = "S-1-5-21-1-2-3-500";
+        const string child = "S-1-5-21-1-2-3-1001";
+        var functions = ScriptChecks.Function("Trials/Guest.ps1", "Get-NtlAccounts");
+        // Le fournisseur ADSI n'existe que sous Windows : seule la lecture de ses membres est remplacée.
+        var from = functions.IndexOf("@(([ADSI]", StringComparison.Ordinal);
+        Assert.Contains("'WinNT://./'", functions, StringComparison.Ordinal);
+        functions = functions[..from] + "@((Get-Membres $group))) {" + functions[functions.IndexOf('\n', from)..];
+        functions = functions.Replace("([byte[]]$member.GetType().InvokeMember('objectSid', 'GetProperty', $null, $member, $null)), 0", "$member", StringComparison.Ordinal);
+        var run = PowerShellRunner.Run($$"""
+            $ErrorActionPreference = 'Stop'
+            function New-Object { param([string]$TypeName, [object[]]$ArgumentList)
+                $found = [pscustomobject]@{ Value = [string]$ArgumentList[0] }
+                $found | Add-Member -MemberType ScriptMethod -Name Translate -Value { param($type) return [pscustomobject]@{ Value = 'PRÉDÉFINI\Administrateurs' } }
+                return $found
+            }
+            function Get-Membres { param($Group) if ($Group -ne 'PRÉDÉFINI\Administrateurs') { throw $Group }; return '{{administrator}}' }
+            function Get-CimInstance { param([string]$ClassName, [string]$Filter)
+                if ($ClassName -ne 'Win32_UserAccount' -or $Filter -ne 'LocalAccount=TRUE') { throw 'Requête non valide' }
+                [pscustomobject]@{ Name = 'Admin'; Disabled = $true; SID = '{{administrator}}' }; [pscustomobject]@{ Name = 'enfant'; Disabled = $false; SID = '{{child}}' } }
+
+            """ + functions + "Write-Output (ConvertTo-Json -Compress -InputObject @(Get-NtlAccounts))\n");
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        Assert.Equal(
+            """[{"name":"Admin","enabled":false,"administrator":true},{"name":"enfant","enabled":true,"administrator":false}]""",
+            run.StandardOutput.Trim());
+    }
+
     private DateTime Since(string date)
     {
         var guest = EmbeddedTemplates.ReadText("Trials/Guest.ps1").TrimStart('\uFEFF')

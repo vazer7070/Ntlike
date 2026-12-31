@@ -137,7 +137,7 @@ public sealed class DomainPlannerTests
         Assert.Contains("$ntlJoinParameters['OUPath'] = 'OU=Postes,DC=corp,DC=contoso,DC=local'", script, StringComparison.Ordinal);
         Assert.Contains("Add-Computer @ntlJoinParameters", script, StringComparison.Ordinal);
         Assert.Contains(@"@('corp.contoso.local\Support', 'CORP\Admins poste')", script, StringComparison.Ordinal);
-        Assert.Contains("Add-LocalGroupMember -SID 'S-1-5-32-544'", script, StringComparison.Ordinal);
+        Assert.Contains("Add-NtlikeAdministrator -Member $ntlMember", script, StringComparison.Ordinal);
         Assert.Contains("Request-NtlikeReboot", script, StringComparison.Ordinal);
         Assert.Contains("throw \"Jonction au domaine", script, StringComparison.Ordinal);
         Assert.DoesNotContain("ConvertTo-SecureString", script, StringComparison.Ordinal);
@@ -162,7 +162,7 @@ public sealed class DomainPlannerTests
         ScriptChecks.AssertPowerShell51(script);
         Assert.Contains("$ntlJoinUser = 'svc-join@corp.contoso.local'", script, StringComparison.Ordinal);
         Assert.DoesNotContain("$ntlJoinParameters['OUPath'] =", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("Add-LocalGroupMember", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Add-NtlikeAdministrator", script, StringComparison.Ordinal);
         Assert.DoesNotContain("Request-NtlikeReboot", script, StringComparison.Ordinal);
         Assert.False(context.Contributions.RebootRequired);
         Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-035" && i.Severity == IssueSeverity.Info);

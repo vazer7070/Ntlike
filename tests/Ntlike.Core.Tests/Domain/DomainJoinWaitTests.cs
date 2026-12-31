@@ -44,7 +44,7 @@ public sealed class DomainJoinWaitTests
             return [pscustomobject]@{ ComputerName = $pending }
         }
         function Rename-Computer { param([string]$NewName, [switch]$Force, $ErrorAction) Say "RENAME|$NewName"; $script:pending = $NewName }
-        function Add-LocalGroupMember { param([string]$SID, [string]$Member, $ErrorAction) }
+        function Add-NtlikeAdministrator { param([string]$Member) return $true }
         function Add-Computer { param([string]$DomainName, [pscredential]$Credential, [string[]]$Options, [string]$OUPath, [switch]$Force, $ErrorAction)
             if ($Credential.GetNetworkCredential().Password -cne $env:NTL_PASSWORD) { throw 'mot de passe incorrect' }
             Say "JOIN|$script:pending|$($Credential.UserName)" }
