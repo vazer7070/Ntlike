@@ -91,6 +91,30 @@ public sealed partial class BuildReportTests
         Assert.Equal(link is null ? [] : [link], Regex.Matches(beside, "href=\"([^\"]*)\"").Select(m => m.Groups[1].Value));
     }
 
+    /// <summary>L'image d'un support, traitée sur place : le rapport n'entre pas dans le support, qui peut devenir une ISO.</summary>
+    [Theory]
+    [InlineData(@"E:\support\sources\install.wim", @"E:\support\sources\boot.wim", @"C:\NTLike\Output")]
+    [InlineData(@"E:\support\Sources\install.wim", @"E:\support\setup.exe", @"C:\NTLike\Output")]
+    [InlineData(@"C:\Autre\Media\sources\install.esd", @"C:\Autre\Media\sources\setup.exe", @"C:\NTLike\Output")]
+    [InlineData(@"E:\sources\install.wim", @"E:\sources\lisez-moi.txt", @"E:\sources")]
+    [InlineData(@"E:\images\install.wim", @"E:\images\boot.wim", @"E:\images")]
+    public void The_report_never_enters_a_media(string output, string other, string? expected)
+    {
+        var files = new InMemoryFileSystem();
+        files.AddFile(output, "x");
+        files.AddFile(other, "x");
+        var journal = Journal(Step("image"));
+        journal.Outputs = [new JournalOutput("Image d'installation", output, 1)];
+
+        Assert.Equal(expected, Folder());
+
+        // Une ISO hors du support garde le rapport près d'elle.
+        journal.Outputs.Add(new JournalOutput("ISO", @"D:\ISO\poste.iso", 1));
+        Assert.Equal(expected == @"C:\NTLike\Output" ? @"D:\ISO" : expected, Folder());
+
+        string? Folder() => WinPath.GetDirectoryName(BuildReportWriter.Write(files, new BuildPlan { Layout = new WorkspaceLayout(@"C:\NTLike"), PresetName = "Poste" }, journal));
+    }
+
     [Fact]
     public void A_log_kept_in_a_personal_folder_is_only_named()
     {
