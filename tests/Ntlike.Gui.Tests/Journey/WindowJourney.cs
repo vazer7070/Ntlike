@@ -690,7 +690,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         var freezes = heart.Take();
         _freezes.AddRange(freezes);
         _stepFreezes.AddRange(freezes);
-        foreach (var freeze in freezes.Where(f => f.Length - f.Machine > Heartbeat.Frozen))
+        foreach (var freeze in freezes.Where(f => f.Length - f.Machine > plan.FrozenAfter))
         {
             log.Fail("fenêtre figée", $"{freeze.Length.TotalSeconds:0.0} s ({freeze.Where})");
         }

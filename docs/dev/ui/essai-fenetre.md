@@ -21,8 +21,9 @@
 ## Ce qui est surveillé tout du long
 
 `Heartbeat` envoie un message au fil de la fenêtre toutes les 50 ms : au-delà de 250 ms, l'attente est écrite avec la page et l'action ;
-au-delà de 2 s, c'est un échec. Une erreur de liaison, une exception, une erreur du journal d'activité, une boîte de message du programme
-et, hors de `--part telechargement`, tout contact avec un autre ordinateur sont aussi des échecs.
+au-delà de 2 s, c'est un échec (30 s dans un essai ordinaire, sur un ordinateur occupé à autre chose). Une erreur de liaison, une
+exception, une erreur du journal d'activité, une boîte de message du programme et, hors de `--part telechargement`, tout contact avec un
+autre ordinateur sont aussi des échecs.
 
 La fenêtre ne contacte rien d'elle-même au démarrage. La page « Télécharger » lit ses listes dès qu'elle s'ouvre : le parcours ne l'ouvre
 que dans sa propre partie.

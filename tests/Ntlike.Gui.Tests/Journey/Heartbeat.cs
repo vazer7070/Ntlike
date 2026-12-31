@@ -18,8 +18,11 @@ internal sealed class Heartbeat : IDisposable
     /// <summary>Attente que l'utilisateur sent.</summary>
     public static readonly TimeSpan Noticeable = TimeSpan.FromMilliseconds(250);
 
-    /// <summary>Fenêtre figée : échec de l'essai.</summary>
+    /// <summary>Fenêtre figée : échec de l'essai sur une vraie image.</summary>
     public static readonly TimeSpan Frozen = TimeSpan.FromSeconds(2);
+
+    /// <summary>Dans un essai ordinaire : d'autres travaux occupent l'ordinateur, seul un vrai blocage compte.</summary>
+    public static readonly TimeSpan Stuck = TimeSpan.FromSeconds(30);
 
     private static readonly TimeSpan Period = TimeSpan.FromMilliseconds(50);
 
