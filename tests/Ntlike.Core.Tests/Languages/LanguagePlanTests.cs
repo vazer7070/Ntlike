@@ -245,6 +245,43 @@ public class LanguagePlanTests
         Assert.DoesNotContain(Plan(false).Issues, i => i.Code == "NTL-LANG-019");
     }
 
+    /// <summary>Un support qui a déjà les textes n'en attend pas d'une source ; des fichiers WinPE-Setup, que rien n'y prend, ne comptent pas.</summary>
+    [Theory]
+    [InlineData(@"sources\de-de\setup.exe.mui", false)]
+    [InlineData(@"sources\es-es\setup.exe.mui", true)]
+    [InlineData(@"x64\WinPE_OCs\de-de\WinPE-Setup_de-de.cab", true)]
+    public void SetupTextsOfTheMediaItself_AreNotMissing(string file, bool isTold)
+    {
+        var plan = Build(
+            p =>
+            {
+                p.Languages.Add = ["de-DE"];
+                p.Languages.Setup = p.BootImage.Enabled = p.BootImage.ProcessSetup = true;
+            },
+            Inputs().AddImage(TestContexts.IsoRequest().SourcePath, [@"sources\install.wim", file]));
+
+        Assert.Equal(isTold, plan.Issues.Any(i => i.Code == "NTL-LANG-019"));
+    }
+
+    /// <summary>Avec une édition par langue, chacune a la sienne par défaut : seule celle que le preset nomme est dite demandée.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("es-es")]
+    public void OneEditionPerLanguage_OnlyTheLanguageOfThePreset_IsSaidAsked(string? main)
+    {
+        var plan = Build(p =>
+        {
+            p.Languages.Add = ["de-DE", "es-ES"];
+            p.Languages.Layout = LanguageLayout.ImagePerLanguage;
+            p.Languages.Default = main;
+            p.Languages.Setup = p.BootImage.Enabled = p.BootImage.ProcessSetup = true;
+        });
+
+        var issues = plan.Issues.Where(i => i.Code == "NTL-LANG-019").ToList();
+        Assert.Equal(2, issues.Count);
+        Assert.Equal(main is null ? [] : ["es-ES reste la langue par défaut demandée."], issues.SelectMany(i => i.Detail!.Split('\n')).Where(l => l.Contains("reste", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void OneEditionPerLanguage_DuplicatesTheEditions_AndEachGetsItsLanguage()
     {

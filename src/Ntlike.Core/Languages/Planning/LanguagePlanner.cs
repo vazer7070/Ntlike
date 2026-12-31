@@ -557,11 +557,17 @@ internal static class LanguagePlanner
         if (options.Setup)
         {
             var withoutTexts = request.Packages.Where(t => !request.Installed.Contains(t, StringComparer.OrdinalIgnoreCase) && !sources.Exists(s => s.FindSetup(t, architecture) is not null)).ToList();
+            if (withoutTexts.Count > 0 && context is { MediaRoot: not null, Inputs.IsAvailable: true, Request.SourcePath: { Length: > 0 } path } && LanguageSource.Read(context.Inputs, WinPath.Normalize(path)) is { } media)
+            {
+                withoutTexts.RemoveAll(media.HasSetupTexts);
+            }
+
             if (withoutTexts.Count > 0)
             {
                 add(IssueSeverity.Warning, LanguageIssueCodes.SetupTextsNotFound, $"Textes du programme d'installation absents des sources : {PlanningSupport.FormatList(withoutTexts, 4)}.", "languages.setup",
                     "Ils viennent d'un support de Windows dans cette langue, ou des fichiers WinPE-Setup du dossier WinPE_OCs."
-                    + (AsksSetupLanguage(request) && withoutTexts.Contains(request.Default!, StringComparer.OrdinalIgnoreCase) ? $"\n{request.Default} reste la langue par défaut demandée." : string.Empty));
+                    + (AsksSetupLanguage(request) && request.Default!.Equals(LanguageCatalog.Normalize(options.Default ?? string.Empty), StringComparison.OrdinalIgnoreCase) && withoutTexts.Contains(request.Default, StringComparer.OrdinalIgnoreCase)
+                        ? $"\n{request.Default} reste la langue par défaut demandée." : string.Empty));
             }
         }
 

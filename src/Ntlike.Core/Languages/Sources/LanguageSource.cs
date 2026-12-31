@@ -233,6 +233,11 @@ public sealed partial class LanguageSource
     /// <summary>Textes du programme d'installation dans cette langue, ou null.</summary>
     public LanguageFile? FindSetup(string tag, ImageArchitecture architecture) => Pick(SetupFiles, tag, architecture);
 
+    /// <summary>Le support a déjà les textes de son programme d'installation dans cette langue ; un fichier WinPE-Setup n'en est pas un.</summary>
+    /// <param name="tag">Langue.</param>
+    public bool HasSetupTexts(string tag) =>
+        SetupFiles.Any(f => f.Tag.Equals(tag, StringComparison.OrdinalIgnoreCase) && WinPath.GetFileName(f.Path).Equals("setup.exe.mui", StringComparison.OrdinalIgnoreCase));
+
     private static LanguageFile? Pick(IReadOnlyList<LanguageFile> files, string tag, ImageArchitecture architecture) =>
         files.FirstOrDefault(f => f.Tag.Equals(tag, StringComparison.OrdinalIgnoreCase)
             && (f.Architecture == ImageArchitecture.Unknown || architecture == ImageArchitecture.Unknown || f.Architecture == architecture));
