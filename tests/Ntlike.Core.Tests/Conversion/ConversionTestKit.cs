@@ -140,9 +140,10 @@ internal static partial class ConversionTestKit
     /// <param name="cut">Coupe la mise en place juste avant ce déplacement ou cet effacement (1 : le premier) ; les sources ne sont alors pas fermées.</param>
     /// <param name="crash">Coupure de courant : rien ne revient en arrière.</param>
     /// <param name="only">Seule étape jouée, sans son préfixe ; null : toutes.</param>
+    /// <param name="windows">Fonctions PowerShell qui remplacent celles du Windows simulé.</param>
     /// <returns>Sortie, et message d'erreur ou null.</returns>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416", Justification = "Essais hors Windows.")]
-    public static (string Output, string? Error) Run(BuildPlan plan, string folder, IReadOnlyDictionary<string, string>? mounted = null, IReadOnlyDictionary<string, string>? environment = null, int cut = 0, bool crash = false, string? only = null)
+    public static (string Output, string? Error) Run(BuildPlan plan, string folder, IReadOnlyDictionary<string, string>? mounted = null, IReadOnlyDictionary<string, string>? environment = null, int cut = 0, bool crash = false, string? only = null, string windows = "")
     {
         Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
         var tools = Directory.CreateDirectory(Path.Combine(folder, "outils", "System32")).FullName;
@@ -211,7 +212,7 @@ internal static partial class ConversionTestKit
                 case PowerShellAction { Description: var description } when cut > 0 && description!.StartsWith("Fermer", StringComparison.Ordinal):
                     return null;
                 case PowerShellAction script:
-                    var text = Prepare(script.Script, Path.Combine(tools, "dism.exe"), mounted);
+                    var text = Prepare(script.Script, Path.Combine(tools, "dism.exe"), mounted, windows);
                     if (cut > 0 && script.Description!.StartsWith("Mettre en place", StringComparison.Ordinal))
                     {
                         text = Cut.Replace("#CUT#", cut.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal) + text;
@@ -232,7 +233,7 @@ internal static partial class ConversionTestKit
     public static string Local(string path) => path.Replace('\\', '/');
 
     /// <summary>Le script d'une vraie conversion, avec des chemins de cet ordinateur et des montages simulés.</summary>
-    private static string Prepare(string script, string dism, IReadOnlyDictionary<string, string>? mounted)
+    private static string Prepare(string script, string dism, IReadOnlyDictionary<string, string>? mounted, string windows)
     {
         var text = LocalLiteral().Replace(script.ReplaceLineEndings("\n"), m => m.Value.Replace('\\', '/')).Replace("$NtlDism = 'dism.exe'", $"$NtlDism = '{dism}'", StringComparison.Ordinal);
         if (mounted is null)
@@ -259,7 +260,7 @@ internal static partial class ConversionTestKit
             """);
         text = text.Replace("$letter + ':\\'", "$NtlContents[$Source.Path] + '/'", StringComparison.Ordinal)
             .Replace("$letter + ':\\Windows", "$NtlContents[$Source.Path] + '\\Windows", StringComparison.Ordinal);
-        return stubs + text;
+        return stubs + windows + text;
     }
 
     /// <summary>Vérifie tout le contenu d'un fichier image avec wimtools : « ok », ou ce qu'ils disent.</summary>

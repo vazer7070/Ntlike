@@ -50,6 +50,8 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
   (`ConversionSource.BootIndex`) est exportée avec `/Bootable`, une seule fois. Un ESD ne démarre pas : jamais de `/Bootable` avec `recovery`. Un jeu
   découpé perd la marque, et l'image rassemblée ne la retrouve pas ; la relecture (`Verify.ps1`) ne la contrôle pas.
 - **Source changée** depuis la lecture : refusée avant toute écriture.
+- **Lettre d'un disque virtuel** : Windows la donne un instant après le montage, et refuse une demande faite entre-temps. `OpenSources.ps1` la redemande
+  pendant cinq secondes ; sans lettre, l'erreur dit pourquoi.
 - **Copie plutôt qu'export** quand rien ne change ; un WIM se découpe sans copie intermédiaire. Un ESD repasse par la compression `recovery`.
 - **Place** : `DiskSpaceNeed` de chaque étape, contrôlé comme pour une construction. Aucune durée n'est annoncée : elle dépend de la machine.
 

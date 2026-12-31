@@ -54,6 +54,7 @@ function Open-NtlikeDisk {
     # Partition de Windows d'un disque virtuel : la première qui a une ruche SOFTWARE.
     param([Parameter(Mandatory = $true)]$Source)
     $state, $image = Mount-NtlikeSource -Source $Source
+    $refusal = ''
     $disk = $null
     for ($try = 0; $try -lt 30 -and -not $disk; $try++) {
         $disk = Get-DiskImage -ImagePath $image | Get-Disk -ErrorAction SilentlyContinue
@@ -63,12 +64,11 @@ function Open-NtlikeDisk {
     foreach ($partition in @(Get-Partition -DiskNumber $disk.Number -ErrorAction SilentlyContinue)) {
         if ('System', 'Reserved', 'Recovery' -contains [string]$partition.Type) { continue }
         $letter = [string]$partition.DriveLetter
-        if ($letter -notmatch '^[A-Za-z]$') {
-            try {
-                Add-PartitionAccessPath -DiskNumber $disk.Number -PartitionNumber $partition.PartitionNumber -AssignDriveLetter -ErrorAction Stop
-                $letter = [string](Get-Partition -DiskNumber $disk.Number -PartitionNumber $partition.PartitionNumber).DriveLetter
-            }
-            catch { continue }
+        # Windows donne ses lettres un instant après le montage, et refuse la demande faite au même moment.
+        for ($try = 0; $try -lt 10 -and $letter -notmatch '^[A-Za-z]$'; $try++) {
+            if ($try -gt 0) { Start-Sleep -Milliseconds 500 }
+            try { Add-PartitionAccessPath -DiskNumber $disk.Number -PartitionNumber $partition.PartitionNumber -AssignDriveLetter -ErrorAction Stop } catch { $refusal = ' ' + $_.Exception.Message }
+            $letter = [string](Get-Partition -DiskNumber $disk.Number -PartitionNumber $partition.PartitionNumber -ErrorAction SilentlyContinue).DriveLetter
         }
         if ($letter -match '^[A-Za-z]$' -and (Test-Path -LiteralPath ($letter + ':\Windows\System32\config\SOFTWARE') -PathType Leaf)) {
             $state.root = $letter + ':\'
@@ -76,7 +76,7 @@ function Open-NtlikeDisk {
             return
         }
     }
-    throw "Aucun Windows lisible dans $($Source.Path) (disque vide ou chiffré par BitLocker)."
+    throw "Aucun Windows lisible dans $($Source.Path) (disque vide ou chiffré par BitLocker).$refusal"
 }
 
 function Test-NtlikeGeneralized {

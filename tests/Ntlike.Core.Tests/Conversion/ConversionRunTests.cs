@@ -475,6 +475,39 @@ public sealed class ConversionRunTests : IDisposable
         Assert.False(Directory.Exists(old + ".ntlike-ancien"));
     }
 
+    /// <summary>Windows donne sa lettre à la partition un instant après le montage, et refuse la demande faite au même moment : elle est refaite.</summary>
+    [WimToolsTheory]
+    [InlineData(2, null)]
+    [InlineData(99, "Therequestedaccesspathisalreadyinuse")]
+    public void DiskLetter_IsAskedAgain_UntilItComes(int requests, string? expected)
+    {
+        var disk = _root.Combine("poste.vhdx");
+        File.WriteAllText(disk, "vhdxfile");
+        var content = _root.Combine("windows");
+        Directory.CreateDirectory(Path.Combine(content, "Windows", "System32", "config"));
+        File.WriteAllText(Path.Combine(content, "Windows", "System32", "config", "SOFTWARE"), "ruche");
+        var request = Request(ConversionSourceReader.Read(disk), _root.Combine("a.wim")) with { Editions = [new(0, 1) { Name = "Atelier" }], Compression = CompressionKind.Fast };
+
+        var (output, error) = ConversionTestKit.Run(ConversionPlanner.BuildPlan(request), _root.FullName, new Dictionary<string, string> { [disk] = content }, windows: $$"""
+            $NtlRequests = 0
+            function Start-Sleep { param($Milliseconds) }
+            function Add-PartitionAccessPath { [CmdletBinding()] param($DiskNumber, $PartitionNumber, [switch]$AssignDriveLetter) $script:NtlRequests++; throw 'The requested access path is already in use.' }
+            function Get-Partition { [CmdletBinding()] param($DiskNumber, $PartitionNumber) [pscustomobject]@{ Type = 'Basic'; DriveLetter = $(if ($script:NtlRequests -ge {{requests}}) { [char]'W' } else { [char]0 }); PartitionNumber = 3 } }
+
+            """);
+
+        if (expected is null)
+        {
+            Assert.True(error is null, error + output);
+            Assert.Equal(["Atelier"], Names(_root.Combine("a.wim")));
+            return;
+        }
+
+        // PowerShell coupe un long message à la largeur de la console.
+        Assert.Contains(expected, string.Concat(error!.Split(' ', '\r', '\n', '|')), StringComparison.Ordinal);
+        Assert.False(File.Exists(_root.Combine("a.wim")));
+    }
+
     [WimToolsFact]
     public void Disk_IsCaptured_AndItsStateIsSaid()
     {
