@@ -85,6 +85,9 @@ public sealed class WimImageInfo
 
     public bool IsServer => InstallationType?.StartsWith("Server", StringComparison.OrdinalIgnoreCase) == true;
 
+    /// <summary>Windows Server sans bureau.</summary>
+    public bool IsServerCore => string.Equals(InstallationType, "Server Core", StringComparison.OrdinalIgnoreCase);
+
     public string DisplayName => $"{Index} — {Name}";
 
     /// <summary>Index de l'édition dont celle-ci est la copie, une par langue ; null pour une édition de la source.</summary>

@@ -313,6 +313,37 @@ public sealed class TrialPlannerTests
     }
 
     [Theory]
+    [InlineData("Client", 26200, true)]
+    [InlineData("Client", 19045, false)]
+    [InlineData("Server", 26100, false)]
+    [InlineData("Server Core", 14393, false)]
+    public void OnlyWindows11_ChecksTheHardware(string installation, int build, bool isChecked)
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Trial.Tpm = false;
+        preset.Trial.MemoryMb = 3072;
+        var edition = Edition(1, "Windows", "Edition");
+        (edition.InstallationType, edition.Build) = (installation, build);
+        var plan = TrialPlanner.Create(Request(preset, Iso), Inputs().SetEditions(Iso, edition));
+        Assert.Equal(isChecked ? 2 : 0, plan.Issues.Count(i => i.Code == TrialIssues.Requirements));
+        Assert.Equal(isChecked ? 4096 : 1536, plan.Scenarios[0].Machine.LeastMemoryMb);
+    }
+
+    [Theory]
+    [InlineData("Server", false)]
+    [InlineData("Client", true)]
+    public void AdministratorPassword_IsEnoughForWindowsServer(string installation, bool waits)
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Unattend.LocalAccounts = [];
+        preset.Unattend.AdministratorPassword = SecretValue.FromPlain("x");
+        var edition = Edition(1, "Windows", "Edition");
+        (edition.InstallationType, edition.Build) = (installation, 20348);
+        var plan = TrialPlanner.Create(Request(preset, Iso), Inputs().SetEditions(Iso, edition));
+        Assert.Equal(waits, plan.Issues.Any(i => i is { Code: TrialIssues.Unanswered, Path: "unattend.localAccounts" }));
+    }
+
+    [Theory]
     [InlineData(TrialEngine.Qemu)]
     [InlineData(TrialEngine.HyperV)]
     public void LinuxThatNeedsTheNetwork_IsSaidWhenTheMachineHasNone(TrialEngine engine)

@@ -189,6 +189,12 @@ public abstract record DismPatternAction(string ImagePath, IReadOnlyList<string>
     /// Second passage, après l'ajout de paquets : seulement ce qui est revenu, et rien à signaler quand rien ne l'est.
     /// </summary>
     public bool Returned { get; init; }
+
+    /// <summary>
+    /// Ce Windows peut ne pas avoir ce genre d'éléments (applications de Server Core, capacités avant Windows 10) : si DISM refuse
+    /// d'en donner la liste, c'est un avertissement.
+    /// </summary>
+    public bool MayBeUnsupported { get; init; }
 }
 
 /// <summary>Supprime les applications provisionnées dont le DisplayName ou le PackageName correspond.</summary>

@@ -830,7 +830,15 @@ public sealed partial class PlanExecutor
             }
             catch (Exception ex)
             {
-                throw new ExecutionActionException($"Impossible de lister les {kind} de l'image {action.ImagePath} : {DescribeException(ex)}", ex);
+                var failure = $"Impossible de lister les {kind} de l'image {action.ImagePath} : {DescribeException(ex)}";
+                if (!action.MayBeUnsupported || ex is not DismException)
+                {
+                    throw new ExecutionActionException(failure, ex);
+                }
+
+                AddWarning(context, failure);
+                ContributeAll(patterns.Where(p => !RemovalPatterns.IsKeep(p)), ReportStatus.Refused);
+                return;
             }
 
             foreach (var function in matches.Kept.GroupBy(k => k.Purpose, StringComparer.OrdinalIgnoreCase))

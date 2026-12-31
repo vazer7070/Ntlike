@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
@@ -40,6 +41,23 @@ public sealed class ImageInventoryCommandTests : IDisposable
         Assert.Equal("automaticDelayed", items[3].GetProperty("state").GetString());
         Assert.Contains("Microsoft.XboxApp", search.Output);
         Assert.DoesNotContain("DiagTrack", search.Output);
+    }
+
+    /// <summary>Server Core n'a pas d'applications, Windows 8.1 pas de capacités : le reste se lit quand même.</summary>
+    [Fact]
+    public void ListRefusedByDism_LeavesTheRest()
+    {
+        var host = Host(CliTestHost.Windows(elevated: true));
+        host.Dism.Failure = new DismException("DISM a refusé la demande.", 50, "0x80070032", string.Empty);
+
+        var all = host.Run("image", "inventory", _directory.Path, "--json");
+        var apps = host.Run("image", "inventory", _directory.Path, "--only", "apps");
+
+        Assert.True(all.ExitCode == ExitCodes.Success, all.All);
+        using var document = JsonDocument.Parse(all.Output);
+        Assert.Equal(["package", "service", "task", "driver", "systemApp"], document.RootElement.EnumerateArray().Select(i => i.GetProperty("kind").GetString()!));
+        Assert.Contains("DISM a refusé la demande.", all.Errors);
+        Assert.NotEqual(ExitCodes.Success, apps.ExitCode);
     }
 
     [Fact]

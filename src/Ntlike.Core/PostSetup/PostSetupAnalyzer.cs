@@ -625,9 +625,10 @@ internal static partial class PostSetupAnalyzer
             sink.Add(IssueSeverity.Info, PostSetupIssueCodes.WingetAsSystem, "Les paquets winget sont installés sous le compte SYSTEM.", "postSetup.software", $"NTLike utilise {method}. Un paquet qui échoue faute de réseau est repris par la tâche planifiée {PostSetupPaths.DeferredTaskFullName}.");
         }
 
-        if (winget.Count > 0 && context.Target?.Build is { } build && (build == 20348 || build < 17763))
+        if (winget.Count > 0 && context.Target?.Build is { } build
+            && (build < 17763 || build == 20348 || (context.Target.Info is { IsServer: true } windowsServer && (build < 26100 || windowsServer.IsServerCore))))
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.WingetUnsupportedBuild, $"winget n'est pas pris en charge sur la build {build} : ces paquets échoueront probablement.", "postSetup.software", "Windows Server 2022 et Windows 10 antérieur à 1809.");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.WingetUnsupportedBuild, $"winget n'est pas pris en charge sur la build {build} : ces paquets échoueront probablement.", "postSetup.software", "Il existe à partir de Windows 10 1809, et de Windows Server 2025 avec bureau.");
         }
 
         CheckChocolateyAddress(model, sink);
