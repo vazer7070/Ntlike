@@ -11,6 +11,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Linux.Images;
+using Ntlike.Core.Security;
 using Ntlike.Gui.Infrastructure;
 using Ntlike.Tests.Shared;
 
@@ -56,6 +57,9 @@ internal sealed class GuiSession : IDisposable
             services.AddSingleton<IImageInventory>(SampleInventory.Create());
             services.AddSingleton<IFileSystem>(SampleImage.CreateFiles());
             services.AddSingleton<IHostEnvironment>(new HostEnvironment(() => true));
+
+            // Comme sur un vrai Windows, les mots de passe peuvent être chiffrés : sans cela, leurs champs restent cachés.
+            services.AddSingleton<ISecretProtector, FakeSecretProtector>();
             services.AddSingleton<ILinuxRootReader>(new FakeLinuxRootReader(_ => LinuxRootSamples.System()));
             scenario.Services?.Invoke(services);
         });

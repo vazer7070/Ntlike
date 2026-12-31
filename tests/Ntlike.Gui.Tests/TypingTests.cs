@@ -29,14 +29,33 @@ public class TypingTests
         ["PartitionRowViewModel.Letter"] = "E:",
     };
 
+    /// <summary>Un seul passage sur toutes les pages, qui dure plusieurs minutes, sert aux deux essais suivants.</summary>
+    private static readonly Lazy<(HashSet<string> Fields, List<string> Problems, ChoiceAudit Choices)> Everywhere = new(() =>
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var choices = new ChoiceAudit();
+        var problems = GuiScenario.All.SelectMany(s => WpfHost.Run(() => TypeEverywhere(s, seen, choices))).ToList();
+        return (seen, problems, choices);
+    });
+
     [Fact]
     public void EveryFieldKeepsWhatIsTyped()
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var problems = GuiScenario.All.SelectMany(s => WpfHost.Run(() => TypeEverywhere(s, seen))).ToList();
+        var (fields, problems, _) = Everywhere.Value;
 
-        Assert.True(seen.Count > 200, $"{seen.Count} champs seulement.");
+        Assert.True(fields.Count > 200, $"{fields.Count} champs seulement.");
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    /// <summary>Case, bouton radio, liste, section repliée, mot de passe : le programme reçoit le choix dès le geste.</summary>
+    [Fact]
+    public void EveryChoiceReachesTheProgram()
+    {
+        var choices = Everywhere.Value.Choices;
+        var tried = string.Join(", ", choices.Kinds.Select(k => $"{k.Value} {k.Key}"));
+
+        Assert.True(choices.Problems.Count == 0, string.Join(Environment.NewLine, choices.Problems));
+        Assert.True(new[] { nameof(CheckBox), nameof(ComboBox), nameof(ListBox), nameof(RadioButton), nameof(PasswordBox), nameof(Expander) }.All(choices.Kinds.ContainsKey) && choices.Kinds.Values.Sum() > 400, tried);
     }
 
     /// <summary>Un raccourci, un bouton et la fermeture laissent le focus dans le champ : sa saisie est écrite d'abord.</summary>
@@ -117,7 +136,7 @@ public class TypingTests
         throw new InvalidOperationException("Champ « Système » introuvable.");
     }
 
-    private static List<string> TypeEverywhere(GuiScenario scenario, HashSet<string> seen)
+    private static List<string> TypeEverywhere(GuiScenario scenario, HashSet<string> seen, ChoiceAudit choices)
     {
         var problems = new List<string>();
         using var session = new GuiSession(scenario, Tall);
@@ -145,6 +164,7 @@ public class TypingTests
                     box.Text = before;
                 }
 
+                choices.TryAll(session.Window, report.Name, scenario.Name);
                 problems.AddRange(session.TakeExceptions().Select(e => $"{report.Name} ({scenario.Name}) : {e}"));
             }
         }
