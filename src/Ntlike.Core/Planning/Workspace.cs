@@ -57,6 +57,12 @@ public sealed class BuildRequest
     /// <summary>Windows installé à modifier à la place d'une image ; null pour une construction.</summary>
     public InstalledRequest? Installed { get; set; }
 
+    /// <summary>
+    /// Copie de travail d'un fichier .wim, .esd ou .swm : l'image y est copiée ou convertie avant d'être modifiée, et la source n'est jamais
+    /// écrite. Null = <c>Output\&lt;nom&gt;.wim</c> pour un .esd ou un .swm, et un .wim est modifié sur place.
+    /// </summary>
+    public string? WorkingImagePath { get; set; }
+
     /// <summary>Chemin de l'ISO de sortie (prioritaire sur le preset).</summary>
     public string? IsoOutputPath { get; set; }
 

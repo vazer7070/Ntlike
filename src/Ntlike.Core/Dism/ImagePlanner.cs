@@ -79,7 +79,8 @@ public static partial class ImagePlanner
     /// Avant les éditions : dossiers de travail, nettoyage des points de montage orphelins, puis préparation de
     /// l'image d'installation — support (ISO, dossier) : install.esd ou install*.swm converti à l'exécution en
     /// install.wim ; fichier .esd/.swm : conversion vers <c>Output\&lt;nom&gt;.wim</c> (qui devient
-    /// <see cref="PlanContext.InstallImagePath"/>) ; fichier .wim : servi sur place.
+    /// <see cref="PlanContext.InstallImagePath"/>) ; fichier .wim : servi sur place. Avec une copie de travail nommée
+    /// (<see cref="BuildRequest.WorkingImagePath"/>), le fichier y est converti, ou copié pour un .wim, et la source n'est pas écrite.
     /// </summary>
     public static IEnumerable<PlanStep> PrepareInstallImage(PlanContext context)
     {
@@ -144,6 +145,11 @@ public static partial class ImagePlanner
                 steps.Add(ConvertSourceStep(context, working));
                 AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-005",
                     $"{WinPath.GetFileName(request.SourcePath)} est converti en {ShortText.Path(working)} ; la source n'est pas modifiée.");
+                break;
+            case SourceKind.Wim when NamedWorkingImage(context) is not null:
+                steps.Add(CopySourceStep(context, working));
+                AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-005",
+                    $"{WinPath.GetFileName(request.SourcePath)} est copié en {ShortText.Path(working)} ; la source n'est pas modifiée.");
                 break;
             default:
                 AddIssueOnce(context, IssueSeverity.Info, "NTL-DISM-006",
@@ -238,6 +244,25 @@ public static partial class ImagePlanner
                     ("NtlWorkFile", work)),
             ],
             Finally = [new DeletePathAction(work) { Description = "Suppression de la conversion inachevée", Recurse = false }],
+        };
+    }
+
+    /// <summary>Un .wim est déjà modifiable : une copie suffit, sans la recompression d'un export.</summary>
+    private static PlanStep CopySourceStep(PlanContext context, string destination)
+    {
+        var source = WinPath.Normalize(context.Request.SourcePath);
+        return new PlanStep
+        {
+            Id = context.StepId("install.copy"),
+            Title = $"Copie de {WinPath.GetFileName(source)} dans l'espace de travail",
+            Phase = PlanPhase.Prepare,
+            IsLongRunning = true,
+            DiskSpace = [new DiskSpaceNeed(destination, DiskSpaceNeed.Export)],
+            Actions =
+            [
+                new CreateDirectoryAction(WinPath.GetDirectoryName(destination) ?? context.Layout.TempDirectory) { Description = "Dossier de la copie de travail" },
+                new CopyAction(source, destination) { Description = $"Copie de {WinPath.GetFileName(source)} vers {destination}" },
+            ],
         };
     }
 
@@ -1275,11 +1300,25 @@ public static partial class ImagePlanner
     internal static string WorkingInstallImage(PlanContext context) => context.SourceKind switch
     {
         SourceKind.Iso or SourceKind.MediaFolder => WinPath.Combine(MediaSourcesDirectory(context), "install.wim"),
+        SourceKind.Wim or SourceKind.Esd or SourceKind.Swm when NamedWorkingImage(context) is { } named => named,
         SourceKind.Esd or SourceKind.Swm when context.Request.ExistingMountDirectory is null => WinPath.Combine(
             context.Layout.OutputDirectory,
             WinPath.GetFileNameWithoutExtension(context.Request.SourcePath) + ".wim"),
         _ => WinPath.Normalize(context.Request.SourcePath),
     };
+
+    /// <summary>
+    /// Copie de travail que la demande nomme pour un fichier .wim, .esd ou .swm (<see cref="BuildRequest.WorkingImagePath"/>) ; null si elle
+    /// n'en nomme pas, si c'est la source elle-même, ou si l'image est déjà montée.
+    /// </summary>
+    private static string? NamedWorkingImage(PlanContext context) =>
+        context.Request is { ExistingMountDirectory: null, WorkingImagePath: { } path } && !string.IsNullOrWhiteSpace(path)
+            && WinPath.Normalize(path.Trim()) is var named && !WinPath.EqualsPath(WinPath.ComparisonPath(named), WinPath.ComparisonPath(context.Request.SourcePath.Trim()))
+            ? named
+            : null;
+
+    /// <summary>La demande nomme une copie de travail : la source, même .wim, n'est pas modifiée sur place.</summary>
+    internal static bool CopiesSource(PlanContext context) => NamedWorkingImage(context) is not null;
 
     private static InstallImageFormat FormatOf(string imageFile) => WinPath.GetExtension(imageFile).ToLowerInvariant() switch
     {
@@ -1312,11 +1351,14 @@ public static partial class ImagePlanner
         var output = context.Preset.Output;
         var working = WorkingInstallImage(context);
         var isMedia = context.SourceKind is SourceKind.Iso or SourceKind.MediaFolder;
-        var owned = isMedia || context.SourceKind is SourceKind.Esd or SourceKind.Swm;
+        var isNamed = !isMedia && NamedWorkingImage(context) is not null;
+        var owned = isMedia || isNamed || context.SourceKind is SourceKind.Esd or SourceKind.Swm;
         var format = output.Compression == CompressionKind.Recovery
             ? InstallImageFormat.Esd
             : output.SplitImage ? InstallImageFormat.Swm : InstallImageFormat.Wim;
-        var directory = isMedia || format == InstallImageFormat.Wim
+
+        // Une copie de travail nommée garde l'image finale à côté d'elle : rien n'est écrit dans Output sous le nom de la source.
+        var directory = isMedia || isNamed || format == InstallImageFormat.Wim
             ? WinPath.GetDirectoryName(working) ?? context.Layout.OutputDirectory
             : context.Layout.OutputDirectory;
         var stem = isMedia ? "install" : WinPath.GetFileNameWithoutExtension(working);

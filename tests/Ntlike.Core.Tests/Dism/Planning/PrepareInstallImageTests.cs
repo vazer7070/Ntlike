@@ -156,6 +156,72 @@ public class PrepareInstallImageTests
         Assert.Equal(@"C:\NTLike\Output\install.wim", context.InstallImagePath);
     }
 
+    /// <summary>La demande nomme une copie de travail : un .wim y est copié, un .esd converti, et l'image finale reste à côté d'elle.</summary>
+    [Theory]
+    [InlineData(@"D:\Images\install.wim", "install.copy")]
+    [InlineData(@"D:\Images\install.esd", "install.convert")]
+    [InlineData(@"E:\USB\sources\install.swm", "install.convert")]
+    public void A_named_working_copy_keeps_the_source_and_the_output_folder_untouched(string source, string step)
+    {
+        const string working = @"C:\NTLike\Temp\composition\install.wim";
+        var request = Request(SourceKind.Auto, source, 3);
+        request.WorkingImagePath = working;
+        var preset = new Preset();
+        preset.Output.Compression = CompressionKind.Recovery;
+        var context = Global(request, preset);
+
+        var steps = ImagePlanner.PrepareInstallImage(context).ToList();
+
+        PlanAssert.WellFormed(steps, context.Issues);
+        Assert.Equal(["dism.workspace", "dism.cleanup", step], steps.Select(s => s.Id.Split(':')[1]));
+        var prepared = steps.Step(step);
+        Assert.True(prepared.IsLongRunning);
+        Assert.Equal(@"C:\NTLike\Temp\composition", Assert.IsType<CreateDirectoryAction>(prepared.Actions[0]).Path);
+        if (step == "install.copy")
+        {
+            var copy = Assert.IsType<CopyAction>(prepared.Actions[1]);
+            Assert.Equal((source, working, "Copie de install.wim dans l'espace de travail"), (copy.Source, copy.Destination, prepared.Title));
+        }
+        else
+        {
+            Assert.Equal($"'{working}'", Assert.IsType<PowerShellAction>(prepared.Actions[1]).Variable("NtlDestination"));
+        }
+
+        Assert.Equal(working, context.InstallImagePath);
+        Assert.Equal(working, ImagePlanner.WorkingInstallImage(context));
+        Assert.Empty(context.IssuesOf("NTL-DISM-006"));
+        var told = Assert.Single(context.IssuesOf("NTL-DISM-005"));
+        Assert.True(told.Severity == IssueSeverity.Info && told.Message.Length <= 120 && told.Message.Contains("la source n'est pas modifiée", StringComparison.Ordinal), told.Message);
+
+        // Comprimée en ESD, l'image finale n'est pas écrite dans Output sous le nom de la source.
+        Assert.Equal(@"C:\NTLike\Temp\composition\install.esd", ImagePlanner.DescribeFinalInstallImage(context).Path);
+        Assert.True(ImagePlanner.CopiesSource(context));
+    }
+
+    /// <summary>Sans copie nommée, ou si c'est la source elle-même, rien ne change : un .wim est modifié sur place, un .esd converti dans Output.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    [InlineData(@"d:\images\INSTALL.wim")]
+    public void Without_a_named_working_copy_a_wim_is_still_serviced_in_place(string? named)
+    {
+        var request = TestContexts.WimRequest(@"D:\Images\install.wim", 3);
+        request.WorkingImagePath = named;
+        var context = Global(request);
+
+        var steps = ImagePlanner.PrepareInstallImage(context).ToList();
+
+        Assert.Equal(["dism.workspace", "dism.cleanup"], steps.Select(s => s.Id.Split(':')[1]));
+        Assert.Equal(@"D:\Images\install.wim", context.InstallImagePath);
+        Assert.Single(context.IssuesOf("NTL-DISM-006"));
+        Assert.False(ImagePlanner.CopiesSource(context));
+        Assert.Equal(@"D:\Images\install.wim", ImagePlanner.DescribeFinalInstallImage(context).Path);
+
+        var converted = Global(Request(SourceKind.Esd, @"D:\Images\install.esd", 6));
+        Assert.Equal(@"C:\NTLike\Output\install.wim", ImagePlanner.WorkingInstallImage(converted));
+        Assert.Equal(@"C:\NTLike\Output\install.wim", ImagePlanner.DescribeFinalInstallImage(converted).Path);
+    }
+
     [Fact]
     public void ExistingMount_OnlyPreparesWorkspace()
     {

@@ -120,7 +120,8 @@ modèles `Templates/Dism`. Les commandes DISM directes passent par `DismCommand.
 | `PrepareInstallImage` | `global:dism.workspace` | Prepare | Dossiers Logs, Scratch, Temp, Mount. |
 | | `global:dism.cleanup` | Prepare | `/Cleanup-Mountpoints`, `OnFailure = Continue` et `AllowFailure` ; absent si l'image est déjà montée. |
 | | `global:install.prepare` | Prepare | ISO ou dossier de support : script `PrepareMedia.ps1`. |
-| | `global:install.convert` | Prepare | Source .esd ou .swm : conversion en `Output\<nom>.wim`. |
+| | `global:install.convert` | Prepare | Source .esd ou .swm : conversion en `Output\<nom>.wim`, ou dans la copie de travail que la demande nomme. |
+| | `global:install.copy` | Prepare | Source .wim dont la demande nomme une copie de travail (`BuildRequest.WorkingImagePath`) : copie simple, sans export. |
 | `Mount` | `<portée>:mount.verify` | Mount | Vérification du fichier image et du dossier de montage, sans portée : un dossier occupé par une autre image arrête le plan sans que le retour arrière démonte cette image. Le kit réseau reprend cette étape (`ImagePlanner.VerifyMountStep`, phase `Artifacts`). |
 | | `<portée>:mount` | Mount | Ouvre la portée de la cible ; retour arrière : `/Unmount-Image /Discard` (2 nouvelles tentatives en cas d'échec) puis `/Cleanup-Mountpoints`. |
 | | `install#n:mount.check` | Mount | Image déjà montée (`Target.AlreadyMounted`) : script `CheckMounted.ps1`, aucune portée. |
@@ -156,6 +157,7 @@ avec ses modifications. Le message d'erreur indique comment la démonter.
 | Fichier .esd | `{workspace}\Output\<nom>.wim` | Conversion de toutes les éditions ; la source n'est pas modifiée (Info NTL-DISM-005). |
 | Fichier .swm | `{workspace}\Output\<nom>.wim` | Idem avec `/SWMFile:<dossier>\<nom>*.swm` (le fichier indiqué doit être la première partie). |
 | Fichier .wim | le fichier lui-même | Servi **sur place** (Info NTL-DISM-006). |
+| Fichier .wim, .esd ou .swm avec `BuildRequest.WorkingImagePath` | le fichier nommé | Copie (.wim) ou conversion (.esd, .swm) ; la source n'est pas modifiée (Info NTL-DISM-005) et l'image finale, même .esd ou .swm, reste dans le dossier de cette copie. Les compositions s'en servent (`Temp\composition`) ; une construction ordinaire n'en nomme pas. |
 | Image déjà montée | inchangée | Aucune préparation ni finalisation. |
 
 La conversion passe par un fichier de travail (`Temp\global\install-convert.wim`, supprimé dans `Finally`) puis
@@ -290,7 +292,7 @@ en lire la progression comme pour une commande DISM directe.
 | NTL-DISM-002 | Info | Éditions inconnues et aucune demandée : seule l'édition 1 est traitée. |
 | NTL-DISM-003 | Erreur | Index d'édition < 1. |
 | NTL-DISM-004 | Avertissement | Image déjà montée et plusieurs éditions demandées : seule la première est traitée. |
-| NTL-DISM-005 | Info | Source .esd/.swm convertie en WIM dans l'espace de travail. |
+| NTL-DISM-005 | Info | Source .esd/.swm convertie en WIM dans l'espace de travail, ou .wim copié dans la copie de travail nommée. |
 | NTL-DISM-006 | Info | Fichier .wim modifié sur place (un dossier de support l'est par NTL-MEDIA-004, module H). |
 | NTL-DISM-007 | Avertissement / Info | Image déjà montée : finalisation ignorée (avertissement si des options de finalisation sont demandées). |
 | NTL-DISM-010 | Erreur | Nom de langue invalide (`settings.allIntl`, `uiLanguage`, `systemLocale`, `userLocale`). |
