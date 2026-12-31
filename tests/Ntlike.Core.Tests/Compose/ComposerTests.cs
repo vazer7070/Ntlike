@@ -45,11 +45,6 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(100, steps[^1].Percent);
         Assert.Contains(steps, s => s.Title.StartsWith("Téléchargement : Windows 11 25H2", StringComparison.Ordinal));
         Assert.Contains(steps, s => s.Title == "Préparation du support");
-
-        // Les vérifications faites avant la première étape ne sont pas la fin de la construction.
-        var share = steps.SkipWhile(s => s.Title != "Vérifications").ToList();
-        Assert.True(share[0].Percent < 10 && share[0].Detail is null, $"{share[0]}");
-        Assert.True(share.Select(s => Math.Floor(s.Percent)).Distinct().Count() > 10, string.Join(" ; ", share));
     }
 
     [Fact]
@@ -476,6 +471,23 @@ public sealed class ComposerTests : IAsyncLifetime
         // Le rapport porte le nom de la composition, pas celui d'un preset que d'autres partagent.
         Assert.Equal([Path.GetFileName(_world.Kept), composition.Name + ".rapport.html", composition.Name + ".rapport.json"], Directory.GetFileSystemEntries(Path.GetDirectoryName(_world.Kept)!).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+    }
+
+    /// <summary>
+    /// Les vérifications faites avant la première étape ne sont pas la fin de la construction. L'essai obligatoire en demande toujours ; sans
+    /// lui, elles n'apparaissent que sur un disque trop plein.
+    /// </summary>
+    [Fact]
+    public async Task The_checks_made_before_the_first_step_are_not_the_end_of_the_build()
+    {
+        var composition = Tried(CompositionTrial.Required);
+        _world.Trials.OnCreate = _ => _world.Trials.BuildId = _world.CreateComposer().Store.Find(composition.Name)!.State.Pending!.BuildId;
+        var steps = new List<CompositionProgress>();
+        AssertBuilt(await _world.BuildAsync(composition, new ComposeOptions { Progress = new Recorder(steps) }));
+
+        var share = steps.SkipWhile(s => s.Title != "Vérifications").ToList();
+        Assert.True(share.Count > 0 && share[0].Percent < 10 && share[0].Detail is null, $"{share.FirstOrDefault()}");
+        Assert.True(share.Select(s => Math.Floor(s.Percent)).Distinct().Count() > 10, string.Join(" ; ", share));
     }
 
     /// <summary>« À regarder » n'est pas un échec : même avec un essai obligatoire, l'image est publiée et le verdict gardé.</summary>
