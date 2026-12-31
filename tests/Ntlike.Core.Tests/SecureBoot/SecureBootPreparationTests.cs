@@ -6,7 +6,9 @@ using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.SecureBoot;
+using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Media.Usb;
 using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Tests.Shared;
@@ -68,8 +70,16 @@ public sealed class SecureBootPreparationTests
         }
         function Get-WinEvent {
             [CmdletBinding()] param($FilterHashtable, $MaxEvents)
-            $id = Read-TestText 'event'
-            if ($id) { return [pscustomobject]@{ Id = [int]$id; TimeCreated = [datetime]'2026-12-01' } }
+            # Une ligne par événement : numéro, puis date.
+            foreach ($line in @(([string](Read-TestText 'event')) -split '\n' | Where-Object { $_ })) {
+                $id, $date = $line -split ' ', 2
+                if ($FilterHashtable.Id -contains [int]$id) { [pscustomobject]@{ Id = [int]$id; TimeCreated = [datetime]$(if ($date) { $date } else { '2026-12-01' }) } }
+            }
+        }
+        function Get-CimInstance {
+            [CmdletBinding()] param($ClassName, $OperationTimeoutSec)
+            if ($ClassName -ne 'Win32_OperatingSystem') { throw 'Classe absente' }
+            return [pscustomobject]@{ LastBootUpTime = [datetime]$(if (Read-TestText 'boot') { Read-TestText 'boot' } else { '2026-11-30' }) }
         }
         function Get-ScheduledTask { [CmdletBinding()] param($TaskPath, $TaskName) if (-not (Read-TestText 'notask')) { return [pscustomobject]@{ State = 'Ready' } } }
         function Get-BitLockerVolume { [CmdletBinding()] param($MountPoint) return [pscustomobject]@{ ProtectionStatus = $(if (Read-TestText 'suspended') { 'Off' } else { 'On' }) } }
@@ -78,6 +88,13 @@ public sealed class SecureBootPreparationTests
             [CmdletBinding()] param($TaskPath, $TaskName)
             $asked = [int](Read-TestText 'AvailableUpdates')
             $boots = Get-TestBoots
+            if (Read-TestText 'refuses') { return }
+            if ((Read-TestText 'nokek') -and ($asked -band 0x1944)) {
+                if ($asked -band 0x40) { Copy-TestDatabase 'db-2023' 'db.bin'; $asked = $asked -band (-bnot 0x1840); Write-TestText 'UEFICA2023Status' 'InProgress' }
+                elseif ($boots -gt 0) { Write-TestText 'manager' 'Windows UEFI CA 2023'; $asked = $asked -band (-bnot 0x100) }
+                Write-TestText 'AvailableUpdates' $asked
+                return
+            }
             if ((Read-TestText 'blocks') -and (-not (Read-TestText 'suspended'))) { Write-TestText 'event' 1032; return }
             if ($asked -band 0x40) { Copy-TestDatabase 'db-2023' 'db.bin'; $asked = $asked -band (-bnot 0x1844); Write-TestText 'UEFICA2023Status' 'InProgress' }
             elseif (($asked -band 0x100) -and ($boots -gt 0)) { Write-TestText 'manager' 'Windows UEFI CA 2023'; Write-TestText 'UEFICA2023Status' 'Updated'; $asked = $asked -band (-bnot 0x100) }
@@ -220,6 +237,33 @@ public sealed class SecureBootPreparationTests
         var done = PowerShellRunner.Run(script);
         Assert.True(done.ExitCode == 0, $"{done.ExitCode} {done.StandardOutput} {done.StandardError}");
         Assert.Contains("Certificats de 2023 : en place.", done.StandardOutput, StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
+    public async Task A_step_refused_before_anything_is_written_ends_like_a_failed_check()
+    {
+        using var computer = Computer(new SecureBootOptions { Revoke2011 = true });
+        var plan = SecureBootPreparation.Plan(new InstalledWindows { Root = @"C:\" }, SecureBootStep.Revoke, new BuildRequest(), new DefaultToolLocator());
+        var step = Assert.Single(plan.Steps, s => s.Actions.OfType<PowerShellAction>().Any(a => a.Script.Contains("Invoke-NtlikeSbPrepare", StringComparison.Ordinal)));
+        var action = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions));
+        var script = "$TestRoot = '" + computer.Root + "'\r\n" + Doubles.ReplaceLineEndings("\r\n") + "\r\n" + ScriptWarnings.Wrap(action.Script);
+
+        var refused = PowerShellRunner.Run(script);
+        Assert.True(action.RefusalExitCode == refused.ExitCode, $"{refused.ExitCode} {refused.StandardOutput} {refused.StandardError}");
+        Assert.Contains("Windows UEFI CA 2023 n'est pas dans le micrologiciel.", refused.StandardError, StringComparison.Ordinal);
+        Assert.Null(Text(computer, "asked"));
+
+        // Un refus, un échec, un redémarrage : trois issues différentes.
+        Assert.Equal((ExecutionErrorCodes.ChecksFailed, false), await EndAsync(refused.ExitCode));
+        Assert.Equal((ExecutionErrorCodes.StepFailed, false), await EndAsync(1));
+        Assert.Equal((null, true), await EndAsync(3010));
+
+        async Task<(string? Code, bool Restart)> EndAsync(int code)
+        {
+            var runner = new FakeProcessRunner { Default = _ => FakeProcessRunner.Exit(code, error: "Refusé.") };
+            var result = await new PlanExecutor(runner, new InMemoryFileSystem(), new FakeDismService()).ExecuteAsync(plan, null, new RecordingObserver(), CancellationToken.None);
+            return (result.ErrorCode, result.RebootRequired);
+        }
     }
 
     [UnixPowerShellFact]

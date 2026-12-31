@@ -1,5 +1,8 @@
 ﻿# --- Étapes de Microsoft (KB5025885) : certificats de 2023, révocation du PCA 2011, SVN. Chacune relit l'ordinateur avant et après ---
 # Codes : 0 fait ou sans objet, 3010 redémarrage nécessaire, 1 refusé ou échoué. Windows garde une demande jusqu'à ce qu'elle soit faite.
+# $NtlSbTouched : faux tant que rien n'a été modifié ; une erreur est alors un refus.
+
+$NtlSbTouched = $false
 
 $NtlSbSteps = @{
     Deploy = @{ Bits = 0x5944; Name = 'Certificats de 2023' }
@@ -113,6 +116,7 @@ function Invoke-NtlikeSbPrepare {
     if ($Action -ne 'Deploy') { Assert-NtlikeSbReady -State $state -Action $Action }
     # Avant de suspendre BitLocker et d'écrire la demande : laissée là, elle serait faite le jour où une mise à jour apporte la tâche.
     $null = Get-NtlikeSbTask
+    $script:NtlSbTouched = $true
     if (($Action -ne 'Deploy') -or (Test-NtlikeSbBitLockerBlocks -State $state)) { Suspend-NtlikeSbBitLocker }
     if (($state.pending -band $step.Bits) -ne $step.Bits) {
         # Un passage suivant n'ajoute rien à une demande que Windows a commencée.

@@ -147,19 +147,35 @@ public static class SecureBootPreparation
         var context = InstalledPlanBuilder.CreateContext(preset, request, windows, Security.SecretResolver.Basic, tools, null);
         Warn(context);
         var plan = InstalledPlanBuilder.NewPlan(context, windows, Label(step));
-        InstalledPlanBuilder.Complete(context, plan, windows, [OnlineStep(context, step)], null, string.Empty, null);
+        // Seule dans son plan, l'étape en donne l'issue : refusée, en échec, ou redémarrage nécessaire.
+        InstalledPlanBuilder.Complete(context, plan, windows, [OnlineStep(context, step, FailurePolicy.Abort)], null, string.Empty, null);
         return plan;
     }
 
-    /// <summary>Étape sur l'ordinateur démarré ; son script finit par 3010 quand un redémarrage est nécessaire, comme les autres étapes.</summary>
-    internal static PlanStep OnlineStep(PlanContext context, SecureBootStep step) => new()
+    private const int Refused = 10;
+
+    /// <summary>
+    /// Étape sur l'ordinateur démarré ; son script finit par 3010 quand un redémarrage est nécessaire, comme les autres étapes, et par
+    /// <see cref="PowerShellAction.RefusalExitCode"/> quand il a refusé avant d'avoir rien modifié.
+    /// </summary>
+    internal static PlanStep OnlineStep(PlanContext context, SecureBootStep step, FailurePolicy onFailure = FailurePolicy.Continue) => new()
     {
         Id = context.StepId("installed-secureboot"),
         Title = Label(step),
         Phase = PlanPhase.Registry,
-        OnFailure = FailurePolicy.Continue,
+        OnFailure = onFailure,
         IsLongRunning = true,
-        Actions = [new PowerShellAction("$ErrorActionPreference = 'Stop'" + NewLine + Functions() + "if ((Invoke-NtlikeSbPrepare -Action " + step + ") -eq 3010) { exit 3010 }" + NewLine) { Description = Label(step) }],
+        Actions =
+        [
+            new PowerShellAction("$ErrorActionPreference = 'Stop'" + NewLine + Functions()
+                + "try { $NtlCode = Invoke-NtlikeSbPrepare -Action " + step + " }" + NewLine
+                + "catch { if ($NtlSbTouched) { throw }; [Console]::Error.WriteLine($_.Exception.Message); exit " + PowerShellLiteral.Int(Refused) + " }" + NewLine
+                + "if ($NtlCode -eq 3010) { exit 3010 }" + NewLine)
+            {
+                Description = Label(step),
+                RefusalExitCode = Refused,
+            },
+        ],
     };
 
     /// <summary>Dit une fois ce qui ne se défait pas.</summary>

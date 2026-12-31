@@ -335,7 +335,7 @@ public static class ExecutionErrorCodes
     /// <summary>Une autre exécution est en cours sur cet ordinateur (<see cref="ExecutionOptions.LockFile"/>).</summary>
     public const string AlreadyRunning = "NTL-EXEC-007";
 
-    /// <summary>Une vérification faite avant la première étape a échoué : rien n'a été modifié.</summary>
+    /// <summary>Une vérification a échoué, avant la première étape ou dans une étape qui n'avait encore rien fait : rien n'a été modifié.</summary>
     public const string ChecksFailed = "NTL-EXEC-008";
 
     /// <summary>L'espace de travail contient une construction interrompue : à reprendre ou à abandonner d'abord.</summary>

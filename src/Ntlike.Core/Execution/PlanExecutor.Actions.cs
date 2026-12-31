@@ -396,6 +396,11 @@ public sealed partial class PlanExecutor
                     succeeded = await RunProcessAsync(context, process, token).ConfigureAwait(false);
                 }
             }
+            catch (ExecutionActionException ex) when (action.RefusalExitCode is { } refusal && ex.ErrorCode == unchecked((uint)refusal))
+            {
+                _refusedStepId = context.Step.Id;
+                throw;
+            }
             finally
             {
                 if (succeeded && !_options.KeepTemporaryFiles)
