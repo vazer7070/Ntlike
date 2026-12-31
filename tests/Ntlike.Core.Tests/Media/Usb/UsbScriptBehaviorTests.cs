@@ -224,6 +224,28 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Assert.Contains("boot.sdi dépasse 4 Go", refused.Output);
     }
 
+    /// <summary>L'installation de Windows ne cherche autounattend.xml que sur un support amovible ; un SSD USB est un disque fixe.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("Fixed", true, true)]
+    [InlineData("Removable", true, false)]
+    [InlineData("Fixed", false, false)]
+    public void Answer_file_on_a_fixed_disk_is_a_warning(string type, bool answer, bool warned)
+    {
+        Media();
+        if (!answer)
+        {
+            File.Delete(PathOf("source", "autounattend.xml"));
+        }
+
+        Succeeds(Run("source"));
+        Succeeds(Run("disk"));
+        Succeeds(Run("copy"));
+        var result = Run("finish", extra: $"function Get-Volume {{ param($DriveLetter, $FilePath, $ErrorAction) [pscustomobject]@{{ DriveType = '{type}' }} }}");
+
+        Succeeds(result);
+        Assert.Equal(warned, result.Output.Contains("AVERTISSEMENT", StringComparison.Ordinal));
+    }
+
     [UnixPowerShellFact]
     public void Install_wim_above_4_GB_is_split_on_the_key()
     {

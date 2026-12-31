@@ -3770,6 +3770,8 @@ la clé (`dism /Split-Image`). Un `install.esd` ne se découpe pas : prenez `--l
 `raw` copie aussi un disque brut (`linux.output.disk.format` : `raw`). Un qcow2, un VHDX, un VMDK, un VDI ou un VHD dynamique donnerait une clé
 qui ne démarre pas : NTLike le signale.
 
+Windows voit un SSD USB comme un disque fixe : son installation peut ne pas y lire `autounattend.xml`. NTLike le signale aussi.
+
 ```powershell
 ntlike usb create D:\ISO\Win11.iso --disk 2
 ntlike usb create C:\NTLike\Media --disk 2 --layout ntfs --label WIN11 --yes
