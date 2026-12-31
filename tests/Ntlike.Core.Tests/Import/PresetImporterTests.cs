@@ -136,6 +136,18 @@ public sealed class PresetImporterTests
         Assert.Equal([("Sources/msstore", "9WZDNCRFJ3PZ"), ("Sources/interne", "Interne.Outil")], import.NotImported.Select(i => (i.Path, i.Value)));
     }
 
+    /// <summary>winget nomme parfois deux fois le même paquet ; deux versions d'un paquet restent deux logiciels.</summary>
+    [Fact]
+    public void WingetExport_TakesAPackageOnce()
+    {
+        var import = Read("""
+            { "Sources": [ { "Packages": [ { "PackageIdentifier": "Microsoft.DotNet.DesktopRuntime.7" }, { "PackageIdentifier": "Git.Git" }, { "PackageIdentifier": "microsoft.dotnet.desktopruntime.7" },
+              { "PackageIdentifier": "Exemple.Outil", "Version": "1.0" }, { "PackageIdentifier": "Exemple.Outil", "Version": "2.0" } ], "SourceDetails": { "Name": "winget" } } ], "WinGetVersion": "1.9.0" }
+            """);
+        Assert.Equal(["Microsoft.DotNet.DesktopRuntime.7", "Git.Git", "Exemple.Outil", "Exemple.Outil"], import.Preset.PostSetup.Software.Select(s => s.PackageId));
+        Assert.Empty(import.NotImported);
+    }
+
     [Fact]
     public void ChocolateyPackages_KeepTheirOptions()
     {

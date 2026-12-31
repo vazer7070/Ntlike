@@ -34,7 +34,7 @@ public static class WifiProfileReader
 
             return (profiles, missing);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             return ([], [new NotImportedItem("Wi-Fi", null, ex.Message)]);
         }

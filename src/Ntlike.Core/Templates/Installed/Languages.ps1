@@ -354,13 +354,20 @@ function Sync-NtlAccountLanguage {
     param($Account)
     $wanted = $NtlReference.languages.default
     $actual = Get-NtlAccountLanguage -Root $Account.Root
-    if (-not $actual) { return }
     $key = $Account.Root + '\Software\Microsoft\Windows\CurrentVersion\RunOnce'
     $command = '"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "%SystemRoot%\Setup\NTLike\Language.ps1"'
     $file = Join-Path $NtlHost.Mount 'Windows\Setup\NTLike\Language.ps1'
     $ready = (Test-Path -LiteralPath $file -PathType Leaf) -and [System.IO.File]::ReadAllText($file) -ceq [string]$wanted.accountScript
-    if ($ready -and [string][Ntlike.Offline.Registry]::Read($key, 'NTLikeLanguage') -ceq $command) { Add-NtlNote ('Langue de ' + $Account.Name + ' : à sa prochaine session.'); return }
+    $waiting = [string][Ntlike.Offline.Registry]::Read($key, 'NTLikeLanguage') -ceq $command
     $name = 'Langue de ' + $Account.Name
+    if (-not $actual) {
+        # Le changement qu'un preset précédent a demandé attend encore : il ferait quitter à ce compte la langue voulue.
+        if (-not $waiting -or $ready) { return }
+        if (-not $script:NtlApply) { Add-NtlDifference -Section 'settings' -Kind 'different' -Name $name -Expected $wanted.locale -Actual 'autre langue à sa prochaine session'; return }
+        Invoke-NtlChange -NtlArea 'settings' -NtlStatus 'changed' -NtlName $name -NtlDetail ($wanted.locale + ', déjà en place') -NtlChange { [void][Ntlike.Offline.Registry]::DeleteValue($key, 'NTLikeLanguage') }
+        return
+    }
+    if ($ready -and $waiting) { Add-NtlNote ('Langue de ' + $Account.Name + ' : à sa prochaine session.'); return }
     if (-not $script:NtlApply) { Add-NtlDifference -Section 'settings' -Kind 'different' -Name $name -Expected $wanted.locale -Actual $actual; return }
     Invoke-NtlChange -NtlArea 'settings' -NtlStatus 'changed' -NtlName $name -NtlDetail ($wanted.locale + ', à sa prochaine session') -NtlChange {
         if (-not $ready) {

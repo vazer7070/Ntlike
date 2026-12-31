@@ -100,6 +100,16 @@ public sealed class ComputerReaderTests
         Assert.Empty(empty.Parts);
     }
 
+    /// <summary>Windows écrit parfois <c>TimeZoneKeyName</c> sur 128 caractères : le nom, puis des caractères nuls.</summary>
+    [Fact]
+    public async Task TimeZone_EndsAtItsFirstNullCharacter()
+    {
+        var registry = Computer().Set(@"HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation", "TimeZoneKeyName", "UTC".PadRight(127, '\0'));
+        var preset = (await ComputerReader.ReadAsync(registry.Read, PresetImportKind.ThisComputer, "PC-1")).Preset;
+        Assert.Equal("UTC", preset.Unattend.TimeZone);
+        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Severity == IssueSeverity.Error);
+    }
+
     /// <summary>Chaque réglage et chaque service du catalogue est retrouvé quand il est en place, et seulement lui.</summary>
     [Fact]
     public async Task EveryTweakAndService_IsFoundWhenInPlace()
@@ -130,6 +140,23 @@ public sealed class ComputerReaderTests
 
         var services = (await ComputerReader.ReadAsync(registry.Read, PresetImportKind.ThisComputer, "PC")).Preset.Services.Changes;
         Assert.Equal(ServiceCatalog.Default.Entries.Count(e => !e.IsUserServiceTemplate && e.DefaultStartMode(false) is not null), services.Count);
+    }
+
+    /// <summary>Un réglage est en place quand le registre a ce qu'il écrit sur cette édition : la télémétrie vaut 0 sur un serveur, 1 sur un poste.</summary>
+    [Theory]
+    [InlineData("ServerDatacenter", "Server", 0, true)]
+    [InlineData("ServerDatacenter", "Server", 1, false)]
+    [InlineData("Enterprise", "Client", 0, true)]
+    [InlineData("Professional", "Client", 1, true)]
+    [InlineData("Professional", "Client", 0, false)]
+    public async Task Tweak_IsReadWithTheValuesOfThisEdition(string edition, string type, int level, bool found)
+    {
+        var registry = Computer()
+            .Set(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID", edition)
+            .Set(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallationType", type)
+            .Set(@"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", level);
+        var tweaks = (await ComputerReader.ReadAsync(registry.Read, PresetImportKind.ThisComputer, "PC")).Preset.Registry.Tweaks;
+        Assert.Equal(found, tweaks.Contains("privacy.disable-telemetry"));
     }
 
     [Theory]
@@ -184,5 +211,20 @@ public sealed class ComputerReaderTests
 
         await WifiProfileReader.ReadAsync(netsh, withKeys: false);
         Assert.DoesNotContain("key", netsh.Arguments, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un Windows sans netsh n'empêche pas d'importer le reste : le Wi-Fi est nommé parmi ce qui n'est pas repris.</summary>
+    [Fact]
+    public async Task Wifi_ThatCannotBeRead_IsNamed_AndStopsNothing()
+    {
+        var (profiles, missing) = await WifiProfileReader.ReadAsync(new WithoutNetsh(), withKeys: false);
+        Assert.Empty(profiles);
+        Assert.Equal("Wi-Fi", Assert.Single(missing).Path);
+    }
+
+    private sealed class WithoutNetsh : IProcessRunner
+    {
+        public Task<ProcessResult> RunAsync(ProcessRequest request, Action<string>? outputLine = null, CancellationToken cancellationToken = default) =>
+            new ProcessRunner().RunAsync(request with { FileName = "ntlike-programme-absent.exe" }, outputLine, cancellationToken);
     }
 }

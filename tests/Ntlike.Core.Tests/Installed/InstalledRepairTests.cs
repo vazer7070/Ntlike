@@ -45,32 +45,55 @@ public sealed class InstalledRepairTests : IDisposable
         Assert.Contains("source sont introuvables", refused.Entry.Detail, StringComparison.Ordinal);
     }
 
+    /// <summary>Lignes de l'article « Analyze the log file entries that the SFC program generates » de Microsoft, puis d'autres façons d'écrire le nom.</summary>
+    private const string Sfc = """
+        function Invoke-NtlProgram { param([string]$File, [string[]]$Arguments, [switch]$Unicode, [int]$Minutes)
+            Trace ($File + ' ' + ($Arguments -join ' '))
+            $now = (Get-Date).AddSeconds(1).ToString('yyyy-MM-dd HH:mm:ss')
+            $lines = @(('2020-01-01 00:00:00, Info CSI 00000001 [SR] Cannot repair member file [l:9]"ancien.dll" of Ancien, Version = 1'), ($now + ', Info CSI 00000002 [SR] Verify complete')) + @($env:NTL_AFTER -split '\|' | Where-Object { $_ } | ForEach-Object { $now + ', Info CSI 00000003 [SR] ' + $_ })
+            $path = Join-Path $script:NtlWindows 'Logs/CBS/CBS.log'
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path $path)
+            [System.IO.File]::WriteAllLines($path, [string[]]$lines)
+            return @{ code = 0; lines = @(); last = '' } }
+        """;
+
     [UnixPowerShellFact]
     public void Files_AreReadFromTheJournal_NotFromTheSentenceOfSfc()
     {
-        // Lignes de l'article « Analyze the log file entries that the SFC program generates » de Microsoft.
-        const string sfc = """
-            function Invoke-NtlProgram { param([string]$File, [string[]]$Arguments, [switch]$Unicode, [int]$Minutes)
-                Trace ($File + ' ' + ($Arguments -join ' '))
-                $now = (Get-Date).AddSeconds(1).ToString('yyyy-MM-dd HH:mm:ss')
-                $lines = @(('2020-01-01 00:00:00, Info CSI 00000001 [SR] Cannot repair member file [l:9]"ancien.dll" of Ancien, Version = 1'), ($now + ', Info CSI 00000002 [SR] Verify complete')) + @($env:NTL_AFTER -split '\|' | Where-Object { $_ } | ForEach-Object { $now + ', Info CSI 00000003 [SR] ' + $_ })
-                $path = Join-Path $script:NtlWindows 'Logs/CBS/CBS.log'
-                $null = New-Item -ItemType Directory -Force -Path (Split-Path $path)
-                [System.IO.File]::WriteAllLines($path, [string[]]$lines)
-                return @{ code = 0; lines = @(); last = '' } }
-            """;
-        var healthy = Run("files", sfc);
+        var healthy = Run("files", Sfc);
         Assert.Equal((0, "Fichiers système intacts"), (healthy.Code, healthy.Entry.Name));
         Assert.Equal("sfc.exe /scannow", Assert.Single(healthy.Trace));
 
-        var repaired = Run("files", sfc, after: """Repairing corrupted file [ml:520{260},l:36{18}]"??\C:\Windows\inf"[l:18{9}]"netnb.inf" from store""");
+        var repaired = Run("files", Sfc, after: """Repairing corrupted file [ml:520{260},l:36{18}]"??\C:\Windows\inf"[l:18{9}]"netnb.inf" from store""");
         Assert.Equal((0, "1 fichier(s) système réparé(s)", "netnb.inf"), (repaired.Code, repaired.Entry.Name, repaired.Entry.Detail));
 
-        var failed = Run("files", sfc, after: """Cannot repair member file [l:14{7}]"url.dll" of Microsoft-Windows-IE-WinsockAutodialStub, Version = 6.0.5752.0""");
+        var failed = Run("files", Sfc, after: """Cannot repair member file [l:14{7}]"url.dll" of Microsoft-Windows-IE-WinsockAutodialStub, Version = 6.0.5752.0""");
         Assert.Equal(7, failed.Code);
         Assert.Equal("Non réparé : url.dll (Microsoft-Windows-IE-WinsockAutodialStub)", failed.Entry.Detail);
 
-        Assert.Equal("sfc.exe /verifyonly", Assert.Single(Run("files", sfc, fix: false).Trace));
+        Assert.Equal("sfc.exe /verifyonly", Assert.Single(Run("files", Sfc, fix: false).Trace));
+    }
+
+    /// <summary>Un fichier abîmé compte, quelle que soit la façon dont le journal écrit son nom.</summary>
+    [UnixPowerShellFact]
+    public void Files_AreNamed_HoweverTheJournalQuotesThem()
+    {
+        string[] fixedLines =
+        [
+            """Repairing corrupted file \??\C:\Windows\System32\winver.exe from store""",
+            """Repairing file \??\C:\Windows\System32\winver.exe from store""",
+            """Repairing corrupted file [l:23]'\??\C:\Windows\System32'[l:10]'winver.exe' from store""",
+        ];
+        foreach (var line in fixedLines)
+        {
+            var damaged = Run("files", Sfc, fix: false, after: line);
+            Assert.Equal((10, "1 fichier(s) système abîmé(s)", "winver.exe"), (damaged.Code, damaged.Entry.Name, damaged.Entry.Detail));
+        }
+
+        var refused = Run("files", Sfc, after: """Cannot repair member file [l:10]'winver.exe' of Microsoft-Windows-winver, version 10.0.26100.1, arch amd64""");
+        Assert.Equal((7, "Non réparé : winver.exe (Microsoft-Windows-winver)"), (refused.Code, refused.Entry.Detail));
+        var unknown = Run("files", Sfc, fix: false, after: "Cannot repair member file, autre phrase");
+        Assert.Equal((10, "Non réparé : Cannot repair member file, autre phrase"), (unknown.Code, unknown.Entry.Detail));
     }
 
     [UnixPowerShellFact]
@@ -105,6 +128,31 @@ public sealed class InstalledRepairTests : IDisposable
         Assert.Equal(("Windows Update remis à neuf", "Service bits désactivé ; KB5043080 (0x80073712)", false), (broken.Entry.Name, broken.Entry.Detail, File.Exists(cache)));
         _ps.CreateFile("x", "disque", "Windows", "SoftwareDistribution", "DataStore", "DataStore.edb");
         Assert.Equal("Windows Update remis à neuf", Run("update", update).Entry.Name);
+    }
+
+    /// <summary>Un agent qui ne répond pas est une raison de réparer Windows Update : son historique illisible n'arrête rien.</summary>
+    [UnixPowerShellFact]
+    public void Update_IsRepaired_EvenIfItsHistoryCannotBeRead()
+    {
+        const string update = """
+            function Get-CimInstance { param($ClassName, $Filter) [pscustomobject]@{ StartMode = $(if ($env:NTL_AFTER -and $Filter.Contains($env:NTL_AFTER)) { 'Disabled' } else { 'Manual' }) } }
+            function Get-ItemProperty { }
+            function New-Object { param($TypeName, $ArgumentList, $ComObject)
+                [pscustomobject]@{} | Add-Member ScriptMethod CreateUpdateSearcher { [pscustomobject]@{} | Add-Member ScriptMethod GetTotalHistoryCount { throw 'service arrêté (0x80070422)' } -PassThru } -PassThru }
+            function Set-Service { param($Name, $StartupType) Trace ('type ' + $Name + ' ' + $StartupType) }
+            function Stop-Service { [CmdletBinding()] param($Name, [switch]$Force) }
+            function Start-Service { [CmdletBinding()] param($Name) }
+            """;
+        var disabled = Run("update", update, fix: false, after: "wuauserv");
+        Assert.Equal((10, "Windows Update a des échecs ou des services arrêtés"), (disabled.Code, disabled.Entry.Name));
+        Assert.Equal("Service wuauserv désactivé ; Agent Windows Update : service arrêté (0x80070422)", disabled.Entry.Detail);
+        var repaired = Run("update", update, after: "wuauserv");
+        Assert.Equal((0, "Windows Update remis à neuf"), (repaired.Code, repaired.Entry.Name));
+        Assert.Equal(["type wuauserv Manual"], repaired.Trace);
+
+        // Rien lu : ce n'est pas « aucun échec ».
+        var silent = Run("update", update, fix: false);
+        Assert.Equal((10, "L'agent Windows Update ne répond pas"), (silent.Code, silent.Entry.Name));
     }
 
     [UnixPowerShellFact]
@@ -179,6 +227,29 @@ public sealed class InstalledRepairTests : IDisposable
         // Tout réparer ne touche pas à un démarrage sain, qui resterait sinon à ce Windows.
         Assert.Equal(["lettre", @"retire S:\"], Run("boot", boot, after: "x", options: new RepairOptions { IfNeeded = true }).Trace);
         Assert.Equal(3, Run("boot", boot, after: "x").Trace.Count);
+    }
+
+    /// <summary>La lettre donnée à la partition EFI n'est parfois connue qu'un instant après : l'ignorer ferait dire « absents » de fichiers présents.</summary>
+    [UnixPowerShellFact]
+    public void Boot_WaitsForTheLetterItAskedFor()
+    {
+        const string boot = """
+            $global:Reads = 0
+            function Get-Partition { param($DriveLetter, $DiskNumber, $PartitionNumber)
+                if ($PartitionNumber) { $global:Reads++ }
+                [pscustomobject]@{ DiskNumber = 1; PartitionNumber = 1; GptType = '{c12a7328-f81f-11d2-ba4b-00a0c93ec93b}'; DriveLetter = $(if ($global:Reads -gt [int]$env:NTL_AFTER) { [char]'S' } else { [char]0 }); IsActive = $false; IsSystem = $false } }
+            function Add-PartitionAccessPath { param([Parameter(ValueFromPipeline = $true)]$InputObject, [switch]$AssignDriveLetter) process { } }
+            function Remove-PartitionAccessPath { param([Parameter(ValueFromPipeline = $true)]$InputObject, $AccessPath) process { Trace ('retire ' + $AccessPath) } }
+            function Test-NtlFile { param($Path) return $Path.StartsWith('S:') }
+            """;
+        var late = Run("boot", boot, fix: false, after: "2");
+        Assert.Equal((0, "Fichiers de démarrage présents (UEFI)"), (late.Code, late.Entry.Name));
+        Assert.Equal([@"retire S:\"], late.Trace);
+
+        // Sans lettre, rien n'a été lu : ce n'est pas « absents ».
+        var never = Run("boot", boot, fix: false, after: "999");
+        Assert.Equal((7, "Partition de démarrage sans lettre de lecteur"), (never.Code, never.Entry.Name));
+        Assert.Empty(never.Trace);
     }
 
     /// <summary>Deux disques, une partition EFI chacun : celle qui a démarré l'ordinateur compte, pas celle du disque de Windows.</summary>
@@ -263,7 +334,7 @@ public sealed class InstalledRepairTests : IDisposable
         Assert.Contains(start, script, StringComparison.Ordinal);
         script = script.Replace(start, $"function Trace {{ param($Text) [System.IO.File]::AppendAllText('{trace}', $Text + \"`n\") }}\r\nfunction Start-Sleep {{ }}\r\n{doubles.ReplaceLineEndings("\r\n")}\r\n{start}", StringComparison.Ordinal);
         File.WriteAllText(_ps.PathOf("reparation.ps1"), script, new UTF8Encoding(true));
-        var run = _ps.RunScript($"$env:SystemRoot = '{_ps.PathOf("disque")}'\n$env:NTL_AFTER = '{after}'\n$env:NTL_REFUS = '{refusal}'\n& '{_ps.PathOf("reparation.ps1")}' -Repair {kind} {(fix ? "-Fix" : string.Empty)}{(options is { IfNeeded: true } ? " -IfNeeded" : string.Empty)}\nexit $LASTEXITCODE\n");
+        var run = _ps.RunScript($"$env:SystemRoot = '{_ps.PathOf("disque")}'\n$env:NTL_AFTER = '{after.Replace("'", "''", StringComparison.Ordinal)}'\n$env:NTL_REFUS = '{refusal}'\n& '{_ps.PathOf("reparation.ps1")}' -Repair {kind} {(fix ? "-Fix" : string.Empty)}{(options is { IfNeeded: true } ? " -IfNeeded" : string.Empty)}\nexit $LASTEXITCODE\n");
         var entry = Assert.Single(InstalledSandbox.ReportOf(run));
         Assert.Equal(ReportSections.Repair, entry.Section);
         return (run.ExitCode, entry, File.Exists(trace) ? File.ReadAllLines(trace) : []);

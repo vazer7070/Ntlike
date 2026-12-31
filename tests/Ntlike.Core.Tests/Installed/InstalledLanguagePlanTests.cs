@@ -247,6 +247,21 @@ public sealed class InstalledLanguagePlanTests
         Assert.Equal(["prepare", "installed-edition", "cleanup"], Ids(Build(Edition(null, Private), Server)));
     }
 
+    /// <summary>Microsoft : « You can't change from Datacenter to Standard edition » ; DISM n'y propose aucune édition.</summary>
+    [Theory]
+    [InlineData("ServerDatacenter", true)]
+    [InlineData("ServerDatacenterEval", true)]
+    [InlineData("ServerDatacenter", false)]
+    public void ADatacenter_IsNotToldToBecomeStandard(string from, bool online)
+    {
+        var plan = Build(Edition("ServerStandard"), Server with { EditionId = from, Online = online, Root = online ? Server.Root : @"E:\" });
+
+        Assert.Empty(plan.Steps);
+        var issue = plan.Issues.Single(i => i.Code == InstalledIssueCodes.EditionByHand);
+        Assert.Equal("SRV-1 : passer de Datacenter à Standard demande une réinstallation.", issue.Message);
+        Assert.DoesNotContain("DISM", issue.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AKeyThatIsMissingOrOfAnotherEdition_IsTold()
     {

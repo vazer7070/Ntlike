@@ -31,9 +31,9 @@ function Confirm-None([string] $Name, [object[]] $Wrong, [int] $Among, [string] 
 
 # --- NTLike ---
 
-# Lance ntlike et rend son code, sa sortie et ses messages, séparés.
+# Lance ntlike et rend son code, sa sortie et ses messages, séparés. Une fonction qui donne sa propre variable $Program lance un autre programme.
 function Invoke-Program([string[]] $Arguments) {
-    Write-Host ('> ntlike {0}' -f ($Arguments -join ' '))
+    Write-Host ('> {0} {1}' -f [IO.Path]::GetFileNameWithoutExtension($Program), ($Arguments -join ' '))
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -48,13 +48,46 @@ function Invoke-Program([string[]] $Arguments) {
     [pscustomobject]@{ Code = $code; Errors = $errors; Text = @($lines | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] }) -join [Environment]::NewLine }
 }
 
+# Lance ntlike et contrôle son code ; ce qu'il a dit n'est affiché que si ce code n'est pas l'un de ceux attendus.
+function Confirm-Program([string] $Title, [string[]] $Arguments, [int[]] $Expected = 0) {
+    $answer = Invoke-Program $Arguments
+    if ($Expected -contains $answer.Code) { Add-Check $Title 'OK' "code $($answer.Code)" }
+    else {
+        Add-Check $Title 'ECHEC' "code $($answer.Code) au lieu de $($Expected -join ' ou ')"
+        ($answer.Text -split '\r?\n' | Select-Object -Last 60) -join [Environment]::NewLine | Write-Host
+    }
+    $answer
+}
+
+# Lance un programme de Windows et rend ce qu'il écrit ; un code autre que 0 est une erreur.
+function Invoke-Native([string] $File, [string[]] $Arguments) {
+    $ErrorActionPreference = 'Continue'
+    $text = (& $File @Arguments 2>&1) -join [Environment]::NewLine
+    if ($LASTEXITCODE -ne 0) { throw "$File, code $LASTEXITCODE : $text" }
+    $text
+}
+
+# Valeur lue dans du JSON (« unattend.timeZone ») ; rien si elle manque : NTLike n'écrit pas ce qui est vide.
+function Get-JsonValue($Object, [string] $Path) {
+    foreach ($part in $Path.Split('.')) {
+        if ($null -eq $Object -or -not $Object.PSObject.Properties[$part]) { return }
+        $Object = $Object.$part
+    }
+    $Object
+}
+
 # Sans programme qui démarre, sans image ou sans place, le reste coûterait du temps pour rien.
-function Assert-Input {
-    $script:ServicingKeys = @(Get-ServicingKey)
-    foreach ($file in $Program, $Image) { if (-not (Test-Path -LiteralPath $file)) { throw "Fichier introuvable : $file" } }
+function Assert-Program {
+    if (-not (Test-Path -LiteralPath $Program)) { throw "Fichier introuvable : $Program" }
     $answer = Invoke-Program @('version')
     if ($answer.Code -ne 0) { throw "ntlike ne démarre pas : code $($answer.Code)" }
     Write-Host $answer.Text
+}
+
+function Assert-Input {
+    $script:ServicingKeys = @(Get-ServicingKey)
+    Assert-Program
+    if (-not (Test-Path -LiteralPath $Image)) { throw "Fichier introuvable : $Image" }
     $free = Get-FreeSpace $WorkDirectory
     $needed = 2.5 * (Get-Item -LiteralPath $Image).Length / 1GB
     if ($free -lt $needed) { throw ('{0:N0} Go libres dans {1}, {2:N0} nécessaires' -f $free, $WorkDirectory, $needed) }
@@ -122,17 +155,23 @@ function Clear-Work([string[]] $Paths) {
 
 # --- Image ---
 
+# Attache une ISO et rend la racine de son lecteur, dont la lettre peut se faire attendre.
+function Mount-Iso([string] $Iso) {
+    $disk = Mount-DiskImage -ImagePath $Iso -PassThru
+    foreach ($attempt in 1..20) {
+        $letter = "$($disk | Get-Volume -ErrorAction SilentlyContinue | ForEach-Object DriveLetter)".Trim([char[]] @(0, 32))
+        if ($letter) { return "${letter}:\" }
+        Start-Sleep -Milliseconds 500
+    }
+    Dismount-DiskImage -ImagePath $Iso | Out-Null
+    throw "Aucune lettre de lecteur pour $Iso"
+}
+
 # Copie l'image d'installation d'une ISO et rend l'index à y monter. Une ESD ne se monte pas : son édition est exportée.
 function Copy-InstallImage([string] $Iso, [int] $ImageIndex, [string] $Destination) {
-    $disk = Mount-DiskImage -ImagePath $Iso -PassThru
+    $media = Mount-Iso $Iso
     try {
-        foreach ($attempt in 1..20) {
-            $letter = "$($disk | Get-Volume -ErrorAction SilentlyContinue | ForEach-Object DriveLetter)".Trim([char[]] @(0, 32))
-            if ($letter) { break }
-            Start-Sleep -Milliseconds 500
-        }
-        if (-not $letter) { throw "Aucune lettre de lecteur pour $Iso" }
-        $source = Get-ChildItem -LiteralPath "${letter}:\sources" -File | Where-Object Name -match '^install\.(wim|esd)$' | Select-Object -First 1
+        $source = Get-ChildItem -LiteralPath "${media}sources" -File | Where-Object Name -match '^install\.(wim|esd)$' | Select-Object -First 1
         if (-not $source) { throw "Pas d'install.wim ni d'install.esd dans $Iso" }
         Write-Host ('{0} : {1:N1} Go' -f $source.FullName, ($source.Length / 1GB))
         if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Force }
@@ -209,6 +248,27 @@ function Get-HiveUnder([string] $Folder) {
     }
     finally { $list.Close() }
     @($found) + @(Get-ServicingKey | Where-Object { $script:ServicingKeys -notcontains $_ }) | Where-Object { $_ } | Sort-Object -Unique
+}
+
+# --- Registre, lu sans PowerShell : le nom d'une clé peut contenir « / », qu'il prend pour un séparateur ---
+
+function Get-RegistryValue([Microsoft.Win32.RegistryKey] $Hive, [string] $Path, [string] $ValueName) {
+    $key = $Hive.OpenSubKey($Path)
+    if ($null -eq $key) { return }
+    try { $key.GetValue($ValueName, $null, 'DoNotExpandEnvironmentNames') } finally { $key.Close() }
+}
+
+function Get-RegistryKeyName([Microsoft.Win32.RegistryKey] $Hive, [string] $Path) {
+    $key = $Hive.OpenSubKey($Path)
+    if ($null -eq $key) { return }
+    try { $key.GetSubKeyNames() } finally { $key.Close() }
+}
+
+# Écrit une valeur, ou la retire si elle est nulle.
+function Set-RegistryValue([Microsoft.Win32.RegistryKey] $Hive, [string] $Path, [string] $ValueName, $Data, [string] $Kind) {
+    $key = $Hive.CreateSubKey($Path)
+    try { if ($null -eq $Data) { $key.DeleteValue($ValueName, $false) } else { $key.SetValue($ValueName, $Data, $Kind) } }
+    finally { $key.Close() }
 }
 
 # --- Registre d'une image montée ---

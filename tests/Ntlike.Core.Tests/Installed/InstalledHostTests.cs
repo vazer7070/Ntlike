@@ -66,6 +66,15 @@ public sealed class InstalledHostTests : IDisposable
         Assert.Contains("rien répondu", (await Assert.ThrowsAsync<InstalledHostException>(() => Host.SearchUpdatesAsync(Layout))).Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task WithoutWindowsPowerShell_TheErrorSaysSo()
+    {
+        var host = new InstalledHost(new ProcessRunner(), _files, new TestSupport.TestTools { PowerShellPath = "ntlike-programme-absent.exe" }, _registry, _inventory);
+        var error = await Assert.ThrowsAsync<InstalledHostException>(() => host.InspectAsync(RepairKind.Wmi, Windows, Layout));
+        Assert.Equal("Windows PowerShell n'a pas pu être lancé.", error.Message);
+        Assert.Contains("ntlike-programme-absent.exe", error.Detail, StringComparison.Ordinal);
+    }
+
     [UnixPowerShellFact]
     public void Disk_ChoosesTheVolumeOfWindows_AndDetachesOtherwise()
     {
@@ -81,6 +90,7 @@ public sealed class InstalledHostTests : IDisposable
             function Dismount-DiskImage { param($ImagePath) [Console]::Error.WriteLine('détache ' + (Split-Path -Path $ImagePath -Leaf)); $script:Attached = '' }
             function Set-Partition { param([Parameter(ValueFromPipeline = $true)]$Partition, $NewDriveLetter) process { [Console]::Error.WriteLine('lettre ' + $NewDriveLetter) } }
             function Get-Disk { [pscustomobject]@{ IsOffline = $false; IsReadOnly = $false } }
+            function Start-Sleep { }
             function Get-Partition { @([pscustomobject]@{ Size = 10; PartitionNumber = 3; DriveLetter = 'F' }, [pscustomobject]@{ Size = 90; PartitionNumber = 2; DriveLetter = 'E' }) }
             function Get-Volume { param([Parameter(ValueFromPipeline = $true)]$Partition) process { [pscustomobject]@{ FileSystem = 'NTFS'; Path = $(if ($Partition.PartitionNumber -eq $env:NTL_PART) { '{{_ps.PathOf("volume")}}' } else { '/absent' }) } } }
 
@@ -120,6 +130,39 @@ public sealed class InstalledHostTests : IDisposable
         var already = _ps.RunScript("$env:NTL_PART = 3\n$env:NTL_ATTACHED = 'poste.vhdx'\n" + Script(true, copy));
         Assert.Equal((string.Empty, false), (already.Error.Trim(), File.Exists(copy)));
         Assert.False(System.Text.Json.JsonDocument.Parse(Json(already)).RootElement.GetProperty("attached").GetBoolean());
+    }
+
+    /// <summary>Partitions, volumes et lettres paraissent un instant après le disque : une première lecture vide ne conclut rien.</summary>
+    [UnixPowerShellFact]
+    public void Disk_WaitsForItsPartitions_ItsVolumes_AndItsLetter()
+    {
+        var disk = _ps.CreateFile("x", "vm", "poste.vhdx");
+        _ps.CreateFile("x", @"volumeWindows\System32\config\SOFTWARE");
+        var doubles = $$"""
+            $script:Attached = $false
+            $script:Reads = 0
+            $script:Given = $null
+            function Start-Sleep { }
+            function Get-DiskImage { param($ImagePath) [pscustomobject]@{ Attached = $script:Attached; Number = 4 } }
+            function Mount-DiskImage { param($ImagePath, $Access, [switch]$NoDriveLetter) $script:Attached = $true }
+            function Dismount-DiskImage { param($ImagePath) $script:Attached = $false }
+            function Get-Disk { [pscustomobject]@{ IsOffline = $false; IsReadOnly = $false } }
+            function Add-PartitionAccessPath { param([Parameter(ValueFromPipeline = $true)]$InputObject, $AccessPath, [switch]$AssignDriveLetter) process { [Console]::Error.WriteLine('donne une lettre'); $script:Given = 3 } }
+            function Get-Partition { [CmdletBinding()] param($DiskNumber, $PartitionNumber)
+                $script:Reads++
+                if ($script:Reads -eq 1) { return }
+                # Comme Windows : une partition sans lettre rend le caractère nul.
+                if ($script:Given) { $script:Given-- }
+                [pscustomobject]@{ Size = 90; PartitionNumber = 2; DriveLetter = $(if ($script:Given -eq 0) { [char]'G' } else { [char]0 }) }
+            }
+            function Get-Volume { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$Partition) process { if ($script:Reads -gt 2) { [pscustomobject]@{ FileSystem = 'NTFS'; Path = '{{_ps.PathOf("volume")}}' } } } }
+
+            """;
+        var found = _ps.RunScript(InstalledHost.Compose("Disk", InstalledHost.DiskVariables(disk, null, null, attach: true))
+            .Replace("$NtlDisk = [System.IO.Path]", doubles + "$NtlDisk = [System.IO.Path]", StringComparison.Ordinal));
+        Assert.True(found.ExitCode == 0, found.Error);
+        Assert.Equal("donne une lettre", found.Error.Trim());
+        Assert.Equal(@"G:\", System.Text.Json.JsonDocument.Parse(Json(found)).RootElement.GetProperty("root").GetString());
     }
 
     /// <summary>Le type qui crée le disque enfant se compile.</summary>

@@ -122,6 +122,11 @@ internal static class InstalledEdition
             return edition.Installs;
         }
 
+        if (IsServerDowngrade(context, windows, edition.Id!))
+        {
+            return false;
+        }
+
         var name = Name(windows);
         var id = ProductName(edition.Id!, windows);
         if (windows.IsServer)
@@ -160,6 +165,11 @@ internal static class InstalledEdition
             return edition.Installs;
         }
 
+        if (IsServerDowngrade(context, windows, asked!))
+        {
+            return false;
+        }
+
         if (ImagePlanner.IsEvaluationServer(windows.EditionId))
         {
             Tell(context, IssueSeverity.Warning, InstalledIssueCodes.EditionByHand, $"{Name(windows)} : une évaluation ne passe en {ProductName(asked!, windows)} qu'une fois démarrée.", "settings.edition", $"Dans une console administrateur :\n{ServerCommand(asked!)}");
@@ -167,6 +177,18 @@ internal static class InstalledEdition
         }
 
         Tell(context, IssueSeverity.Warning, InstalledIssueCodes.EditionChange, Change(windows, asked!, "."), "settings.edition", CanReturn(windows, asked!) ? null : Reinstall);
+        return true;
+    }
+
+    /// <summary>Microsoft : de Standard à Datacenter, jamais l'inverse. DISM n'y propose alors aucune édition ; aucune commande n'est donc donnée.</summary>
+    private static bool IsServerDowngrade(PlanContext context, InstalledWindows windows, string edition)
+    {
+        if (!windows.EditionId.StartsWith("ServerDatacenter", StringComparison.OrdinalIgnoreCase) || !edition.StartsWith("ServerStandard", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        Tell(context, IssueSeverity.Warning, InstalledIssueCodes.EditionByHand, $"{Name(windows)} : passer de Datacenter à Standard demande une réinstallation.", "settings.edition", "Windows Server passe de Standard à Datacenter, jamais l'inverse.");
         return true;
     }
 

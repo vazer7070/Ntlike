@@ -43,6 +43,7 @@ internal static class SoftwareListReader
         var root = JsonNode.Parse(text, new JsonNodeOptions { PropertyNameCaseInsensitive = true }, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject();
         var preset = new Preset();
         var missing = new List<NotImportedItem>();
+        var seen = new HashSet<(string Id, string? Version, PostSetupPhase Phase)>();
         foreach (var from in (root["Sources"] as JsonArray ?? []).OfType<JsonObject>())
         {
             var details = from["SourceDetails"] as JsonObject;
@@ -68,7 +69,11 @@ internal static class SoftwareListReader
                     item.Phase = PostSetupPhase.EveryUserFirstLogon;
                 }
 
-                preset.PostSetup.Software.Add(item);
+                // winget nomme parfois deux fois le même paquet.
+                if (seen.Add((id.ToUpperInvariant(), item.Version, item.Phase)))
+                {
+                    preset.PostSetup.Software.Add(item);
+                }
             }
         }
 

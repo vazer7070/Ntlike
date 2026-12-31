@@ -108,7 +108,7 @@ applique le preset. Résultat : codes de Setup, `SetupDiagResults.xml`, `CompatD
 | `NTL-HOST-010` | Contrôle fait avant une mise à niveau |
 | `NTL-HOST-011` | Changement d'édition, avec les deux éditions |
 | `NTL-HOST-012` | Édition sans clé connue : rien n'est changé |
-| `NTL-HOST-013` | Changement d'édition à faire à la main (Windows Server démarré, évaluation éteinte) |
+| `NTL-HOST-013` | Changement d'édition à faire à la main (Windows Server démarré, évaluation éteinte), ou impossible (de Datacenter à Standard) |
 | `NTL-HOST-014` | Clé KMS publique : elle n'active pas Windows |
 | `NTL-HOST-015` | Clé d'une autre édition |
 | `NTL-HOST-016` | Langues prises dans Windows Update |

@@ -10,6 +10,7 @@
 $NtlUpgradeHome = Join-Path $env:ProgramData 'NTLike\Upgrade'
 $script:NtlFindings = New-Object System.Collections.ArrayList
 $script:NtlTarget = $null
+$script:NtlOpened = $null
 $script:NtlSetup = Join-Path $env:SystemDrive '$WINDOWS.~BT\Sources'
 
 function Write-NtlLine { param([string]$Text) [Console]::Out.WriteLine($Text) }
@@ -35,12 +36,12 @@ function Get-NtlCurrent {
 }
 
 function Open-NtlMedia {
-    # Setup lit le support jusqu'au redémarrage : l'ISO reste montée.
+    # Setup lit le support jusqu'au redémarrage : l'ISO reste montée. Un contrôle la referme.
     $path = [string]$NtlMedia
     if ($path -match '\.iso$') {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw ('Support introuvable : ' + $path) }
         $disk = Get-DiskImage -ImagePath $path
-        if (-not $disk.Attached) { $null = Mount-DiskImage -ImagePath $path -StorageType ISO -Access ReadOnly }
+        if (-not $disk.Attached) { $null = Mount-DiskImage -ImagePath $path -StorageType ISO -Access ReadOnly; $script:NtlOpened = $path }
         $letter = $null
         for ($try = 0; $try -lt 40 -and -not $letter; $try++) {
             $letter = (Get-DiskImage -ImagePath $path | Get-Volume).DriveLetter
@@ -64,6 +65,12 @@ function Open-NtlMedia {
         }
     }
     return @{ setup = $setup; images = @($images) }
+}
+
+function Close-NtlMedia {
+    # Referme l'ISO que ce script a montée ; celle de l'utilisateur reste ouverte.
+    if (-not $script:NtlOpened) { return }
+    try { $null = Dismount-DiskImage -ImagePath $script:NtlOpened; $script:NtlOpened = $null } catch { $null = $_ }
 }
 
 function Get-NtlEditionFamily {

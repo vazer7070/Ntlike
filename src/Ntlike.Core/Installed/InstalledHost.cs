@@ -235,8 +235,7 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(layout);
-        const string scanning = "\r\nif (@($script:NtlFindings | Where-Object { $_.severity -eq 'error' }).Count -eq 0) { Invoke-NtlScan }";
-        return RunAsync<UpgradeCheck>(layout, "Upgrade", InstalledUpgrade.Variables(options), $"\r\nTest-NtlUpgrade{(scan ? scanning : string.Empty)}\r\nWrite-NtlResult (Get-NtlUpgradeCheck)", timeout: TimeSpan.FromHours(2), cancellationToken: cancellationToken);
+        return RunAsync<UpgradeCheck>(layout, "Upgrade", InstalledUpgrade.Variables(options), InstalledUpgrade.CheckTail(scan), timeout: TimeSpan.FromHours(2), cancellationToken: cancellationToken);
     }
 
     /// <summary>Ce qu'est devenue la dernière mise à niveau lancée par NTLike sur cet ordinateur.</summary>
@@ -379,7 +378,7 @@ public sealed class InstalledHost(IProcessRunner runner, IFileSystem files, IToo
                 return result.TimedOut ? throw new InstalledHostException("Délai dépassé : Windows ne répond pas.") : result;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             throw new InstalledHostException("Windows PowerShell n'a pas pu être lancé.", ex.Message, ex);
         }

@@ -155,9 +155,17 @@ function Repair-NtlFiles {
         }
         finally { $stream.Dispose() }
     }
-    $names = { param($pattern) @($lines | Where-Object { $_ -match $pattern } | ForEach-Object { if ($_ -match '"([^"]+)" of ([^,]+)') { $Matches[1] + ' (' + $Matches[2] + ')' } elseif ($_ -match '"([^"]+)"[^"]*$') { $Matches[1] } } | Select-Object -Unique) }
+    # Le nom est entre guillemets, entre apostrophes ou au bout d'un chemin, selon la version de Windows.
+    $names = {
+        param($pattern)
+        @($lines | Where-Object { $_ -match $pattern } | ForEach-Object {
+                if ($_ -match '["'']([^"'']+)["''] of ([^,]+)') { $Matches[1] + ' (' + $Matches[2] + ')' }
+                elseif ($_ -match '["'']([^"'']+)["''][^"'']*$') { $Matches[1] }
+                else { $_ -replace '^.*\[SR\]\s*', '' -replace '^.*file (\S.*\\)?(\S.*?) from.*$', '$2' }
+            } | Select-Object -Unique)
+    }
     $refused = & $names 'Cannot repair member file'
-    $fixed = & $names 'Repaired file|Repairing corrupted file'
+    $fixed = & $names 'Repaired file|Repairing (corrupted )?file'
     foreach ($name in $refused) { Add-NtlDetail ('Non réparé : ' + $name) }
     if ($lines.Count -eq 0) {
         Add-NtlDetail $run.last
@@ -190,6 +198,7 @@ function Repair-NtlUpdate {
         foreach ($failure in ($failures | Select-Object -First 5)) { Add-NtlDetail $failure }
         if (-not $NtlFix) {
             if ($absent.Count + $disabled.Count + $failures.Count -gt 0) { return (New-NtlState 'damaged' 'Windows Update a des échecs ou des services arrêtés') }
+            if ($script:NtlSilent) { return (New-NtlState 'damaged' 'L''agent Windows Update ne répond pas') }
             return (New-NtlState 'healthy' 'Windows Update : aucun échec récent')
         }
         foreach ($name in $disabled) { Set-Service -Name $name -StartupType $services[$name] }
@@ -217,13 +226,20 @@ function Repair-NtlUpdate {
     return (New-NtlState 'repaired' 'Windows Update remis à neuf')
 }
 
+# L'agent ne répond pas, par exemple quand son service est désactivé : c'est ce qu'il faut réparer, pas une raison de s'arrêter.
+$script:NtlSilent = $false
+
 function Get-NtlFailedUpdates {
     # Échecs des trente derniers jours que rien n'a réparés depuis.
-    try { $searcher = (New-Object -ComObject 'Microsoft.Update.Session').CreateUpdateSearcher() } catch { Add-NtlDetail ('Agent Windows Update : ' + (Get-NtlMessage $_)); return }
-    $count = [Math]::Min(100, $searcher.GetTotalHistoryCount())
-    if ($count -le 0) { return }
+    $entries = @()
+    try {
+        $searcher = (New-Object -ComObject 'Microsoft.Update.Session').CreateUpdateSearcher()
+        $count = [Math]::Min(100, $searcher.GetTotalHistoryCount())
+        if ($count -gt 0) { $entries = @($searcher.QueryHistory(0, $count) | ForEach-Object { $_ }) }
+    }
+    catch { $script:NtlSilent = $true; Add-NtlDetail ('Agent Windows Update : ' + (Get-NtlMessage $_)) }
     $done = @{}
-    foreach ($entry in $searcher.QueryHistory(0, $count)) {
+    foreach ($entry in $entries) {
         if (-not $entry.Title -or $entry.Date -lt (Get-Date).AddDays(-30)) { continue }
         if ($entry.ResultCode -in @(2, 3)) { $done[[string]$entry.Title] = $true }
         elseif ($entry.ResultCode -eq 4 -and -not $done.ContainsKey([string]$entry.Title)) { $done[[string]$entry.Title] = $true; '{0} (0x{1:X8})' -f $entry.Title, $entry.HResult }
@@ -313,9 +329,14 @@ function Repair-NtlBoot {
     $given = $false
     if (-not $letter -or [int][char]$letter[0] -eq 0) {
         $null = $system | Add-PartitionAccessPath -AssignDriveLetter
-        $system = Get-Partition -DiskNumber $system.DiskNumber -PartitionNumber $system.PartitionNumber
-        $letter = [string]$system.DriveLetter
-        $given = $true
+        # Windows ne la montre parfois qu'un instant après l'avoir donnée.
+        for ($try = 0; $try -lt 20 -and -not $given; $try++) {
+            if ($try -gt 0) { Start-Sleep -Milliseconds 500 }
+            $system = Get-Partition -DiskNumber $system.DiskNumber -PartitionNumber $system.PartitionNumber
+            $letter = [string]$system.DriveLetter
+            $given = $letter -and [int][char]$letter[0] -ne 0
+        }
+        if (-not $given) { return (New-NtlState 'failed' 'Partition de démarrage sans lettre de lecteur') }
     }
     try {
         $volume = $letter + ':\'

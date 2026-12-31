@@ -1,4 +1,5 @@
 using System.Globalization;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
@@ -64,6 +65,7 @@ public static class ComputerReader
     {
         private readonly Dictionary<string, OfflineRegistryKey?> _keys = new(StringComparer.OrdinalIgnoreCase);
         private bool _isServer;
+        private WimImageInfo? _edition;
 
         public Preset Preset { get; } = new();
 
@@ -77,8 +79,11 @@ public static class ComputerReader
             var unattend = Preset.Unattend;
             unattend.RegisteredOwner = NotDefault(await TextAsync(CurrentVersion, "RegisteredOwner").ConfigureAwait(false));
             unattend.RegisteredOrganization = NotDefault(await TextAsync(CurrentVersion, "RegisteredOrganization").ConfigureAwait(false));
-            _isServer = await TextAsync(CurrentVersion, "InstallationType").ConfigureAwait(false) is { } type && type.StartsWith("Server", StringComparison.OrdinalIgnoreCase);
-            if (await TextAsync(CurrentVersion, "EditionID").ConfigureAwait(false) is { Length: > 0 } edition && WindowsEditions.IsValidToken(edition) && !_isServer)
+            var type = await TextAsync(CurrentVersion, "InstallationType").ConfigureAwait(false);
+            var edition = await TextAsync(CurrentVersion, "EditionID").ConfigureAwait(false);
+            _isServer = type is not null && type.StartsWith("Server", StringComparison.OrdinalIgnoreCase);
+            _edition = new WimImageInfo { Index = 1, EditionId = edition, InstallationType = type };
+            if (edition is { Length: > 0 } && WindowsEditions.IsValidToken(edition) && !_isServer)
             {
                 Preset.Media.EditionConfig = new EditionConfigOptions { EditionId = edition };
             }
@@ -209,10 +214,17 @@ public static class ComputerReader
         /// <summary>Réglages du catalogue déjà en place, valeur par valeur.</summary>
         public async Task TweaksAsync()
         {
-            foreach (var tweak in TweakCatalog.Default.Entries.Where(t => t.Operations.Any(o => o.Kind == RegistryOperationKind.SetValue)))
+            foreach (var tweak in TweakCatalog.Default.Entries)
             {
+                // Ce que le réglage écrit sur cette édition : un serveur reçoit « 0 » là où un poste reçoit « 1 ».
+                var operations = tweak.Resolve(build: null, _edition) is { IsApplicable: true } resolved ? resolved.Operations : tweak.Operations;
+                if (!operations.Any(o => o.Kind == RegistryOperationKind.SetValue))
+                {
+                    continue;
+                }
+
                 var applied = true;
-                foreach (var operation in tweak.Operations)
+                foreach (var operation in operations)
                 {
                     applied = applied && IsInPlace(operation, await KeyAsync(operation.Key).ConfigureAwait(false));
                 }
@@ -252,7 +264,8 @@ public static class ComputerReader
         private async Task<OfflineRegistryValue?> ValueAsync(string key, string? name) =>
             (await KeyAsync(key).ConfigureAwait(false))?.Values.FirstOrDefault(v => string.Equals(v.Name ?? string.Empty, name ?? string.Empty, StringComparison.OrdinalIgnoreCase));
 
-        private async Task<string?> TextAsync(string key, string? name) => (await ValueAsync(key, name).ConfigureAwait(false))?.Data.Trim();
+        /// <summary>Texte d'une valeur, jusqu'à son premier caractère nul : Windows écrit <c>TimeZoneKeyName</c> avec tout son tampon.</summary>
+        private async Task<string?> TextAsync(string key, string? name) => (await ValueAsync(key, name).ConfigureAwait(false))?.Data.Split('\0')[0].Trim();
 
         private async Task<long?> NumberAsync(string key, string name) =>
             long.TryParse((await ValueAsync(key, name).ConfigureAwait(false))?.Data, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : null;
