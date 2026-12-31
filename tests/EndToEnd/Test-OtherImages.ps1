@@ -9,7 +9,7 @@
   3. Plan sans erreur, construction, puis ISO montée en lecture seule : ce qui est demandé est absent ou ajouté, le reste n'a pas bougé, et
      le rapport de construction dit la même chose.
   4. « trial run » sur cette ISO, puis lecture de la machine sans NTLike.
-  À lancer en administrateur sur une machine jetable, avec Hyper-V. 80 Go libres pour windows11, 60 pour les autres.
+  À lancer en administrateur sur une machine jetable, avec Hyper-V. 80 Go libres pour windows11 et windows10, 60 pour les autres.
   Code de sortie : 0, ou 1 après un échec.
 .PARAMETER System
   Image à essayer.
@@ -613,7 +613,7 @@ try {
         }
         Write-Host ($script:lines -join [Environment]::NewLine)
         $free = Get-FreeSpace $WorkDirectory
-        $needed = if ($isReadme) { 80 } else { 60 }
+        $needed = if ($System -like 'windows*') { 80 } else { 60 }
         if ($free -lt $needed) { throw ('{0:N0} Go libres dans {1}, {2} nécessaires' -f $free, $WorkDirectory, $needed) }
         if (-not $NoInstall) {
             $answer = Invoke-Program @('trial', 'host', '--workspace', $space, '--json')

@@ -479,7 +479,7 @@ jobs:
     if: inputs.mode == 'images'
     runs-on: windows-latest
     # Une heure à une heure trois quarts : voir tests/EndToEnd/README.md.
-    timeout-minutes: ${{ inputs.systeme == 'windows11' && 145 || 120 }}
+    timeout-minutes: ${{ startsWith(inputs.systeme, 'windows') && 145 || 120 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -496,7 +496,7 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           # Le script s'arrête de lui-même avant la limite du travail : ses journaux et ses écrans ne sont lisibles que s'il finit.
-          $limit = if ($env:SYSTEME -eq 'windows11') { 120 } else { 95 }
+          $limit = if ($env:SYSTEME -like 'windows*') { 120 } else { 95 }
           ./tests/EndToEnd/Test-OtherImages.ps1 -Program D:/ntlike/programme/ntlike.exe -System $env:SYSTEME -WorkDirectory D:\images -Core:($env:CORE -eq 'true') -NoInstall:($env:INSTALLER -ne 'true') -TimeLimit $limit
           exit $LASTEXITCODE
       - name: Upload report
