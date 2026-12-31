@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Ntlike.App.Services;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels;
@@ -57,11 +58,11 @@ internal sealed class GuiSession : IDisposable
             services.AddSingleton<IImageInventory>(SampleInventory.Create());
             services.AddSingleton<IFileSystem>(SampleImage.CreateFiles());
             services.AddSingleton<IHostEnvironment>(new HostEnvironment(() => true));
-
-            // Comme sur un vrai Windows, les mots de passe peuvent être chiffrés : sans cela, leurs champs restent cachés.
-            services.AddSingleton<ISecretProtector, FakeSecretProtector>();
             services.AddSingleton<ILinuxRootReader>(new FakeLinuxRootReader(_ => LinuxRootSamples.System()));
             scenario.Services?.Invoke(services);
+
+            // Comme sur un vrai Windows, les mots de passe peuvent être chiffrés : sans cela, leurs champs restent cachés.
+            services.TryAddSingleton<ISecretProtector, FakeSecretProtector>();
         });
         Host.Main.Log.EntryAdded += (_, entry) =>
         {

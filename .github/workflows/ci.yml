@@ -23,7 +23,7 @@ on:
         type: string
         default: ""
       programme:
-        description: "Compiler et publier le programme sans lancer les essais (une dizaine de minutes)"
+        description: "Compiler et publier le programme sans lancer les essais (trois minutes)"
         type: boolean
         default: false
 
