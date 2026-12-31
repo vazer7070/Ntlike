@@ -436,7 +436,7 @@ function Start-Trial([string] $Label, [string[]] $Arguments) {
         Label = $Label; IsJson = $Arguments -contains '--json'; Report = Join-Path $ReportDirectory "$Label.json"; Files = @('txt', 'erreurs.txt' | ForEach-Object { Join-Path $ReportDirectory "$Label.$_" })
         Workspace = $Arguments[[Array]::IndexOf($Arguments, '--workspace') + 1]
         Streams = @(); Copies = @(); Process = $null; Id = 0; Clock = [Diagnostics.Stopwatch]::StartNew()
-        Shown = @(0, 0); Moment = ''; MomentAt = [TimeSpan]::Zero; Seen = @{}; Told = ''; Stopped = ''; Code = ''; Trial = $null; Folder = ''
+        Shown = @(0, 0); Moment = ''; MomentAt = [TimeSpan]::Zero; Reading = [TimeSpan]::Zero; Seen = @{}; Told = ''; Stopped = ''; Code = ''; Trial = $null; Folder = ''
     }
     # Le rapport d'un lancement précédent ne doit pas passer pour celui-ci.
     if (Test-Path -LiteralPath $run.Report) { Remove-Item -LiteralPath $run.Report -Force }
@@ -455,13 +455,18 @@ function Start-Trial([string] $Label, [string[]] $Arguments) {
     $run
 }
 
+# Temps que NTLike a passé à lire la machine d'un essai, lecture en cours comprise : il y cherche les secrets dans tout le disque.
+function Get-ReadingTime($Run) {
+    if ($Run.Moment -eq 'Contrôle dans la machine') { $Run.Reading + ($Run.Clock.Elapsed - $Run.MomentAt) } else { $Run.Reading }
+}
+
 # Montre ce que l'essai a écrit depuis la dernière fois. La ligne qu'il écrit encore attend son tour.
 function Show-TrialOutput($Run, [switch] $Ended) {
     foreach ($i in 0, 1) {
         $lines = @((Read-Text $Run.Files[$i]) -split "`r?`n")
         $count = if ($Ended) { $lines.Count } else { $lines.Count - 1 }
         for ($n = $Run.Shown[$i]; $n -lt $count; $n++) {
-            if ($lines[$n] -match '^(\d+/\d+ [^,]+, )?\d\d:\d\d:\d\d (.+)$') { $Run.Moment = $Matches[2]; $Run.MomentAt = $Run.Clock.Elapsed }
+            if ($lines[$n] -match '^(\d+/\d+ [^,]+, )?\d\d:\d\d:\d\d (.+)$') { $Run.Reading = Get-ReadingTime $Run; $Run.Moment = $Matches[2]; $Run.MomentAt = $Run.Clock.Elapsed }
             if ($lines[$n] -and -not ($Run.IsJson -and $i -eq 0)) { Write-Host "  $($Run.Label) | $($lines[$n])" }
         }
         $Run.Shown[$i] = [Math]::Max($Run.Shown[$i], $count)
@@ -484,7 +489,8 @@ function Complete-Trial($Run) {
     foreach ($stream in $Run.Streams) { $stream.Close() }
     Show-TrialOutput $Run -Ended
     $Run.Code = if ($Run.Stopped) { $Run.Stopped } else { "$($Run.Process.ExitCode)" }
-    Write-Host ('code {0}, {1:N1} min' -f $Run.Code, $Run.Clock.Elapsed.TotalMinutes)
+    $reading = (Get-ReadingTime $Run).TotalMinutes
+    Write-Host ('code {0}, {1:N1} min{2}' -f $Run.Code, $Run.Clock.Elapsed.TotalMinutes, $(if ($reading -ge 0.1) { ', dont {0:N1} à lire la machine' -f $reading }))
     if (-not $Run.Stopped -and (Test-Path -LiteralPath $Run.Report)) { $Run.Trial = [IO.File]::ReadAllText((Convert-Path -LiteralPath $Run.Report), $script:Utf8) | ConvertFrom-Json }
 }
 
@@ -519,7 +525,9 @@ function Wait-Trial($Run, [int] $Minutes, [switch] $Installs) {
         Show-TrialOutput $Run
         $turns++
         $reason = ''
-        if ($Run.Clock.Elapsed.TotalMinutes -gt $Minutes) { $reason = "pas fini en $Minutes min" }
+        # L'installation finie, NTLike lit la machine avec sa propre limite, pendant un temps que rien ne dit d'avance : il n'est pas compté
+        # ici, et seule la limite du script coupe cette lecture.
+        if (($Run.Clock.Elapsed - (Get-ReadingTime $Run)).TotalMinutes -gt $Minutes) { $reason = "pas fini en $Minutes min" }
         elseif ($script:Clock.Elapsed.TotalMinutes -gt $TimeLimit) { $reason = "limite du script passée ($TimeLimit min)" }
         elseif ($Installs -and $turns % 6 -eq 0) {
             # Un refus répété n'est dit qu'une fois.
