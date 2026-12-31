@@ -89,7 +89,7 @@ public sealed class TestComposeTests
     {
         string[] codes =
         [
-            ComposeIssueCodes.NotPublished, ComposeIssueCodes.InvalidSource, ComposeIssueCodes.InvalidOutput,
+            ComposeIssueCodes.NotPublished, ComposeIssueCodes.InvalidSource, ComposeIssueCodes.InvalidOutput, ComposeIssueCodes.KeptImageUnread,
             ExecutionErrorCodes.InterruptedBuild, UpdateIssueCodes.OnlineToDownload, UpdateIssueCodes.OnlineAlreadyThere,
         ];
 
@@ -128,8 +128,8 @@ public sealed class TestComposeTests
     }
 
     /// <summary>
-    /// Numéro KB annoncé, révision la plus haute d'une famille de paquets, listes comparées, mise à jour que l'image de départ peut déjà avoir,
-    /// fichier remplacé par un autre de même taille.
+    /// Numéro KB annoncé ou déjà dans l'image, révision la plus haute d'une famille de paquets, listes comparées, mise à jour que l'image de départ
+    /// peut déjà avoir, lecture impossible, fichier remplacé par un autre de même taille.
     /// </summary>
     [PowerShellFact]
     public void Readings_TellWhatTheAnswersAndTheImagesHold()
@@ -145,6 +145,8 @@ public sealed class TestComposeTests
                 Write-Host "cumulative : $(Get-Cumulative (New-Answer "KB5099002 ($env:SAFEOS)", "KB5143899 ($env:CUMULATIVE)"))"
                 Write-Host "aucune : $(Get-Cumulative (New-Answer "KB5099002 ($env:SAFEOS)"))"
                 Write-Host "sans réponse : $(Get-Cumulative ([pscustomobject]@{ Code = 8; Result = $null }))"
+                function New-Issue([string[]] $Messages) { [pscustomobject]@{ Code = 0; Result = ([ordered]@{ issues = @($Messages | ForEach-Object { [ordered]@{ code = 'NTL-UPD-030'; message = $_ } }) } | ConvertTo-Json -Depth 5 | ConvertFrom-Json) } }
+                Write-Host "déjà là : $(Get-Present (New-Issue "Déjà dans l'image : KB5099001 ($env:SAFEOS).", "Déjà dans l'image : KB5143899 ($env:CUMULATIVE), KB5099002 ($env:SAFEOS).")) ; $(Get-Present (New-Issue "Déjà dans l'image : KB5099001 ($env:SAFEOS).")) ; $(Get-Present ([pscustomobject]@{ Code = 8; Result = $null }))"
                 Write-Host "état : $(Get-State (New-Answer 'KB1 (essai)')) | $(Get-State ([pscustomobject]@{ Code = 3; Result = ('{ "state": "refused", "issues": [ { "severity": "warning", "code": "A" }, { "severity": "error", "code": "B" } ] }' | ConvertFrom-Json) }))"
                 $packages = 'Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.10253.1.3', 'Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.9445.1.20', 'Package_for_DotNetRollup_481~31bf3856ad364e35~amd64~~10.0.9340.1'
                 Write-Host "paquets : $(Get-PackageVersion $packages 'RollupFix') $(Get-PackageVersion $packages 'DotNetRollup') $(Get-PackageVersion $packages 'SafeOSDU')"
@@ -158,6 +160,7 @@ public sealed class TestComposeTests
                 Confirm-Added 'KB5064401 (x)' 'install.wim' $false $true 'c'
                 Confirm-Added 'KB5064401 (x)' 'install.wim' $false $false 'd'
                 Confirm-Added 'KB1 (x)' 'install.wim' $false $true 'e'
+                Write-Host "lectures : $(Read-Safely 'WinRE' { 'lu' }) ; $(Read-Safely 'registre' { throw 'illisible' })"
                 $file = Join-Path $env:WORK 'image.wim'
                 $bytes = New-Object byte[] 3MB
                 [IO.File]::WriteAllBytes($file, $bytes)
@@ -178,11 +181,12 @@ public sealed class TestComposeTests
             Assert.True(run.Succeeded, run.Output);
             Assert.Equal(
                 [
-                    "cumulative : KB5143899", "aucune :", "sans réponse :", "état : 0 planned | 3 refused B",
+                    "cumulative : KB5143899", "aucune :", "sans réponse :", "déjà là : KB5143899 ;  ;", "état : 0 planned | 3 refused B",
                     "paquets : 26100.10253.1.3 10.0.9340.1", "listes : - a + c ; 0 ; 0", "titres : 2 ; (26200.10253) ;",
                     "[OK    ] KB5143899 (x) : WinRE : a", "[ECHEC ] KB5143899 (x) : WinRE : b",
                     "[IGNORE] KB5064401 (x) : install.wim : déjà dans l'image de départ : c", "[ECHEC ] KB5064401 (x) : install.wim : d",
                     "[ECHEC ] KB1 (x) : install.wim : e",
+                    "[ECHEC ] Lecture de l'image : registre : illisible", "lectures : lu ;",
                     "même fichier : True", "autre octet : False", "autre octet : False", "autre date : False",
                 ],
                 run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));

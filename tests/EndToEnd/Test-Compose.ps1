@@ -115,6 +115,12 @@ function Get-Cumulative($Answer) {
     "$(Get-JsonValue $Answer.Result 'items' | Where-Object kind -eq 'update' | ForEach-Object { [regex]::Match($_.name, '^KB\d+(?= \(mise à jour cumulative\))').Value })".Trim()
 }
 
+# Numéro KB de celle que l'image a déjà, d'après une réponse.
+function Get-Present($Answer) {
+    Get-JsonValue $Answer.Result 'issues' | Where-Object code -eq 'NTL-UPD-030' | ForEach-Object { [regex]::Match($_.message, 'KB\d+(?= \(mise à jour cumulative\))').Value } |
+        Where-Object { $_ } | Select-Object -First 1
+}
+
 # Titres que le catalogue donne à ce qui sera téléchargé : « 2026-12 Cumulative Update for Windows 11, version 25H2 … (KB5143899) (26200.10253) ».
 function Get-Title($Answer) {
     Get-JsonValue $Answer.Result 'issues' | Where-Object code -eq 'NTL-UPD-023' | ForEach-Object { "$(Get-JsonValue $_ 'detail')" -split '\r?\n' } | Where-Object { $_ }
@@ -206,11 +212,15 @@ function Confirm-Added([string] $Name, [string] $Place, [bool] $IsNew, [bool] $I
     if ($IsSame -and $isOld) { Add-Check "$Name : $Place" 'IGNORE' "déjà dans l'image de départ : $Detail" } else { Confirm-That "$Name : $Place" { $IsNew } $Detail }
 }
 
+# Une lecture impossible est un échec, et n'empêche pas les autres.
+function Read-Safely([string] $What, [scriptblock] $Read) { try { & $Read } catch { Add-Check "Lecture de l'image : $What" 'ECHEC' $_.Exception.Message } }
+
 # Lit une image sans rien y écrire : en-tête, noyau, paquets, applications, construction que NTLike y a inscrite, puis paquets de WinRE, copié
 # hors de l'image pour être monté.
 function Read-Composed([string] $File, [int] $ImageIndex, [string] $Name) {
     $header = Get-WindowsImage -ImagePath $File -Index $ImageIndex
     $folder = Join-Path $mount $Name
+    $recovery = "$folder-winre.wim"
     Mount-Install $File $ImageIndex $folder -ReadOnly
     try {
         $held = @(Get-UpdatePackage $folder)
@@ -223,19 +233,21 @@ function Read-Composed([string] $File, [int] $ImageIndex, [string] $Name) {
             Packages = @($held | ForEach-Object PackageName)
             Pending = @($held | Where-Object { "$($_.PackageState)" -eq 'InstallPending' } | ForEach-Object PackageName)
             Apps = @(Get-AppxProvisionedPackage -Path $folder | ForEach-Object DisplayName | Sort-Object)
-            Build = "$(Get-BuildIdentity $folder)"
+            Build = "$(Read-Safely "construction inscrite ($Name)" { Get-BuildIdentity $folder })"
             Recovery = @()
         }
-        [IO.File]::Copy((Join-Path $folder 'Windows\System32\Recovery\Winre.wim'), "$folder-winre.wim", $true)
-        [IO.File]::SetAttributes("$folder-winre.wim", 'Normal')
+        $repair = @(Read-Safely "WinRE ($Name)" {
+            [IO.File]::Copy((Join-Path $folder 'Windows\System32\Recovery\Winre.wim'), $recovery, $true)
+            [IO.File]::SetAttributes($recovery, 'Normal')
+            Mount-Install $recovery 1 "$folder-winre" -ReadOnly
+            try { Get-UpdatePackage "$folder-winre" } finally { Dismount-Install }
+            Write-Host "  révision de WinRE : $((Get-WindowsImage -ImagePath $recovery -Index 1).SPBuild)"
+            Remove-Item -LiteralPath $recovery -Force
+        })
+        $content.Recovery = @($repair | ForEach-Object PackageName)
     }
     finally { Dismount-Install }
-    $recovery = Get-WindowsImage -ImagePath "$folder-winre.wim" -Index 1
-    Mount-Install "$folder-winre.wim" 1 "$folder-winre" -ReadOnly
-    try { $repair = @(Get-UpdatePackage "$folder-winre") } finally { Dismount-Install }
-    $content.Recovery = @($repair | ForEach-Object PackageName)
-    Remove-Item -LiteralPath "$folder-winre.wim" -Force
-    Write-Host ('  {0} {1} {2} du {3:yyyy-MM-dd}, noyau {4}, WinRE {5}, {6} applications, construction « {7} »' -f $content.Edition, $content.Language, $content.Version, $content.Date, $content.Kernel, $recovery.SPBuild, $content.Apps.Count, $content.Build)
+    Write-Host ('  {0} {1} {2} du {3:yyyy-MM-dd}, noyau {4}, {5} applications, construction « {6} »' -f $content.Edition, $content.Language, $content.Version, $content.Date, $content.Kernel, $content.Apps.Count, $content.Build)
     foreach ($package in $held) { Write-Host "  install.wim : $($package.PackageName), $($package.PackageState)" }
     foreach ($package in $repair) { Write-Host "  WinRE : $($package.PackageName), $($package.PackageState)" }
     $content
@@ -305,15 +317,17 @@ try {
             $same = Read-Answer ($ask + @('--updates', $number))
             Confirm-Equal 'La mise à jour cumulative demandée par son numéro' "0 planned $number" "$(Get-State $same) $(Get-Cumulative $same)"
         }
-        else { Add-Check 'La mise à jour cumulative demandée par son numéro' 'IGNORE' "l'ISO a déjà la dernière" }
+        # Sans elle, une recherche qui ne trouve rien passerait pour une image à jour.
+        elseif ($there = Get-Present $latest) { Add-Check 'La mise à jour cumulative demandée par son numéro' 'IGNORE' "l'ISO a déjà la dernière, $there" }
+        else { Add-Check 'La mise à jour cumulative demandée par son numéro' 'ECHEC' "ni annoncée, ni déjà dans l'ISO" }
         Confirm-Equal 'Numéro absent du catalogue refusé' '3 refused NTL-CMP-006' (Get-State (Read-Answer ($ask + @('--updates', 'KB1234567'))))
         # Le numéro du niveau de l'image, demandé par son build : sa composition ne reçoit pas de mise à jour cumulative, mais les autres mises à
         # jour de cette date. Microsoft retire du catalogue les plus anciennes.
         $own = Read-Answer (@('compose', 'build', 'Postes') + $script:onFile + @('--updates', $script:published.Version, '--what-if'))
         Show-Answer $own
         Confirm-Equal 'Simulations : rien de téléchargé' '' (@(Get-ChildItem -LiteralPath (Join-Path $workspace 'Updates') -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ')
-        if ((Get-State $own) -eq '3 refused NTL-CMP-006') { Add-Check "Build de l'image, demandé par son numéro" 'IGNORE' "$($script:published.Version) n'est plus au catalogue"; return }
-        $script:level = "$(Get-JsonValue $own.Result 'issues' | Where-Object code -eq 'NTL-UPD-030' | ForEach-Object { [regex]::Match($_.message, 'KB\d+(?= \(mise à jour cumulative\))').Value })"
+        if ((Get-State $own) -eq '3 refused NTL-CMP-006') { Add-Check "Build de l'image, demandé par son numéro" 'IGNORE' "$($script:published.Version) n'est pas au catalogue"; return }
+        $script:level = "$(Get-Present $own)"
         Confirm-That "Build de l'image, demandé par son numéro : déjà là" { (Get-State $own) -eq '0 planned' -and $script:level -and -not (Get-Cumulative $own) } "$(Get-State $own), $($script:published.Version) = $($script:level)"
     }
 
@@ -385,7 +399,7 @@ try {
     }
 
     Invoke-Part 'ISO à jour en une demande' -Possible ($null -ne $script:published) {
-        if (-not (Test-Time 'ISO à jour en une demande' $(if ($Quick) { 20 } else { 60 }))) { return }
+        if (-not (Test-Time 'ISO à jour en une demande' $(if ($Quick) { 20 } else { 75 }))) { return }
         # Une construction coupée ou en échec refuserait celle-ci.
         if ("$(Get-JsonValue (Get-Journal $workspace) 'state')" -notin '', 'succeeded', 'abandoned') { $null = Confirm-Program 'Construction inachevée abandonnée' @('image', 'cleanup', '--workspace', $workspace) }
         $ask = @('À jour') + $script:onDisc + $(if ($Quick) { @('--preset', $smaller) } else { @() })
@@ -430,64 +444,75 @@ try {
             foreach ($kind in @(if (-not $Quick) { 'cumulative' }) + @('dotNet', 'safeOS', 'setupDynamicUpdate')) {
                 $update = $added | Where-Object kind -eq $kind | Select-Object -First 1
                 if (-not $update) { Add-Check "Mise à jour $kind" 'IGNORE' "rien au catalogue, ou déjà dans l'image"; continue }
-                switch ($kind) {
-                    'cumulative' {
-                        # Sa révision est dans son titre ; à défaut, celle que NTLike annonce.
-                        $revision = [regex]::Match((Find-Title $update.name), '\(\d+\.(\d+)\)\s*$').Groups[1].Value
-                        if (-not $revision) { $revision = "$($script:disc.version)".Split('.')[-1] }
-                        $version = "$(Get-PackageVersion $content.Packages 'RollupFix')"
-                        Confirm-That "$($update.name) : install.wim" { $version -match "^\d+\.$revision\." } "révision $revision, paquet $version"
-                        # Une mise à jour que DISM laisse à finir peut ne changer les fichiers qu'au premier démarrage.
-                        $kernels = "$($script:published.Kernel), puis $($content.Kernel)"
-                        if ($content.Kernel -eq $script:published.Kernel -and $content.Pending -like 'Package_for_RollupFix*') { Add-Check 'Noyau plus récent' 'IGNORE' "à finir au premier démarrage : $kernels" }
-                        else { Confirm-That 'Noyau plus récent' { $content.Kernel -gt $script:published.Kernel } $kernels }
-                        # Quand un numéro KB est demandé, NTLike juge l'image à cette révision : si DISM laissait l'ancienne, il la refuserait.
-                        Confirm-That "Révision de l'image" { $content.Version -like "*.$revision" -and [Version] $content.Version -gt [Version] $script:published.Version } "$($script:published.Version), puis $($content.Version)"
-                    }
-                    'dotNet' {
-                        $old = Get-PackageVersion $script:published.Packages 'DotNetRollup'
-                        $new = Get-PackageVersion $content.Packages 'DotNetRollup'
-                        Confirm-Added $update.name 'install.wim' ($new -gt $old) ("$new" -eq "$old") "$old, puis $new"
-                        # Avec un numéro KB, les autres mises à jour s'arrêtent à la date de celui-ci.
-                        if ($new -gt $old -and $script:level -and $script:second -and $script:second.Updates -notcontains $update.name) {
-                            $dated = Get-PackageVersion $script:second.Content.Packages 'DotNetRollup'
-                            Confirm-That "« Postes », arrêtée à $($script:level), ne l'a pas" { $dated -ge $old -and $dated -lt $new } "$dated"
+                # Un contrôle impossible n'empêche pas les suivants.
+                try {
+                    switch ($kind) {
+                        'cumulative' {
+                            # Sa révision est dans son titre ; à défaut, celle que NTLike annonce.
+                            $revision = [regex]::Match((Find-Title $update.name), '\(\d+\.(\d+)\)\s*$').Groups[1].Value
+                            if (-not $revision) { $revision = "$($script:disc.version)".Split('.')[-1] }
+                            $version = "$(Get-PackageVersion $content.Packages 'RollupFix')"
+                            Confirm-That "$($update.name) : install.wim" { $version -match "^\d+\.$revision\." } "révision $revision, paquet $version"
+                            # Une mise à jour que DISM laisse à finir peut ne changer les fichiers qu'au premier démarrage.
+                            $kernels = "$($script:published.Kernel), puis $($content.Kernel)"
+                            if ($content.Kernel -eq $script:published.Kernel -and $content.Pending -like 'Package_for_RollupFix*') { Add-Check 'Noyau plus récent' 'IGNORE' "à finir au premier démarrage : $kernels" }
+                            else { Confirm-That 'Noyau plus récent' { $content.Kernel -gt $script:published.Kernel } $kernels }
+                            # Quand un numéro KB est demandé, NTLike juge l'image à cette révision : si DISM laissait l'ancienne, il la refuserait.
+                            Confirm-That "Révision de l'image" { $content.Version -like "*.$revision" -and [Version] $content.Version -gt [Version] $script:published.Version } "$($script:published.Version), puis $($content.Version)"
+                        }
+                        'dotNet' {
+                            $old = Get-PackageVersion $script:published.Packages 'DotNetRollup'
+                            $new = Get-PackageVersion $content.Packages 'DotNetRollup'
+                            Confirm-Added $update.name 'install.wim' ($new -gt $old) ("$new" -eq "$old") "$old, puis $new"
+                            # Avec un numéro KB, les autres mises à jour s'arrêtent à la date de celui-ci.
+                            if ($new -gt $old -and $script:level -and $script:second -and $script:second.Updates -notcontains $update.name) {
+                                $dated = Get-PackageVersion $script:second.Content.Packages 'DotNetRollup'
+                                Confirm-That "« Postes », arrêtée à $($script:level), ne l'a pas" { $dated -ge $old -and $dated -lt $new } "$dated"
+                            }
+                        }
+                        'safeOS' {
+                            # De la cumulative, WinRE ne reçoit que la pile de maintenance.
+                            $changes = @(Compare-List $script:published.Recovery $content.Recovery | Where-Object { $_ -notmatch "ServicingStack|RollupFix.*\.$revision\." })
+                            Confirm-Added $update.name 'WinRE' ([bool] ($script:published.Recovery -and $changes -like '+ *')) (-not $changes) ($changes -join ', ')
+                        }
+                        'setupDynamicUpdate' {
+                            $cabinet = Get-ChildItem -LiteralPath (Join-Path $workspace 'Updates') -Recurse -File -Filter "*$($update.name.Split(' ')[0])*.cab" | Select-Object -First 1
+                            $folder = Join-Path $mount 'setup\sources'
+                            New-Item -ItemType Directory -Force -Path $folder | Out-Null
+                            $null = Invoke-Native (Join-Path $env:SystemRoot 'System32\expand.exe') @($cabinet.FullName, '-F:*', $folder)
+                            $given = Get-MediaFile (Join-Path $mount 'setup\')
+                            # setup.exe et setuphost.exe viennent de boot.wim, comparé plus bas.
+                            Confirm-None "$($update.name) : « sources » a chaque fichier, ou un plus récent" @($given.Keys | Where-Object { $_ -notmatch '\\setup(host)?\.exe$' -and (-not $after.ContainsKey($_) -or $after[$_] -lt $given[$_]) }) $given.Count 'fichiers'
+                            Confirm-None 'Aucun fichier de « sources » plus ancien' @($before.Keys | Where-Object { $_ -notmatch '\\setup(host)?\.exe$' -and $after[$_] -lt $before[$_] }) $before.Count 'fichiers'
+                            Write-Host "  plus récents : $(@($before.Keys | Where-Object { $after[$_] -gt $before[$_] } | Sort-Object) -join ', ')"
                         }
                     }
-                    'safeOS' {
-                        # De la cumulative, WinRE ne reçoit que la pile de maintenance.
-                        $changes = @(Compare-List $script:published.Recovery $content.Recovery | Where-Object { $_ -notmatch "ServicingStack|RollupFix.*\.$revision\." })
-                        Confirm-Added $update.name 'WinRE' ([bool] ($changes -like '+ *')) (-not $changes) ($changes -join ', ')
-                    }
-                    'setupDynamicUpdate' {
-                        $cabinet = Get-ChildItem -LiteralPath (Join-Path $workspace 'Updates') -Recurse -File -Filter "*$($update.name.Split(' ')[0])*.cab" | Select-Object -First 1
-                        $folder = Join-Path $mount 'setup\sources'
-                        New-Item -ItemType Directory -Force -Path $folder | Out-Null
-                        $null = Invoke-Native (Join-Path $env:SystemRoot 'System32\expand.exe') @($cabinet.FullName, '-F:*', $folder)
-                        $given = Get-MediaFile (Join-Path $mount 'setup\')
-                        # setup.exe et setuphost.exe viennent de boot.wim, comparé plus bas.
-                        Confirm-None "$($update.name) : « sources » a chaque fichier, ou un plus récent" @($given.Keys | Where-Object { $_ -notmatch '\\setup(host)?\.exe$' -and (-not $after.ContainsKey($_) -or $after[$_] -lt $given[$_]) }) $given.Count 'fichiers'
-                        Confirm-None 'Aucun fichier de « sources » plus ancien' @($before.Keys | Where-Object { $_ -notmatch '\\setup(host)?\.exe$' -and $after[$_] -lt $before[$_] }) $before.Count 'fichiers'
-                        Write-Host "  plus récents : $(@($before.Keys | Where-Object { $after[$_] -gt $before[$_] } | Sort-Object) -join ', ')"
-                    }
                 }
+                catch { Add-Check "$($update.name) : contrôlée jusqu'au bout" 'ECHEC' $_.Exception.Message }
             }
-            foreach ($number in $(if ($Quick) { 2 } else { 1, 2 })) {
-                $folder = Join-Path $mount "boot-$number"
-                Mount-Install "${drive}sources\boot.wim" $number $folder -ReadOnly
+            # Le programme d'installation du support doit être celui de boot.wim dès que l'un des deux a changé ; sinon, il est tel que Microsoft le
+            # donne.
+            $isSetup = $revision -or ($added | Where-Object kind -eq 'setupDynamicUpdate')
+            if (-not $isSetup) { Add-Check 'setup.exe et setuphost.exe : ceux de boot.wim' 'IGNORE' 'aucune mise à jour ne les concerne' }
+            foreach ($number in @(if ($revision) { 1 }) + @(if ($isSetup) { 2 })) {
                 try {
-                    if ($revision) {
-                        $version = "$(Get-PackageVersion @(Get-UpdatePackage $folder | ForEach-Object PackageName) 'RollupFix')"
-                        Confirm-That "Mise à jour cumulative : boot.wim, image $number" { $version -match "^\d+\.$revision\." } $version
+                    $folder = Join-Path $mount "boot-$number"
+                    Mount-Install "${drive}sources\boot.wim" $number $folder -ReadOnly
+                    try {
+                        if ($revision) {
+                            $version = "$(Get-PackageVersion @(Get-UpdatePackage $folder | ForEach-Object PackageName) 'RollupFix')"
+                            Confirm-That "Mise à jour cumulative : boot.wim, image $number" { $version -match "^\d+\.$revision\." } $version
+                        }
+                        if ($number -eq 2) {
+                            $own = @('setup.exe', 'setuphost.exe' | Where-Object { [IO.File]::Exists((Join-Path $folder "sources\$_")) })
+                            Confirm-None 'setup.exe et setuphost.exe : ceux de boot.wim' @($own | Where-Object {
+                                (Get-FileHash -LiteralPath (Join-Path $folder "sources\$_")).Hash -ne (Get-FileHash -LiteralPath "${drive}sources\$_").Hash
+                            }) $own.Count 'fichiers'
+                        }
                     }
-                    if ($number -eq 2) {
-                        $own = @('setup.exe', 'setuphost.exe' | Where-Object { [IO.File]::Exists((Join-Path $folder "sources\$_")) })
-                        Confirm-None 'setup.exe et setuphost.exe : ceux de boot.wim' @($own | Where-Object {
-                            (Get-FileHash -LiteralPath (Join-Path $folder "sources\$_")).Hash -ne (Get-FileHash -LiteralPath "${drive}sources\$_").Hash
-                        }) $own.Count 'fichiers'
-                    }
+                    finally { Dismount-Install }
                 }
-                finally { Dismount-Install }
+                catch { Add-Check "boot.wim, image $number : contrôlée jusqu'au bout" 'ECHEC' $_.Exception.Message }
             }
         }
         finally { Dismount-DiskImage -ImagePath $script:disc.image | Out-Null }
@@ -498,7 +523,10 @@ try {
         $built = @($script:disc, $script:second | Where-Object { $_ })
         $needed = @(foreach ($one in $built) {
             $seen = Read-Answer @('compose', 'check', $one.name)
+            Show-Answer $seen
             Confirm-Equal "« compose check » : $($one.name)" '0 nothingToDo' (Get-State $seen)
+            # Sans relire l'image, NTLike s'en tient à ce qu'il a noté en la construisant.
+            Confirm-None "Image relue par « compose check » : $($one.name)" @(Get-JsonValue $seen.Result 'issues' | Where-Object code -eq 'NTL-CMP-102' | ForEach-Object { "$($_.message) $(Get-JsonValue $_ 'detail')" }) 1 'image'
             if ((Get-State $seen) -ne '0 nothingToDo') { "$($one.name) : $(@(Get-JsonValue $seen.Result 'reasons') -join ' ; ') $(Get-JsonValue $seen.Result 'error')" }
         })
         # Redemandée, l'image serait alors refaite, sans rien apprendre de plus.
