@@ -10,13 +10,15 @@
      reste, une autre construction est refusée, la même demande reprend et remplace l'image.
   5. L'ISO à jour en une demande : install.wim, WinRE, boot.wim et programme d'installation.
   6. Les deux redemandées avec --all --if-newer : rien à faire, images intactes.
-  Sur deux processeurs : une heure et quart avec -Quick, deux à trois heures sans (estimations). 80 Go libres, 60 avec -Quick. Console
-  administrateur.
+  Sur deux processeurs : une heure et quart avec -Quick, deux heures avec -DiscOnly, deux à trois heures sans (estimations). 80 Go libres, 60
+  avec -Quick. Console administrateur.
   Code de sortie : 0, ou 1 après un échec.
 .PARAMETER Image
   ISO de Windows, ou son adresse https.
 .PARAMETER Quick
   L'ISO reçoit les mises à jour de .NET, de WinRE et du programme d'installation, sans la cumulative : 4 à 5 Go, et plus d'une heure de DISM.
+.PARAMETER DiscOnly
+  Sans les parties 3 et 4, qu'un essai avec -Quick a déjà réussies : il reste l'ISO, avec la cumulative.
 .PARAMETER TimeLimit
   Minutes données à l'essai. Une partie qui ne peut plus y finir n'est pas commencée, une composition qui les dépasse est arrêtée : l'essai
   dit ce qu'il a vu avant que son ordinateur soit repris.
@@ -31,6 +33,7 @@ param(
     [string] $WorkDirectory = 'D:\ntlike-composition',
     [string] $ReportDirectory = 'D:\ntlike\rapport',
     [switch] $Quick,
+    [switch] $DiscOnly,
     [int] $TimeLimit = 220
 )
 . (Join-Path $PSScriptRoot 'Common.ps1')
@@ -331,71 +334,73 @@ try {
         Confirm-That "Build de l'image, demandé par son numéro : déjà là" { (Get-State $own) -eq '0 planned' -and $script:level -and -not (Get-Cumulative $own) } "$(Get-State $own), $($script:published.Version) = $($script:level)"
     }
 
-    Invoke-Part "WIM composé d'un WIM" -Possible ($null -ne $script:published) {
-        if (-not (Test-Time "WIM composé d'un WIM" 8)) { return }
-        $ask = @('Postes') + $script:onFile
-        Confirm-Equal "D'un install.wim seul, pas d'ISO" '3 refused NTL-CMP-012' (Get-State (Read-Answer (@('compose', 'build') + $ask + @('--format', 'iso', '--updates', 'none', '--what-if'))))
-        $answer = Invoke-Compose 'postes' ($ask + @('--updates', 'none', '--yes'))
-        Show-Build $workspace ($answer.Code -ne 0)
-        Confirm-Equal 'WIM construit' '0 built' (Get-State $answer)
-        if ($answer.Code -ne 0) { return }
-        Confirm-Equal 'Image de départ intacte' $script:published.Stamp (Get-FileState $departure)
-        $content = Read-Composed $answer.Result.image 1 'postes'
-        Confirm-Equal "Construction inscrite dans l'image" (Get-Journal $workspace).id $content.Build
-        Confirm-Equal 'Même édition, même langue, même version' "$($script:published.Edition) $($script:published.Language) $($script:published.Version)" "$($content.Edition) $($content.Language) $($content.Version)"
-        Confirm-None "Mêmes paquets que l'image de départ, WinRE compris" (@(Compare-List $script:published.Packages $content.Packages) + @(Compare-List $script:published.Recovery $content.Recovery)) $script:published.Packages.Count 'paquets'
-        Confirm-None 'Mêmes applications' (Compare-List $script:published.Apps $content.Apps) $script:published.Apps.Count 'applications'
-        $script:first = $answer.Result
-    }
+    if (-not $DiscOnly) {
+        Invoke-Part "WIM composé d'un WIM" -Possible ($null -ne $script:published) {
+            if (-not (Test-Time "WIM composé d'un WIM" 8)) { return }
+            $ask = @('Postes') + $script:onFile
+            Confirm-Equal "D'un install.wim seul, pas d'ISO" '3 refused NTL-CMP-012' (Get-State (Read-Answer (@('compose', 'build') + $ask + @('--format', 'iso', '--updates', 'none', '--what-if'))))
+            $answer = Invoke-Compose 'postes' ($ask + @('--updates', 'none', '--yes'))
+            Show-Build $workspace ($answer.Code -ne 0)
+            Confirm-Equal 'WIM construit' '0 built' (Get-State $answer)
+            if ($answer.Code -ne 0) { return }
+            Confirm-Equal 'Image de départ intacte' $script:published.Stamp (Get-FileState $departure)
+            $content = Read-Composed $answer.Result.image 1 'postes'
+            Confirm-Equal "Construction inscrite dans l'image" (Get-Journal $workspace).id $content.Build
+            Confirm-Equal 'Même édition, même langue, même version' "$($script:published.Edition) $($script:published.Language) $($script:published.Version)" "$($content.Edition) $($content.Language) $($content.Version)"
+            Confirm-None "Mêmes paquets que l'image de départ, WinRE compris" (@(Compare-List $script:published.Packages $content.Packages) + @(Compare-List $script:published.Recovery $content.Recovery)) $script:published.Packages.Count 'paquets'
+            Confirm-None 'Mêmes applications' (Compare-List $script:published.Apps $content.Apps) $script:published.Apps.Count 'applications'
+            $script:first = $answer.Result
+        }
 
-    Invoke-Part 'Mise à jour coupée' -Possible ($null -ne $script:first) {
-        if (-not (Test-Time 'Mise à jour coupée, puis reprise' 15)) { return }
-        $chosen = if ($script:level) { $script:level } else { 'none' }
-        $kept = Read-Answer @('compose', 'set', 'Postes', '--preset', $lighter, '--updates', $chosen)
-        Confirm-Equal "Preset ajouté, mises à jour : $chosen" 0 $kept.Code
-        $before = Get-FileState $script:first.image
-        $answer = Invoke-Compose 'coupee' @('Postes', '--if-newer', '--yes') ':appx-remove:'
-        $left = @(foreach ($attempt in 1..20) {
-            $alive = @(Get-Process -Name 'dism', 'dismhost' -ErrorAction SilentlyContinue | Where-Object { try { $_.StartTime -ge $answer.Begun } catch { $false } })
-            if (-not $alive) { break }
-            if ($attempt -eq 20) { $alive } else { Start-Sleep -Milliseconds 500 }
-        })
-        $journal = Get-Journal $workspace
-        $isCut = $answer.Cut -match ':appx-remove:'
-        Confirm-Equal 'Coupée au milieu' 'running' $(if ($isCut) { $journal.state } elseif ($answer.Cut) { $answer.Cut } else { "finie avant : $(Get-State $answer)" })
-        if (-not $isCut) { Show-Build $workspace $true; return }
-        Confirm-Equal 'DISM arrêté avec NTLike' '' (@($left | ForEach-Object { "$($_.ProcessName) $($_.Id)" }) -join ', ')
-        Write-Host "Images restées montées : $(@(Get-MountUnder $workspace | ForEach-Object { "$($_.Path) $($_.MountStatus)" }) -join ', ')"
-        Write-Host "Ruches restées chargées : $(@(Get-HiveUnder $workspace) -join ', ')"
-        Confirm-Equal 'Image précédente intacte' $before (Get-FileState $script:first.image)
-        $other = Read-Answer (@('compose', 'build', 'Autre') + $script:onFile + @('--updates', 'none', '--yes'))
-        Confirm-Equal 'Autre composition refusée' '3 refused NTL-EXEC-009' (Get-State $other)
-        Confirm-Equal 'Construction coupée laissée telle quelle' "$($journal.id) running" "$((Get-Journal $workspace).id) $((Get-Journal $workspace).state)"
-        # Si elle a été gardée avant d'être refusée, elle serait construite avec les autres à la fin.
-        $null = Confirm-Program 'Autre composition oubliée' @('compose', 'delete', 'Autre', '--yes', '--workspace', $workspace) 0, 2
-        Add-Member -InputObject $script:first -NotePropertyName Stamp -NotePropertyValue $before
-        $script:stopped = $journal
-    }
+        Invoke-Part 'Mise à jour coupée' -Possible ($null -ne $script:first) {
+            if (-not (Test-Time 'Mise à jour coupée, puis reprise' 15)) { return }
+            $chosen = if ($script:level) { $script:level } else { 'none' }
+            $kept = Read-Answer @('compose', 'set', 'Postes', '--preset', $lighter, '--updates', $chosen)
+            Confirm-Equal "Preset ajouté, mises à jour : $chosen" 0 $kept.Code
+            $before = Get-FileState $script:first.image
+            $answer = Invoke-Compose 'coupee' @('Postes', '--if-newer', '--yes') ':appx-remove:'
+            $left = @(foreach ($attempt in 1..20) {
+                $alive = @(Get-Process -Name 'dism', 'dismhost' -ErrorAction SilentlyContinue | Where-Object { try { $_.StartTime -ge $answer.Begun } catch { $false } })
+                if (-not $alive) { break }
+                if ($attempt -eq 20) { $alive } else { Start-Sleep -Milliseconds 500 }
+            })
+            $journal = Get-Journal $workspace
+            $isCut = $answer.Cut -match ':appx-remove:'
+            Confirm-Equal 'Coupée au milieu' 'running' $(if ($isCut) { $journal.state } elseif ($answer.Cut) { $answer.Cut } else { "finie avant : $(Get-State $answer)" })
+            if (-not $isCut) { Show-Build $workspace $true; return }
+            Confirm-Equal 'DISM arrêté avec NTLike' '' (@($left | ForEach-Object { "$($_.ProcessName) $($_.Id)" }) -join ', ')
+            Write-Host "Images restées montées : $(@(Get-MountUnder $workspace | ForEach-Object { "$($_.Path) $($_.MountStatus)" }) -join ', ')"
+            Write-Host "Ruches restées chargées : $(@(Get-HiveUnder $workspace) -join ', ')"
+            Confirm-Equal 'Image précédente intacte' $before (Get-FileState $script:first.image)
+            $other = Read-Answer (@('compose', 'build', 'Autre') + $script:onFile + @('--updates', 'none', '--yes'))
+            Confirm-Equal 'Autre composition refusée' '3 refused NTL-EXEC-009' (Get-State $other)
+            Confirm-Equal 'Construction coupée laissée telle quelle' "$($journal.id) running" "$((Get-Journal $workspace).id) $((Get-Journal $workspace).state)"
+            # Si elle a été gardée avant d'être refusée, elle serait construite avec les autres à la fin.
+            $null = Confirm-Program 'Autre composition oubliée' @('compose', 'delete', 'Autre', '--yes', '--workspace', $workspace) 0, 2
+            Add-Member -InputObject $script:first -NotePropertyName Stamp -NotePropertyValue $before
+            $script:stopped = $journal
+        }
 
-    Invoke-Part 'Mise à jour reprise' -Possible ($null -ne $script:stopped) {
-        if (-not (Test-Time 'Mise à jour reprise' 10)) { return }
-        $answer = Invoke-Compose 'reprise' @('Postes', '--if-newer', '--yes')
-        Show-Build $workspace ($answer.Code -ne 0)
-        Confirm-Equal 'Mise à jour finie' '0 built' (Get-State $answer)
-        $journal = Get-Journal $workspace
-        Confirm-Equal 'Même construction, reprise une fois' "$($script:stopped.id) succeeded 1" "$($journal.id) $($journal.state) $(@(Get-JsonValue $journal 'resumed').Count)"
-        if (-not $answer.Cut) { Confirm-Released 'Après la reprise' }
-        if ($answer.Code -ne 0) { return }
-        Confirm-That 'Image remplacée à la même place' { $answer.Result.image -eq $script:first.image -and (Get-FileState $answer.Result.image) -ne $script:first.Stamp } $answer.Result.image
-        Confirm-Equal "Rien d'autre à côté que son rapport" 'Postes.rapport.html Postes.rapport.json Postes.wim' (@(Get-ChildItem -LiteralPath (Split-Path -Parent $answer.Result.image) -Force | ForEach-Object Name | Sort-Object) -join ' ')
-        $content = Read-Composed $answer.Result.image 1 'reprise'
-        Confirm-Equal "Construction inscrite dans l'image" $journal.id $content.Build
-        Confirm-None 'Applications du preset retirées, et elles seules' (Compare-List @($script:published.Apps | Where-Object { $apps -notcontains $_ }) $content.Apps) $apps.Count 'applications'
-        Confirm-Equal "Build de l'image" $script:published.Version $content.Version
-        Confirm-None 'Mêmes paquets, .NET mis à part' (Compare-Package $content) $content.Packages.Count 'paquets'
-        $names = @(Get-JsonValue (Read-Answer @('compose', 'show', 'Postes')).Result 'updates' | ForEach-Object name)
-        Add-Member -InputObject $answer.Result -NotePropertyMembers @{ Stamp = Get-FileState $answer.Result.image; Content = $content; Updates = $names }
-        $script:second = $answer.Result
+        Invoke-Part 'Mise à jour reprise' -Possible ($null -ne $script:stopped) {
+            if (-not (Test-Time 'Mise à jour reprise' 10)) { return }
+            $answer = Invoke-Compose 'reprise' @('Postes', '--if-newer', '--yes')
+            Show-Build $workspace ($answer.Code -ne 0)
+            Confirm-Equal 'Mise à jour finie' '0 built' (Get-State $answer)
+            $journal = Get-Journal $workspace
+            Confirm-Equal 'Même construction, reprise une fois' "$($script:stopped.id) succeeded 1" "$($journal.id) $($journal.state) $(@(Get-JsonValue $journal 'resumed').Count)"
+            if (-not $answer.Cut) { Confirm-Released 'Après la reprise' }
+            if ($answer.Code -ne 0) { return }
+            Confirm-That 'Image remplacée à la même place' { $answer.Result.image -eq $script:first.image -and (Get-FileState $answer.Result.image) -ne $script:first.Stamp } $answer.Result.image
+            Confirm-Equal "Rien d'autre à côté que son rapport" 'Postes.rapport.html Postes.rapport.json Postes.wim' (@(Get-ChildItem -LiteralPath (Split-Path -Parent $answer.Result.image) -Force | ForEach-Object Name | Sort-Object) -join ' ')
+            $content = Read-Composed $answer.Result.image 1 'reprise'
+            Confirm-Equal "Construction inscrite dans l'image" $journal.id $content.Build
+            Confirm-None 'Applications du preset retirées, et elles seules' (Compare-List @($script:published.Apps | Where-Object { $apps -notcontains $_ }) $content.Apps) $apps.Count 'applications'
+            Confirm-Equal "Build de l'image" $script:published.Version $content.Version
+            Confirm-None 'Mêmes paquets, .NET mis à part' (Compare-Package $content) $content.Packages.Count 'paquets'
+            $names = @(Get-JsonValue (Read-Answer @('compose', 'show', 'Postes')).Result 'updates' | ForEach-Object name)
+            Add-Member -InputObject $answer.Result -NotePropertyMembers @{ Stamp = Get-FileState $answer.Result.image; Content = $content; Updates = $names }
+            $script:second = $answer.Result
+        }
     }
 
     Invoke-Part 'ISO à jour en une demande' -Possible ($null -ne $script:published) {
@@ -457,7 +462,7 @@ try {
                             $kernels = "$($script:published.Kernel), puis $($content.Kernel)"
                             if ($content.Kernel -eq $script:published.Kernel -and $content.Pending -like 'Package_for_RollupFix*') { Add-Check 'Noyau plus récent' 'IGNORE' "à finir au premier démarrage : $kernels" }
                             else { Confirm-That 'Noyau plus récent' { $content.Kernel -gt $script:published.Kernel } $kernels }
-                            # Quand un numéro KB est demandé, NTLike juge l'image à cette révision : si DISM laissait l'ancienne, il la refuserait.
+                            # Quand un numéro KB est demandé, NTLike juge l'image à cette révision : si DISM laissait l'ancienne, il refuserait l'image.
                             Confirm-That "Révision de l'image" { $content.Version -like "*.$revision" -and [Version] $content.Version -gt [Version] $script:published.Version } "$($script:published.Version), puis $($content.Version)"
                         }
                         'dotNet' {
@@ -490,8 +495,8 @@ try {
                 }
                 catch { Add-Check "$($update.name) : contrôlée jusqu'au bout" 'ECHEC' $_.Exception.Message }
             }
-            # Le programme d'installation du support doit être celui de boot.wim dès que l'un des deux a changé ; sinon, il est tel que Microsoft le
-            # donne.
+            # Le programme d'installation du support doit être celui de boot.wim dès que l'un des deux a changé ; sinon, il est tel que Microsoft
+            # le donne.
             $isSetup = $revision -or ($added | Where-Object kind -eq 'setupDynamicUpdate')
             if (-not $isSetup) { Add-Check 'setup.exe et setuphost.exe : ceux de boot.wim' 'IGNORE' 'aucune mise à jour ne les concerne' }
             foreach ($number in @(if ($revision) { 1 }) + @(if ($isSetup) { 2 })) {

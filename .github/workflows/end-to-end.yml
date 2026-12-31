@@ -54,7 +54,7 @@ on:
         options: [automatic, setupComplete, afterOobe, beforeOobe, firstLogon]
         default: automatic
       coupure:
-        description: "Éteindre la machine installée au milieu de cette phase, puis la rallumer"
+        description: "Éteindre la machine installée au milieu de cette phase, puis la rallumer ; mode compose complet : couper aussi une construction et la reprendre, ce que leger fait toujours"
         type: boolean
         default: false
 
@@ -271,10 +271,11 @@ jobs:
           LANGUE: ${{ inputs.langue }}
           IMAGE: ${{ inputs.image }}
           VARIANTE: ${{ inputs.variante }}
+          COUPURE: ${{ inputs.coupure }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
-          $extent = if ($env:VARIANTE -eq 'leger') { @{ Quick = $true; TimeLimit = 110 } } else { @{ TimeLimit = 220 } }
+          $extent = if ($env:VARIANTE -eq 'leger') { @{ Quick = $true; TimeLimit = 110 } } else { @{ DiscOnly = $env:COUPURE -ne 'true'; TimeLimit = 220 } }
           ./tests/EndToEnd/Test-Compose.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\ntlike-composition -ReportDirectory D:\ntlike\rapport @extent
           exit $LASTEXITCODE
       - name: Mises à jour
