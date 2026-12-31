@@ -77,6 +77,7 @@ public sealed class ExportedScriptRuntimeTests
         Assert.True(complete.ExitCode == 2, complete.ToString());
         Assert.Equal(["prep", "mount", "work", "unmount", "after", "final"], Lines(order));
         Assert.Contains("Point de reprise conseillé : -StartAtStep 'optional'", complete.Output);
+        Assert.Contains("Gardée : non faite, échec de « Facultative »", complete.Output);
 
         File.Delete(order);
         var inside = Export(plan, directory, arguments: ["-StartAtStep", "work"]);
