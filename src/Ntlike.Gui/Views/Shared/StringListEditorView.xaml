@@ -19,7 +19,7 @@
                Visibility="{Binding Error, Converter={StaticResource NullToVisibility}}" />
     <TextBlock Text="{Binding EmptyText}" Style="{StaticResource CaptionText}" Margin="0,8,0,0"
                Visibility="{Binding Count, Converter={StaticResource CountToVisibility}, ConverterParameter=Invert}" />
-    <ItemsControl ItemsSource="{Binding Items}" Margin="0,8,0,0">
+    <ItemsControl ItemsSource="{Binding Items}" Focusable="False" Margin="0,8,0,0">
       <ItemsControl.ItemTemplate>
         <DataTemplate>
           <DockPanel Margin="0,1">

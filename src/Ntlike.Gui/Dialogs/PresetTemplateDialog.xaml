@@ -22,6 +22,12 @@
 
     <ListBox x:Name="TemplateList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" TextSearch.TextPath="Name" AutomationProperties.Name="Modèles"
              SelectionChanged="OnTemplateChanged" MouseDoubleClick="OnDoubleClick">
+      <!-- Le panneau par défaut garde la largeur d'une fenêtre plus grande : les descriptions perdraient leurs points de suspension. -->
+      <ListBox.ItemsPanel>
+        <ItemsPanelTemplate>
+          <StackPanel />
+        </ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
       <ListBox.ItemContainerStyle>
         <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
           <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
