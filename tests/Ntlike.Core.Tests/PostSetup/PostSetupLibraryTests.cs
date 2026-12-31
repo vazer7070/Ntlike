@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.TestSupport;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
 
@@ -1044,11 +1046,80 @@ public class PostSetupLibraryTests
         Assert.True(result.GetProperty("Reloaded").GetProperty("LogonSeen").GetBoolean());
     }
 
+    /// <summary>Lignes du journal de l'étape et son état, sans l'horodatage.</summary>
+    private const string MeasureStep = """
+        $script:TestLog = New-Object System.Collections.Generic.List[string]
+        function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') if ($Message.StartsWith('    ')) { $script:TestLog.Add($Level + ' ' + $Message.Trim()) } }
+        function Measure-TestStep {
+            param([string]$Name, [scriptblock]$ScriptBlock, [switch]$Sensitive)
+            $script:TestLog.Clear()
+            Invoke-NtlikeStep -Name $Name -ScriptBlock $ScriptBlock -Sensitive:$Sensitive
+            $script:Results[$Name] = @($script:NtlikeSteps[$script:NtlikeSteps.Count - 1].Status) + $script:TestLog.ToArray()
+        }
+
+        """;
+
+    private static string[] Lines(JsonElement result, string step) => [.. result.GetProperty(step).EnumerateArray().Select(l => l.GetString()!)];
+
+    /// <summary>
+    /// Une étape s'arrête à l'échec d'une applet ou à sa propre exception. La sortie d'erreur d'un programme reste celle du processus : c'est
+    /// sa redirection qui, sous Windows PowerShell 5.1, arrêterait l'étape à la première ligne.
+    /// </summary>
+    [UnixPowerShellFact]
+    public void Step_LeavesTheErrorStreamOfAProgramAlone()
+    {
+        var result = RunLibrary(MeasureStep + """
+            $program = '[ "$(readlink /proc/$$/fd/2)" = "$(readlink /proc/$PPID/fd/2)" ] && echo intact || echo redirigé; echo avertissement 1>&2; exit 3'
+            Measure-TestStep -Name 'Programme' -ScriptBlock { & /bin/sh -c $program; "code $LASTEXITCODE" }
+            Measure-TestStep -Name 'Erreur choisie' -ScriptBlock { Write-Error 'montrée' -ErrorAction Continue; Write-Error 'tue' -ErrorAction SilentlyContinue; Write-Warning 'attention'; Write-Host 'hôte'; 'fin' }
+            Measure-TestStep -Name 'Applet' -ScriptBlock { 'avant'; Get-Item -LiteralPath (Join-Path $TestRoot 'absent'); 'jamais' }
+            Measure-TestStep -Name 'Exception' -ScriptBlock { throw 'non' }
+            Measure-TestStep -Name 'Sensible' -Sensitive -ScriptBlock { & /bin/sh -c 'echo secret; echo secret 1>&2'; Write-Error 'secret' -ErrorAction Continue; Write-Warning 'secret'; 'secret' }
+            """, out var console);
+
+        Assert.Equal(["Succeeded", "Info intact", "Info code 3"], Lines(result, "Programme"));
+        Assert.Equal(["Succeeded", "Warning montrée", "Warning attention", "Info hôte", "Info fin"], Lines(result, "Erreur choisie"));
+        Assert.Equal(["Failed", "Info avant"], Lines(result, "Applet"));
+        Assert.Equal(["Failed"], Lines(result, "Exception"));
+        Assert.Equal(["Succeeded"], Lines(result, "Sensible"));
+        Assert.DoesNotContain("secret", console, StringComparison.Ordinal);
+    }
+
+    /// <summary>Avec les vrais PowerShell de Windows : les lignes d'erreur sont au journal, le code de sortie décide.</summary>
+    [WindowsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Step_GoesOnAfterAProgramThatWarnsOnItsErrorStream(bool windowsPowerShell)
+    {
+        var result = RunLibrary(MeasureStep + """
+            $env:TEMP = $TestRoot
+            $env:TMP = $TestRoot
+            Measure-TestStep -Name 'Programme' -ScriptBlock { & cmd.exe /c 'echo sortie& echo avertissement 1>&2& exit 0'; & cmd.exe /c 'echo refus 1>&2& exit 5'; "code $LASTEXITCODE" }
+            Measure-TestStep -Name 'Imbriquée' -ScriptBlock { Invoke-NtlikeStep -Name 'Dedans' -ScriptBlock { & cmd.exe /c 'echo dedans 1>&2' }; & cmd.exe /c 'echo dehors 1>&2' }
+            Measure-TestStep -Name 'Applet' -ScriptBlock { & cmd.exe /c 'echo avertissement 1>&2'; Get-Item -LiteralPath (Join-Path $TestRoot 'absent'); 'jamais' }
+            Measure-TestStep -Name 'Sensible' -Sensitive -ScriptBlock { & cmd.exe /c 'echo secret& echo secret 1>&2'; Write-Error 'secret' -ErrorAction Continue; 'secret'; $script:TestReached = $true }
+            $script:Results.Reached = [bool]$script:TestReached
+            $script:Results.Left = @(Get-ChildItem -LiteralPath $TestRoot -Filter 'ntlike-*.err').Count
+            """, out var console, windowsPowerShell);
+
+        Assert.Equal(["Succeeded", "Info sortie", "Info code 5", "Warning avertissement", "Warning refus"], Lines(result, "Programme"));
+        Assert.Contains("Warning dedans", Lines(result, "Imbriquée"));
+        Assert.Contains("Warning dehors", Lines(result, "Imbriquée"));
+        Assert.Equal(["Failed", "Warning avertissement"], Lines(result, "Applet"));
+        Assert.Equal(["Succeeded"], Lines(result, "Sensible"));
+        Assert.True(result.GetProperty("Reached").GetBoolean());
+        Assert.Equal(0, result.GetProperty("Left").GetInt32());
+        Assert.DoesNotContain("secret", console, StringComparison.Ordinal);
+    }
+
+    private static JsonElement RunLibrary(string testCode) => RunLibrary(testCode, out _);
+
     /// <summary>
     /// Exécute <paramref name="testCode"/> après la configuration et la bibliothèque de PostSetup.ps1 (racine et journaux
     /// redirigés vers un dossier temporaire, doublures de <see cref="Doubles"/>) et renvoie <c>$script:Results</c>.
+    /// <paramref name="console"/> reçoit ce que le script a écrit.
     /// </summary>
-    private static JsonElement RunLibrary(string testCode)
+    private static JsonElement RunLibrary(string testCode, out string console, bool windowsPowerShell = false)
     {
         var root = Directory.CreateTempSubdirectory("ntlike-lib-");
         try
@@ -1064,9 +1135,10 @@ public class PostSetupLibraryTests
             var script = string.Join("\r\n", lines) + "\r\n" + Normalize(Doubles) + Normalize(testCode)
                 + "\r\nWrite-Output ('NTLTEST ' + (ConvertTo-Json -InputObject $script:Results -Depth 6 -Compress))\r\n";
 
-            var run = PowerShellRunner.Run(script);
+            var run = windowsPowerShell ? PowerShellRunner.RunWindowsPowerShell(script) : PowerShellRunner.Run(script);
 
-            Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+            console = run.StandardOutput + run.StandardError;
+            Assert.True(run.ExitCode == 0, console);
             var line = Assert.Single(run.StandardOutput.Split('\n'), l => l.StartsWith("NTLTEST ", StringComparison.Ordinal));
             using var document = JsonDocument.Parse(line["NTLTEST ".Length..].TrimEnd('\r'));
             return document.RootElement.Clone();

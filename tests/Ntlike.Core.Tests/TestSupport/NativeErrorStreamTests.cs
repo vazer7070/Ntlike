@@ -1,4 +1,5 @@
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Domain;
 using Ntlike.Core.Tests.Media;
 using Ntlike.Core.Tests.Platform;
 
@@ -13,7 +14,7 @@ public sealed class NativeErrorStreamTests
 {
     /// <summary>
     /// Appels d'un programme avec le flux d'erreur redirigé, sans <c>$ErrorActionPreference = 'Continue'</c> avant eux dans la même fonction.
-    /// Un bloc de l'utilisateur (<c>&amp; $block</c>) garde l'arrêt à la première erreur de ses commandes.
+    /// Le code d'une étape n'a cette redirection que sans autre destination pour le flux d'erreur (<c>Invoke-NtlikeStepBlock</c>).
     /// </summary>
     private const string Analysis = """
         foreach ($file in [System.IO.Directory]::GetFiles($env:NTL_TEMPLATES, '*.ps1')) {
@@ -22,7 +23,7 @@ public sealed class NativeErrorStreamTests
             foreach ($call in $tree.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)) {
                 if (-not ($call.Redirections | Where-Object { [string]$_.FromStream -in 'Error', 'All' })) { continue }
                 $program = [string]$call.CommandElements[0]
-                if (([string]$call.InvocationOperator -ne 'Ampersand' -and $program -notlike '*.exe') -or $program -in '$block', '$ScriptBlock') { continue }
+                if (([string]$call.InvocationOperator -ne 'Ampersand' -and $program -notlike '*.exe') -or $program -eq '$Block') { continue }
                 $scope = $call.Parent
                 while ($scope.Parent -and $scope -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $scope = $scope.Parent }
                 $safe = $scope.FindAll({ param($node) $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and [string]$node.Left -eq '$ErrorActionPreference' }, $true) |
@@ -76,5 +77,29 @@ public sealed class NativeErrorStreamTests
         var run = PwshRunner.Run(script, executable: windowsPowerShell ? shell : null);
 
         Assert.Equal(["suite", "cmd.exe : code 5. ligne refus"], run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    /// <summary>L'étape rejouée à chaque démarrage (<see cref="DomainJoinWait"/>) va jusqu'au bout, et l'échec d'une applet l'arrête encore.</summary>
+    [WindowsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WaitingStep_GoesOnAfterAWarningOfAProgram(bool windowsPowerShell)
+    {
+        var text = DomainJoinWait.Functions.ReplaceLineEndings("\n");
+        var start = text.IndexOf("function Out-Default", StringComparison.Ordinal);
+        var call = text[start..text.IndexOf("\ncatch", start, StringComparison.Ordinal)];
+        var script = $$"""
+            $ErrorActionPreference = 'Stop'
+            $ntlStep = { & cmd.exe /c 'echo avertissement 1>&2& exit 0'; [Console]::Out.WriteLine('suite'); Get-Item 'C:\absent-ntlike'; [Console]::Out.WriteLine('jamais') }
+            {{call}}
+            catch { [Console]::Out.WriteLine('arret') }
+            """;
+        var shell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+
+        var lines = PwshRunner.Run(script, executable: windowsPowerShell ? shell : null).Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        Assert.Contains("suite", lines);
+        Assert.Contains("arret", lines);
+        Assert.DoesNotContain("jamais", lines);
     }
 }

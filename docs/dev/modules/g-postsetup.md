@@ -270,6 +270,12 @@ reprise, sauf celles marquées `-Always` (nettoyage, redémarrage). Les extraits
 leur code est inclus tel quel (here-string) ou en base64 s'il contient la fin de here-string, puis compilé à l'exécution :
 une erreur de syntaxe n'échoue que cet extrait.
 
+Une étape échoue si son code lève une exception, si une applet échoue (`$ErrorActionPreference = 'Stop'`) ou par le code de sortie que le
+preset contrôle, jamais parce qu'un programme écrit sur sa sortie d'erreur. Sous Windows PowerShell 5.1, avec `Stop`, une ligne de ce flux
+devient une exception dès qu'il est redirigé : `Invoke-NtlikeStepBlock` ne le redirige pas (PowerShell excepte une commande nommée
+`Out-Default`), et donne plutôt au processus, le temps de l'étape, un autre fichier comme sortie d'erreur (`SetStdHandle`), recopié dans le
+journal à la fin de l'étape ; pour une étape sensible, `NUL`. Un script qui écrit lui-même `programme 2>&1` garde la règle de PowerShell 5.1.
+
 ### Conditions et détection (`Conditions.ps1`)
 
 `conditions` est évalué sur le poste ; un élément dont une condition n'est pas remplie est `Skipped` et la raison journalisée. Les
