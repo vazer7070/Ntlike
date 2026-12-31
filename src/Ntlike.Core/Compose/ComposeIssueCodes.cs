@@ -9,7 +9,7 @@ public static class ComposeIssueCodes
     public const string InvalidLanguage = "NTL-CMP-004";
     public const string InvalidBuild = "NTL-CMP-005";
 
-    /// <summary>Aucun support publié ne répond à la demande.</summary>
+    /// <summary>Aucun support publié ne répond à la demande, ou le catalogue Microsoft Update n'a pas la mise à jour choisie.</summary>
     public const string NotPublished = "NTL-CMP-006";
 
     /// <summary>Catalogue ou dépôt injoignable : impossible de dire s'il y a du nouveau.</summary>

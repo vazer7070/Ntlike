@@ -72,11 +72,13 @@ Jamais une date. Une image est à refaire si :
   support refait au-delà de ce build n'en est pas une, et la construction part du support le plus récent qui ne le dépasse pas : celui du
   catalogue, sinon celui qui est encore dans la bibliothèque (`Images`). `NTL-UPD-039` ne reste que s'il n'y en a plus ;
 - une mise à jour publiée n'est pas dans l'image. `ImageUpdateReader` lit ses paquets ; une ISO qui n'est plus lisible donne `NTL-CMP-102` et sa liste de
-  construction compte ;
+  construction compte. La cumulative se lit dans l'image ; une autre, qui n'y laisse pas toujours de trace, ne compte que si la prochaine
+  construction l'ajouterait (`Wanted`) : ni le programme d'installation d'un fichier .wim, ni un paquet que le preset donne déjà ;
 - Linux : un paquet installé a une version plus récente dans ses dépôts. Ceux que leur dépôt retenait déjà à la construction ne comptent pas ;
 - le fichier gardé est absent ou n'est plus celui de NTLike (`FileStamp`).
 
-Un catalogue muet est une erreur (`Unreachable`, code 8), jamais « rien de nouveau ».
+Un catalogue muet est une erreur (`Unreachable`, code 8), jamais « rien de nouveau ». Celui qui répond ne pas avoir le build ou le numéro KB
+choisi refuse la composition (`NTL-CMP-006`, code 3) : attendre n'y changerait rien.
 
 ## Reprise
 
