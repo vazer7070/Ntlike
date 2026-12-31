@@ -132,14 +132,37 @@ public sealed class LanguageScriptTests : IDisposable
         Assert.Equal(
             [
                 "/Add-Package /PackagePath:/source/LanguagesAndOptionalFeatures/" + LanguageFiles.Pack("de-DE"),
+                "/Set-AllIntl:de-DE",
                 "/Add-Capability /CapabilityName:Language.Basic~~~de-DE~0.0.1.0 /Source:/source/LanguagesAndOptionalFeatures",
                 "/Add-Capability /CapabilityName:Language.OCR~~~de-DE~0.0.1.0 /Source:/source/LanguagesAndOptionalFeatures",
-                "/Set-AllIntl:de-DE",
             ],
             Calls);
         Assert.Contains("\"status\":\"added\",\"name\":\"Allemand (Allemagne) (de-DE)\"", result.Output, StringComparison.Ordinal);
         Assert.Contains("\"status\":\"notFound\",\"name\":\"Allemand (Allemagne) : reconnaissance vocale\"", result.Output, StringComparison.Ordinal);
         Assert.Contains("Déjà dans l'image", result.Output.Replace("\\u0027", "'", StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    /// <summary>Un composant que DISM refuse est au rapport et fait échouer son étape, que la construction dépasse ; les autres sont ajoutés.</summary>
+    [UnixPowerShellFact]
+    public void Install_AComponentThatDismRefuses_FailsItsOwnStep()
+    {
+        AddSource(LanguageFiles.Media("de-DE"));
+        File.WriteAllText(State("refus"), "Language.OCR");
+
+        var steps = new List<PlanStep>();
+        var result = Run(ImageTargetKind.Install, c => steps = [.. LanguagePlanner.Add(c)], p =>
+        {
+            p.Languages.Add = ["de-DE"];
+            p.Languages.Features = [LanguageFeature.Basic, LanguageFeature.Ocr, LanguageFeature.Speech];
+            p.Languages.Default = "de-DE";
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Equal([FailurePolicy.Abort, FailurePolicy.Continue], steps.ConvertAll(s => s.OnFailure));
+        Assert.Contains("OCR", steps[1].Actions.OfType<PowerShellAction>().Single().Script, StringComparison.Ordinal);
+        Assert.Contains("/Set-AllIntl:de-DE", Calls);
+        Assert.Contains(("refused", "Allemand (Allemagne) : reconnaissance de caractères", "DISM : 87"), Report(result));
+        Assert.Contains(Report(result), l => l is { Status: "added", Name: "Allemand (Allemagne) : reconnaissance vocale" });
     }
 
     [UnixPowerShellFact]

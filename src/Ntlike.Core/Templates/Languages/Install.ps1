@@ -68,7 +68,7 @@ try {
             }
             else {
                 Write-NtlikeEntry -Status 'refused' -Name $NtlFeature.Name -Detail ('DISM : {0}' -f (Format-NtlikeCode $NtlCode))
-                Write-Warning ('{0} : refusé par DISM ({1})' -f $NtlFeature.Name, (Format-NtlikeCode $NtlCode))
+                $NtlFailures += ('{0} : refusé par DISM ({1})' -f $NtlFeature.Name, (Format-NtlikeCode $NtlCode))
             }
         }
         foreach ($NtlCapability in $NtlCapabilities) {
