@@ -60,6 +60,7 @@ $script:files = @()
 $script:setupTexts = @()
 $script:setupBrought = @()
 $script:setupAbsent = $false
+$script:setupNotFound = $false
 $script:isBuilt = $false
 $script:isAdded = $false
 $script:isPending = $false
@@ -286,6 +287,7 @@ try {
                 bootImage = [ordered]@{ enabled = $true; serviceWinRE = $true }
             }
             $lines = @(Invoke-Build 'Construction' $content 'features' @('--source', $Image, '--index', "$Index") $workspace)
+            $script:setupNotFound = @($lines | Where-Object { $_.status -eq 'notFound' -and $_.image -like 'boot.wim #2*' -and $_.name -like "*($Language)" }).Count -gt 0
             Confirm-Line 'Rien de refusé ni de manquant' $lines $workspace
             Confirm-None 'Rapport : la langue, dans chaque image' @('install.wim', 'Winre.wim', 'boot.wim #1', 'boot.wim #2' | Where-Object {
                 $part = $_
@@ -349,11 +351,14 @@ try {
                 $wanted = @($script:before | ForEach-Object { Read-Name (Join-Path $setup "sources\$_") } | Where-Object { $_ -like '*.mui' } | Sort-Object -Unique)
                 $missing = @($wanted | Where-Object { $inBoot -notcontains $_ })
                 # Un texte que les paquets de la source n'ont pas ne peut pas être ajouté : il est nommé, sans compter pour un échec. Une source sans aucun
-                # paquet du programme d'installation ne laisse rien à comparer : le rapport de NTLike doit alors dire ces textes introuvables.
+                # paquet du programme d'installation ne laisse rien à comparer si le rapport de NTLike dit ces textes introuvables : sa ligne est alors
+                # le seul échec. S'il ne le dit pas, la comparaison reste, et elle échoue.
                 $absent = @(if ($script:setupBrought.Count) { $missing | Where-Object { $script:setupBrought -notcontains $_ } })
                 $detail = "$($inBoot.Count) fichiers" + $(if ($absent.Count) { " ; $($absent.Count) que la source n'a pas : $($absent -join ', ')" })
                 if (-not $wanted.Count) { Add-Check 'Textes du programme d''installation dans boot.wim' 'IGNORE' 'aucun dans la langue d''origine' }
-                elseif ($script:setupAbsent -and -not $inBoot.Count) { Add-Check 'Textes du programme d''installation dans boot.wim' 'IGNORE' "la source n'a aucun paquet WinPE-Setup en $Language" }
+                elseif ($script:setupAbsent -and $script:setupNotFound -and -not $inBoot.Count) {
+                    Add-Check 'Textes du programme d''installation dans boot.wim' 'IGNORE' "la source n'a aucun paquet WinPE-Setup en $Language, et le rapport le dit"
+                }
                 else { Confirm-None 'Textes du programme d''installation dans boot.wim' @($missing | Where-Object { $absent -notcontains $_ }) $detail }
                 if ($inBoot.Count) { Confirm-None 'Textes du programme d''installation dans le support' @($inBoot | Where-Object { $onMedia -notcontains $_ }) "$($onMedia.Count) fichiers" }
                 else { Add-Check 'Textes du programme d''installation dans le support' 'IGNORE' "boot.wim n'en a aucun en $Language" }
