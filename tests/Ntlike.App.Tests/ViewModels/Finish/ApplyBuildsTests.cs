@@ -94,6 +94,35 @@ public class ApplyBuildsTests
         Assert.Equal(kept ? 0 : 1, host.Dialogs.Messages.Count(m => m.Message.Contains("« Parc »", StringComparison.Ordinal) && m.Message.Contains("Image à jour", StringComparison.Ordinal)));
     });
 
+    /// <summary>
+    /// Le journal d'une version d'avant ne nomme pas sa composition : celle qui attend cette construction la reprend. Une composition qui en
+    /// attend une autre ne prend pas une construction ordinaire.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_journal_that_does_not_name_its_composition_goes_back_to_the_one_that_waits_for_it(bool waited) => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        var page = await BuildAsync(host);
+        await WaitAsync(() => page.Builds is [{ CanResume: false }]);
+        Interrupt(host, BuildState.Failed);
+        var id = (string)JsonNode.Parse(host.Files.Files[host.Files.Files.Keys.Single(f => f.EndsWith(@"\journal.json", StringComparison.OrdinalIgnoreCase))])!["id"]!;
+        host.Host.Compositions.Add(new Composition { Name = "Autre", Languages = ["fr-FR"] }, new CompositionState { Pending = new PendingComposition("20200101-000000", "e", "b", []) });
+        host.Host.Compositions.Add(new Composition { Name = "Parc", Languages = ["fr-FR"] }, new CompositionState { Pending = waited ? new PendingComposition(id, "e", "b", []) : null });
+        await page.RefreshCommand.ExecuteAsync(null);
+        var row = Assert.Single(page.Builds);
+        Assert.True(row.CanResume);
+        host.Dialogs.Messages.Clear();
+        host.Runner.Commands.Clear();
+
+        await page.ResumeRowCommand.ExecuteAsync(row);
+
+        Assert.Equal(waited ? ["construire Parc"] : [], host.Host.Compositions.Requests);
+        Assert.Equal(waited, host.Runner.Commands.Count == 0);
+        Assert.True(waited || page.Run?.Result?.Success == true, string.Join('\n', host.Dialogs.Messages) + page.Run?.Error);
+    });
+
     [Fact]
     public void A_new_build_starts_without_a_question_after_a_failed_one() => UiThread.Run(async () =>
     {

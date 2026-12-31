@@ -137,7 +137,7 @@ public sealed partial class ApplyViewModel
                 return;
             }
 
-            if (journal.Composition is { } composition)
+            if (CompositionStore.OwnerOf(journal, _compositions?.List() ?? []) is { } composition)
             {
                 await ResumeCompositionAsync(title, composition);
                 return;

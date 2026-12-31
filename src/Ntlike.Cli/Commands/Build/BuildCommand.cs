@@ -3,6 +3,7 @@ using System.Globalization;
 using Ntlike.Cli.Commands.Compose;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
+using Ntlike.Core.Compose;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
@@ -102,7 +103,7 @@ internal sealed class BuildCommand(
             Confirmation.EnsurePossible(console, settings.Yes, "Ajoutez --yes pour construire sans confirmation, ou --what-if pour simuler.");
             var workspace = HostPaths.Workspace(settings.Workspace, preset, host.IsWindows);
             stopped = await FindStoppedAsync(settings, workspace, preset.Name, cancellationToken).ConfigureAwait(false);
-            if (stopped?.Composition is { } composition)
+            if (stopped is not null && CompositionStore.OwnerOf(stopped, composers.Store(workspace).List()) is { } composition)
             {
                 // Refait depuis le preset seul, son plan n'aurait ni ses mises à jour, ni son contrôle, ni son essai : une autre image serait publiée.
                 return await ResumeCompositionAsync(context, settings, workspace, composition, cancellationToken).ConfigureAwait(false);
