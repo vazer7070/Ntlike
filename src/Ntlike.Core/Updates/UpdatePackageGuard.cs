@@ -50,7 +50,8 @@ internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<P
             ? await ImageUpdates.ReadAsync(string.Empty, MountDirectory, context.GetService<IImageInventory>() ?? new OfflineImageInventory(context.Files), cancellationToken).ConfigureAwait(false)
             : null;
         var reapplies = AddedMarker is { } marker && context.Files.FileExists(marker);
-        var cache = IsPreparation ? null : context.GetService<PackageCache>();
+        var packages = context.GetService<PackageCache>();
+        var cache = IsPreparation ? null : packages;
         var expanded = new IReadOnlyList<ExpandedPackage>?[Calls.Count];
         if (cache is not null)
         {
@@ -62,7 +63,13 @@ internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<P
         for (var i = 0; i < Calls.Count; i++)
         {
             var call = Calls[i];
-            if (Find(image, call.File, expanded[i]) is { } present)
+            var present = Find(image, call.File, expanded[i]);
+            if (present is null && expanded[i] is null && packages is not null && image is { Error: null } && call.File is { Kind: UpdateKind.ServicingStack, IsFolder: false })
+            {
+                present = image.Find(UpdateKind.ServicingStack, null, await StacksAsync(packages, call.File, context, cancellationToken).ConfigureAwait(false));
+            }
+
+            if (present is not null)
             {
                 if (reapplies && call.File.Kind == UpdateKind.Cumulative)
                 {
@@ -185,6 +192,23 @@ internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<P
         image is null or { Error: not null }
             ? null
             : image.Find(file.Kind, file.KbNumber, [.. (expanded ?? []).Select(p => CbsIdentity.TryParse(p.Identity)).OfType<CbsIdentity>()], UpdateStore.RevisionOf(file.Path));
+
+    private async Task<IReadOnlyList<CbsIdentity>> StacksAsync(PackageCache cache, UpdateFileInfo file, IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await cache.ServicingStacksAsync(file.Path, context.Processes, context.Tools, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (!IsPreparation)
+            {
+                context.Report($"{file.FileName} : {ex.Message} Le fichier d'origine est ajouté.");
+            }
+
+            return [];
+        }
+    }
 
     private static async Task<IReadOnlyList<ExpandedPackage>?> ExpandAsync(PackageCache cache, UpdateFileInfo file, IHostedActionContext context, CancellationToken cancellationToken)
     {
