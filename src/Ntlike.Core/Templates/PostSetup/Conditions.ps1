@@ -204,6 +204,8 @@ function Invoke-NtlikeDetectionScript {
     $file = Join-Path $env:TEMP ('ntlike-detection-{0}.ps1' -f [Guid]::NewGuid().ToString('N'))
     try {
         [System.IO.File]::WriteAllText($file, $Text, $script:NtlikeUtf8Bom)
+        # Avec « Stop », Windows PowerShell 5.1 arrêterait l'appel à la première ligne écrite sur la sortie d'erreur, même ignorée.
+        $ErrorActionPreference = 'Continue'
         $output = & (Get-NtlikePowerShellPath) -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $file 2>$null
         $code = $LASTEXITCODE
         $lines = @($output | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })

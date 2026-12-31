@@ -507,6 +507,9 @@ function Sync-NtlDrivers {
 function Invoke-NtlTool {
     param([string]$File, [string[]]$Arguments, [int[]]$Success = @(0))
     $path = Join-Path (Join-Path $env:SystemRoot 'System32') $File
+    if (-not [System.IO.File]::Exists($path)) { throw ('Programme introuvable : ' + $path) }
+    # Avec « Stop », Windows PowerShell 5.1 arrête l'appel à la première ligne écrite sur la sortie d'erreur, avant le code de sortie.
+    $ErrorActionPreference = 'Continue'
     $output = @(& $path @Arguments 2>&1 | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
     if ($LASTEXITCODE -in @(3010, 1641)) { $script:NtlRestart = $true; return }
     if ($LASTEXITCODE -notin $Success) { throw ('{0} : code {1}. {2}' -f $File, $LASTEXITCODE, (@($output | Select-Object -Last 2) -join ' ')) }
