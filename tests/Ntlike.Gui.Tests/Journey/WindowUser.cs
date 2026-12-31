@@ -26,6 +26,9 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
     /// <summary>Au-delà, la fenêtre ne répond plus : l'essai ne peut pas continuer.</summary>
     private static readonly TimeSpan NoAnswer = TimeSpan.FromMinutes(3);
 
+    /// <summary>Désigne la ligne qui reste seule après une recherche.</summary>
+    public const string OnlyRow = "";
+
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
 
     private readonly HashSet<string> _unnamed = new(StringComparer.Ordinal);
@@ -33,6 +36,9 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
 
     /// <summary>Dernière action, pour situer un ralentissement.</summary>
     public string Action { get; private set; } = "ouverture";
+
+    /// <summary>Page où il est allé.</summary>
+    public string Page { get; private set; } = "Accueil";
 
     /// <summary>Temps pris au fil de la fenêtre par les lectures et les images de l'essai lui-même.</summary>
     public TimeSpan OwnTime => Stopwatch.GetElapsedTime(0, Interlocked.Read(ref _ownTicks));
@@ -43,7 +49,7 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
     // ----- Lire -----
 
     /// <summary>Lit l'état de la fenêtre sur son fil, sans compter ce temps dans ses ralentissements.</summary>
-    public T Read<T>(Func<T> read) => On(DispatcherPriority.Background, () =>
+    public T Read<T>(Func<T> read) => dispatcher.CheckAccess() ? read() : On(DispatcherPriority.Background, () =>
     {
         var start = Stopwatch.GetTimestamp();
         try
@@ -92,9 +98,12 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
     /// <summary>Vrai si la page montre un texte qui contient celui-ci.</summary>
     public bool Shows(string text) => Texts().Any(t => t.Contains(text, StringComparison.CurrentCultureIgnoreCase));
 
-    /// <summary>Vrai si un contrôle visible de la page porte ce nom.</summary>
-    public bool Has<T>(string name)
-        where T : FrameworkElement => Read(() => Seek<T>(name, PageRoot()) is not null);
+    /// <summary>Vrai si un contrôle visible de la page, ou de la fenêtre, porte ce nom.</summary>
+    public bool Has<T>(string name, bool inWindow = false)
+        where T : FrameworkElement => Read(() => Seek<T>(name, inWindow ? Root() : PageRoot()) is not null);
+
+    /// <summary>Noms des boutons visibles de la page.</summary>
+    public IReadOnlyList<string> Buttons => Read(() => Visible(PageRoot()).OfType<ButtonBase>().Where(b => b.IsEnabled).Select(NameOf).Where(n => n.Length > 0).ToList());
 
     /// <summary>Titre affiché de la page.</summary>
     public string PageTitle => Read(() => Visible(Root()).OfType<ListBox>().FirstOrDefault(l => NameOf(l) == "Navigation")?.SelectedItem is { } item
@@ -103,10 +112,17 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
     /// <summary>Lignes d'une liste (nombre d'éléments, y compris ceux qu'il faut faire défiler).</summary>
     public int Count(string list) => Read(() => Find<ItemsControl>(list).Items.Count);
 
-    /// <summary>Texte des premières lignes d'une liste.</summary>
-    public IReadOnlyList<string> Rows(string list, int count) => Read(() =>
+    /// <summary>Noms des éléments d'une liste de la fenêtre.</summary>
+    public IReadOnlyList<string> Items(string list) => Read(() =>
     {
-        var control = Find<ItemsControl>(list);
+        var control = Find<ItemsControl>(list, Root());
+        return Enumerable.Range(0, control.Items.Count).Select(i => Container(control, i)).OfType<FrameworkElement>().Select(NameOf).ToList();
+    });
+
+    /// <summary>Texte des premières lignes d'une liste.</summary>
+    public IReadOnlyList<string> Rows(string list, int count, bool inWindow = false) => Read(() =>
+    {
+        var control = Find<ItemsControl>(list, inWindow ? Root() : null);
         return Enumerable.Range(0, Math.Min(count, control.Items.Count)).Select(i => Container(control, i)).OfType<FrameworkElement>()
             .Select(c => string.Join(" | ", TextsOf(c).Where(t => t.Length > 0))).ToList();
     });
@@ -120,19 +136,43 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
         var control => string.Join(" ", TextsOf(control)),
     });
 
+    /// <summary>Avancement affiché par une barre, ou null si la page n'en montre pas de ce nom.</summary>
+    public double? Progress(string bar) => Read(() => Seek<ProgressBar>(bar, PageRoot())?.Value);
+
+    /// <summary>Barres d'avancement visibles de la page : nom, valeur, ou null quand elle ne la connaît pas.</summary>
+    public IReadOnlyList<(string Name, double? Value)> Bars() =>
+        Read(() => Visible(PageRoot()).OfType<ProgressBar>().Select(b => (NameOf(b), b.IsIndeterminate ? (double?)null : b.Value)).ToList());
+
     /// <summary>État d'une case de la ligne qui contient ce texte.</summary>
     public bool? IsRowChecked(string list, string row, string? column = null) => Read(() => CellControl<ToggleButton>(list, row, column).IsChecked);
 
     // ----- Agir -----
 
-    /// <summary>Va sur une page par la barre latérale ; revient quand sa vue est affichée.</summary>
+    /// <summary>Donne à la fenêtre sa taille habituelle, qu'un petit écran a pu réduire.</summary>
+    public void Resize(double width, double height) => Act("taille de la fenêtre", () =>
+    {
+        (Main().WindowState, Main().Width, Main().Height) = (WindowState.Normal, width, height);
+    });
+
+    /// <summary>Va sur une page par la barre latérale.</summary>
+    /// <returns>Temps jusqu'à ce que sa vue soit dessinée.</returns>
     public TimeSpan GoTo(string page)
     {
+        (Page, Action) = (page, "ouverture de la page");
         var clock = Stopwatch.StartNew();
-        Choose("Navigation", page);
-        Wait($"page « {page} »", () => TextsOf(Root()).Contains(page) && VisualTreeHelper.GetChildrenCount(PageRoot()) > 0);
+        On(DispatcherPriority.Input, () =>
+        {
+            var list = Find<ItemsControl>("Navigation", Root());
+            SelectItem(list, RowOf(list, page));
+            return true;
+        });
+
+        // Un message de cette priorité passe après la mise en page et le dessin.
+        On(DispatcherPriority.Loaded, () => true);
+        var length = clock.Elapsed;
+        Wait($"page « {page} »", () => PageTitle == page && VisualTreeHelper.GetChildrenCount(PageRoot()) > 0);
         Settle();
-        return clock.Elapsed;
+        return length;
     }
 
     /// <summary>Attend que la fenêtre ait fini de s'afficher ; une animation peut l'occuper sans fin.</summary>
@@ -174,6 +214,20 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
     public void CheckRow(string list, string row, bool value = true, string? column = null) =>
         Act($"case de « {row} »", () => Toggle(CellControl<ToggleButton>(list, row, column), value));
 
+    /// <summary>Coche la case d'une seule ligne et décoche les autres.</summary>
+    public void CheckOnly(string list, string row, string column) => Act($"« {row} » seule cochée", () =>
+    {
+        var control = Find<ItemsControl>(list);
+        var wanted = RowOf(control, row);
+        for (var i = 0; i < control.Items.Count; i++)
+        {
+            if (Container(control, i) is { } container)
+            {
+                Toggle(CellControl<ToggleButton>(container, row, column), ReferenceEquals(container, wanted));
+            }
+        }
+    });
+
     /// <summary>Choisit une ligne d'une liste.</summary>
     public void Choose(string list, string row) => Act($"« {row} » dans « {list} »", () =>
     {
@@ -203,7 +257,8 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
             box.Focus();
             Pattern<IValueProvider>(box, PatternInterface.Value).SetValue(text);
         });
-        Thread.Sleep(250);
+        // Les recherches attendent 150 ms sans frappe.
+        Thread.Sleep(180);
         Settle();
     }
 
@@ -245,11 +300,17 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
         return hasKeyboard;
     }
 
+    /// <summary>Page « Source » : les éditions sont là, et leur détail, lu après, aussi.</summary>
+    public bool AreEditionsRead => Has<DataGrid>("Éditions") && Count("Éditions") > 0 && !Texts().Any(t => t.StartsWith("Lecture ", StringComparison.Ordinal));
+
+    /// <summary>Précision qu'un lecteur d'écran ajoute au nom du bouton ; vide sans précision.</summary>
+    public string Help(string button) => Read(() => AutomationProperties.GetHelpText(Find<Button>(button, Root())));
+
     /// <summary>Champ qui a le clavier, ou null.</summary>
     public string? FocusedField => Read(() => FocusManager.GetFocusedElement(Main()) is FrameworkElement element ? NameOf(element) : null);
 
     /// <summary>Ferme la fenêtre comme sa croix.</summary>
-    public void CloseWindow() => Act("fermeture", () => Pattern<IWindowProvider>(Main(), PatternInterface.Window).Close());
+    public void CloseWindow() => Act("fermeture", () => NativeWindows.Close(new WindowInteropHelper(Main()).Handle));
 
     /// <summary>Enregistre une image de la fenêtre.</summary>
     public void Capture(string path) => Read(() =>
@@ -268,6 +329,11 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
 
     private void Act(string action, Action act)
     {
+        if (dispatcher.CheckAccess())
+        {
+            throw new InvalidOperationException($"« {action} » dans une attente : la fenêtre ne travaille plus pendant ce temps.");
+        }
+
         Action = action;
         try
         {
@@ -288,6 +354,11 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
 
     private T On<T>(DispatcherPriority priority, Func<T> function)
     {
+        if (dispatcher.CheckAccess())
+        {
+            return function();
+        }
+
         var operation = dispatcher.InvokeAsync(function, priority);
         try
         {
@@ -389,9 +460,14 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
 
     private FrameworkElement RowOf(string list, string text) => RowOf(Find<ItemsControl>(list), text);
 
-    /// <summary>Ligne dont le nom ou un texte est celui-ci, sinon la première qui le contient.</summary>
+    /// <summary>Ligne dont le nom ou un texte est celui-ci, sinon la première qui le contient ; <see cref="OnlyRow"/> : la seule.</summary>
     private static FrameworkElement RowOf(ItemsControl list, string text)
     {
+        if (text == OnlyRow)
+        {
+            return list.Items.Count == 1 && Container(list, 0) is { } only ? only : throw new UserException($"« {NameOf(list)} » a {list.Items.Count} lignes au lieu d'une");
+        }
+
         var rows = new List<(FrameworkElement Row, List<string> Texts)>();
         for (var i = 0; i < Math.Min(list.Items.Count, 200); i++)
         {
@@ -432,13 +508,16 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
     }
 
     private T CellControl<T>(string list, string row, string? column)
+        where T : Control => CellControl<T>(RowOf(list, row), row, column);
+
+    private static T CellControl<T>(FrameworkElement container, string row, string? column)
         where T : Control
     {
-        var controls = Visible(RowOf(list, row)).OfType<T>().Where(c => c is not ToggleButton or CheckBox).ToList();
+        var controls = Visible(container).OfType<T>().Where(c => c is not ToggleButton or CheckBox).ToList();
         var found = column is null
             ? controls.FirstOrDefault()
             : controls.FirstOrDefault(c => Ancestor<DataGridCell>(c)?.Column?.Header is string header && Clean(header) == column);
-        return found ?? throw new UserException($"« {row} » de « {list} » n'a pas ce contrôle{(column is null ? string.Empty : $" dans « {column} »")}");
+        return found ?? throw new UserException($"« {row} » n'a pas ce contrôle{(column is null ? string.Empty : $" dans « {column} »")}");
     }
 
     private static T? Ancestor<T>(DependencyObject node)
@@ -471,6 +550,11 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
     private void Toggle(ToggleButton box, bool value)
     {
         box.BringIntoView();
+        if (!box.Focus())
+        {
+            Ancestor<DataGridCell>(box)?.Focus();
+        }
+
         if (box is RadioButton)
         {
             Pattern<ISelectionItemProvider>(box, PatternInterface.SelectionItem).Select();
@@ -513,6 +597,9 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
         var itemPeer = ItemPeers(peer).FirstOrDefault(p => ReferenceEquals(p.Item, item) || Equals(p.Item, item))
             ?? throw new UserException($"« {NameOf(container)} » n'est pas accessible dans « {NameOf(list)} »");
         NoteName(itemPeer, NameOf(container), $"ligne de « {NameOf(list)} »");
+
+        // Un clic donne d'abord le clavier à la ligne : le champ quitté écrit alors sa saisie.
+        container.Focus();
         ((ISelectionItemProvider?)itemPeer.GetPattern(PatternInterface.SelectionItem) ?? throw new UserException($"« {NameOf(container)} » ne se choisit pas")).Select();
     }
 

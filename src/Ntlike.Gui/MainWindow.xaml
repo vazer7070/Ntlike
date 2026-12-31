@@ -85,7 +85,7 @@
 
         <Button DockPanel.Dock="Bottom" Style="{StaticResource QuietButton}" Margin="12" Padding="10,8"
                 Background="{StaticResource SidebarHoverBrush}" Tag="{StaticResource SidebarSelectedBrush}"
-                Command="{Binding ShowSourceCommand}" ToolTip="{Binding Session.Mounted.MountDirectory}" AutomationProperties.Name="{Binding Session.Mounted.StatusText}"
+                Command="{Binding ShowSourceCommand}" ToolTip="{Binding Session.Mounted.MountDirectory}" AutomationProperties.Name="{Binding Session.Mounted.StatusText, TargetNullValue=''}"
                 Visibility="{Binding Session.IsMounted, Converter={StaticResource BoolToVisibility}}">
           <StackPanel>
             <TextBlock Text="{Binding Session.Mounted.StatusText}" Foreground="{StaticResource SidebarMutedTextBrush}" FontSize="11" />
@@ -98,7 +98,7 @@
         </Button>
 
         <Button DockPanel.Dock="Bottom" Style="{StaticResource QuietButton}" Tag="{StaticResource SidebarHoverBrush}" Margin="12,8,12,0"
-                Command="{Binding ShowWorkspaceCommand}" AutomationProperties.Name="{Binding LeftoversText}"
+                Command="{Binding ShowWorkspaceCommand}" AutomationProperties.Name="{Binding LeftoversText, TargetNullValue=''}"
                 Visibility="{Binding LeftoversText, Converter={StaticResource NullToVisibility}}">
           <DockPanel>
             <TextBlock DockPanel.Dock="Left" Text="&#xE7BA;" Style="{StaticResource IconText}" FontSize="14" Margin="0,0,10,0"
@@ -309,7 +309,7 @@
       <Border Grid.Row="5" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="16,2,8,2">
         <DockPanel>
           <Button DockPanel.Dock="Right" Style="{StaticResource QuietButton}" Tag="{StaticResource WindowBackgroundBrush}" Padding="8,2" Margin="12,0,0,0"
-                  Command="{Binding ShowSourceCommand}" ToolTip="{Binding SourceToolTip}" AutomationProperties.Name="{Binding SourceText}">
+                  Command="{Binding ShowSourceCommand}" ToolTip="{Binding SourceToolTip}" AutomationProperties.Name="{Binding SourceText, TargetNullValue=''}">
             <TextBlock Text="{Binding SourceText}" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="340" />
           </Button>
           <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Activities}" Focusable="False">
@@ -321,7 +321,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <Button Style="{StaticResource QuietButton}" Tag="{StaticResource WindowBackgroundBrush}" Padding="8,2" Margin="12,0,0,0" ToolTip="{Binding Text}"
-                        AutomationProperties.Name="{Binding Text}"
+                        AutomationProperties.Name="{Binding Text, TargetNullValue=''}"
                         Command="{Binding DataContext.ShowActivityCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}"
                         Visibility="{Binding IsActive, Converter={StaticResource BoolToVisibility}}">
                   <StackPanel Orientation="Horizontal">

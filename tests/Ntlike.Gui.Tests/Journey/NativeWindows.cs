@@ -7,6 +7,8 @@ namespace Ntlike.Gui.Tests.Journey;
 internal static class NativeWindows
 {
     private const uint WmCommand = 0x0111;
+    private const uint SystemCommand = 0x0112;
+    private const nint CloseCommand = 0xF060;
     private const uint KeyUp = 0x0002;
     private const byte ControlKey = 0x11;
 
@@ -23,6 +25,9 @@ internal static class NativeWindows
         keybd_event(key, 0, KeyUp, 0);
         keybd_event(ControlKey, 0, KeyUp, 0);
     }
+
+    /// <summary>Clic sur la croix d'une fenêtre ; il est traité plus tard, comme le vrai.</summary>
+    public static void Close(nint window) => PostMessage(window, SystemCommand, CloseCommand, 0);
 
     /// <summary>Boîtes de Windows (message, choix d'un fichier) ouvertes par ce processus, avec leur texte.</summary>
     public static IReadOnlyList<(nint Handle, string Text)> Dialogs()

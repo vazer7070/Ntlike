@@ -52,6 +52,9 @@ internal sealed class JourneyLog(TextWriter output, params string[] secrets)
         try
         {
             run();
+
+            // Un contrôle manqué n'empêche pas la suite : seule une étape restée en chemin le fait.
+            _done.Add(name);
         }
         catch (Exception exception)
         {
@@ -61,7 +64,6 @@ internal sealed class JourneyLog(TextWriter output, params string[] secrets)
         var succeeded = Failures.Count == before;
         if (succeeded)
         {
-            _done.Add(name);
             Write($"[OK    ] {name} : {clock.Elapsed.TotalSeconds:0.0} s", isRequired: true);
         }
         else

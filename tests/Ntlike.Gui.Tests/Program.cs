@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Windows;
 using Ntlike.Gui.Tests.Infrastructure;
+using Ntlike.Gui.Tests.Journey;
 
 namespace Ntlike.Gui.Tests;
 
@@ -9,6 +10,8 @@ namespace Ntlike.Gui.Tests;
 /// Mode « captures » : affiche les pages dans la vraie fenêtre, enregistre des PNG et un rapport.
 /// <c>Ntlike.Gui.Tests.exe --snapshots DOSSIER [--pages A,B] [--scenarios vide,image] [--sizes 1320x860,1000x620]</c>
 /// Sans <c>--pages</c> : les pages que chaque scénario change.
+/// Mode « réel » : le programme entier sur cet ordinateur, conduit par <see cref="RealJourney"/>.
+/// <c>--real --image ISO --work DOSSIER --report DOSSIER --facts FICHIER [--quick] [--part parcours|telechargement|coupure|abandon] [--esd FICHIER]</c>
 /// </summary>
 internal static class Program
 {
@@ -16,6 +19,18 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        if (args.Contains("--real"))
+        {
+            return RealJourney.Run(
+                Option(args, "--image"),
+                Path.GetFullPath(Option(args, "--work") ?? "essai-fenetre"),
+                Path.GetFullPath(Option(args, "--report") ?? "rapport-fenetre"),
+                Option(args, "--facts"),
+                args.Contains("--quick"),
+                Option(args, "--part") ?? "parcours",
+                Option(args, "--esd"));
+        }
+
         var folder = Option(args, "--snapshots");
         if (folder is null)
         {
