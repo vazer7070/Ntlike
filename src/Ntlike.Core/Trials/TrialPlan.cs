@@ -607,6 +607,12 @@ public static class TrialPlanner
         var enters = answer == TrialAnswer.Minimal || !string.IsNullOrWhiteSpace(request.User)
             || (unattend.LocalAccounts ?? []).Any(a => a is { IsAdministrator: true, Password.IsEmpty: false }) || unattend.AdministratorPassword is { IsEmpty: false };
         if (IsClosed(request.Preset))
+        // Windows Server ne demande jamais de nom : il en choisit un.
+        if (own && unattend.ComputerNameMode == ComputerNameMode.Prompt && !isServer)
+        {
+            warn(TrialIssues.Unanswered, "Aucun nom d'ordinateur dans le fichier de réponses : le premier démarrage attendra quelqu'un.", "unattend.computerNameMode", null);
+        }
+
         {
             warn(TrialIssues.NoAccount, $"Service {SessionService} désactivé ou retiré : la machine sera contrôlée éteinte, sur son disque.", "services.changes", null);
         }

@@ -356,6 +356,25 @@ public sealed class TrialPlannerTests
         preset.Linux.Install.Offline = true;
         Assert.Equal([TrialIssues.Isolated], Codes());
         preset.Trial.Switch = "NAT";
+    /// <summary>Un nom demandé au premier démarrage le fait attendre, comme un compte ou un disque manquant.</summary>
+    [Theory]
+    [InlineData(ComputerNameMode.Prompt, "Client", true, true)]
+    [InlineData(ComputerNameMode.Prompt, "Client", false, false)]
+    [InlineData(ComputerNameMode.Prompt, "Server", true, false)]
+    [InlineData(ComputerNameMode.Random, "Client", true, false)]
+    public void AComputerNameAskedAtTheFirstStart_IsSaid(ComputerNameMode mode, string installation, bool isAnswered, bool waits)
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Unattend.Enabled = isAnswered;
+        preset.Unattend.ComputerNameMode = mode;
+        var edition = Edition(1, "Windows", "Edition");
+        (edition.InstallationType, edition.Build) = (installation, installation == "Server" ? 20348 : 26100);
+        var issue = TrialPlanner.Create(Request(preset, Iso), Inputs().SetEditions(Iso, edition)).Issues.SingleOrDefault(i => i.Path == "unattend.computerNameMode");
+        Assert.Equal(waits ? (TrialIssues.Unanswered, IssueSeverity.Warning, true) : (null, IssueSeverity.Info, false),
+            (issue?.Code, issue?.Severity ?? IssueSeverity.Info, issue?.Message.EndsWith("le premier démarrage attendra quelqu'un.", StringComparison.Ordinal) ?? false));
+        Assert.True((issue?.Message.Length ?? 0) <= 120);
+    }
+
         Assert.Empty(Codes());
     }
 
