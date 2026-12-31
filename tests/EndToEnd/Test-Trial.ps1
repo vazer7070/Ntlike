@@ -60,7 +60,9 @@ $script:discHash = ''
 $script:rehearsal = $null
 $script:rehearsalMachine = $null
 $script:toldNoTpm = $false
-$script:canStart = $false
+$script:hostReady = $false
+# Vrai ou faux dès qu'une machine a été lancée ; rien tant qu'aucune ne l'a été.
+$script:canStart = $null
 $script:edition = $null
 $script:preset = ''
 $script:build = ''
@@ -163,7 +165,29 @@ public static class NtlikeIso
     Remove-Item -LiteralPath $folder -Recurse -Force
 }
 
-# Nom, version et langue de l'édition à installer, dits par DISM.
+# Noms d'une édition dans la description de son image : celui qu'elle porte (NAME) et celui qu'elle montre (DISPLAYNAME), parfois traduit.
+function Read-WimName([string] $Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+        $header = New-Object byte[] 208
+        if ($stream.Read($header, 0, 208) -ne 208 -or [Text.Encoding]::ASCII.GetString($header, 0, 5) -ne 'MSWIM') { throw "ce n'est pas une image WIM" }
+        $size = [BitConverter]::ToInt64($header, 72) -band 0x00FFFFFFFFFFFFFF
+        if ($size -lt 2 -or $size -gt 64MB) { throw "description de $size octets" }
+        $buffer = New-Object byte[] ([int] $size)
+        $null = $stream.Seek([BitConverter]::ToInt64($header, 80), [IO.SeekOrigin]::Begin)
+        $read = 0
+        while ($read -lt $buffer.Length) {
+            $count = $stream.Read($buffer, $read, $buffer.Length - $read)
+            if ($count -le 0) { throw 'description tronquée' }
+            $read += $count
+        }
+    }
+    finally { $stream.Close() }
+    $description = [xml] ([Text.Encoding]::Unicode.GetString($buffer).TrimStart([char] 0xFEFF))
+    foreach ($node in $description.SelectNodes("/WIM/IMAGE[@INDEX='$Index']/*[self::NAME or self::DISPLAYNAME]")) { $node.InnerText }
+}
+
+# Noms, identifiant et langue de l'édition à installer. DISM en dit le nom montré ; l'image, lue telle quelle, celui qu'elle porte aussi.
 function Read-Edition {
     $disk = Mount-DiskImage -ImagePath $Image -PassThru
     try {
@@ -181,7 +205,8 @@ function Read-Edition {
         $tag = "$(@($info.Languages) | Select-Object -First 1)" -replace '\s.*$', ''
         if ($tag -notmatch '^[a-z]{2,3}-\w+$' -and "$(Get-Content -LiteralPath "${letter}:\sources\lang.ini" -Raw -ErrorAction SilentlyContinue)" -match '(?m)^\s*([a-z]{2,3}-\w+)\s*=') { $tag = $Matches[1] }
         if ($tag -notmatch '^[a-z]{2,3}-\w+$') { throw "Langue de $($file.FullName) inconnue : « $tag »" }
-        [pscustomobject]@{ Name = "$($info.ImageName)"; Id = "$($info.EditionId)"; Version = "$($info.Version)"; Language = [Globalization.CultureInfo]::GetCultureInfo($tag).Name }
+        $names = @("$($info.ImageName)") + @(try { Read-WimName $file.FullName } catch { Write-Host "Noms de l'édition dans $($file.FullName) : $($_.Exception.Message)" }) | Where-Object { $_ } | Select-Object -Unique
+        [pscustomobject]@{ Names = @($names); Id = "$($info.EditionId)"; Language = [Globalization.CultureInfo]::GetCultureInfo($tag).Name }
     }
     finally { Dismount-DiskImage -ImagePath $Image | Out-Null }
 }
@@ -315,10 +340,14 @@ function Show-Screen([string] $Name) {
     if (Test-Path -LiteralPath $path) { Show-Picture $Name $path } else { Write-Host "Écran de $Name indisponible." }
 }
 
-# Raison pour laquelle une capture n'est pas l'écran d'une machine ; rien si elle l'est.
+# Raison pour laquelle une capture n'est pas l'écran d'une machine ; rien si elle l'est. Une image que cet ordinateur ne lit pas est dite :
+# la partie en cours a d'autres contrôles à faire.
 function Get-PictureProblem([string] $Path) {
-    Add-Type -AssemblyName System.Drawing
-    try { $picture = New-Object System.Drawing.Bitmap (Convert-Path -LiteralPath $Path) } catch { return 'illisible' }
+    try {
+        Add-Type -AssemblyName System.Drawing
+        $picture = New-Object System.Drawing.Bitmap (Convert-Path -LiteralPath $Path)
+    }
+    catch { return "illisible : $($_.Exception.Message)" }
     try {
         if ($picture.Width -ne 1024 -or $picture.Height -ne 768) { return "$($picture.Width) x $($picture.Height)" }
         $bits = $picture.LockBits((New-Object System.Drawing.Rectangle 0, 0, $picture.Width, $picture.Height), 'ReadOnly', 'Format24bppRgb')
@@ -328,6 +357,7 @@ function Get-PictureProblem([string] $Path) {
         # Trois valeurs au plus pour un écran d'une seule couleur, quelques-unes de plus après la compression.
         if (@([Linq.Enumerable]::Distinct($bytes)).Count -lt 8) { return "d'une seule couleur" }
     }
+    catch { return "illisible : $($_.Exception.Message)" }
     finally { $picture.Dispose() }
 }
 
@@ -684,6 +714,7 @@ try {
         $hyperV = $answer.Text | ConvertFrom-Json
         Confirm-Equal 'ntlike trial host' '0 hyperV ready' "$($answer.Code) $(Get-Field $hyperV 'engine') $(Get-Field $hyperV 'state')"
         if ($answer.Code -ne 0) { throw "Hyper-V n'est pas prêt : $(Get-Field $hyperV 'problem') $(Get-Field $hyperV 'detail')" }
+        $script:hostReady = $true
         # Sans dispense, Windows 11 exige toute cette mémoire, et NTLike n'en donne alors pas moins : elle n'est promise que s'il en reste
         # largement, le programme et ses lectures tournant à côté de la machine.
         $script:memory = Get-VmMemory $MemoryMegabytes -Reserve 1000
@@ -712,7 +743,7 @@ try {
             # Un ordinateur sans puce TPM à donner peut refuser de démarrer la machine.
             $script:hasTpm = $false
             $machine = Start-Rehearsal 'repetition-sans-tpm'
-            if (-not $machine) { $script:hasTpm = $true; throw 'Aucune machine ne démarre avec deux disques et un disque de réponses.' }
+            if (-not $machine) { $script:hasTpm = $true; $script:canStart = $false; throw 'Aucune machine ne démarre avec deux disques et un disque de réponses.' }
             Add-Check 'Puce TPM virtuelle' 'IGNORE' "une machine n'y démarre que sans elle"
         }
         $script:canStart = $true
@@ -735,7 +766,7 @@ try {
     Invoke-Part 'Essai tué, puis nettoyé' -Possible ([bool] $script:smallPreset) {
         $run = Start-Trial 'coupe' @($script:smallPreset, $answeredDisc, '--workspace', $small, '--scenario', 'normal')
         $machine = Wait-Machine $run 8
-        if (-not $machine) { Stop-Trial $run 'aucune machine en marche'; Complete-Trial $run; Clear-Trial $run; throw 'Aucune machine ne démarre.' }
+        if (-not $machine) { $script:canStart = [bool] $script:canStart; Stop-Trial $run 'aucune machine en marche'; Complete-Trial $run; Clear-Trial $run; throw 'Aucune machine ne démarre.' }
         $script:canStart = $true
         # Ce disque optique porte déjà des réponses : la machine ne doit pas en recevoir d'autres sur un second lecteur.
         $name = $machine.Name
@@ -765,7 +796,8 @@ try {
         Confirm-Equal 'Autres machines et commutateurs, après trial clean' $script:before (Get-OthersState)
     }
 
-    Invoke-Part 'Image de départ' -Possible $script:canStart {
+    # Hyper-V prêt, l'installation est tentée même si la répétition n'a pas pu être préparée ; pas si aucune machine n'a démarré.
+    Invoke-Part 'Image de départ' -Possible ($script:hostReady -and $false -ne $script:canStart) {
         if ($script:download) {
             try { Receive-Job -Job $script:download -Wait -AutoRemoveJob } catch { Write-Host "Téléchargement en arrière-plan : $($_.Exception.Message)" }
             $script:download = $null
@@ -819,7 +851,10 @@ try {
         Write-Host $answer.Text
         $plan = $answer.Text | ConvertFrom-Json
         $subject = Get-Field $plan 'image'
-        Confirm-Equal 'Image, construction et édition prévues' "$([IO.Path]::GetFullPath($builtDisc)) | $($script:build) | $($script:edition.Name)" "$([IO.Path]::GetFullPath("$(Get-Field $subject 'path')")) | $(Get-Field $subject 'buildId') | $(Get-Field (Get-Field $plan 'edition') 'name')"
+        $chosen = Get-Field $plan 'edition'
+        Confirm-Equal 'Image, construction et édition prévues' "$([IO.Path]::GetFullPath($builtDisc)) | $($script:build) | $Index" "$([IO.Path]::GetFullPath("$(Get-Field $subject 'path')")) | $(Get-Field $subject 'buildId') | $(Get-Field $chosen 'index')"
+        # NTLike lit le nom que l'image porte, DISM celui qu'elle montre : d'une image traduite, ce ne sont pas les mêmes.
+        Confirm-That "Nom de l'édition prévue : un de ceux de l'image" { $script:edition.Names -contains "$(Get-Field $chosen 'name')" } "« $(Get-Field $chosen 'name') » parmi « $($script:edition.Names -join ' », « ') »"
         # Seul le manque de place sur le disque de l'essai est une remarque légitime.
         Confirm-Equal 'Remarques sur l''essai prévu' '' (@((Get-Field $plan 'issues') | Where-Object { $_ -and $_.code -ne 'NTL-VM-013' } | ForEach-Object { "$($_.code) $($_.message)" }) -join ' ; ')
         # L'ISO porte ses réponses : aucun second lecteur ne doit lui en donner d'autres.

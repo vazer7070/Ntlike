@@ -1,7 +1,10 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Conversion;
 using Ntlike.Core.Tests.Media;
 using Ntlike.Core.Tests.Presets;
 using Ntlike.Core.Tests.TestSupport;
@@ -109,6 +112,48 @@ public sealed class TestTrialTests
         var script = Script;
         Assert.True(script.Contains(words, StringComparison.Ordinal) || script.Contains(Regex.Escape(words), StringComparison.Ordinal), $"Le script n'attend plus « {words} ».");
         Assert.Contains(words, File.ReadAllText(PresetTestFiles.InRepo(["src", "Ntlike.Core", .. file.Split('/')])), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// DISM montre le nom traduit d'une édition, NTLike prévoit celui que l'image porte : le script, qui comparait l'un à l'autre, lit les
+    /// deux dans l'image, et celui de NTLike doit en être.
+    /// </summary>
+    [PowerShellFact]
+    public void Script_ReadsInTheImageTheNameNtlikePlans_BesideTheOneDismShows()
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-essai-");
+        try
+        {
+            // Image faite avec wimtools : le nom que porte sa deuxième édition devient autre que celui qu'elle montre, à longueur égale.
+            // Sa description est cherchée où l'en-tête la dit : le fichier en garde une ancienne copie.
+            const string Shown = "Windows 11 Professionnel", Carried = "Windows 11 Pro (English)";
+            var bytes = File.ReadAllBytes(ConversionTestKit.Data("install.wim"));
+            var start = (int)BitConverter.ToInt64(bytes, 80);
+            var at = start + bytes.AsSpan(start).IndexOf(Encoding.Unicode.GetBytes($"<NAME>{Shown}</NAME>"));
+            Assert.True(at > start && Shown.Length == Carried.Length);
+            Encoding.Unicode.GetBytes($"<NAME>{Carried}</NAME>").CopyTo(bytes, at);
+            var image = Path.Combine(folder.FullName, "install.wim");
+            File.WriteAllBytes(image, bytes);
+
+            var run = PwshRunner.Run("""
+                Set-StrictMode -Version Latest
+                $ErrorActionPreference = 'Stop'
+                $tokens = $null
+                $errors = $null
+                $tree = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $env:SCRIPTS 'Test-Trial.ps1'), [ref] $tokens, [ref] $errors)
+                foreach ($part in $tree.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Read-WimName' }, $false)) { . ([scriptblock]::Create($part.Extent.Text)) }
+                foreach ($Index in 2, 3, 4) { "$Index : $(@(Read-WimName $env:IMAGE) -join ' | ')" }
+                """, new Dictionary<string, string> { ["SCRIPTS"] = Folder, ["IMAGE"] = image });
+
+            Assert.True(run.Succeeded, run.Output);
+            Assert.Equal([$"2 : {Carried} | {Shown}", "3 : Windows 11 Entreprise", "4 :"], run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.TrimEnd()));
+            Assert.Equal(Carried, Assert.Single(WimEditions.Read(image)!, e => e.Index == 2).Name);
+            Assert.Contains("$script:edition.Names -contains", Script, StringComparison.Ordinal);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     /// <summary>
