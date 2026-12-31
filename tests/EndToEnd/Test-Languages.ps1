@@ -286,7 +286,8 @@ try {
                 }
                 bootImage = [ordered]@{ enabled = $true; serviceWinRE = $true }
             }
-            $lines = @(Invoke-Build 'Construction' $content 'features' @('--source', $Image, '--index', "$Index") $workspace)
+            # Des textes du programme d'installation que la source n'a pas : la construction finit avec des erreurs (code 7).
+            $lines = @(Invoke-Build 'Construction' $content 'features' @('--source', $Image, '--index', "$Index") $workspace $(if ($script:setupAbsent) { 0, 7 } else { 0 }))
             $script:setupNotFound = @($lines | Where-Object { $_.status -eq 'notFound' -and $_.image -like 'boot.wim #2*' -and $_.name -like "*($Language)" }).Count -gt 0
             Confirm-Line 'Rien de refusé ni de manquant' $lines $workspace
             Confirm-None 'Rapport : la langue, dans chaque image' @('install.wim', 'Winre.wim', 'boot.wim #1', 'boot.wim #2' | Where-Object {
@@ -379,7 +380,7 @@ try {
             # Microsoft : DISM ne retire pas une langue d'une image qui a une installation à finir à son premier démarrage.
             $pending = $script:isPending -or (Test-Path -LiteralPath (Join-Path $mount 'Windows\WinSxS\pending.xml'))
             Write-Host "Installation à finir au premier démarrage : $(if ($pending) { 'oui' } else { 'non' })"
-            $lines = @(Invoke-Build 'Retrait' ([ordered]@{ languages = [ordered]@{ remove = $removed } }) 'features' @('--source', $built, '--index', "$Index", '--mounted', $mount) $secondWorkspace)
+            $lines = @(Invoke-Build 'Retrait' ([ordered]@{ languages = [ordered]@{ remove = $removed } }) 'features' @('--source', $built, '--index', "$Index", '--mounted', $mount) $secondWorkspace $(if ($pending) { 0, 7 } else { 0 }))
             $known = Compare-Language "$edition, après le retrait" $mount -WithCapability -AfterRemoval
             $kept = @($removed | Where-Object { $known.Languages -contains $_ })
             if ($pending -and $kept.Count) {

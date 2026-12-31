@@ -379,6 +379,12 @@ public sealed partial class PlanExecutor
                     continue;
                 }
 
+                if (step.CleanSince is { } since && FailedSteps().Exists(f => steps.FindIndex(s => s.Id == f) >= steps.FindIndex(s => s.Id == since)))
+                {
+                    MarkDiscarded(i, $"{step.Title} : non faite, une étape a échoué");
+                    continue;
+                }
+
                 var result = await ExecuteStepAsync(step, i).ConfigureAwait(false);
                 if (result.Outcome == StepOutcome.Cancelled)
                 {

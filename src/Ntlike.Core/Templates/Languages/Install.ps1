@@ -1,12 +1,9 @@
 # --- Langues et fonctionnalités à la demande d'une édition ---
 # $NtlAdd : langues (Tag, Name, IsPackage) ; $NtlFeatures : composants de langue, dans l'ordre d'ajout ; $NtlCapabilities : fonctionnalités
-# demandées ; $NtlSettings : commandes internationales ; $NtlRemove : langues retirées ; $NtlKeep : langues qui restent.
+# demandées ; $NtlSettings : commandes internationales.
 
 $NtlSourceMissing = -2146498529 # 0x800F081F
 $NtlFailures = @()
-# Langue du système demandée ; « $NtlUnset » : elle n'a pas pu être ajoutée ou réglée.
-$NtlWanted = @($NtlSettings | Where-Object { $_ -match '^/Set-(AllIntl|SKUIntlDefaults|UILang):' } | ForEach-Object { ($_ -split ':')[1] }) | Select-Object -First 1
-$NtlUnset = $false
 try {
     $NtlOpened = @(Open-NtlikeSources)
 
@@ -28,7 +25,6 @@ try {
             if (-not $NtlFound) {
                 Write-NtlikeEntry -Status 'notFound' -Name $NtlLanguage.Name -Detail 'Module linguistique absent des sources'
                 $NtlFailures += ('{0} : module linguistique introuvable' -f $NtlLanguage.Name)
-                if ($NtlLanguage.Tag -eq $NtlWanted) { $NtlUnset = $true }
                 continue
             }
             $NtlCode = Invoke-NtlikeDism ('/Add-Package /PackagePath:{0}' -f (ConvertTo-NtlikeArgument $NtlFound.File.FullName))
@@ -38,7 +34,6 @@ try {
             else {
                 Write-NtlikeEntry -Status 'refused' -Name $NtlLanguage.Name -Detail ('DISM : {0}' -f (Format-NtlikeCode $NtlCode))
                 $NtlFailures += ('{0} : refusé par DISM ({1})' -f $NtlLanguage.Name, (Format-NtlikeCode $NtlCode))
-                if ($NtlLanguage.Tag -eq $NtlWanted) { $NtlUnset = $true }
             }
         }
     }
@@ -96,53 +91,7 @@ try {
 
     foreach ($NtlSetting in $NtlSettings) {
         $NtlCode = Invoke-NtlikeDism $NtlSetting
-        if (-not (Test-NtlikeDismSuccess $NtlCode)) {
-            $NtlFailures += ('{0} : code {1}' -f $NtlSetting, (Format-NtlikeCode $NtlCode))
-            if ($NtlSetting -match '^/Set-(AllIntl|SKUIntlDefaults|UILang):') { $NtlUnset = $true }
-        }
-    }
-
-    if ($NtlRemove.Count -gt 0) {
-        function Test-NtlikeRemoved([string]$Tag) {
-            if (-not $Tag -or $Tag -like 'und*' -or $Tag -eq 'neutral') { return $false }
-            foreach ($NtlPattern in $NtlKeep) { if ($Tag -like $NtlPattern) { return $false } }
-            foreach ($NtlPattern in $NtlRemove) { if ($Tag -like $NtlPattern) { return $true } }
-            return $false
-        }
-        # Un motif ne retire jamais la langue d'interface de l'image ; ni une langue nommée, si la nouvelle n'a pas pu être réglée.
-        if ($NtlUnset -or @($NtlRemove | Where-Object { $_ -match '[*?]' }).Count -gt 0) {
-            foreach ($NtlLine in (Read-NtlikeDism '/Get-Intl')) {
-                $NtlMatch = [regex]::Match($NtlLine, '^\s*Default system UI language\s*:\s*([A-Za-z0-9-]+)')
-                if (-not $NtlMatch.Success) { continue }
-                $NtlSystem = $NtlMatch.Groups[1].Value
-                if ($NtlUnset -and (Test-NtlikeRemoved $NtlSystem)) { Write-NtlikeEntry -Status 'info' -Name $NtlSystem -Detail 'Reste : c''est encore la langue du système' }
-                $NtlKeep += $NtlSystem
-            }
-        }
-        # Ordre inverse de l'ajout : la reconnaissance vocale demande la synthèse, qui demande les composants de base.
-        $NtlPresent = @(Get-NtlikeCapabilities)
-        foreach ($NtlKind in @('Speech', 'TextToSpeech', 'Handwriting', 'OCR', 'Basic')) {
-            foreach ($NtlIdentity in $NtlPresent) {
-                $NtlParts = $NtlIdentity -split '~'
-                if ($NtlParts[0] -ne "Language.$NtlKind" -or $NtlParts.Count -lt 4 -or -not (Test-NtlikeRemoved $NtlParts[3])) { continue }
-                $NtlCode = Invoke-NtlikeDism ('/Remove-Capability /CapabilityName:{0}' -f $NtlIdentity)
-                if (Test-NtlikeDismSuccess $NtlCode) { Write-NtlikeEntry -Status 'removed' -Name $NtlIdentity }
-                else { Write-Warning ('{0} : retrait refusé ({1})' -f $NtlIdentity, (Format-NtlikeCode $NtlCode)); Write-NtlikeEntry -Status 'refused' -Name $NtlIdentity -Detail (Format-NtlikeCode $NtlCode) }
-            }
-        }
-        $NtlPackages = @(Get-NtlikePackages | Where-Object { $_.Name -match 'Language-?Pack' -and (Test-NtlikeRemoved $_.Language) })
-        foreach ($NtlPackage in $NtlPackages) {
-            $NtlCode = Invoke-NtlikeDism ('/Remove-Package /PackageName:{0}' -f $NtlPackage.Identity)
-            if (Test-NtlikeDismSuccess $NtlCode) { Write-NtlikeEntry -Status 'removed' -Name $NtlPackage.Language }
-            else { Write-Warning ('{0} : retrait refusé ({1})' -f $NtlPackage.Language, (Format-NtlikeCode $NtlCode)); Write-NtlikeEntry -Status 'refused' -Name $NtlPackage.Language -Detail (Format-NtlikeCode $NtlCode) }
-        }
-        foreach ($NtlLine in (Read-NtlikeDism '/Get-ProvisionedAppxPackages')) {
-            $NtlMatch = [regex]::Match($NtlLine, '^\s*PackageName\s*:\s*(Microsoft\.LanguageExperiencePack([A-Za-z0-9-]+)_\S+)')
-            if (-not $NtlMatch.Success -or -not (Test-NtlikeRemoved $NtlMatch.Groups[2].Value)) { continue }
-            $NtlCode = Invoke-NtlikeDism ('/Remove-ProvisionedAppxPackage /PackageName:{0}' -f $NtlMatch.Groups[1].Value)
-            if (Test-NtlikeDismSuccess $NtlCode) { Write-NtlikeEntry -Status 'removed' -Name $NtlMatch.Groups[2].Value }
-            else { Write-Warning ('{0} : retrait refusé ({1})' -f $NtlMatch.Groups[1].Value, (Format-NtlikeCode $NtlCode)) }
-        }
+        if (-not (Test-NtlikeDismSuccess $NtlCode)) { $NtlFailures += ('{0} : code {1}' -f $NtlSetting, (Format-NtlikeCode $NtlCode)) }
     }
 }
 finally {

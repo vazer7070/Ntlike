@@ -772,6 +772,11 @@ public sealed class PowerShellScriptExporter
                 head.Append(" -OnFailure Continue");
             }
 
+            if (step.CleanSince is { } since)
+            {
+                head.Append(" -CleanSince ").Append((_plan.Steps.FindIndex(s => s.Id == since) + 1).ToString(CultureInfo.InvariantCulture));
+            }
+
             if (step.OpensScope is { } scope)
             {
                 head.Append(" -OpensScope ").Append(Literal(scope.ScopeId));

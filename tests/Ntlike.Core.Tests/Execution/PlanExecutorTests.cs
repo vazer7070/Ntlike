@@ -157,6 +157,24 @@ public sealed class PlanExecutorTests
         Assert.Contains(_observer.Warnings, w => w.Contains("étape facultative", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("before", true)]
+    [InlineData("inside", false)]
+    [InlineData("none", true)]
+    public async Task A_step_that_keeps_a_result_is_left_out_after_a_tolerated_failure(string failure, bool isKept)
+    {
+        _runner.On("do " + failure, FakeProcessRunner.Exit(9));
+        PlanStep Optional(string id) => new() { Id = id, Title = id, Actions = [Run("do " + id)], OnFailure = FailurePolicy.Continue };
+
+        var result = await Execute(Plan(Optional("before"), Step("first", Run("first")), Optional("inside"), new PlanStep { Id = "keep", Title = "Garder", Actions = [Run("keep")], CleanSince = "first" }, Step("last", Run("last"))));
+
+        Assert.True(result.Completed);
+        Assert.Equal(failure == "none", result.Success);
+        Assert.Equal(isKept, _runner.CommandLines.Contains("tool.exe keep"));
+        Assert.Equal(isKept ? StepOutcome.Succeeded : StepOutcome.NotRun, result.Steps[3].Outcome);
+        Assert.Contains("tool.exe last", _runner.CommandLines);
+    }
+
     [Fact]
     public async Task ContinueOnError_option_overrides_the_abort_policy()
     {

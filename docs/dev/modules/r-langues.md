@@ -46,14 +46,25 @@ fonctionnalités, mise à jour cumulative, applications (modules d'interface de 
   sources ; le support de Microsoft n'est téléchargé que si Windows Update ne peut pas servir (`UsesWindowsUpdate`), et sert s'il l'est déjà.
 - `ServicedImages` : langues et fonctionnalités entrent dans l'empreinte (étapes, taille et date des sources) ; `lang.ini` et la relecture viennent après.
 
-Dans un script : langue, composants (`Basic`, puis `OCR`, `Handwriting`, `TextToSpeech`, enfin `Speech`), réglages, retraits dans l'ordre inverse.
-Windows PE : `lp.cab`, langue de chaque composant présent, polices, synthèse vocale.
+Dans un script : langue, composants (`Basic`, puis `OCR`, `Handwriting`, `TextToSpeech`, enfin `Speech`), réglages.
+Windows PE : `lp.cab`, langue de chaque composant présent, polices, synthèse vocale. Une langue dont DISM refuse un paquet n'est pas dite ajoutée.
+
+Le retrait est une autre étape (`languages-remove`, `Remove.ps1`), qui suit : composants dans l'ordre inverse, textes des fonctionnalités (paquets
+dont le champ de langue est la langue retirée), module, application. Quand l'image a une maintenance à finir (`pending.xml`, `reboot.xml`, état
+« Pending ») ou que c'est la langue du système, le module passe le premier : si DISM le garde, rien d'autre ne part.
+
+Une langue de l'édition introuvable ou refusée arrête la construction. Un retrait, une langue de Windows PE ou du programme d'installation non : l'étape
+échoue et la construction finit avec des erreurs (code 7). L'édition n'est alors pas gardée (`PlanStep.CleanSince`).
 
 ## `lang.ini`
 
 Le support et l'index 2 de boot.wim ont le même fichier. Édition multilingue : `dism /Gen-LangINI` sur l'édition montée. Une édition par langue :
 aucune édition ne connaît toutes les langues, il est écrit d'après boot.wim s'il les reçoit (`languages.setup`), sinon d'après la première édition,
 complété par les langues des autres. `/Set-SetupUILang` choisit la langue au démarrage du programme.
+
+Les textes viennent d'un support traduit, ou des fichiers `WinPE-Setup*_<langue>.cab` ajoutés à boot.wim. Sans eux, le plan le dit
+(`NTL-LANG-019`, avertissement) et la langue ne devient celle du démarrage que si le preset la nomme
+(`languages.default` avec `languages.setup`) ; sinon `lang.ini` garde une langue dont le support a les textes.
 
 ## .NET Framework 3.5
 

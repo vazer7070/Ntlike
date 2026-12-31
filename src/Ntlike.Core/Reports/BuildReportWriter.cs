@@ -27,8 +27,8 @@ public static class BuildReportWriter
             return own;
         }
 
-        // Un dossier de support part tel quel sur une ISO ou un partage : le rapport reste à côté.
-        var output = journal.Outputs.FirstOrDefault(o => !WinPath.IsUnder(o.Path, plan.Layout.MediaDirectory))?.Path;
+        // Un dossier de support part tel quel sur une ISO ou un partage : le rapport reste à côté, même si l'image d'un support est la source.
+        var output = journal.Outputs.FirstOrDefault(o => !WinPath.IsUnder(o.Path, plan.Layout.MediaDirectory) && !IsInMedia(files, o.Path))?.Path;
         var folder = output is null ? plan.Layout.OutputDirectory : WinPath.GetDirectoryName(output) ?? plan.Layout.OutputDirectory;
         var name = WinPath.Combine(folder, IsoOutputPath.SanitizeFileName(plan.Contents?.ReportName ?? (journal.Installed ? plan.Title : journal.Preset)) + ".rapport");
         report = report with { Logs = BuildReport.LogsFrom(journal, folder) };
@@ -36,6 +36,13 @@ public static class BuildReportWriter
         files.WriteDurable(name + ".json", report.ToJson());
         return name + ".html";
     }
+
+    /// <summary>Le fichier est dans le dossier <c>sources</c> d'un support d'installation.</summary>
+    private static bool IsInMedia(IFileSystem files, string path) =>
+        WinPath.GetDirectoryName(path) is { } folder
+        && WinPath.GetFileName(folder).Equals("sources", StringComparison.OrdinalIgnoreCase)
+        && (files.FileExists(WinPath.Combine(folder, "boot.wim")) || files.FileExists(WinPath.Combine(folder, "setup.exe"))
+            || (WinPath.GetDirectoryName(folder) is { } root && files.FileExists(WinPath.Combine(root, "setup.exe"))));
 
     private static List<ReportImage> Images(IFileSystem files, BuildPlan plan) =>
     [

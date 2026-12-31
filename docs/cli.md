@@ -1458,7 +1458,7 @@ déjà retenus.
 | Option | Description |
 |---|---|
 | `--forget` | Oublie ces sources ; leurs fichiers restent. |
-| `--json` | Sortie JSON : `path`, `build`, `size`, `languages`, `winPE`, `setup`, `languageFeatures`, `otherFeatures`. |
+| `--json` | Sortie JSON : `path`, `build`, `size`, `languages`, `winPE`, `setup` (langues du programme d'installation), `languageFeatures`, `otherFeatures`. |
 
 ```powershell
 ntlike languages sources D:\ISO\LanguagesAndOptionalFeatures.iso

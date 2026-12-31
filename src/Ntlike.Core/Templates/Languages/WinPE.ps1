@@ -1,6 +1,8 @@
 # --- Langues d'une image Windows PE : WinRE, boot.wim ---
 # $NtlAdd : langues (Tag, Name) ; $NtlSettings : commandes internationales.
 
+$NtlFailures = @()
+$NtlMissing = @()
 try {
     $NtlOpened = @(Open-NtlikeSources)
     $NtlInstalled = @(Get-NtlikePackages)
@@ -17,7 +19,8 @@ try {
         }
         if (-not $NtlFolder) {
             Write-NtlikeEntry -Status 'notFound' -Name $NtlLanguage.Name -Detail 'Langue de Windows PE absente des sources'
-            Write-Warning ('{0} : langue de Windows PE introuvable' -f $NtlLanguage.Name)
+            $NtlFailures += ('{0} : langue de Windows PE introuvable' -f $NtlLanguage.Name)
+            $NtlMissing += $NtlLanguage.Tag
             continue
         }
         $NtlRoot = Split-Path -Parent $NtlFolder
@@ -34,22 +37,38 @@ try {
         $NtlSpeech = Join-Path $NtlRoot ('WinPE-Speech-TTS-{0}.cab' -f $NtlLanguage.Tag)
         if (Test-Path -LiteralPath $NtlSpeech -PathType Leaf) { $NtlFiles += @((Join-Path $NtlRoot 'WinPE-Speech-TTS.cab'), $NtlSpeech) }
 
+        # Une langue n'est ajoutée que si tous ses paquets le sont : le rapport nomme les autres.
         $NtlDone = 0
+        $NtlRefused = @()
         foreach ($NtlFile in $NtlFiles) {
             $NtlCode = Invoke-NtlikeDism ('/Add-Package /PackagePath:{0}' -f (ConvertTo-NtlikeArgument $NtlFile))
             if (Test-NtlikeDismSuccess $NtlCode) { $NtlDone++; continue }
-            Write-Warning ('{0} : refusé par DISM ({1})' -f (Split-Path -Leaf $NtlFile), (Format-NtlikeCode $NtlCode))
-            if ((Split-Path -Leaf $NtlFile) -eq 'lp.cab') { break }
+            if ((Split-Path -Leaf $NtlFile) -eq 'lp.cab') {
+                $NtlRefused = @('DISM : {0}' -f (Format-NtlikeCode $NtlCode))
+                $NtlMissing += $NtlLanguage.Tag
+                break
+            }
+            $NtlRefused += ('{0} (DISM : {1})' -f (Split-Path -Leaf $NtlFile), (Format-NtlikeCode $NtlCode))
         }
-        if ($NtlDone -gt 0) { Write-NtlikeEntry -Status 'added' -Name $NtlLanguage.Name -Detail ('{0} paquet(s), {1}' -f $NtlDone, $NtlFolder) }
-        else { Write-NtlikeEntry -Status 'refused' -Name $NtlLanguage.Name -Detail ('DISM : {0}' -f (Format-NtlikeCode $NtlCode)) }
+        if ($NtlRefused.Count -eq 0) {
+            Write-NtlikeEntry -Status 'added' -Name $NtlLanguage.Name -Detail ('{0} paquet(s), {1}' -f $NtlDone, $NtlFolder)
+            continue
+        }
+        Write-NtlikeEntry -Status 'refused' -Name $NtlLanguage.Name -Detail ($NtlRefused -join ', ')
+        $NtlFailures += ('{0} : refusé, {1}' -f $NtlLanguage.Name, ($NtlRefused -join ', '))
     }
 
     foreach ($NtlSetting in $NtlSettings) {
+        # Une langue qui n'est pas entrée ne peut pas être réglée : son absence est déjà dite.
+        $NtlTag = ($NtlSetting -split ':')[1]
+        if ($NtlMissing -contains $NtlTag) { continue }
         $NtlCode = Invoke-NtlikeDism $NtlSetting
-        if (-not (Test-NtlikeDismSuccess $NtlCode)) { Write-Warning ('{0} : code {1}' -f $NtlSetting, (Format-NtlikeCode $NtlCode)) }
+        if (Test-NtlikeDismSuccess $NtlCode) { continue }
+        $NtlText = '{0} : code {1}' -f $NtlSetting, (Format-NtlikeCode $NtlCode)
+        if (@($NtlAdd | ForEach-Object { $_.Tag }) -contains $NtlTag) { $NtlFailures += $NtlText } else { Write-Warning $NtlText }
     }
 }
 finally {
     Dismount-NtlikeDiscs
 }
+if ($NtlFailures.Count -gt 0) { throw ($NtlFailures -join ' ; ') }

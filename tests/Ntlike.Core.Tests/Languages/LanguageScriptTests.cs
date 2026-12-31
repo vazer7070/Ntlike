@@ -38,29 +38,43 @@ public sealed class LanguageScriptTests : IDisposable
         }
     }
 
-    /// <summary>DISM simulé : /Get-… lit l'état, /Add-… et /Remove-… l'écrivent ; ce qui contient « refus » échoue.</summary>
+    /// <summary>
+    /// DISM simulé : /Get-… lit l'état, /Add-… et /Remove-… l'écrivent ; ce qui contient « refus », ou une ligne de ce fichier, échoue. Les
+    /// paquets de « attente » restent à finir : tant qu'il y en a, ou que pending.xml existe, aucun module ne part, sauf si « accepte » existe.
+    /// </summary>
     private string Dism()
     {
         var path = Path.Combine(_root, "dism.sh");
         File.WriteAllText(path, $$"""
             #!/bin/sh
             S='{{Path.Combine(_root, "etat")}}'
-            list() { [ -f "$S/$1" ] && while read -r l; do echo "$2 : $l"; echo "State : Installed"; echo; done < "$S/$1"; }
+            has() { [ -f "$S/$1" ] && grep -qiF -- "$2" "$S/$1"; }
+            list() { [ -f "$S/$1" ] && while read -r l; do echo "$2 : $l"; if has attente "$l"; then echo 'State : Install Pending'; else echo 'State : Installed'; fi; echo; done < "$S/$1"; }
             case "$*" in
               *Get-Packages*) list paquets 'Package Identity'; exit 0;;
               *Get-Capabilities*) list capacites 'Capability Identity'; echo 'Capability Identity : App.Absente~~~~0.0.1.0'; echo 'State : Not Present'; exit 0;;
-              *Get-Intl*) echo 'Default system UI language : fr-FR'; exit 0;;
+              *Get-Intl*) echo "Default system UI language : $(cat "$S/langue" 2>/dev/null || echo fr-FR)"; exit 0;;
               *Get-ProvisionedAppxPackages*) list applis 'PackageName'; exit 0;;
             esac
             shift
             verb="$1"; shift
             echo "$verb $1 $2" | sed 's# /LogPath.*##; s# /English.*##; s# *$##' >> "$S/appels"
             name="${1#*:}"
-            [ -f "$S/refus" ] && case "$verb" in *"$(cat "$S/refus")"*) exit 87;; esac
+            [ -f "$S/refus" ] && while read -r r || [ -n "$r" ]; do case "$verb $name" in *"$r"*) exit 87;; esac; done < "$S/refus"
             case "$*" in *refus*) exit 87;; *manque*) exit 1;; esac
             case "$verb" in
               /Add-Capability) echo "$name" >> "$S/capacites";;
-              /Gen-LangINI) printf '[Available UI Languages]\r\nfr-FR = 3\r\n\r\n[Fallback Languages]\r\nfr-FR = en-us\r\n' > "${1#*:}/sources/lang.ini";;
+              /Add-Package) echo "$name" >> "$S/ajouts";;
+              /Set-AllIntl:*) has paquets "~${verb#*:}~" || has ajouts "${verb#*:}" || exit 87; echo "${verb#*:}" > "$S/langue";;
+              /Remove-Package)
+                case "$name" in *LanguagePack*)
+                  if [ ! -f "$S/accepte" ]; then
+                    { [ -f "$S/attente" ] || [ -f '{{Path.Combine(_root, "image")}}/Windows/WinSxS/pending.xml' ]; } && exit 47
+                    case "$name" in *"~$(cat "$S/langue" 2>/dev/null || echo fr-FR)~"*) exit 87;; esac
+                  fi;;
+                esac
+                grep -vxF -- "$name" "$S/paquets" > "$S/reste"; mv "$S/reste" "$S/paquets";;
+              /Gen-LangINI) { printf '[Available UI Languages]\r\n'; { cat "$S/ini" 2>/dev/null || echo 'fr-FR = 3'; } | sed 's/$/\r/'; printf '\r\n[Fallback Languages]\r\nfr-FR = en-us\r\n'; } > "${1#*:}/sources/lang.ini";;
             esac
             exit 0
             """.ReplaceLineEndings("\n"));
@@ -78,12 +92,23 @@ public sealed class LanguageScriptTests : IDisposable
         preset.Languages.Sources = [@"D:\Langues"];
         edit(preset);
         var context = TestContexts.Create(preset, kind: kind, build: build, tools: new TestTools { DismPath = Dism() });
-        var script = ((PowerShellAction)Assert.Single(steps(context)).Actions[0]).Script
+
+        // Toutes les étapes, même après un échec, comme avec « poursuivre malgré les erreurs ».
+        var results = steps(context).ToList().ConvertAll(s => PwshRunner.Run(((PowerShellAction)s.Actions[0]).Script
             .Replace(@"D:\Langues", Source, StringComparison.Ordinal)
             .Replace(context.Target!.MountDirectory, Path.Combine(_root, "image"), StringComparison.Ordinal)
-            .Replace(context.Layout.MediaDirectory, Path.Combine(_root, "media"), StringComparison.Ordinal);
-        return PwshRunner.Run(script);
+            .Replace(context.Layout.MediaDirectory, Path.Combine(_root, "media"), StringComparison.Ordinal)));
+        Assert.NotEmpty(results);
+        return new PwshResult(results.Max(r => r.ExitCode), string.Join('\n', results.Select(r => r.Output)));
     }
+
+    /// <summary>Lignes du rapport de construction : état, nom et détail.</summary>
+    private static List<(string Status, string Name, string? Detail)> Report(PwshResult result) =>
+    [
+        .. result.Output.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("##ntlike report ", StringComparison.Ordinal))
+            .Select(l => System.Text.Json.Nodes.JsonNode.Parse(l["##ntlike report ".Length..])!)
+            .Select(n => ((string)n["status"]!, (string)n["name"]!, (string?)n["detail"])),
+    ];
 
     [UnixPowerShellFact]
     public void Install_AddsWhatTheSourcesHave_AndSaysTheRest()
@@ -189,6 +214,91 @@ public sealed class LanguageScriptTests : IDisposable
             Calls);
     }
 
+    private const string Pack = "Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584";
+    private const string Notepad = "Microsoft-Windows-Notepad-System-FoD-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584";
+    private const string NotepadWow64 = "Microsoft-Windows-Notepad-System-FoD-Package~31bf3856ad364e35~wow64~fr-FR~10.0.26100.6584";
+
+    /// <summary>Image en français qui a encore l'espagnol, avec les textes français d'une fonctionnalité.</summary>
+    private void French()
+    {
+        File.WriteAllText(State("langue"), "es-ES");
+        File.WriteAllLines(State("paquets"),
+        [
+            Pack, Pack.Replace("fr-FR", "es-ES", StringComparison.Ordinal), Notepad, NotepadWow64, Notepad.Replace("fr-FR", string.Empty, StringComparison.Ordinal),
+            Notepad.Replace("fr-FR", "es-ES", StringComparison.Ordinal),
+        ]);
+        File.WriteAllLines(State("capacites"), ["Language.Basic~~~fr-FR~0.0.1.0", "Language.OCR~~~fr-FR~0.0.1.0"]);
+    }
+
+    /// <summary>Les textes des fonctionnalités partent avec leur langue, avant le module, et le rapport les nomme.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Remove_TakesTheTextsOfTheFeatures(bool isRefused)
+    {
+        French();
+        if (isRefused)
+        {
+            File.WriteAllText(State("refus"), NotepadWow64);
+        }
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.Add, p => p.Languages.Remove = ["fr-FR"]);
+
+        Assert.Equal(!isRefused, result.Succeeded);
+        Assert.Equal(
+            ["/Remove-Capability /CapabilityName:Language.OCR~~~fr-FR~0.0.1.0", "/Remove-Capability /CapabilityName:Language.Basic~~~fr-FR~0.0.1.0", "/Remove-Package /PackageName:" + Notepad, "/Remove-Package /PackageName:" + NotepadWow64, "/Remove-Package /PackageName:" + Pack],
+            Calls);
+        Assert.Contains(("removed", Notepad, null), Report(result));
+        Assert.Contains((isRefused ? "refused" : "removed", NotepadWow64, isRefused ? "DISM : 87" : null), Report(result));
+        Assert.Contains(("removed", "fr-FR", null), Report(result));
+    }
+
+    /// <summary>
+    /// DISM garde le module d'une image qui a une maintenance à finir, et celui de la langue du système : rien d'autre ne part, l'étape échoue
+    /// et le rapport le dit. S'il l'accepte, tout part.
+    /// </summary>
+    [UnixPowerShellTheory]
+    [InlineData("fichier", false)]
+    [InlineData("paquet", false)]
+    [InlineData("système", false)]
+    [InlineData("fichier", true)]
+    [InlineData("système", true)]
+    public void Remove_WhenDismKeepsThePack_LeavesTheLanguageWhole(string reason, bool isAccepted)
+    {
+        French();
+        switch (reason)
+        {
+            case "fichier":
+                Directory.CreateDirectory(Path.Combine(_root, "image", "Windows", "WinSxS"));
+                File.WriteAllText(Path.Combine(_root, "image", "Windows", "WinSxS", "pending.xml"), "x");
+                break;
+            case "paquet":
+                File.WriteAllText(State("attente"), Notepad);
+                break;
+            default:
+                File.WriteAllText(State("langue"), "fr-FR");
+                break;
+        }
+
+        if (isAccepted)
+        {
+            File.WriteAllText(State("accepte"), string.Empty);
+        }
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.Add, p => p.Languages.Remove = ["fr-FR"]);
+
+        Assert.Equal(isAccepted, result.Succeeded);
+        Assert.Equal("/Remove-Package /PackageName:" + Pack, Calls[0]);
+        Assert.Equal(isAccepted ? 5 : 1, Calls.Length);
+        if (!isAccepted)
+        {
+            var (status, name, detail) = Assert.Single(Report(result));
+            Assert.Equal(("refused", "fr-FR"), (status, name));
+            Assert.Contains("rien n'a été retiré", detail, StringComparison.Ordinal);
+            Assert.Contains(reason == "système" ? "langue du système (DISM : 87)" : "premier démarrage (DISM : 47)", detail, StringComparison.Ordinal);
+        }
+    }
+
     [UnixPowerShellFact]
     public void Apps_AreProvisionedWithTheirLicense()
     {
@@ -243,8 +353,104 @@ public sealed class LanguageScriptTests : IDisposable
             p.Languages.Recovery = true;
         });
 
-        Assert.True(result.Succeeded, result.Output);
+        Assert.False(result.Succeeded);
         Assert.Contains("\"status\":\"refused\",\"name\":\"Allemand (Allemagne) (de-DE)\",\"detail\":\"DISM : 87\"", result.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>La langue n'est pas annoncée ajoutée quand DISM refuse celle d'un composant : le rapport nomme le paquet.</summary>
+    [UnixPowerShellFact]
+    public void WinPE_NamesTheComponentThatDismRefuses()
+    {
+        const string folder = @"Windows Preinstallation Environment\x64\WinPE_OCs\de-de\";
+        AddSource(folder + "lp.cab", folder + "WinPE-WMI_de-DE.cab", folder + "WinPE-NetFx_de-DE.cab");
+        File.WriteAllLines(State("paquets"), ["WinPE-WMI-Package~31bf3856ad364e35~amd64~~10.0.26100.1", "WinPE-NetFx-Package~31bf3856ad364e35~amd64~~10.0.26100.1"]);
+        File.WriteAllText(State("refus"), "WinPE-WMI_de-DE");
+
+        var result = Run(ImageTargetKind.WinRE, LanguagePlanner.Add, p =>
+        {
+            p.Languages.Add = ["de-DE"];
+            p.Languages.Default = "de-DE";
+            p.Languages.Recovery = true;
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Equal([("refused", "Allemand (Allemagne) (de-DE)", "WinPE-WMI_de-DE.cab (DISM : 87)")], Report(result));
+        Assert.Equal(4, Calls.Length);
+        Assert.Equal("/Set-AllIntl:de-DE", Calls[^1]);
+    }
+
+    /// <summary>Une langue de Windows PE qu'aucune source n'a : les autres sont ajoutées, et l'étape échoue.</summary>
+    [UnixPowerShellFact]
+    public void WinPE_AMissingLanguage_FailsTheStep_AfterTheOthers()
+    {
+        AddSource(LanguageFiles.Media("es-ES"));
+
+        var result = Run(ImageTargetKind.WinRE, LanguagePlanner.Add, p =>
+        {
+            p.Languages.Add = ["de-DE", "es-ES"];
+            p.Languages.Default = "de-DE";
+            p.Languages.Recovery = true;
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(("notFound", "Allemand (Allemagne) (de-DE)"), Report(result).Select(r => (r.Status, r.Name)));
+        Assert.Contains(("added", "Espagnol (Espagne) (es-ES)"), Report(result).Select(r => (r.Status, r.Name)));
+        Assert.DoesNotContain(Calls, c => c.StartsWith("/Set-AllIntl", StringComparison.Ordinal));
+    }
+
+    /// <summary>Sans textes, une langue ne devient celle du programme d'installation que si le preset la nomme ; l'étape échoue dans tous les cas.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("de-DE", new[] { "/Gen-LangINI /Distribution:/media", "/Set-SetupUILang:de-DE /Distribution:/media" })]
+    [InlineData("ca-ES", new[] { "/Gen-LangINI /Distribution:/media" })]
+    public void Setup_WithoutTexts_OnlyFollowsTheNamedDefault(string main, string[] calls)
+    {
+        var french = Path.Combine(_root, "media", "sources", "fr-FR", "setup.exe.mui");
+        Directory.CreateDirectory(Path.GetDirectoryName(french)!);
+        File.WriteAllText(french, "x");
+        Directory.CreateDirectory(Path.Combine(_root, "image", "sources"));
+        AddSource(LanguageFiles.Media("de-DE", "es-ES"));
+
+        var result = Run(ImageTargetKind.BootSetup, LanguagePlanner.Setup, p =>
+        {
+            p.Languages.Add = ["de-DE", "es-ES"];
+            p.Languages.Default = main;
+            p.Languages.Setup = true;
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(("notFound", "Allemand (Allemagne) (de-DE)", "Textes du programme d'installation"), Report(result));
+        Assert.Equal(calls, Calls);
+        Assert.True(File.Exists(Path.Combine(_root, "image", "sources", "lang.ini")));
+    }
+
+    /// <summary>L'édition passe à l'allemand sans changer le programme d'installation : lang.ini garde une langue dont le support a les textes.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("fr-FR", "/Set-SetupUILang:fr-FR /Distribution:/media")]
+    [InlineData("de-DE", null)]
+    [InlineData(null, null)]
+    public void Media_KeepsADefaultLanguageThatHasTexts(string? texts, string? expected)
+    {
+        if (texts is not null)
+        {
+            var file = Path.Combine(_root, "media", "sources", texts, "setup.exe.mui");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "x");
+        }
+
+        File.WriteAllLines(State("ini"), ["fr-FR = 0", "de-DE = 3"]);
+        var preset = new Preset { Name = "Test" };
+        preset.Languages.Add = ["de-DE"];
+        preset.Languages.Default = "de-DE";
+        var request = TestContexts.IsoRequest([1]);
+        request.KnownImages = [TestContexts.Windows11Pro(1)];
+        var plan = new PlanBuilder(new TestTools { DismPath = Dism() }).Build(preset, request);
+        var step = plan.Steps.Single(s => s.Id.Contains("languages.media", StringComparison.Ordinal));
+        var script = Assert.IsType<PowerShellAction>(step.Actions[0]).Script.Replace(plan.Layout.MediaDirectory, Path.Combine(_root, "media"), StringComparison.Ordinal);
+
+        var result = PwshRunner.Run(script);
+
+        Assert.True(result.Succeeded, result.Output);
+        Assert.Equal(["/Gen-LangINI /Distribution:/media", .. expected is null ? [] : (string[])[expected]], Calls);
     }
 
     [UnixPowerShellFact]
