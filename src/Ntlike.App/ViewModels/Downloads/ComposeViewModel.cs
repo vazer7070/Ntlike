@@ -444,6 +444,14 @@ public sealed partial class ComposeViewModel : ObservableObject
             return;
         }
 
+        // Gardée sous ce nom, la description remplacerait le fichier d'une définition illisible : une autre image serait construite à sa place.
+        var unread = await Task.Run(_compositions.ListUnreadable).ConfigureAwait(true);
+        if (unread.Any(u => Composition.FileNameOf(u.Name).Equals(composition.FileName, StringComparison.OrdinalIgnoreCase)))
+        {
+            Problem = "Une définition illisible porte ce nom.";
+            return;
+        }
+
         try
         {
             var previous = _editedName;

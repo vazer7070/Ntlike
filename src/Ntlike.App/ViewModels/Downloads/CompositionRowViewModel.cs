@@ -59,11 +59,14 @@ public sealed partial class CompositionRowViewModel(KeptComposition kept) : Obse
 
     public string? ErrorDetail => Issue(IssueSeverity.Error) is { } issue ? issue.Detail ?? issue.Message : Failure is { } failure ? failure.Detail ?? failure.Message : null;
 
-    /// <summary>Premier avertissement de la lecture, si rien n'est en erreur.</summary>
-    public string? Warning => Error is null ? Issue(IssueSeverity.Warning)?.Message : null;
+    /// <summary>
+    /// Premier avertissement de la lecture, si rien n'est en erreur ; sans lui, le premier de ceux que l'image gardée porte depuis sa
+    /// construction (étape facultative en échec) : publiée avec eux, elle ne les montrait nulle part sur la page.
+    /// </summary>
+    public string? Warning => Error is null ? Issue(IssueSeverity.Warning)?.Message ?? Kept.State.Warnings.FirstOrDefault() : null;
 
-    public string? WarningDetail => Error is null && Look is { } look
-        ? string.Join('\n', look.Issues.Where(i => i.Severity == IssueSeverity.Warning).Select(i => i.Detail is null ? i.Message : i.Message + "\n" + i.Detail)) is { Length: > 0 } text ? text : null
+    public string? WarningDetail => Error is null
+        ? string.Join('\n', (Look?.Issues ?? []).Where(i => i.Severity == IssueSeverity.Warning).Select(i => i.Detail is null ? i.Message : i.Message + "\n" + i.Detail).Concat(Kept.State.Warnings)) is { Length: > 0 } text ? text : null
         : null;
 
     private ValidationIssue? Issue(IssueSeverity severity) => Look?.Issues.FirstOrDefault(i => i.Severity == severity);

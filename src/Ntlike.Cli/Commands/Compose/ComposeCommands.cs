@@ -533,6 +533,12 @@ internal sealed class ComposeSetCommand(IAnsiConsole console, Composers composer
     public static Composition Resolve(CompositionStore store, ComposeDefinitionSettings settings, string? name)
     {
         var known = string.IsNullOrWhiteSpace(name) ? null : store.Find(name);
+        if (known is null && !string.IsNullOrWhiteSpace(name) && store.FindUnreadable(name) is not null)
+        {
+            // Sous ce nom, une composition neuve remplacerait la définition abîmée : une autre image serait construite la nuit suivante.
+            throw Composers.Missing(store, name);
+        }
+
         if (known is null && !settings.Defines)
         {
             throw string.IsNullOrWhiteSpace(name)
@@ -565,15 +571,26 @@ internal sealed class ComposeDeleteCommand(IAnsiConsole console, ErrorConsole er
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var kept = composers.Find(settings.Workspace, settings.Name);
+        // Une définition illisible s'oublie aussi : sans cela, il ne resterait qu'à effacer son fichier à la main.
+        var store = composers.Store(settings.Workspace);
+        var unread = store.Find(settings.Name) is null ? store.FindUnreadable(settings.Name) : null;
+        var name = unread?.Name ?? composers.Find(settings.Workspace, settings.Name).Composition.Name;
         var prompts = errors.ForPrompts(console);
         Confirmation.EnsurePossible(prompts, settings.Yes, "Ajoutez --yes.");
-        if (!settings.Yes && !await Confirmation.AskAsync(prompts, $"Oublier « {kept.Composition.Name} » ? Son image reste.", cancellationToken).ConfigureAwait(false))
+        if (!settings.Yes && !await Confirmation.AskAsync(prompts, $"Oublier « {name} » ? Son image reste.", cancellationToken).ConfigureAwait(false))
         {
             return ExitCodes.Cancelled;
         }
 
-        composers.Store(settings.Workspace).Delete(kept.Composition.Name);
+        if (unread is null)
+        {
+            store.Delete(name);
+        }
+        else
+        {
+            store.Delete(unread);
+        }
+
         return ExitCodes.Success;
     }
 }

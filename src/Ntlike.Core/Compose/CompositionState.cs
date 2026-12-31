@@ -125,6 +125,20 @@ public sealed class CompositionStore(string workspace)
         }
     }
 
+    /// <summary>
+    /// Composition qui a commencé une construction : celle que son journal nomme, sinon celle qui l'attend encore. Le journal d'une version
+    /// d'avant ne la nommait pas : reprise comme une construction ordinaire, elle publierait une image sans ses mises à jour ni son contrôle.
+    /// </summary>
+    /// <param name="journal">Construction arrêtée.</param>
+    /// <param name="kept">Compositions gardées de son espace de travail.</param>
+    /// <returns>Nom de la composition ; null pour une construction ordinaire.</returns>
+    public static string? OwnerOf(BuildJournal journal, IEnumerable<KeptComposition> kept)
+    {
+        ArgumentNullException.ThrowIfNull(journal);
+        ArgumentNullException.ThrowIfNull(kept);
+        return journal.Composition ?? kept.FirstOrDefault(k => k.State.Pending?.BuildId == journal.Id)?.Composition.Name;
+    }
+
     /// <summary>Composition de ce nom ; null si elle est absente ou illisible (<see cref="FindUnreadable"/>).</summary>
     public KeptComposition? Find(string name)
     {
@@ -132,11 +146,11 @@ public sealed class CompositionStore(string workspace)
         return Read(PathOf(name, DefinitionExtension), out _);
     }
 
-    /// <summary>Définition de ce nom qui n'a pas pu être lue ; null si elle est absente, ou lisible.</summary>
+    /// <summary>Définition de ce nom, ou du fichier de ce nom, qui n'a pas pu être lue ; null si elle est absente, ou lisible.</summary>
     public UnreadComposition? FindUnreadable(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return Unread(PathOf(name, DefinitionExtension));
+        return Unread(PathOf(name, DefinitionExtension)) ?? ListUnreadable().FirstOrDefault(u => u.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Garde une définition ; l'état de son image reste.</summary>
@@ -161,6 +175,18 @@ public sealed class CompositionStore(string workspace)
         ArgumentNullException.ThrowIfNull(name);
         FileTree.DeleteFile(PathOf(name, DefinitionExtension));
         FileTree.DeleteFile(PathOf(name, StateExtension));
+    }
+
+    /// <summary>Oublie une définition illisible : son fichier, et l'état gardé à côté. L'image reste.</summary>
+    public void Delete(UnreadComposition unread)
+    {
+        ArgumentNullException.ThrowIfNull(unread);
+        if (ListUnreadable().FirstOrDefault(u => u.Name.Equals(unread.Name, StringComparison.OrdinalIgnoreCase)) is { } listed)
+        {
+            // Le nom vient de la liste du dossier : il n'en sort pas.
+            FileTree.DeleteFile(Path.Combine(Folder, listed.Name + DefinitionExtension));
+            FileTree.DeleteFile(Path.Combine(Folder, listed.Name + StateExtension));
+        }
     }
 
     /// <summary>Réserve une composition à ce programme ; null si un autre la construit.</summary>

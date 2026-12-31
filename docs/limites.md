@@ -205,6 +205,8 @@ Essais du 22 au 29 décembre 2026.
 | Essai dans une machine virtuelle | Hyper-V demande Windows Professionnel, Entreprise, Éducation ou Server. Lancé sous Linux, NTLike n'essaie que les images Linux, avec QEMU et sans puce TPM. Le gardien local que Hyper-V crée pour la première puce TPM reste sur l'ordinateur. Hyper-V ne prend que les disques VHD et VHDX. Si `vmicvmsession` est désactivé ou retiré, la machine est contrôlée éteinte, sur son disque : logiciels, pilotes et secrets ne le sont pas. Pour une image que NTLike n'a pas construite, une fonction protégée absente est « à regarder » : rien ne dit si Windows l'avait. |
 | Image à jour : mots de passe à saisir | Demandés avant le téléchargement pour Windows ; pour Linux, une fois l'image téléchargée. |
 | Image à jour renommée après une coupure | La construction recommence au début ; l'ancienne image reste sous son ancien nom. |
+| Image à jour : emplacement changé | L'image est refaite au nouvel emplacement, pas copiée ; l'ancien fichier reste où il était. |
+| Image à jour depuis un fichier `.wim`, `.esd` ou `.swm` | Le fichier est copié dans l'espace de travail avant d'être modifié : il faut sa place en plus. Le résultat ne peut être qu'un WIM. |
 | Import WDS avec remplacement | L'image est importée deux fois, pour que l'ancienne reste jusqu'au bout : deux fois plus long, et la place d'une image de plus. |
 | Windows Server d'évaluation | La conversion se fait sur le serveur installé, pas dans l'image. Jamais essayée. |
 | Pilotes fournis avec Windows | Leur retrait supprime le paquet, mais certains fichiers `.sys` restent. |

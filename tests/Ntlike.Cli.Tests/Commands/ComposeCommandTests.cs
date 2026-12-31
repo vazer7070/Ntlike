@@ -154,6 +154,37 @@ public sealed class ComposeCommandTests : IDisposable
         Assert.Contains("Composition illisible : Parc", Run("compose", "build", "--all", "--if-newer").Errors);
     }
 
+    /// <summary>« compose set » ne remplace pas une définition illisible par une composition neuve du même nom ; « compose delete » l'oublie.</summary>
+    [Fact]
+    public void An_unreadable_definition_is_never_replaced_by_a_new_one()
+    {
+        var file = Path.Combine(Workspace, CompositionStore.FolderName, "Parc.composition.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var broken = """{ "name": "Parc", "source": "D:\\ISO\\support", "editions": ["Professional"], "result": "wim", "trial": "oui" }""";
+        File.WriteAllText(file, broken);
+
+        foreach (var arguments in new string[][] { ["compose", "set", "Parc", "--trial", "required"], ["compose", "Parc", "--trial", "required", "--what-if"], ["compose", "build", "Parc", "--updates", "latest", "--yes"] })
+        {
+            var refused = Run(arguments);
+            Assert.True(refused.ExitCode == ExitCodes.ValidationFailed, refused.All);
+            Assert.Contains("Composition illisible : Parc", refused.Errors);
+            Assert.Contains("trial", refused.Errors);
+            Assert.Equal(broken, File.ReadAllText(file));
+        }
+
+        // Un fichier copié sous un nom qui n'est pas de NTLike : illisible lui aussi, et oublié de la même façon.
+        var copied = Path.Combine(Workspace, CompositionStore.FolderName, "Mon parc.composition.json");
+        File.WriteAllText(copied, """{ "name": "Mon parc" }""");
+        Assert.Contains("Illisible", Run("compose", "list").Output);
+        Assert.Equal(ExitCodes.ValidationFailed, Run("compose", "set", "Mon parc", "--trial", "required").ExitCode);
+
+        Assert.Equal(ExitCodes.Success, Run("compose", "delete", "Mon parc", "--yes").ExitCode);
+        Assert.Equal(ExitCodes.Success, Run("compose", "delete", "Parc", "--yes").ExitCode);
+        Assert.False(File.Exists(file) || File.Exists(copied));
+        Assert.Contains("Aucune composition", Run("compose", "list").Output);
+        Assert.Equal(ExitCodes.InvalidArguments, Run("compose", "delete", "Parc", "--yes").ExitCode);
+    }
+
     [Fact]
     public void Building_needs_an_elevated_windows_but_looking_does_not()
     {
@@ -206,6 +237,38 @@ public sealed class ComposeCommandTests : IDisposable
         Assert.True(resumed.ExitCode == ExitCodes.Success, resumed.All);
         Assert.Contains("Construite", resumed.Output);
         Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(Image)).ServicePackBuild);
+        Assert.DoesNotContain(_tools.Commands, c => c.Contains("/Mount-Image", StringComparison.Ordinal));
+        Assert.Contains("À jour", Run("compose", "Bureautique", "--if-newer").Output);
+    }
+
+    /// <summary>
+    /// Arrêtée par une version qui n'écrivait pas son nom dans le journal, la construction d'une composition revient quand même à elle : reprise
+    /// du preset seul, elle laisserait une image sans nom de composition, et la composition « pas encore construite ».
+    /// </summary>
+    [Fact]
+    public void A_composition_stopped_by_an_older_version_is_resumed_by_itself_too()
+    {
+        var preset = _folder.File("poste.ntlike.json");
+        PresetSerializer.SaveFile(preset, new Preset { Name = "Poste" });
+        _tools.Fails = c => c.Contains("création de l'ISO", StringComparison.Ordinal) ? 5 : null;
+        var stopped = Run("compose", "Bureautique", "--source", _folder.File("support"), "--edition", "Professional", "--preset", preset, "--yes");
+        Assert.True(stopped.ExitCode == ExitCodes.ExecutionFailed, stopped.All);
+        var journals = Directory.GetFiles(Path.Combine(Workspace, "Constructions"), "journal*.json", SearchOption.AllDirectories);
+        Assert.NotEmpty(journals);
+        foreach (var journal in journals)
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(journal))!.AsObject();
+            Assert.True(node.Remove("composition"), journal);
+            File.WriteAllText(journal, node.ToJsonString());
+        }
+
+        _tools.Fails = null;
+        _tools.Commands.Clear();
+        var resumed = Run("build", preset, "--source", _folder.File("support"), "--resume", "--yes");
+        Assert.True(resumed.ExitCode == ExitCodes.Success, resumed.All);
+        Assert.Contains("Construite", resumed.Output);
+        Assert.Equal(8037, Assert.Single(WindowsImageReader.ReadEditions(Image)).ServicePackBuild);
+        Assert.Equal(["Bureautique.iso"], Directory.GetFiles(Path.Combine(Workspace, "Output"), "*.iso").Select(Path.GetFileName));
         Assert.DoesNotContain(_tools.Commands, c => c.Contains("/Mount-Image", StringComparison.Ordinal));
         Assert.Contains("À jour", Run("compose", "Bureautique", "--if-newer").Output);
     }

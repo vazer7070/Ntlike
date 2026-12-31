@@ -232,7 +232,7 @@ public static partial class ServicedImages
             return "elle est déjà montée.";
         }
 
-        if (context.SourceKind == SourceKind.Wim || (context.SourceKind == SourceKind.MediaFolder && !context.Request.CopySourceToWorkspace))
+        if ((context.SourceKind == SourceKind.Wim && !ImagePlanner.CopiesSource(context)) || (context.SourceKind == SourceKind.MediaFolder && !context.Request.CopySourceToWorkspace))
         {
             return "la source est modifiée sur place.";
         }

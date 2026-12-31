@@ -1,4 +1,5 @@
 using Ntlike.Core.Compose;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Downloads;
@@ -145,5 +146,26 @@ public sealed class CompositionTests : IDisposable
         Assert.Empty(adapted.Languages.Add);
         Assert.False(adapted.Updates.Online.Enabled);
         Assert.Null(adapted.Languages.Default);
+    }
+
+    /// <summary>
+    /// Une construction revient à la composition que son journal nomme, sinon à celle qui l'attend. Une construction ordinaire reste
+    /// ordinaire à côté d'une composition qui en attend une autre, ou qui n'attend rien.
+    /// </summary>
+    [Theory]
+    [InlineData(null, "20260101-010101", "Parc")]
+    [InlineData(null, "20260101-020202", null)]
+    [InlineData("Serveurs", "20260101-020202", "Serveurs")]
+    [InlineData("Serveurs", "20260101-010101", "Serveurs")]
+    public void A_stopped_build_belongs_to_the_composition_that_waits_for_it(string? written, string id, string? owner)
+    {
+        IReadOnlyList<KeptComposition> kept =
+        [
+            new(new Composition { Name = "Atelier" }, new CompositionState()),
+            new(new Composition { Name = "Parc" }, new CompositionState { Pending = new PendingComposition("20260101-010101", "e", "b", []) }),
+        ];
+
+        Assert.Equal(owner, CompositionStore.OwnerOf(new BuildJournal { Workspace = @"D:\NTLike", Id = id, Composition = written }, kept));
+        Assert.Null(CompositionStore.OwnerOf(new BuildJournal { Workspace = @"D:\NTLike", Id = id }, []));
     }
 }

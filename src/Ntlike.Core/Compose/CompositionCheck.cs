@@ -19,6 +19,41 @@ namespace Ntlike.Core.Compose;
 /// <param name="Issues">Ce qui n'a pas pu être lu.</param>
 internal sealed record CompositionCheckResult(IReadOnlyList<string> Reasons, IReadOnlyList<ValidationIssue> Issues);
 
+/// <summary>Build et révision de la mise à jour cumulative qu'une composition a choisie.</summary>
+/// <param name="Build">Build des images qu'elle sert (<c><b>26200</b>.8037</c>).</param>
+/// <param name="Revision">Révision (<c>26200.<b>8037</b></c>).</param>
+internal sealed record ChosenLevel(int Build, int Revision)
+{
+    /// <summary>Niveau écrit dans la composition ; null pour un numéro KB, que seul le catalogue traduit, ou sans build choisi.</summary>
+    public static ChosenLevel? Of(Composition composition) =>
+        composition.Updates == CompositionUpdates.Build && UpdateChoice.Parse(composition.Build) is { Build: { } build, Revision: { } revision } ? new ChosenLevel(build, revision) : null;
+
+    /// <summary>Un support de ce build (<c>26200.8000</c>) ne l'a pas dépassé.</summary>
+    public bool Holds(string? build) => build is not null && Downloads.MediaCatalogParser.BuildKey(build).CompareTo((Build, Revision)) <= 0;
+
+    /// <summary>Toutes ces éditions l'ont atteint.</summary>
+    public bool IsReachedBy(IReadOnlyList<WimImageInfo> images) => images.All(i => i.Build == Build && (i.ServicePackBuild ?? 0) >= Revision);
+}
+
+/// <summary>Ce que la comparaison doit savoir en plus de la composition et de son image.</summary>
+internal sealed record CompositionCheckOptions
+{
+    /// <summary>Niveau choisi, s'il est connu.</summary>
+    public ChosenLevel? Level { get; init; }
+
+    /// <summary>Une autre composition gardée écrit au même emplacement.</summary>
+    public bool IsShared { get; init; }
+
+    /// <summary>
+    /// Build que le preset fige, quand lui seul change l'empreinte : la composition et le preset sont ceux de l'image gardée, construite par une
+    /// version qui écartait ce build.
+    /// </summary>
+    public string? FrozenBuild { get; init; }
+
+    /// <summary>Relit le catalogue même s'il vient d'être lu.</summary>
+    public bool Refresh { get; init; }
+}
+
 /// <summary>
 /// Compare ce que contient vraiment l'image gardée à ce que son éditeur publie. Une date ne décide jamais : une image modifiée ou une mise à jour
 /// retirée du catalogue sont vues comme telles.
@@ -31,11 +66,11 @@ internal sealed class CompositionCheck(ComposeServices services)
     /// <param name="source">Image de départ publiée.</param>
     /// <param name="preset">Preset adapté.</param>
     /// <param name="workspace">Espace de travail.</param>
-    /// <param name="refresh">Relit le catalogue même s'il vient d'être lu.</param>
+    /// <param name="options">Niveau choisi, emplacement partagé, build du preset.</param>
     /// <param name="cancellationToken">Annulation.</param>
     /// <exception cref="CompositionException">Ce qui est publié n'a pas pu être lu.</exception>
     public async Task<CompositionCheckResult> RunAsync(
-        Composition composition, CompositionState state, string fingerprint, CompositionSource source, Preset preset, string workspace, bool refresh, CancellationToken cancellationToken)
+        Composition composition, CompositionState state, string fingerprint, CompositionSource source, Preset preset, string workspace, CompositionCheckOptions options, CancellationToken cancellationToken)
     {
         if (state is not { Path: { } path, Built: not null })
         {
@@ -52,7 +87,9 @@ internal sealed class CompositionCheck(ComposeServices services)
         var isOurs = stamp == state.Stamp;
         if (state.Fingerprint != fingerprint)
         {
-            reasons.Add(state.Fingerprint is null ? "Composition jamais construite ainsi." : "La composition ou son preset a changé.");
+            reasons.Add(state.Fingerprint is null ? "Composition jamais construite ainsi."
+                : options.FrozenBuild is { } frozen ? $"Build figé par le preset : {frozen}."
+                : "La composition ou son preset a changé.");
         }
 
         if (!CompositionPlanner.IsAt(composition, workspace, path))
@@ -85,17 +122,18 @@ internal sealed class CompositionCheck(ComposeServices services)
             return new CompositionCheckResult(["L'image gardée a été modifiée ou est illisible."], issues);
         }
 
-        if (source.Base.Id != state.Base?.Id && IsNewer(source, images, composition, isOurs && state.Fingerprint == fingerprint))
+        if (source.Base.Id != state.Base?.Id && IsNewer(source, images, composition, options.Level, isOurs && state.Fingerprint == fingerprint))
         {
             reasons.Add($"Nouvelle image de départ : {source.Base.Name}.");
         }
 
         if (composition.Updates != CompositionUpdates.AsPublished)
         {
-            reasons.AddRange(await CompareUpdatesAsync(preset, state, path, images, isOurs, workspace, refresh, issues, cancellationToken).ConfigureAwait(false));
+            reasons.AddRange(await CompareUpdatesAsync(preset, state, path, images, isOurs, workspace, options.Refresh, issues, cancellationToken).ConfigureAwait(false));
         }
 
-        if (!isOurs && (composition.Updates == CompositionUpdates.AsPublished || IsAnother(composition, preset, source, images)))
+        // Le fichier d'une autre composition au même emplacement peut avoir les mêmes éditions et les mêmes langues : ce n'est pas cette image.
+        if (!isOurs && (composition.Updates == CompositionUpdates.AsPublished || options.IsShared || IsAnother(composition, preset, source, images)))
         {
             reasons.Add("L'image gardée a été modifiée.");
         }
@@ -113,7 +151,7 @@ internal sealed class CompositionCheck(ComposeServices services)
         var asked = source.Images.Where(i => chosen.Contains(i.Index)).Select(i => i.EditionId).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
         var editions = kept.Select(i => i.EditionId).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
         return (asked.Count > 0 && editions.Count > 0 && !editions.SetEquals(asked))
-            || (composition.Language is { } language && composition.AddedLanguages.Prepend(language).Any(l => kept.Any(i => i.Languages.Count > 0 && !i.Languages.Contains(l, StringComparer.OrdinalIgnoreCase))));
+            || (composition.Language is { } language && composition.AddedLanguages.Prepend(language).Any(l => CheckCompositionAction.LacksLanguage(kept, l)));
     }
 
     private async Task<IReadOnlyList<WimImageInfo>?> ReadEditionsAsync(
@@ -150,18 +188,18 @@ internal sealed class CompositionCheck(ComposeServices services)
     /// <param name="source">Image de départ publiée.</param>
     /// <param name="kept">Éditions de l'image gardée.</param>
     /// <param name="composition">Composition.</param>
+    /// <param name="level">Niveau choisi : écrit dans la composition, ou celui que le catalogue donne à son numéro KB ; null s'il n'est pas connu.</param>
     /// <param name="isAsBuilt">L'image gardée est celle que cette définition a construite.</param>
-    private static bool IsNewer(CompositionSource source, IReadOnlyList<WimImageInfo> kept, Composition composition, bool isAsBuilt)
+    private static bool IsNewer(CompositionSource source, IReadOnlyList<WimImageInfo> kept, Composition composition, ChosenLevel? level, bool isAsBuilt)
     {
         if (composition.Updates == CompositionUpdates.AsPublished || composition.Source is { Length: > 0 })
         {
             return true;
         }
 
-        // Un parc tenu à un build y reste : un support refait au-delà n'apporte rien de ce qui est demandé. Un numéro KB ne se lit pas dans
-        // l'image : celle que cette définition a construite l'a atteint, le contrôle d'avant remplacement l'a vu.
-        if (composition.Updates == CompositionUpdates.Build && UpdateChoice.Parse(composition.Build) is { } chosen
-            && (chosen.Revision is { } revision ? kept.All(k => k.Build == chosen.Build && (k.ServicePackBuild ?? 0) >= revision) : isAsBuilt))
+        // Un parc tenu à un build y reste : un support refait au-delà n'apporte rien de ce qui est demandé. Sans niveau connu (numéro KB
+        // dont le titre ne dit pas la révision), l'image que cette définition a construite l'a atteint : le contrôle d'avant remplacement l'a vu.
+        if (composition.Updates == CompositionUpdates.Build && (level is null ? isAsBuilt : level.IsReachedBy(kept)))
         {
             return false;
         }
@@ -196,8 +234,10 @@ internal sealed class CompositionCheck(ComposeServices services)
 
             Check(advices);
 
-            // La révision lue dans l'image prouve la cumulative ; les autres types n'y laissent pas toujours de trace, l'état les garde.
-            reasons.AddRange(advices.Where(a => a is { State: UpdateAdviceState.Missing, Update: { } update } && !known.Contains(update.Id))
+            // La révision lue dans l'image prouve la cumulative ; les autres types n'y laissent pas toujours de trace, l'état les garde. Une
+            // image au-delà de la cumulative choisie la contient, même si son magasin ne la nomme plus.
+            reasons.AddRange(advices.Where(a => a is { State: UpdateAdviceState.Missing, Update: { } update } && !known.Contains(update.Id)
+                    && !(a is { Kind: UpdateKind.Cumulative, Title.Revision: { } level } && image.ServicePackBuild >= level))
                 .Select(a => $"Mise à jour publiée : {(a.Title?.Kb is { } kb ? $"KB{kb}" : a.Title?.Short ?? a.Update!.Title)} ({UpdateClassifier.KindLabel(a.Kind)})."));
         }
 

@@ -1847,6 +1847,8 @@ Un emplacement changé est une raison de construire : `--if-newer` y refait l'im
 Avec `--format wim`, l'image n'est pas découpée, même si le preset le demande (`output.splitImage`).
 L'échec d'une étape facultative ne refuse pas l'image : `compose show` le garde en avertissement.
 Une définition illisible (fichier modifié à la main) est listée « Illisible » ; `--all` construit les autres, puis finit par le code 3.
+`compose set` ne la remplace pas ; corrigez le fichier, ou oubliez-la avec `compose delete`.
+Une image seule (`.wim`, `.esd`, `.swm`) ne donne que `--format wim` ; son fichier n'est jamais modifié.
 Avec `--trial required`, une image mal essayée ne remplace ni ne publie rien ; un essai « à regarder » la publie, avec un avertissement ; sans machine virtuelle sur l'ordinateur, la commande est refusée
 avant tout téléchargement. Chaque nuit :
 
@@ -1875,13 +1877,13 @@ JSON : `name`, `state` (`built`, `nothingToDo`, `planned`, `refused`, `unreachab
 | `NTL-CMP-009` | Erreur | Image de départ absente ou illisible. |
 | `NTL-CMP-010` | Erreur | Cet ordinateur ne peut pas construire l'image. |
 | `NTL-CMP-011` | Erreur | L'essai obligatoire ne peut pas se faire sur cet ordinateur. |
-| `NTL-CMP-012` | Erreur, Information | Emplacement du résultat inutilisable, dossier qui contient d'autres fichiers, ou nom de l'image de départ ; l'image précédente reste à son ancienne place. |
+| `NTL-CMP-012` | Erreur, Information | Emplacement du résultat inutilisable, dossier qui contient d'autres fichiers, résultat qui remplacerait l'image de départ, dossier ou ISO demandé d'une image seule ; l'image précédente reste à son ancienne place. |
 | `NTL-CMP-101` | Avertissement | Langue non publiée, ajoutée au support d'une autre langue. |
 | `NTL-CMP-102` | Avertissement | L'image gardée, ou un de ses dépôts, n'a pas été relue : ce qu'elle avait à sa construction compte. |
 | `NTL-CMP-103` | Avertissement | L'image sera publiée sans essai. |
 | `NTL-CMP-104` | Avertissement | Place libre insuffisante. |
 | `NTL-CMP-105` | Information | Les étapes d'une image Linux seront connues une fois l'image téléchargée. |
-| `NTL-CMP-107` | Information, Avertissement | Le preset fige un build (`updates.online.build`) : il vaut pour une composition aux dernières mises à jour ; celle qui choisit garde son choix. |
+| `NTL-CMP-107` | Information, Avertissement | Le preset fige un build (`updates.online.build`) : il vaut pour une composition aux dernières mises à jour ; celle qui choisit garde son choix. Avertissement aussi quand l'image gardée est au-delà de ce build : elle y sera ramenée. |
 | `NTL-CMP-106` | Avertissement | Une autre composition écrit au même emplacement : chacune remplace l'image de l'autre et la refait à son tour. |
 
 ### `ntlike compose set`

@@ -57,6 +57,23 @@ public sealed class ComposeViewModelTests : IDisposable
         Assert.Equal((null, null, false), (Page.Unreadable, Page.UnreadableDetail, Page.IsListVisible));
     }
 
+    /// <summary>Une description gardée sous le nom d'une définition illisible remplacerait son fichier : elle est refusée, sous un autre nom non.</summary>
+    [Fact]
+    public async Task A_definition_that_cannot_be_read_is_never_replaced_by_a_new_one()
+    {
+        Kept.Unread.Add(new UnreadComposition("Mon-parc", "$.trial : valeur inconnue"));
+        await OpenAsync();
+        Page.Name = "mon parc";
+
+        await Page.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("Une définition illisible porte ce nom.", Page.Problem);
+        Assert.Empty(Kept.Kept);
+
+        Page.Name = "Autre parc";
+        await Page.SaveCommand.ExecuteAsync(null);
+        Assert.Equal((null, "Autre parc"), (Page.Problem, Assert.Single(Kept.Kept).Composition.Name));
+    }
+
     /// <summary>La langue proposée d'office n'est pas ajoutée à une image du disque, qui garde les siennes.</summary>
     [Fact]
     public async Task An_image_of_the_disk_keeps_its_languages_unless_one_is_chosen()
@@ -208,6 +225,33 @@ public sealed class ComposeViewModelTests : IDisposable
         Assert.False(Page.IsLoadingVersions);
         await Page.SaveCommand.ExecuteAsync(null);
         Assert.Single(Kept.Kept);
+    }
+
+    /// <summary>Une image publiée malgré une étape facultative en échec le dit sur sa ligne, avant comme après la lecture des publications.</summary>
+    [Fact]
+    public async Task The_warnings_kept_with_the_image_are_shown_on_its_row()
+    {
+        string[] kept = ["Étape en échec : Renommage des éditions.", "Étape en échec : Nettoyage."];
+        var name = Kept.Add(new Composition { Languages = ["fr-FR"] }, FakeCompositions.Image("26300.7019") with { Warnings = kept }).Composition.Name;
+        Kept.Add(new Composition { Name = "Sans avertissement", Languages = ["fr-FR"] }, FakeCompositions.Image("26300.7019"));
+        Kept.Looks[name] = new CompositionLook();
+        Kept.Looks["Sans avertissement"] = new CompositionLook();
+        await OpenAsync();
+        var row = Page.Rows.Single(r => r.Title == name);
+        Assert.Equal((kept[0], string.Join('\n', kept)), (row.Warning, row.WarningDetail));
+
+        await Page.CheckAllCommand.ExecuteAsync(null);
+        row = Page.Rows.Single(r => r.Title == name);
+        Assert.True(row.IsCurrent);
+        Assert.Equal((kept[0], string.Join('\n', kept)), (row.Warning, row.WarningDetail));
+        Assert.Equal((null, null), (Page.Rows.Single(r => r.Title == "Sans avertissement").Warning, Page.Rows.Single(r => r.Title == "Sans avertissement").WarningDetail));
+
+        // Un avertissement de la lecture passe d'abord ; ceux de l'image restent dans l'info-bulle. Une erreur les remplace.
+        var issue = new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.SharedOutput, "Même emplacement que « B ».");
+        row.Look = new CompositionLook { Issues = [issue] };
+        Assert.Equal((issue.Message, issue.Message + "\n" + string.Join('\n', kept)), (row.Warning, row.WarningDetail));
+        row.Look = new CompositionLook { Issues = [new ValidationIssue(IssueSeverity.Error, ComposeIssueCodes.Unreachable, "Le catalogue ne répond pas.")] };
+        Assert.Equal((null, null), (row.Warning, row.WarningDetail));
     }
 
     [Fact]
