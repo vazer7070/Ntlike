@@ -31,7 +31,7 @@ ou PXE.
 Il faut Windows 10, 11 ou Server en 64 bits, un compte administrateur et environ 40 Go libres. L'ADK de Microsoft est facultatif ; il
 devient utile pour modifier une image plus récente que votre Windows. Une image Linux demande WSL 2, que NTLike installe, ou une machine Linux.
 
-1. Ouvrir la dernière exécution réussie de [CI](../../actions/workflows/ci.yml).
+1. Ouvrir la dernière exécution réussie de [CI](../../actions/workflows/ci.yml), hors « Essais choisis, sans le programme ».
 2. Télécharger l'archive `ntlike-win-x64`, en bas de la page, et l'extraire.
 3. Lancer `NTLikeGui.exe`. Le programme n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », choisir **Informations
    complémentaires**, puis **Exécuter quand même**. La ligne de commande est `ntlike.exe`.

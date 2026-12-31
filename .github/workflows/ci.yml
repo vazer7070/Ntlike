@@ -1,5 +1,5 @@
 name: CI
-run-name: ${{ inputs.programme && 'Programme seul, sans les essais' || '' }}
+run-name: ${{ inputs.filtre && 'Essais choisis, sans le programme' || inputs.programme && 'Programme seul, sans les essais' || '' }}
 
 on:
   push:
