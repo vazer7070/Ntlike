@@ -184,7 +184,10 @@ internal sealed class InstalledSandbox : IDisposable
             if (@($TestState.refused) -contains $Package) { throw 'refusé par Windows (0x80073CFA)' }
             $TestState.installed = @($TestState.installed | Where-Object { $_.name -ne $Package }); Write-TestCall ('désinstalle ' + $Package) }
         function Get-WindowsCapability { param([switch]$Online, [string]$Path, [switch]$LimitAccess) $TestState.capabilities }
-        function Remove-WindowsCapability { param([switch]$Online, [string]$Path, [string]$Name) foreach ($c in $TestState.capabilities) { if ($c.Name -eq $Name) { $c.State = 'NotPresent' } }; return [pscustomobject]@{ RestartNeeded = $false } }
+        function Remove-WindowsCapability { param([switch]$Online, [string]$Path, [string]$Name)
+            if (@($TestState.capabilities | Where-Object { $_.Name -eq $Name -and $_.State -eq 'Installed' }).Count -eq 0) { throw 'absent (0x800F080C)' }
+            foreach ($c in $TestState.capabilities) { if ($c.Name -eq $Name) { $c.State = 'NotPresent' } }
+            return [pscustomobject]@{ RestartNeeded = $false } }
         function Add-WindowsCapability { param([switch]$Online, [string]$Path, [string]$Name, [string[]]$Source, [switch]$LimitAccess) foreach ($c in $TestState.capabilities) { if ($c.Name -eq $Name) { $c.State = 'Installed' } }; Write-TestCall (('ajoute ' + $Name + ' ' + ($Source -join '|') + $(if ($LimitAccess) { ' /LimitAccess' })) -replace [regex]::Escape($TestRoot), '') }
         function Get-DiskImage { param([string]$ImagePath) [pscustomobject]@{ Attached = $false } }
         function Mount-NtlDisc { param([string]$Path) [void]$script:NtlDiscs.Add($Path); return ($Path + '.contenu') }
@@ -192,7 +195,10 @@ internal sealed class InstalledSandbox : IDisposable
         function Get-WindowsOptionalFeature { param([switch]$Online, [string]$Path) $TestState.features }
         function Disable-WindowsOptionalFeature { param([switch]$Online, [string]$Path, [string]$FeatureName, [switch]$Remove, [switch]$NoRestart) foreach ($f in $TestState.features) { if ($f.FeatureName -eq $FeatureName) { $f.State = 'Disabled' } }; return [pscustomobject]@{ RestartNeeded = $true } }
         function Enable-WindowsOptionalFeature { param([switch]$Online, [string]$Path, [string]$FeatureName, [switch]$All, [string]$Source, [switch]$LimitAccess, [switch]$NoRestart) foreach ($f in $TestState.features) { if ($f.FeatureName -eq $FeatureName) { $f.State = 'Enabled' } }; Write-TestCall ('active ' + $FeatureName + ' ' + $Source) }
-        function Remove-WindowsPackage { param([switch]$Online, [string]$Path, [string]$PackageName, [switch]$NoRestart) [Ntlike.Offline.Registry]::Write($NtlHost.Software + '\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages\' + $PackageName, 'CurrentState', [int]0) }
+        function Remove-WindowsPackage { param([switch]$Online, [string]$Path, [string]$PackageName, [switch]$NoRestart)
+            if (@($TestState.refused) -contains $PackageName) { throw 'refusé par Windows (0x800F0825)' }
+            if ($TestState.together) { foreach ($c in $TestState.capabilities) { $c.State = 'NotPresent' } }
+            [Ntlike.Offline.Registry]::Write($NtlHost.Software + '\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages\' + $PackageName, 'CurrentState', [int]0) }
         function Get-WindowsDriver { param([switch]$Online, [string]$Path) $TestState.drivers }
         function Get-CimInstance { [CmdletBinding()] param([string]$Namespace, [string]$ClassName, [string]$Filter)
             if ($Namespace -like '*dmmap') {

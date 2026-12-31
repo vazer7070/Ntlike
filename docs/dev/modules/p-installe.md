@@ -40,7 +40,7 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
 - Fichiers (dossier, ISO, support déjà téléchargé) : `Add-WindowsPackage` et `Add-WindowsCapability -Source`, documentés en ligne (« Add languages to a
   Windows 11 Enterprise image », Azure Virtual Desktop). Sans fichier : `Install-Language -ExcludeFeatures`, puis chaque composant par `Add-WindowsCapability`.
   `Install-Language` prend tout dans Windows Update et n'existe que sur un client récent : il ne sert que là. `Uninstall-Language` rend la main avant la fin
-  et ne peut donc pas être mis au rapport : les retraits passent par `Remove-WindowsPackage` et `Remove-WindowsCapability`.
+  et ne peut donc pas être mis au rapport : les retraits passent par `Remove-WindowsPackage` et `Remove-WindowsCapability`, dans l'ordre de `Languages/Remove.ps1`.
 - Langue du système : `Set-SystemPreferredUILanguage` ; DISM ne règle les langues que hors ligne. Lecture : `GetSystemPreferredUILanguages`.
 - Écran d'accueil et nouveaux comptes : SYSTEM règle sa propre langue, puis la copie (`Copy-UserInternationalSettingsToSystem`, Windows 11 ; sinon un fichier
   d'`intl.cpl`). Une tâche planifiée d'une seule exécution, dans un dossier réservé, relance le script (`-Action System`). Comptes existants : avec `Users`,
