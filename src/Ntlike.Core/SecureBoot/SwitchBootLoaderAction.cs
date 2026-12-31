@@ -35,6 +35,44 @@ public sealed record SwitchMediaLoaderAction(string Root, string Image, IsoBootC
     }
 }
 
+/// <summary>Remet le chargeur de 2011 dans un support passé à 2023, avant une ISO demandée avec celui de 2011 ; un support d'origine n'est que lu.</summary>
+/// <param name="Root">Racine du support, avec son <c>sources\boot.wim</c>.</param>
+public sealed record Restore2011LoaderAction(string Root) : HostedAction
+{
+    public override string Summary => "Chargeur UEFI 2011, si le support a celui de 2023";
+
+    public override IReadOnlyList<string> Details => [Root];
+
+    public override string? Command => null;
+
+    public override bool IsProgramOnly => true;
+
+    public override bool HasChecks => false;
+
+    public override bool CanRepeat => true;
+
+    public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        try
+        {
+            if (BootLoaderSwitch.Has2023Only(Root, (context.GetService<BootAuditor>() ?? new BootAuditor()).Reader))
+            {
+                foreach (var name in BootLoaderSwitch.Apply(Root, IsoBootCertificate.Pca2011))
+                {
+                    context.Contribute(new ReportEntry(ReportSections.SecureBoot, ReportStatus.Changed, name) { Image = "Support" });
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            context.Warn($"Le support garde son chargeur de 2023 : {ex.Message}");
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
 /// <summary>Change le chargeur UEFI de la clé qui vient d'être copiée, puis la relit.</summary>
 /// <param name="StateFile">État de la création de la clé, qui donne la lettre du volume de démarrage et celle du volume de données.</param>
 /// <param name="Choice">Chargeur demandé.</param>

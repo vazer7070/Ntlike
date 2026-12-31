@@ -24,6 +24,8 @@ public sealed partial class BootAuditor(BootFileReader? reader = null, IReadOnly
 
     private readonly BootFileReader _reader = reader ?? new BootFileReader();
 
+    internal BootFileReader Reader => _reader;
+
     public IReadOnlyList<FirmwareTrust> Families { get; } = families ?? FirmwareTrust.Families;
 
     /// <summary>Contrôle avec les certificats et les révocations d'un site, dont les PC font confiance à ces certificats.</summary>

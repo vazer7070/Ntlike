@@ -165,6 +165,16 @@ public static class MediaPlanner
             steps.Add(VerifyBootMountStep(context));
             steps.Add(BootFiles2023Step(context, mediaRoot, settings.Certificate));
         }
+        else
+        {
+            steps.Add(new PlanStep
+            {
+                Id = context.StepId("iso.loader"),
+                Title = "Fichiers de démarrage 2011 (depuis boot.wim)",
+                Phase = PlanPhase.Iso,
+                Actions = [new Restore2011LoaderAction(mediaRoot)],
+            });
+        }
 
         steps.Add(CreateIsoStep(context, mediaRoot, isoPath, label, imapiLabel, settings, oscdimg));
         steps.Add(new PlanStep

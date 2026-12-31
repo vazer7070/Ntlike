@@ -3685,8 +3685,8 @@ ntlike secureboot prepare revoke --what-if
 
 ### `ntlike iso create`
 
-Crée un ISO amorçable à partir d'un dossier de support, avec `oscdimg` (ADK) ou IMAPI2 (Windows). Sauf avec `pca2011`, les
-fichiers de démarrage choisis sont copiés dans ce dossier.
+Crée un ISO amorçable à partir d'un dossier de support, avec `oscdimg` (ADK) ou IMAPI2 (Windows). Les fichiers de
+démarrage choisis sont copiés de `boot.wim` dans ce dossier ; avec `pca2011`, seulement s'il a le chargeur de 2023.
 
 | Option | Description |
 |---|---|

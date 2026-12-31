@@ -221,6 +221,8 @@ public sealed class MediaScriptBehaviorTests : IDisposable
         File.WriteAllBytes(PathOf("mount", "Windows", "Boot", "EFI", "bootmgfw.efi"), [.. FakePe(0x8664), 11]);
         CreateFile("mount/Windows/Boot/EFI/bootmgr.efi", "BOOTMGR-2011");
         CreateFile("mount/Windows/Boot/DVD/EFI/en-US/efisys.bin", "EFISYS-2011");
+        Assert.True(RunBootFilesUpdate(media, mount, required: false, choice: "UefiCa2023").Succeeded);
+        Assert.True(File.Exists(Path.Combine(media, "efi", "microsoft", "boot", "efisys_EX.bin")));
 
         var result = RunBootFilesUpdate(media, mount, required: false, choice: "Pca2011");
 

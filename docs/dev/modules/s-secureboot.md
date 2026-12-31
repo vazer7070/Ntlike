@@ -38,7 +38,8 @@ et celui de `wdsmgfw.efi` sont à part (`BootFile.Kind`). `ComputerSecureBoot.Fa
 ## Chargeur d'un support
 
 `BootLoaderSwitch.Apply(racine, choix)` prend dans `boot.wim` les fichiers de `Windows\Boot\EFI` ou `EFI_EX`. `Both` ajoute celui de 2011 dans
-`efi\boot2011` ; une ISO n'en démarre qu'un (`NTL-SB-001`), et `bcdboot` n'en écrit qu'un.
+`efi\boot2011` ; une ISO n'en démarre qu'un (`NTL-SB-001`), et `bcdboot` n'en écrit qu'un. Revenir à 2011 retire aussi les images `efisys*_EX.bin`,
+dont une ISO démarrerait.
 
 ## Ordinateurs
 
