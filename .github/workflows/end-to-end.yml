@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; compose : image à jour en une demande, redemandée, puis une mise à jour coupée et reprise ; installe : import, puis correction et réparation de la machine d'essai ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; convertir : une image convertie, modifiée et réunie, chaque résultat relu par DISM ; disques : choix du disque cible, avec deux disques ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; compose : mise à jour d'une image coupée et reprise, puis ISO à jour en une demande, redemandée ; installe : import, puis correction et réparation de la machine d'essai ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; convertir : une image convertie, modifiée et réunie, chaque résultat relu par DISM ; disques : choix du disque cible, avec deux disques ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
         options: [complet, installation, retraits, correctifs, pilotes, langues, compose, installe, secureboot, convertir, disques, essai, fog, linux, inventaire, machine]
         default: complet
@@ -230,7 +230,7 @@ jobs:
       - name: Publish CLI (ntlike.exe)
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
       - name: Image
-        if: inputs.mode != 'pilotes'
+        if: inputs.mode != 'pilotes' && inputs.mode != 'compose'
         shell: pwsh
         env:
           LANGUE: ${{ inputs.langue }}
@@ -262,16 +262,20 @@ jobs:
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           ./tests/EndToEnd/Test-Languages.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-langues -ReportDirectory D:\ntlike\rapport -Download -Quick:($env:VARIANTE -eq 'leger')
           exit $LASTEXITCODE
+      # Le script télécharge lui-même l'image, et s'arrête avant la limite de l'étape pour dire ce qu'il a vu.
       - name: Composition
         if: inputs.mode == 'compose'
-        timeout-minutes: ${{ inputs.variante == 'leger' && 90 || 215 }}
+        timeout-minutes: ${{ inputs.variante == 'leger' && 120 || 230 }}
         shell: pwsh
         env:
           LANGUE: ${{ inputs.langue }}
+          IMAGE: ${{ inputs.image }}
           VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          ./tests/EndToEnd/Test-Compose.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -Language $env:LANGUE -WorkDirectory D:\ntlike-composition -ReportDirectory D:\ntlike\rapport -Quick:($env:VARIANTE -eq 'leger')
+          $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
+          $extent = if ($env:VARIANTE -eq 'leger') { @{ Quick = $true; TimeLimit = 110 } } else { @{ TimeLimit = 220 } }
+          ./tests/EndToEnd/Test-Compose.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\ntlike-composition -ReportDirectory D:\ntlike\rapport @extent
           exit $LASTEXITCODE
       - name: Mises à jour
         if: inputs.mode == 'correctifs'
