@@ -110,7 +110,7 @@ public sealed class UpdateCommandTests : IDisposable
     public void List_TellsAnEndedSupport_BeforeTheSearch()
     {
         var image = TestPresets.Edition();
-        image.Build = 19045;
+        (image.Build, image.InstalledBuild) = (19041, 19045);
         _host.Dism.Images = [image];
         var result = _host.Run("updates", "list", Wim, "--json");
         Assert.Contains("14/10/2025", result.Errors);
@@ -155,7 +155,7 @@ public sealed class UpdateCommandTests : IDisposable
 
         public Task<long> MeasureAsync(string imageRoot, string relativePath, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<OfflineRegistryKey?> ReadRegistryKeyAsync(string imageRoot, string key, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<OfflineRegistryKey?> ReadRegistryKeyAsync(string imageRoot, string key, CancellationToken cancellationToken = default) => Task.FromResult<OfflineRegistryKey?>(null);
     }
 
     [Fact]
