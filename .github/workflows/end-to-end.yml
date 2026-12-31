@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; compose : image à jour en une demande, redemandée, puis une mise à jour coupée et reprise ; installe : import, puis correction et réparation de la machine d'essai ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; convertir : une image convertie, modifiée et réunie, chaque résultat relu par DISM ; disques : choix du disque cible, avec deux disques ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; compose : image à jour en une demande, redemandée, puis une mise à jour coupée et reprise ; installe : import, puis correction et réparation de la machine d'essai ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; convertir : une image convertie, modifiée et réunie, chaque résultat relu par DISM ; disques : choix du disque cible, avec deux disques ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; images : l'image choisie plus bas, téléchargée par NTLike, modifiée, relue par DISM et installée ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2, puis sert iPXE par WDS ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, installation, retraits, correctifs, pilotes, langues, compose, installe, secureboot, convertir, disques, essai, fog, linux, inventaire, machine]
+        options: [complet, installation, retraits, correctifs, pilotes, langues, compose, installe, secureboot, convertir, disques, essai, images, fog, linux, inventaire, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -19,6 +19,15 @@ on:
         description: "Autre image : adresse https d'une ISO de Windows (facultatif)"
         type: string
         default: ""
+      systeme:
+        description: "Mode images : l'image à télécharger ; windows11 suit la « Première image » du README"
+        type: choice
+        options: [windows11, windows10, server-2025, server-2022, server-2019, server-2016]
+        default: windows11
+      core:
+        description: "Mode images : Server Core au lieu de l'édition avec bureau"
+        type: boolean
+        default: false
       releves:
         description: "Mode inventaire : relevés à faire, séparés par des virgules (vide = tous)"
         type: string
@@ -463,6 +472,39 @@ jobs:
         with:
           name: rapport-essai-vm
           path: D:\essai\rapport
+          retention-days: 14
+
+  images:
+    name: Image téléchargée par NTLike (${{ inputs.systeme }})
+    if: inputs.mode == 'images'
+    runs-on: windows-latest
+    # Une heure à une heure trois quarts : voir tests/EndToEnd/README.md.
+    timeout-minutes: ${{ inputs.systeme == 'windows11' && 145 || 120 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish CLI (ntlike.exe)
+        run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
+      - name: Image
+        shell: pwsh
+        env:
+          SYSTEME: ${{ inputs.systeme }}
+          CORE: ${{ inputs.core }}
+          INSTALLER: ${{ inputs.installer }}
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          # Le script s'arrête de lui-même avant la limite du travail : ses journaux et ses écrans ne sont lisibles que s'il finit.
+          $limit = if ($env:SYSTEME -eq 'windows11') { 120 } else { 95 }
+          ./tests/EndToEnd/Test-OtherImages.ps1 -Program D:/ntlike/programme/ntlike.exe -System $env:SYSTEME -WorkDirectory D:\images -Core:($env:CORE -eq 'true') -NoInstall:($env:INSTALLER -ne 'true') -TimeLimit $limit
+          exit $LASTEXITCODE
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-essai-images
+          path: D:\images\rapport
           retention-days: 14
 
   complet:

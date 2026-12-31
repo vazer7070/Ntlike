@@ -365,8 +365,9 @@ function Get-BuildIdentity([string] $Path) {
 
 # --- Contenu d'une image, à comparer à celui d'une autre ---
 
-# Ce que DISM et le registre disent d'une image montée. Une liste illisible n'empêche pas de lire les autres.
-function Read-ImageContent([string] $Path) {
+# Ce que DISM et le registre disent d'une image montée. Une liste illisible n'empêche pas de lire les autres : c'est un échec, sauf si l'appelant
+# donne -Refused, où il la trouve avec sa raison.
+function Read-ImageContent([string] $Path, [hashtable] $Refused) {
     $content = [ordered]@{}
     $lists = [ordered]@{
         Apps = { Get-AppxProvisionedPackage -Path $Path | Select-Object DisplayName, PackageName }
@@ -379,7 +380,7 @@ function Read-ImageContent([string] $Path) {
     foreach ($name in $lists.Keys) {
         $clock = [Diagnostics.Stopwatch]::StartNew()
         $content[$name] = @()
-        try { $content[$name] = @(& $lists[$name]) } catch { Add-Check "Lecture de l'image : $name" 'ECHEC' $_.Exception.Message }
+        try { $content[$name] = @(& $lists[$name]) } catch { if ($null -ne $Refused) { $Refused[$name] = $_.Exception.Message } else { Add-Check "Lecture de l'image : $name" 'ECHEC' $_.Exception.Message } }
         Write-Host ('{0} : {1}, {2:N0} s' -f $name, $content[$name].Count, $clock.Elapsed.TotalSeconds)
     }
     [pscustomobject] $content
