@@ -38,28 +38,42 @@ public sealed class LanguageScriptTests : IDisposable
         }
     }
 
-    /// <summary>DISM simulé : /Get-… lit l'état, /Add-… et /Remove-… l'écrivent ; ce qui contient « refus » échoue.</summary>
+    /// <summary>
+    /// DISM simulé : /Get-… lit l'état, /Add-… et /Remove-… l'écrivent ; ce qui contient « refus », ou une ligne de ce fichier, échoue. Les
+    /// paquets de « attente » restent à finir : tant qu'il y en a, ou que pending.xml existe, aucun module ne part, sauf si « accepte » existe.
+    /// </summary>
     private string Dism()
     {
         var path = Path.Combine(_root, "dism.sh");
         File.WriteAllText(path, $$"""
             #!/bin/sh
             S='{{Path.Combine(_root, "etat")}}'
-            list() { [ -f "$S/$1" ] && while read -r l; do echo "$2 : $l"; echo "State : Installed"; echo; done < "$S/$1"; }
+            has() { [ -f "$S/$1" ] && grep -qiF -- "$2" "$S/$1"; }
+            list() { [ -f "$S/$1" ] && while read -r l; do echo "$2 : $l"; if has attente "$l"; then echo 'State : Install Pending'; else echo 'State : Installed'; fi; echo; done < "$S/$1"; }
             case "$*" in
               *Get-Packages*) list paquets 'Package Identity'; exit 0;;
               *Get-Capabilities*) list capacites 'Capability Identity'; echo 'Capability Identity : App.Absente~~~~0.0.1.0'; echo 'State : Not Present'; exit 0;;
-              *Get-Intl*) echo 'Default system UI language : fr-FR'; exit 0;;
+              *Get-Intl*) echo "Default system UI language : $(cat "$S/langue" 2>/dev/null || echo fr-FR)"; exit 0;;
               *Get-ProvisionedAppxPackages*) list applis 'PackageName'; exit 0;;
             esac
             shift
             verb="$1"; shift
             echo "$verb $1 $2" | sed 's# /LogPath.*##; s# /English.*##; s# *$##' >> "$S/appels"
             name="${1#*:}"
-            [ -f "$S/refus" ] && case "$verb" in *"$(cat "$S/refus")"*) exit 87;; esac
+            [ -f "$S/refus" ] && while read -r r || [ -n "$r" ]; do case "$verb $name" in *"$r"*) exit 87;; esac; done < "$S/refus"
             case "$*" in *refus*) exit 87;; *manque*) exit 1;; esac
             case "$verb" in
               /Add-Capability) echo "$name" >> "$S/capacites";;
+              /Add-Package) echo "$name" >> "$S/ajouts";;
+              /Set-AllIntl:*) has paquets "~${verb#*:}~" || has ajouts "${verb#*:}" || exit 87; echo "${verb#*:}" > "$S/langue";;
+              /Remove-Package)
+                case "$name" in *LanguagePack*)
+                  if [ ! -f "$S/accepte" ]; then
+                    { [ -f "$S/attente" ] || [ -f '{{Path.Combine(_root, "image")}}/Windows/WinSxS/pending.xml' ]; } && exit 47
+                    case "$name" in *"~$(cat "$S/langue" 2>/dev/null || echo fr-FR)~"*) exit 87;; esac
+                  fi;;
+                esac
+                grep -vxF -- "$name" "$S/paquets" > "$S/reste"; mv "$S/reste" "$S/paquets";;
               /Gen-LangINI) printf '[Available UI Languages]\r\nfr-FR = 3\r\n\r\n[Fallback Languages]\r\nfr-FR = en-us\r\n' > "${1#*:}/sources/lang.ini";;
             esac
             exit 0
@@ -78,12 +92,23 @@ public sealed class LanguageScriptTests : IDisposable
         preset.Languages.Sources = [@"D:\Langues"];
         edit(preset);
         var context = TestContexts.Create(preset, kind: kind, build: build, tools: new TestTools { DismPath = Dism() });
-        var script = ((PowerShellAction)Assert.Single(steps(context)).Actions[0]).Script
+
+        // Toutes les étapes, même après un échec, comme avec « poursuivre malgré les erreurs ».
+        var results = steps(context).ToList().ConvertAll(s => PwshRunner.Run(((PowerShellAction)s.Actions[0]).Script
             .Replace(@"D:\Langues", Source, StringComparison.Ordinal)
             .Replace(context.Target!.MountDirectory, Path.Combine(_root, "image"), StringComparison.Ordinal)
-            .Replace(context.Layout.MediaDirectory, Path.Combine(_root, "media"), StringComparison.Ordinal);
-        return PwshRunner.Run(script);
+            .Replace(context.Layout.MediaDirectory, Path.Combine(_root, "media"), StringComparison.Ordinal)));
+        Assert.NotEmpty(results);
+        return new PwshResult(results.Max(r => r.ExitCode), string.Join('\n', results.Select(r => r.Output)));
     }
+
+    /// <summary>Lignes du rapport de construction : état, nom et détail.</summary>
+    private static List<(string Status, string Name, string? Detail)> Report(PwshResult result) =>
+    [
+        .. result.Output.ReplaceLineEndings("\n").Split('\n').Where(l => l.StartsWith("##ntlike report ", StringComparison.Ordinal))
+            .Select(l => System.Text.Json.Nodes.JsonNode.Parse(l["##ntlike report ".Length..])!)
+            .Select(n => ((string)n["status"]!, (string)n["name"]!, (string?)n["detail"])),
+    ];
 
     [UnixPowerShellFact]
     public void Install_AddsWhatTheSourcesHave_AndSaysTheRest()
@@ -187,6 +212,66 @@ public sealed class LanguageScriptTests : IDisposable
                 "/Remove-ProvisionedAppxPackage /PackageName:Microsoft.LanguageExperiencePackca-ES_26100.1.1.0_neutral__8wekyb3d8bbwe",
             ],
             Calls);
+    }
+
+    private const string Pack = "Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584";
+    private const string Notepad = "Microsoft-Windows-Notepad-System-FoD-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584";
+
+    /// <summary>Image en français qui a encore l'espagnol, avec les textes français d'une fonctionnalité.</summary>
+    private void French()
+    {
+        File.WriteAllText(State("langue"), "es-ES");
+        File.WriteAllLines(State("paquets"),
+        [
+            Pack, Pack.Replace("fr-FR", "es-ES", StringComparison.Ordinal), Notepad,
+        ]);
+        File.WriteAllLines(State("capacites"), ["Language.Basic~~~fr-FR~0.0.1.0", "Language.OCR~~~fr-FR~0.0.1.0"]);
+    }
+
+    /// <summary>
+    /// DISM garde le module d'une image qui a une maintenance à finir, et celui de la langue du système : rien d'autre ne part, l'étape échoue
+    /// et le rapport le dit. S'il l'accepte, tout part.
+    /// </summary>
+    [UnixPowerShellTheory]
+    [InlineData("fichier", false)]
+    [InlineData("paquet", false)]
+    [InlineData("système", false)]
+    [InlineData("fichier", true)]
+    [InlineData("système", true)]
+    public void Remove_WhenDismKeepsThePack_LeavesTheLanguageWhole(string reason, bool isAccepted)
+    {
+        French();
+        switch (reason)
+        {
+            case "fichier":
+                Directory.CreateDirectory(Path.Combine(_root, "image", "Windows", "WinSxS"));
+                File.WriteAllText(Path.Combine(_root, "image", "Windows", "WinSxS", "pending.xml"), "x");
+                break;
+            case "paquet":
+                File.WriteAllText(State("attente"), Notepad);
+                break;
+            default:
+                File.WriteAllText(State("langue"), "fr-FR");
+                break;
+        }
+
+        if (isAccepted)
+        {
+            File.WriteAllText(State("accepte"), string.Empty);
+        }
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.Add, p => p.Languages.Remove = ["fr-FR"]);
+
+        Assert.Equal(isAccepted, result.Succeeded);
+        Assert.Equal("/Remove-Package /PackageName:" + Pack, Calls[0]);
+        Assert.Equal(isAccepted ? 3 : 1, Calls.Length);
+        if (!isAccepted)
+        {
+            var (status, name, detail) = Assert.Single(Report(result));
+            Assert.Equal(("refused", "fr-FR"), (status, name));
+            Assert.Contains("rien n'a été retiré", detail, StringComparison.Ordinal);
+            Assert.Contains(reason == "système" ? "langue du système (DISM : 87)" : "premier démarrage (DISM : 47)", detail, StringComparison.Ordinal);
+        }
     }
 
     [UnixPowerShellFact]

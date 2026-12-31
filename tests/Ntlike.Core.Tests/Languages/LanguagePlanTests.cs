@@ -70,6 +70,7 @@ public class LanguagePlanTests
         step.Id.Split(':')[1] switch
         {
             var id when id.StartsWith("languages-add", StringComparison.Ordinal) => "langues",
+            var id when id.StartsWith("languages-remove", StringComparison.Ordinal) => "retrait",
             var id when id.StartsWith("languages.", StringComparison.Ordinal) => id,
             var id when id.StartsWith("capabilities-add", StringComparison.Ordinal) => "fonctionnalités",
             _ when step.Actions.Any(a => a.Guard is UpdatePackageGuard { IsPreparation: false }) => "mise à jour " + string.Join('+', step.Actions.Select(a => a.Guard).OfType<UpdatePackageGuard>().SelectMany(g => g.Calls).Select(c => c.File.KbNumber).Distinct()),
@@ -120,7 +121,7 @@ public class LanguagePlanTests
         });
 
         var order = Order(plan, "install#1").Where(k => k != "languages.verify" && k != "languages.media");
-        Assert.Equal(changesOnly ? ["langues", "mise à jour 5072033"] : ["mise à jour 5072033"], order);
+        Assert.Equal(changesOnly ? ["langues", "retrait", "mise à jour 5072033"] : ["mise à jour 5072033"], order);
     }
 
     /// <summary>Une langue déjà dans l'image, avec des composants demandés : la mise à jour ne repasse que pour ce qui est ajouté.</summary>
@@ -166,6 +167,9 @@ public class LanguagePlanTests
             p.Languages.Remove = ["fr-FR"];
         });
 
+        // Une langue que DISM garde n'arrête pas la construction, à la différence d'une langue de l'édition qui manque.
+        Assert.Equal(FailurePolicy.Abort, plan.Steps.Single(s => s.Id.Contains("languages-add", StringComparison.Ordinal)).OnFailure);
+        Assert.Equal(FailurePolicy.Continue, plan.Steps.Single(s => s.Id.Contains("languages-remove", StringComparison.Ordinal)).OnFailure);
         var script = Script(plan, "languages-add");
         string[] expected = ["Language.Basic~~~de-DE~0.0.1.0", "Language.OCR~~~de-DE~0.0.1.0", "Language.Handwriting~~~de-DE~0.0.1.0", "Language.TextToSpeech~~~de-DE~0.0.1.0", "Language.Speech~~~de-DE~0.0.1.0"];
         Assert.Equal(expected, expected.OrderBy(e => script.IndexOf(e, StringComparison.Ordinal)));
@@ -216,7 +220,7 @@ public class LanguagePlanTests
         Assert.DoesNotContain(plan.Steps, s => s.Title.Contains("retrait de", StringComparison.Ordinal) && s.Id.StartsWith("install#1:", StringComparison.Ordinal));
         var german = Script(plan, "install#3:languages-add");
         Assert.Contains("'/Set-AllIntl:de-DE'", german, StringComparison.Ordinal);
-        Assert.Contains("'fr-FR'", german, StringComparison.Ordinal);
+        Assert.Contains("'fr-FR'", Script(plan, "install#3:languages-remove"), StringComparison.Ordinal);
         Assert.DoesNotContain("es-ES", german, StringComparison.Ordinal);
         Assert.Contains(plan.Issues, i => i.Code == LanguageIssueCodes.LayoutEditions && i.Message.Contains("6 éditions", StringComparison.Ordinal));
 
@@ -503,6 +507,11 @@ public class LanguagePlanTests
 
         var first = Kept(Build(p => Edit(p, "de-DE")));
         Assert.Equal(first, Kept(Build(p => Edit(p, "de-DE"))));
+
+        // Une langue refusée n'arrête pas la construction : l'image incomplète n'est pas gardée pour la suivante.
+        var plan = Build(p => { Edit(p, "de-DE"); p.Languages.Remove = ["en-*"]; });
+        var since = plan.Steps.Single(s => s.Id.Contains("serviced-image.keep", StringComparison.Ordinal)).CleanSince;
+        Assert.InRange(plan.Steps.FindIndex(s => s.Id == since), 0, plan.Steps.FindIndex(s => s.Id.Contains("languages-remove", StringComparison.Ordinal)));
         Assert.NotEqual(first, Kept(Build(p => Edit(p, "es-ES"))));
         Assert.NotEqual(first, Kept(Build(p => Edit(p, "de-DE"), Inputs().AddFile(Iso, 1L << 30))));
     }

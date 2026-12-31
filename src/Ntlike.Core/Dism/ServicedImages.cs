@@ -110,7 +110,7 @@ public static partial class ServicedImages
                 : [];
         }
 
-        return [.. ResumePointPlanner.Keep(context, always: true), Keep(context, target, file)];
+        return [.. ResumePointPlanner.Keep(context, always: true), Keep(context, target, file, segment.FirstOrDefault()?.Id)];
     }
 
     /// <summary>Met les éditions gardées à leur place dans l'image de travail, avant de la monter ; les autres éditions gardent leur index.</summary>
@@ -146,7 +146,7 @@ public static partial class ServicedImages
         };
     }
 
-    private static PlanStep Keep(PlanContext context, ImageTarget target, string file)
+    private static PlanStep Keep(PlanContext context, ImageTarget target, string file, string? first)
     {
         // install.wim est monté : DISM exporte depuis une copie, celle du point de reprise s'il en garde une.
         var resume = context.Preset.Build.ResumePoint == ResumePointKind.Copy ? ResumePointPlanner.CopyFile(context, target) : null;
@@ -168,7 +168,8 @@ public static partial class ServicedImages
             ],
             FailurePolicy.Continue,
             [.. resume is null ? [new DeletePathAction(copy) { Recurse = false }] : (PlanAction[])[], new DeletePathAction(export) { Recurse = false }],
-            [new DiskSpaceNeed(copy, (resume is null ? 2 : 1) * DiskSpaceNeed.Media)]);
+            [new DiskSpaceNeed(copy, (resume is null ? 2 : 1) * DiskSpaceNeed.Media)],
+            first);
     }
 
     /// <summary>Une seule image est gardée par preset et par édition : la précédente ne correspond plus à ce que fait le preset.</summary>
@@ -191,7 +192,7 @@ public static partial class ServicedImages
     }
 
     private static PlanStep Step(
-        PlanContext context, ImageTarget target, string name, string title, List<PlanAction> actions, FailurePolicy onFailure, List<PlanAction>? last = null, IReadOnlyList<DiskSpaceNeed>? space = null) => new()
+        PlanContext context, ImageTarget target, string name, string title, List<PlanAction> actions, FailurePolicy onFailure, List<PlanAction>? last = null, IReadOnlyList<DiskSpaceNeed>? space = null, string? cleanSince = null) => new()
         {
             Id = context.StepId(name),
             Title = title,
@@ -202,6 +203,7 @@ public static partial class ServicedImages
             Actions = actions,
             Finally = last ?? [],
             DiskSpace = space ?? [],
+            CleanSince = cleanSince,
         };
 
     /// <summary>Relevés de l'image d'origine : le rapport et le contrôle des fonctions protégées s'y comparent.</summary>

@@ -60,7 +60,7 @@ public sealed class LanguageScriptFileTests : IDisposable
         var mounted = TestContexts.WimRequest(indexes: 1);
         mounted.ExistingMountDirectory = @"D:\ntlike-langues\montage-construit";
         var removed = Steps(presets[1], mounted, "de-DE", "fr-FR");
-        Assert.Contains(removed, id => id.StartsWith("install#1:languages-add:", StringComparison.Ordinal));
+        Assert.Contains(removed, id => id.StartsWith("install#1:languages-remove:", StringComparison.Ordinal));
         Assert.DoesNotContain(removed, id => id.StartsWith("winre", StringComparison.Ordinal) || id.StartsWith("boot", StringComparison.Ordinal));
     }
 

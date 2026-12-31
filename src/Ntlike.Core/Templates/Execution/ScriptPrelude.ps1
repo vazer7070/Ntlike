@@ -2143,6 +2143,7 @@ function Invoke-NtlStep {
         [Parameter(Mandatory = $true)][string]$Title,
         [string]$Target,
         [ValidateSet('Abort', 'Continue')][string]$OnFailure = 'Abort',
+        [int]$CleanSince = 0,
         [string]$OpensScope,
         [string]$RequiredFile,
         [scriptblock[]]$Rollback = @(),
@@ -2179,6 +2180,11 @@ function Invoke-NtlStep {
         Add-NtlWarning -Message ($subject + ' ignoré, fichier absent : ' + $RequiredFile)
         Add-NtlResult -Number $Number -Id $Id -Title $Title -Outcome 'NotRun'
         $script:NtlAbandonedUntil = Get-NtlLastStepOfScope -Number $Number -Id $OpensScope
+        return
+    }
+    if ($CleanSince -gt 0 -and @($script:NtlFailedSteps | Where-Object { $_['Number'] -ge $CleanSince }).Count -gt 0) {
+        Add-NtlWarning -Message ($Title + ' : non faite, une étape a échoué')
+        Add-NtlResult -Number $Number -Id $Id -Title $Title -Outcome 'NotRun'
         return
     }
     $header = 'Étape ' + $Number + '/' + $script:NtlStepCount + ' : ' + $Title + ' [' + $Id + ']'

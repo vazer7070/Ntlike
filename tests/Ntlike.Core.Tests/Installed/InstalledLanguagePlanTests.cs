@@ -174,7 +174,7 @@ public sealed class InstalledLanguagePlanTests
 
         var plan = Build(preset, Off, inputs: Sources("de-DE"));
 
-        Assert.Equal(["prepare", "installed-apps", "updates-cu-ssu", "languages-add", "updates-cu", "installed-apps", "languages.verify", "cleanup"], Ids(plan));
+        Assert.Equal(["prepare", "installed-apps", "updates-cu-ssu", "languages-add", "languages-remove", "updates-cu", "installed-apps", "languages.verify", "cleanup"], Ids(plan));
         Assert.All(plan.Steps, s => Assert.Equal(Off.Label, s.TargetLabel));
         var script = Assert.Single(plan.Steps.ActionsOf<PowerShellAction>(), a => a.Script.Contains("/Set-AllIntl:de-DE", StringComparison.Ordinal)).Script;
         Assert.Contains("'E:\\", script, StringComparison.Ordinal);

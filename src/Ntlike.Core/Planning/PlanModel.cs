@@ -180,6 +180,9 @@ public sealed class PlanStep
     /// </summary>
     public ScopeCommit? Commits { get; init; }
 
+    /// <summary>Étape à partir de laquelle un échec, même toléré, fait passer celle-ci : ce qu'elle garde serait incomplet. Null = toujours exécutée.</summary>
+    public string? CleanSince { get; init; }
+
     public override string ToString() => $"{Id} — {Title}";
 }
 
