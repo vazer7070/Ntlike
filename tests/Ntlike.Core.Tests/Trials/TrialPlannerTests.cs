@@ -6,6 +6,7 @@ using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Trials;
 using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
@@ -227,6 +228,18 @@ public sealed class TrialPlannerTests
         preset.Output.RemoveOtherEditions = true;
         inputs.SetEditions(Wim, Edition(1, "Windows 11 Home", "Core"), Edition(2, "Windows 11 Pro", "Professional"));
         Assert.Equal(2, Of(preset, build: new BuildJournal { Workspace = @"D:\NTLike", Id = "B1", Indexes = [1, 6], Editions = ["Windows 11 Home", "Windows 11 Pro"] }).Index);
+
+        // Nommée comme dans l'image d'origine, puis renommée par la construction : le journal garde les deux noms.
+        (preset.Unattend.EditionName, preset.Unattend.EditionIndex) = ("Windows 11 Pro", null);
+        var request = TestContexts.IsoRequest(1, 6);
+        request.KnownImages = [Edition(1, "Windows 11 Famille", "Core"), Edition(6, "Windows 11 Professionnel", "Professional")];
+        (request.KnownImages[0].ImageName, request.KnownImages[1].ImageName) = ("Windows 11 Home", "Windows 11 Pro");
+        var journal = BuildJournal.For(new PlanBuilder().Build(new Preset { Name = "Poste" }, request));
+        Assert.Equal([("Windows 11 Famille", "Windows 11 Home"), ("Windows 11 Professionnel", "Windows 11 Pro")], journal.Editions.Zip(journal.ImageNames));
+        inputs.SetEditions(Wim, Edition(1, "Accueil", "Core"), Edition(2, "Poste", "Professional"));
+        Assert.Equal(2, Of(preset, build: journal).Index);
+        (preset.Unattend.EditionName, preset.Unattend.EditionIndex) = (null, 6);
+        inputs.SetEditions(Wim, Edition(1, "Windows 11 Home", "Core"), Edition(2, "Windows 11 Pro", "Professional"));
 
         // Rien ne la dit : la première, avec une remarque ; un numéro absent est une erreur.
         plan = Of(preset);

@@ -198,7 +198,7 @@ public sealed partial class BuildQueueViewModel : ObservableObject
             Name = _session.Preset.Name is { Length: > 0 } name ? name : WinPath.GetFileNameWithoutExtension(_session.PresetPath!),
             Source = request.SourcePath,
         };
-        item.Editions.AddRange(request.Indexes.Select(i => request.KnownImages.FirstOrDefault(k => k.Index == i) is { } known ? new BuildQueueEdition(i, known.Name, known.EditionId) : new BuildQueueEdition(i)));
+        item.Editions.AddRange(request.Indexes.Select(i => request.KnownImages.FirstOrDefault(k => k.Index == i) is { } known ? BuildQueueEdition.Of(known) : new BuildQueueEdition(i)));
         var added = _queue.Add(item, request.WorkspaceRoot);
         Reload();
         Selected = Rows.FirstOrDefault(r => r.Id == added.Id);

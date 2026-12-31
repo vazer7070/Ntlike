@@ -87,6 +87,9 @@ public sealed record BuildContents
     /// <summary>Éditions traitées, ou systèmes d'une image Linux.</summary>
     public IReadOnlyList<string> Editions { get; init; } = [];
 
+    /// <summary>Noms de ces éditions dans l'image (<c>NAME</c>) ; vide si ce sont ceux de <see cref="Editions"/>.</summary>
+    public IReadOnlyList<string> ImageNames { get; init; } = [];
+
     /// <summary>Index demandés ; vide = tous.</summary>
     public IReadOnlyList<int> Indexes { get; init; } = [];
 

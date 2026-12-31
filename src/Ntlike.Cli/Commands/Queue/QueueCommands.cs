@@ -127,7 +127,7 @@ internal sealed class QueueAddCommand(IAnsiConsole console, IHostEnvironment hos
         try
         {
             var images = ConversionSourceReader.Read(host.ToLocalPath(source) ?? source).Images.Select(i => i.AsShown()).ToList();
-            return Image.ImageArguments.Select(images, indexes, source).Select(i => new BuildQueueEdition(i.Index, i.Name, i.EditionId)).ToList();
+            return Image.ImageArguments.Select(images, indexes, source).Select(BuildQueueEdition.Of).ToList();
         }
         catch (ConversionSourceException)
         {

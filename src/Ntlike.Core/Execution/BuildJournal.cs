@@ -182,6 +182,9 @@ public sealed class BuildJournal
     /// <summary>Éditions traitées, ou systèmes d'une image Linux.</summary>
     public List<string> Editions { get; init; } = [];
 
+    /// <summary>Noms de ces éditions dans l'image (<c>NAME</c>) ; vide si ce sont ceux de <see cref="Editions"/>, et dans un journal plus ancien.</summary>
+    public List<string> ImageNames { get; init; } = [];
+
     /// <summary>Image source, puis fichiers dont dépend toute la construction.</summary>
     public List<JournalFile> Sources { get; set; } = [];
 
@@ -365,6 +368,7 @@ public sealed class BuildJournal
             WinREPerEdition = contents.WinREPerEdition,
             Indexes = [.. contents.Indexes],
             Editions = [.. contents.Editions],
+            ImageNames = [.. contents.ImageNames],
             Sources = [new JournalFile(contents.SourcePath, 0, default, 0)],
             Steps = [.. plan.Steps.Select(s => new JournalStep
             {

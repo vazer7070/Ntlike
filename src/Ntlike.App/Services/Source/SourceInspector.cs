@@ -413,7 +413,7 @@ public sealed class SourceInspector
                 }
 
                 var known = Editions.FirstOrDefault(e => e.Index == index);
-                return EditionMatch.Find(editions, index, known?.Name, known?.EditionId);
+                return EditionMatch.Find(editions, index, known?.Name, known?.EditionId, known?.ImageName ?? known?.Name);
             }
         }
 

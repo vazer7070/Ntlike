@@ -525,7 +525,9 @@ public static class TrialPlanner
                 return named;
             }
 
-            var place = build?.Editions.FindIndex(e => string.Equals(e, name, StringComparison.OrdinalIgnoreCase)) ?? -1;
+            // La construction a pu renommer l'édition : son journal garde le nom montré et celui de l'image d'origine.
+            var place = new[] { build?.Editions, build?.ImageNames }
+                .Select(names => names?.FindIndex(e => string.Equals(e, name, StringComparison.OrdinalIgnoreCase)) ?? -1).FirstOrDefault(i => i >= 0, -1);
             if (place < 0 || place >= build!.Indexes.Count)
             {
                 return null;
