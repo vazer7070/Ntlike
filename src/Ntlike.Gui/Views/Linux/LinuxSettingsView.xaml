@@ -82,7 +82,7 @@
             <DataGridTemplateColumn Header="Appliquer" Width="78" CanUserResize="False" SortMemberPath="IsApplied">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding IsApplied}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+                  <CheckBox IsChecked="{Binding IsApplied, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
@@ -101,7 +101,7 @@
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <Grid>
-                    <ComboBox Margin="0,1" MinHeight="28" Padding="8,3" ItemsSource="{Binding Choices}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedChoice}"
+                    <ComboBox Margin="0,1" MinHeight="28" Padding="8,3" ItemsSource="{Binding Choices}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedChoice, UpdateSourceTrigger=PropertyChanged}"
                               infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="{Binding Name}"
                               Visibility="{Binding HasChoices, Converter={StaticResource BoolToVisibility}}" />
                     <DockPanel Visibility="{Binding HasText, Converter={StaticResource BoolToVisibility}}">

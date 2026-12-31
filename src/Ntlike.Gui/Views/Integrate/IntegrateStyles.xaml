@@ -93,7 +93,7 @@
 
   <DataTemplate x:Key="ContentNameCell">
     <DockPanel x:Name="Panel" ToolTip="{Binding ToolTip}">
-      <ToggleButton DockPanel.Dock="Left" Margin="-4,0,4,0" IsChecked="{Binding IsExpanded}" Style="{StaticResource GroupToggle}" AutomationProperties.Name="Ouvrir le groupe"
+      <ToggleButton DockPanel.Dock="Left" Margin="-4,0,4,0" IsChecked="{Binding IsExpanded, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource GroupToggle}" AutomationProperties.Name="Ouvrir le groupe"
                     Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}}" />
       <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Style="{StaticResource CaptionText}" Margin="8,0,0,0" VerticalAlignment="Center"
                  Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}}" />
@@ -107,11 +107,11 @@
   </DataTemplate>
 
   <DataTemplate x:Key="ContentAddCell">
-    <CheckBox IsChecked="{Binding IsAdded}" Style="{StaticResource ListCheckBox}" AutomationProperties.Name="{Binding Name}" />
+    <CheckBox IsChecked="{Binding IsAdded, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ListCheckBox}" AutomationProperties.Name="{Binding Name}" />
   </DataTemplate>
 
   <DataTemplate x:Key="ContentRemoveCell">
-    <CheckBox IsChecked="{Binding IsRemoved}" Style="{StaticResource ListCheckBox}" AutomationProperties.Name="{Binding Name}" />
+    <CheckBox IsChecked="{Binding IsRemoved, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ListCheckBox}" AutomationProperties.Name="{Binding Name}" />
   </DataTemplate>
 
   <!-- Ce que fait le preset, et le risque ou le problème. -->

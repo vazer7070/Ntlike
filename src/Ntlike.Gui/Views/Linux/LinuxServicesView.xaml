@@ -82,7 +82,7 @@
             <DataGridTemplateColumn Header="Au démarrage" Width="136" SortMemberPath="Choice">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <ComboBox Margin="0,1" MinHeight="28" Padding="8,3" ItemsSource="{Binding Options}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedChoice}"
+                  <ComboBox Margin="0,1" MinHeight="28" Padding="8,3" ItemsSource="{Binding Options}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedChoice, UpdateSourceTrigger=PropertyChanged}"
                             infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="{Binding Unit}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>

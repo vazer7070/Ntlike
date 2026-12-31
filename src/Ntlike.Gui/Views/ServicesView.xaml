@@ -125,7 +125,7 @@
             <DataGridTemplateColumn Header="Démarrage" Width="146" SortMemberPath="Mode">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <ComboBox Margin="0,1" MinHeight="28" Padding="8,3" ItemsSource="{Binding Modes}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedMode}"
+                  <ComboBox Margin="0,1" MinHeight="28" Padding="8,3" ItemsSource="{Binding Modes}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedMode, UpdateSourceTrigger=PropertyChanged}"
                             infra:ComboBoxWheel.PassThrough="True" AutomationProperties.Name="{Binding Name}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
@@ -134,7 +134,7 @@
                                     Visibility="{Binding Data.AllowsRemoval, Source={StaticResource Page}, Converter={StaticResource BoolToVisibility}}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding IsRemoved}" Style="{StaticResource RowCheckBox}" ToolTip="{Binding RemovalToolTip}" AutomationProperties.Name="{Binding Name}" />
+                  <CheckBox IsChecked="{Binding IsRemoved, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" ToolTip="{Binding RemovalToolTip}" AutomationProperties.Name="{Binding Name}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
@@ -198,7 +198,7 @@
             <DataGridTemplateColumn Header="" Width="34" CanUserResize="False">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding IsEnabled}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
+                  <CheckBox IsChecked="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource RowCheckBox}" AutomationProperties.Name="{Binding Name}" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
