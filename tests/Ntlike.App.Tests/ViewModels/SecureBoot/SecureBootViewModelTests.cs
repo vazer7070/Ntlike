@@ -2,6 +2,8 @@ using Ntlike.App.Messages;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Tests.Infrastructure;
+using Ntlike.App.Tests.ViewModels.Deploy;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.SecureBoot;
 using Ntlike.Core.Deployment.Reports;
@@ -132,6 +134,22 @@ public sealed class SecureBootViewModelTests : IDisposable
         Assert.Equal((IsoBootCertificate.Pca2011, IsoBootCertificate.Pca2011), (_host.Session.Preset.Output.IsoBootCertificate, _host.Session.Preset.Deployment.Network.BootCertificate));
         Assert.True(_host.Session.IsDirty);
     }
+
+    /// <summary>Un jeton FOG refusé en cours de route se dit comme sur la page FOG ; il arrêtait la lecture par une exception.</summary>
+    [Fact]
+    public void Fleet_SaysThatTheServerRefuses() => UiThread.Run(async () =>
+    {
+        using var fog = new FogHost();
+        await fog.ConnectAsync();
+        var page = fog.Host.Get<SecureBootViewModel>();
+        Assert.True(page.ReadFleetCommand.CanExecute(null));
+        fog.Site.Intercept = (_, _) => new HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized);
+
+        await page.ReadFleetCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("FOG refuse ces identifiants.", Assert.Single(fog.Dialogs.Messages, m => m.Kind == "error").Message, StringComparison.Ordinal);
+        Assert.False(page.Operation.IsRunning);
+    });
 
     [Fact]
     public async Task ThisComputer_IsATabOfTheInstalledPage()
