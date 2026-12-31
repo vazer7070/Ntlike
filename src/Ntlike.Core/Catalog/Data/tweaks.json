@@ -3801,7 +3801,8 @@
       ],
       "conflicts": [
         "edge.enforce-smartscreen",
-        "security.enforce-smartscreen"
+        "security.enforce-smartscreen",
+        "store.apps-only"
       ],
       "notes": "Supprime une protection importante contre les logiciels malveillants et l'hameçonnage.",
       "source": "docs/dev/research/catalogs.md, R98"
@@ -4921,6 +4922,57 @@
         }
       ],
       "source": "WindowsStore.admx"
+    },
+    {
+      "id": "store.apps-only",
+      "name": "N'installer que les applications du Store",
+      "description": "Un programme téléchargé ailleurs est refusé, tant que l'ordinateur est en ligne.",
+      "category": "Microsoft Store",
+      "risk": "caution",
+      "minBuild": 15063,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\SmartScreen",
+          "name": "ConfigureAppInstallControlEnabled",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\SmartScreen",
+          "name": "ConfigureAppInstallControl",
+          "type": "string",
+          "data": "StoreOnly"
+        }
+      ],
+      "conflicts": [
+        "store.apps-anywhere",
+        "security.disable-smartscreen"
+      ],
+      "source": "SmartScreen.admx"
+    },
+    {
+      "id": "store.apps-anywhere",
+      "name": "Applications de toute origine, sans avertissement",
+      "description": "Windows ne propose plus le Store à la place d'un programme téléchargé ; le choix disparaît des Paramètres.",
+      "category": "Microsoft Store",
+      "risk": "safe",
+      "minBuild": 15063,
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\SmartScreen",
+          "name": "ConfigureAppInstallControlEnabled",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\SmartScreen",
+          "name": "ConfigureAppInstallControl",
+          "type": "string",
+          "data": "Anywhere"
+        }
+      ],
+      "conflicts": [
+        "store.apps-only"
+      ],
+      "source": "SmartScreen.admx"
     },
     {
       "id": "power.high-performance",
