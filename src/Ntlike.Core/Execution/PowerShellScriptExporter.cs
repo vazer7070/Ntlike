@@ -1290,6 +1290,11 @@ public sealed class PowerShellScriptExporter
                 sb.Append(" -Returned");
             }
 
+            if (action.MayBeUnsupported)
+            {
+                sb.Append(" -MayBeUnsupported");
+            }
+
             if (action.ContinueOnItemError)
             {
                 sb.Append(" -ContinueOnItemError");

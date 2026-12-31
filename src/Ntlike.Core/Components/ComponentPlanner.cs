@@ -57,7 +57,7 @@ public static class ComponentPlanner
                 context,
                 "appx-remove",
                 $"Suppression des applications provisionnées ({Count(appx.Count, "motif")})",
-                new RemoveProvisionedAppxAction(image, appx) { Protected = ProtectedOf(context, RemovalList.Appx), Description = $"Supprime les applications provisionnées : {PlanningSupport.FormatList(appx, 10)}" }));
+                new RemoveProvisionedAppxAction(image, appx) { Protected = ProtectedOf(context, RemovalList.Appx), MayBeUnsupported = target.Info?.IsServerCore == true || build < 9200, Description = $"Supprime les applications provisionnées : {PlanningSupport.FormatList(appx, 10)}" }));
         }
 
         var capabilities = PatternsOf(context, ComponentKind.Capability, options.RemoveCapabilities, "components.removeCapabilities", build);
@@ -67,7 +67,7 @@ public static class ComponentPlanner
                 context,
                 "capabilities-remove",
                 $"Suppression des capacités ({Count(capabilities.Count, "motif")})",
-                new RemoveCapabilitiesAction(image, capabilities) { Protected = ProtectedOf(context, RemovalList.Capabilities), Description = $"Supprime les capacités : {PlanningSupport.FormatList(capabilities, 10)}" }));
+                new RemoveCapabilitiesAction(image, capabilities) { Protected = ProtectedOf(context, RemovalList.Capabilities), MayBeUnsupported = build < 10240, Description = $"Supprime les capacités : {PlanningSupport.FormatList(capabilities, 10)}" }));
         }
 
         var features = PatternsOf(context, ComponentKind.Feature, options.DisableFeatures, "components.disableFeatures", build);

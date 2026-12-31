@@ -1825,6 +1825,7 @@ function Invoke-NtlDismPatternRemoval {
         [string]$Description = 'Action DISM dynamique',
         [switch]$IncludeDisabled,
         [switch]$Returned,
+        [switch]$MayBeUnsupported,
         [switch]$ContinueOnItemError
     )
     $wanted = New-NtlPatternSet -Patterns $Patterns -Protected $Protected
@@ -1841,7 +1842,12 @@ function Invoke-NtlDismPatternRemoval {
         throw
     }
     catch {
-        throw ('Impossible de lister les ' + $Label + ' de l''image ' + $Image + ' : ' + (Get-NtlErrorText $_))
+        $failure = 'Impossible de lister les ' + $Label + ' de l''image ' + $Image + ' : ' + (Get-NtlErrorText $_)
+        if (-not $MayBeUnsupported) {
+            throw $failure
+        }
+        Add-NtlWarning -Message $failure
+        return
     }
     $items = ConvertFrom-NtlDismList -Lines $script:NtlLastOutput
     $selected = New-Object System.Collections.ArrayList
