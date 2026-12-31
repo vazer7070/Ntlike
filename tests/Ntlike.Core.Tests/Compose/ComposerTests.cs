@@ -733,6 +733,10 @@ public sealed class ComposerTests : IAsyncLifetime
         var edition = Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Du disque.iso")));
         Assert.Equal(("Professional", 8037), (edition.EditionId, edition.ServicePackBuild!.Value));
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+
+        // Le fichier de ce support ne dit que 26100 : l'image n'est pas prise pour une 24H2, dont rien ne paraît plus.
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+        Assert.Equal(["Mise à jour publiée : KB5100002 (mise à jour cumulative)."], (await _world.CreateComposer().LookAsync(composition, refresh: true)).Reasons);
     }
 
     /// <summary>L'emplacement changé, « à jour » laisserait le nouveau dossier vide jusqu'à la prochaine publication de Microsoft.</summary>

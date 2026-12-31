@@ -78,6 +78,9 @@ public static class WindowsReleases
         .Select(g => g.OrderBy(r => r.Build).ToList())
         .ToDictionary(g => g[0].Build, g => g[0] with { Label = $"{g[0].Label} à {g[^1].Label}", Candidates = g });
 
+    /// <summary>Ce build d'un Windows client est celui d'une base que d'autres versions partagent : à lui seul, il n'en dit aucune.</summary>
+    internal static bool IsShared(int build) => Shared.ContainsKey(build);
+
     /// <summary>Nom d'une famille (ex. <c>Windows Server</c>).</summary>
     public static string NameOf(WindowsFamily family) => family switch
     {
