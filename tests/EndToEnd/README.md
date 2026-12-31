@@ -48,7 +48,7 @@ variante **leger**.
 Le mode **retraits** lance `Test-Protection.ps1`, puis `Test-Resume.ps1`, qui compare ses reprises à l'image du premier : une heure ; vingt minutes
 pour la variante **leger**, qui n'en garde que les premières parties.
 Le mode **compose** lance `Test-Compose.ps1` : deux à trois heures ; une heure avec la seule mise à jour de .NET pour la variante **leger**.
-Le mode **convertir** lance `Test-Convert.ps1` : une heure et quart ; un quart d'heure pour la variante **leger** (`-Quick`), qui s'en tient à `boot.wim`, après la conversion de l'ISO entière en simulation : ni image d'installation entière,
+Le mode **convertir** lance `Test-Convert.ps1` : une heure et quart ; un quart d'heure pour la variante **leger** (`-Quick`), qui s'en tient à `boot.wim` : ni image d'installation entière,
 ni clé FAT32, ni disque virtuel, ni capture, ni ESD.
 Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leger**. Le mode **essai** lance `Test-Trial.ps1`, avec `-Quick` pour la variante **leger**.
 Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1`,
