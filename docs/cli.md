@@ -1824,7 +1824,7 @@ les autres choix restent.
 | `-p`, `--preset <FICHIER>` | Preset appliqué à l'image, publication comprise. `none` : aucun. |
 | `--release <VERSION>` | Version (`25H2`, `24.04`). Par défaut, ou `none` : la plus récente à chaque mise à jour. |
 | `--restart` | Recommence une construction arrêtée au lieu de la reprendre. |
-| `-s`, `--source <IMAGE>` | ISO ou dossier du disque, à la place d'un téléchargement. `none` : télécharger. |
+| `-s`, `--source <IMAGE>` | ISO, dossier ou fichier `.wim`, `.esd` ou `.swm` du disque, à la place d'un téléchargement. `none` : télécharger. |
 | `--system <SYSTEME>` | `windows11` (par défaut), `windows10`, `server`, ou une distribution (`ubuntu`, `debian`…). |
 | `--trial <CHOIX>` | Essai avant publication : `required`, `whenPossible` ou `none` (par défaut). |
 | `--updates <CHOIX>` | `latest` (par défaut), `none`, ou un build ou numéro KB à atteindre (`26100.4349`, `KB5060842`). |
@@ -1896,11 +1896,11 @@ Garde une composition ou change ses choix, sans construire. Sans nom, il est tir
 | `--edition <EDITION>` | Édition ou index ; répétable. Linux : partie du nom du fichier. `none` : toutes. |
 | `--evaluation` | Support d'évaluation de Microsoft. |
 | `--format <FORMAT>` | `iso` (par défaut), `folder` ou `wim`. |
-| `--language <LANGUE>` | Langue, celle de l'installation d'abord ; répétable. |
+| `--language <LANGUE>` | Langue, celle de l'installation d'abord ; répétable. Par défaut : `fr-FR` ; avec `--source`, celles de l'image. |
 | `-o`, `--output <CHEMIN>` | Fichier ou dossier produit. Par défaut, ou `none` : `Output` de l'espace de travail. |
 | `-p`, `--preset <FICHIER>` | Preset appliqué à l'image, publication comprise. `none` : aucun. |
 | `--release <VERSION>` | Version. Par défaut, ou `none` : la plus récente à chaque mise à jour. |
-| `-s`, `--source <IMAGE>` | ISO ou dossier du disque, à la place d'un téléchargement. `none` : télécharger. |
+| `-s`, `--source <IMAGE>` | ISO, dossier ou fichier `.wim`, `.esd` ou `.swm` du disque, à la place d'un téléchargement. `none` : télécharger. |
 | `--system <SYSTEME>` | `windows11` (par défaut), `windows10`, `server`, ou une distribution. |
 | `--trial <CHOIX>` | Essai avant publication : `required`, `whenPossible` ou `none` (par défaut). |
 | `--updates <CHOIX>` | `latest` (par défaut), `none`, ou un build ou numéro KB à atteindre. |

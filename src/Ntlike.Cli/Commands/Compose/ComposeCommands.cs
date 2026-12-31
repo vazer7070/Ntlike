@@ -58,7 +58,7 @@ internal abstract class ComposeDefinitionSettings : ComposeSettings
     public string[] Editions { get; set; } = [];
 
     [CommandOption("--language <LANGUE>")]
-    [Description("Langue (fr-FR), celle de l'installation d'abord ; répétable.")]
+    [Description("Langue (fr-FR), celle de l'installation d'abord ; répétable. Avec --source : par défaut, celles de l'image.")]
     public string[] Languages { get; set; } = [];
 
     [CommandOption("--architecture <ARCHITECTURE>")]
@@ -70,7 +70,7 @@ internal abstract class ComposeDefinitionSettings : ComposeSettings
     public bool Evaluation { get; set; }
 
     [CommandOption("-s|--source <IMAGE>")]
-    [Description("Image du disque à la place d'un téléchargement : ISO ou dossier. « none » : télécharger.")]
+    [Description("Image du disque à la place d'un téléchargement : ISO, dossier ou fichier .wim, .esd ou .swm. « none » : télécharger.")]
     public string? Source { get; set; }
 
     [CommandOption("--updates <CHOIX>")]
