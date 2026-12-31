@@ -299,6 +299,25 @@ public sealed class DomainJoinWaitTests
         Assert.Contains("LOG|Warning|L'identifiant de l'ordinateur n'a pas pu être noté sur le compte UCA4BBCC010203.", kept);
     }
 
+    /// <summary>La redirection du flux d'erreur d'un programme arrêterait l'étape rejouée par Windows PowerShell 5.1 à la première ligne.</summary>
+    [UnixPowerShellFact]
+    public void The_waiting_step_leaves_the_error_stream_of_a_program_alone()
+    {
+        using var root = new TempDirectory();
+        var probe = Path.Combine(root.FullName, "sonde.txt");
+        var body = "& /bin/sh -c '[ \"$(readlink /proc/$$/fd/2)\" = \"$(readlink /proc/$PPID/fd/2)\" ] && echo intact > \"$0\"; echo secret; echo avertissement 1>&2' " + PowerShellLiteral.Quote(probe)
+            + "\nWrite-Error 'secret' -ErrorAction Continue\n'secret'\nWrite-NtlikeLog -Message 'fin'";
+
+        Execute(root, "function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') Say \"LOG|$Level|$Message\" }\n"
+            + $"$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
+            + DomainJoinWait.Functions + $"\nRegister-NtlikeWait -Name 'DomainJoin' -Body {PowerShellLiteral.Quote(body)}\n", []);
+        var output = Next(root);
+
+        Assert.True(File.Exists(probe), string.Join('\n', output));
+        Assert.DoesNotContain(output, l => l.Contains("secret", StringComparison.Ordinal));
+        Assert.EndsWith("fin", File.ReadAllText(Path.Combine(root.FullName, "DomainJoin.log")).TrimEnd(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_scripts_are_windows_powershell_51()
     {

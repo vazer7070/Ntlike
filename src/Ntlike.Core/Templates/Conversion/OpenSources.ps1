@@ -63,8 +63,9 @@ function Open-NtlikeDisk {
     if (-not $disk) { throw "Le disque virtuel n'apparaît pas dans Windows : $image" }
     if ($disk.IsOffline) {
         # Stratégie de Windows, ou disque de même identifiant déjà présent (une copie) : sans mise en ligne, aucune partition n'est lisible.
+        # Un disque que l'utilisateur a attaché lui-même peut l'être en écriture : Windows y changerait l'identifiant.
         $reason = ''
-        try { Set-Disk -Number $disk.Number -IsOffline $false -ErrorAction Stop } catch { $reason = ' ' + $_.Exception.Message }
+        if ($state.image) { try { Set-Disk -Number $disk.Number -IsOffline $false -ErrorAction Stop } catch { $reason = ' ' + $_.Exception.Message } }
         if ((Get-Disk -Number $disk.Number).IsOffline) { throw "Windows garde ce disque hors connexion (une copie est peut-être déjà ouverte) : $image$reason" }
         for ($try = 0; $try -lt 20 -and -not (Get-Partition -DiskNumber $disk.Number -ErrorAction SilentlyContinue); $try++) { Start-Sleep -Milliseconds 500 }
     }

@@ -559,15 +559,12 @@ function Unprotect-NtlikeAutoLogon {
 function Get-NtlikeFinalRestartPath { return (Join-Path $NtlikeRoot 'State\PostSetup.restart') }
 
 function Test-NtlikeFinalRestartPending {
-    # Vrai si PostSetup.ps1 vient de programmer son redémarrage final (délai de 30 s, puis arrêt de Windows).
-    try {
-        $file = Get-Item -LiteralPath (Get-NtlikeFinalRestartPath) -Force -ErrorAction Stop
-        # Un témoin daté du futur est plus ancien : l'horloge a été remise à l'heure depuis.
-        return ([Math]::Abs(((Get-Date).ToUniversalTime() - $file.LastWriteTimeUtc).TotalMinutes) -lt 2)
-    }
-    catch {
-        return $false
-    }
+    # Vrai entre la programmation du redémarrage final de PostSetup.ps1 (délai de 30 s) et l'arrêt de Windows : la clé volatile existe encore.
+    # Comme pour un redémarrage intermédiaire, l'horloge ne compte pas et, après deux minutes, le redémarrage a été annulé.
+    try { $since = Get-NtlikeFinalRestartUptime } catch { return $false }
+    if ($null -eq $since) { return $false }
+    $running = (Get-NtlikeUptime) - [int]$since
+    return (($running -ge 0) -and ($running -lt 120000))
 }
 
 function Test-NtlikePostSetupPending {

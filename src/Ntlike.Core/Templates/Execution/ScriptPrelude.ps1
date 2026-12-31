@@ -1651,11 +1651,10 @@ function Dismount-NtlInterruptedHives {
     }
 }
 
-# Avant la première étape. À la reprise dans une image montée, les étapes déchargent elles-mêmes les ruches de NTLike dont elles ont besoin ;
-# celles d'un DISM tué, que personne ne déchargerait, empêcheraient de démonter l'image.
+# Avant la première étape, reprise dans une image montée comprise : chaque étape charge et décharge ses propres ruches, aucune n'en attend une
+# d'une étape précédente.
 function Clear-NtlInterruptedHives {
-    $open = Get-NtlEnclosingScopes -Number $script:NtlStartNumber
-    Dismount-NtlInterruptedHives -DismOnly:($open.Count -gt 0)
+    Dismount-NtlInterruptedHives
 }
 
 # ----- Actions DISM dynamiques ---------------------------------------------

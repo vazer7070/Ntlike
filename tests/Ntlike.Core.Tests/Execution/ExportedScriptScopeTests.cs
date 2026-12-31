@@ -246,7 +246,7 @@ public sealed class ExportedScriptScopeTests
     }
 
     [Fact]
-    public void Resuming_in_a_mounted_image_leaves_its_hives_to_the_steps_that_load_them()
+    public void Resuming_in_a_mounted_image_unloads_the_hives_of_the_interrupted_run()
     {
         if (!Available())
         {
@@ -261,8 +261,10 @@ public sealed class ExportedScriptScopeTests
         var run = hives.Run(hives.Plan(), "-StartAtStep", "registry", "-ResumeInOpenScopes");
 
         Assert.True(run.ExitCode == 0, run.ToString());
-        Assert.Equal(["unload NTLIKE_SOFTWARE", "load NTLIKE_SOFTWARE", "apply", "unload NTLIKE_SOFTWARE", "commit"], Lines(hives.Order));
-        Assert.Equal(["NTLIKE_SYSTEM"], hives.Loaded);
+        var order = Lines(hives.Order);
+        Assert.Equal(["unload NTLIKE_SOFTWARE", "unload NTLIKE_SYSTEM"], order.Take(2).Order(StringComparer.Ordinal));
+        Assert.Equal(["load NTLIKE_SOFTWARE", "apply", "unload NTLIKE_SOFTWARE", "commit"], order.Skip(2));
+        Assert.Empty(hives.Loaded);
     }
 
     [Fact]

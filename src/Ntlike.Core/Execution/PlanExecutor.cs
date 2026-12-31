@@ -332,11 +332,10 @@ public sealed partial class PlanExecutor
             RestrictWorkspace();
             if (!WhatIf && startIndex < steps.Count)
             {
-                // Reprise sans journal dans une image montée : les étapes déchargent les ruches de NTLike dont elles ont besoin, pas celles d'un DISM tué.
-                var dismOnly = _scopes.Count > 0 && _options.Resume is null;
+                // Reprise dans une image montée comprise : chaque étape charge et décharge ses propres ruches, aucune n'en attend une d'une étape précédente.
                 try
                 {
-                    await ReleaseInterruptedHivesAsync(new StepContext(steps[startIndex], new List<string>()), dismOnly, _cancellation).ConfigureAwait(false);
+                    await ReleaseInterruptedHivesAsync(new StepContext(steps[startIndex], new List<string>()), dismOnly: false, _cancellation).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
                 {

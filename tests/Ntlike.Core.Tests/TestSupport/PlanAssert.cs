@@ -110,7 +110,7 @@ public static class PlanAssert
 
     /// <summary>
     /// Ruches hors ligne : <see cref="ApplyRegistryAction"/> et <see cref="UnhidePackagesAction"/> ne modifient que des ruches
-    /// chargées (<c>reg load</c>) auparavant, et chaque ruche chargée est déchargée avant d'être rechargée et avant la fin.
+    /// chargées (<c>reg load</c>) auparavant, et chaque étape décharge celles qu'elle a chargées : une reprise décharge toutes celles qu'elle trouve.
     /// </summary>
     public static void HivesAreBalanced(IEnumerable<PlanStep> steps)
     {
@@ -137,9 +137,9 @@ public static class PlanAssert
                         break;
                 }
             }
-        }
 
-        Assert.True(loaded.Count == 0, "Ruches jamais déchargées : " + string.Join(", ", loaded));
+            Assert.True(loaded.Count == 0, $"Ruches jamais déchargées : {string.Join(", ", loaded)} (étape {step.Id})");
+        }
     }
 
     private static void AssertLoaded(HashSet<string> loaded, string mount, PlanStep step) =>

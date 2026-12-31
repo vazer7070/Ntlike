@@ -98,14 +98,15 @@ function Remove-VM { param($VM, [switch]$Force) if ($env:NTL_FAKE_FAIL -eq 'Remo
 function New-VHD { param($Path, $SizeBytes, [switch]$Dynamic, $ParentPath, [switch]$Differencing) Set-Content -LiteralPath $Path -Value 'disque'; Add-FakeCall ("disque $(Split-Path -Leaf $Path) " + $(if ($ParentPath) { 'enfant de ' + (Split-Path -Leaf $ParentPath) } else { "$($SizeBytes / 1GB) Go" })) }
 function Convert-VHD { param($Path, $DestinationPath, $VHDType) Set-Content -LiteralPath $DestinationPath -Value 'copie'; Add-FakeCall "copie de $(Split-Path -Leaf $Path)" }
 function Get-FakeVolume { param($Path) $folder = Join-Path $env:NTL_FAKE ('volume-' + (Split-Path -Leaf $Path)); if (-not (Test-Path -LiteralPath $folder)) { $null = New-Item -ItemType Directory -Path $folder }; return $folder }
-function Mount-DiskImage { param($ImagePath, $Access) $Fake.Disks[$ImagePath] = $true; Add-FakeCall "attacher $(Split-Path -Leaf $ImagePath) $Access"; $global:FakeMounted = $ImagePath; $global:FakeOffline = [bool]$Fake.Offline }
+function Mount-DiskImage { param($ImagePath, $Access) $Fake.Disks[$ImagePath] = $true; Add-FakeCall "attacher $(Split-Path -Leaf $ImagePath) $Access"; $global:FakeMounted = $ImagePath; $global:FakeOffline = [bool]$Fake.Offline; $global:FakeReadOnly = [bool]$Fake.Offline }
 function Dismount-DiskImage { param($ImagePath) $null = $Fake.Disks.Remove($ImagePath); Add-FakeCall "détacher $(Split-Path -Leaf $ImagePath)" }
 function Get-DiskImage { param($ImagePath) [pscustomobject]@{ Number = 5; Attached = $Fake.Disks.ContainsKey($ImagePath) } }
-function Initialize-Disk { param($Number, $PartitionStyle) }
+# Windows laisse en lecture seule un disque resté hors connexion : « san », dans la référence de diskpart.
+function Initialize-Disk { param($Number, $PartitionStyle) if ($global:FakeReadOnly) { throw 'Le support est protégé en écriture.' } }
 function New-Partition { param($DiskNumber, [switch]$UseMaximumSize) [pscustomobject]@{ Offset = 16777216; Size = 1000 } }
 function Format-Volume { param([Parameter(ValueFromPipeline = $true)]$Partition, $FileSystem, $NewFileSystemLabel, $Confirm) process { [pscustomobject]@{ Path = (Get-FakeVolume $global:FakeMounted) } } }
-function Get-Disk { param($Number) [pscustomobject]@{ PartitionStyle = 'GPT'; Guid = '{1}'; IsOffline = [bool]$global:FakeOffline } }
-function Set-Disk { param($Number, $IsOffline) if ($env:NTL_FAKE_FAIL -eq 'Set-Disk') { throw 'Le support est protégé en écriture.' }; $global:FakeOffline = $IsOffline; Add-FakeCall 'en ligne' }
+function Get-Disk { param($Number) [pscustomobject]@{ PartitionStyle = 'GPT'; Guid = '{1}'; IsOffline = [bool]$global:FakeOffline; IsReadOnly = [bool]$global:FakeReadOnly } }
+function Set-Disk { param($Number, $IsOffline, $IsReadOnly) if ($env:NTL_FAKE_FAIL -eq 'Set-Disk') { throw 'Le support est protégé en écriture.' }; if ($null -ne $IsReadOnly) { $global:FakeReadOnly = $IsReadOnly; Add-FakeCall 'inscriptible' } else { $global:FakeOffline = $IsOffline; Add-FakeCall 'en ligne' } }
 function Get-Partition { param($DiskNumber) if ($global:FakeOffline) { return }; [pscustomobject]@{ Offset = 16777216; Size = 1000 } }
 function Get-Volume { param([Parameter(ValueFromPipeline = $true)]$Partition) process { [pscustomobject]@{ Path = (Get-FakeVolume $global:FakeMounted) } } }
 

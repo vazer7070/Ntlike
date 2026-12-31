@@ -687,6 +687,8 @@ function Invoke-NtlikeRestart {
     }
 
     if (-not (Request-NtlikeShutdown -Comment 'NTLike: redemarrage apres la post-installation')) { return }
-    # FirstLogon.ps1 ne commence rien avant ce redémarrage.
+    # FirstLogon.ps1 ne commence rien avant ce redémarrage ; le témoin daté sert au rapport de l'ordinateur.
+    try { Set-NtlikeRestartMark -Final }
+    catch { Write-NtlikeLog -Message ('Redémarrage non noté dans le registre : {0}' -f $_.Exception.Message) -Level Warning }
     Set-NtlikeRunMarker -Path (Get-NtlikeFinalRestartPath)
 }

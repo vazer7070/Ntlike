@@ -216,8 +216,8 @@ qui empêche même de démonter l'image. L'exécuteur (et le script exporté) le
 
 1. **au début du plan**, les ruches de `OfflineHives.InterruptedRoot` dont le fichier se trouve sous
    `WorkspaceLayout.MountDirectory`. Le fichier est lu dans `HKLM\SYSTEM\CurrentControlSet\Control\hivelist` (chemin NT, sans
-   lettre de lecteur : le volume n'est pas comparé). Avec `ResumeInOpenScopes` sans journal, et dans un script repris dans une image
-   montée, celles de DISM seulement : les étapes déchargent les autres au moment de s'en servir (point 3) ;
+   lettre de lecteur : le volume n'est pas comparé). La reprise dans une image montée fait de même : chaque étape charge et décharge ses
+   propres ruches, aucune n'en laisse à la suivante (`PlanAssert.HivesAreBalanced`) ;
 2. **avant un retour arrière**, celles de DISM seulement (`OfflineHives.IsDismRoot`) : l'annulation ou le délai l'a tué ;
 3. **juste avant chaque `reg load HKLM\NTLIKE_…`** (`RegCommands.LoadedMountKey`), toute ruche qui occupe déjà ce nom, d'où
    qu'elle vienne. Si elle vient d'un autre dossier de montage, l'étape reçoit un avertissement.
