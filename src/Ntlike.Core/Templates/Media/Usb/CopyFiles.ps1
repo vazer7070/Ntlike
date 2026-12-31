@@ -9,7 +9,7 @@ $NtlBootRoot = Get-NtlikeUsbRoot $NtlStateData.boot
 if ($NtlTwoPartitions) {
     $NtlDataRoot = Get-NtlikeUsbRoot $NtlStateData.data
     foreach ($NtlFile in $NtlFiles) {
-        if (Test-NtlikeUsbBootFile $NtlFile.Relative) { $NtlJobs.Add([pscustomobject]@{ File = $NtlFile; Target = (Join-Path $NtlBootRoot $NtlFile.Relative) }) }
+        if (Test-NtlikeUsbBootFile $NtlFile) { $NtlJobs.Add([pscustomobject]@{ File = $NtlFile; Target = (Join-Path $NtlBootRoot $NtlFile.Relative) }) }
     }
     foreach ($NtlFile in $NtlFiles) { $NtlJobs.Add([pscustomobject]@{ File = $NtlFile; Target = (Join-Path $NtlDataRoot $NtlFile.Relative) }) }
 }

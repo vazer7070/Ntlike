@@ -194,7 +194,12 @@ public sealed class UsbKeyPlannerTests
         Assert.Equal(UsbIssues.FileTooLarge, Code(refused));
         Assert.Equal(@"sources\install.esd dépasse 4 Go : choisissez les partitions FAT32 et NTFS.", refused.Issues[0].Message);
         Assert.Empty(Plan(UsbTestData.Request(layout: UsbKeyLayout.Fat32Ntfs), files).Issues);
-        Assert.Equal(UsbIssues.FileTooLarge, Code(Plan(UsbTestData.Request(layout: UsbKeyLayout.Fat32Ntfs), UsbTestData.Media(1).Add(@"C:\NTLike\Media\outils.vhdx", 5 * Gigabyte))));
+
+        // Un gros fichier n'est refusé que si le démarrage en a besoin : le reste ne va que sur NTFS.
+        var twoPartitions = UsbTestData.Request(layout: UsbKeyLayout.Fat32Ntfs);
+        Assert.Empty(Plan(twoPartitions, UsbTestData.Media(1).Add(@"C:\NTLike\Media\outils.vhdx", 5 * Gigabyte)).Issues);
+        Assert.Equal(UsbIssues.FileTooLarge, Code(Plan(twoPartitions, UsbTestData.Media(1).Add(@"C:\NTLike\Media\boot\outils.wim", 5 * Gigabyte))));
+        Assert.Equal(UsbIssues.FileTooLarge, Code(Plan(twoPartitions, UsbTestData.Media(1).Add(@"C:\NTLike\Media\sources\boot.wim", 5 * Gigabyte))));
     }
 
     [Theory]

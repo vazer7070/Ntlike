@@ -209,6 +209,21 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Assert.Contains(expected, File.ReadAllLines(PathOf("diskpart.txt")));
     }
 
+    /// <summary>Un gros fichier étranger au démarrage n'est que sur la partition NTFS.</summary>
+    [UnixPowerShellFact]
+    public void Big_file_outside_sources_goes_to_the_ntfs_partition_only()
+    {
+        Media();
+        Source("Logiciels/suite.iso", size: 5 * UsbTestData.Gigabyte);
+        Succeeds(Run("source", UsbKeyLayout.Fat32Ntfs));
+        Assert.Contains("\"bootMb\":2048", File.ReadAllText(State));
+
+        Source("boot/boot.sdi", size: 5 * UsbTestData.Gigabyte);
+        var refused = Run("source", UsbKeyLayout.Fat32Ntfs);
+        Assert.False(refused.Succeeded);
+        Assert.Contains("boot.sdi dépasse 4 Go", refused.Output);
+    }
+
     [UnixPowerShellFact]
     public void Install_wim_above_4_GB_is_split_on_the_key()
     {

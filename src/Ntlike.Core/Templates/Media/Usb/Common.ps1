@@ -61,9 +61,11 @@ function Get-NtlikeUsbFiles {
     }
 }
 
-function Test-NtlikeUsbBootFile([string]$Relative) {
-    # Partition de démarrage FAT32 d'une clé à deux partitions : tout sauf « sources », dont seul boot.wim est gardé.
-    $name = $Relative.Replace('/', '\')
+function Test-NtlikeUsbBootFile($File) {
+    # Partition de démarrage FAT32 d'une clé à deux partitions : tout sauf « sources », dont seul boot.wim est gardé, et sauf les fichiers de
+    # plus de 4 Go dont le démarrage se passe. La partition NTFS a tous les fichiers.
+    $name = $File.Relative.Replace('/', '\')
+    if ($File.Length -gt 4294967295 -and $name -notmatch '^(boot|efi)\\|^bootmgr|^sources\\boot\.wim$') { return $false }
     return -not $name.StartsWith('sources\', [System.StringComparison]::OrdinalIgnoreCase) -or $name -eq 'sources\boot.wim'
 }
 
