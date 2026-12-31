@@ -133,15 +133,34 @@ function Test-NtlikeBeforeOobe {
 
 function Set-NtlikeRestartMark {
     # Clé volatile : elle disparaît au redémarrage, mais pas à un arrêt hybride (démarrage rapide), qui n'en est pas un.
-    [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($script:NtlikeRestartMarkKey, [Microsoft.Win32.RegistryKeyPermissionCheck]::Default, [Microsoft.Win32.RegistryOptions]::Volatile).Close()
+    # -Progress : redémarrage intermédiaire de ce script ; sans élévation, la clé est celle de l'utilisateur.
+    param([switch]$Progress)
+    $name = $script:NtlikeRestartMarkKey
+    $root = [Microsoft.Win32.Registry]::LocalMachine
+    if ($Progress) {
+        $name = 'SOFTWARE\NTLikeRestarting' + $script:NtlikeScriptName
+        if (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))) { $root = [Microsoft.Win32.Registry]::CurrentUser }
+    }
+
+    $root.CreateSubKey($name, [Microsoft.Win32.RegistryKeyPermissionCheck]::Default, [Microsoft.Win32.RegistryOptions]::Volatile).Close()
 }
 
 function Test-NtlikeRestartMark {
     # Vrai si Windows n'a pas redémarré depuis Set-NtlikeRestartMark.
-    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($script:NtlikeRestartMarkKey)
-    if ($null -eq $key) { return $false }
-    $key.Close()
-    return $true
+    param([switch]$Progress)
+    $name = $script:NtlikeRestartMarkKey
+    $roots = @([Microsoft.Win32.Registry]::LocalMachine)
+    if ($Progress) {
+        $name = 'SOFTWARE\NTLikeRestarting' + $script:NtlikeScriptName
+        $roots += [Microsoft.Win32.Registry]::CurrentUser
+    }
+
+    foreach ($root in $roots) {
+        $key = $root.OpenSubKey($name)
+        if ($null -ne $key) { $key.Close(); return $true }
+    }
+
+    return $false
 }
 
 function Test-NtlikeRestartOwed {

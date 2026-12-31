@@ -153,15 +153,13 @@ function Test-NtlikeOtherRestart {
 }
 
 function Test-NtlikeRestarting {
-    # Vrai entre la programmation d'un redémarrage intermédiaire et l'arrêt de Windows : sans redémarrage, l'horloge et la
-    # durée de fonctionnement ont avancé autant l'une que l'autre depuis l'enregistrement. Une durée plus courte prouve le
-    # redémarrage, même quand l'horloge a reculé d'autant.
-    param([Parameter(Mandatory = $true)]$Progress, [Parameter(Mandatory = $true)][datetime]$Saved)
+    # Vrai entre la programmation d'un redémarrage intermédiaire et l'arrêt de Windows : la clé volatile existe encore. La date de
+    # l'enregistrement ne sert pas : l'horloge est souvent corrigée entre-temps. Après deux minutes, le redémarrage a été annulé.
+    param([Parameter(Mandatory = $true)]$Progress)
 
-    if (-not $Progress.Restarting) { return $false }
-    $elapsed = ((Get-Date) - $Saved).TotalMilliseconds
+    if (-not ($Progress.Restarting -and (Test-NtlikeRestartMark -Progress))) { return $false }
     $running = (Get-NtlikeUptime) - [int]$Progress.Uptime
-    return (($running -ge 0) -and ($elapsed -lt 120000) -and ([Math]::Abs($elapsed - $running) -lt 10000))
+    return (($running -ge 0) -and ($running -lt 120000))
 }
 
 function Restore-NtlikeProgress {
@@ -192,7 +190,7 @@ function Restore-NtlikeProgress {
         $json = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($path))
         if ([string]$json.Build -ne $script:NtlikeBuildStamp) { throw 'il vient d''une autre image' }
         $saved = (Get-Item -LiteralPath $path -Force).LastWriteTime
-        if (Test-NtlikeRestarting -Progress $json -Saved $saved) {
+        if (Test-NtlikeRestarting -Progress $json) {
             Write-NtlikeLog -Message 'Redémarrage en cours : la suite l''attend.'
             # Ce lancement attend aussi ce redémarrage : à sa fin, les secrets des étapes restantes doivent rester (PostSetup.ps1).
             $script:NtlikeRestartPending = $true
@@ -365,6 +363,8 @@ function Suspend-NtlikePhase {
 
     $script:NtlikeRestartCount++
     $script:NtlikeRestartPending = $true
+    try { Set-NtlikeRestartMark -Progress }
+    catch { Write-NtlikeLog -Message ('Redémarrage non noté dans le registre : {0}' -f $_.Exception.Message) -Level Warning }
     Save-NtlikeProgress
     $script:NtlikeRebootRequested = $false
     $script:NtlikeRebootReasons.Clear()
