@@ -16,6 +16,8 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
 {
     public const string Opened = "L'ISO s'ouvre", Mounted = "L'édition se monte", Changed = "Modifications", Built = "Construction";
 
+    private const string Output = "Sortie de l'exécution";
+
     /// <summary>Pages que le parcours n'ouvre pas : elles lisent aussitôt une liste sur internet.</summary>
     private static readonly string[] Online = ["Télécharger"];
 
@@ -57,9 +59,21 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         try
         {
             run();
+            // Une boîte s'ouvre parfois un instant après le clic.
+            if (dialogs.IsWaiting)
+            {
+                user.IsTrueWithin(() => !dialogs.IsWaiting, TimeSpan.FromSeconds(5));
+            }
+
+            foreach (var title in dialogs.TakeUnused())
+            {
+                log.Fail("question jamais posée", title);
+            }
         }
         finally
         {
+            // Après un échec, une réponse restée là servirait à une autre étape.
+            dialogs.TakeUnused();
             Look();
             if (_stepFreezes.Count > 0)
             {
@@ -439,6 +453,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         WaitForPlan();
         user.Click("Appliquer");
         user.Wait("construction en route", IsRunning, TimeSpan.FromMinutes(3));
+        user.Check("Sortie des commandes");
         Watch(plan.BuildTime, visit: true);
         Go("Appliquer");
         var state = State();
@@ -455,6 +470,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
     {
         var clock = Stopwatch.StartNew();
         var (last, moves, backs) = (-1.0, 0, 0);
+        var (lines, growths) = (0, 0);
         while (user.Progress("Progression de l'exécution") is { } value)
         {
             if (value < last - 0.01)
@@ -468,6 +484,11 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
             }
 
             last = value;
+            if (user.Read(() => user.Has<ListBox>(Output) ? user.Count(Output) : 0) is var count && count > lines)
+            {
+                (lines, growths) = (count, growths + 1);
+            }
+
             if (visit && clock.Elapsed > plan.StopAfter)
             {
                 visit = false;
@@ -483,6 +504,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         }
 
         log.Check("la progression avance", moves > 1 && backs == 0, $"{moves} valeurs, {clock.Elapsed.TotalMinutes:0.0} min");
+        log.Check("la sortie des commandes avance", growths > 1, $"{lines} lignes, vues en {growths} fois");
         log.Check("autres pages ouvertes pendant la construction", !visit, visit ? "construction finie avant" : null);
     }
 
@@ -529,7 +551,8 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         }
 
         var report = machine.ReadText(file!);
-        log.Check("le rapport nomme le preset", report.Length > 1000, $"{report.Length} caractères");
+        var preset = (string?)JsonNode.Parse(machine.ReadText(plan.Preset))?["name"] ?? "sans nom";
+        log.Check("le rapport nomme le preset", report.Contains(preset, StringComparison.Ordinal), $"« {preset} », {report.Length} caractères");
         log.Check("aucun mot de passe dans le rapport", !report.Contains(plan.Password, StringComparison.Ordinal));
         user.Tab("Historique");
         log.Check("construction dans l'historique", user.Count("Exécutions terminées") == 1, Short(user.Rows("Exécutions terminées", 1).FirstOrDefault() ?? "vide"));

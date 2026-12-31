@@ -21,6 +21,18 @@ internal sealed class PlannedDialogs(JourneyLog log) : IDialogService
         }
     }
 
+    /// <summary>Vrai si une boîte prévue n'a pas encore été ouverte.</summary>
+    public bool IsWaiting
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _plans.Count > 0;
+            }
+        }
+    }
+
     /// <summary>Boîtes prévues qui n'ont pas été ouvertes, puis oubliées.</summary>
     public IReadOnlyList<string> TakeUnused()
     {
