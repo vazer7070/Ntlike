@@ -216,6 +216,7 @@ public sealed class LanguageScriptTests : IDisposable
 
     private const string Pack = "Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584";
     private const string Notepad = "Microsoft-Windows-Notepad-System-FoD-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584";
+    private const string NotepadWow64 = "Microsoft-Windows-Notepad-System-FoD-Package~31bf3856ad364e35~wow64~fr-FR~10.0.26100.6584";
 
     /// <summary>Image en français qui a encore l'espagnol, avec les textes français d'une fonctionnalité.</summary>
     private void French()
@@ -223,9 +224,33 @@ public sealed class LanguageScriptTests : IDisposable
         File.WriteAllText(State("langue"), "es-ES");
         File.WriteAllLines(State("paquets"),
         [
-            Pack, Pack.Replace("fr-FR", "es-ES", StringComparison.Ordinal), Notepad,
+            Pack, Pack.Replace("fr-FR", "es-ES", StringComparison.Ordinal), Notepad, NotepadWow64, Notepad.Replace("fr-FR", string.Empty, StringComparison.Ordinal),
+            Notepad.Replace("fr-FR", "es-ES", StringComparison.Ordinal),
         ]);
         File.WriteAllLines(State("capacites"), ["Language.Basic~~~fr-FR~0.0.1.0", "Language.OCR~~~fr-FR~0.0.1.0"]);
+    }
+
+    /// <summary>Les textes des fonctionnalités partent avec leur langue, avant le module, et le rapport les nomme.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Remove_TakesTheTextsOfTheFeatures(bool isRefused)
+    {
+        French();
+        if (isRefused)
+        {
+            File.WriteAllText(State("refus"), NotepadWow64);
+        }
+
+        var result = Run(ImageTargetKind.Install, LanguagePlanner.Add, p => p.Languages.Remove = ["fr-FR"]);
+
+        Assert.Equal(!isRefused, result.Succeeded);
+        Assert.Equal(
+            ["/Remove-Capability /CapabilityName:Language.OCR~~~fr-FR~0.0.1.0", "/Remove-Capability /CapabilityName:Language.Basic~~~fr-FR~0.0.1.0", "/Remove-Package /PackageName:" + Notepad, "/Remove-Package /PackageName:" + NotepadWow64, "/Remove-Package /PackageName:" + Pack],
+            Calls);
+        Assert.Contains(("removed", Notepad, null), Report(result));
+        Assert.Contains((isRefused ? "refused" : "removed", NotepadWow64, isRefused ? "DISM : 87" : null), Report(result));
+        Assert.Contains(("removed", "fr-FR", null), Report(result));
     }
 
     /// <summary>
@@ -264,7 +289,7 @@ public sealed class LanguageScriptTests : IDisposable
 
         Assert.Equal(isAccepted, result.Succeeded);
         Assert.Equal("/Remove-Package /PackageName:" + Pack, Calls[0]);
-        Assert.Equal(isAccepted ? 3 : 1, Calls.Length);
+        Assert.Equal(isAccepted ? 5 : 1, Calls.Length);
         if (!isAccepted)
         {
             var (status, name, detail) = Assert.Single(Report(result));

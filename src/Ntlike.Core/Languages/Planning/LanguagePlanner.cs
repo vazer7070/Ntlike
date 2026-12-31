@@ -276,7 +276,7 @@ internal static class LanguagePlanner
                     LanguageScripts.Create(
                         context,
                         "Remove.ps1",
-                        "Langues retirées, avec leurs composants",
+                        "Langues retirées, avec leurs composants et les textes des fonctionnalités",
                         [],
                         ("NtlRemove", request.Remove),
                         ("NtlKeep", request.Keep),

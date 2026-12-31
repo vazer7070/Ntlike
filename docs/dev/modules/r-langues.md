@@ -49,7 +49,8 @@ fonctionnalités, mise à jour cumulative, applications (modules d'interface de 
 Dans un script : langue, composants (`Basic`, puis `OCR`, `Handwriting`, `TextToSpeech`, enfin `Speech`), réglages.
 Windows PE : `lp.cab`, langue de chaque composant présent, polices, synthèse vocale.
 
-Le retrait est une autre étape (`languages-remove`, `Remove.ps1`), qui suit : composants dans l'ordre inverse, module, application. Quand l'image a une maintenance à finir (`pending.xml`, `reboot.xml`, état
+Le retrait est une autre étape (`languages-remove`, `Remove.ps1`), qui suit : composants dans l'ordre inverse, textes des fonctionnalités (paquets
+dont le champ de langue est la langue retirée), module, application. Quand l'image a une maintenance à finir (`pending.xml`, `reboot.xml`, état
 « Pending ») ou que c'est la langue du système, le module passe le premier : si DISM le garde, rien d'autre ne part.
 
 Une langue de l'édition introuvable ou refusée arrête la construction. Un retrait non : l'étape échoue et la construction finit avec

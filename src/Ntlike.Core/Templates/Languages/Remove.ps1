@@ -28,7 +28,8 @@ if ($NtlSystem -and $NtlWanted -and $NtlSystem -ne $NtlWanted -and (Test-NtlikeR
 elseif ($NtlSystem -and $NtlHasPattern) { $NtlKeep += $NtlSystem }
 
 $NtlPresent = @(Get-NtlikeCapabilities)
-$NtlPacks = @(Get-NtlikePackages | Where-Object { $_.Name -match 'Language-?Pack' -and (Test-NtlikeRemoved $_.Language) })
+$NtlPackages = @(Get-NtlikePackages | Where-Object { Test-NtlikeRemoved $_.Language })
+$NtlPacks = @($NtlPackages | Where-Object { $_.Name -match 'Language-?Pack' })
 foreach ($NtlFile in @('pending.xml', 'reboot.xml')) {
     if (Test-Path -LiteralPath (Join-Path $NtlImage ('Windows\WinSxS\' + $NtlFile)) -PathType Leaf) { $NtlState.Pending = $true }
 }
@@ -53,27 +54,31 @@ foreach ($NtlPackage in $NtlPacks) {
     $NtlKeep += $NtlPackage.Language
 }
 
-# Ordre inverse de l'ajout : la reconnaissance vocale demande la synthèse, qui demande les composants de base ; le module en dernier.
+# Ordre inverse de l'ajout : la reconnaissance vocale demande la synthèse, qui demande les composants de base ; puis les textes des
+# fonctionnalités, et le module en dernier.
 $NtlItems = @()
 foreach ($NtlKind in @('Speech', 'TextToSpeech', 'Handwriting', 'OCR', 'Basic')) {
     foreach ($NtlIdentity in $NtlPresent) {
         $NtlParts = $NtlIdentity -split '~'
         if ($NtlParts[0] -ne "Language.$NtlKind" -or $NtlParts.Count -lt 4 -or -not (Test-NtlikeRemoved $NtlParts[3])) { continue }
-        $NtlItems += [pscustomobject]@{ Arguments = ('/Remove-Capability /CapabilityName:{0}' -f $NtlIdentity); Name = $NtlIdentity }
+        $NtlItems += [pscustomobject]@{ Arguments = ('/Remove-Capability /CapabilityName:{0}' -f $NtlIdentity); Name = $NtlIdentity; Identity = $null }
     }
 }
-foreach ($NtlPackage in $NtlPacks) {
+foreach ($NtlPackage in @($NtlPackages | Where-Object { $_.Name -notmatch 'Language-?Pack' }) + $NtlPacks) {
     if ($NtlGone -contains $NtlPackage.Identity -or -not (Test-NtlikeRemoved $NtlPackage.Language)) { continue }
-    $NtlItems += [pscustomobject]@{ Arguments = ('/Remove-Package /PackageName:{0}' -f $NtlPackage.Identity); Name = $NtlPackage.Language }
+    $NtlName = $NtlPackage.Identity
+    if ($NtlPackage.Name -match 'Language-?Pack') { $NtlName = $NtlPackage.Language }
+    $NtlItems += [pscustomobject]@{ Arguments = ('/Remove-Package /PackageName:{0}' -f $NtlPackage.Identity); Name = $NtlName; Identity = $NtlPackage.Identity }
 }
 foreach ($NtlLine in (Read-NtlikeDism '/Get-ProvisionedAppxPackages')) {
     $NtlMatch = [regex]::Match($NtlLine, '^\s*PackageName\s*:\s*(Microsoft\.LanguageExperiencePack([A-Za-z0-9-]+)_\S+)')
     if (-not $NtlMatch.Success -or -not (Test-NtlikeRemoved $NtlMatch.Groups[2].Value)) { continue }
-    $NtlItems += [pscustomobject]@{ Arguments = ('/Remove-ProvisionedAppxPackage /PackageName:{0}' -f $NtlMatch.Groups[1].Value); Name = $NtlMatch.Groups[2].Value }
+    $NtlItems += [pscustomobject]@{ Arguments = ('/Remove-ProvisionedAppxPackage /PackageName:{0}' -f $NtlMatch.Groups[1].Value); Name = $NtlMatch.Groups[2].Value; Identity = $null }
 }
 foreach ($NtlItem in $NtlItems) {
     $NtlCode = Invoke-NtlikeDism $NtlItem.Arguments
-    if (Test-NtlikeDismSuccess $NtlCode) {
+    # Un texte peut être parti avec un autre paquet : DISM ne le connaît plus.
+    if ((Test-NtlikeDismSuccess $NtlCode) -or ($NtlItem.Identity -and @(Get-NtlikePackages | ForEach-Object { $_.Identity }) -notcontains $NtlItem.Identity)) {
         Write-NtlikeEntry -Status 'removed' -Name $NtlItem.Name
         continue
     }
