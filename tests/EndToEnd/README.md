@@ -56,6 +56,8 @@ Le mode **disques** lance `Test-Disks.ps1`, avec `-Quick` pour la variante **leg
 sans la coupure de courant ni la réinstallation, pour la variante **leger**.
 Le mode **images** lance `Test-OtherImages.ps1` sur l'image du champ « l'image à télécharger », une par lancement : une heure, arrêté après deux ;
 une heure et demie pour windows11 et windows10, arrêté après deux heures vingt-cinq. Sans « Installer l'image dans une machine virtuelle », il s'arrête à l'ISO relue. La variante ne change rien.
+Hyper-V n'ouvre pas de session dans server-2012r2 : NTLike puis le script lisent sa machine éteinte, sur son disque ; le compte, les applications des
+utilisateurs et les capacités, que ce Windows n'a pas, sont marqués « ignoré ». En anglais si Microsoft n'a pas de version française.
 Le mode **installe** lance `Test-Import.ps1` puis `Test-Host.ps1` : une heure trois quarts, arrêté après trois heures trois quarts ; une heure, arrêté après
 deux heures et quart, pour la variante **leger**, sans image à télécharger, Windows éteint, contrôle d'une mise à niveau ni fichiers système. Le mode **secureboot** lance `Test-SecureBoot.ps1` : une heure à une heure et demie ; vingt minutes pour la variante **leger**, sans machine
 virtuelle : aucune ISO n'y est démarrée, les certificats de 2023 n'y sont pas demandés et rien n'y est révoqué.

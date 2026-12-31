@@ -447,12 +447,13 @@ public sealed class TrialRunner(ITrialHost host, ITrialDiskReader disks, IFileSy
                 {
                     // Une machine qui ne répond pas peut encore le faire ; pas celle dont l'image n'a plus de quoi répondre.
                     quietSince = quietSince < 0 ? runner.Time.GetTimestamp() : quietSince;
-                    if (runner.Time.GetElapsedTime(quietSince) >= (state.Answer is TrialGuestAnswer.NoAccount or TrialGuestAnswer.Refused || TrialPlanner.IsClosed(plan.Request.Preset) ? Quiet : Frozen))
+                    if (runner.Time.GetElapsedTime(quietSince) >= (state.Answer is TrialGuestAnswer.NoAccount or TrialGuestAnswer.Refused || plan.OpensNoSession ? Quiet : Frozen))
                     {
                         await CaptureAsync(keep: true, cancellationToken).ConfigureAwait(false);
-                        Moment(state.Answer == TrialGuestAnswer.Refused ? "Comptes refusés, la machine ne fait plus rien" : "La machine ne fait plus rien", _screenFile);
-                        _isRefused = state.Answer == TrialGuestAnswer.Refused;
-                        _refusal = state.Answer == TrialGuestAnswer.Unreachable ? "la machine n'ouvre pas de session à Hyper-V" : !_isRefused ? "aucun compte pour entrer dans la machine" : HasOwnAccounts ? "la machine a refusé les comptes du preset" : "la machine a refusé le compte donné";
+                        // Un Windows où Hyper-V n'ouvre pas de session n'a pas pu refuser un compte, quoi que dise l'erreur.
+                        _isRefused = state.Answer == TrialGuestAnswer.Refused && !plan.OpensNoSession;
+                        Moment(_isRefused ? "Comptes refusés, la machine ne fait plus rien" : "La machine ne fait plus rien", _screenFile);
+                        _refusal = state.Answer == TrialGuestAnswer.Unreachable || plan.OpensNoSession ? "la machine n'ouvre pas de session à Hyper-V" : !_isRefused ? "aucun compte pour entrer dans la machine" : HasOwnAccounts ? "la machine a refusé les comptes du preset" : "la machine a refusé le compte donné";
                         return End.Idle;
                     }
                 }
