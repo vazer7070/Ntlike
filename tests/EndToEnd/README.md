@@ -13,7 +13,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-Resume.ps1` | Coupe trois fois une construction, pendant un retrait, une commande DISM et l'inventaire final : programmes arrêtés, abandon, reprises, puis image comparée avec celle d'une construction d'une traite (fichiers, services, applications, paquets). À part. |
 | `Test-Protection.ps1` | Image montée par `ntlike image mount`, liens entre composants comparés au registre et aux manifestes, fonctions protégées, second retrait après les ajouts, anciennes versions des applications. À part : `Invoke-FullTest.ps1` ne le lance pas. |
 | `Test-Updates.ps1` | Catalogue Microsoft Update, mises à jour lues dans une vraie image et comparées avec DISM, intégration (cumulative, .NET, Safe OS, programme d'installation, Microsoft Defender), second passage qui ne doit rien ajouter, tâche de nettoyage du poste. À part, comme le précédent. |
-| `Test-Languages.ps1` | Ajoute une langue et des capacités à l'édition, à WinRE et au programme d'installation, avec l'ISO officielle ou la vôtre, puis relit paquets, capacités, réglages de langue et `lang.ini` avec DISM. À part. |
+| `Test-Languages.ps1` | Compare à DISM les langues lues dans l'édition, dans WinRE et dans boot.wim. Avec l'ISO officielle ou la vôtre, ajoute une langue à toutes ces images et des capacités à l'édition, puis relit avec DISM langues, textes des fonctionnalités déjà présentes, capacités, réglages régionaux et `lang.ini`. Si la source n'a aucun paquet `WinPE-Setup` pour la langue et que le rapport de NTLike dit les textes du programme d'installation introuvables, ces textes ne sont pas comparés : la ligne du rapport reste un échec. Retire ensuite la langue d'origine ; DISM le refuse à une image qui a une installation à finir à son premier démarrage, ce que l'essai dit sans le compter pour un échec. À part. |
 | `Test-Compose.ps1` | Image à jour en une demande avec `ntlike compose`, ISO relue par DISM, seconde demande sans rien à faire, puis mise à jour tuée au milieu : image précédente intacte, reprise, remplacement. À part. |
 | `Test-Drivers.ps1` | Relève le matériel de l'ordinateur, importe les listes de pnputil, Get-PnpDevice et msinfo32, compare le pilote que NTLike prévoit et son rang à ceux de Windows, exporte les pilotes et contrôle leur signature. Avec `-Image`, compare les pilotes de boot.wim et de l'édition à DISM et au registre, puis construit avec les pilotes exportés, un pilote abîmé que DISM doit refuser et un pilote à retirer. À part. |
 | `Test-Host.ps1` | `ntlike host` sur la machine d'essai, chaque effet relu sans NTLike : comparer, corriger, refaire les retraits après une fausse mise à jour, changer une fonctionnalité, une application et des langues, réparer de vrais dégâts, installer une petite mise à jour. Avec `-Image` : Windows éteint sur un disque virtuel, démarrage réécrit, preset repris d'après l'image, contrôle d'une mise à niveau. Avec `-Full` : programme de Windows remplacé, puis retrouvé. Ce qui dépend de Windows Update vient après sa réparation ; une tâche qui attend la fin d'une maintenance de Windows et un agent Windows Update muet sont laissés après dix minutes, et ignorés. Trois quarts d'heure ; vingt minutes de plus et 30 Go avec `-Image`, vingt-cinq de plus avec `-Full` ; machine jetable. |
@@ -44,7 +44,8 @@ Windows 11 Entreprise publiée par Microsoft ; le champ « Autre image » accept
 **leger** modifie peu l'image et ne vérifie que l'installation : une heure environ.
 Le mode **correctifs** intègre les quatre mises à jour de Windows et Microsoft Defender : deux à trois heures ; **leger** s'en tient à .NET
 et à Microsoft Defender : trois quarts d'heure. Le mode **pilotes** lance `Test-Drivers.ps1` : une demi-heure, dix minutes sans image pour la
-variante **leger**.
+variante **leger**. Le mode **langues** lance `Test-Languages.ps1` : une heure à deux heures ; une demi-heure au plus pour la variante **leger**,
+qui lit les langues de l'image et l'ISO de langues, sans rien ajouter ni retirer.
 Le mode **retraits** lance `Test-Protection.ps1`, puis `Test-Resume.ps1`, qui compare ses reprises à l'image du premier : une heure ; vingt minutes
 pour la variante **leger**, qui n'en garde que les premières parties.
 Le mode **compose** lance `Test-Compose.ps1` : deux à trois heures ; une heure avec la seule mise à jour de .NET pour la variante **leger**.
@@ -97,7 +98,8 @@ Mises à jour, avec la dernière de .NET (100 Mo) prise dans le catalogue :
 `-Download dotNet, setupDynamicUpdate, safeOS, cumulative` : 5 Go à télécharger, deux heures de plus, 70 Go libres. `-RunResetBase` nettoie
 vraiment l'ordinateur d'essai : machine jetable. Les dernières parties ne commencent pas si elles dépassent `-TimeLimit` (200 minutes).
 
-Langues et fonctionnalités à la demande (`-Source` : dossier ou ISO déjà sur le disque ; `-Server` pour Windows Server) :
+Langues et fonctionnalités à la demande, 40 Go libres (`-Source` : dossier ou ISO déjà sur le disque ; `-Quick` lit l'image et les fichiers de
+langue, sans rien construire) :
 
 ```powershell
 .\tests\EndToEnd\Test-Languages.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11_French_x64.iso -Download -Language de-DE

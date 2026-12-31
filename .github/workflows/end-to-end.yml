@@ -254,10 +254,13 @@ jobs:
           exit $LASTEXITCODE
       - name: Langues
         if: inputs.mode == 'langues'
+        timeout-minutes: ${{ inputs.variante == 'leger' && 60 || 150 }}
         shell: pwsh
+        env:
+          VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-          ./tests/EndToEnd/Test-Languages.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-langues -ReportDirectory D:\ntlike\rapport -Download
+          ./tests/EndToEnd/Test-Languages.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-langues -ReportDirectory D:\ntlike\rapport -Download -Quick:($env:VARIANTE -eq 'leger')
           exit $LASTEXITCODE
       - name: Composition
         if: inputs.mode == 'compose'

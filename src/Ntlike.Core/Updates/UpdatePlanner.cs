@@ -117,7 +117,12 @@ public static partial class UpdatePlanner
             return [BuildStep(context, operation)];
         }
 
-        PlanningSupport.AddIssuesOnce(context, UpdateScheduler.MissingCumulative(context, what) is { } issue ? [issue] : []);
+        // Le calendrier des mises à jour l'a déjà dit, avec tout ce que le preset ajoute.
+        if (UpdateScheduler.MissingCumulative(context, what) is { } issue && context.Issues.All(i => i.Code != issue.Code))
+        {
+            context.Issues.Add(issue);
+        }
+
         return [];
     }
 

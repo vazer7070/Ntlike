@@ -137,13 +137,21 @@ public class LanguagePlanTests
         Assert.Single(Order(plan, "install#1"), k => k == "mise à jour 5072033");
     }
 
-    [Fact]
-    public void WithoutACumulative_AnUpdatedImageIsTold()
+    [Theory]
+    [InlineData(false, "après les langues.")]
+    [InlineData(true, "après les langues, les capacités.")]
+    public void WithoutACumulative_AnUpdatedImageIsToldOnce(bool withCapability, string expected)
     {
-        var plan = Build(p => p.Languages.Add = ["de-DE"], images: Image(edit: i => i.ServicePackBuild = 6584));
+        var plan = Build(
+            p =>
+            {
+                p.Languages.Add = ["de-DE"];
+                p.Features.AddCapabilities = withCapability ? [Rsat] : [];
+            },
+            images: Image(edit: i => i.ServicePackBuild = 6584));
 
         Assert.Contains("langues", Order(plan, "install#1"));
-        Assert.Contains("les langues", Assert.Single(plan.Issues, i => i.Code == UpdateIssueCodes.CumulativeNeeded).Message, StringComparison.Ordinal);
+        Assert.Contains(expected, Assert.Single(plan.Issues, i => i.Code == UpdateIssueCodes.CumulativeNeeded).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -514,6 +522,16 @@ public class LanguagePlanTests
 
         Assert.Contains(plan.Steps.CommandLines(), c => c.Contains("/Add-Capability /CapabilityName:\"" + Rsat, StringComparison.Ordinal) && c.Contains(Folder, StringComparison.Ordinal));
         Assert.False(plan.HasErrors);
+    }
+
+    /// <summary>Le rapport ne montre que ce nom : « Serveur DNS » seul y dirait qu'un serveur a été ajouté à l'image.</summary>
+    [Fact]
+    public void ARemoteAdministrationTool_IsNamedWithItsCategory()
+    {
+        var script = Script(Build(p => p.Features.AddCapabilities = [Rsat, "OpenSSH.Server~~~~0.0.1.0"]), "capabilities-add");
+
+        Assert.Contains("Name = 'Outils RSAT : Serveur DNS'", script, StringComparison.Ordinal);
+        Assert.Contains("Name = 'Serveur OpenSSH'", script, StringComparison.Ordinal);
     }
 
     /// <summary>Tout support de Windows a <c>sources\sxs</c> (.NET Framework 3.5 et Internet Explorer) : il ne dit rien d'OpenSSH ni de RSAT.</summary>

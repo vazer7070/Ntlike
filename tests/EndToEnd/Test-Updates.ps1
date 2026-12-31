@@ -82,15 +82,6 @@ function Test-Time([string] $Title, [int] $Needed) {
 
 function New-Content($PresetUpdates, [bool] $WithRecovery) { [ordered]@{ updates = $PresetUpdates; bootImage = [ordered]@{ serviceWinRE = $WithRecovery } } }
 
-# Copie de WinRE, prise dans l'édition montée.
-function Use-Recovery([scriptblock] $RecoveryReading) {
-    $copy = Join-Path $scratch "$(Split-Path -Leaf $inner).wim"
-    [IO.File]::Copy((Join-Path $mount 'Windows\System32\Recovery\Winre.wim'), $copy, $true)
-    [IO.File]::SetAttributes($copy, 'Normal')
-    Write-Host ('Winre.wim : {0:N0} Mo' -f ((Get-Item -LiteralPath $copy).Length / 1MB))
-    try { Use-Image $copy 1 $inner $RecoveryReading } finally { Remove-Item -LiteralPath $copy -Force -ErrorAction SilentlyContinue }
-}
-
 # Mises à jour d'une image montée, selon DISM. Un paquet ajouté hors ligne y est installé, ou à finir au premier démarrage.
 function Read-Package([string] $Path) {
     Get-WindowsPackage -Path $Path | Where-Object { $_.PackageName -like 'Package_for_*' -and "$($_.PackageState)" -ne 'NotPresent' } | Sort-Object PackageName | ForEach-Object {
