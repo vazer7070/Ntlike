@@ -280,7 +280,7 @@ internal sealed class GuiSession : IDisposable
         return changed;
     }
 
-    private FrameworkElement? FindView(PageViewModel page)
+    public FrameworkElement? FindView(PageViewModel page)
     {
         var type = ViewLocator.FindViewType(page.GetType());
         return type is null ? null : LayoutAudit.VisibleElements(_window).FirstOrDefault(type.IsInstanceOfType);
