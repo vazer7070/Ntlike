@@ -70,7 +70,7 @@ public static partial class AnswerFileReader
         var result = new Reading(original, options, readRule: true).Run();
 
         // Règle du disque modifiée à la main : ses scripts et ses commandes sont gardés tels quels.
-        return result.Differences.Any(d => d.Path.StartsWith("unattend/", StringComparison.Ordinal)) ? new Reading(original, options, readRule: false).Run() : result;
+        return result.Differences.Any(d => d.Path.StartsWith("unattend/", StringComparison.Ordinal)) ? new Reading(AnswerFileModel.Parse(text), options, readRule: false).Run() : result;
     }
 
     /// <summary>Lecture d'un fichier : champs, puis fragments, puis contrôle.</summary>

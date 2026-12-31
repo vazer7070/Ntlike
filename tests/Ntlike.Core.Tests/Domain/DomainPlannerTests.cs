@@ -208,7 +208,7 @@ public sealed class DomainPlannerTests
     {
         var domain = PostSetupJoin();
         domain.Mode = DomainJoinMode.Unattend;
-        var preset = PresetWith(domain, u => u.ComputerNameMode = ComputerNameMode.Prompt);
+        var preset = PresetWith(domain, u => (u.ComputerNameMode, u.EmbedInImage) = (ComputerNameMode.Prompt, true));
         var context = TestContexts.Create(preset);
         _ = DomainPlanner.ApplyOffline(context).ToList();
 
@@ -269,7 +269,7 @@ public sealed class DomainPlannerTests
     [InlineData(ComputerNameMode.Fixed, "PC-0042", "$ntlDesiredName = 'PC-0042'")]
     [InlineData(ComputerNameMode.Pattern, "PC-{SERIAL:6}", "Get-NtlikeComputerNameFromPattern -Pattern 'PC-{SERIAL:6}'")]
     [InlineData(ComputerNameMode.Random, null, null)]
-    [InlineData(ComputerNameMode.Prompt, null, null)]
+    [InlineData(ComputerNameMode.Prompt, null, "$ntlDesiredName = (Get-NtlikeAskedName -Root $NtlikeRoot).Name")]
     public void Post_setup_hook_renames_consistently_with_the_naming_mode(ComputerNameMode mode, string? name, string? expected)
     {
         var context = TestContexts.Create(PresetWith(PostSetupJoin(), u => { u.ComputerNameMode = mode; u.ComputerName = name; }));

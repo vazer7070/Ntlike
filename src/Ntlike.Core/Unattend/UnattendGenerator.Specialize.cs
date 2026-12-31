@@ -93,7 +93,7 @@ public sealed partial class UnattendGenerator
         if (options.ComputerNameMode == ComputerNameMode.Prompt)
         {
             // La première : les suivantes trouvent le nom saisi.
-            generated.Add(new UnattendCommand { CommandLine = ComputerNamePrompt.Command, Description = "Nom de l'ordinateur" });
+            generated.Add(new UnattendCommand { CommandLine = ComputerNamePrompt.Command, Description = ComputerNamePrompt.CommandDescription });
         }
 
         if (options.EnableBuiltInAdministrator)

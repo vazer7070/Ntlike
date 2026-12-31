@@ -255,7 +255,7 @@ public sealed class ComputerNamePromptTests : IDisposable
         Assert.Equal(["Fenetre [PC-12345678] []"], Run(preset, computer + Pass("'PC-01'")));
 
         File.Delete(Path.Combine(Windows, "Setup", "NTLike", "State", "ComputerName.txt"));
-        Assert.Equal(["Fenetre [PC-010203] []"], Run(preset, computer + "$global:Serial = ''\n" + Pass("'PC-01'")));
+        Assert.Equal(["Fenetre [PC-B6010203] []"], Run(preset, computer + "$global:Serial = ''\n" + Pass("'PC-01'")));
 
         preset.Unattend.ComputerNameFallback = ComputerNameFallback.None;
         preset.Unattend.ComputerNameIgnoredAddresses = ["00:50:B6"];

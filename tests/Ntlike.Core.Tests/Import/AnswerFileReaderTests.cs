@@ -162,8 +162,26 @@ public sealed class AnswerFileReaderTests
 
         Assert.Equal((mode, name), (import.Options.ComputerNameMode, import.Options.ComputerName));
         Assert.Empty(import.Differences);
-        Assert.Empty(import.Options.Fragments);
+        Assert.DoesNotContain(import.Options.Fragments, f => f.Pass == UnattendPass.Specialize);
         Assert.Equal("cmd.exe /c echo un", Assert.Single(import.Options.SpecializeCommands).CommandLine);
+    }
+
+    /// <summary>Le programme de NTLite n'est pas toujours nommé dans le fichier : NTLike pose tout de même sa question.</summary>
+    [Fact]
+    public void AnAskedName_NeedsNoCommand()
+    {
+        var import = AnswerFileReader.Read("""
+            <unattend xmlns="urn:schemas-microsoft-com:unattend">
+              <settings pass="specialize">
+                <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64"><ComputerName>[Prompt]</ComputerName></component>
+              </settings>
+            </unattend>
+            """);
+
+        Assert.Equal(ComputerNameMode.Prompt, import.Options.ComputerNameMode);
+        Assert.Empty(import.Differences);
+        Assert.DoesNotContain(import.Options.Fragments, f => f.Pass == UnattendPass.Specialize);
+        Assert.Empty(import.Options.SpecializeCommands);
     }
 
     [Fact]

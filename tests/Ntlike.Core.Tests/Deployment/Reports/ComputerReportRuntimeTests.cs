@@ -191,7 +191,7 @@ public class ComputerReportRuntimeTests
     [UnixPowerShellFact]
     public void Name_TypedDuringTheInstallation_IsCompared()
     {
-        using var computer = new ReportSandbox(NewPreset(p => p.Unattend.ComputerNameMode = ComputerNameMode.Prompt)).Done();
+        using var computer = new ReportSandbox(NewPreset(p => p.Unattend = new() { Enabled = true, ComputerNameMode = ComputerNameMode.Prompt })).Done();
         computer.Phase("PostSetup", 0);
         computer.State("ComputerName.txt", "name=PC-SAISI\r\nclone=\r\n");
         var report = computer.Report();

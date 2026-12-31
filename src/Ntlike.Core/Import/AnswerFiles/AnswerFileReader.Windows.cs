@@ -29,7 +29,7 @@ public static partial class AnswerFileReader
 
         /// <summary>
         /// Nom que NTLite calcule pendant l'installation : <c>[Prompt]</c> le demande, <c>%SERIAL%</c> est le numéro de série. Le preset le
-        /// dit à sa façon ; le programme de NTLite, qui n'est pas dans l'image, n'est plus lancé.
+        /// dit à sa façon : le programme de NTLite, qui n'est pas dans l'image, fait place à la question de NTLike.
         /// </summary>
         private void ReadNtliteName()
         {
@@ -54,8 +54,32 @@ public static partial class AnswerFileReader
             }
 
             name.Value = "*";
-            At(original.Component(Specialize, "Microsoft-Windows-Deployment"), "RunSynchronous")?.Elements(UnattendXml.Ns + "RunSynchronousCommand")
+            const string deployment = "Microsoft-Windows-Deployment";
+            At(original.Component(Specialize, deployment), "RunSynchronous")?.Elements(UnattendXml.Ns + "RunSynchronousCommand")
                 .Where(c => Value(c, "Path")?.Contains("NTLCompName.vbs", StringComparison.OrdinalIgnoreCase) == true).Remove();
+            if (_options.ComputerNameMode != ComputerNameMode.Prompt)
+            {
+                return;
+            }
+
+            if (original.Component(Specialize, deployment) is not { } component)
+            {
+                component = UnattendXml.Component(deployment, original.Architecture);
+                name.Parent!.AddAfterSelf(component);
+                original.Components.Add(new AnswerFileComponent(Specialize, deployment, original.Architecture, component));
+            }
+
+            if (At(component, "RunSynchronous") is not { } commands)
+            {
+                commands = new XElement(UnattendXml.Ns + "RunSynchronous");
+                component.Add(commands);
+            }
+
+            commands.AddFirst(new XElement(
+                UnattendXml.Ns + "RunSynchronousCommand",
+                new XElement(UnattendXml.Ns + "Order", -1),
+                new XElement(UnattendXml.Ns + "Path", ComputerNamePrompt.Command),
+                new XElement(UnattendXml.Ns + "Description", ComputerNamePrompt.CommandDescription)));
         }
 
         private void ReadSpecialize()

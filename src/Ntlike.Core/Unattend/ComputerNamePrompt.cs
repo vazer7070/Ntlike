@@ -58,6 +58,8 @@ internal static class ComputerNamePrompt
     /// </summary>
     public static readonly string Command = $@"cmd.exe /c if exist ""{ScriptPath}"" powershell.exe -NoProfile -ExecutionPolicy Bypass -File ""{ScriptPath}""";
 
+    public const string CommandDescription = "Nom de l'ordinateur";
+
     private const string ScriptPath = PayloadConventions.RootCmdExpression + @"\" + Folder + @"\" + ScriptName;
 
     /// <summary>Le fichier de réponses généré par NTLike pose la question.</summary>
