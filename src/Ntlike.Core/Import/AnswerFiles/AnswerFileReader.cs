@@ -225,6 +225,7 @@ public static partial class AnswerFileReader
             {
                 Scenario = _scenario,
                 Options = _options,
+                HasNameScript = true,
                 Domain = _domain,
                 Media = _media,
                 Architecture = ImageArchitecture.Amd64,

@@ -434,6 +434,10 @@ Windows ne pose plus la question depuis Windows 10. `ComputerNamePrompt` s'en ch
   (NTL-DOM-020). Sans réponse, elle se fait sous le nom du poste : personne ne répondra plus tard, attendre n'apporterait rien.
 - **Nom proposé** (`computerName`). Nom, début de nom ou modèle, calculé au moment de la question avec la carte de référence, les adresses
   ignorées et le nom de repli du preset ; sans jeton, ces trois réglages ne se montrent pas.
+- **Ailleurs.** Rapport : nom attendu = réponse, sauf jonction par FOG ou `djoin`. Capture FOG : réponse retirée avant sysprep. FOG-042 si
+  l'inscription donne aussi un nom. Essais : le premier démarrage attend quelqu'un, Windows Server compris.
+- **Imports.** La commande de la question redonne le mode `prompt` (le nom proposé, qui vit dans le script, est perdu) ; sans `ComputerName`, le nom
+  est aléatoire, comme pour Windows. NTLite : `[Prompt]` et `%SERIAL%`. MDT : `SkipComputerName=NO`, `OSDComputerName` devient le nom proposé.
 - **NTL-UNATT-013** ne reste que pour un fichier généré sans construire l'image : hors d'une image de ce preset, rien ne pose la question.
 
 ## 6. Catalogues
@@ -483,10 +487,10 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 | 003 | Avertissement | Fichier personnalisé non vérifiable pendant la planification. |
 | 004 | Info / Avert. | Fichier personnalisé : réglages Unattend ignorés ; commandes contribuées non insérées. |
 | 005 | Avertissement | Fichier personnalisé du support sans passe windowsPE. |
-| 010 | Erreur | Nom, modèle ou mode de nommage invalide (`*` utilisé). |
+| 010 | Erreur | Nom, modèle, nom proposé ou mode de nommage invalide (`*` utilisé). |
 | 011 | Erreur | Nom fixe absent (`*` utilisé). |
 | 012 | Info | Nom calculé après l'installation selon le modèle. |
-| 013 | Info | Nom non imposé (mode `Prompt`). |
+| 013 | Avertissement | Nom demandé, mais fichier généré sans construire l'image : aléatoire hors d'une image de ce preset. |
 | 020 | Erreur | Nom de compte local invalide, ou identique au nom de l'ordinateur. |
 | 021 | Erreur | Compte local défini plusieurs fois. |
 | 022 | Avertissement | Aucun compte administrateur créé. |

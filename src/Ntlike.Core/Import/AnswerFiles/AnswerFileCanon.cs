@@ -26,6 +26,7 @@ internal static partial class AnswerFileCanon
         ["RequiresUserInput"] = "false",
         ["WillWipeDisk"] = "false",
         ["UnsecureJoin"] = "false",
+        ["ComputerName"] = "*",
     };
 
     /// <summary>Attributs de <c>component</c> que tout composant de Windows porte.</summary>

@@ -238,6 +238,16 @@ public static partial class PresetValidator
         /// </summary>
         private void CheckFogWindowsName(FogRegistrationOptions r, string path)
         {
+            if (Has(r.NameMask) && ComputerNamePrompt.IsAsked(P.Unattend))
+            {
+                FogWarning(
+                    "NTL-FOG-042",
+                    path,
+                    "FOG et Windows ne donnent pas le même nom au poste.",
+                    $"Inscription : {Show(r.NameMask)} ; fichier de réponses : nom demandé pendant l'installation.");
+                return;
+            }
+
             if (!Has(r.NameMask) || ComputerNameRule.FromPreset(P) is not { } windows
                 || r.NameMask.Trim().Equals("MAC", StringComparison.OrdinalIgnoreCase)
                 || (FogRegistrationPlugin.UsesWindowsTokens(r.NameMask) && FogRegistrationPlugin.MaskError(r) is not null)

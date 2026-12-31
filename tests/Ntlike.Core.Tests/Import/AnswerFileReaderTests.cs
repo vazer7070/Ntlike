@@ -143,6 +143,29 @@ public sealed class AnswerFileReaderTests
         Assert.All(import.Issues, i => Assert.DoesNotContain("Secret1!", i.ToString() + i.Detail, StringComparison.Ordinal));
     }
 
+    /// <summary>Sans nom, Windows en choisit un au hasard ; NTLite écrit <c>[Prompt]</c> ou <c>%SERIAL%</c>, et le programme qui les remplace.</summary>
+    [Theory]
+    [InlineData(null, ComputerNameMode.Random, null)]
+    [InlineData("*", ComputerNameMode.Random, null)]
+    [InlineData("[Prompt]", ComputerNameMode.Prompt, null)]
+    [InlineData("PC-%SERIAL%", ComputerNameMode.Pattern, "PC-{SERIAL}")]
+    public void TheNameOfTheComputer_IsUnderstood(string? written, ComputerNameMode mode, string? name)
+    {
+        var import = AnswerFileReader.Read($"""
+            <unattend xmlns="urn:schemas-microsoft-com:unattend">
+              <settings pass="specialize">
+                <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64">{(written is null ? string.Empty : $"<ComputerName>{written}</ComputerName>")}<RegisteredOwner>Atelier</RegisteredOwner></component>
+                <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64"><RunSynchronous><RunSynchronousCommand><Order>1</Order><Path>cmd.exe /c echo un</Path></RunSynchronousCommand>{(name is null && mode == ComputerNameMode.Random ? string.Empty : "<RunSynchronousCommand><Order>2</Order><Path>cscript.exe C:\\Windows\\Setup\\NTLCompName.vbs</Path></RunSynchronousCommand>")}</RunSynchronous></component>
+              </settings>
+            </unattend>
+            """);
+
+        Assert.Equal((mode, name), (import.Options.ComputerNameMode, import.Options.ComputerName));
+        Assert.Empty(import.Differences);
+        Assert.Empty(import.Options.Fragments);
+        Assert.Equal("cmd.exe /c echo un", Assert.Single(import.Options.SpecializeCommands).CommandLine);
+    }
+
     [Fact]
     public void ScriptsOfAnotherGenerator_SurviveUnchanged()
     {

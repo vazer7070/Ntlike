@@ -136,6 +136,10 @@ public class FogArtifactsPlannerTests
         Assert.Contains("**Jonction au domaine : les postes déployés ne seront pas joints**", combined, StringComparison.Ordinal);
         Assert.Contains("- Le modèle de nom du preset n'est appliqué qu'à la machine de référence", combined, StringComparison.Ordinal);
 
+        var asked = Readme(p => (p.Unattend.Enabled, p.Unattend.ComputerNameMode) = (true, ComputerNameMode.Prompt));
+        Assert.Contains("- Nom du poste : demandé à l'écran sur chaque poste", asked, StringComparison.Ordinal);
+        Assert.DoesNotContain("écrit par FOG", asked, StringComparison.Ordinal);
+
         // Sans nom de repli, la jonction du fichier de réponses se fait aussi après l'installation.
         var moved = Readme(p =>
         {

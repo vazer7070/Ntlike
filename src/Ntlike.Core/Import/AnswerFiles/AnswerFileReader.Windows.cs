@@ -27,16 +27,45 @@ public static partial class AnswerFileReader
             }
         }
 
+        /// <summary>
+        /// Nom que NTLite calcule pendant l'installation : <c>[Prompt]</c> le demande, <c>%SERIAL%</c> est le numéro de série. Le preset le
+        /// dit à sa façon ; le programme de NTLite, qui n'est pas dans l'image, n'est plus lancé.
+        /// </summary>
+        private void ReadNtliteName()
+        {
+            if (At(original.Component(Specialize, Shell), "ComputerName") is not { HasElements: false } name)
+            {
+                return;
+            }
+
+            var text = name.Value.Trim();
+            var pattern = text.Replace("%SERIAL%", "{SERIAL}", StringComparison.OrdinalIgnoreCase);
+            if (text.Equals("[Prompt]", StringComparison.OrdinalIgnoreCase))
+            {
+                _options.ComputerNameMode = ComputerNameMode.Prompt;
+            }
+            else if (pattern != text && UnattendValidation.CheckComputerNamePattern(pattern) is null)
+            {
+                (_options.ComputerNameMode, _options.ComputerName) = (ComputerNameMode.Pattern, pattern);
+            }
+            else
+            {
+                return;
+            }
+
+            name.Value = "*";
+            At(original.Component(Specialize, "Microsoft-Windows-Deployment"), "RunSynchronous")?.Elements(UnattendXml.Ns + "RunSynchronousCommand")
+                .Where(c => Value(c, "Path")?.Contains("NTLCompName.vbs", StringComparison.OrdinalIgnoreCase) == true).Remove();
+        }
+
         private void ReadSpecialize()
         {
+            ReadNtliteName();
             var shell = original.Component(Specialize, Shell);
             switch (Value(shell, "ComputerName"))
             {
-                case null:
-                    _options.ComputerNameMode = ComputerNameMode.Prompt;
-                    break;
-                case "*":
-                    _options.ComputerNameMode = ComputerNameMode.Random;
+                // Windows choisit un nom au hasard ; un nom demandé se reconnaît à la commande qui pose la question.
+                case null or "*":
                     break;
                 case var name when ComputerNameRules.Check(name) is null:
                     _options.ComputerNameMode = ComputerNameMode.Fixed;
@@ -138,6 +167,11 @@ public static partial class AnswerFileReader
 
                 commands.RemoveAt(0);
                 return true;
+            }
+
+            if (TakeFirst(ComputerNamePrompt.Command))
+            {
+                _options.ComputerNameMode = ComputerNameMode.Prompt;
             }
 
             _options.EnableBuiltInAdministrator = TakeFirst(UnattendGenerator.EnableAdministratorCommand);

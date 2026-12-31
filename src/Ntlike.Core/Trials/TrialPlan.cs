@@ -609,10 +609,10 @@ public static class TrialPlanner
             warn(TrialIssues.Unanswered, "Aucun compte dans le fichier de réponses : le premier démarrage attendra quelqu'un.", "unattend.localAccounts", null);
         }
 
-        // Windows Server ne demande jamais de nom : il en choisit un.
-        if (own && unattend.ComputerNameMode == ComputerNameMode.Prompt && !isServer)
+        // La question vient de l'image, et non de Windows : elle se pose aussi sur un serveur.
+        if (own && unattend.ComputerNameMode == ComputerNameMode.Prompt)
         {
-            warn(TrialIssues.Unanswered, "Aucun nom d'ordinateur dans le fichier de réponses : le premier démarrage attendra quelqu'un.", "unattend.computerNameMode", null);
+            warn(TrialIssues.Unanswered, "Nom d'ordinateur demandé pendant l'installation : le premier démarrage attendra quelqu'un.", "unattend.computerNameMode", null);
         }
 
         if (answer == TrialAnswer.Minimal && request.Preset.Trial.KeepMachine && request.Password is not { IsEmpty: false })
@@ -764,6 +764,7 @@ public static class TrialPlanner
             Options = options,
             Domain = domain,
             Secrets = secrets,
+            HasNameScript = true,
             NetworkAdapters = plan.Request.Preset.Additions.NetworkAdapters,
         });
 }

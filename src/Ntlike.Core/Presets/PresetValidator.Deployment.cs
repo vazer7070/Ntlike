@@ -294,7 +294,8 @@ public static partial class PresetValidator
                     "NTL-FOG-123",
                     "domain.mode",
                     "Jonction après l'installation : seule la machine de référence est jointe, pas les postes déployés.",
-                    JoinMovedToPostSetup ? "Confiez la jonction au client FOG, ou choisissez un nom de repli." : "Confiez la jonction au client FOG ou au fichier de réponses.");
+                    JoinMovedToPostSetup && U!.ComputerNameMode == ComputerNameMode.Pattern ? "Confiez la jonction au client FOG, ou choisissez un nom de repli."
+                    : JoinMovedToPostSetup ? "Confiez la jonction au client FOG." : "Confiez la jonction au client FOG ou au fichier de réponses.");
             }
 
             if (f.GenerateCaptureKit && UnattendEnabled && !UsesCustomAnswerFile && U!.ComputerNameMode == ComputerNameMode.Pattern

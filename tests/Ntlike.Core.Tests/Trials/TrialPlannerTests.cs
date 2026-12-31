@@ -373,7 +373,7 @@ public sealed class TrialPlannerTests
     [Theory]
     [InlineData(ComputerNameMode.Prompt, "Client", true, true)]
     [InlineData(ComputerNameMode.Prompt, "Client", false, false)]
-    [InlineData(ComputerNameMode.Prompt, "Server", true, false)]
+    [InlineData(ComputerNameMode.Prompt, "Server", true, true)]
     [InlineData(ComputerNameMode.Random, "Client", true, false)]
     public void AComputerNameAskedAtTheFirstStart_IsSaid(ComputerNameMode mode, string installation, bool isAnswered, bool waits)
     {
@@ -386,6 +386,9 @@ public sealed class TrialPlannerTests
         Assert.Equal(waits ? (TrialIssues.Unanswered, IssueSeverity.Warning, true) : (null, IssueSeverity.Info, false),
             (issue?.Code, issue?.Severity ?? IssueSeverity.Info, issue?.Message.EndsWith("le premier démarrage attendra quelqu'un.", StringComparison.Ordinal) ?? false));
         Assert.True((issue?.Message.Length ?? 0) <= 120);
+
+        // La question vient de l'image : le fichier la pose, et ne laisse pas Windows choisir en silence.
+        Assert.DoesNotContain("Aucun nom", issue?.Message ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Theory]
