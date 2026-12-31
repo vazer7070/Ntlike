@@ -47,7 +47,7 @@ public sealed class ConversionRunTests : IDisposable
         foreach (var name in new[] { "a.esd", "b.wim", "c.swm", "d.wim" })
         {
             var next = _root.Combine(name);
-            Run(Request(ConversionSourceReader.Read(current), next), environment: new Dictionary<string, string> { ["NTL_PART_MB"] = "0.0002" });
+            Run(Request(ConversionSourceReader.Read(current) with { ImageBytes = 5L << 30 }, next), environment: new Dictionary<string, string> { ["NTL_PART_MB"] = "0.0002" });
 
             Assert.Equal(names, Names(next));
             Assert.Equal("ok", Verify(next));
@@ -101,6 +101,24 @@ public sealed class ConversionRunTests : IDisposable
         Assert.Equal("ok", Verify(_root.Combine("copie.wim")));
         Assert.Equal(1, File.ReadLines(_root.Combine("dism.txt")).Count(l => l.Contains("/Bootable", StringComparison.Ordinal) && l.Contains("/SourceIndex:2", StringComparison.Ordinal)));
         Assert.Equal(2, File.ReadLines(_root.Combine("dism.txt")).Count(l => l.Contains("/Bootable", StringComparison.Ordinal)));
+    }
+
+    [WimToolsFact]
+    public void SameNameInTwoSources_KeepsTheNameShownBySetup()
+    {
+        var target = _root.Combine("deux.wim");
+        var request = Request(ConversionSourceReader.Read(Data("install.wim")), target) with
+        {
+            Sources = [ConversionSourceReader.Read(Data("install.wim")), ConversionSourceReader.Read(Data("install.esd"))],
+            Editions = [new(0, 2) { Name = "Ancienne version" }, new(1, 2)],
+        };
+
+        Run(request);
+
+        var images = ConversionSourceReader.Read(target).Images;
+        Assert.Equal([("Ancienne version", "Ancienne version"), ("Windows 11 Professionnel", "Windows 11 Professionnel")], images.Select(i => (i.Info.Name, i.DisplayName)));
+        Assert.Contains(File.ReadLines(_root.Combine("dism.txt")), l => l.Contains("/DestinationName:NTLike-2", StringComparison.Ordinal));
+        Assert.Equal("ok", Verify(target));
     }
 
     [WimToolsFact]
@@ -170,6 +188,22 @@ public sealed class ConversionRunTests : IDisposable
         File.Copy(Data("install.esd"), file, overwrite: true);
 
         Assert.Contains("a changé depuis sa lecture", ConversionTestKit.Run(ConversionPlanner.BuildPlan(request), _root.FullName).Error, StringComparison.Ordinal);
+    }
+
+    [WimToolsFact]
+    public void ImageThatFitsInOnePart_IsThatPart()
+    {
+        // Le vrai DISM refuse de découper une image qui tient dans une partie.
+        var image = ConversionSourceReader.Read(Data("install.wim"));
+        Run(Request(image, _root.Combine("copie.swm")));
+        var output = Run(Request(image, _root.Combine("refaite.swm")) with { Editions = [new(0, 2) { Name = "Atelier" }] });
+
+        Assert.Equal(["copie.swm", "refaite.swm"], Directory.GetFiles(_root.FullName, "*.swm").Select(Path.GetFileName).Order());
+        Assert.Equal(Names(Data("install.wim")), Names(_root.Combine("copie.swm")));
+        Assert.Equal(["Atelier"], Names(_root.Combine("refaite.swm")));
+        Assert.All(["copie.swm", "refaite.swm"], name => Assert.Equal("ok", Verify(_root.Combine(name))));
+        Assert.Contains("Une seule partie", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("/Split-Image", File.ReadAllText(_root.Combine("dism.txt")), StringComparison.Ordinal);
     }
 
     [WimToolsFact]
@@ -457,6 +491,39 @@ public sealed class ConversionRunTests : IDisposable
         Assert.False(Directory.Exists(old + ".ntlike-ancien"));
     }
 
+    /// <summary>Windows donne sa lettre à la partition un instant après le montage, et refuse la demande faite au même moment : elle est refaite.</summary>
+    [WimToolsTheory]
+    [InlineData(2, null)]
+    [InlineData(99, "Therequestedaccesspathisalreadyinuse")]
+    public void DiskLetter_IsAskedAgain_UntilItComes(int requests, string? expected)
+    {
+        var disk = _root.Combine("poste.vhdx");
+        File.WriteAllText(disk, "vhdxfile");
+        var content = _root.Combine("windows");
+        Directory.CreateDirectory(Path.Combine(content, "Windows", "System32", "config"));
+        File.WriteAllText(Path.Combine(content, "Windows", "System32", "config", "SOFTWARE"), "ruche");
+        var request = Request(ConversionSourceReader.Read(disk), _root.Combine("a.wim")) with { Editions = [new(0, 1) { Name = "Atelier" }], Compression = CompressionKind.Fast };
+
+        var (output, error) = ConversionTestKit.Run(ConversionPlanner.BuildPlan(request), _root.FullName, new Dictionary<string, string> { [disk] = content }, windows: $$"""
+            $NtlRequests = 0
+            function Start-Sleep { param($Milliseconds) }
+            function Add-PartitionAccessPath { [CmdletBinding()] param($DiskNumber, $PartitionNumber, [switch]$AssignDriveLetter) $script:NtlRequests++; throw 'The requested access path is already in use.' }
+            function Get-Partition { [CmdletBinding()] param($DiskNumber, $PartitionNumber) [pscustomobject]@{ Type = 'Basic'; DriveLetter = $(if ($script:NtlRequests -ge {{requests}}) { [char]'W' } else { [char]0 }); PartitionNumber = 3 } }
+
+            """);
+
+        if (expected is null)
+        {
+            Assert.True(error is null, error + output);
+            Assert.Equal(["Atelier"], Names(_root.Combine("a.wim")));
+            return;
+        }
+
+        // PowerShell coupe un long message à la largeur de la console.
+        Assert.Contains(expected, string.Concat(error!.Split(' ', '\r', '\n', '|')), StringComparison.Ordinal);
+        Assert.False(File.Exists(_root.Combine("a.wim")));
+    }
+
     [WimToolsFact]
     public void Disk_IsCaptured_AndItsStateIsSaid()
     {
@@ -476,5 +543,38 @@ public sealed class ConversionRunTests : IDisposable
             Assert.Equal(["Atelier"], Names(_root.Combine(name)));
             Assert.Equal("ok", Verify(_root.Combine(name)));
         }
+    }
+
+    /// <summary>Windows laisse hors connexion un disque dont une copie est déjà ouverte, ou selon sa stratégie : il est mis en ligne, sauf si l'utilisateur l'a attaché lui-même ; sinon c'est dit.</summary>
+    [WimToolsTheory]
+    [InlineData("oui", null)]
+    [InlineData("refus", "hors connexion")]
+    [InlineData("attaché", "hors connexion")]
+    public void OfflineDisk_IsPutOnline_OrSaid(string offline, string? expected)
+    {
+        var disk = _root.Combine("poste.vhdx");
+        File.WriteAllText(disk, "vhdxfile");
+        var content = _root.Combine("windows");
+        Directory.CreateDirectory(Path.Combine(content, "Windows", "System32", "config"));
+        File.WriteAllText(Path.Combine(content, "Windows", "System32", "config", "SOFTWARE"), "ruche");
+        var request = Request(ConversionSourceReader.Read(disk), _root.Combine("a.wim")) with { Editions = [new(0, 1) { Name = "Atelier" }], Compression = CompressionKind.Fast };
+
+        var (output, error) = ConversionTestKit.Run(
+            ConversionPlanner.BuildPlan(request),
+            _root.FullName,
+            new Dictionary<string, string> { [disk] = content },
+            new Dictionary<string, string> { ["NTL_FAKE_OFFLINE"] = offline });
+
+        if (expected is null)
+        {
+            Assert.True(error is null, error + output);
+            Assert.Equal(["Atelier"], Names(_root.Combine("a.wim")));
+            return;
+        }
+
+        Assert.NotNull(error);
+        Assert.Contains(expected, error, StringComparison.Ordinal);
+        Assert.Equal(offline == "refus", error.Contains("protégé en écriture", StringComparison.Ordinal));
+        Assert.DoesNotContain("BitLocker", error, StringComparison.Ordinal);
     }
 }

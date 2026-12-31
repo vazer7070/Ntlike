@@ -19,8 +19,7 @@ public sealed record ImageDrivers(DriverDatabase Database, DriverPlatform Platfo
         var version = await inventory.ReadRegistryKeyAsync(imageRoot, @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", cancellationToken).ConfigureAwait(false);
         var system = await inventory.ReadRegistryKeyAsync(imageRoot, @"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment", cancellationToken).ConfigureAwait(false);
         var architecture = Downloads.ImageArchitectures.Parse(Text(system, "PROCESSOR_ARCHITECTURE")) ?? ImageArchitecture.Unknown;
-        int? build = int.TryParse(Text(version, "CurrentBuildNumber"), System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : null;
-        return new ImageDrivers(database, DriverPlatform.Of(architecture, build, Text(version, "InstallationType")?.StartsWith("Server", StringComparison.OrdinalIgnoreCase) == true));
+        return new ImageDrivers(database, DriverPlatform.Of(architecture, ImageVersionReader.BuildOf(version), Text(version, "InstallationType")?.StartsWith("Server", StringComparison.OrdinalIgnoreCase) == true));
     }
 
     private static string? Text(OfflineRegistryKey? key, string name) => key?.Values.FirstOrDefault(v => name.Equals(v.Name, StringComparison.OrdinalIgnoreCase))?.Data?.ToString()?.Trim();

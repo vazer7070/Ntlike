@@ -44,7 +44,7 @@ public sealed class DomainJoinWaitTests
             return [pscustomobject]@{ ComputerName = $pending }
         }
         function Rename-Computer { param([string]$NewName, [switch]$Force, $ErrorAction) Say "RENAME|$NewName"; $script:pending = $NewName }
-        function Add-LocalGroupMember { param([string]$SID, [string]$Member, $ErrorAction) }
+        function Add-NtlikeAdministrator { param([string]$Member) return $true }
         function Add-Computer { param([string]$DomainName, [pscredential]$Credential, [string[]]$Options, [string]$OUPath, [switch]$Force, $ErrorAction)
             if ($Credential.GetNetworkCredential().Password -cne $env:NTL_PASSWORD) { throw 'mot de passe incorrect' }
             Say "JOIN|$script:pending|$($Credential.UserName)" }
@@ -159,7 +159,7 @@ public sealed class DomainJoinWaitTests
         Assert.Contains(@"TASK|\NTLike\DomainJoin|SYSTEM|startup", first);
         Assert.Contains("STEP|Deferred", first);
         Assert.Contains(first, l => l.StartsWith("icacls.exe|", StringComparison.Ordinal) && l.EndsWith("/inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F", StringComparison.Ordinal));
-        ScriptChecks.AssertPowerShell51(File.ReadAllText(WaitingFile(root)));
+        ScriptChecks.AssertPowerShell40(File.ReadAllText(WaitingFile(root)));
         Assert.DoesNotContain("Secret!", File.ReadAllText(WaitingFile(root)), StringComparison.Ordinal);
         Assert.Equal(["DomainJoin.ps1", "DomainJoin.ps1.secrets"], WaitingFolder(root));
 
@@ -299,12 +299,31 @@ public sealed class DomainJoinWaitTests
         Assert.Contains("LOG|Warning|L'identifiant de l'ordinateur n'a pas pu être noté sur le compte UCA4BBCC010203.", kept);
     }
 
+    /// <summary>La redirection du flux d'erreur d'un programme arrêterait l'étape rejouée par Windows PowerShell 5.1 à la première ligne.</summary>
+    [UnixPowerShellFact]
+    public void The_waiting_step_leaves_the_error_stream_of_a_program_alone()
+    {
+        using var root = new TempDirectory();
+        var probe = Path.Combine(root.FullName, "sonde.txt");
+        var body = "& /bin/sh -c '[ \"$(readlink /proc/$$/fd/2)\" = \"$(readlink /proc/$PPID/fd/2)\" ] && echo intact > \"$0\"; echo secret; echo avertissement 1>&2' " + PowerShellLiteral.Quote(probe)
+            + "\nWrite-Error 'secret' -ErrorAction Continue\n'secret'\nWrite-NtlikeLog -Message 'fin'";
+
+        Execute(root, "function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') Say \"LOG|$Level|$Message\" }\n"
+            + $"$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
+            + DomainJoinWait.Functions + $"\nRegister-NtlikeWait -Name 'DomainJoin' -Body {PowerShellLiteral.Quote(body)}\n", []);
+        var output = Next(root);
+
+        Assert.True(File.Exists(probe), string.Join('\n', output));
+        Assert.DoesNotContain(output, l => l.Contains("secret", StringComparison.Ordinal));
+        Assert.EndsWith("fin", File.ReadAllText(Path.Combine(root.FullName, "DomainJoin.log")).TrimEnd(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_scripts_are_windows_powershell_51()
     {
-        ScriptChecks.AssertPowerShell51(DomainJoinScripts.PostSetupJoin(Settings(check: true)));
-        ScriptChecks.AssertPowerShell51(DomainJoinScripts.RenameFromPattern(Settings().Pattern!, reboot: true));
-        ScriptChecks.AssertPowerShell51(DomainJoinScripts.RenameFromPattern(Settings().Pattern!, reboot: false));
+        ScriptChecks.AssertPowerShell40(DomainJoinScripts.PostSetupJoin(Settings(check: true)));
+        ScriptChecks.AssertPowerShell40(DomainJoinScripts.RenameFromPattern(Settings().Pattern!, reboot: true));
+        ScriptChecks.AssertPowerShell40(DomainJoinScripts.RenameFromPattern(Settings().Pattern!, reboot: false));
     }
 
     /// <summary>L'étape enregistrée se passe de la bibliothèque : ce que ses fonctions appellent est copié avec elles.</summary>

@@ -52,6 +52,8 @@ public sealed record VerifyProtectionsAction(IReadOnlyList<string> Functions, st
     /// <summary>L'image n'est que lue.</summary>
     public override bool CanRepeat => true;
 
+    public override bool OnlyReads => true;
+
     public override IEnumerable<string?> Definition => [.. base.Definition, .. Functions, .. Kept.Select(k => $"{k.Function.Id} {k.List} {k.Name}"), .. Requested?.Services ?? [], .. Requested?.Paths ?? []];
 
     private IReadOnlyList<ProtectedFunction> Selected => ProtectionCatalog.Default.Resolve(Functions);

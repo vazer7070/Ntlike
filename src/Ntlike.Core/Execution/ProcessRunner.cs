@@ -19,7 +19,7 @@ namespace Ntlike.Core.Execution;
 /// transmise dès sa fin, sans attendre la suite. dism.exe redessine sa barre de progression par un retour chariot placé
 /// <b>avant</b> chaque état : avec <see cref="ProcessRequest.OutputKind"/>, une barre est transmise dès qu'elle est complète.
 /// Le rappel n'est jamais appelé en parallèle, ni après le retour de <see cref="RunAsync"/> (un descendant détaché qui garde
-/// les tubes ouverts est attendu au plus <see cref="OutputDrainTimeout"/>).</item>
+/// les tubes ouverts est attendu environ <see cref="OutputDrainTimeout"/> ; une lecture seulement en retard va à son terme).</item>
 /// <item>Décodage : sous Windows, page de code OEM du système (celle des consoles, utilisée par dism.exe et reg.exe),
 /// obtenue par <c>GetOEMCP</c> et <see cref="CodePagesEncodingProvider"/>, sauf les caractères UTF-8 (<see cref="ConsoleDecoder"/>) ; ailleurs, UTF-8.</item>
 /// <item>Les dossiers de modules de PowerShell 7 sont retirés de <c>PSModulePath</c> (<see cref="ModulePath"/>).</item>
@@ -51,8 +51,8 @@ public sealed class ProcessRunner : IProcessRunner
     public Encoding OutputEncoding => _outputEncoding ?? SystemOutputEncoding.Value;
 
     /// <summary>
-    /// Attente maximale de la fin des flux après la sortie du processus (un petit-enfant détaché peut garder les tubes
-    /// ouverts) ; au-delà, la sortie déjà lue est conservée.
+    /// Attente de la fin des flux après la sortie du processus (un petit-enfant détaché peut garder les tubes ouverts) ; ensuite,
+    /// la lecture s'arrête dès que les tubes sont vides, et la sortie déjà lue est conservée.
     /// </summary>
     internal TimeSpan OutputDrainTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
@@ -120,8 +120,10 @@ public sealed class ProcessRunner : IProcessRunner
         var standardOutput = new StringBuilder();
         var standardError = new StringBuilder();
         var splitProgressBars = request.OutputKind == ProcessOutputKind.Dism;
-        var outputTask = Task.Run(() => PumpAsync(process.StandardOutput.BaseStream, encoding, standardOutput, sink, splitProgressBars), CancellationToken.None);
-        var errorTask = Task.Run(() => PumpAsync(process.StandardError.BaseStream, encoding, standardError, sink, splitProgressBars), CancellationToken.None);
+        var outputPipe = new PipeReading();
+        var errorPipe = new PipeReading();
+        var outputTask = Task.Run(() => PumpAsync(process.StandardOutput.BaseStream, encoding, standardOutput, sink, splitProgressBars, outputPipe), CancellationToken.None);
+        var errorTask = Task.Run(() => PumpAsync(process.StandardError.BaseStream, encoding, standardError, sink, splitProgressBars, errorPipe), CancellationToken.None);
 
         using var timeoutSource = request.Timeout is { } timeout && timeout > TimeSpan.Zero && timeout != System.Threading.Timeout.InfiniteTimeSpan
             ? new CancellationTokenSource(timeout)
@@ -157,8 +159,7 @@ public sealed class ProcessRunner : IProcessRunner
             family.Release();
         }
 
-        var streams = Task.WhenAll(outputTask, errorTask);
-        if (await Task.WhenAny(streams, Task.Delay(OutputDrainTimeout, CancellationToken.None)).ConfigureAwait(false) != streams)
+        if (!await DrainAsync(Task.WhenAll(outputTask, errorTask), outputPipe, errorPipe).ConfigureAwait(false))
         {
             // Un descendant garde les tubes ouverts : on rend la main avec la sortie déjà lue.
             KillTree(process);
@@ -240,7 +241,40 @@ public sealed class ProcessRunner : IProcessRunner
         }
     }
 
-    private static async Task PumpAsync(Stream stream, Encoding encoding, StringBuilder capture, LineSink sink, bool splitProgressBars)
+    /// <summary>
+    /// Attend la fin des flux d'un processus terminé ; false si un descendant les garde ouverts. Le délai ne suffit pas à le dire : sur un
+    /// ordinateur chargé, ou avec un appelant lent, la lecture est seulement en retard, et s'arrêter perdrait ce que le processus a écrit.
+    /// </summary>
+    private async Task<bool> DrainAsync(Task streams, PipeReading output, PipeReading error)
+    {
+        var before = output.Bytes + error.Bytes;
+        var step = OutputDrainTimeout;
+        for (var empty = 0; empty < 2;)
+        {
+            await Task.WhenAny(streams, Task.Delay(step, CancellationToken.None)).ConfigureAwait(false);
+
+            // Passe après les lectures déjà reçues, qui attendent leur tour dans la file des tâches.
+            await Task.Factory.StartNew(static () => { }, CancellationToken.None, TaskCreationOptions.PreferFairness, TaskScheduler.Default).ConfigureAwait(false);
+            if (streams.IsCompleted)
+            {
+                await streams.ConfigureAwait(false);
+                return true;
+            }
+
+            // Au-delà de ce qu'un tube peut contenir, ce qui est lu a été écrit par un descendant, après la fin du processus.
+            if (output.Bytes + error.Bytes - before > 2 * PipeReading.Capacity)
+            {
+                return false;
+            }
+
+            empty = output.IsEmpty && error.IsEmpty ? empty + 1 : 0;
+            step = TimeSpan.FromMilliseconds(50);
+        }
+
+        return false;
+    }
+
+    private static async Task PumpAsync(Stream stream, Encoding encoding, StringBuilder capture, LineSink sink, bool splitProgressBars, PipeReading pipe)
     {
         var decoder = ConsoleDecoder.For(encoding);
         var bytes = new byte[4096];
@@ -251,7 +285,10 @@ public sealed class ProcessRunner : IProcessRunner
         {
             while (true)
             {
-                var read = await stream.ReadAsync(bytes.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+                var reading = stream.ReadAsync(bytes.AsMemory(), CancellationToken.None);
+                pipe.IsEmpty = !reading.IsCompleted;
+                var read = await reading.ConfigureAwait(false);
+                pipe.Add(read);
                 if (read == 0)
                 {
                     break;
@@ -293,6 +330,32 @@ public sealed class ProcessRunner : IProcessRunner
         }
 
         splitter.Flush();
+        pipe.IsEmpty = true;
+    }
+
+    /// <summary>Avancement de la lecture d'un tube, vu d'un autre fil.</summary>
+    private sealed class PipeReading
+    {
+        /// <summary>Plus grand contenu d'un tube, en octets (limite de Linux ; 4 Ko sous Windows).</summary>
+        public const long Capacity = 1 << 20;
+
+        private long _bytes;
+        private volatile bool _isEmpty;
+
+        public long Bytes => Interlocked.Read(ref _bytes);
+
+        /// <summary>Tout ce qui a été écrit est lu et traité : la lecture attend la suite, ou est finie.</summary>
+        public bool IsEmpty
+        {
+            get => _isEmpty;
+            set => _isEmpty = value;
+        }
+
+        public void Add(int read)
+        {
+            _isEmpty = false;
+            Interlocked.Add(ref _bytes, read);
+        }
     }
 
     /// <summary>Transmet les lignes au rappel sous verrou et mémorise sa première exception.</summary>

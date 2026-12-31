@@ -6,7 +6,9 @@ using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.SecureBoot;
+using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Media.Usb;
 using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Tests.Shared;
@@ -68,8 +70,16 @@ public sealed class SecureBootPreparationTests
         }
         function Get-WinEvent {
             [CmdletBinding()] param($FilterHashtable, $MaxEvents)
-            $id = Read-TestText 'event'
-            if ($id) { return [pscustomobject]@{ Id = [int]$id; TimeCreated = [datetime]'2026-12-01' } }
+            # Une ligne par événement : numéro, puis date.
+            foreach ($line in @(([string](Read-TestText 'event')) -split '\n' | Where-Object { $_ })) {
+                $id, $date = $line -split ' ', 2
+                if ($FilterHashtable.Id -contains [int]$id) { [pscustomobject]@{ Id = [int]$id; TimeCreated = [datetime]$(if ($date) { $date } else { '2026-12-01' }) } }
+            }
+        }
+        function Get-CimInstance {
+            [CmdletBinding()] param($ClassName, $OperationTimeoutSec)
+            if ($ClassName -ne 'Win32_OperatingSystem') { throw 'Classe absente' }
+            return [pscustomobject]@{ LastBootUpTime = [datetime]$(if (Read-TestText 'boot') { Read-TestText 'boot' } else { '2026-11-30' }) }
         }
         function Get-ScheduledTask { [CmdletBinding()] param($TaskPath, $TaskName) if (-not (Read-TestText 'notask')) { return [pscustomobject]@{ State = 'Ready' } } }
         function Get-BitLockerVolume { [CmdletBinding()] param($MountPoint) return [pscustomobject]@{ ProtectionStatus = $(if (Read-TestText 'suspended') { 'Off' } else { 'On' }) } }
@@ -78,6 +88,13 @@ public sealed class SecureBootPreparationTests
             [CmdletBinding()] param($TaskPath, $TaskName)
             $asked = [int](Read-TestText 'AvailableUpdates')
             $boots = Get-TestBoots
+            if (Read-TestText 'refuses') { return }
+            if ((Read-TestText 'nokek') -and ($asked -band 0x1944)) {
+                if ($asked -band 0x40) { Copy-TestDatabase 'db-2023' 'db.bin'; $asked = $asked -band (-bnot 0x1840); Write-TestText 'UEFICA2023Status' 'InProgress' }
+                elseif ($boots -gt 0) { Write-TestText 'manager' 'Windows UEFI CA 2023'; $asked = $asked -band (-bnot 0x100) }
+                Write-TestText 'AvailableUpdates' $asked
+                return
+            }
             if ((Read-TestText 'blocks') -and (-not (Read-TestText 'suspended'))) { Write-TestText 'event' 1032; return }
             if ($asked -band 0x40) { Copy-TestDatabase 'db-2023' 'db.bin'; $asked = $asked -band (-bnot 0x1844); Write-TestText 'UEFICA2023Status' 'InProgress' }
             elseif (($asked -band 0x100) -and ($boots -gt 0)) { Write-TestText 'manager' 'Windows UEFI CA 2023'; Write-TestText 'UEFICA2023Status' 'Updated'; $asked = $asked -band (-bnot 0x100) }
@@ -114,7 +131,9 @@ public sealed class SecureBootPreparationTests
         using var computer = Computer(new SecureBootOptions { Revoke2011 = true, ApplySvn = true });
         computer.RunWithRestarts();
 
-        Assert.All(computer.Steps().Where(s => s.Name.Contains("Secure Boot", StringComparison.Ordinal)), s => Assert.Equal("Failed", s.Status));
+        // Chaque étape est refusée à ses deux passages : un seul échec, le dernier, avec sa raison.
+        const string Reason = "Windows UEFI CA 2023 n'est pas dans le micrologiciel.";
+        Assert.Equal([("Deferred", Reason), ("Failed", Reason), ("Deferred", Reason), ("Failed", Reason)], Passes(computer));
         Assert.Equal((0, null, null), (computer.Restarts, Text(computer, "asked"), Text(computer, "suspended")));
         Assert.Contains("Windows UEFI CA 2023 n'est pas dans le micrologiciel.", computer.Log(), StringComparison.Ordinal);
 
@@ -223,6 +242,126 @@ public sealed class SecureBootPreparationTests
     }
 
     [UnixPowerShellFact]
+    public void A_key_that_the_manufacturer_did_not_sign_ends_the_restarts_once_the_rest_is_done()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+        Set(computer, "nokek", "x");
+        Set(computer, "event", "1803 2026-12-01T10:00:00");
+        Set(computer, "boot", "2026-12-01T08:00:00");
+        Assert.Contains("redémarrage nécessaire", Prepare(computer, "Deploy", expected: 3010 & 0xFF).StandardOutput, StringComparison.Ordinal);
+
+        // Le gestionnaire de démarrage a eu son redémarrage : il ne manque plus que la KEK, que Windows ne peut pas écrire.
+        File.WriteAllText(Path.Combine(computer.Root, "restarts.txt"), "1\n");
+        Set(computer, "boot", "2026-12-02T08:00:00");
+        Set(computer, "event", "1799 2026-12-02T08:06:00\n1803 2026-12-02T08:05:00\n1803 2026-12-01T10:00:00");
+        var refused = Prepare(computer, "Deploy", expected: 1);
+        Assert.Equal("4004", int.Parse(Text(computer, "AvailableUpdates")!, CultureInfo.InvariantCulture).ToString("X", CultureInfo.InvariantCulture));
+        Assert.Contains("(événement 1803)", refused.StandardError, StringComparison.Ordinal);
+        Assert.DoesNotContain("redémarrage", refused.StandardOutput + refused.StandardError, StringComparison.Ordinal);
+        Assert.InRange(refused.StandardError.Trim().Length, 1, 120);
+        Assert.Contains("(événement 1803)", Prepare(computer, "Deploy -Last", expected: 1).StandardError, StringComparison.Ordinal);
+
+        // Une mise à jour du micrologiciel, ou de Windows, apporte la clé signée.
+        File.WriteAllBytes(Path.Combine(computer.Root, "firmware", "KEK.bin"), TestSignatureList.Certificates(BootAuthorities.Certificates[BootAuthority.MicrosoftKek2023]));
+        Set(computer, "UEFICA2023Status", "Updated");
+        Assert.Contains("en place", Prepare(computer, "Deploy").StandardOutput, StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData(1795)]
+    [InlineData(1796)]
+    [InlineData(1802)]
+    [InlineData(1803)]
+    public void A_refusal_that_a_restart_did_not_change_is_not_answered_by_another_restart(int id)
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+        Set(computer, "refuses", "x");
+        Set(computer, "event", $"{id} 2026-12-01T10:00:00");
+        Set(computer, "boot", "2026-12-01T08:00:00");
+        Prepare(computer, "Deploy", expected: 3010 & 0xFF);
+        Prepare(computer, "Deploy", expected: 3010 & 0xFF);
+
+        Set(computer, "boot", "2026-12-02T08:00:00");
+        Set(computer, "event", $"{id} 2026-12-02T08:05:00\n{id} 2026-12-01T10:00:00");
+        var refused = Prepare(computer, "Deploy", expected: 1).StandardError.Trim();
+        Assert.Contains($"(événement {id})", refused, StringComparison.Ordinal);
+        Assert.InRange(refused.Length, 1, 120);
+
+        // Le micrologiciel a accepté quelque chose depuis : Windows avance, un redémarrage a de nouveau un sens.
+        Set(computer, "event", $"1043 2026-12-02T09:00:00\n{id} 2026-12-02T08:05:00\n{id} 2026-12-01T10:00:00");
+        Prepare(computer, "Deploy", expected: 3010 & 0xFF);
+    }
+
+    [UnixPowerShellFact]
+    public void One_refusal_of_Windows_is_one_failed_step_of_the_first_start()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+        Set(computer, "nokek", "x");
+        Set(computer, "event", "1803 2026-12-02T08:05:00\n1803 2026-12-01T10:00:00");
+        Set(computer, "boot", "2026-12-02T08:00:00");
+
+        computer.RunWithRestarts();
+
+        // Premier passage : la demande, puis un redémarrage. Deuxième : tout est fait sauf la KEK. Le dernier le dit, une fois.
+        const string Reason = "Certificats de 2023 : Windows ne finira pas, KEK non signé par le constructeur (événement 1803).";
+        Assert.Equal([("Succeeded", null), ("Deferred", Reason), ("Failed", Reason)], Passes(computer));
+        Assert.Contains("1 en échec, 1 reportée(s)", computer.Log(), StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
+    public void A_restart_that_Windows_asks_for_is_still_useful_after_a_refusal()
+    {
+        using var computer = Computer(new SecureBootOptions { Deploy2023 = true });
+        Set(computer, "refuses", "x");
+        Set(computer, "boot", "2026-12-01T08:00:00");
+        Set(computer, "event", "1803 2026-12-01T10:00:00");
+        Prepare(computer, "Deploy", expected: 3010 & 0xFF);
+
+        // La clé est refusée à chaque passage, mais le gestionnaire de démarrage (0x100) attend encore son redémarrage : l'événement 1800 le dit.
+        Set(computer, "boot", "2026-12-02T08:00:00");
+        const string Refused = "1803 2026-12-02T08:05:00\n1803 2026-12-01T10:00:00";
+        Set(computer, "AvailableUpdates", (0x4104).ToString(CultureInfo.InvariantCulture));
+        Set(computer, "event", "1800 2026-12-02T08:06:00\n" + Refused);
+        Assert.Contains("redémarrage nécessaire", Prepare(computer, "Deploy", expected: 3010 & 0xFF).StandardOutput, StringComparison.Ordinal);
+
+        // Celui d'avant le démarrage a eu son redémarrage : il ne cache pas le refus, qui l'encadre.
+        Set(computer, "event", "1803 2026-12-02T08:05:00\n1800 2026-12-01T10:01:00\n1803 2026-12-01T10:00:00");
+        Assert.Contains("(événement 1803)", Prepare(computer, "Deploy", expected: 1).StandardError, StringComparison.Ordinal);
+
+        // Il ne reste que la KEK : un redémarrage n'a plus rien à terminer.
+        Set(computer, "AvailableUpdates", (0x4004).ToString(CultureInfo.InvariantCulture));
+        Set(computer, "event", "1800 2026-12-02T08:06:00\n" + Refused);
+        Assert.Contains("(événement 1803)", Prepare(computer, "Deploy", expected: 1).StandardError, StringComparison.Ordinal);
+    }
+
+    [UnixPowerShellFact]
+    public async Task A_step_refused_before_anything_is_written_ends_like_a_failed_check()
+    {
+        using var computer = Computer(new SecureBootOptions { Revoke2011 = true });
+        var plan = SecureBootPreparation.Plan(new InstalledWindows { Root = @"C:\" }, SecureBootStep.Revoke, new BuildRequest(), new DefaultToolLocator());
+        var step = Assert.Single(plan.Steps, s => s.Actions.OfType<PowerShellAction>().Any(a => a.Script.Contains("Invoke-NtlikeSbPrepare", StringComparison.Ordinal)));
+        var action = Assert.IsType<PowerShellAction>(Assert.Single(step.Actions));
+        var script = "$TestRoot = '" + computer.Root + "'\r\n" + Doubles.ReplaceLineEndings("\r\n") + "\r\n" + ScriptWarnings.Wrap(action.Script);
+
+        var refused = PowerShellRunner.Run(script);
+        Assert.True(action.RefusalExitCode == refused.ExitCode, $"{refused.ExitCode} {refused.StandardOutput} {refused.StandardError}");
+        Assert.Contains("Windows UEFI CA 2023 n'est pas dans le micrologiciel.", refused.StandardError, StringComparison.Ordinal);
+        Assert.Null(Text(computer, "asked"));
+
+        // Un refus, un échec, un redémarrage : trois issues différentes.
+        Assert.Equal((ExecutionErrorCodes.ChecksFailed, false), await EndAsync(refused.ExitCode));
+        Assert.Equal((ExecutionErrorCodes.StepFailed, false), await EndAsync(1));
+        Assert.Equal((null, true), await EndAsync(3010));
+
+        async Task<(string? Code, bool Restart)> EndAsync(int code)
+        {
+            var runner = new FakeProcessRunner { Default = _ => FakeProcessRunner.Exit(code, error: "Refusé.") };
+            var result = await new PlanExecutor(runner, new InMemoryFileSystem(), new FakeDismService()).ExecuteAsync(plan, null, new RecordingObserver(), CancellationToken.None);
+            return (result.ErrorCode, result.RebootRequired);
+        }
+    }
+
+    [UnixPowerShellFact]
     public void The_boot_manager_is_judged_by_the_signature_written_in_it_not_by_the_catalogue_of_Windows()
     {
         using var computer = Computer(new SecureBootOptions { Revoke2011 = true });
@@ -314,6 +453,10 @@ public sealed class SecureBootPreparationTests
         Assert.True(expected == (run.ExitCode & 0xFF), $"{run.ExitCode} {run.StandardOutput} {run.StandardError}");
         return run;
     }
+
+    /// <summary>État et message de chaque passage des étapes de Secure Boot.</summary>
+    private static IEnumerable<(string Status, string? Message)> Passes(PostSetupSandbox computer) =>
+        computer.Steps().Zip(computer.Messages()).Where(s => s.First.Name.Contains("Secure Boot", StringComparison.Ordinal)).Select(s => (s.First.Status, s.Second));
 
     private static string? Text(PostSetupSandbox computer, string name) => Path.Combine(computer.Root, "firmware", name) is var path && File.Exists(path) ? File.ReadAllText(path) : null;
 

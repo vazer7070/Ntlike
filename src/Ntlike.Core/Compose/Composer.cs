@@ -383,7 +383,7 @@ public sealed class Composer(ComposeServices services, string workspace)
         if (frozen is not null)
         {
             // Au-delà du build figé, l'image gardée sera refaite en deçà : à dire avant, pas seulement par une ligne d'information.
-            issues.Add(frozen.Severity == IssueSeverity.Info && source.Level is { } held && state.Version is { } version && !held.Holds(version)
+            issues.Add(frozen.Severity == IssueSeverity.Info && source.Level is { } held && state.Version is { } version && held.IsPassedBy(version)
                 ? new ValidationIssue(IssueSeverity.Warning, ComposeIssueCodes.PresetBuild, $"Le preset fige le build {composition.Build} : l'image gardée ({ShortText.Cut(version, 20)}) est au-delà.") { Path = "updates" }
                 : frozen);
         }
@@ -399,6 +399,7 @@ public sealed class Composer(ComposeServices services, string workspace)
                 // Seul le build du preset sépare cette empreinte de celle de l'image gardée : ni la composition ni le preset n'ont changé.
                 FrozenBuild = !ReferenceEquals(written, composition) && state.Fingerprint is { } kept && kept == written.Fingerprint(content) ? composition.Build : null,
                 Refresh = refresh && source.Base.Id != state.Base?.Id,
+                Wanted = issues.Exists(i => i.Code is UpdateIssueCodes.OnlineLastFilesUsed or UpdateIssueCodes.OnlineUnavailable) ? null : wanted,
             };
             check = await _check.RunAsync(composition, state, fingerprint, source, preset, _root, options, cancellationToken).ConfigureAwait(false);
             issues.AddRange(check.Issues);
@@ -843,8 +844,10 @@ public sealed class Composer(ComposeServices services, string workspace)
         var chosen = request.KnownImages.Where(i => request.Indexes.Count == 0 || request.Indexes.Contains(i.Index)).ToList();
         var lowest = chosen.Where(i => i.Build is not null).MinBy(i => (i.Build, i.ServicePackBuild ?? 0));
 
-        // La mise à jour cumulative choisie porte l'image à sa révision : une image restée à celle du support n'est pas celle demandée.
-        var isUpdated = level is not null && lowest is not null && level.Build == lowest.Build && level.Revision > (lowest.ServicePackBuild ?? 0);
+        // La mise à jour cumulative choisie porte l'image à sa révision : une image restée à celle du support n'est pas celle demandée. Un preset
+        // qui fige un build sans chercher la cumulative ne fait que dater les autres mises à jour.
+        var isUpdated = level is not null && lowest is not null && level.IsOf(lowest) && level.Revision > (lowest.ServicePackBuild ?? 0)
+            && preset.Updates.Online.Kinds?.Contains(UpdateKind.Cumulative) == true;
         IReadOnlyList<string> asked = [.. composition.Languages.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
         return new CompositionExpectation(
             composition.Editions.Count == 0 || !string.IsNullOrWhiteSpace(preset.Settings?.Edition) ? [] : [.. chosen.Select(i => i.EditionId).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)],
@@ -853,6 +856,7 @@ public sealed class Composer(ComposeServices services, string workspace)
             lowest?.Build,
             isUpdated ? level!.Revision : lowest?.ServicePackBuild)
         {
+            InstalledBuild = lowest?.InstalledBuild ?? (isUpdated ? level!.Build : null),
             DefaultLanguage = asked.Count == 0 ? composition.Language : null,
             IsUpdated = isUpdated,
         };
@@ -872,7 +876,9 @@ public sealed class Composer(ComposeServices services, string workspace)
         {
             try
             {
-                version = await Task.Run(() => CompositionSources.VersionOf(WindowsImageReader.ReadEditions(LocalPathFileSystem.PathForThisComputer(output))), CancellationToken.None).ConfigureAwait(false) ?? version;
+                // Le fichier ne donne que la base (26100) ; la version (26200) est celle de l'image de départ.
+                var build = prepared.Source.Images.Select(i => i.InstalledBuild).Max();
+                version = await Task.Run(() => CompositionSources.VersionOf(WindowsImageReader.ReadEditions(LocalPathFileSystem.PathForThisComputer(output)).Select(i => i.WithInstalledBuild(build))), CancellationToken.None).ConfigureAwait(false) ?? version;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
             {
@@ -969,7 +975,9 @@ public sealed class Composer(ComposeServices services, string workspace)
         public void StepStarted(PlanStep step, int stepNumber, int stepCount)
         {
             (_number, _count, _title) = (stepNumber, stepCount, step.Title);
-            (_before, _weight) = (plan.Steps.TakeWhile(s => s != step).Sum(Weight), Weight(step));
+
+            // Les vérifications et la remise en état (étape 0) se font avant la première étape du plan, dont elles ne sont pas.
+            (_before, _weight) = stepNumber == 0 ? (0, 0) : (plan.Steps.TakeWhile(s => s != step).Sum(Weight), Weight(step));
             progress.Build(_title, _before / _total, Position);
             inner?.StepStarted(step, stepNumber, stepCount);
         }
@@ -990,6 +998,6 @@ public sealed class Composer(ComposeServices services, string workspace)
 
         private static double Weight(PlanStep step) => step.IsLongRunning ? 10 : 1;
 
-        private string Position => string.Create(CultureInfo.InvariantCulture, $"Étape {_number} sur {_count}");
+        private string? Position => _number == 0 ? null : string.Create(CultureInfo.InvariantCulture, $"Étape {_number} sur {_count}");
     }
 }

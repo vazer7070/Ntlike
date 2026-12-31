@@ -556,6 +556,42 @@
       "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
       "minBuild": 14393,
       "maxBuild": 14393
+    },
+    {
+      "id": "gvlk-server-2012r2-standard",
+      "name": "Windows Server 2012 R2 Standard",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "D2N9P-3P6X9-2R39C-7RTCD-MDVJX",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2012 R2 Standard"
+      ],
+      "editionIds": [
+        "ServerStandard"
+      ],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 9600,
+      "maxBuild": 9600
+    },
+    {
+      "id": "gvlk-server-2012r2-datacenter",
+      "name": "Windows Server 2012 R2 Datacenter",
+      "description": "Clé client KMS (GVLK) : installe l'édition ; l'activation nécessite un serveur KMS de l'organisation. N'active pas une licence commerciale (retail).",
+      "category": "Windows Server",
+      "key": "W3GGN-FT8W3-Y4M27-J84CP-Q3VJ9",
+      "kind": "gvlk",
+      "products": [
+        "Windows Server 2012 R2 Datacenter"
+      ],
+      "editionIds": [
+        "ServerDatacenter"
+      ],
+      "isServer": true,
+      "source": "https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys",
+      "minBuild": 9600,
+      "maxBuild": 9600
     }
   ]
 }

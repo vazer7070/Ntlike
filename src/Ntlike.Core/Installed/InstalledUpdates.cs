@@ -131,7 +131,7 @@ public static class InstalledUpdates
     internal static string Script(IEnumerable<string> ids)
     {
         var s = new StringBuilder();
-        s.Append("#Requires -Version 5.1\r\n# ").Append(PowerShellLiteral.SingleLine(Catalog.EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300)).Append("\r\n");
+        s.Append(PowerShellLiteral.Requirement).Append("\r\n# ").Append(PowerShellLiteral.SingleLine(Catalog.EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300)).Append("\r\n");
         s.Append("$ErrorActionPreference = 'Stop'\r\n$ProgressPreference = 'SilentlyContinue'\r\ntry { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }\r\n");
         s.Append(PowerShellLiteral.NormalizeNewLines(InstalledScript.Template("Updates").TrimStart('\uFEFF')));
         s.Append("\r\ntry { exit (Install-NtlUpdates -Ids ").Append(InstalledHost.Literal(ids.ToList())).Append(") }\r\ncatch {\r\n");

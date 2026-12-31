@@ -3,6 +3,7 @@ using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Updates;
 
 namespace Ntlike.Core.Tests.Downloads.Updates;
 
@@ -226,6 +227,54 @@ public sealed class UpdateAdvisorTests : IDisposable
         var target = UpdateTarget.From(image)!;
         Assert.Equal(("Windows Server 2022 x64", "Server2022-x64", 587, new DateOnly(2022, 3, 3)), (target.Name, target.FolderName, target.Revision, target.Date));
         Assert.Null(UpdateTarget.From(new WimImageInfo { Index = 1, Name = "?", Version = "10.0.12345", Build = 12345, Architecture = ImageArchitecture.Amd64 }));
+    }
+
+    /// <summary>
+    /// Le fichier d'un support Windows 10 22H2 dit 19041 : ses mises à jour sont celles de la plus récente des versions possibles, jamais la
+    /// dernière que « version 2004 » ait eue.
+    /// </summary>
+    [Fact]
+    public async Task AnUncertainVersion_GetsTheUpdatesOfTheMostRecent()
+    {
+        Add("2021-12 Cumulative Update for Windows 10 Version 2004 for x64-based Systems (KB5008212)", "12/14/2021");
+        Add("2025-10 Cumulative Update for Windows 10 Version 22H2 for x64-based Systems (KB5066791)", "10/14/2025");
+        var target = UpdateTarget.From(new WimImageInfo { Index = 1, Build = 19041, ServicePackBuild = 3803, EditionId = "Professional", InstallationType = "Client", Architecture = ImageArchitecture.Amd64 })!;
+        Assert.Equal(("Windows 10 2004 à 22H2 x64", "Windows10-19041-x64"), (target.Name, target.FolderName));
+
+        var advice = await One(target, UpdateKind.Cumulative);
+        Assert.Equal((5066791, UpdateAdviceState.Missing), (advice.Title!.Kb, advice.State));
+        Assert.Contains("version 22H2", Uri.UnescapeDataString(advice.Address), StringComparison.Ordinal);
+        Assert.True(advice.Title.IsFor(target.Release, ImageArchitecture.Amd64));
+
+        // Le registre de l'image montée dit laquelle : elle est alors nommée, avec son dossier et la fin de son support.
+        var read = target.With(new SourceUpdates(new ImageUpdates("install.wim #1"), null, null) { InstalledBuild = 19045 });
+        Assert.Equal(("Windows 10 22H2 x64", "Windows10-22H2-x64", new DateOnly(2025, 10, 14)), (read.Name, read.FolderName, read.Support!.End));
+        Assert.Same(target, target.WithInstalledBuild(26200));
+    }
+
+    /// <summary>Un build choisi nomme la version à chercher d'abord ; l'ancien dossier de ses fichiers sert encore.</summary>
+    [Fact]
+    public async Task AnUncertainVersion_FollowsTheChosenBuild()
+    {
+        FillCatalog();
+        Add("2025-09 Cumulative Update for Windows 11 Version 24H2 for x64-based Systems (KB5065426) (26100.6584)", "9/9/2025");
+        var target = UpdateTarget.From(new WimImageInfo { Index = 1, Build = 26100, EditionId = "Professional", Architecture = ImageArchitecture.Amd64 })! with { Chosen = UpdateChoice.Parse("26100.6584") };
+        Assert.Equal(5065426, (await One(target, UpdateKind.Cumulative)).Title!.Kb);
+        Assert.Contains("version 24H2", _site.Requests[0], StringComparison.Ordinal);
+
+        var root = Directory.CreateTempSubdirectory("ntlike-dossiers-").FullName;
+        try
+        {
+            Assert.Equal(Path.Combine(root, "Windows11-26100-x64"), UpdateStore.For(root, target).Folder);
+            Directory.CreateDirectory(Path.Combine(root, "Windows11-24H2-x64"));
+            Assert.Equal(Path.Combine(root, "Windows11-24H2-x64"), UpdateStore.For(root, target).Folder);
+            Directory.CreateDirectory(Path.Combine(root, "Windows11-26100-x64"));
+            Assert.Equal(Path.Combine(root, "Windows11-26100-x64"), UpdateStore.For(root, target).Folder);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     private static WindowsRelease Find(int build, bool server = false) => WindowsReleases.Find(build, server)!;

@@ -84,7 +84,7 @@ public static class SecureBootPreparation
     {
         var s = new StringBuilder();
         void Line(string text = "") => s.Append(text).Append(NewLine);
-        Line("#Requires -Version 5.1");
+        Line(PowerShellLiteral.Requirement);
         Line("# " + PowerShellLiteral.SingleLine(EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300));
         Line("param([Parameter(Mandatory = $true)][ValidateSet('Deploy', 'Revoke', 'Svn', 'Stop')][string]$Action, [switch]$Last)");
         Line("$ErrorActionPreference = 'Stop'");
@@ -104,8 +104,9 @@ public static class SecureBootPreparation
     internal const string ExecutionMark = "# ----- Exécution -----";
 
     /// <summary>
-    /// Extraits de la post-installation, après la jonction au domaine. Une étape demande un redémarrage : elle a donc plusieurs passages, et le
-    /// dernier échoue si elle n'est pas terminée. À appeler avant le module Post-installation.
+    /// Extraits de la post-installation, après la jonction au domaine. Une étape demande un redémarrage : elle a donc plusieurs passages, et seul le
+    /// dernier est un échec si elle n'est pas terminée ; un passage refusé avant lui est reporté au suivant. À appeler avant le module
+    /// Post-installation.
     /// </summary>
     internal static void Contribute(PlanContext context)
     {
@@ -127,8 +128,10 @@ public static class SecureBootPreparation
                     Label = Label(step) + (pass == 1 ? string.Empty : $" ({pass})"),
                     Order = order++,
                     RestartAfter = last ? RestartBehavior.AtEnd : RestartBehavior.WhenRequested,
-                    PowerShell = "$null = Invoke-NtlikeProcess -FilePath (Get-NtlikePowerShellPath) -ArgumentList ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{0}\" -Action "
-                        + step + (last ? " -Last" : string.Empty) + "' -f (Join-Path $NtlikeRoot " + PowerShellLiteral.Quote(RelativePath) + ")) -RetryExitCodes @() -TimeoutMinutes 10",
+                    PowerShell = "$ntlCode = Invoke-NtlikeProcess -FilePath (Get-NtlikePowerShellPath) -ArgumentList ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{0}\" -Action "
+                        + step + (last ? " -Last" : string.Empty) + "' -f (Join-Path $NtlikeRoot " + PowerShellLiteral.Quote(RelativePath) + ")) -RetryExitCodes @() -TimeoutMinutes 10 -NoThrow" + NewLine
+                        + "if (@(0, 3010) -notcontains $ntlCode) { Set-NtlikeStepStatus -Status '" + (last ? "Failed" : "Deferred")
+                        + "' -Message $(if ($NtlikeProcessError) { $NtlikeProcessError } else { 'code {0}' -f $ntlCode }) }",
                 });
             }
         }
@@ -147,19 +150,35 @@ public static class SecureBootPreparation
         var context = InstalledPlanBuilder.CreateContext(preset, request, windows, Security.SecretResolver.Basic, tools, null);
         Warn(context);
         var plan = InstalledPlanBuilder.NewPlan(context, windows, Label(step));
-        InstalledPlanBuilder.Complete(context, plan, windows, [OnlineStep(context, step)], null, string.Empty, null);
+        // Seule dans son plan, l'étape en donne l'issue : refusée, en échec, ou redémarrage nécessaire.
+        InstalledPlanBuilder.Complete(context, plan, windows, [OnlineStep(context, step, FailurePolicy.Abort)], null, string.Empty, null);
         return plan;
     }
 
-    /// <summary>Étape sur l'ordinateur démarré ; son script finit par 3010 quand un redémarrage est nécessaire, comme les autres étapes.</summary>
-    internal static PlanStep OnlineStep(PlanContext context, SecureBootStep step) => new()
+    private const int Refused = 10;
+
+    /// <summary>
+    /// Étape sur l'ordinateur démarré ; son script finit par 3010 quand un redémarrage est nécessaire, comme les autres étapes, et par
+    /// <see cref="PowerShellAction.RefusalExitCode"/> quand il a refusé avant d'avoir rien modifié.
+    /// </summary>
+    internal static PlanStep OnlineStep(PlanContext context, SecureBootStep step, FailurePolicy onFailure = FailurePolicy.Continue) => new()
     {
         Id = context.StepId("installed-secureboot"),
         Title = Label(step),
         Phase = PlanPhase.Registry,
-        OnFailure = FailurePolicy.Continue,
+        OnFailure = onFailure,
         IsLongRunning = true,
-        Actions = [new PowerShellAction("$ErrorActionPreference = 'Stop'" + NewLine + Functions() + "if ((Invoke-NtlikeSbPrepare -Action " + step + ") -eq 3010) { exit 3010 }" + NewLine) { Description = Label(step) }],
+        Actions =
+        [
+            new PowerShellAction("$ErrorActionPreference = 'Stop'" + NewLine + Functions()
+                + "try { $NtlCode = Invoke-NtlikeSbPrepare -Action " + step + " }" + NewLine
+                + "catch { if ($NtlSbTouched) { throw }; [Console]::Error.WriteLine($_.Exception.Message); exit " + PowerShellLiteral.Int(Refused) + " }" + NewLine
+                + "if ($NtlCode -eq 3010) { exit 3010 }" + NewLine)
+            {
+                Description = Label(step),
+                RefusalExitCode = Refused,
+            },
+        ],
     };
 
     /// <summary>Dit une fois ce qui ne se défait pas.</summary>

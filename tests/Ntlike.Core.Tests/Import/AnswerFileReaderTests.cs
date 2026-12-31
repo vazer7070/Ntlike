@@ -187,6 +187,25 @@ public sealed class AnswerFileReaderTests
         Assert.All(import.Issues.Where(i => i.Code == ImportIssueCodes.NotReadByWindows), i => Assert.Equal(IssueSeverity.Warning, i.Severity));
     }
 
+    /// <summary>La commande qui active le compte Administrateur a changé : celle des fichiers écrits avant est encore reconnue.</summary>
+    [Theory]
+    [InlineData(UnattendGenerator.EnableAdministratorCommand)]
+    [InlineData(UnattendGenerator.FormerEnableAdministratorCommand)]
+    public void BuiltInAdministrator_IsRecognizedUnderBothCommands(string command)
+    {
+        var import = AnswerFileReader.Read($"""
+            <unattend xmlns="urn:schemas-microsoft-com:unattend">
+              <settings pass="specialize"><component name="Microsoft-Windows-Deployment" processorArchitecture="amd64"><RunSynchronous>
+                <RunSynchronousCommand><Order>1</Order><Path>{System.Security.SecurityElement.Escape(command)}</Path></RunSynchronousCommand>
+              </RunSynchronous></component></settings>
+            </unattend>
+            """);
+
+        Assert.True(import.Options.EnableBuiltInAdministrator);
+        Assert.Empty(import.Options.SpecializeCommands);
+        Assert.Empty(import.Differences);
+    }
+
     /// <summary>Des partitions gardées en XML font ajouter à NTLike la commande des attributs de récupération : elle n'est pas dans le fichier lu.</summary>
     [Theory]
     [InlineData("")]

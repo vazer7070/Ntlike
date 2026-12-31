@@ -69,7 +69,7 @@ ExecutionResult result = await executor.ExecuteAsync(plan, options, observer, ca
    avertissements. L'espace libre n'est jamais qu'un avertissement. Rien à vérifier, ou simulation : pas d'étape. Le script
    exporté n'en fait pas : `ntlike.exe` contrôle lui-même ce qu'il fait.
 5. **Ruches résiduelles** : celles qu'une exécution interrompue a laissées chargées depuis le dossier de montage de cet
-   espace de travail sont déchargées (voir 1.10), sauf à la reprise dans une portée ouverte.
+   espace de travail sont déchargées (voir 1.10) ; à la reprise dans une portée ouverte sans journal, celles de DISM seulement.
 6. **Étapes**, dans l'ordre du plan :
    - une portée (`OpensScope`) est ouverte **au début** de son étape : un montage interrompu est lui aussi annulé ;
    - si le fichier `ScopeOpen.RequiredFile` est absent (Winre.wim retiré de l'image), toutes les étapes de la portée sont
@@ -216,7 +216,8 @@ qui empêche même de démonter l'image. L'exécuteur (et le script exporté) le
 
 1. **au début du plan**, les ruches de `OfflineHives.InterruptedRoot` dont le fichier se trouve sous
    `WorkspaceLayout.MountDirectory`. Le fichier est lu dans `HKLM\SYSTEM\CurrentControlSet\Control\hivelist` (chemin NT, sans
-   lettre de lecteur : le volume n'est pas comparé) ;
+   lettre de lecteur : le volume n'est pas comparé). La reprise dans une image montée fait de même : chaque étape charge et décharge ses
+   propres ruches, aucune n'en laisse à la suivante (`PlanAssert.HivesAreBalanced`) ;
 2. **avant un retour arrière**, celles de DISM seulement (`OfflineHives.IsDismRoot`) : l'annulation ou le délai l'a tué ;
 3. **juste avant chaque `reg load HKLM\NTLIKE_…`** (`RegCommands.LoadedMountKey`), toute ruche qui occupe déjà ce nom, d'où
    qu'elle vienne. Si elle vient d'un autre dossier de montage, l'étape reçoit un avertissement.
@@ -248,7 +249,8 @@ dans deux espaces de travail (la seconde déchargerait les ruches de la premièr
 - Annulation : arborescence terminée puis `OperationCanceledException` ; un jeton déjà annulé lève l'exception sans lancer
   le processus.
 - Programme introuvable : `InvalidOperationException` « Impossible de démarrer « … » : … ».
-- Un petit-enfant détaché qui garde les tubes ouverts est attendu au plus 10 s après la fin du processus ; les lignes déjà
+- Un petit-enfant détaché qui garde les tubes ouverts est attendu environ 10 s après la fin du processus, puis la lecture s'arrête dès que
+  les tubes sont vides : en retard (ordinateur chargé, appelant lent), elle va à son terme ; les lignes déjà
   lues sont conservées.
 - `Environment` : variables ajoutées ou remplacées ; `WorkingDirectory` facultatif.
 
@@ -550,7 +552,8 @@ inventaires, le point de reprise et le rapport.
 - **Empreinte d'une étape** (`StepFingerprint`) : commandes, scripts, fichiers et opérations de registre. Un contenu sensible n'y entre
   pas, même haché : la reprise ne voit donc pas qu'un mot de passe a changé. Une nouvelle `HostedAction` donne dans `Definition` ce qui
   change son effet (`StepFingerprint.Describe` écrit des réglages sans leurs secrets), dans `Reads` les fichiers de l'ordinateur qu'elle
-  lit, et `CanRepeat` dit si elle peut être recommencée dans une image déjà modifiée. `PowerShellAction.Reads` fait de même pour un script.
+  lit, et `CanRepeat` dit si elle peut être recommencée dans une image déjà modifiée. `OnlyReads` : elle ne change rien à l'image ; les listes
+  de DISM (applications, capacités, fonctionnalités) lues par une telle opération servent à la suivante, jusqu'à la première autre action (`DismListCache`). `PowerShellAction.Reads` fait de même pour un script.
 - **Reprise** (`BuildResume.AnalyzeAsync`) : le plan est refait avec la date, l'identifiant et l'espace de travail de la construction
   (`BuildJournal.Continue`, quelle que soit la façon dont ce dossier est écrit), comparé étape par étape, puis
   confronté aux fichiers sources et à `dism /Get-MountedWimInfo`. L'image montée est gardée si elle est intacte (ou remontable) et si

@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.TestSupport;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
 
@@ -327,7 +329,7 @@ public class PostSetupLibraryTests
 
     /// <summary>
     /// L'horloge est souvent remise à l'heure à l'arrivée du réseau (poste réglé sur un autre fuseau) : le réseau et la phase système sont
-    /// attendus le temps prévu, ni moins ni plus, et un redémarrage déjà passé ne l'est plus.
+    /// attendus le temps prévu, ni moins ni plus.
     /// </summary>
     [Fact]
     public void Waits_LastAsLongWhenTheClockIsCorrected()
@@ -368,14 +370,6 @@ public class PostSetupLibraryTests
                 $script:Results["Réseau tardif, $jump h"] = Measure-TestWait -End 60 -Jump $jump -Wait { Wait-NtlikeNetwork -TimeoutSeconds 180 }
                 $script:Results["Sans réseau, $jump h"] = Measure-TestWait -End 9999 -Jump $jump -Wait { Wait-NtlikeNetwork -TimeoutSeconds 180 }
             }
-
-            $path = Get-NtlikeFinalRestartPath
-            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
-            [System.IO.File]::WriteAllText($path, 'x')
-            foreach ($minutes in @(0, -1, -3, 420)) {
-                [System.IO.File]::SetLastWriteTimeUtc($path, $script:TestClock.ToUniversalTime().AddMinutes($minutes))
-                $script:Results["Redémarrage, $minutes min"] = [string](Test-NtlikeFinalRestartPending)
-            }
             """);
 
         const string Finished = "90 s : La phase SetupComplete est terminée.";
@@ -386,17 +380,17 @@ public class PostSetupLibraryTests
             [
                 ("Finie, 0 h", Finished), ("Trop longue, 0 h", TooLong), ("Finie, 7 h", Finished), ("Trop longue, 7 h", TooLong), ("Finie, -7 h", Finished), ("Trop longue, -7 h", TooLong),
                 ("Réseau tardif, 0 h", Late), ("Sans réseau, 0 h", Missing), ("Réseau tardif, 7 h", Late), ("Sans réseau, 7 h", Missing), ("Réseau tardif, -7 h", Late), ("Sans réseau, -7 h", Missing),
-                ("Redémarrage, 0 min", "True"), ("Redémarrage, -1 min", "True"), ("Redémarrage, -3 min", "False"), ("Redémarrage, 420 min", "False"),
             ],
             result.EnumerateObject().Select(p => (p.Name, p.Value.GetString()!)));
     }
 
     /// <summary>
-    /// Redémarrage demandé : il est encore à venir tant que la durée de fonctionnement augmente comme l'horloge. Plus courte qu'à
-    /// l'enregistrement, elle prouve qu'il a eu lieu, quelle que soit l'heure affichée : la phase reprend.
+    /// Redémarrage demandé : il est encore à venir tant que la clé volatile existe, même si l'horloge est corrigée entre-temps. Elle
+    /// disparaît quand il a lieu : la phase reprend, quelles que soient l'heure affichée et la durée de fonctionnement. Un redémarrage
+    /// annulé n'est plus attendu après deux minutes.
     /// </summary>
     [Fact]
-    public void Restart_IsNoLongerAwaitedOnceDoneWhateverTheClockSays()
+    public void Restart_IsAwaitedUntilWindowsRestartsWhateverTheClockSays()
     {
         if (!ScriptChecks.PowerShellAvailable)
         {
@@ -407,14 +401,59 @@ public class PostSetupLibraryTests
             $saved = [DateTime]'2026-01-01T12:00:00'
             function Get-Date { return $script:TestNow }
             function Get-NtlikeUptime { return $script:TestUptime }
-            foreach ($case in @(@('Avant', 20, 3615), @('Après', 60, 55), @('Après, une heure de retard', -3540, 55))) {
+            function Test-NtlikeRestartMark { param([switch]$Progress) return ($Progress -and $script:TestMark) }
+            $command = Get-Command Test-NtlikeRestarting
+            $dated = if ($command.Parameters.ContainsKey('Saved')) { @{ Saved = $saved } } else { @{} }
+            foreach ($case in @(
+                    @('Avant', 20, 3615, $true), @('Avant, sept heures d''avance', 25220, 3615, $true), @('Avant, sept heures de retard', -25180, 3615, $true),
+                    @('Après', 60, 55, $false), @('Après, une heure de retard', -3540, 55, $false), @('Après, ordinateur lent', 20, 3615, $false),
+                    @('Annulé', 200, 3795, $true))) {
                 $script:TestNow = $saved.AddSeconds($case[1])
                 $script:TestUptime = 1000 * $case[2]
-                $script:Results[$case[0]] = Test-NtlikeRestarting -Progress ([pscustomobject]@{ Restarting = $true; Uptime = 3595000 }) -Saved $saved
+                $script:TestMark = $case[3]
+                $script:Results[$case[0]] = Test-NtlikeRestarting -Progress ([pscustomobject]@{ Restarting = $true; Uptime = 3595000 }) @dated
             }
             """);
 
-        Assert.Equal([("Avant", true), ("Après", false), ("Après, une heure de retard", false)], result.EnumerateObject().Select(p => (p.Name, p.Value.GetBoolean())));
+        Assert.Equal(
+            [
+                ("Avant", true), ("Avant, sept heures d'avance", true), ("Avant, sept heures de retard", true),
+                ("Après", false), ("Après, une heure de retard", false), ("Après, ordinateur lent", false),
+                ("Annulé", false),
+            ],
+            result.EnumerateObject().Select(p => (p.Name, p.Value.GetBoolean())));
+    }
+
+    /// <summary>Le redémarrage final est attendu de même : la date de son témoin ne dit rien.</summary>
+    [Fact]
+    public void FinalRestart_IsAwaitedUntilWindowsRestartsWhateverTheClockSays()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            $saved = [DateTime]::Now
+            $path = Get-NtlikeFinalRestartPath
+            $null = New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force
+            [System.IO.File]::WriteAllText($path, 'x')
+            function Get-Date { return $script:TestNow }
+            function Get-NtlikeUptime { return $script:TestUptime }
+            function Get-NtlikeFinalRestartUptime { return $script:TestSince }
+            foreach ($case in @(
+                    @('Avant', 20, 3615, 3595000), @('Avant, sept heures d''avance', 25220, 3615, 3595000), @('Avant, sept heures de retard', -25180, 3615, 3595000),
+                    @('Après, moins de deux minutes', 60, 55, $null), @('Annulé', 200, 3795, 3595000))) {
+                $script:TestNow = $saved.AddSeconds($case[1])
+                $script:TestUptime = 1000 * $case[2]
+                $script:TestSince = $case[3]
+                $script:Results[$case[0]] = Test-NtlikeFinalRestartPending
+            }
+            """);
+
+        Assert.Equal(
+            [("Avant", true), ("Avant, sept heures d'avance", true), ("Avant, sept heures de retard", true), ("Après, moins de deux minutes", false), ("Annulé", false)],
+            result.EnumerateObject().Select(p => (p.Name, p.Value.GetBoolean())));
     }
 
     /// <summary>
@@ -1007,11 +1046,80 @@ public class PostSetupLibraryTests
         Assert.True(result.GetProperty("Reloaded").GetProperty("LogonSeen").GetBoolean());
     }
 
+    /// <summary>Lignes du journal de l'étape et son état, sans l'horodatage.</summary>
+    private const string MeasureStep = """
+        $script:TestLog = New-Object System.Collections.Generic.List[string]
+        function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') if ($Message.StartsWith('    ')) { $script:TestLog.Add($Level + ' ' + $Message.Trim()) } }
+        function Measure-TestStep {
+            param([string]$Name, [scriptblock]$ScriptBlock, [switch]$Sensitive)
+            $script:TestLog.Clear()
+            Invoke-NtlikeStep -Name $Name -ScriptBlock $ScriptBlock -Sensitive:$Sensitive
+            $script:Results[$Name] = @($script:NtlikeSteps[$script:NtlikeSteps.Count - 1].Status) + $script:TestLog.ToArray()
+        }
+
+        """;
+
+    private static string[] Lines(JsonElement result, string step) => [.. result.GetProperty(step).EnumerateArray().Select(l => l.GetString()!)];
+
+    /// <summary>
+    /// Une étape s'arrête à l'échec d'une applet ou à sa propre exception. La sortie d'erreur d'un programme reste celle du processus : c'est
+    /// sa redirection qui, sous Windows PowerShell 5.1, arrêterait l'étape à la première ligne.
+    /// </summary>
+    [UnixPowerShellFact]
+    public void Step_LeavesTheErrorStreamOfAProgramAlone()
+    {
+        var result = RunLibrary(MeasureStep + """
+            $program = '[ "$(readlink /proc/$$/fd/2)" = "$(readlink /proc/$PPID/fd/2)" ] && echo intact || echo redirigé; echo avertissement 1>&2; exit 3'
+            Measure-TestStep -Name 'Programme' -ScriptBlock { & /bin/sh -c $program; "code $LASTEXITCODE" }
+            Measure-TestStep -Name 'Erreur choisie' -ScriptBlock { Write-Error 'montrée' -ErrorAction Continue; Write-Error 'tue' -ErrorAction SilentlyContinue; Write-Warning 'attention'; Write-Host 'hôte'; 'fin' }
+            Measure-TestStep -Name 'Applet' -ScriptBlock { 'avant'; Get-Item -LiteralPath (Join-Path $TestRoot 'absent'); 'jamais' }
+            Measure-TestStep -Name 'Exception' -ScriptBlock { throw 'non' }
+            Measure-TestStep -Name 'Sensible' -Sensitive -ScriptBlock { & /bin/sh -c 'echo secret; echo secret 1>&2'; Write-Error 'secret' -ErrorAction Continue; Write-Warning 'secret'; 'secret' }
+            """, out var console);
+
+        Assert.Equal(["Succeeded", "Info intact", "Info code 3"], Lines(result, "Programme"));
+        Assert.Equal(["Succeeded", "Warning montrée", "Warning attention", "Info hôte", "Info fin"], Lines(result, "Erreur choisie"));
+        Assert.Equal(["Failed", "Info avant"], Lines(result, "Applet"));
+        Assert.Equal(["Failed"], Lines(result, "Exception"));
+        Assert.Equal(["Succeeded"], Lines(result, "Sensible"));
+        Assert.DoesNotContain("secret", console, StringComparison.Ordinal);
+    }
+
+    /// <summary>Avec les vrais PowerShell de Windows : les lignes d'erreur sont au journal, le code de sortie décide.</summary>
+    [WindowsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Step_GoesOnAfterAProgramThatWarnsOnItsErrorStream(bool windowsPowerShell)
+    {
+        var result = RunLibrary(MeasureStep + """
+            $env:TEMP = $TestRoot
+            $env:TMP = $TestRoot
+            Measure-TestStep -Name 'Programme' -ScriptBlock { & cmd.exe /c 'echo sortie& echo avertissement 1>&2& exit 0'; & cmd.exe /c 'echo refus 1>&2& exit 5'; "code $LASTEXITCODE" }
+            Measure-TestStep -Name 'Imbriquée' -ScriptBlock { Invoke-NtlikeStep -Name 'Dedans' -ScriptBlock { & cmd.exe /c 'echo dedans 1>&2' }; & cmd.exe /c 'echo dehors 1>&2' }
+            Measure-TestStep -Name 'Applet' -ScriptBlock { & cmd.exe /c 'echo avertissement 1>&2'; Get-Item -LiteralPath (Join-Path $TestRoot 'absent'); 'jamais' }
+            Measure-TestStep -Name 'Sensible' -Sensitive -ScriptBlock { & cmd.exe /c 'echo secret& echo secret 1>&2'; Write-Error 'secret' -ErrorAction Continue; 'secret'; $script:TestReached = $true }
+            $script:Results.Reached = [bool]$script:TestReached
+            $script:Results.Left = @(Get-ChildItem -LiteralPath $TestRoot -Filter 'ntlike-*.err').Count
+            """, out var console, windowsPowerShell);
+
+        Assert.Equal(["Succeeded", "Info sortie", "Info code 5", "Warning avertissement", "Warning refus"], Lines(result, "Programme"));
+        Assert.Contains("Warning dedans", Lines(result, "Imbriquée"));
+        Assert.Contains("Warning dehors", Lines(result, "Imbriquée"));
+        Assert.Equal(["Failed", "Warning avertissement"], Lines(result, "Applet"));
+        Assert.Equal(["Succeeded"], Lines(result, "Sensible"));
+        Assert.True(result.GetProperty("Reached").GetBoolean());
+        Assert.Equal(0, result.GetProperty("Left").GetInt32());
+        Assert.DoesNotContain("secret", console, StringComparison.Ordinal);
+    }
+
+    private static JsonElement RunLibrary(string testCode) => RunLibrary(testCode, out _);
+
     /// <summary>
     /// Exécute <paramref name="testCode"/> après la configuration et la bibliothèque de PostSetup.ps1 (racine et journaux
     /// redirigés vers un dossier temporaire, doublures de <see cref="Doubles"/>) et renvoie <c>$script:Results</c>.
+    /// <paramref name="console"/> reçoit ce que le script a écrit.
     /// </summary>
-    private static JsonElement RunLibrary(string testCode)
+    private static JsonElement RunLibrary(string testCode, out string console, bool windowsPowerShell = false)
     {
         var root = Directory.CreateTempSubdirectory("ntlike-lib-");
         try
@@ -1027,9 +1135,10 @@ public class PostSetupLibraryTests
             var script = string.Join("\r\n", lines) + "\r\n" + Normalize(Doubles) + Normalize(testCode)
                 + "\r\nWrite-Output ('NTLTEST ' + (ConvertTo-Json -InputObject $script:Results -Depth 6 -Compress))\r\n";
 
-            var run = PowerShellRunner.Run(script);
+            var run = windowsPowerShell ? PowerShellRunner.RunWindowsPowerShell(script) : PowerShellRunner.Run(script);
 
-            Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+            console = run.StandardOutput + run.StandardError;
+            Assert.True(run.ExitCode == 0, console);
             var line = Assert.Single(run.StandardOutput.Split('\n'), l => l.StartsWith("NTLTEST ", StringComparison.Ordinal));
             using var document = JsonDocument.Parse(line["NTLTEST ".Length..].TrimEnd('\r'));
             return document.RootElement.Clone();

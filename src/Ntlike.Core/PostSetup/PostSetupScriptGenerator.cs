@@ -12,7 +12,7 @@ using Ntlike.Core.Utilities;
 namespace Ntlike.Core.PostSetup;
 
 /// <summary>
-/// Génère les scripts Windows PowerShell 5.1 de la post-installation (PostSetup.ps1, FirstLogon.ps1,
+/// Génère les scripts Windows PowerShell (4.0 et suivants) de la post-installation (PostSetup.ps1, FirstLogon.ps1,
 /// UserFirstLogon.ps1, Deferred.ps1, extraits sensibles, scripts en ligne) à partir du modèle analysé.
 /// Chaque script = en-tête + configuration générée + bibliothèque (<c>Templates/PostSetup/*.ps1</c>) + étapes.
 /// </summary>
@@ -540,7 +540,7 @@ internal static partial class PostSetupScriptGenerator
 
     private static void AppendHeader(StringBuilder sb, PostSetupModel model, string synopsis, string? parameters = null)
     {
-        sb.Append("#Requires -Version 5.1").Append(NewLine);
+        sb.Append(PowerShellLiteral.Requirement).Append(NewLine);
         sb.Append("# ").Append(GeneratedHeader.Value).Append(NewLine);
         sb.Append("# ").Append(PowerShellLiteral.SingleLine(synopsis, 300)).Append(NewLine);
         sb.Append("# Preset : ").Append(PowerShellLiteral.SingleLine(model.PresetName, 100));
@@ -550,7 +550,7 @@ internal static partial class PostSetupScriptGenerator
         }
 
         sb.Append('.').Append(NewLine);
-        sb.Append("# Windows PowerShell 5.1 ; fichier UTF-8 avec BOM.").Append(NewLine).Append(NewLine);
+        sb.Append("# Windows PowerShell 4.0 et suivants ; fichier UTF-8 avec BOM.").Append(NewLine).Append(NewLine);
         if (parameters is not null)
         {
             sb.Append(parameters).Append(NewLine).Append(NewLine);

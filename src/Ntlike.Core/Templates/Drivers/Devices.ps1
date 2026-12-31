@@ -1,4 +1,4 @@
-# Périphériques et disques de cet ordinateur : lecture seule, sans droit d'administrateur. Windows PowerShell 5.1.
+# Périphériques et disques de cet ordinateur : lecture seule, sans droit d'administrateur. Windows PowerShell 4.0 et suivants.
 
 function Get-NtlikeCim {
     param([string]$Class, [string]$Namespace = 'root/cimv2')

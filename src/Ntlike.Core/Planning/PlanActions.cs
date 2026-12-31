@@ -92,6 +92,11 @@ public sealed record PowerShellAction(string Script) : PlanAction
 
     public bool AllowFailure { get; init; }
 
+    /// <summary>
+    /// Code de sortie par lequel le script dit qu'il refuse, avant d'avoir rien modifié : l'exécution finit alors comme après une vérification en échec.
+    /// </summary>
+    public int? RefusalExitCode { get; init; }
+
     /// <summary>Fichiers et dossiers de l'ordinateur que le script lit : s'ils changent, une reprise refait l'étape.</summary>
     public IReadOnlyList<string> Reads { get; init; } = [];
 
@@ -189,6 +194,12 @@ public abstract record DismPatternAction(string ImagePath, IReadOnlyList<string>
     /// Second passage, après l'ajout de paquets : seulement ce qui est revenu, et rien à signaler quand rien ne l'est.
     /// </summary>
     public bool Returned { get; init; }
+
+    /// <summary>
+    /// Ce Windows peut ne pas avoir ce genre d'éléments (applications de Server Core, capacités avant Windows 10) : si DISM refuse
+    /// d'en donner la liste, c'est un avertissement.
+    /// </summary>
+    public bool MayBeUnsupported { get; init; }
 }
 
 /// <summary>Supprime les applications provisionnées dont le DisplayName ou le PackageName correspond.</summary>

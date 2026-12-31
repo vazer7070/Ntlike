@@ -234,16 +234,32 @@ public sealed class StaleHiveTests
     }
 
     [Fact]
-    public async Task Resuming_in_a_mounted_image_leaves_its_hives_to_the_steps_that_load_them()
+    public async Task Resuming_in_a_mounted_image_unloads_the_hives_of_the_interrupted_run()
     {
+        const string system = @"HKLM\NTLIKE_SYSTEM";
         Mounted(Software, OwnFile);
+        Mounted(system, @"\Device\HarddiskVolume3\NTLike\Mount\Install\Windows\System32\config\SYSTEM");
 
         var result = await Execute(HivePlan(), new ExecutionOptions { StartAtStepId = "registry", ResumeInOpenScopes = true });
 
         Assert.True(result.Success, result.Error);
-        Assert.StartsWith("reg.exe unload", _runner.CommandLines[0]);
-        Assert.StartsWith("reg.exe load", _runner.CommandLines[1]);
-        Assert.Contains($"Une ruche est déjà chargée sous {Software} ({OwnFile}), reste d'une exécution interrompue : déchargement préalable.", _observer.Outputs);
+        Assert.Equal([$"reg.exe unload \"{Software}\"", $"reg.exe unload \"{system}\""], _runner.CommandLines.Take(2));
+        Assert.StartsWith("reg.exe load", _runner.CommandLines[2]);
+        Assert.False(_registry.KeyExists(system));
+        Assert.Contains($"La ruche {Software} ({OwnFile}) est restée chargée après une exécution interrompue : déchargement.", _observer.Outputs);
+        Assert.Equal("tool.exe commit", _runner.CommandLines[^1]);
+    }
+
+    [Fact]
+    public async Task Resuming_in_a_mounted_image_unloads_the_hives_of_a_killed_dism()
+    {
+        Mounted(DismSoftware, OwnFile);
+
+        var result = await Execute(HivePlan(), new ExecutionOptions { StartAtStepId = "registry", ResumeInOpenScopes = true });
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal($"reg.exe unload \"{DismSoftware}\"", _runner.CommandLines[0]);
+        Assert.False(_registry.KeyExists(DismSoftware));
         Assert.Equal("tool.exe commit", _runner.CommandLines[^1]);
     }
 

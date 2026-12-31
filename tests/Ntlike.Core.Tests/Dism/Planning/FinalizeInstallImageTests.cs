@@ -309,9 +309,10 @@ public class FinalizeInstallImageTests
         var cleanup = Assert.IsType<PowerShellAction>(split.Actions[0]);
         Assert.Equal(@"'C:\NTLike\Media\sources'", cleanup.Variable("NtlDirectory"));
         Assert.Equal("'install*.swm'", cleanup.Variable("NtlFilter"));
-        Assert.Equal(
-            $@"/Split-Image /ImageFile:""{MediaWim}"" /SWMFile:""C:\NTLike\Media\sources\install.swm"" /FileSize:4000 {Log}",
-            Assert.IsType<RunProcessAction>(split.Actions[1]).Arguments);
+        var parts = Assert.IsType<PowerShellAction>(split.Actions[1]);
+        Assert.Equal($"'{MediaWim}'", parts.Variable("NtlImageFile"));
+        Assert.Equal(@"'C:\NTLike\Media\sources\install.swm'", parts.Variable("NtlFirstPart"));
+        Assert.Equal("4000", parts.Variable("NtlSizeMb"));
         Assert.Equal(MediaWim, Assert.IsType<DeletePathAction>(split.Actions[2]).Path);
         Assert.Equal(@"C:\NTLike\Media\sources\install.swm", context.InstallImagePath);
         Assert.Empty(context.IssuesOf("NTL-DISM-033"));
@@ -325,13 +326,52 @@ public class FinalizeInstallImageTests
         var (steps, context) = Finalize(Preset(o => { o.SplitImage = true; o.RebuildImage = false; }), request);
 
         var split = Assert.Single(steps);
-        Assert.Equal(
-            $@"/Split-Image /ImageFile:""D:\Images\Win11.wim"" /SWMFile:""C:\NTLike\Output\Win11.swm"" /FileSize:3800 {Log}",
-            new[] { split }.DismArguments().Single());
+        var parts = Assert.IsType<PowerShellAction>(split.Actions[1]);
+        Assert.Equal(@"'D:\Images\Win11.wim'", parts.Variable("NtlImageFile"));
+        Assert.Equal(@"'C:\NTLike\Output\Win11.swm'", parts.Variable("NtlFirstPart"));
+        Assert.Equal("3800", parts.Variable("NtlSizeMb"));
         Assert.Empty(split.Actions.OfType<DeletePathAction>());
         Assert.Equal("'Win11*.swm'", Assert.IsType<PowerShellAction>(split.Actions[0]).Variable("NtlFilter"));
         Assert.Equal(@"C:\NTLike\Output\Win11.swm", context.InstallImagePath);
         Assert.Single(context.IssuesOf("NTL-DISM-033"));
+    }
+
+    /// <summary>DISM refuse (87) de découper une image qui tient dans un seul fichier : l'image est alors ce fichier.</summary>
+    [Theory]
+    [InlineData(true, 1 << 20, false)]
+    [InlineData(false, 1 << 20, false)]
+    [InlineData(true, (1 << 20) + 1, true)]
+    public void Split_IsLeftToDism_OnlyWhenTheImageDoesNotFitInOneFile(bool media, int bytes, bool split)
+    {
+        if (!PowerShellHarness.Available)
+        {
+            return;
+        }
+
+        var request = media ? Iso(true, 6) : TestContexts.WimRequest(@"D:\Images\Win11.wim", 1);
+        var (steps, _) = Finalize(Preset(o => { o.SplitImage = true; o.SplitSizeMb = 1; }), request);
+        var action = Assert.IsType<PowerShellAction>(steps.Step("install.split").Actions[1]);
+        using var ps = new PowerShellHarness();
+        var image = ps.CreateFile(new byte[bytes], "image.wim");
+        File.SetAttributes(image, media ? FileAttributes.Normal : FileAttributes.ReadOnly);
+        var part = ps.PathOf("image.swm");
+        var script = action.Script
+            .Replace("$NtlDism = 'dism.exe'", $"$NtlDism = '{ps.FakeDism}'", StringComparison.Ordinal)
+            .Replace("$NtlImageFile = " + action.Variable("NtlImageFile"), $"$NtlImageFile = '{image}'", StringComparison.Ordinal)
+            .Replace("$NtlFirstPart = " + action.Variable("NtlFirstPart"), $"$NtlFirstPart = '{part}'", StringComparison.Ordinal);
+
+        var run = ps.RunScript(script);
+
+        run.AssertSucceeded();
+        IReadOnlyList<string>[] commands = split ? [["/Split-Image", "/ImageFile:" + image, "/SWMFile:" + part, "/FileSize:1"]] : [];
+        Assert.Equal(commands, run.Calls.Select(c => c.Take(4)));
+        Assert.Equal(!split, File.Exists(part));
+        Assert.Equal(split || !media, File.Exists(image));
+        if (!split)
+        {
+            Assert.Equal(bytes, new FileInfo(part).Length);
+            Assert.False(new FileInfo(part).IsReadOnly);
+        }
     }
 
     [Fact]

@@ -121,13 +121,15 @@ public sealed partial class ConversionEditionRow : ObservableObject
     private bool _isChecked = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownName))]
     private string _name;
 
     [ObservableProperty]
     private string _description;
 
-    /// <summary>Nom montré par le programme d'installation ; il suit <see cref="Name"/> tant qu'il lui est égal.</summary>
+    /// <summary>Nom montré par le programme d'installation ; il suit <see cref="Name"/> tant qu'il n'a pas été changé à part.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShownName))]
     private string _displayName;
 
     /// <summary>Description montrée par le programme d'installation ; elle suit <see cref="Description"/> tant qu'elle lui est égale.</summary>
@@ -140,14 +142,17 @@ public sealed partial class ConversionEditionRow : ObservableObject
 
     public bool CanDuplicate => _image is not null;
 
-    /// <summary>Copie de l'édition, sous un autre nom.</summary>
-    public ConversionEditionRow Duplicate(string name) => new(Source, _image ?? throw new InvalidOperationException("Une variante Linux ne se copie pas."))
+    /// <summary>Nom de l'édition dans la liste : celui que DISM montre.</summary>
+    public string ShownName => string.IsNullOrWhiteSpace(DisplayName) ? Name : DisplayName;
+
+    /// <summary>Copie de l'édition, ses deux noms suivis de <paramref name="suffix"/>.</summary>
+    public ConversionEditionRow Duplicate(string suffix) => new(Source, _image ?? throw new InvalidOperationException("Une variante Linux ne se copie pas."))
     {
         Description = Description,
         DisplayDescription = DisplayDescription,
         Flags = Flags,
-        Name = name,
-        DisplayName = name,
+        Name = Name + suffix,
+        DisplayName = ShownName + suffix,
     };
 
     /// <summary>Édition demandée ; seuls les textes changés sont écrits.</summary>
@@ -169,9 +174,9 @@ public sealed partial class ConversionEditionRow : ObservableObject
 
     partial void OnNameChanged(string? oldValue, string newValue)
     {
-        if (string.IsNullOrEmpty(DisplayName) || DisplayName == oldValue)
+        if (string.IsNullOrEmpty(DisplayName) || DisplayName == oldValue || (oldValue == _original.Name && DisplayName == _original.DisplayName))
         {
-            DisplayName = newValue;
+            DisplayName = newValue == _original.Name && _original.DisplayName.Length > 0 ? _original.DisplayName : newValue;
         }
     }
 

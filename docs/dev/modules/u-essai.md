@@ -31,7 +31,8 @@ du moteur, de la ligne de commande et de la page.
 - Sans compte, ou sous Linux : la machine est finie quand elle ne fait plus rien pendant dix minutes, puis elle est éteinte et son disque est lu
   (`TrialDiskReader`, `InstalledHost` pour Windows, `TrialLinuxChecks` pour Linux).
 - Le disque dit si c'est vraiment fini : `SYSTEM\Setup` pour Windows, `TrialLinuxStart` (journal, `random-seed`, `wtmp` comparés à l'image) pour Linux.
-- `vmicvmsession` désactivé ou retiré (`TrialPlanner.IsClosed`) : PowerShell Direct ne répondra pas, le disque est lu.
+- `vmicvmsession` désactivé ou retiré (`TrialPlanner.IsClosed`), ou Windows antérieur à Windows 10 et Server 2016 : PowerShell Direct ne
+  répondra pas (`TrialPlan.OpensNoSession`), le disque est lu au bout de dix minutes de calme.
 - Une ISO qui attend une touche (`IsoBootPrompt`, d'après son image El Torito) reçoit la barre d'espace jusqu'à ce que le message disparaisse.
 - Redémarrage pendant une installation depuis une ISO : la machine repart sur son disque. Sous QEMU, `-no-reboot` l'éteint ; elle est relancée sans le support.
 
@@ -51,7 +52,11 @@ du moteur, de la ligne de commande et de la page.
 
 - Vers PowerShell de l'ordinateur : environnement du processus enfant. Vers la machine : table passée par la session PowerShell Direct. Jamais dans un script,
   un paramètre de cmdlet, une ligne de commande ou le rapport.
-- `Find-Secrets.ps1` cherche dans la machine les secrets du preset, sous toutes leurs formes, et dit où, jamais lesquels.
+- `Find-Secrets.ps1` cherche dans la machine les secrets du preset, sous toutes leurs formes, et dit où, jamais lesquels. `Guest.ps1` lui donne
+  `-Since` : la construction de l'image (`HKLM\SOFTWARE\NTLike\Build`, `Date`), ou douze heures plus tôt si elle est plus récente. Sans cette date, rien ne
+  dit de quand datent les fichiers de l'image : tout est lu.
+- Un script de la machine a sa limite (`TrialGuestJob.Timeout`), hors de `trial.timeoutMinutes` : `HyperV.ps1` l'arrête avec ses enfants et efface
+  `C:\Windows\Temp\NTLike-Essai-*`. Le script de l'ordinateur a quinze minutes de plus ; s'il les dépasse, c'est Hyper-V qui ne répond pas.
 
 ## Limites
 

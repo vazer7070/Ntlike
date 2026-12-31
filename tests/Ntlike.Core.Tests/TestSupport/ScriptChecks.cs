@@ -116,6 +116,12 @@ public static class ScriptChecks
     }
 
     /// <summary>
+    /// Même contrôle pour un extrait exécuté par un Windows installé, qui n'a pas toujours mieux que PowerShell 4.0 (Windows Server 2012 R2). Un
+    /// script complet le demande lui-même par sa première ligne : <see cref="AssertPowerShell51"/> suffit alors.
+    /// </summary>
+    public static void AssertPowerShell40(string script) => AssertPowerShell51("#Requires -Version 4.0\r\n" + script);
+
+    /// <summary>
     /// Échoue si un extrait contenant un secret comporte l'un des mots qui font journaliser d'office un bloc de script par Windows
     /// PowerShell (événement 4104, lisible par tout utilisateur connecté), même si la journalisation n'est pas activée.
     /// </summary>
@@ -218,6 +224,46 @@ public static class ScriptChecks
         }
         $parallel = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandParameterAst] -and $n.ParameterName -eq 'Parallel' }, $true)
         foreach ($p in $parallel) { $problems.Add("Ligne $($p.Extent.StartLineNumber): -Parallel n'existe pas en PowerShell 5.1") }
+        # Script d'un Windows installé : rien de ce qui est venu après PowerShell 4.0, .NET Framework 4.5.1 et Windows Server 2012 R2.
+        if ($ast.ScriptRequirements -and $ast.ScriptRequirements.RequiredPSVersion -and $ast.ScriptRequirements.RequiredPSVersion.Major -eq 4) {
+            # D'après les assemblys de référence de Microsoft (Microsoft.PowerShell.4 et .5.ReferenceAssemblies) et la documentation de 5.1.
+            $commands = @('Add-LocalGroupMember', 'Disable-LocalUser', 'Enable-LocalUser', 'Get-LocalGroup', 'Get-LocalGroupMember', 'Get-LocalUser', 'New-LocalGroup',
+                'New-LocalUser', 'Remove-LocalGroup', 'Remove-LocalGroupMember', 'Remove-LocalUser', 'Rename-LocalGroup', 'Rename-LocalUser', 'Set-LocalGroup', 'Set-LocalUser',
+                'Clear-RecycleBin', 'Compress-Archive', 'ConvertFrom-SddlString', 'ConvertFrom-String', 'Expand-Archive', 'Format-Hex', 'Get-Clipboard', 'Get-CmsMessage',
+                'Get-ComputerInfo', 'Get-ItemPropertyValue', 'Get-TimeZone', 'Import-PowerShellDataFile', 'New-FileCatalog', 'New-Guid', 'New-TemporaryFile', 'Protect-CmsMessage',
+                'Register-ArgumentCompleter', 'Set-Clipboard', 'Set-TimeZone', 'Test-FileCatalog', 'Unprotect-CmsMessage', 'Write-Information',
+                'Find-Module', 'Find-Package', 'Get-InstalledModule', 'Get-Package', 'Get-PackageProvider', 'Install-Module', 'Install-Package', 'Install-PackageProvider',
+                'Install-Script', 'Save-Module', 'Set-PSRepository', 'Uninstall-Package',
+                'Disable-PnpDevice', 'Enable-PnpDevice', 'Get-PnpDevice', 'Get-PnpDeviceProperty', 'Add-WindowsCapability', 'Get-WindowsCapability', 'Remove-WindowsCapability',
+                'Copy-UserInternationalSettingsToSystem', 'Get-InstalledLanguage', 'Install-Language', 'Set-SystemPreferredUILanguage', 'Uninstall-Language')
+            # Fonctions qui savent se passer de la commande : liste vide, présence vérifiée avant, ou autre méthode ensuite.
+            $aware = @('Install-NtlikeWingetModulePackage', 'Get-NtlHostCapabilities', 'Sync-NtlCapabilities', 'Add-NtlLanguage', 'Sync-NtlRemovedLanguages',
+                'Sync-NtlLanguages', 'Sync-NtlDefaultLanguage', 'Set-NtlSystemAccountLanguage')
+            $parameters = @('NoNewline', 'InformationAction', 'InformationVariable', 'SkipLast', 'FullyQualifiedModule', 'IncludeInvocationHeader', 'OutputDirectory', 'NoWait')
+            $types = @('InformationRecord', 'HostInformationMessage', 'CodeGeneration', 'RuntimeInformation', 'ArgumentCompleter')
+            $members = @('new', 'FromUnixTimeSeconds', 'FromUnixTimeMilliseconds', 'ToUnixTimeSeconds', 'ToUnixTimeMilliseconds', 'GetRSAPrivateKey', 'GetRSAPublicKey')
+            foreach ($node in $ast.FindAll({ param($n) $true }, $true)) {
+                $found = $null
+                $kind = $node.GetType().Name
+                if (($kind -eq 'TypeDefinitionAst') -or ($kind -eq 'UsingStatementAst')) { $found = 'class, enum ou using' }
+                elseif ($kind -eq 'CommandAst') {
+                    $name = $node.GetCommandName()
+                    if ($commands -contains $name) {
+                        $function = $node.Parent
+                        while ($function -and ($function -isnot [System.Management.Automation.Language.FunctionDefinitionAst])) { $function = $function.Parent }
+                        if ((-not $function) -or ($aware -notcontains $function.Name)) { $found = $name }
+                    }
+                    elseif (($name -eq 'Get-ChildItem') -and ($node.Extent.Text -match ' -Depth\b')) { $found = 'Get-ChildItem -Depth' }
+                    elseif (($name -eq 'New-Item') -and ($node.Extent.Text -match '\b(SymbolicLink|Junction|HardLink)\b')) { $found = 'New-Item, lien' }
+                }
+                elseif (($kind -eq 'CommandParameterAst') -and ($parameters -contains $node.ParameterName)) { $found = '-' + $node.ParameterName }
+                # Spécification de PowerShell 3.0, § 7.12 : opérateur réservé, le script entier est refusé.
+                elseif (($node -is [System.Management.Automation.Language.RedirectionAst]) -and ([int]$node.FromStream -eq 6)) { $found = 'flux 6' }
+                elseif ((($kind -eq 'TypeExpressionAst') -or ($kind -eq 'TypeConstraintAst')) -and ($types -contains $node.TypeName.FullName.Split('.')[-1])) { $found = '[' + $node.TypeName.FullName + ']' }
+                elseif (($kind -eq 'InvokeMemberExpressionAst') -and $node.Static -and ($members -contains [string]$node.Member.Value)) { $found = '::' + $node.Member.Value + '()' }
+                if ($found) { $problems.Add("Ligne $($node.Extent.StartLineNumber): absent de PowerShell 4.0 ou de Windows Server 2012 R2 : $found") }
+            }
+        }
         $engine = 'PowerShell '
         if ('Desktop' -eq $PSVersionTable.PSEdition) { $engine = 'Windows PowerShell ' }
         $text = [System.Text.StringBuilder]::new()

@@ -367,7 +367,7 @@ public class FogClientPlannerTests
     }
 
     [Fact]
-    public void HookScripts_AreWindowsPowerShell51()
+    public void HookScripts_RunFromPowerShell40()
     {
         string Hook(Preset preset)
         {
@@ -376,7 +376,7 @@ public class FogClientPlannerTests
             return Assert.Single(context.Contributions.SetupCompleteHooks).PowerShell;
         }
 
-        Deploy.AssertPowerShell51(
+        Deploy.AssertPowerShell40(
             ("agent", Hook(FogPreset(f => f.AgentEnrollmentToken = SecretValue.FromPlain("enroll-123")))),
             ("agent-ca", Hook(FogPreset(f => f.CaCertificatePath = @"D:\Sources\FOG\ca.cert.pem"))),
             ("legacy", Hook(FogPreset(f =>

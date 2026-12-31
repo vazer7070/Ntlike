@@ -1,5 +1,6 @@
 using System.Text;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -203,9 +204,12 @@ public sealed class TrialRunnerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true, 600, 900)]
-    [InlineData(false, 1800, 2400)]
-    public async Task MachineWithoutPowerShellDirect_IsCheckedOnItsDisk(bool isDisabled, int least, int most)
+    [InlineData(true, null, TrialGuestAnswer.Unreachable, 600, 900)]
+    [InlineData(false, null, TrialGuestAnswer.Unreachable, 1800, 2400)]
+    [InlineData(false, 14393, TrialGuestAnswer.Unreachable, 1800, 2400)]
+    [InlineData(false, 9600, TrialGuestAnswer.Unreachable, 600, 900)]
+    [InlineData(false, 9600, TrialGuestAnswer.Refused, 600, 900)]
+    public async Task MachineWithoutPowerShellDirect_IsCheckedOnItsDisk(bool isDisabled, int? build, TrialGuestAnswer answer, int least, int most)
     {
         // Le service vmicvmsession est « sans risque » dans le catalogue : l'image désactivée est correcte, sa machine ne répond jamais.
         var preset = Preset();
@@ -214,8 +218,8 @@ public sealed class TrialRunnerTests : IDisposable
             preset.Services.Changes.Add(new ServiceChange { Name = "vmicvmsession", StartMode = ServiceStartMode.Disabled });
         }
 
-        _host.States = [new TrialMachineState { Running = true, Heartbeat = true, Answer = TrialGuestAnswer.Unreachable, Cpu = 1, Uptime = 900 }];
-        var report = await RunAsync(preset);
+        _host.States = [new TrialMachineState { Running = true, Heartbeat = true, Answer = answer, Cpu = 1, Uptime = 900 }];
+        var report = await RunAsync(Plan(preset, build is null ? null : new WimImageInfo { Index = 1, Name = "Windows Server", EditionId = "ServerStandard", InstallationType = "Server", Build = build }));
         Assert.Equal(("Conforme, 1 point à regarder", "sur le disque, machine éteinte"), (report.Verdict, report.Results[0].Reading));
         Assert.InRange(report.Seconds, least, most);
         Assert.Contains("n'ouvre pas de session", _disk.Reason, StringComparison.Ordinal);
@@ -337,11 +341,11 @@ public sealed class TrialRunnerTests : IDisposable
         Trial = new TrialOptions { Scenarios = [.. scenarios] },
     };
 
-    private TrialPlan Plan(Preset preset)
+    private TrialPlan Plan(Preset preset, WimImageInfo? edition = null)
     {
         var image = _folder.FullName + "/image.iso";
         File.WriteAllText(image, "iso");
-        return TrialPlanner.Create(new TrialRequest { Image = image, Preset = preset, Layout = Layout, Date = new DateTimeOffset(2026, 12, 29, 10, 0, 0, TimeSpan.Zero).AddSeconds(_host.Runs++) }, new InMemoryPlanInputs().AddFile(image, 5L << 30).AddFile(_folder.FullName + "/kb.msu", 1).AddFile(_folder.FullName + "/fod.iso", 1));
+        return TrialPlanner.Create(new TrialRequest { Image = image, Preset = preset, Layout = Layout, Date = new DateTimeOffset(2026, 12, 29, 10, 0, 0, TimeSpan.Zero).AddSeconds(_host.Runs++) }, new InMemoryPlanInputs().AddFile(image, 5L << 30).AddFile(_folder.FullName + "/kb.msu", 1).AddFile(_folder.FullName + "/fod.iso", 1).SetEditions(image, edition is null ? [] : [edition]));
     }
 
     private Task<TrialReport> RunAsync(Preset preset) => RunAsync(Plan(preset));

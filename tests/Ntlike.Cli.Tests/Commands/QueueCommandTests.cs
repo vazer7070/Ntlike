@@ -2,6 +2,7 @@ using System.Text.Json;
 using Ntlike.Cli.Commands.Queue;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Conversion;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Cli.Tests.Commands;
 
@@ -54,6 +55,18 @@ public sealed class QueueCommandTests : IDisposable
         Assert.Contains("1 construction(s)", _host.Run("queue", "remove", "1").Output);
         Assert.Contains("1 construction(s)", _host.Run("queue", "remove", "--all").Output);
         Assert.Contains("Aucune construction en attente", _host.Run("queue", "run", "--yes").Output);
+    }
+
+    [Fact]
+    public void An_edition_of_a_translated_image_is_found_by_the_name_the_window_gave_it()
+    {
+        File.WriteAllBytes(_wim, TestWim.CreateTranslated(("Windows 11 Home", "Windows 11 Famille", "Core"), ("Windows 11 Pro", "Windows 11 Professionnel", "Professional")));
+        Add(_good, "-i", "2");
+        Assert.Equal("Windows 11 Professionnel", _host.Queue.Load()[0].EditionsText);
+
+        // La fenêtre lit l'image par DISM ; l'identifiant manque quand les détails n'ont pas été lus.
+        _host.Queue.Update("1", i => { i.Editions.Clear(); i.Editions.Add(new BuildQueueEdition(2, "Windows 11 Professionnel")); });
+        Assert.DoesNotContain("Édition absente", _host.Run("queue", "run", "--yes").All);
     }
 
     [Fact]

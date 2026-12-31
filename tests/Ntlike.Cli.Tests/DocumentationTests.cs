@@ -376,18 +376,7 @@ public partial class DocumentationTests
     /// <summary>Option telle que la documentation la présente : nom court annoncé juste avant, valeur entre chevrons.</summary>
     private sealed record DescribedOption(string Long, string? Short, string? Value);
 
-    private static string ReadDocument(string name)
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "Ntlike.sln")))
-            {
-                return File.ReadAllText(Path.Combine(directory.FullName, "docs", name)).ReplaceLineEndings("\n");
-            }
-        }
-
-        throw new InvalidOperationException("Racine du dépôt introuvable.");
-    }
+    private static string ReadDocument(string name) => File.ReadAllText(RepositoryFiles.PathOf("docs", name)).ReplaceLineEndings("\n");
 
     private static List<Section> ReadSections(string document)
     {

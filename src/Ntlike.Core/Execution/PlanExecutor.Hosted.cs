@@ -1,3 +1,4 @@
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Reports;
 
@@ -9,7 +10,8 @@ public sealed partial class PlanExecutor
     {
         /// <summary>Moyens donnés à une <see cref="HostedAction"/> : journal, progression et avertissements de l'étape en cours.</summary>
         /// <param name="fail">Retient un problème pendant les vérifications ; null pendant l'opération, qu'il arrête.</param>
-        private sealed class HostedActionContext(Run run, StepContext context, Action<string>? fail = null) : IHostedActionContext
+        /// <param name="lists">Listes de DISM que d'autres opérations ont lues ; null : DISM les relit.</param>
+        private sealed class HostedActionContext(Run run, StepContext context, Action<string>? fail = null, DismListCache? lists = null) : IHostedActionContext
         {
             public IProcessRunner Processes => run._owner._runner;
 
@@ -18,7 +20,11 @@ public sealed partial class PlanExecutor
             public IToolLocator Tools => run._owner._tools;
 
             public T? GetService<T>()
-                where T : class => run._owner._services?.GetService(typeof(T)) as T ?? run._owner._dism as T;
+                where T : class
+            {
+                var service = run._owner._services?.GetService(typeof(T)) as T ?? run._owner._dism as T;
+                return lists is not null && service is IDismService dism ? lists.Over(dism) as T : service;
+            }
 
             public void Report(string message) => run.Note(message);
 

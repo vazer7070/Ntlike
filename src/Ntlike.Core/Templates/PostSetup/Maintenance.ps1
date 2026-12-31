@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Bibliothèque NTLike de post-installation : report, nettoyage et redémarrage (Windows PowerShell 5.1).
+# Bibliothèque NTLike de post-installation : report, nettoyage et redémarrage (Windows PowerShell 4.0 et suivants).
 #
 # Report : les logiciels qui dépendent du réseau (winget, Chocolatey, téléchargements) et la suppression
 # des fichiers de réponses peuvent être confiés à la tâche planifiée SYSTEM \NTLike\PostSetupDeferred
@@ -104,6 +104,25 @@ function Register-NtlikeDeferredTask {
     Write-NtlikeLog -Message ('Tâche planifiée {0}{1} enregistrée (SYSTEM).' -f $script:NtlikeDeferredTaskPath, $script:NtlikeDeferredTaskName)
 }
 
+function Add-NtlikeAdministrator {
+    # Ajoute un compte aux administrateurs locaux ; faux s'il en faisait déjà partie. Le groupe est trouvé par son SID (son nom dépend de la
+    # langue), le compte est donné par le sien. ADSI : Add-LocalGroupMember n'existe pas avant PowerShell 5.1.
+    param([Parameter(Mandatory = $true)][string]$Member)
+
+    $name = (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')).Translate([System.Security.Principal.NTAccount]).Value
+    $sid = $Member
+    if ($Member -notmatch '^S-1-\d') { $sid = (New-Object System.Security.Principal.NTAccount($Member)).Translate([System.Security.Principal.SecurityIdentifier]).Value }
+    $group = New-Object System.DirectoryServices.DirectoryEntry('WinNT://./' + $name.Substring($name.IndexOf('\') + 1) + ',group')
+    try { $null = $group.psbase.Invoke('Add', 'WinNT://' + $sid) }
+    catch {
+        # ERROR_MEMBER_IN_ALIAS (1378)
+        if ($_.Exception.GetBaseException().HResult -eq -2147023518) { return $false }
+        throw
+    }
+
+    return $true
+}
+
 function Register-NtlikeAdministratorRetry {
     <#
     .SYNOPSIS
@@ -118,15 +137,12 @@ param([string]$LogPath)
 for ($try = 1; ($remaining.Count -gt 0) -and ($try -le 20); $try++) {
     if ($try -gt 1) { Start-Sleep -Seconds 30 }
     $remaining = @(foreach ($member in $remaining) {
-        $text = "$member ajouté aux administrateurs locaux."
-        try { $null = Add-LocalGroupMember -SID 'S-1-5-32-544' -Member $member -ErrorAction Stop }
+        $text = "$member est déjà administrateur local."
+        try { if (Add-NtlikeAdministrator -Member $member) { $text = "$member ajouté aux administrateurs locaux." } }
         catch {
-            if ($_.FullyQualifiedErrorId -like 'MemberExists*') { $text = "$member est déjà administrateur local." }
-            else {
-                $member
-                $text = ''
-                if ($try -eq 20) { $text = "Impossible d'ajouter $member aux administrateurs locaux : $($_.Exception.Message)" }
-            }
+            $member
+            $text = ''
+            if ($try -eq 20) { $text = "Impossible d'ajouter $member aux administrateurs locaux : $($_.Exception.Message)" }
         }
         if ($text) { try { [System.IO.File]::AppendAllText($LogPath, ('{0:yyyy-MM-dd HH:mm:ss} {1}{2}' -f (Get-Date), $text, "`r`n"), [System.Text.Encoding]::UTF8) } catch { } }
     })
@@ -137,8 +153,8 @@ if ($remaining.Count -eq 0) {
 }
 '@
     try {
-        $quoted = @($Members | ForEach-Object { "'" + [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($_) + "'" })
-        $text = $text.Replace('param([string]$LogPath)', ('param([string]$LogPath)' + "`r`n" + '$remaining = @(' + ($quoted -join ', ') + ')'))
+        $quoted = @($Members | ForEach-Object { ConvertTo-NtlikeQuoted -Text $_ })
+        $text = $text.Replace('param([string]$LogPath)', ('param([string]$LogPath)' + "`r`n" + '$remaining = @(' + ($quoted -join ', ') + ')' + "`r`n" + 'function Add-NtlikeAdministrator {' + ${function:Add-NtlikeAdministrator} + '}'))
         $scriptPath = Join-Path $NtlikeRoot 'Scripts\LocalAdministrators.ps1'
         [System.IO.File]::WriteAllText($scriptPath, $text, $script:NtlikeUtf8Bom)
         $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -687,6 +703,8 @@ function Invoke-NtlikeRestart {
     }
 
     if (-not (Request-NtlikeShutdown -Comment 'NTLike: redemarrage apres la post-installation')) { return }
-    # FirstLogon.ps1 ne commence rien avant ce redémarrage.
+    # FirstLogon.ps1 ne commence rien avant ce redémarrage ; le témoin daté sert au rapport de l'ordinateur.
+    try { Set-NtlikeRestartMark -Final }
+    catch { Write-NtlikeLog -Message ('Redémarrage non noté dans le registre : {0}' -f $_.Exception.Message) -Level Warning }
     Set-NtlikeRunMarker -Path (Get-NtlikeFinalRestartPath)
 }

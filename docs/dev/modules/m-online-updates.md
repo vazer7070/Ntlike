@@ -10,7 +10,7 @@ est dans `src/Ntlike.Core/Downloads/Updates/`, les tests dans `tests/Ntlike.Core
 | `UpdateTitle.cs` | Type, KB, build, version, architecture et titre court d'après un titre anglais |
 | `UpdateAdvisor.cs` | Ce qu'il faut à une image, et ce qu'elle contient déjà |
 | `PresetUpdateFiles.cs` | Fichiers des paquets du preset, pour ne pas chercher ce qui y est déjà |
-| `UpdateStore.cs` | Dossier des fichiers : `Updates\Windows11-24H2-x64\KB…`, liste `ntlike-updates.json` |
+| `UpdateStore.cs` | Dossier des fichiers : `Updates\Windows11-25H2-x64\KB…` (`Windows11-26100-x64` si la version n'est pas certaine ; un ancien dossier `Windows11-24H2-x64` sert encore), liste `ntlike-updates.json` |
 | `OnlineUpdateResolver.cs` | `updates.online` : copie du preset complétée avant la planification |
 | `DriverCabinet.cs` | Extraction d'un pilote `.cab` (`expand -F:*`) |
 
@@ -41,6 +41,10 @@ Le catalogue n'a pas d'interface documentée : NTLike lit ses pages publiques, u
 - Recherches à la manière de Microsoft (`-Dynamic Cumulative Update for Windows 11 version 24H2 for x64`), puis filtre sur le titre analysé : type, version,
   architecture, préversion.
 - Versions activées par un petit paquet (25H2 et 26H2 sur 24H2, 22H2 sur 2004…) : la mise à jour de la base sert si le catalogue ne nomme pas la version.
+- Le fichier d'une image dit le build de la base, jamais la version : 19041 pour 2004 à 22H2, 26100 pour 24H2 à 26H2, 22621, 18362. `WindowsReleases.Of` rend
+  alors une étendue (`Candidates`) ; la version la plus récente est cherchée d'abord, et le support est celui qui finit le plus tard. `WimImageInfo.InstalledBuild`
+  dit la version exacte : registre de l'image montée (`ImageVersionReader`), ou description d'une image téléchargée (`ImageLibrary.BuildOf`). La
+  révision écrite dans le fichier ne permet pas de trancher : elle est parfois celle d'une autre version.
 - **Édition montée en lecture seule** (`updates list --mount`, `ImageUpdateReader`) : les paquets CBS à l'état 112 jugent chaque type, WinRE et boot.wim compris.
 - **Déjà dans l'image** exige une révision suffisante pour la cumulative, une pile couverte par une cumulative connue ou une identité CBS installée de la bonne architecture.
 - **Présence à vérifier** conserve la proposition si la seule indication est la date de création de l'image. Le plan la signale par `NTL-UPD-031` et la CLI par `needsVerification`.

@@ -17,7 +17,6 @@ public class PlanAssertTests
     {
         PlanAssert.WellFormed([Step([Load, Write, Unhide], [Unload])]);
         PlanAssert.WellFormed([Step([Load, Write], [Unload]), Step([Load, Unhide], [Unload], "b")]);
-        PlanAssert.HivesAreBalanced([Step([Load], []), Step([Write], [], "b"), Step([Unload], [], "c")]);
     }
 
     [Fact]
@@ -27,6 +26,7 @@ public class PlanAssertTests
         AssertFails([Step([Unhide], [])], "Ruche modifiée sans avoir été chargée : " + Software);
         AssertFails([Step([Load, Unload, Unhide], [])], "Ruche modifiée sans avoir été chargée : " + Software);
         AssertFails([Step([Load, Write], [])], "Ruches jamais déchargées : " + Software);
+        AssertFails([Step([Load], []), Step([Write], [], "b"), Step([Unload], [], "c")], "Ruches jamais déchargées : " + Software);
         AssertFails([Step([Load, Load], [Unload])], "Ruche déjà chargée : " + Software);
         AssertFails([Step([Load, new UnhidePackagesAction(@"HKLM\SOFTWARE")], [Unload])], "HKLM\\SOFTWARE");
     }

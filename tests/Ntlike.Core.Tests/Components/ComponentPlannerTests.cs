@@ -42,6 +42,26 @@ public class ComponentPlannerTests
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
     }
 
+    /// <summary>Server Core n'a pas d'applications, Windows 8.1 pas de capacités : la liste refusée n'arrête pas la construction.</summary>
+    [Theory]
+    [InlineData("Client", 26100, false, false)]
+    [InlineData("Server", 20348, false, false)]
+    [InlineData("Server Core", 20348, true, false)]
+    [InlineData("Server", 9600, false, true)]
+    public void RemoveComponents_KnowsTheListsAWindowsMayNotHave(string installation, int build, bool appx, bool capabilities)
+    {
+        var preset = new Preset();
+        preset.Components.RemoveAppx = ["*Xbox*"];
+        preset.Components.RemoveCapabilities = ["App.StepsRecorder~*"];
+        var info = TestContexts.Windows11Pro(build: build);
+        info.InstallationType = installation;
+        var context = TestContexts.Create(preset, info: info);
+
+        var actions = ComponentPlanner.RemoveComponents(context).SelectMany(s => s.Actions).OfType<DismPatternAction>().ToList();
+
+        Assert.Equal([appx, capabilities], actions.Select(a => a.MayBeUnsupported));
+    }
+
     /// <summary>Ce que les ajouts ramènent est retiré après le dernier paquet ; ce que le preset ajoute lui-même est gardé.</summary>
     [Fact]
     public void ReturnedComponents_AreRemovedAgainAfterTheLastPackage()

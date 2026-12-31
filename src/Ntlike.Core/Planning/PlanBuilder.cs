@@ -239,11 +239,13 @@ public sealed class PlanBuilder
         plan.AfterBuildIndex = plan.Steps.Count;
         Add(BuildCommandPlanner.At(context, BuildStage.AfterBuild));
 
+        var editions = ResolveEditions(request);
         plan.Contents = new BuildContents
         {
             SourcePath = request.SourcePath,
             Indexes = [.. chosen],
-            Editions = [.. ResolveEditions(request).Select(e => e.Info?.Name is { Length: > 0 } name ? name : $"Édition {e.Index}")],
+            Editions = [.. editions.Select(e => e.Info?.Name is { Length: > 0 } name ? name : $"Édition {e.Index}")],
+            ImageNames = editions.Any(e => e.Info?.ImageName is not null) ? [.. editions.Select(e => e.Info?.ImageName ?? e.Info?.Name ?? string.Empty)] : [],
             ModifiesSource = request.ExistingMountDirectory is not null
                 || (WinPath.IsUnder(ImagePlanner.WorkingInstallImage(context), WinPath.Normalize(request.SourcePath)) && context.SourceKind is not SourceKind.Iso),
             WinREPerEdition = request.ServiceWinREPerEdition,

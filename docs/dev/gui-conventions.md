@@ -89,6 +89,8 @@ Les réutiliser plutôt que de réécrire des listes équivalentes.
   `ListBox`, `DataGrid`, `ProgressBar`, `ToolTip`, `ScrollBar`) ont déjà leur modèle : ne pas les redéfinir dans une vue.
 - Texte d'exemple dans un champ vide : `infra:Placeholder.Text="ex. PC-%SERIAL%"` (ne remplace pas le libellé).
 - Case en lecture seule dans un tableau : `DataGridCheckBoxColumn ElementStyle="{StaticResource GridCheckBox}"`.
+- Case, bouton radio, liste ou champ modifiable d'une ligne de tableau : `UpdateSourceTrigger=PropertyChanged` obligatoire. Les liaisons
+  d'une ligne attendent sinon la fin d'une édition qui n'a jamais lieu : le clic coche la case et rien n'est écrit.
 - Texte sur fond sombre (journal, sortie d'exécution) : `Style="{StaticResource ConsoleList}"`, pinceaux `Console*Brush` et
   `SeverityToBrush` avec `ConverterParameter=Console`. Les autres pinceaux sont illisibles sur ce fond.
   Styles nommés : `PageTitleText`, `SectionTitleText`, `LabelText`, `CaptionText`, `MonoText`,
@@ -192,6 +194,9 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
   erreur écrite au journal ou montrée dans une boîte de dialogue pendant le chargement.
 - `TypingTests` tape « ab cd, e; f » dans chaque champ lié visible, caractère par caractère : le champ doit encore le montrer. Un
   champ qui n'accepte qu'un autre texte se déclare dans `OtherTexts`.
+- Dans le même passage, `ChoiceAudit` actionne chaque case, bouton radio, liste, section repliée et mot de passe **par le contrôle**,
+  comme un clic, puis compare ce qu'il montre avec ce que le programme a reçu. Un test qui écrit la propriété du ViewModel ne voit pas
+  une liaison muette. Un refus voulu se déclare dans `IsRefusal`.
 - À la taille minimale (1000 × 620), aucun texte ni contrôle ne doit être coupé ou hors de portée. Un élément accessible par
   défilement est accepté, un texte coupé volontairement (`TextTrimming`) aussi.
 - Mode « captures » : `Ntlike.Gui.Tests.exe --snapshots DOSSIER [--pages Source,Apply] [--scenarios vide,image]

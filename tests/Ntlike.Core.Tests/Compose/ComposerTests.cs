@@ -29,7 +29,10 @@ public sealed class ComposerTests : IAsyncLifetime
         AssertBuilt(outcome);
         Assert.Equal(CompositionOutcomeState.Built, outcome.State);
         var edition = Assert.Single(WindowsImageReader.ReadEditions(_world.Kept));
-        Assert.Equal(("Professional", 26200, 8037), (edition.EditionId!, edition.Build!.Value, edition.ServicePackBuild!.Value));
+        Assert.Equal(("Professional", 8037), (edition.EditionId!, edition.ServicePackBuild!.Value));
+
+        // Le fichier d'un support 25H2 dit 26100 ; la version gardée est celle que Microsoft a publiée.
+        Assert.Equal(26100, edition.Build);
         Assert.Contains(FakeWindowsTools.Cumulative(ComposeWorld.Second), await _world.PackagesAsync(_world.Kept));
         Assert.Equal(ComposeWorld.Second, outcome.Kept.Version);
         Assert.Equal(_world.Kept, Core.Execution.LocalPathFileSystem.PathForThisComputer(outcome.Kept.Path!));
@@ -391,6 +394,8 @@ public sealed class ComposerTests : IAsyncLifetime
     [InlineData("source", ComposeIssueCodes.InvalidSource)]
     [InlineData("preset", ComposeIssueCodes.InvalidPreset)]
     [InlineData("language", ComposeIssueCodes.InvalidLanguage)]
+    [InlineData("KB1234567", ComposeIssueCodes.NotPublished)]
+    [InlineData("26200.9999", ComposeIssueCodes.NotPublished)]
     public async Task An_impossible_request_is_refused_with_its_reason(string part, string code)
     {
         var outcome = await _world.BuildAsync(ComposeWorld.Sample(c => part switch
@@ -399,7 +404,8 @@ public sealed class ComposerTests : IAsyncLifetime
             "published" => c with { Languages = ["ca-ES"] },
             "source" => c with { Source = _world.At("absente.iso") },
             "preset" => c with { Preset = _world.At("absent.json") },
-            _ => c with { Languages = ["xx-QQ"] },
+            "language" => c with { Languages = ["xx-QQ"] },
+            _ => c with { Updates = CompositionUpdates.Build, Build = part },
         }));
         Assert.Equal((CompositionOutcomeState.Refused, code), (outcome.State, Assert.Single(outcome.Issues).Code));
         Assert.True(outcome.Error!.Length <= 120, outcome.Error);
@@ -465,6 +471,23 @@ public sealed class ComposerTests : IAsyncLifetime
         // Le rapport porte le nom de la composition, pas celui d'un preset que d'autres partagent.
         Assert.Equal([Path.GetFileName(_world.Kept), composition.Name + ".rapport.html", composition.Name + ".rapport.json"], Directory.GetFileSystemEntries(Path.GetDirectoryName(_world.Kept)!).Select(Path.GetFileName).Order(StringComparer.Ordinal));
         Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+    }
+
+    /// <summary>
+    /// Les vérifications faites avant la première étape ne sont pas la fin de la construction. L'essai obligatoire en demande toujours ; sans
+    /// lui, elles n'apparaissent que sur un disque trop plein.
+    /// </summary>
+    [Fact]
+    public async Task The_checks_made_before_the_first_step_are_not_the_end_of_the_build()
+    {
+        var composition = Tried(CompositionTrial.Required);
+        _world.Trials.OnCreate = _ => _world.Trials.BuildId = _world.CreateComposer().Store.Find(composition.Name)!.State.Pending!.BuildId;
+        var steps = new List<CompositionProgress>();
+        AssertBuilt(await _world.BuildAsync(composition, new ComposeOptions { Progress = new Recorder(steps) }));
+
+        var share = steps.SkipWhile(s => s.Title != "Vérifications").ToList();
+        Assert.True(share.Count > 0 && share[0].Percent < 10 && share[0].Detail is null, $"{share.FirstOrDefault()}");
+        Assert.True(share.Select(s => Math.Floor(s.Percent)).Distinct().Count() > 10, string.Join(" ; ", share));
     }
 
     /// <summary>« À regarder » n'est pas un échec : même avec un essai obligatoire, l'image est publiée et le verdict gardé.</summary>
@@ -730,6 +753,10 @@ public sealed class ComposerTests : IAsyncLifetime
         var edition = Assert.Single(WindowsImageReader.ReadEditions(_world.Output("Du disque.iso")));
         Assert.Equal(("Professional", 8037), (edition.EditionId, edition.ServicePackBuild!.Value));
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(composition, new ComposeOptions { IfNewer = true })).State);
+
+        // Le fichier de ce support ne dit que 26100 : l'image n'est pas prise pour une 24H2, dont rien ne paraît plus.
+        _world.PublishCumulative(2, ComposeWorld.Third, 5100002, "12/8/2026");
+        Assert.Equal(["Mise à jour publiée : KB5100002 (mise à jour cumulative)."], (await _world.CreateComposer().LookAsync(composition, refresh: true)).Reasons);
     }
 
     /// <summary>L'emplacement changé, « à jour » laisserait le nouveau dossier vide jusqu'à la prochaine publication de Microsoft.</summary>

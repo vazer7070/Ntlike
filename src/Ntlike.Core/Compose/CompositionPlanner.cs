@@ -79,6 +79,12 @@ public static class CompositionPlanner
 
         result.Updates.Online.Enabled = composition.Updates != CompositionUpdates.AsPublished;
         result.Updates.Online.Build = composition.Updates == CompositionUpdates.Build ? composition.Build?.Trim() : null;
+        if (composition.Updates == CompositionUpdates.Build && composition.Build != FrozenBuild(preset) && result.Updates.Online.Kinds?.Contains(UpdateKind.Cumulative) != true)
+        {
+            // Le build demandé ne s'atteint qu'avec la mise à jour cumulative, même si le preset n'en cherche pas.
+            result.Updates.Online.Kinds = [UpdateKind.Cumulative, .. result.Updates.Online.Kinds ?? []];
+        }
+
         if (composition.Updates != CompositionUpdates.AsPublished)
         {
             // Une cumulative dans install.wim seul laisse un programme d'installation et un WinRE d'un autre niveau.

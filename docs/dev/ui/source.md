@@ -5,7 +5,8 @@
 - Une page ouvre une image par le message `OpenSourceRequest(chemin)` ; elle n'écrit pas `Session.SourcePath` elle-même.
 - Un travail long mené par une autre page (téléchargement) apparaît dans la barre d'état s'il est enregistré comme
   `IBackgroundActivity`. Un clic ouvre la page `PageTypeName`.
-- Le nom de version (« Windows 11 25H2 ») vient de `WindowsReleases`. Une build inconnue s'affiche telle quelle.
+- Le nom de version (« Windows 11 25H2 ») vient de `WindowsReleases.Of`. Le fichier ne dit que la base (« Windows 11 24H2 à 26H2 ») : la version exacte vient
+  du registre une fois l'image montée, ou de la description d'une image téléchargée. Une build inconnue s'affiche telle quelle.
 - Seul ce que Windows ne peut pas faire est une erreur. Un espace de travail à la racine d'un disque ou dans un dossier
   système est un avertissement.
 - Une image montée en lecture seule est démontée sans question. En lecture-écriture, l'abandon des modifications est confirmé.

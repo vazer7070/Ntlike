@@ -16,7 +16,7 @@ dans `src/Ntlike.Core/Presets/PostSetupOptions.cs` (voir « Preset »).
 Construction (planificateur pur)                Poste déployé
 --------------------------------                ------------------------------------------------------------
 PostSetupPlanner.Apply(context)                 Déclencheur choisi (SYSTEM, § 2) : SetupComplete.cmd ou Launch.cmd
-  ├─ copie des installateurs locaux               └─ PostSetup.ps1 (Windows PowerShell 5.1)
+  ├─ copie des installateurs locaux               └─ PostSetup.ps1 (Windows PowerShell 4.0+)
   ├─ écriture des scripts générés                      ├─ SetupComplete.oem.cmd (script d'origine, cmd.exe distinct)
   ├─ fichiers sensibles (dossier Secrets)              ├─ extraits, logiciels, scripts, nettoyage, redémarrage
   ├─ SetupComplete.cmd (+ script d'origine)                 └─ tâche planifiée \NTLike\PostSetupDeferred si besoin
@@ -221,14 +221,16 @@ FirstLogon :
   à la fin. Si la reprise ne peut pas être armée, la suite continue aussi sans redémarrer.
 - Chaque script prend un verrou nommé sans attendre (`Enter-NtlikeMutex`) : une seconde exécution, reprise comprise, quitte
   aussitôt sans toucher au résultat, aux secrets ni à l'ouverture de session automatique. Pendant les 30 s d'un redémarrage
-  intermédiaire, une exécution relancée quitte aussi : l'avancement garde la durée de fonctionnement de Windows (`Uptime`), et
-  si elle a augmenté autant que l'horloge, l'ordinateur n'a pas encore redémarré (`Test-NtlikeRestarting`) ; plus courte, elle
-  prouve le contraire. Deferred.ps1 ne fait rien tant que la phase SetupComplete n'est pas terminée.
+  intermédiaire, une exécution relancée quitte aussi (`Test-NtlikeRestarting`) : la clé volatile
+  `SOFTWARE\NTLikeRestarting<script>` (HKLM, ou HKCU sans élévation) existe tant que l'ordinateur n'a pas redémarré, quelle que soit
+  l'horloge ; après deux minutes de fonctionnement (`Uptime` de l'avancement), le redémarrage a été annulé et la suite reprend. Deferred.ps1 ne fait rien tant que la phase SetupComplete n'est pas terminée.
 - FirstLogon.ps1 attend la fin d'une phase SetupComplete en cours ou interrompue, tant que son avancement existe ou que son
   verrou `NTLike-PostSetup` est tenu (240 min au plus, 15 min si elle ne tourne plus). Si la session s'ouvre pendant les 30 s du
-  redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et reprend à l'ouverture de session suivante du même
-  utilisateur. L'horloge peut être remise à l'heure entre-temps : l'attente est comptée en tours de dix secondes, et un témoin daté
-  du futur est celui d'un redémarrage déjà fait. Les commandes `unattend.firstLogonCommands`, lancées par Windows,
+  redémarrage final (`Test-NtlikeFinalRestartPending`), il ne commence rien et reprend à l'ouverture de session suivante du même
+  utilisateur. L'horloge peut être remise à l'heure entre-temps : l'attente de la phase est comptée en tours de dix secondes, celle du
+  redémarrage avec la clé volatile `HKLM\SOFTWARE\NTLikeFinalRestart`, que Windows perd en redémarrant ; elle garde la durée de fonctionnement
+  du moment où il a été programmé : après deux minutes, il a été annulé. Le témoin `State\PostSetup.restart` ne sert plus qu'au rapport de
+  l'ordinateur et à l'essai dans une machine virtuelle. Les commandes `unattend.firstLogonCommands`, lancées par Windows,
   n'ont pas cette protection (`NTL-POST-049`).
 - L'ouverture de session automatique dure jusqu'à la fin de la phase FirstLogon (`Protect-NtlikeAutoLogon`, au début de chaque
   passage des deux scripts et avant chaque redémarrage) : le nombre à rendre (`logonCount` du preset moins la première
@@ -268,6 +270,12 @@ reprise, sauf celles marquées `-Always` (nettoyage, redémarrage). Les extraits
 leur code est inclus tel quel (here-string) ou en base64 s'il contient la fin de here-string, puis compilé à l'exécution :
 une erreur de syntaxe n'échoue que cet extrait.
 
+Une étape échoue si son code lève une exception, si une applet échoue (`$ErrorActionPreference = 'Stop'`) ou par le code de sortie que le
+preset contrôle, jamais parce qu'un programme écrit sur sa sortie d'erreur. Sous Windows PowerShell 5.1, avec `Stop`, une ligne de ce flux
+devient une exception dès qu'il est redirigé : `Invoke-NtlikeStepBlock` ne le redirige pas (PowerShell excepte une commande nommée
+`Out-Default`), et donne plutôt au processus, le temps de l'étape, un autre fichier comme sortie d'erreur (`SetStdHandle`), recopié dans le
+journal à la fin de l'étape ; pour une étape sensible, `NUL`. Un script qui écrit lui-même `programme 2>&1` garde la règle de PowerShell 5.1.
+
 ### Conditions et détection (`Conditions.ps1`)
 
 `conditions` est évalué sur le poste ; un élément dont une condition n'est pas remplie est `Skipped` et la raison journalisée. Les
@@ -304,8 +312,9 @@ Un extrait dispose de `$NtlikeRoot`, `$NtlikeLogDir`, `Write-NtlikeLog -Message 
 arguments ni la sortie du processus, ce qui est d'office le cas dans un extrait `ContainsSecret`) et
 `Request-NtlikeReboot -Reason …` (noms dans `PayloadConventions`). Il s'exécute dans la portée de script de la
 bibliothèque, y compris un extrait sensible écrit dans un fichier séparé (le fichier est lu puis compilé : `& fichier.ps1`
-créerait une nouvelle portée et perdrait par exemple la demande de redémarrage). Il doit rester compatible Windows
-PowerShell 5.1 (pas de `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`).
+créerait une nouvelle portée et perdrait par exemple la demande de redémarrage). Il doit rester compatible
+Windows PowerShell 4.0, celui de Windows Server 2012 R2 : ni `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`, ni `::new()`, `class`,
+`-NoNewline`, modules LocalAccounts et PnpDevice, `Get-ItemPropertyValue`… (`ScriptChecks.AssertPowerShell40`).
 
 ### Extraits du module Ajouts
 
@@ -355,7 +364,7 @@ stade `Early`, donc avant l'attente du réseau ; imprimantes au stade `BeforeSof
   un chemin relatif part de ce dossier.
 - `secretArguments` : remplace `{secret}` dans les arguments, ou s'ajoute à la fin (§ 9).
 - Les identifiants de la source `msstore`, inutilisables en SYSTEM, sont signalés (`NTL-POST-029`) ; winget n'est pas
-  pris en charge sur Windows Server 2022 (build 20348) ni sur Windows 10 antérieur à 1809 (`NTL-POST-036`).
+  pris en charge sur Windows Server antérieur à 2025, sur Server Core ni sur Windows 10 antérieur à 1809 (`NTL-POST-036`).
 
 ### Récupération à la construction (`embed`, `PostSetup/Embedding`)
 
@@ -488,7 +497,7 @@ Espace de noms `Ntlike.Core.PostSetup`.
 | `PostSetupPlanner.CreateFirstLogonCommand()`, `FirstLogonCommandLine`, `FirstLogonLaunchCommand` | Commande contribuée au module Unattend (`UnattendCommand`, ordre 1000, ASCII, `cmd.exe /d /s /c "…"`) et commande `powershell.exe … -File FirstLogon.ps1` de la valeur RunOnce (REG_EXPAND_SZ, < 260 caractères). |
 | `PostSetupPlanner.DeferredMaxAttempts`, `AnswerFileCleanupGraceHours` | Constantes affichables (12 exécutions, 2 heures). |
 | `PostSetupPaths` | Noms et chemins (scripts, dossiers, tâche, valeur RunOnce, témoins, journaux). |
-| `PostSetupIssueCodes` | Constantes `NTL-POST-001` à `NTL-POST-051`. |
+| `PostSetupIssueCodes` | Constantes `NTL-POST-001` à `NTL-POST-052`. |
 | `Embedding.SoftwareDownloads.Find(context)`, `SoftwareDownload`, `SoftwareDownloader` | Logiciels à récupérer pendant la construction, et leur récupération. |
 | `ActiveSetupRegistration` | `Namespace`, `ComponentId(presetName)`, `VersionFor(timestamp)`, `DisplayName(presetName)`, `StubPath()`, `Operations(softwareMountRoot, presetName, timestamp)`. |
 | `SoftwareCatalog`, `SoftwareCatalogEntry`, `SoftwareInstallMethod` | Catalogue pour « Ajouter un logiciel » : `Entries`, `Find(id)`, `entry.Supports(method)`, `CreateItem(id, method, source)`. |
@@ -581,6 +590,7 @@ manquant). Les dépendances (`Requires`) ne sont pas ajoutées automatiquement :
 | 049 | Avertissement | Commandes de première session du fichier de réponses qu'un redémarrage de la phase peut couper |
 | 050 | Avertissement | Lancement avant l'OOBE d'éléments qui ont besoin du réseau |
 | 051 | Avertissement | Lancement à la première session : un poste sans session ouverte n'est pas configuré |
+| 052 | Avertissement | Windows antérieur à 8.1 et à Server 2012 R2 : sans PowerShell 4.0, la post-installation ne s'exécute pas |
 
 Un message tient en une phrase de 120 caractères au plus, sous la forme `« Nom » : phrase.` ; l'explication est dans `Detail`.
 

@@ -6,6 +6,7 @@ using Ntlike.Core.Linux.Install;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Trials;
 using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
@@ -154,6 +155,19 @@ public sealed class TrialPlannerTests
         Assert.DoesNotContain(Plan(preset).Issues, i => i.Code == TrialIssues.NoAccount);
     }
 
+    /// <summary>PowerShell Direct n'existe pas dans un Windows antérieur à Windows 10 et Server 2016.</summary>
+    [Theory]
+    [InlineData(9600, true)]
+    [InlineData(14393, false)]
+    public void WindowsThatHyperVCannotEnter_IsSaid(int build, bool isTooOld)
+    {
+        var edition = Edition(1, "Windows Server", "ServerStandard");
+        (edition.InstallationType, edition.Build) = ("Server", build);
+        var plan = TrialPlanner.Create(Request(TrialRunnerTests.Preset(), Iso), Inputs().SetEditions(Iso, edition));
+        Assert.Equal(isTooOld, plan.OpensNoSession);
+        Assert.Equal(isTooOld ? 1 : 0, plan.Issues.Count(i => i is { Code: TrialIssues.NoAccount, Severity: IssueSeverity.Warning, Message.Length: <= 120 }));
+    }
+
     [Fact]
     public void KeysAreSent_UnlessTheIsoStartsWithoutOne()
     {
@@ -227,6 +241,18 @@ public sealed class TrialPlannerTests
         preset.Output.RemoveOtherEditions = true;
         inputs.SetEditions(Wim, Edition(1, "Windows 11 Home", "Core"), Edition(2, "Windows 11 Pro", "Professional"));
         Assert.Equal(2, Of(preset, build: new BuildJournal { Workspace = @"D:\NTLike", Id = "B1", Indexes = [1, 6], Editions = ["Windows 11 Home", "Windows 11 Pro"] }).Index);
+
+        // Nommée comme dans l'image d'origine, puis renommée par la construction : le journal garde les deux noms.
+        (preset.Unattend.EditionName, preset.Unattend.EditionIndex) = ("Windows 11 Pro", null);
+        var request = TestContexts.IsoRequest(1, 6);
+        request.KnownImages = [Edition(1, "Windows 11 Famille", "Core"), Edition(6, "Windows 11 Professionnel", "Professional")];
+        (request.KnownImages[0].ImageName, request.KnownImages[1].ImageName) = ("Windows 11 Home", "Windows 11 Pro");
+        var journal = BuildJournal.For(new PlanBuilder().Build(new Preset { Name = "Poste" }, request));
+        Assert.Equal([("Windows 11 Famille", "Windows 11 Home"), ("Windows 11 Professionnel", "Windows 11 Pro")], journal.Editions.Zip(journal.ImageNames));
+        inputs.SetEditions(Wim, Edition(1, "Accueil", "Core"), Edition(2, "Poste", "Professional"));
+        Assert.Equal(2, Of(preset, build: journal).Index);
+        (preset.Unattend.EditionName, preset.Unattend.EditionIndex) = (null, 6);
+        inputs.SetEditions(Wim, Edition(1, "Windows 11 Home", "Core"), Edition(2, "Windows 11 Pro", "Professional"));
 
         // Rien ne la dit : la première, avec une remarque ; un numéro absent est une erreur.
         plan = Of(preset);
@@ -310,6 +336,56 @@ public sealed class TrialPlannerTests
         Assert.Equal(1536, Plan(preset).Scenarios[0].Machine.LeastMemoryMb);
         preset.Unattend.BypassHardwareRequirements = false;
         Assert.DoesNotContain(Plan(preset, image: @"D:\Images\poste.vhdx").Issues, i => i.Code == TrialIssues.Requirements);
+    }
+
+    [Theory]
+    [InlineData("Client", 26200, true)]
+    [InlineData("Client", 19045, false)]
+    [InlineData("Server", 26100, false)]
+    [InlineData("Server Core", 14393, false)]
+    public void OnlyWindows11_ChecksTheHardware(string installation, int build, bool isChecked)
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Trial.Tpm = false;
+        preset.Trial.MemoryMb = 3072;
+        var edition = Edition(1, "Windows", "Edition");
+        (edition.InstallationType, edition.Build) = (installation, build);
+        var plan = TrialPlanner.Create(Request(preset, Iso), Inputs().SetEditions(Iso, edition));
+        Assert.Equal(isChecked ? 2 : 0, plan.Issues.Count(i => i.Code == TrialIssues.Requirements));
+        Assert.Equal(isChecked ? 4096 : 1536, plan.Scenarios[0].Machine.LeastMemoryMb);
+    }
+
+    [Theory]
+    [InlineData("Server", false)]
+    [InlineData("Client", true)]
+    public void AdministratorPassword_IsEnoughForWindowsServer(string installation, bool waits)
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Unattend.LocalAccounts = [];
+        preset.Unattend.AdministratorPassword = SecretValue.FromPlain("x");
+        var edition = Edition(1, "Windows", "Edition");
+        (edition.InstallationType, edition.Build) = (installation, 20348);
+        var plan = TrialPlanner.Create(Request(preset, Iso), Inputs().SetEditions(Iso, edition));
+        Assert.Equal(waits, plan.Issues.Any(i => i is { Code: TrialIssues.Unanswered, Path: "unattend.localAccounts" }));
+    }
+
+    /// <summary>Un nom demandé au premier démarrage le fait attendre, comme un compte ou un disque manquant.</summary>
+    [Theory]
+    [InlineData(ComputerNameMode.Prompt, "Client", true, true)]
+    [InlineData(ComputerNameMode.Prompt, "Client", false, false)]
+    [InlineData(ComputerNameMode.Prompt, "Server", true, false)]
+    [InlineData(ComputerNameMode.Random, "Client", true, false)]
+    public void AComputerNameAskedAtTheFirstStart_IsSaid(ComputerNameMode mode, string installation, bool isAnswered, bool waits)
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Unattend.Enabled = isAnswered;
+        preset.Unattend.ComputerNameMode = mode;
+        var edition = Edition(1, "Windows", "Edition");
+        (edition.InstallationType, edition.Build) = (installation, installation == "Server" ? 20348 : 26100);
+        var issue = TrialPlanner.Create(Request(preset, Iso), Inputs().SetEditions(Iso, edition)).Issues.SingleOrDefault(i => i.Path == "unattend.computerNameMode");
+        Assert.Equal(waits ? (TrialIssues.Unanswered, IssueSeverity.Warning, true) : (null, IssueSeverity.Info, false),
+            (issue?.Code, issue?.Severity ?? IssueSeverity.Info, issue?.Message.EndsWith("le premier démarrage attendra quelqu'un.", StringComparison.Ordinal) ?? false));
+        Assert.True((issue?.Message.Length ?? 0) <= 120);
     }
 
     [Theory]

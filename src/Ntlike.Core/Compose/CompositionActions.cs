@@ -22,6 +22,9 @@ public sealed record CompositionExpectation(IReadOnlyList<string> Editions, IRea
     /// <summary>Image à relire : fichier ou dossier construit.</summary>
     public string Image { get; init; } = string.Empty;
 
+    /// <summary>Build de Windows quand il est connu mieux que par le fichier, qui n'en dit que la base (26100 pour 26200).</summary>
+    public int? InstalledBuild { get; init; }
+
     /// <summary>Langue d'un téléchargement qui n'en demande pas : son absence reste un avertissement.</summary>
     public string? DefaultLanguage { get; init; }
 
@@ -141,7 +144,7 @@ public sealed record CheckCompositionAction(string Workspace, string BuildId, IR
         if (expected.Build is { } build && images.Where(i => i.Build is not null).MinBy(i => (i.Build, i.ServicePackBuild ?? 0)) is { } lowest
             && (lowest.Build!.Value, lowest.ServicePackBuild ?? 0).CompareTo((build, expected.Revision ?? 0)) < 0)
         {
-            problems.Add($"Build de la nouvelle image : {CompositionSources.VersionOf([lowest])}, en deçà de {(expected.IsUpdated ? "la mise à jour demandée" : "l'image de départ")} ({build}.{expected.Revision ?? 0}).");
+            problems.Add($"Build de la nouvelle image : {CompositionSources.VersionOf([lowest.WithInstalledBuild(expected.InstalledBuild)])}, en deçà de {(expected.IsUpdated ? "la mise à jour demandée" : "l'image de départ")} ({expected.InstalledBuild ?? build}.{expected.Revision ?? 0}).");
         }
 
         if (expected.Languages.Where(l => LacksLanguage(images, l)).ToList() is { Count: > 0 } absent)

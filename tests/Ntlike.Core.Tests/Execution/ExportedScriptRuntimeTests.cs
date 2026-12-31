@@ -69,12 +69,15 @@ public sealed class ExportedScriptRuntimeTests
             TestPlans.Step("work", Append(order, "work")),
             TestPlans.Close("unmount", "image", Append(order, "unmount")),
             new PlanStep { Id = "optional", Title = "Facultative", OnFailure = FailurePolicy.Continue, Actions = [Sh("exit 4")] },
+            new PlanStep { Id = "kept", Title = "Gardée", CleanSince = "work", Actions = [Append(order, "kept")] },
+            new PlanStep { Id = "after", Title = "Après", CleanSince = "kept", Actions = [Append(order, "after")] },
             TestPlans.Step("final", Append(order, "final")));
 
         var complete = Export(plan, directory);
         Assert.True(complete.ExitCode == 2, complete.ToString());
-        Assert.Equal(["prep", "mount", "work", "unmount", "final"], Lines(order));
+        Assert.Equal(["prep", "mount", "work", "unmount", "after", "final"], Lines(order));
         Assert.Contains("Point de reprise conseillé : -StartAtStep 'optional'", complete.Output);
+        Assert.Contains("Gardée : non faite, échec de « Facultative »", complete.Output);
 
         File.Delete(order);
         var inside = Export(plan, directory, arguments: ["-StartAtStep", "work"]);
@@ -84,7 +87,7 @@ public sealed class ExportedScriptRuntimeTests
 
         var resumed = Export(plan, directory, arguments: ["-StartAtStep", "WORK", "-ResumeInOpenScopes"]);
         Assert.True(resumed.ExitCode == 2, resumed.ToString());
-        Assert.Equal(["work", "unmount", "final"], Lines(order));
+        Assert.Equal(["work", "unmount", "after", "final"], Lines(order));
         Assert.Contains("[ignorée (reprise)] Étape prep [prep]", resumed.Output);
 
         var unknown = Export(plan, directory, arguments: ["-StartAtStep", "inconnue"]);

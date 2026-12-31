@@ -65,6 +65,7 @@ public class PostSetupAnalyzerTests
     [InlineData(PostSetupIssueCodes.ChocolateyBootstrapNotHttps, IssueSeverity.Warning, "chocolatey-http")]
     [InlineData(PostSetupIssueCodes.WingetUnsupportedBuild, IssueSeverity.Warning, "winget-2022")]
     [InlineData(PostSetupIssueCodes.WingetUnsupportedBuild, IssueSeverity.Warning, "winget-1803")]
+    [InlineData(PostSetupIssueCodes.PowerShellTooOld, IssueSeverity.Warning, "server-2012")]
     [InlineData(PostSetupIssueCodes.ElevationRequiredForEveryUser, IssueSeverity.Warning, "installation-machine-utilisateur")]
     [InlineData(PostSetupIssueCodes.UrlWithCredentials, IssueSeverity.Error, "url-identifiants")]
     [InlineData(PostSetupIssueCodes.ScriptKindMismatch, IssueSeverity.Warning, "script-extension")]
@@ -216,6 +217,36 @@ public class PostSetupAnalyzerTests
         Assert.DoesNotContain(PostSetupIssueCodes.WingetUnsupportedBuild, Codes(preset, build: 26200));
         Assert.DoesNotContain(PostSetupIssueCodes.WingetUnsupportedBuild, Codes(preset, build: 17763));
         Assert.DoesNotContain(PostSetupIssueCodes.WingetUnsupportedBuild, Codes(preset, build: null));
+    }
+
+    /// <summary>Windows Server 2012 R2 a PowerShell 4.0, qui suffit ; sans post-installation, rien n'est à dire.</summary>
+    [Fact]
+    public void PowerShellWarning_IsOnlyForWindowsBefore81()
+    {
+        var preset = NewPreset(p => p.PostSetup.Software.Add(Exe("7-Zip")));
+
+        Assert.Contains(PostSetupIssueCodes.PowerShellTooOld, Codes(preset, build: 7601));
+        Assert.DoesNotContain(PostSetupIssueCodes.PowerShellTooOld, Codes(preset, build: 9600));
+        Assert.DoesNotContain(PostSetupIssueCodes.PowerShellTooOld, Codes(preset, build: 10240));
+        Assert.DoesNotContain(PostSetupIssueCodes.PowerShellTooOld, Codes(preset, build: null));
+        Assert.DoesNotContain(PostSetupIssueCodes.PowerShellTooOld, Codes(NewPreset(_ => { }), build: 7601));
+    }
+
+    /// <summary>winget n'est livré qu'avec Windows Server 2025, et seulement avec bureau.</summary>
+    [Theory]
+    [InlineData("Server", 17763, true)]
+    [InlineData("Server", 25398, true)]
+    [InlineData("Server Core", 26100, true)]
+    [InlineData("Server", 26100, false)]
+    [InlineData("Client", 17763, false)]
+    public void WingetBuildWarning_KnowsWindowsServer(string installationType, int build, bool expected)
+    {
+        var info = TestContexts.Windows11Pro(build: build);
+        info.InstallationType = installationType;
+
+        var codes = Codes(NewPreset(p => p.PostSetup.Software.Add(Winget("7-Zip", "7zip.7zip"))), info: info);
+
+        Assert.Equal(expected, codes.Contains(PostSetupIssueCodes.WingetUnsupportedBuild));
     }
 
     [Fact]
@@ -558,6 +589,10 @@ public class PostSetupAnalyzerTests
             case "winget-2022":
                 build = 20348;
                 Add(Winget("Paquet", "7zip.7zip"));
+                break;
+            case "server-2012":
+                build = 9200;
+                Add(Exe("7-Zip"));
                 break;
             case "winget-1803":
                 build = 17134;

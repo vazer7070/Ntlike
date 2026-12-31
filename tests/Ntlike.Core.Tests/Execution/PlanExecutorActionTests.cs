@@ -721,6 +721,17 @@ public sealed class PlanExecutorActionTests
     }
 
     [Fact]
+    public async Task Listing_refused_by_a_windows_without_these_items_is_a_warning()
+    {
+        _dism.Failure = new DismException("dism.exe a échoué", 50, "0x80070032", string.Empty, "Demande non prise en charge.");
+
+        var step = Assert.Single((await Execute(new RemoveProvisionedAppxAction(Mount, ["*Xbox*"]) { MayBeUnsupported = true })).Steps);
+
+        Assert.Equal(StepOutcome.SucceededWithWarnings, step.Outcome);
+        Assert.Contains(step.Warnings, w => w.Contains("Demande non prise en charge.", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Dynamic_removal_uses_the_configured_dism_path()
     {
         _dism.Features.Add(new FeatureInfo { Name = "Printing-XPSServices-Features", State = FeatureState.Enabled });

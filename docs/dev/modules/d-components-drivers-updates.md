@@ -428,7 +428,9 @@ laisse souvent un paquet ajouté à une image). Même nom, même architecture, m
 dit « Déjà présent ». Une construction reprise n'ajoute donc rien deux fois. Les paquets masqués (`Visibility` = 2, comme
 `Package_for_KB5066613_GM`), que DISM ne montre pas, sont laissés de côté.
 
-- Sans identité lisible (paquet différentiel ou WIM de 24H2, `cabextract` absent), le numéro KB du manifeste installé décide, puis la révision du titre.
+- `.msu` différentiel (image WIM de Windows 11 24H2 et ultérieurs, ou cabinet avec un `.psf` ou un `.wim`) : pour WinRE, qui n'en reçoit que la pile
+  de maintenance, ses `SSU-*.cab` sont lus sans DISM (`PackageCache.ServicingStacksAsync`) ; une pile déjà présente n'est ni copiée, ni ajoutée de nouveau.
+- Sans identité lisible (paquet différentiel, `cabextract` absent), le numéro KB du manifeste installé décide, puis la révision du titre.
   Sans preuve, le paquet est ajouté : DISM refuse lui-même un doublon.
 - La seconde passe d'une mise à jour cumulative n'est jamais sautée : elle sert ce que la première ne connaissait pas (langue, capacité, .NET 3.5).
 - Un script exporté ne lit pas l'image : il ajoute tout, et DISM décide.
@@ -506,7 +508,7 @@ source est ignorée pour l'image (`NTL-DRV-008`).
 
 ### Matériel
 
-- **Relevé** : `Export-NtlikeHardware.ps1` (Windows PowerShell 5.1, lecture seule, sans droit d'administrateur) lit `Win32_PnPEntity` et
+- **Relevé** : `Export-NtlikeHardware.ps1` (Windows PowerShell 4.0 et suivants, lecture seule, sans droit d'administrateur) lit `Win32_PnPEntity` et
   `SYSTEM\CurrentControlSet\Enum`, donc aussi ce qui n'est plus branché. Dans WinPE, sans PowerShell, `Materiel.vbs` écrit la même liste (`deployment.network.collectHardware`).
 - **Importation** (`HardwareImporter`) : liste de NTLike, `pnputil` (texte, CSV, XML), `Get-PnpDevice` (CSV), msinfo32 (`.nfo`), NTLite (XML). Le
   format est reconnu au contenu. `pnputil` est lu dans toute langue : par la forme des valeurs, pas par le nom des champs. Sans liste
@@ -724,8 +726,8 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
 - **Classification par le nom** : une pile de maintenance autonome, un Safe OS ou un Setup DU nommés seulement
   `windowsXX.0-kbNNNNNNN-…` ne sont reconnus que par un dossier explicite ou `kind`. Les mises à jour Hotpatch ne doivent
   pas être intégrées hors ligne : NTLike ne peut pas les reconnaître à leur nom.
-- **Paquets .msu non inspectés** : le contenu des .msu (conteneur CAB ou WIM, métadonnées des points de contrôle) n'est
-  pas lu, et `/Get-PackageInfo` refuse les .msu ; la cible est déduite des numéros KB. Les .msu sont toujours passés entiers
+- **Paquets .msu non inspectés par le plan** : le contenu des .msu (conteneur CAB ou WIM, métadonnées des points de contrôle) n'est
+  pas lu avant la construction, et `/Get-PackageInfo` refuse les .msu ; la cible est déduite des numéros KB. Les .msu sont toujours passés entiers
   à `/Add-Package` : la pile de maintenance n'en est jamais extraite par expand.exe, inutilisable sur un conteneur WIM.
 - **Architecture** : sans édition connue (`KnownImages`), aucun filtrage n'a lieu. Les modèles INF sans décoration sont
   considérés x86 seulement ; les plateformes ia64 et arm 32 bits ne sont pas reconnues.

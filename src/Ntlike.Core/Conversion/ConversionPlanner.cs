@@ -334,8 +334,10 @@ public static partial class ConversionPlanner
         var source = job.Only;
         if (split && job.TakesAll && !changes && source.Format == InstallImageFormat.Wim && request.Compression is null)
         {
-            // Un WIM se découpe sans passer par une copie.
-            yield return SplitStep(job, scripts, job.Editions[0].Edition.Source, ImageOf(source), target, source.ImageBytes, delete: false);
+            // Un WIM se découpe sans passer par une copie ; celui qui tient dans une partie, que DISM refuse de découper, est cette partie.
+            yield return source.ImageBytes > (long)request.PartSizeMb << 20
+                ? SplitStep(job, scripts, job.Editions[0].Edition.Source, ImageOf(source), target, source.ImageBytes, delete: false)
+                : CopyStep(job, scripts, source, target);
             yield break;
         }
 
@@ -344,15 +346,7 @@ public static partial class ConversionPlanner
         var placeholders = new HashSet<int>();
         if (job.CanCopy)
         {
-            yield return new PlanStep
-            {
-                Id = Prefix + "copy",
-                Title = "Copie de " + source.Name,
-                Phase = PlanPhase.Export,
-                IsLongRunning = true,
-                DiskSpace = [new DiskSpaceNeed(image, source.ImageBytes)],
-                Actions = [scripts.Create("Copier l'image", ConversionScripts.Library.Dism, "CopyImage.ps1", ("NtlSource", job.Editions[0].Edition.Source), ("NtlImage", ImageOf(source)), ("NtlTarget", image))],
-            };
+            yield return CopyStep(job, scripts, source, image);
         }
         else
         {
@@ -394,7 +388,7 @@ public static partial class ConversionPlanner
                     continue;
                 }
 
-                // DISM refuse d'ajouter un nom que l'image contient déjà : le vrai nom vient ensuite.
+                // Un nom que l'image contient déjà, que certains DISM acceptent, n'est jamais demandé : le vrai nom vient ensuite.
                 var temporary = names.Add(edition.Image.Info.Name) ? null : Placeholder(edition);
                 if (temporary is not null)
                 {
@@ -431,11 +425,23 @@ public static partial class ConversionPlanner
 
         static object?[] Values(ConvertedEdition edition, bool hasPlaceholder)
         {
+            // Avec un nom provisoire, DISM efface aussi le nom que montre le programme d'installation.
             var values = edition.Changes.Cast<object?>().ToArray();
             values[0] ??= hasPlaceholder ? edition.Name : null;
+            values[2] ??= hasPlaceholder ? edition.DisplayName : null;
             return values;
         }
     }
+
+    private static PlanStep CopyStep(Job job, ConversionScripts scripts, ConversionSource source, string target) => new()
+    {
+        Id = Prefix + "copy",
+        Title = "Copie de " + source.Name,
+        Phase = PlanPhase.Export,
+        IsLongRunning = true,
+        DiskSpace = [new DiskSpaceNeed(target, source.ImageBytes)],
+        Actions = [scripts.Create("Copier l'image", ConversionScripts.Library.Dism, "CopyImage.ps1", ("NtlSource", job.Editions[0].Edition.Source), ("NtlImage", ImageOf(source)), ("NtlTarget", target))],
+    };
 
     private static string Placeholder(ConvertedEdition edition) => "NTLike-" + ScriptText.Int(edition.Index);
 
@@ -444,14 +450,14 @@ public static partial class ConversionPlanner
         PlanAction? after = null) => new()
     {
         Id = Prefix + $"edition-{ScriptText.Int(edition.Index)}",
-        Title = $"Édition {ScriptText.Int(edition.Index)} sur {ScriptText.Int(job.Editions.Count)} : {edition.Name}",
+        Title = $"Édition {ScriptText.Int(edition.Index)} sur {ScriptText.Int(job.Editions.Count)} : {edition.ShownName}",
         Phase = PlanPhase.Export,
         IsLongRunning = true,
         DiskSpace = first && needs > 0 ? [new DiskSpaceNeed(target, needs)] : [],
         Actions =
         [
             scripts.Create(
-                $"Exporter {edition.Name}", ConversionScripts.Library.Dism, "Export.ps1",
+                $"Exporter {edition.ShownName}", ConversionScripts.Library.Dism, "Export.ps1",
                 ("NtlSource", source),
                 ("NtlImage", image),
                 ("NtlSwmPattern", pattern),
@@ -504,7 +510,7 @@ public static partial class ConversionPlanner
             [
                 remove,
                 scripts.CreateDisk(
-                    $"{WinPath.GetFileName(job.Destination)} : {ScriptText.Int(request.DiskSizeGb)} Go, {edition.Name}", edition.Edition.Source, ImageOf(job.Only), PatternOf(job.Only),
+                    $"{WinPath.GetFileName(job.Destination)} : {ScriptText.Int(request.DiskSizeGb)} Go, {edition.ShownName}", edition.Edition.Source, ImageOf(job.Only), PatternOf(job.Only),
                     ("NtlDiskPath", job.Destination),
                     ("NtlWorkPath", disk),
                     ("NtlSizeMb", request.DiskSizeGb * 1024),

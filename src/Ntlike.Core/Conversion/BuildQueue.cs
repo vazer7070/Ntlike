@@ -35,7 +35,19 @@ public enum BuildQueueState
 }
 
 /// <summary>Édition choisie : reconnue par son nom si la source a changé de numérotation.</summary>
-public sealed record BuildQueueEdition(int Index, string? Name = null, string? EditionId = null);
+/// <param name="Index">Numéro à l'ajout.</param>
+/// <param name="Name">Nom montré, que plusieurs éditions d'une image traduite peuvent partager.</param>
+/// <param name="EditionId">Identifiant d'édition.</param>
+/// <param name="ImageName">Nom écrit dans l'image (<c>NAME</c>) ; absent d'une liste plus ancienne.</param>
+public sealed record BuildQueueEdition(int Index, string? Name = null, string? EditionId = null, string? ImageName = null)
+{
+    /// <summary>Édition lue dans la source.</summary>
+    public static BuildQueueEdition Of(WimImageInfo image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return new(image.Index, image.Name, image.EditionId, image.ImageName ?? image.Name);
+    }
+}
 
 /// <summary>Construction de la liste : preset, source, éditions et espace de travail.</summary>
 public sealed class BuildQueueItem
@@ -92,14 +104,14 @@ public sealed class BuildQueueItem
     public string EditionsText => string.Join(", ", Variants.Concat(Editions.Select(e => string.IsNullOrWhiteSpace(e.Name) ? e.Index.ToString(CultureInfo.InvariantCulture) : e.Name)));
 
     /// <summary>
-    /// Numéros d'aujourd'hui des éditions choisies : même nom, sinon même numéro si la source n'a pas été renumérotée, sinon même identifiant
-    /// d'édition s'il est seul.
+    /// Numéros d'aujourd'hui des éditions choisies : même nom dans l'image, sinon même nom montré, sinon même numéro si la source n'a pas été
+    /// renumérotée, sinon même identifiant d'édition s'il est seul.
     /// </summary>
     /// <param name="images">Éditions actuelles de la source.</param>
     /// <param name="missing">Éditions disparues.</param>
     public IReadOnlyList<int> FindIndexes(IReadOnlyList<WimImageInfo> images, out IReadOnlyList<BuildQueueEdition> missing)
     {
-        var found = Editions.Select(e => (Edition: e, Index: EditionMatch.Find(images, e.Index, e.Name, e.EditionId))).ToList();
+        var found = Editions.Select(e => (Edition: e, Index: EditionMatch.Find(images, e.Index, e.Name, e.EditionId, e.ImageName))).ToList();
         missing = found.Where(f => f.Index is null).Select(f => f.Edition).ToList();
         return found.Where(f => f.Index is not null).Select(f => f.Index!.Value).Distinct().Order().ToList();
     }
@@ -168,16 +180,26 @@ public static class EditionMatch
     /// <param name="index">Ancien numéro.</param>
     /// <param name="name">Ancien nom, ou null s'il n'était pas connu.</param>
     /// <param name="editionId">Ancien identifiant d'édition (<c>Professional</c>), ou null.</param>
-    public static int? Find(IReadOnlyList<WimImageInfo> images, int index, string? name, string? editionId)
+    /// <param name="imageName">Ancien nom écrit dans l'image (<c>NAME</c>), ou null : plusieurs éditions peuvent montrer le même nom.</param>
+    public static int? Find(IReadOnlyList<WimImageInfo> images, int index, string? name, string? editionId, string? imageName = null)
     {
         ArgumentNullException.ThrowIfNull(images);
         var same = images.FirstOrDefault(i => i.Index == index);
-        if (string.IsNullOrWhiteSpace(name) || (same is not null && Is(same.Name, name)))
+        if (!string.IsNullOrWhiteSpace(imageName))
+        {
+            var written = images.Where(i => Is(i.ImageName ?? i.Name, imageName)).ToList();
+            if (written.Count > 0)
+            {
+                return (written.Find(i => i.Index == index) ?? written[0]).Index;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(name) || (same is not null && same.IsNamed(name)))
         {
             return same?.Index;
         }
 
-        return images.FirstOrDefault(i => Is(i.Name, name))?.Index
+        return images.FirstOrDefault(i => i.IsNamed(name))?.Index
             ?? (editionId is { Length: > 0 } && images.Where(i => Is(i.EditionId, editionId)).ToList() is [var only] ? only.Index : null);
 
         static bool Is(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

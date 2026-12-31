@@ -12,6 +12,18 @@ public sealed class WindowsFactAttribute : FactAttribute
     }
 }
 
+/// <inheritdoc cref="WindowsFactAttribute"/>
+public sealed class WindowsTheoryAttribute : TheoryAttribute
+{
+    public WindowsTheoryAttribute()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Skip = "Test propre à Windows.";
+        }
+    }
+}
+
 /// <summary>Test du comportement hors Windows (services Windows indisponibles).</summary>
 public sealed class NonWindowsFactAttribute : FactAttribute
 {

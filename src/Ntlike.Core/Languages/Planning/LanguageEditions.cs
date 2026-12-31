@@ -66,7 +66,7 @@ internal static class LanguageEditions
                 if (i == 0)
                 {
                     images[images.FindIndex(x => x.Index == index)] = image;
-                    if (string.Equals(preset.Unattend?.EditionName?.Trim(), info.Name, StringComparison.OrdinalIgnoreCase))
+                    if (info.IsNamed(preset.Unattend?.EditionName))
                     {
                         // Le fichier de réponses désigne l'édition par son nom d'origine.
                         installed = image.Name;
@@ -148,7 +148,7 @@ internal static class LanguageEditions
         var copy = info.Copy();
         copy.Index = index;
         copy.CopyOf = index == info.Index ? null : info.Index;
-        copy.Name = name;
+        (copy.Name, copy.ImageName) = (name, null);
         copy.DefaultLanguage = language;
         return copy;
     }

@@ -96,6 +96,8 @@ public sealed partial class UnattendCatalogTests
     [InlineData("ServerDatacenter", 26100, "D764K-2NDRG-47T6Q-P8T8W-YP6DF")]
     [InlineData("ServerStandard", 20348, "VDYBN-27WPP-V4HQT-9VMD4-VMK7H")]
     [InlineData("ServerDatacenter", 17763, "WMDGN-G9PQG-XVVXX-R3X43-63DFG")]
+    [InlineData("ServerStandard", 9600, "D2N9P-3P6X9-2R39C-7RTCD-MDVJX")]
+    [InlineData("ServerDatacenter", 9600, "W3GGN-FT8W3-Y4M27-J84CP-Q3VJ9")]
     [InlineData("Professional", 26200, "W269N-WFGWX-YVC9B-4J6C9-T83GX")]
     [InlineData("Enterprise", 22631, "NPPR9-FWDCX-D2C8J-H872K-2YT43")]
     public void Gvlk_lookup_by_edition_and_build(string editionId, int build, string expectedKey) =>
@@ -103,7 +105,7 @@ public sealed partial class UnattendCatalogTests
 
     [Theory]
     [InlineData("ServerStandard", null)]
-    [InlineData("ServerStandard", 9600)]
+    [InlineData("ServerStandard", 9200)]
     [InlineData("Core", 26200)]
     [InlineData(null, 26100)]
     public void Gvlk_lookup_needs_a_known_edition_and_build(string? editionId, int? build) =>

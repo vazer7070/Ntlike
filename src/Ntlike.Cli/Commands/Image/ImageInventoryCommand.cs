@@ -148,7 +148,15 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
         var found = new List<(string, IEnumerable<ImageItemJson>)>();
         foreach (var section in sections)
         {
-            found.Add((section.Title, await section.Read(this, root, cancellationToken).ConfigureAwait(false)));
+            try
+            {
+                found.Add((section.Title, (await section.Read(this, root, cancellationToken).ConfigureAwait(false)).ToList()));
+            }
+            catch (DismException ex) when (found.Count > 0 || section != sections[^1])
+            {
+                // Server Core n'a pas toutes les listes de DISM, un ancien Windows non plus : le reste se lit.
+                errors.Console.WriteWarning($"{section.Title} : {ex.Message}");
+            }
         }
 
         Write(found, settings);

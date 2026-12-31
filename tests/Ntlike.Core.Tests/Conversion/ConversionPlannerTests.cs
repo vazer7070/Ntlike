@@ -43,6 +43,8 @@ public sealed class ConversionPlannerTests
         var wim = Source(@"D:\a.wim");
         Assert.Equal(["sources", "copy", "verify", "finish"], Steps(Request(wim)));
         Assert.Equal(["sources", "split", "verify", "finish"], Steps(Request(wim, @"D:\b.swm", format: InstallImageFormat.Swm)));
+        Assert.Equal(["sources", "split", "verify", "finish"], Steps(Request(wim with { ImageBytes = (3800L << 20) + 1 }, @"D:\b.swm", format: InstallImageFormat.Swm)));
+        Assert.Equal(["sources", "copy", "verify", "finish"], Steps(Request(wim with { ImageBytes = 3800L << 20 }, @"D:\b.swm", format: InstallImageFormat.Swm)));
         Assert.Equal(["sources", "edition-1", "edition-2", "verify", "finish"], Steps(Request(wim, @"D:\b.esd", format: InstallImageFormat.Esd)));
         Assert.Equal(["sources", "edition-1", "edition-2", "verify", "finish"], Steps(Request(wim) with { Compression = CompressionKind.Fast }));
         Assert.Equal(["sources", "edition-1", "information", "split", "verify", "finish"], Steps(Request(wim, @"D:\b.swm", format: InstallImageFormat.Swm) with { Editions = [new(0, 2) { Name = "A" }] }));
@@ -53,6 +55,25 @@ public sealed class ConversionPlannerTests
         var disk = Source(@"D:\poste.vhdx", kind: ConversionSourceKind.VirtualDisk, images: Image(1, string.Empty, build: 0, architecture: ImageArchitecture.Unknown));
         Assert.Equal(["sources", "capture-1", "information", "verify", "finish"], Steps(Request(disk)));
         Assert.Equal(["sources", "capture-1", "edition-1", "information", "verify", "finish"], Steps(Request(disk, @"D:\b.esd", format: InstallImageFormat.Esd)));
+    }
+
+    [Fact]
+    public void TranslatedEdition_IsNamedAsDismShowsIt()
+    {
+        var pro = Image(1, "Windows 11 Pro") with { DisplayName = "Windows 11 Professionnel" };
+        var plan = ConversionPlanner.BuildPlan(Request(Source(@"D:\a.wim", images: pro), @"D:\b.esd", format: InstallImageFormat.Esd));
+        Assert.Equal("Édition 1 sur 1 : Windows 11 Professionnel", Assert.Single(plan.Steps, s => s.Id == "convert:edition-1").Title);
+
+        // Deux fois le même nom : ce qui les distingue complète chacun de leurs deux noms.
+        var older = Image(1, "Windows 11 Pro", build: 22631) with { DisplayName = "Windows 11 Professionnel" };
+        var request = Request(Source(@"D:\a.wim", images: pro)) with { Sources = [Source(@"D:\a.wim", images: pro), Source(@"D:\c.wim", images: older)] };
+        Assert.Equal(
+            [("Windows 11 Pro (26100)", "Windows 11 Professionnel (26100)"), ("Windows 11 Pro (22631)", "Windows 11 Professionnel (22631)")],
+            ConversionNames.Resolve(request).Select(e => (e.Name, e.DisplayName!)));
+        Assert.Contains("« Windows 11 Professionnel (22631) »", ConversionPlanner.BuildPlan(request).Issues.Last(i => i.Code == ConversionIssues.Renamed).Message, StringComparison.Ordinal);
+
+        // Un nom choisi vaut pour les deux.
+        Assert.Equal("Poste", Assert.Single(ConversionNames.Resolve(Request(Source(@"D:\a.wim", images: pro)) with { Editions = [new(0, 1) { Name = "Poste" }] })).DisplayName);
     }
 
     [Fact]
@@ -226,6 +247,19 @@ public sealed class ConversionPlannerTests
         var request = Request(newest, @"D:\tout", ConversionResult.Folder) with { Sources = [newest, Source(@"D:\b.wim", images: Image(1, "B", build: first, type: type))] };
 
         Assert.Equal(expected, ConversionPlanner.BuildPlan(request).Issues.Any(i => i.Code == ConversionIssues.SeveralVersions));
+    }
+
+    [Theory]
+    [InlineData(26100, 26200, false)]
+    [InlineData(19041, 19045, false)]
+    [InlineData(22621, 26200, true)]
+    [InlineData(26100, 28000, true)]
+    public void SetupOlder_IsNotSaidOfTheMediaThatMicrosoftMakes(int setup, int edition, bool expected)
+    {
+        // L'ISO de 25H2 : DISM dit 26200 d'install.wim et 26100 de boot.wim.
+        var media = Media(images: Image(1, "Windows 11 Pro", build: edition)) with { Setup = new SetupVersion(ImageArchitecture.Amd64, setup, 1) };
+
+        Assert.Equal(expected, ConversionPlanner.BuildPlan(Request(media, @"D:\tout", ConversionResult.Folder)).Issues.Any(i => i.Code == ConversionIssues.SetupOlder));
     }
 
     [Theory]

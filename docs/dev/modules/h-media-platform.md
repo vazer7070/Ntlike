@@ -106,7 +106,7 @@ Appelée après la mise à jour de `boot.wim` et l'écriture du fichier de répo
 |---|---|
 | `Auto` (défaut) | Étape `iso.bootfiles` facultative : si `boot.wim` (index 1) contient `Windows\Boot\EFI_EX`, les fichiers 2023 sont copiés dans le support et l'ISO amorce avec `efisys*_EX.bin`. Sinon l'ISO reste « PCA 2011 ». NTL-ISO-009 (Info). |
 | `UefiCa2023` | L'étape échoue si les fichiers `_EX` manquent. NTL-ISO-010 : le support ne démarre que sur des machines dont la base Secure Boot (DB) contient « Windows UEFI CA 2023 ». |
-| `Pca2011` | `bootmgfw.efi`, `bootmgr.efi`, polices et images El Torito de 2011, pris dans `boot.wim` : un support qui avait ceux de 2023 revient à 2011. |
+| `Pca2011` | `bootmgfw.efi`, `bootmgr.efi`, polices et images El Torito de 2011, pris dans `boot.wim` : un support qui avait ceux de 2023 revient à 2011, et perd ses `efisys*_EX.bin`. `iso create` ne les change (`iso.loader`, sans montage) que si le chargeur du support est celui de 2023. |
 | `Both` | Comme `UefiCa2023`, et le chargeur de 2011 dans `efi\boot2011`. NTL-SB-001 (Info) : une ISO n'en démarre qu'un. |
 
 La dernière étape, `iso.secureboot`, relit l'ISO produite et inscrit au rapport qui a signé chaque chargeur (module R).

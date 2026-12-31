@@ -246,7 +246,7 @@ public sealed class ExportedScriptScopeTests
     }
 
     [Fact]
-    public void Resuming_in_a_mounted_image_leaves_its_hives_to_the_steps_that_load_them()
+    public void Resuming_in_a_mounted_image_unloads_the_hives_of_the_interrupted_run()
     {
         if (!Available())
         {
@@ -261,8 +261,32 @@ public sealed class ExportedScriptScopeTests
         var run = hives.Run(hives.Plan(), "-StartAtStep", "registry", "-ResumeInOpenScopes");
 
         Assert.True(run.ExitCode == 0, run.ToString());
-        Assert.Equal(["unload NTLIKE_SOFTWARE", "load NTLIKE_SOFTWARE", "apply", "unload NTLIKE_SOFTWARE", "commit"], Lines(hives.Order));
-        Assert.Equal(["NTLIKE_SYSTEM"], hives.Loaded);
+        var order = Lines(hives.Order);
+        Assert.Equal(["unload NTLIKE_SOFTWARE", "unload NTLIKE_SYSTEM"], order.Take(2).Order(StringComparer.Ordinal));
+        Assert.Equal(["load NTLIKE_SOFTWARE", "apply", "unload NTLIKE_SOFTWARE", "commit"], order.Skip(2));
+        Assert.Empty(hives.Loaded);
+    }
+
+    [Fact]
+    public void Resuming_in_a_mounted_image_unloads_the_hives_of_a_killed_dism()
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var hives = new FakeHives(directory);
+        const string dism = "{bf1a281b-ad7b-4476-ac95-f47682990ce7}C:/NTLike/Mount/Install/Windows/System32/config/SOFTWARE";
+        const string other = "{bf1a281b-ad7b-4476-ac95-f47682990ce7}C:/Autre/Mount/Install/Windows/System32/config/SOFTWARE";
+        hives.Load(dism, @"\Device\HarddiskVolume3\NTLike\Mount\Install\Windows\System32\config\SOFTWARE");
+        hives.Load(other, @"\Device\HarddiskVolume3\Autre\Mount\Install\Windows\System32\config\SOFTWARE");
+
+        var run = hives.Run(hives.Plan(), "-StartAtStep", "registry", "-ResumeInOpenScopes");
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.Equal(["unload " + dism, "load NTLIKE_SOFTWARE", "apply", "unload NTLIKE_SOFTWARE", "commit"], Lines(hives.Order));
+        Assert.Equal([other.Replace('/', '!')], hives.Loaded);
     }
 
     [Fact]

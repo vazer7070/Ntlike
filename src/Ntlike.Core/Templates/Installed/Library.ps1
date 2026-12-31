@@ -1,5 +1,5 @@
 # =============================================================================
-# Windows installé comparé à un preset, puis ramené à ce preset (Windows PowerShell 5.1).
+# Windows installé comparé à un preset, puis ramené à ce preset (Windows PowerShell 4.0 et suivants).
 #
 # $NtlHost : Mount (racine de Windows, « C:\ »), Online, Software et System (ruches sous HKLM), User (ruche du profil par
 # défaut), Users (comptes existants compris). $NtlReference : ce que le preset demande. Une comparaison n'écrit rien.
@@ -156,14 +156,29 @@ function Test-NtlList {
 
 # ----- Lectures de Windows ---------------------------------------------------
 
+# Liste refusée par un Windows qui n'en a pas : vide. Refusée par un autre, c'est une vraie erreur.
+function Assert-NtlListExpected {
+    param([string]$List, $ErrorRecord)
+    $version = $NtlHost.Software + '\Microsoft\Windows NT\CurrentVersion'
+    $build = [int][string][Ntlike.Offline.Registry]::Read($version, 'CurrentBuildNumber')
+    $core = [string][Ntlike.Offline.Registry]::Read($version, 'InstallationType') -in @('Server Core', 'Nano Server')
+    # Applications : Windows 8, jamais Server Core. Capacités : Windows 10.
+    $lacks = $(if ($List -eq 'apps') { $core -or $build -lt 9200 } else { $build -lt 10240 })
+    if (-not $lacks) { throw $ErrorRecord }
+}
+
 function Get-NtlHostPackages {
     # Applications : provisionnées pour les nouveaux comptes, puis installées pour ceux qui existent.
     $image = Get-NtlImage
-    foreach ($app in @(Get-AppxProvisionedPackage @image)) {
+    $provisioned = @()
+    try { $provisioned = @(Get-AppxProvisionedPackage @image) } catch { Assert-NtlListExpected -List 'apps' -ErrorRecord $_ }
+    foreach ($app in $provisioned) {
         @{ Provisioned = $true; Name = [string]$app.DisplayName; Package = [string]$app.PackageName }
     }
     if ($NtlHost.Online) {
-        foreach ($app in @(Get-AppxPackage -AllUsers)) {
+        $installed = @()
+        try { $installed = @(Get-AppxPackage -AllUsers) } catch { Assert-NtlListExpected -List 'apps' -ErrorRecord $_ }
+        foreach ($app in $installed) {
             if ($app.IsFramework -or $app.IsResourcePackage -or ([string]$app.SignatureKind -eq 'System')) { continue }
             @{ Provisioned = $false; Name = [string]$app.Name; Package = [string]$app.PackageFullName }
         }
@@ -172,7 +187,9 @@ function Get-NtlHostPackages {
 
 function Get-NtlHostCapabilities {
     $image = Get-NtlImage
-    foreach ($item in @(Get-WindowsCapability @image -LimitAccess)) { @{ Name = [string]$item.Name; State = [string]$item.State } }
+    $items = @()
+    try { $items = @(Get-WindowsCapability @image -LimitAccess) } catch { Assert-NtlListExpected -List 'capabilities' -ErrorRecord $_ }
+    foreach ($item in $items) { @{ Name = [string]$item.Name; State = [string]$item.State } }
 }
 
 function Get-NtlHostFeatures {
@@ -486,8 +503,9 @@ function Sync-NtlDrivers {
             $label = $driver.Original + ' (' + $driver.Name + ')'
             if (-not $script:NtlApply) { Add-NtlDifference -Section 'drivers' -Kind 'present' -Name $label; continue }
             Invoke-NtlChange -NtlArea 'drivers' -NtlStatus 'removed' -NtlName $label -NtlChange {
-                if ($NtlHost.Online) { Invoke-NtlTool -File 'pnputil.exe' -Arguments @('/delete-driver', $driver.Name, '/uninstall', '/force') }
-                else { $null = Remove-WindowsDriver @image -Driver $driver.Name }
+                if (-not $NtlHost.Online) { $null = Remove-WindowsDriver @image -Driver $driver.Name }
+                elseif ([Environment]::OSVersion.Version.Build -lt 14393) { Invoke-NtlTool -File 'pnputil.exe' -Arguments @('-f', '-d', $driver.Name) }
+                else { Invoke-NtlTool -File 'pnputil.exe' -Arguments @('/delete-driver', $driver.Name, '/uninstall', '/force') }
             }
         }
     }
@@ -507,6 +525,9 @@ function Sync-NtlDrivers {
 function Invoke-NtlTool {
     param([string]$File, [string[]]$Arguments, [int[]]$Success = @(0))
     $path = Join-Path (Join-Path $env:SystemRoot 'System32') $File
+    if (-not [System.IO.File]::Exists($path)) { throw ('Programme introuvable : ' + $path) }
+    # Avec « Stop », Windows PowerShell 5.1 arrête l'appel à la première ligne écrite sur la sortie d'erreur, avant le code de sortie.
+    $ErrorActionPreference = 'Continue'
     $output = @(& $path @Arguments 2>&1 | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
     if ($LASTEXITCODE -in @(3010, 1641)) { $script:NtlRestart = $true; return }
     if ($LASTEXITCODE -notin $Success) { throw ('{0} : code {1}. {2}' -f $File, $LASTEXITCODE, (@($output | Select-Object -Last 2) -join ' ')) }
@@ -669,7 +690,7 @@ function Set-NtlOperation {
                 if (-not $bytes) { throw 'valeur secrète non fournie' }
             }
             # Pas de fonction : ses paramètres peuvent finir dans un journal de Windows.
-            $data = [byte[]]::new($bytes.Length / 2)
+            $data = [byte[]](@(0) * ($bytes.Length / 2))
             for ($i = 0; $i -lt $data.Length; $i++) { $data[$i] = [Convert]::ToByte($bytes.Substring($i * 2, 2), 16) }
             [Ntlike.Offline.Registry]::WriteBytes($Key, [string]$Operation.name, [int]$Operation.type, $data)
             # UCPD laisse croire à une écriture réussie.

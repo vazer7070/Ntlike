@@ -55,6 +55,7 @@ public sealed record InstalledWindows
         Name = Computer,
         Architecture = Architecture,
         Build = Build,
+        InstalledBuild = Build,
         ServicePackBuild = Revision,
         Version = $"10.0.{Version}",
         EditionId = EditionId,

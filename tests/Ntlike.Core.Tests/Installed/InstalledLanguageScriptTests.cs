@@ -168,7 +168,7 @@ public sealed partial class InstalledLanguageScriptTests
     }
 
     [UnixPowerShellFact]
-    public void AWildcard_KeepsTheLanguageOfTheSystem_AndRemovesTheFeaturesInReverseOrder()
+    public void AWildcard_KeepsTheLanguageOfTheSystem_AndTheFeaturesFollowTheirLanguageInReverseOrder()
     {
         using var pc = French("es-ES", "it-IT");
         var preset = new Preset { Name = "Poste" };
@@ -180,8 +180,80 @@ public sealed partial class InstalledLanguageScriptTests
 
         preset.Languages.Remove = ["fr-FR"];
         var removed = InstalledSandbox.ReportOf(pc.Run(preset, "Apply", "-Section languages -Report")).Select(r => r.Name).ToList();
-        Assert.Equal(["Speech", "TextToSpeech", "Handwriting", "OCR", "Basic"], removed.SkipLast(1).Select(n => n.Split('.', '~')[1]));
-        Assert.Equal("Français (France) (fr-FR)", removed[^1]);
+        Assert.Equal("Français (France) (fr-FR)", removed[0]);
+        Assert.Equal(["Speech", "TextToSpeech", "Handwriting", "OCR", "Basic"], removed.Skip(1).Select(n => n.Split('.', '~')[1]));
+    }
+
+    /// <summary>
+    /// Le module d'abord : si Windows le garde, rien d'autre de la langue ne part, et les autres langues partent. Sinon ses composants et les
+    /// textes des fonctionnalités suivent ; un texte masqué part avec son paquet.
+    /// </summary>
+    [UnixPowerShellTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARemovedLanguage_LeavesWhole_OrNotAtAll(bool isRefused)
+    {
+        const string pack = "Microsoft-Windows-Client-LanguagePack-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.1";
+        const string notepad = "Microsoft-Windows-Notepad-System-FoD-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584";
+        const string hidden = "Microsoft-Windows-Notepad-System-FoD-merged-Package~31bf3856ad364e35~amd64~fr-FR~10.0.26100.6584";
+        using var pc = French("es-ES", "it-IT");
+        foreach (var (name, visibility) in new[] { (notepad, 1), (hidden, 2), (notepad.Replace("fr-FR", "it-IT", StringComparison.Ordinal), 1), (notepad.Replace("fr-FR", string.Empty, StringComparison.Ordinal), 1) })
+        {
+            pc.Number(Packages + name, "CurrentState", 112);
+            pc.Number(Packages + name, "Visibility", visibility);
+        }
+
+        if (isRefused)
+        {
+            pc.State["refused"] = new JsonArray(pack);
+        }
+
+        var preset = new Preset { Name = "Poste" };
+        preset.Languages.Remove = ["fr-FR", "es-ES"];
+
+        var run = pc.Run(preset, "Apply", "-Section languages -Report");
+
+        var report = InstalledSandbox.ReportOf(run);
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Equal(
+            isRefused ? [Spanish] : [Spanish, "Français (France) (fr-FR)", .. new[] { "Speech", "TextToSpeech", "Handwriting", "OCR", "Basic" }.Select(k => $"Language.{k}~~~fr-FR~0.0.1.0"), notepad],
+            report.Where(r => r.Status == ReportStatus.Removed).Select(r => r.Name));
+        Assert.Equal(
+            isRefused ? [("Français (France) (fr-FR)", "rien n'a été retiré : refusé par Windows (0x800F0825)")] : [],
+            report.Where(r => r.Status == ReportStatus.Refused).Select(r => (r.Name, r.Detail)));
+        Assert.Equal(isRefused ? ["Français (France) (fr-FR)|Present||"] : [], Lines(pc.Compare(preset)));
+    }
+
+    /// <summary>Un composant parti avec le module n'est pas un refus.</summary>
+    [UnixPowerShellFact]
+    public void FeaturesThatLeaveWithTheirLanguage_AreNotRefused()
+    {
+        using var pc = French("es-ES", "it-IT");
+        pc.State["together"] = true;
+        var preset = new Preset { Name = "Poste" };
+        preset.Languages.Remove = ["fr-FR"];
+
+        var run = pc.Run(preset, "Apply", "-Section languages -Report");
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.DoesNotContain(InstalledSandbox.ReportOf(run), r => r.Status == ReportStatus.Refused);
+        Assert.True(pc.Compare(preset).IsCompliant);
+    }
+
+    /// <summary>Des textes restés après un retrait plus ancien sont une différence, et une correction les retire.</summary>
+    [UnixPowerShellFact]
+    public void TextsLeftByALanguage_AreRemovedToo()
+    {
+        const string text = "Microsoft-Windows-Notepad-System-FoD-Package~31bf3856ad364e35~amd64~es-ES~10.0.26100.6584";
+        using var pc = French();
+        pc.Number(Packages + text, "CurrentState", 112);
+        pc.Number(Packages + text, "Visibility", 1);
+        var preset = new Preset { Name = "Poste" };
+        preset.Languages.Remove = ["es-ES"];
+
+        Assert.Equal([Spanish + " : composants de langue|Present||"], Lines(pc.Compare(preset)));
+        Assert.Equal([text], InstalledSandbox.ReportOf(pc.Run(preset, "Apply", "-Section languages -Report")).Select(r => r.Name));
+        Assert.True(pc.Compare(preset).IsCompliant);
     }
 
     [UnixPowerShellFact]

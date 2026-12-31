@@ -189,7 +189,7 @@ Les réglages de `settings` et du fichier de réponses sont appliqués après, e
 | `updates.startComponentCleanup` | `false` | Nettoie le magasin de composants après l'intégration. |
 | `updates.resetBase` | `false` | Avec `startComponentCleanup` : image plus petite, mais mises à jour intégrées impossibles à désinstaller. |
 | `updates.resetBaseAtFirstStart` | `false` | Le poste installé fait ce nettoyage lui-même, en arrière-plan, dix minutes après l'ouverture de session. Interrompu, il reprend au démarrage suivant ; journal : `ResetBase.log`. |
-| `updates.keepServicedImage` | `false` | Garde chaque édition une fois ses retraits, mises à jour et pilotes faits (`{workspace}\Images\Gardees`). La construction suivante repart d'elle si rien de cela n'a changé, ni la source, ni les commandes lancées avant le montage. |
+| `updates.keepServicedImage` | `false` | Garde chaque édition une fois ses retraits, mises à jour et pilotes faits (`{workspace}\Images\Gardees`). La construction suivante repart d'elle si rien de cela n'a changé, ni la source, ni les commandes lancées avant le montage. Une édition dont une étape a échoué, même facultative, n'est pas gardée. |
 | `updates.defender.inImage` | `false` | Met à jour la plateforme, le moteur et les définitions de Microsoft Defender dans l'image, si elles y sont plus anciennes. |
 | `updates.defender.kit` | téléchargé | Kit de Microsoft : `defender-update-kit-*.zip`, ou le `defender-dism-*.cab` qu'il contient. |
 | `updates.defender.atFirstStart` | `false` | Installe les dernières définitions au premier démarrage. |
@@ -234,7 +234,7 @@ Windows traitée, télécharge ce qui manque et l'ajoute aux `packages`, sans mo
 | `kinds` | tous | Types cherchés : `cumulative`, `dotNet`, `servicingStack` (avant Windows 11 et Windows Server 2022), `safeOS` (seulement si `bootImage.serviceWinRE` est activé) `setupDynamicUpdate` (seulement avec un support) et `oobe` (Windows 11). |
 | `includePreviews` | `false` | Accepte les préversions. |
 | `build` | `null` | Build à atteindre (`26100.4349`) ou article de sa mise à jour cumulative (`KB5060842`), au lieu du plus récent. Les autres mises à jour sont celles publiées au plus tard le même jour. |
-| `folder` | `{workspace}\Updates` | Dossier des fichiers, un sous-dossier par version et architecture (`Windows11-25H2-x64`). |
+| `folder` | `{workspace}\Updates` | Dossier des fichiers, un sous-dossier par version et architecture (`Windows11-25H2-x64`, ou `Windows11-26100-x64` si l'image ne dit que son build). |
 
 - Chaque fichier est vérifié avec l'empreinte publiée par Microsoft, puis resservi aux constructions suivantes, qui le vérifient de nouveau.
   Un aperçu et `ntlike validate` se contentent de sa taille et de sa date.
@@ -639,7 +639,7 @@ Lu par `ntlike trial` et par la page Essai. Rien de ceci ne change l'image.
 | `secureBoot` | `auto` | `auto` (selon l'image), `windows`, `microsoftUefiCa` ou `off`. |
 | `tpm` | `true` | Puce TPM 2.0 virtuelle. |
 | `switch` | — | Commutateur Hyper-V. Absent = réseau isolé : domaine, logiciels à télécharger et activation ne sont pas contrôlés. |
-| `timeoutMinutes` | `180` | Durée maximale d'un scénario. |
+| `timeoutMinutes` | `180` | Durée maximale d'un scénario, sans le contrôle dans la machine (45 min au plus). |
 | `keepMachine` | `false` | Garde la machine à la fin. |
 | `ignoredChecks` | `[]` | Contrôles sans effet sur le résultat : nom ou partie, `*` et `?` acceptés. |
 | `update` | — | `maintenance` : fichier .msu ou .cab à installer. |

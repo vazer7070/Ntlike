@@ -168,7 +168,7 @@ public sealed class ImageBrowseService
             var readOnly = export || request.ReadOnly;
             if (!export && FindReusable(mounted, request, readOnly) is { } existing)
             {
-                var resumed = new MountedImageState(request.ImageFile, request.Edition.Index, existing.MountDir, readOnly, request.Edition);
+                var resumed = await IdentifyAsync(new MountedImageState(request.ImageFile, request.Edition.Index, existing.MountDir, readOnly, request.Edition)).ConfigureAwait(false);
                 await SetMountedAsync(resumed, temporaryImage: null).ConfigureAwait(false);
                 return resumed;
             }
@@ -199,7 +199,7 @@ public sealed class ImageBrowseService
                 throw;
             }
 
-            var state = new MountedImageState(imageFile, index, directory, readOnly, request.Edition);
+            var state = await IdentifyAsync(new MountedImageState(imageFile, index, directory, readOnly, request.Edition)).ConfigureAwait(false);
             await SetMountedAsync(state, temporary).ConfigureAwait(false);
             return state;
         }
@@ -407,7 +407,7 @@ public sealed class ImageBrowseService
             }
 
             var info = await DescribeEditionAsync(leftover, cancellationToken).ConfigureAwait(false);
-            var state = new MountedImageState(leftover.ImageFile, leftover.Index, leftover.MountDirectory, !leftover.ReadWrite, info);
+            var state = await IdentifyAsync(new MountedImageState(leftover.ImageFile, leftover.Index, leftover.MountDirectory, !leftover.ReadWrite, info)).ConfigureAwait(false);
             await SetMountedAsync(state, IsTemporaryFile(leftover.ImageFile) ? leftover.ImageFile : null).ConfigureAwait(false);
             return state;
         }
@@ -657,6 +657,25 @@ public sealed class ImageBrowseService
             _temporaryImage = null;
             DeleteQuietly(temporary);
         }
+    }
+
+    /// <summary>Lit dans le registre de l'image la version que son fichier ne dit pas (2004 à 22H2), et la donne à l'édition de la source.</summary>
+    private async Task<MountedImageState> IdentifyAsync(MountedImageState state)
+    {
+        if (state.Info is not { } info || WindowsReleases.Of(info) is not { Candidates.Count: > 0 })
+        {
+            return state;
+        }
+
+        var known = info.WithInstalledBuild(await _session.Contents.ReadBuildAsync(state.MountDirectory).ConfigureAwait(false));
+        await _dispatcher.InvokeAsync(() =>
+        {
+            if (_session.Editions.Any(e => ReferenceEquals(e, info) || (e.Index == state.Index && WinPath.EqualsPath(_session.InstallImagePath, state.ImageFile))))
+            {
+                _session.ReplaceEdition(known);
+            }
+        }).ConfigureAwait(false);
+        return state with { Info = known };
     }
 
     private Task SetMountedAsync(MountedImageState? state, string? temporaryImage) => _dispatcher.InvokeAsync(() =>

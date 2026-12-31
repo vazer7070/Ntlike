@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Bibliothèque NTLike de post-installation : lancement de la phase système (Windows PowerShell 5.1).
+# Bibliothèque NTLike de post-installation : lancement de la phase système (Windows PowerShell 4.0 et suivants).
 #
 # Windows n'exécute pas SetupComplete.cmd avec une clé OEM, sauf sur les éditions Entreprise et Server. D'autres
 # déclencheurs, écrits dans l'image, lancent donc le même PostSetup.ps1 (paramètre -Trigger) :
@@ -18,6 +18,7 @@
 
 $script:NtlikeLaunchService = 'HKLM:\SYSTEM\CurrentControlSet\Services\NTLikeLaunch'
 $script:NtlikeRestartMarkKey = 'SOFTWARE\NTLikeRestartOwed'
+$script:NtlikeFinalRestartKey = 'SOFTWARE\NTLikeFinalRestart'
 $script:NtlikeFirstBootKeys = @('HKLM:\SYSTEM\Setup\FirstBoot\PostOobe', 'HKLM:\SYSTEM\Setup\FirstBoot\PreOobe')
 
 function Get-NtlikeSetupValue {
@@ -133,15 +134,46 @@ function Test-NtlikeBeforeOobe {
 
 function Set-NtlikeRestartMark {
     # Clé volatile : elle disparaît au redémarrage, mais pas à un arrêt hybride (démarrage rapide), qui n'en est pas un.
-    [Microsoft.Win32.Registry]::LocalMachine.CreateSubKey($script:NtlikeRestartMarkKey, [Microsoft.Win32.RegistryKeyPermissionCheck]::Default, [Microsoft.Win32.RegistryOptions]::Volatile).Close()
+    # -Progress : redémarrage intermédiaire de ce script ; sans élévation, la clé est celle de l'utilisateur.
+    # -Final : dernier redémarrage de la phase système, avec la durée de fonctionnement au moment où il est programmé.
+    param([switch]$Progress, [switch]$Final)
+    $name = $script:NtlikeRestartMarkKey
+    $root = [Microsoft.Win32.Registry]::LocalMachine
+    if ($Progress) {
+        $name = 'SOFTWARE\NTLikeRestarting' + $script:NtlikeScriptName
+        if (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))) { $root = [Microsoft.Win32.Registry]::CurrentUser }
+    }
+
+    if ($Final) { $name = $script:NtlikeFinalRestartKey }
+
+    $key = $root.CreateSubKey($name, [Microsoft.Win32.RegistryKeyPermissionCheck]::Default, [Microsoft.Win32.RegistryOptions]::Volatile)
+    try { if ($Final) { $key.SetValue('Uptime', [int](Get-NtlikeUptime), [Microsoft.Win32.RegistryValueKind]::DWord) } }
+    finally { $key.Close() }
+}
+
+function Get-NtlikeFinalRestartUptime {
+    # Durée de fonctionnement au moment où le dernier redémarrage a été programmé, ou $null si Windows a redémarré depuis.
+    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($script:NtlikeFinalRestartKey)
+    if ($null -eq $key) { return $null }
+    try { return $key.GetValue('Uptime') } finally { $key.Close() }
 }
 
 function Test-NtlikeRestartMark {
     # Vrai si Windows n'a pas redémarré depuis Set-NtlikeRestartMark.
-    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($script:NtlikeRestartMarkKey)
-    if ($null -eq $key) { return $false }
-    $key.Close()
-    return $true
+    param([switch]$Progress)
+    $name = $script:NtlikeRestartMarkKey
+    $roots = @([Microsoft.Win32.Registry]::LocalMachine)
+    if ($Progress) {
+        $name = 'SOFTWARE\NTLikeRestarting' + $script:NtlikeScriptName
+        $roots += [Microsoft.Win32.Registry]::CurrentUser
+    }
+
+    foreach ($root in $roots) {
+        $key = $root.OpenSubKey($name)
+        if ($null -ne $key) { $key.Close(); return $true }
+    }
+
+    return $false
 }
 
 function Test-NtlikeRestartOwed {

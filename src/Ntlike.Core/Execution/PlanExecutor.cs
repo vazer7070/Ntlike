@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
@@ -147,6 +148,9 @@ public sealed partial class PlanExecutor
         /// <summary>Portées annulées, de la plus externe à la plus interne.</summary>
         private readonly List<OpenScope> _rolledBack = new();
         private readonly HashSet<string> _scriptNames = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Étape dont le script a refusé avant d'avoir rien modifié (<see cref="PowerShellAction.RefusalExitCode"/>).</summary>
+        private string? _refusedStepId;
         private readonly HashSet<string> _restricted = new(StringComparer.OrdinalIgnoreCase);
         private string? _pendingRightsNote;
         private bool _rightsNoted;
@@ -326,8 +330,9 @@ public sealed partial class PlanExecutor
             var nextIndex = steps.Count;
             PlanStep? stoppedStep = null;
             RestrictWorkspace();
-            if (!WhatIf && (_scopes.Count == 0 || _options.Resume is not null) && startIndex < steps.Count)
+            if (!WhatIf && startIndex < steps.Count)
             {
+                // Reprise dans une image montée comprise : chaque étape charge et décharge ses propres ruches, aucune n'en attend une d'une étape précédente.
                 try
                 {
                     await ReleaseInterruptedHivesAsync(new StepContext(steps[startIndex], new List<string>()), dismOnly: false, _cancellation).ConfigureAwait(false);
@@ -376,6 +381,12 @@ public sealed partial class PlanExecutor
                         MarkDiscarded(++i);
                     }
 
+                    continue;
+                }
+
+                if (step.CleanSince is { } since && FailedSteps() is var failures && steps.Skip(steps.FindIndex(s => s.Id == since)).FirstOrDefault(s => failures.Contains(s.Id)) is { } cause)
+                {
+                    MarkDiscarded(i, $"{step.Title} : non faite, échec de {ShortText.Quote(cause.Title, 60)}");
                     continue;
                 }
 
@@ -452,7 +463,7 @@ public sealed partial class PlanExecutor
             else
             {
                 var failedResult = _result.Steps.Last(s => s.StepId == stoppedStep!.Id);
-                _result.ErrorCode = ExecutionErrorCodes.StepFailed;
+                _result.ErrorCode = _refusedStepId == stoppedStep!.Id ? ExecutionErrorCodes.ChecksFailed : ExecutionErrorCodes.StepFailed;
                 _result.Error = $"L'étape « {stoppedStep!.Title} » [{stoppedStep.Id}] a échoué : {failedResult.Error}" + rollbackText;
             }
         }

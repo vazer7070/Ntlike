@@ -254,6 +254,7 @@ public sealed class TrialGuestJob
     /// <summary>Secrets cherchés dans la machine, par nom : donnés à la mémoire du script, jamais à un fichier.</summary>
     internal IReadOnlyDictionary<string, string> Secrets { get; init; } = new Dictionary<string, string>();
 
+    /// <summary>Temps laissé au script ; au-delà, il est arrêté et ses fichiers sont effacés.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(30);
 }
 

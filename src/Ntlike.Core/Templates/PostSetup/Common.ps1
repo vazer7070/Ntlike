@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Bibliothèque NTLike de post-installation : fonctions communes (Windows PowerShell 5.1).
+# Bibliothèque NTLike de post-installation : fonctions communes (Windows PowerShell 4.0 et suivants).
 #
 # Variables définies par l'en-tête généré avant cette bibliothèque :
 #   $NtlikeRoot                 racine de la charge utile sur le poste (%SystemRoot%\Setup\NTLike)
@@ -33,6 +33,7 @@ $script:NtlikeErrorCount = 0
 $script:NtlikeStartTime = Get-Date
 $script:NtlikeProcessIndex = 0
 $script:NtlikeFailedExitCode = 0
+$script:NtlikeProcessError = ''
 $script:NtlikeNetworkAvailable = $null
 $script:NtlikeNetworkMissing = $false
 
@@ -93,7 +94,8 @@ function Write-NtlikeOutputRecord {
         return
     }
 
-    if ($Record -is [System.Management.Automation.InformationRecord]) {
+    # Type inconnu avant PowerShell 5.0 : comparé par son nom.
+    if ($Record.GetType().FullName -eq 'System.Management.Automation.InformationRecord') {
         $text = [string]$Record.MessageData
     }
     elseif (($Record -is [System.Management.Automation.VerboseRecord]) -or ($Record -is [System.Management.Automation.DebugRecord])) {
@@ -106,6 +108,12 @@ function Write-NtlikeOutputRecord {
     foreach ($line in ($text -split "`r?`n")) {
         if ($line.Trim()) { Write-NtlikeLog -Message ('    ' + $line) }
     }
+}
+
+function ConvertTo-NtlikeQuoted {
+    # Chaîne littérale entre apostrophes ; PowerShell ferme aussi une chaîne sur les apostrophes typographiques.
+    param([string]$Text)
+    return "'" + ($Text -replace "(['\u2018\u2019\u201A\u201B])", '$1$1') + "'"
 }
 
 function Enable-NtlikeTls12 {
@@ -255,6 +263,133 @@ function Read-NtlikeHookSecrets {
     return $values
 }
 
+function Start-NtlikeErrorCapture {
+    # Sortie d'erreur des programmes d'une étape : un fichier temporaire que Windows supprime à sa fermeture, ou NUL (-Discard).
+    # $null si elle ne peut pas être changée.
+    param([switch]$Discard)
+
+    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { return $null }
+    try {
+        if (-not ('NtlikeErrorOutput' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+public static class NtlikeErrorOutput
+{
+    private const int StandardError = -12;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SecurityAttributes { public int Length; public IntPtr Descriptor; public int Inherit; }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetStdHandle(int name);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetStdHandle(int name, IntPtr handle);
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateFile(string path, uint access, uint share, ref SecurityAttributes security, uint creation, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    public static IntPtr[] Redirect(string path)
+    {
+        SecurityAttributes security = new SecurityAttributes();
+        security.Length = Marshal.SizeOf(typeof(SecurityAttributes));
+        security.Inherit = 1;
+        IntPtr file = CreateFile(path, 0x40000000, 7, ref security, 2, path == "NUL" ? 0x80u : 0x04000100u, IntPtr.Zero);
+        if (file == new IntPtr(-1)) { throw new Win32Exception(); }
+        IntPtr previous = GetStdHandle(StandardError);
+        if (!SetStdHandle(StandardError, file))
+        {
+            Win32Exception error = new Win32Exception();
+            CloseHandle(file);
+            throw error;
+        }
+
+        return new IntPtr[] { previous, file };
+    }
+
+    public static void Restore(IntPtr previous) { SetStdHandle(StandardError, previous); }
+
+    public static void Close(IntPtr file) { CloseHandle(file); }
+}
+'@
+        }
+
+        # Ouvert avant le changement : ce que PowerShell écrit lui-même garde sa destination.
+        $null = [Console]::Error
+        $path = 'NUL'
+        if (-not $Discard) { $path = Join-Path ([System.IO.Path]::GetTempPath()) ('ntlike-{0:N}.err' -f [Guid]::NewGuid()) }
+        $handles = [NtlikeErrorOutput]::Redirect($path)
+        return (New-Object psobject -Property @{ Path = $path; Previous = $handles[0]; File = $handles[1] })
+    }
+    catch {
+        return $null
+    }
+}
+
+function Stop-NtlikeErrorCapture {
+    # Rend sa sortie d'erreur au processus et recopie dans le journal ce que les programmes y ont écrit.
+    param($Capture)
+
+    if ($null -eq $Capture) { return }
+    [NtlikeErrorOutput]::Restore($Capture.Previous)
+    try {
+        if ($Capture.Path -ne 'NUL') {
+            foreach ($line in ((Read-NtlikeOutputTail -Path $Capture.Path -Limit 4194304) -split "`r?`n|`r")) {
+                if ($line.Trim()) { Write-NtlikeLog -Message ('    ' + $line) -Level Warning }
+            }
+        }
+    }
+    catch {
+        Write-NtlikeLog -Message ('Sortie d''erreur illisible : {0}' -f $_.Exception.Message) -Level Warning
+    }
+    finally {
+        [NtlikeErrorOutput]::Close($Capture.File)
+    }
+}
+
+function Invoke-NtlikeStepBlock {
+    # Exécute l'étape. Elle ne s'arrête que si son code lève une exception ou si une applet échoue : sous Windows PowerShell 5.1, avec
+    # « Stop », rediriger le flux d'erreur d'un programme arrêterait l'étape à la première ligne qu'il y écrit, même s'il réussit.
+    # PowerShell ne redirige pas ce flux vers une commande nommée Out-Default : celle-ci reçoit seulement les erreurs des applets.
+    param([scriptblock]$Block, [switch]$Sensitive)
+
+    # PowerShell 4.0 ne connaît pas le flux 6 et refuse tout un script où il est écrit : l'appel est compilé ici.
+    $ntlCall = '& $Block 3>&1 4>&1 5>&1'
+    if ($PSVersionTable.PSVersion.Major -ge 5) { $ntlCall += ' 6>&1' }
+    $ntlCall = [scriptblock]::Create($ntlCall)
+    $ntlCapture = Start-NtlikeErrorCapture -Discard:$Sensitive
+    try {
+        if (-not $Sensitive) {
+            function Out-Default {
+                param([Parameter(ValueFromPipeline = $true)]$InputObject)
+                process { Write-NtlikeOutputRecord -Record $InputObject }
+            }
+
+            . { . $ntlCall | ForEach-Object { Write-NtlikeOutputRecord -Record $_ } } 2>&1 | Out-Default
+        }
+        elseif ($ntlCapture) {
+            function Out-Default {
+                param([Parameter(ValueFromPipeline = $true)]$InputObject)
+                process { }
+            }
+
+            . { $null = . $ntlCall } 2>&1 | Out-Default
+        }
+        else {
+            # Sans autre destination, ce flux finirait dans le journal de la console : il est redirigé, et perdu.
+            $null = & $Block *>&1
+        }
+    }
+    finally {
+        Stop-NtlikeErrorCapture -Capture $ntlCapture
+    }
+}
+
 function Invoke-NtlikeStep {
     <#
     .SYNOPSIS
@@ -393,11 +528,8 @@ function Invoke-NtlikeStep {
                 throw 'interrompue par un redémarrage de l''ordinateur'
             }
         }
-        elseif ($Sensitive) {
-            $null = & $block *>&1
-        }
         else {
-            & $block *>&1 | ForEach-Object { Write-NtlikeOutputRecord -Record $_ }
+            Invoke-NtlikeStepBlock -Block $block -Sensitive:$Sensitive
         }
 
         if ($step.Status -eq 'Pending') { $step.Status = 'Succeeded' }
@@ -464,6 +596,8 @@ function Stop-NtlikeProcessTree {
     try {
         $taskkill = Join-Path $env:SystemRoot 'System32\taskkill.exe'
         if (Test-Path -LiteralPath $taskkill -PathType Leaf) {
+            # Avec « Stop », Windows PowerShell 5.1 couperait taskkill à sa première ligne d'erreur (un descendant déjà terminé).
+            $ErrorActionPreference = 'Continue'
             $null = & $taskkill /PID $Process.Id /T /F 2>&1
         }
     }
@@ -487,13 +621,13 @@ function Get-NtlikeConsoleEncoding {
 }
 
 function Read-NtlikeOutputTail {
-    # Fin d'une sortie redirigée (64 Kio) : UTF-16, UTF-8 s'il est valide, sinon page de codes de la console.
-    param([string]$Path)
+    # Fin d'une sortie redirigée (64 Kio par défaut) : UTF-16, UTF-8 s'il est valide, sinon page de codes de la console.
+    param([string]$Path, [int]$Limit = 65536)
 
     $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
     $stream = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
     try {
-        $start = [Math]::Max([long]0, [long]($stream.Length - 65536))
+        $start = [Math]::Max([long]0, [long]($stream.Length - $Limit))
         $start -= $start % 2
         $bytes = New-Object byte[] ([int]($stream.Length - $start))
         $null = $stream.Seek($start, [System.IO.SeekOrigin]::Begin)
@@ -537,6 +671,13 @@ function Write-NtlikeProcessOutput {
     if ($lines.Count -eq 0) { return }
     Write-NtlikeLog -Message ('{0} (fin) :' -f $Label)
     foreach ($line in $lines) { Write-NtlikeLog -Message ('    | ' + $line) }
+}
+
+function Get-NtlikeLastOutputLine {
+    # Dernière ligne d'une sortie redirigée : pour un script de NTLike, la raison de son échec.
+    param([string]$Path)
+    try { return [string](@((Read-NtlikeOutputTail -Path $Path) -split "`r?`n|`r" | Where-Object { $_.Trim() }) | Select-Object -Last 1) }
+    catch { return '' }
 }
 
 # Journaux de Windows où un secret peut être écrit : ligne de commande auditée, ligne de commande de Windows PowerShell (toujours
@@ -617,7 +758,8 @@ function Invoke-NtlikeProcess {
         une autre installation Windows Installer est en cours) sont retentés. Au-delà de -TimeoutMinutes
         (0 = illimité), l'arborescence du processus est arrêtée et une exception est levée.
         Dans une étape sensible (extrait ContainsSecret) ou avec -SensitiveArguments, ni les arguments ni la
-        sortie du processus ne sont journalisés ; son code de sortie l'est toujours.
+        sortie du processus ne sont journalisés ; son code de sortie l'est toujours. Sinon, $NtlikeProcessError
+        garde la dernière ligne de sa sortie d'erreur.
     #>
     [CmdletBinding()]
     param(
@@ -703,9 +845,11 @@ function Invoke-NtlikeProcess {
 
         if (-not $masked) { $process.WaitForExit() }
         $code = [int]$process.ExitCode
+        $script:NtlikeProcessError = ''
         if (-not $masked) {
             Write-NtlikeProcessOutput -Path $stdout -Label 'Sortie standard'
             Write-NtlikeProcessOutput -Path $stderr -Label "Sortie d'erreur"
+            $script:NtlikeProcessError = Get-NtlikeLastOutputLine -Path $stderr
         }
 
         Write-NtlikeLog -Message ('Code de sortie de {0} : {1} (0x{1:X8})' -f $leaf, $code)

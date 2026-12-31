@@ -301,7 +301,7 @@ peut rester montée. `ntlike build … --resume` continue la construction, `ntli
 | 7 | Terminé, avec des étapes ou des éléments en échec. |
 | 8 | Serveur distant (FOG, SSH, téléchargement) : injoignable, refus, empreinte incorrecte, tâche en échec ou délai écoulé. |
 | 9 | Une autre construction est en cours sur cet ordinateur. |
-| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément, ou une partie de l'image est illisible ; `secureboot check --require` : un chargeur est refusé, ou il n'y en a aucun ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature ; `trial run` : un contrôle échoue ; `trial compare` : le second essai est moins bon. |
+| 10 | Vérification en échec avant la première étape (droits FOG, clé SSH, Hyper-V) : rien n'a été modifié ; `image verify` : il manque un élément, ou une partie de l'image est illisible ; `secureboot check --require` : un chargeur est refusé, ou il n'y en a aucun ; `host check` : l'ordinateur diffère ; `host repair --check` : il faut réparer ; `host upgrade` : impossible ou en échec ; `drivers coverage`, `drivers signature`, `fog models` : il manque un pilote, ou une signature ; `secureboot prepare` : étape refusée ; `trial run` : un contrôle échoue ; `trial compare` : le second essai est moins bon. |
 | 11 | Windows doit redémarrer : `trial host` ; après `host apply`, `keep`, `repair`, `upgrade` ou `updates`, c'est fait ; après `secureboot prepare`, redémarrez puis relancez l'étape ; après l'installation de WSL, relancez la commande. |
 | 130 | Annulé : Ctrl+C ou confirmation refusée. |
 
@@ -947,13 +947,14 @@ ntlike trial run poste.ntlike.json --scenario maintenance --update-file D:\MAJ\w
 ```
 
 Le code de sortie est 10 quand un contrôle échoue ; « à regarder » ne fait pas échouer l'essai. Chaque nuit, dans un script : `if ($LASTEXITCODE -eq 0)` entre
-la construction et l'essai. `--json` écrit le rapport entier.
+la construction et l'essai. `--json` écrit le rapport entier. Avec `--what-if`, `edition.name` est le nom que montre `ntlike info`, et
+`edition.imageName` celui qui est écrit dans l'image, quand il est différent.
 
 | Code | Gravité | Signification |
 |---|---|---|
 | `NTL-VM-001` | Erreur | Image introuvable, ou qui ne se démarre pas dans une machine virtuelle ; Hyper-V ne prend que les disques VHD et VHDX. |
-| `NTL-VM-002` | Avertissement | L'installation attendra quelqu'un devant l'écran : disque, compte ou réponses manquants. |
-| `NTL-VM-003` | Avertissement | Aucun compte n'ouvre la machine : elle est contrôlée éteinte, ou, gardée, personne ne pourra l'ouvrir. De même si le service `vmicvmsession` est désactivé ou retiré. |
+| `NTL-VM-002` | Avertissement | L'installation attendra quelqu'un devant l'écran : disque, compte, nom de l'ordinateur ou réponses manquants. |
+| `NTL-VM-003` | Avertissement | Aucun compte n'ouvre la machine : elle est contrôlée éteinte, ou, gardée, personne ne pourra l'ouvrir. De même si le service `vmicvmsession` est désactivé ou retiré, ou pour une image antérieure à Windows 10 et Windows Server 2016. |
 | `NTL-VM-004` | Avertissement | Le preset compte sur un réseau que la machine n'a pas : domaine, logiciels ou paquets à télécharger. |
 | `NTL-VM-005` | Avertissement | Windows 11 refuse une machine sans Secure Boot, sans puce TPM ou de moins de 4096 Mo de mémoire. |
 | `NTL-VM-006` | Erreur, Avertissement | Scénario impossible avec cette image ; erreur s'il n'en reste aucun. |
@@ -1458,7 +1459,7 @@ déjà retenus.
 | Option | Description |
 |---|---|
 | `--forget` | Oublie ces sources ; leurs fichiers restent. |
-| `--json` | Sortie JSON : `path`, `build`, `size`, `languages`, `winPE`, `setup`, `languageFeatures`, `otherFeatures`. |
+| `--json` | Sortie JSON : `path`, `build`, `size`, `languages`, `winPE`, `setup` (langues du programme d'installation), `languageFeatures`, `otherFeatures`. |
 
 ```powershell
 ntlike languages sources D:\ISO\LanguagesAndOptionalFeatures.iso
@@ -1582,7 +1583,7 @@ ntlike drivers hardware export --output \\serveur\Materiel\accueil.materiel.json
 
 ### `ntlike drivers hardware script`
 
-Écrit `Export-NtlikeHardware.ps1`, à lancer sur un ordinateur sans NTLike (PowerShell 5.1) :
+Écrit `Export-NtlikeHardware.ps1`, à lancer sur un ordinateur sans NTLike (PowerShell 4.0 ou suivant) :
 `powershell -ExecutionPolicy Bypass -File Export-NtlikeHardware.ps1`.
 
 | Option | Description |
@@ -1871,7 +1872,7 @@ JSON : `name`, `state` (`built`, `nothingToDo`, `planned`, `refused`, `unreachab
 | `NTL-CMP-003` | Erreur | Édition absente du support. |
 | `NTL-CMP-004` | Erreur | Langue non valable. |
 | `NTL-CMP-005` | Erreur | Build ou numéro KB illisible. |
-| `NTL-CMP-006` | Erreur | Aucun support publié ne répond à la demande. |
+| `NTL-CMP-006` | Erreur | Aucun support publié ne répond à la demande, ou le catalogue Microsoft Update n'a pas la mise à jour choisie. |
 | `NTL-CMP-007` | Erreur | Catalogue ou dépôt injoignable : impossible de dire s'il y a du nouveau. |
 | `NTL-CMP-008` | Erreur | Preset absent, illisible ou d'un autre système. |
 | `NTL-CMP-009` | Erreur | Image de départ absente ou illisible. |
@@ -3164,7 +3165,7 @@ ntlike image verify poste.ntlike.json --mounted C:\Montage --json
 | `functions` | Une fonction par élément : `id`, `name`, `state` (`complete`, `incomplete`, `absent` de l'image d'origine, ou `present` sans image d'origine), `itemCount`. |
 | `missing` | Ce que la fonction a perdu : `list`, `name`, `disabled` si l'élément est seulement désactivé. |
 | `notInstalled`, `kept` | Capacités et fonctionnalités non installées ; éléments que les retraits du preset auraient pris. |
-| `unread` | Listes que l'image n'a pas laissé lire. |
+| `unread` | Listes que l'image n'a pas laissé lire, pour l'édition et pour chaque fonction : son état ne dit rien d'elles. |
 | `succeeded` | `false` s'il manque un élément. |
 
 ### `ntlike image search`
@@ -3432,7 +3433,7 @@ ntlike host apply poste.ntlike.json --target E:\ --yes
 
 ### `ntlike host script`
 
-Écrit un script Windows PowerShell 5.1 qui compare ou corrige un poste sans NTLike : clé USB, partage, GPO. Il ne contient aucun secret, donc rien de ce
+Écrit un script Windows PowerShell (4.0 et suivants) qui compare ou corrige un poste sans NTLike : clé USB, partage, GPO. Il ne contient aucun secret, donc rien de ce
 qui en demande un.
 
 | Option | Description |
@@ -3656,7 +3657,8 @@ ntlike secureboot host --json
 ### `ntlike secureboot prepare`
 
 Fait une étape de Microsoft sur cet ordinateur ; relancée après un redémarrage, elle reprend où elle en est. Code 11 tant qu'un redémarrage
-est nécessaire, 0 quand l'étape est en place. Voir
+est nécessaire, 0 quand l'étape est en place, 10 si elle est refusée (ordinateur pas prêt, Windows trop ancien), 4 si Windows ne peut pas la finir :
+l'événement affiché dit pourquoi. Voir
 [`secureBoot`](presets.md#secureboot--certificats-des-ordinateurs-installés) pour les contrôles faits avant.
 
 | Étape | Effet |
@@ -3684,8 +3686,8 @@ ntlike secureboot prepare revoke --what-if
 
 ### `ntlike iso create`
 
-Crée un ISO amorçable à partir d'un dossier de support, avec `oscdimg` (ADK) ou IMAPI2 (Windows). Sauf avec `pca2011`, les
-fichiers de démarrage choisis sont copiés dans ce dossier.
+Crée un ISO amorçable à partir d'un dossier de support, avec `oscdimg` (ADK) ou IMAPI2 (Windows). Les fichiers de
+démarrage choisis sont copiés de `boot.wim` dans ce dossier ; avec `pca2011`, seulement s'il a le chargeur de 2023.
 
 | Option | Description |
 |---|---|

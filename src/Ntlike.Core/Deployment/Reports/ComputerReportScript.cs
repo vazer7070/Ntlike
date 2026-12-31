@@ -54,10 +54,10 @@ internal static class ComputerReportScript
 
         var s = new StringBuilder();
         void Line(string text = "") => s.Append(text).Append(NewLine);
-        Line("#Requires -Version 5.1");
+        Line(PowerShellLiteral.Requirement);
         Line("# " + PowerShellLiteral.SingleLine(EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300));
         Line($"# Rapport de l'ordinateur (preset {name}). Sans argument : refait le rapport et affiche son verdict.");
-        Line("# Windows PowerShell 5.1 ; fichier UTF-8 avec BOM.");
+        Line("# Windows PowerShell 4.0 et suivants ; fichier UTF-8 avec BOM.");
         Line();
         Line("param([ValidateSet('Request', 'PostSetup', 'Task', 'Snapin', 'Register', 'Prepare')][string]$Trigger = 'Request')");
         Line();

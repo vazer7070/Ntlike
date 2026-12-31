@@ -403,6 +403,57 @@ public sealed class ProcessRunnerTests
         Assert.Equal(Enumerable.Range(1, 5000).Select(i => "ligne " + i), lines);
     }
 
+    /// <summary>
+    /// Lecture en retard (appelant lent, ordinateur chargé) alors que rien ne garde les tubes ouverts : ce que le programme a écrit est
+    /// lu jusqu'au bout, même après le délai prévu pour un descendant.
+    /// </summary>
+    [Fact]
+    public async Task Late_reading_loses_nothing()
+    {
+        if (!ShellAvailable)
+        {
+            return;
+        }
+
+        var runner = new ProcessRunner { OutputDrainTimeout = TimeSpan.FromMilliseconds(100) };
+        var lines = new List<string>();
+
+        var result = await runner.RunAsync(
+            Sh("i=1; while [ $i -le 2000 ]; do echo \"ligne $i\"; i=$((i+1)); done"),
+            line =>
+            {
+                if (lines.Count % 1000 == 0)
+                {
+                    Thread.Sleep(1000);
+                }
+
+                lines.Add(line);
+            });
+
+        var expected = Enumerable.Range(1, 2000).Select(i => "ligne " + i).ToList();
+        Assert.Equal(expected, lines);
+        Assert.Equal(string.Concat(expected.Select(l => l + "\n")), result.StandardOutput);
+    }
+
+    /// <summary>Un descendant qui écrit sans cesse ne retient pas non plus l'appelant.</summary>
+    [Fact]
+    public async Task Detached_descendant_that_keeps_writing_does_not_block_the_runner()
+    {
+        if (!ShellAvailable)
+        {
+            return;
+        }
+
+        var stopwatch = Stopwatch.StartNew();
+        var runner = new ProcessRunner { OutputDrainTimeout = TimeSpan.FromMilliseconds(200) };
+
+        var result = await runner.RunAsync(Sh("(n=0; while [ $n -lt 300 ]; do echo encore; n=$((n+1)); sleep 0.1; done &); echo fin"));
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("fin\n", result.StandardOutput);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), stopwatch.Elapsed.ToString());
+    }
+
     [Fact]
     public async Task Detached_descendant_holding_the_pipes_does_not_block_the_runner()
     {

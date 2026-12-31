@@ -54,21 +54,29 @@ function Open-NtlikeDisk {
     # Partition de Windows d'un disque virtuel : la première qui a une ruche SOFTWARE.
     param([Parameter(Mandatory = $true)]$Source)
     $state, $image = Mount-NtlikeSource -Source $Source
+    $refusal = ''
     $disk = $null
     for ($try = 0; $try -lt 30 -and -not $disk; $try++) {
         $disk = Get-DiskImage -ImagePath $image | Get-Disk -ErrorAction SilentlyContinue
         if (-not $disk) { Start-Sleep -Milliseconds 500 }
     }
     if (-not $disk) { throw "Le disque virtuel n'apparaît pas dans Windows : $image" }
+    if ($disk.IsOffline) {
+        # Stratégie de Windows, ou disque de même identifiant déjà présent (une copie) : sans mise en ligne, aucune partition n'est lisible.
+        # Un disque que l'utilisateur a attaché lui-même peut l'être en écriture : Windows y changerait l'identifiant.
+        $reason = ''
+        if ($state.image) { try { Set-Disk -Number $disk.Number -IsOffline $false -ErrorAction Stop } catch { $reason = ' ' + $_.Exception.Message } }
+        if ((Get-Disk -Number $disk.Number).IsOffline) { throw "Windows garde ce disque hors connexion (une copie est peut-être déjà ouverte) : $image$reason" }
+        for ($try = 0; $try -lt 20 -and -not (Get-Partition -DiskNumber $disk.Number -ErrorAction SilentlyContinue); $try++) { Start-Sleep -Milliseconds 500 }
+    }
     foreach ($partition in @(Get-Partition -DiskNumber $disk.Number -ErrorAction SilentlyContinue)) {
         if ('System', 'Reserved', 'Recovery' -contains [string]$partition.Type) { continue }
         $letter = [string]$partition.DriveLetter
-        if ($letter -notmatch '^[A-Za-z]$') {
-            try {
-                Add-PartitionAccessPath -DiskNumber $disk.Number -PartitionNumber $partition.PartitionNumber -AssignDriveLetter -ErrorAction Stop
-                $letter = [string](Get-Partition -DiskNumber $disk.Number -PartitionNumber $partition.PartitionNumber).DriveLetter
-            }
-            catch { continue }
+        # Windows donne ses lettres un instant après le montage, et refuse la demande faite au même moment.
+        for ($try = 0; $try -lt 10 -and $letter -notmatch '^[A-Za-z]$'; $try++) {
+            if ($try -gt 0) { Start-Sleep -Milliseconds 500 }
+            try { Add-PartitionAccessPath -DiskNumber $disk.Number -PartitionNumber $partition.PartitionNumber -AssignDriveLetter -ErrorAction Stop } catch { $refusal = ' ' + $_.Exception.Message }
+            $letter = [string](Get-Partition -DiskNumber $disk.Number -PartitionNumber $partition.PartitionNumber -ErrorAction SilentlyContinue).DriveLetter
         }
         if ($letter -match '^[A-Za-z]$' -and (Test-Path -LiteralPath ($letter + ':\Windows\System32\config\SOFTWARE') -PathType Leaf)) {
             $state.root = $letter + ':\'
@@ -76,7 +84,7 @@ function Open-NtlikeDisk {
             return
         }
     }
-    throw "Aucun Windows lisible dans $($Source.Path) (disque vide ou chiffré par BitLocker)."
+    throw "Aucun Windows lisible dans $($Source.Path) (disque vide ou chiffré par BitLocker).$refusal"
 }
 
 function Test-NtlikeGeneralized {
@@ -95,6 +103,8 @@ function Test-NtlikeGeneralized {
         Get-ChildItem -LiteralPath $folder -Force | ForEach-Object { $_.Attributes = 'Normal' }
         if ((Invoke-NtlikeProcess -FilePath $NtlReg -Arguments ('load ' + $key + ' ' + (ConvertTo-NtlikeArgument $file))) -ne 0) { return $null }
         $loaded = $true
+        # Avec « Stop », Windows PowerShell 5.1 arrêterait l'appel à la première ligne de la sortie d'erreur.
+        $ErrorActionPreference = 'Continue'
         $text = (& $NtlReg query ($key + '\Microsoft\Windows\CurrentVersion\Setup\State') /v ImageState 2>&1 | Out-String)
         if ($text -notmatch 'IMAGE_STATE_\w+') { return $null }
         Write-Host ('État de Windows : ' + $Matches[0])

@@ -192,4 +192,27 @@ public sealed class BuildQueueTests : IDisposable
 
         static WimImageInfo Image(int index, string name, string edition) => new() { Index = index, Name = name, EditionId = edition };
     }
+
+    [Fact]
+    public void Editions_that_show_the_same_name_are_told_apart_by_the_name_written_in_the_image()
+    {
+        WimImageInfo[] images = [Image(1, "Windows 11 Home", "Windows 11 Famille"), Image(2, "Windows 11 Pro"), Image(3, "Poste atelier")];
+
+        // Mise en liste avec le numéro 2, avant qu'une édition s'ajoute en tête de l'image.
+        var chosen = BuildQueueEdition.Of(Image(2, "Poste atelier"));
+        Assert.Equal([3], new BuildQueueItem { Editions = [chosen] }.Copy().FindIndexes(images, out var missing));
+        Assert.Empty(missing);
+
+        // Les deux noms, dont l'un que l'image n'a plus : le nom montré, puis l'identifiant d'édition.
+        Assert.Equal(1, EditionMatch.Find(images, 4, "Windows 11 Famille", "Professional", "Poste d'accueil"));
+
+        // Un nom de l'image répété : le même numéro d'abord.
+        Assert.Equal(3, EditionMatch.Find([.. images.Take(2), Image(3, "Windows 11 Pro")], 3, "Windows 11 Professionnel", "Professional", "Windows 11 Pro"));
+
+        // Une liste plus ancienne n'a que le nom montré.
+        Assert.Equal(2, EditionMatch.Find(images, 2, "Windows 11 Professionnel", "Professional"));
+
+        static WimImageInfo Image(int index, string written, string shown = "Windows 11 Professionnel") =>
+            new() { Index = index, Name = shown, ImageName = written == shown ? null : written, EditionId = "Professional" };
+    }
 }

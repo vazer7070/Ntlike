@@ -78,6 +78,20 @@ public sealed class LanguageSourceTests : IDisposable
         Assert.True(source.IsUseful);
     }
 
+    /// <summary>Les textes du programme d'installation de boot.wim sont dans les fichiers WinPE-Setup.</summary>
+    [Theory]
+    [InlineData(@"x64\WinPE_OCs\de-de\WinPE-Setup_de-de.cab", "de-DE")]
+    [InlineData("Windows Preinstallation Environment/x64/WinPE_OCs/sr-latn-rs/WinPE-Setup-Server_sr-latn-rs.cab", "sr-Latn-RS")]
+    [InlineData(@"x64\WinPE_OCs\WinPE-Setup.cab", null)]
+    [InlineData(@"x64\WinPE_OCs\de-de\WinPE-WMI_de-de.cab", null)]
+    public void WindowsPE_GivesItsSetupLanguages(string file, string? expected)
+    {
+        var source = LanguageSource.Parse(@"E:\", false, [new DiscFile(file, 10)]);
+
+        Assert.Equal(expected is null ? [] : [expected], source.Setup);
+        Assert.Equal(expected is not null, source.IsUseful);
+    }
+
     /// <summary>Un dossier donne ce que donne l'ISO d'où il vient, quel que soit le séparateur de l'ordinateur.</summary>
     [Fact]
     public void Folder_GivesItsWindowsPEAndSetupLanguages()

@@ -83,7 +83,12 @@ internal static class Deploy
     /// Vérifie plusieurs scripts Windows PowerShell 5.1 avec un seul processus <c>pwsh</c> : chaque script devient le
     /// corps d'une fonction (les blocs <c>[CmdletBinding()] param()</c> y sont valides).
     /// </summary>
-    public static void AssertPowerShell51(params (string Name, string Script)[] scripts)
+    public static void AssertPowerShell51(params (string Name, string Script)[] scripts) => ScriptChecks.AssertPowerShell51(Together(scripts));
+
+    /// <summary>De même pour des extraits exécutés par un Windows installé, qui n'a pas toujours mieux que PowerShell 4.0.</summary>
+    public static void AssertPowerShell40(params (string Name, string Script)[] scripts) => ScriptChecks.AssertPowerShell40(Together(scripts));
+
+    private static string Together((string Name, string Script)[] scripts)
     {
         var builder = new StringBuilder();
         for (var i = 0; i < scripts.Length; i++)
@@ -95,7 +100,7 @@ internal static class Deploy
             builder.Append(script.ReplaceLineEndings("\n")).Append("\n}\n\n");
         }
 
-        ScriptChecks.AssertPowerShell51(builder.ToString());
+        return builder.ToString();
     }
 
     /// <summary>Fins de ligne CRLF uniquement.</summary>

@@ -57,7 +57,8 @@ internal static class DomainJoinWait
                     $null = $text.AppendLine($line)
                 }
                 foreach ($function in @('Read-NtlikeHookSecrets', 'Test-NtlikeNetwork', 'Wait-NtlikeNetwork', 'Open-NtlikeRegistryKey', 'Get-NtlikeRegistryValue', 'Get-NtlikeLogonValue',
-                    'Set-NtlikeLogonValue', 'Get-NtlikeAutoLogon', 'Restore-NtlikeAutoLogon', 'Get-NtlikeSystemAccountName', 'Register-NtlikeAdministratorRetry')) {
+                    'Set-NtlikeLogonValue', 'Get-NtlikeAutoLogon', 'Restore-NtlikeAutoLogon', 'Get-NtlikeSystemAccountName', 'ConvertTo-NtlikeQuoted', 'Add-NtlikeAdministrator',
+                    'Register-NtlikeAdministratorRetry')) {
                     $command = Get-Command -Name $function -CommandType Function -ErrorAction SilentlyContinue
                     if ($command) { $null = $text.AppendLine('function ' + $function + ' {').AppendLine($command.Definition).AppendLine('}') }
                 }
@@ -70,7 +71,12 @@ internal static class DomainJoinWait
             exit 0
         }
         Write-NtlikeLog -Message 'Nouvel essai au démarrage.'
-        try { $null = & $ntlStep *>&1 }
+        # PowerShell ne redirige pas le flux d'erreur d'un programme vers une commande nommée Out-Default : sa première ligne n'arrête pas l'étape.
+        function Out-Default { param([Parameter(ValueFromPipeline = $true)]$InputObject) process { } }
+        # PowerShell 4.0 ne connaît pas le flux 6 et refuse tout un script où il est écrit.
+        $ntlCall = '& $ntlStep 3>&1 4>&1 5>&1'
+        if ($PSVersionTable.PSVersion.Major -ge 5) { $ntlCall += ' 6>&1' }
+        try { . { $null = . ([scriptblock]::Create($ntlCall)) } 2>&1 | Out-Default }
         catch { Write-NtlikeLog -Message ('Échec : {0}' -f $_.Exception.Message) -Level Error }
         if ($script:ntlRestart) {
             $user = ''

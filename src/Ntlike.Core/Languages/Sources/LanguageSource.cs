@@ -52,8 +52,10 @@ public sealed partial class LanguageSource
     /// <summary>Langues de Windows PE (<c>WinPE_OCs\fr-fr\lp.cab</c>).</summary>
     public IReadOnlyList<LanguageFile> WinPE { get; private init; } = [];
 
-    /// <summary>Langues du programme d'installation (<c>sources\fr-FR</c> d'un support de Windows).</summary>
-    public IReadOnlyList<string> Setup { get; private init; } = [];
+    /// <summary>Langues du programme d'installation : <c>sources\fr-FR</c> d'un support de Windows, ou <c>WinPE-Setup_fr-FR.cab</c> pour boot.wim.</summary>
+    public IReadOnlyList<string> Setup => [.. SetupFiles.Select(f => f.Tag).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)];
+
+    private IReadOnlyList<LanguageFile> SetupFiles { get; init; } = [];
 
     /// <summary>Fonctionnalités à la demande hors langues ; <see cref="LanguageFile.Tag"/> est le nom de leur paquet.</summary>
     public IReadOnlyList<LanguageFile> OtherFeatures { get; private init; } = [];
@@ -132,9 +134,8 @@ public sealed partial class LanguageSource
     public static LanguageSource Parse(string path, bool isImage, IReadOnlyList<DiscFile> files)
     {
         ArgumentNullException.ThrowIfNull(files);
-        List<LanguageFile> client = [], server = [], interfaces = [], apps = [], winPE = [], others = [];
+        List<LanguageFile> client = [], server = [], interfaces = [], apps = [], winPE = [], setup = [], others = [];
         var features = new Dictionary<LanguageFeature, List<LanguageFile>>();
-        var setup = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         var size = 0L;
         var nested = false;
         foreach (var file in files)
@@ -170,7 +171,11 @@ public sealed partial class LanguageSource
             }
             else if (SetupName().Match(file.Path) is { Success: true } resource)
             {
-                setup.Add(LanguageCatalog.Normalize(resource.Groups[1].Value));
+                setup.Add(new LanguageFile(LanguageCatalog.Normalize(resource.Groups[1].Value), file.Path, file.Size, ImageArchitecture.Unknown));
+            }
+            else if (WinPESetupName().Match(file.Path) is { Success: true } texts)
+            {
+                setup.Add(new LanguageFile(LanguageCatalog.Normalize(texts.Groups[2].Value), file.Path, file.Size, Architecture(texts.Groups[1].Value)));
             }
             else
             {
@@ -189,7 +194,7 @@ public sealed partial class LanguageSource
             InterfaceApps = apps,
             Features = features.ToDictionary(f => f.Key, f => (IReadOnlyList<LanguageFile>)f.Value),
             WinPE = winPE,
-            Setup = [.. setup],
+            SetupFiles = setup,
             OtherFeatures = others,
             HasNestedFeatures = nested,
             Build = BuildName().Match(path) is { Success: true } build ? int.Parse(build.Groups[1].Value, CultureInfo.InvariantCulture) : null,
@@ -225,6 +230,14 @@ public sealed partial class LanguageSource
 
     public LanguageFile? FindWinPE(string tag, ImageArchitecture architecture) => Pick(WinPE, tag, architecture);
 
+    /// <summary>Textes du programme d'installation dans cette langue, ou null.</summary>
+    public LanguageFile? FindSetup(string tag, ImageArchitecture architecture) => Pick(SetupFiles, tag, architecture);
+
+    /// <summary>Le support a déjà les textes de son programme d'installation dans cette langue ; un fichier WinPE-Setup n'en est pas un.</summary>
+    /// <param name="tag">Langue.</param>
+    public bool HasSetupTexts(string tag) =>
+        SetupFiles.Any(f => f.Tag.Equals(tag, StringComparison.OrdinalIgnoreCase) && WinPath.GetFileName(f.Path).Equals("setup.exe.mui", StringComparison.OrdinalIgnoreCase));
+
     private static LanguageFile? Pick(IReadOnlyList<LanguageFile> files, string tag, ImageArchitecture architecture) =>
         files.FirstOrDefault(f => f.Tag.Equals(tag, StringComparison.OrdinalIgnoreCase)
             && (f.Architecture == ImageArchitecture.Unknown || architecture == ImageArchitecture.Unknown || f.Architecture == architecture));
@@ -256,6 +269,9 @@ public sealed partial class LanguageSource
     // Un dossier lu ailleurs que sous Windows a l'autre séparateur.
     [GeneratedRegex(@"(?:[\\/]|\A)(?:(amd64|x64|x86|arm64)[\\/])?WinPE_OCs[\\/]([a-z]{2,3}(?:-[a-z0-9]+)+)[\\/]lp\.cab\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WinPEName();
+
+    [GeneratedRegex(@"(?:[\\/]|\A)(?:(amd64|x64|x86|arm64)[\\/])?WinPE_OCs[\\/]([a-z]{2,3}(?:-[a-z0-9]+)+)[\\/]WinPE-Setup(?:-[a-z]+)?_\2\.cab\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WinPESetupName();
 
     [GeneratedRegex(@"(?:[\\/]|\A)sources[\\/]([a-z]{2,3}(?:-[a-z0-9]+)+)[\\/]setup\.exe\.mui\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SetupName();

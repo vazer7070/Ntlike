@@ -1,4 +1,4 @@
-# --- Mise à jour et capacité ajoutées à un Windows installé (essai de NTLike, Windows PowerShell 5.1) ---
+# --- Mise à jour et capacité ajoutées à un Windows installé (essai de NTLike, Windows PowerShell 4.0 et suivants) ---
 param([string]$Update, [string]$Capability)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'

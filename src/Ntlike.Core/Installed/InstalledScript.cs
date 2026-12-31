@@ -15,7 +15,7 @@ using PowerShellLiteral = Ntlike.Core.PostSetup.PowerShellLiteral;
 namespace Ntlike.Core.Installed;
 
 /// <summary>
-/// Script autonome (Windows PowerShell 5.1) d'un preset pour un Windows installé : il compare, corrige, et tient la tâche qui refait les
+/// Script autonome (Windows PowerShell 4.0 et suivants) d'un preset pour un Windows installé : il compare, corrige, et tient la tâche qui refait les
 /// retraits. NTLike, la tâche planifiée et le snapin FOG lancent le même texte ; il ne dépend que du preset et n'a aucun secret.
 /// </summary>
 /// <remarks>
@@ -75,10 +75,10 @@ public static class InstalledScript
         var software = Software(preset);
         var s = new StringBuilder();
         void Line(string text = "") => s.Append(text).Append(NewLine);
-        Line("#Requires -Version 5.1");
+        Line(PowerShellLiteral.Requirement);
         Line("# " + PowerShellLiteral.SingleLine(EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300));
         Line($"# Windows installé et preset {PowerShellLiteral.SingleLine(reference.Preset, 100)}. Sans argument : compare, sans rien modifier.");
-        Line("# Windows PowerShell 5.1 ; fichier UTF-8 avec BOM. Codes : 0 conforme ou fait, 3010 redémarrage, 7 fait en partie, 9 occupé, 10 différences.");
+        Line("# Windows PowerShell 4.0 et suivants ; fichier UTF-8 avec BOM. Codes : 0 conforme ou fait, 3010 redémarrage, 7 fait en partie, 9 occupé, 10 différences.");
         Line();
         Line("param(");
         Line("    [ValidateSet('Check', 'Apply', 'Again', 'Register', 'Unregister', 'System')][string]$Action = 'Check',");

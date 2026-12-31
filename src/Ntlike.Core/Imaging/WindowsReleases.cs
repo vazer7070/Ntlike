@@ -1,3 +1,6 @@
+using Ntlike.Core.Dism;
+using Ntlike.Core.Updates;
+
 namespace Ntlike.Core.Imaging;
 
 /// <summary>Famille de Windows d'une version.</summary>
@@ -19,6 +22,12 @@ public sealed record WindowsRelease(WindowsFamily Family, int Build, string Labe
 
     /// <summary>Nom de la famille.</summary>
     public string FamilyName => WindowsReleases.NameOf(Family);
+
+    /// <summary>
+    /// Versions que le fichier d'une image ne distingue pas, la plus ancienne d'abord ; vide si celle-ci est certaine. Le build et le nom sont alors
+    /// ceux de l'ensemble (<c>19041</c>, « 2004 à 22H2 »).
+    /// </summary>
+    public IReadOnlyList<WindowsRelease> Candidates { get; init; } = [];
 }
 
 /// <summary>Versions de Windows par numéro de build.</summary>
@@ -58,6 +67,20 @@ public static class WindowsReleases
         new(WindowsFamily.Server, 7601, "2008 R2 SP1"),
     ];
 
+    /// <summary>
+    /// Versions activées par un petit paquet au-dessus d'une autre : le fichier de leur image donne le build de cette autre. Un support 22H2 de
+    /// Windows 10 y est écrit 19041, un support 25H2 de Windows 11 26100 ; seul le registre de l'image a le vrai.
+    /// </summary>
+    private static readonly Dictionary<int, WindowsRelease> Shared = All
+        .Where(r => r.Family != WindowsFamily.Server)
+        .GroupBy(r => DismCompatibility.ServicingBaseBuild(r.Build))
+        .Where(g => g.Count() > 1)
+        .Select(g => g.OrderBy(r => r.Build).ToList())
+        .ToDictionary(g => g[0].Build, g => g[0] with { Label = $"{g[0].Label} à {g[^1].Label}", Candidates = g });
+
+    /// <summary>Ce build d'un Windows client est celui d'une base que d'autres versions partagent : à lui seul, il n'en dit aucune.</summary>
+    internal static bool IsShared(int build) => Shared.ContainsKey(build);
+
     /// <summary>Nom d'une famille (ex. <c>Windows Server</c>).</summary>
     public static string NameOf(WindowsFamily family) => family switch
     {
@@ -71,4 +94,26 @@ public static class WindowsReleases
     /// <param name="isServer">Édition serveur : un même build existe en version cliente et en version serveur.</param>
     public static WindowsRelease? Find(int? build, bool isServer) =>
         All.FirstOrDefault(r => r.Build == build && (r.Family == WindowsFamily.Server) == isServer);
+
+    /// <summary>
+    /// Version d'une image, sans jamais en affirmer une que son fichier ne dit pas (<see cref="WindowsRelease.Candidates"/>) ; null si le build n'est pas
+    /// répertorié.
+    /// </summary>
+    public static WindowsRelease? Of(WimImageInfo image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        var isServer = image.InstallationType is { Length: > 0 }
+            ? image.IsServer
+            : image.EditionId is { } id && id.StartsWith("Server", StringComparison.OrdinalIgnoreCase) && !id.Equals("ServerRdsh", StringComparison.OrdinalIgnoreCase);
+        if (image.InstalledBuild is { } known)
+        {
+            return Find(known, isServer);
+        }
+
+        // Chaque version LTSC a ses propres fichiers : une seule par build de base.
+        return Find(image.Build, isServer) is not { } release ? null
+            : isServer || !Shared.TryGetValue(release.Build, out var range) ? release
+            : !WindowsSupport.IsLongTerm(image.EditionId) ? range
+            : Find(release.Build == 19041 ? 19044 : release.Build, isServer);
+    }
 }

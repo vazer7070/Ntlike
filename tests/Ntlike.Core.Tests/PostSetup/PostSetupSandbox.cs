@@ -24,7 +24,8 @@ internal sealed class PostSetupSandbox : IDisposable
     /// une ligne à restarts.txt, la tâche de reprise est le fichier &lt;script&gt;.resume (enregistrée, jamais démarrée), la tâche de
     /// report démarrée à la fin de la première session est le fichier deferred.txt, la clé Winlogon est le dossier winlogon. Les
     /// valeurs de HKLM\SYSTEM\Setup sont les fichiers du dossier setup, avec user (session sur place), remote-user (session à distance) et windeploy ; les déclencheurs
-    /// sont launch-task et launch-firstboot, le secret LSA lsa-DefaultPassword, la clé volatile d'un redémarrage dû restart-mark.
+    /// sont launch-task et launch-firstboot, le secret LSA lsa-DefaultPassword, la clé volatile d'un redémarrage dû restart-mark,
+    /// celle d'un redémarrage intermédiaire progress-mark, celle du redémarrage final final-mark.
     /// </summary>
     private const string CommonDoubles = """
         function Invoke-NtlikeRestart { Write-NtlikeLog -Message ('Redémarrage simulé (demandé : {0})' -f $script:NtlikeRebootRequested) }
@@ -49,8 +50,21 @@ internal sealed class PostSetupSandbox : IDisposable
             if (-not [System.IO.File]::Exists($path)) { return 0 }
             return (3600000 * [System.IO.File]::ReadAllLines($path).Count)
         }
-        function Set-NtlikeRestartMark { [System.IO.File]::WriteAllText((Join-Path $TestRoot 'restart-mark'), 'x') }
-        function Test-NtlikeRestartMark { return [System.IO.File]::Exists((Join-Path $TestRoot 'restart-mark')) }
+        function Set-NtlikeRestartMark { param([switch]$Progress, [switch]$Final) [System.IO.File]::WriteAllText((Join-Path $TestRoot $(if ($Final) { 'final-mark' } elseif ($Progress) { 'progress-mark' } else { 'restart-mark' })), [string](Get-NtlikeUptime)) }
+        function Test-NtlikeRestartMark {
+            param([switch]$Progress)
+            if (-not $Progress) { return [System.IO.File]::Exists((Join-Path $TestRoot 'restart-mark')) }
+            # Un redémarrage simulé change la durée de fonctionnement : la clé volatile disparaît avec lui.
+            $path = Join-Path $TestRoot 'progress-mark'
+            if (-not [System.IO.File]::Exists($path)) { return $false }
+            $running = (Get-NtlikeUptime) - [int][System.IO.File]::ReadAllText($path)
+            return (($running -ge 0) -and ($running -lt 3600000))
+        }
+        function Get-NtlikeFinalRestartUptime {
+            $path = Join-Path $TestRoot 'final-mark'
+            if ([System.IO.File]::Exists($path)) { return [int][System.IO.File]::ReadAllText($path) }
+            return $null
+        }
         function Get-NtlikeSetupValue {
             param([string]$Key, [string]$Name)
             $path = Join-Path (Join-Path $TestRoot 'setup') $Name
@@ -224,7 +238,12 @@ internal sealed class PostSetupSandbox : IDisposable
     }
 
     /// <summary>Windows redémarre de lui-même : il perd ses clés volatiles.</summary>
-    public void RestartWindows() => File.Delete(Path.Combine(Root, "restart-mark"));
+    public void RestartWindows()
+    {
+        File.Delete(Path.Combine(Root, "restart-mark"));
+        File.Delete(Path.Combine(Root, "progress-mark"));
+        File.Delete(Path.Combine(Root, "final-mark"));
+    }
 
     /// <summary>Déclencheurs autres que SetupComplete.cmd, tels que la construction les écrit.</summary>
     public void RegisterLaunch()
@@ -280,6 +299,10 @@ internal sealed class PostSetupSandbox : IDisposable
         Result(name).GetProperty("steps").EnumerateArray()
             .Select(s => (s.GetProperty("name").GetString()!, s.GetProperty("status").GetString()!))
             .ToList();
+
+    /// <summary>Message de chaque étape, dans l'ordre de <see cref="Steps"/>.</summary>
+    public List<string?> Messages(string name = "PostSetup") =>
+        Result(name).GetProperty("steps").EnumerateArray().Select(s => s.GetProperty("message").GetString()).ToList();
 
     /// <summary>Contenu de tous les fichiers du dossier des journaux, transcriptions comprises.</summary>
     public IEnumerable<string> AllLogs() =>

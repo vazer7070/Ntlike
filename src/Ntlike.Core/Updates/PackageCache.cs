@@ -4,7 +4,9 @@ using System.Text.Json;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Images.FileSystems;
 using Ntlike.Core.Planning;
+using Ntlike.Core.SecureBoot.Sources;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Updates;
@@ -20,7 +22,8 @@ public sealed record ExpandedPackage(string Path, string Identity, int? Kb);
 /// sinon de nouveau pour chaque édition, WinRE et boot.wim. Un dossier par contenu (empreinte SHA-256).
 /// </summary>
 /// <remarks>
-/// Les <c>.msu</c> de Windows 11 24H2 et ultérieurs (format WIM, fichiers différentiels) ne s'ajoutent que tels quels : ils ne sont pas extraits.
+/// Les <c>.msu</c> différentiels (Windows 11 24H2 et ultérieurs, au format WIM ; d'autres sont des cabinets) ne s'ajoutent que tels quels : rien n'en
+/// est gardé, seule l'identité de leur pile de maintenance est lue (<see cref="ServicingStacksAsync"/>).
 /// </remarks>
 public sealed class PackageCache
 {
@@ -90,7 +93,7 @@ public sealed class PackageCache
         {
             var folder = Path.Combine(_folder, hash[..24]);
             var isNew = false;
-            if (Read(folder) is not { } entry || !entry.Packages.All(p => File.Exists(Path.Combine(folder, p.Folder, Manifest)) && !HasCabinets(Path.Combine(folder, p.Folder))))
+            if (Read(folder) is not { } entry || entry is { Packages.Count: 0, Stacks: null } || !entry.Packages.All(p => File.Exists(Path.Combine(folder, p.Folder, Manifest)) && !HasCabinets(Path.Combine(folder, p.Folder))))
             {
                 if (!HasRoomFor(new FileInfo(path).Length))
                 {
@@ -128,6 +131,71 @@ public sealed class PackageCache
         var hash = await FingerprintAsync(path, cancellationToken).ConfigureAwait(false);
         return Read(Path.Combine(_folder, hash[..24])) is { } entry ? [.. entry.Packages.Select(p => CbsIdentity.TryParse(p.Identity)).OfType<CbsIdentity>()] : [];
     }
+
+    /// <summary>
+    /// Piles de maintenance d'un <c>.msu</c>. Au format WIM, seuls leurs cabinets (<c>SSU-*.cab</c>) en sortent, le temps de lire leur manifeste ;
+    /// un cabinet est extrait une fois. Vide si le fichier est d'un autre format.
+    /// </summary>
+    /// <exception cref="IOException">Lecture ou écriture impossible.</exception>
+    /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
+    internal async Task<IReadOnlyList<CbsIdentity>> ServicingStacksAsync(string path, IProcessRunner runner, IToolLocator tools, CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(path))
+        {
+            return [];
+        }
+
+        if (CabinetTool.IsCabinet(path))
+        {
+            await ExpandAsync(path, runner, tools, cancellationToken).ConfigureAwait(false);
+            var hash = await FingerprintAsync(path, cancellationToken).ConfigureAwait(false);
+            return Read(Path.Combine(_folder, hash[..24])) is not { } entry ? []
+                : [.. entry.Packages.Select(p => p.Identity).Concat(entry.Stacks ?? []).Select(CbsIdentity.TryParse).OfType<CbsIdentity>().Where(i => i.Kind == Presets.UpdateKind.ServicingStack)];
+        }
+
+        var temporary = Path.Combine(_folder, "ssu" + TemporaryMark + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            using var source = new FileSource(path);
+            var image = new WimImage(source);
+            var found = new List<CbsIdentity>();
+            foreach (var file in image.Files(1, static _ => false).Where(f => IsServicingStack(f.Path)).ToList())
+            {
+                var cabinet = Path.Combine(temporary, found.Count + ".cab");
+                Directory.CreateDirectory(temporary);
+                using (var content = image.Open(file))
+                {
+                    await using var input = new SourceStream(content);
+                    await using var output = File.Create(cabinet);
+                    await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+                }
+
+                var folder = Path.Combine(temporary, "contenu");
+                await ExpandPackageAsync(cabinet, folder, runner, tools, cancellationToken).ConfigureAwait(false);
+                if (ReadManifest(folder)?.Identity is not { Kind: Presets.UpdateKind.ServicingStack } identity)
+                {
+                    return [];
+                }
+
+                found.Add(identity);
+                FileTree.Delete(folder);
+            }
+
+            return found;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or EndOfStreamException or ArgumentException or OverflowException)
+        {
+            // Ni cabinet ni WIM lisible : DISM jugera.
+            return [];
+        }
+        finally
+        {
+            Delete(temporary);
+        }
+    }
+
+    private static bool IsServicingStack(string name) =>
+        name.StartsWith("SSU-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".cab", StringComparison.OrdinalIgnoreCase);
 
     private Task<string> FingerprintAsync(string path, CancellationToken cancellationToken)
     {
@@ -183,11 +251,24 @@ public sealed class PackageCache
         try
         {
             var packages = new List<StoredPackage>();
+            var stacks = new List<string>();
             var first = Path.Combine(temporary, "0");
             await ExpandPackageAsync(path, first, runner, tools, cancellationToken).ConfigureAwait(false);
             if (IsDifferential(first))
             {
-                // Fichiers différentiels : DISM ne sait les assembler qu'à partir du fichier d'origine.
+                // Fichiers différentiels : DISM ne sait les assembler qu'à partir du fichier d'origine. Seule la pile de maintenance se lit.
+                foreach (var cabinet in Directory.EnumerateFiles(first).Where(f => IsServicingStack(Path.GetFileName(f))).ToList())
+                {
+                    var content = Path.Combine(temporary, "pile" + stacks.Count);
+                    await ExpandPackageAsync(cabinet, content, runner, tools, cancellationToken).ConfigureAwait(false);
+                    if (ReadManifest(content)?.Identity is not { Kind: Presets.UpdateKind.ServicingStack } identity)
+                    {
+                        stacks.Clear();
+                        break;
+                    }
+
+                    stacks.Add(identity.ToString());
+                }
             }
             else if (ReadManifest(first) is { } own)
             {
@@ -211,6 +292,10 @@ public sealed class PackageCache
                         .OrderBy(f => f.Manifest!.Identity.Kind == Presets.UpdateKind.ServicingStack ? 0 : 1)
                         .Select(f => new StoredPackage(f.Folder, f.Manifest!.Identity.ToString(), f.Manifest.Kb)));
                 }
+                else
+                {
+                    stacks.AddRange(found.Select(f => f.Manifest?.Identity).OfType<CbsIdentity>().Where(i => i.Kind == Presets.UpdateKind.ServicingStack).Select(i => i.ToString()));
+                }
 
                 FileTree.Delete(first);
             }
@@ -221,7 +306,7 @@ public sealed class PackageCache
                 FileTree.Delete(directory);
             }
 
-            var entry = new Stored(Path.GetFileName(path), Directory.EnumerateFiles(temporary, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length), _time.GetUtcNow(), packages);
+            var entry = new Stored(Path.GetFileName(path), Directory.EnumerateFiles(temporary, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length), _time.GetUtcNow(), packages) { Stacks = stacks };
             Write(temporary, entry);
             FileTree.Delete(folder);
             FileTree.Move(temporary, folder);
@@ -350,5 +435,9 @@ public sealed class PackageCache
 
     private sealed record StoredPackage(string Folder, string Identity, int? Kb);
 
-    private sealed record Stored(string File, long Bytes, DateTimeOffset Used, IReadOnlyList<StoredPackage> Packages);
+    private sealed record Stored(string File, long Bytes, DateTimeOffset Used, IReadOnlyList<StoredPackage> Packages)
+    {
+        /// <summary>Piles de maintenance d'un fichier dont rien n'est gardé ; null dans une entrée écrite avant qu'elles y soient lues.</summary>
+        public IReadOnlyList<string>? Stacks { get; init; }
+    }
 }

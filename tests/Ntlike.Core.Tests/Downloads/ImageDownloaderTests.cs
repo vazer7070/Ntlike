@@ -51,6 +51,13 @@ public sealed class ImageDownloaderTests : IAsyncLifetime
         Assert.Equal(("Windows 11 26H2", "Français (France)", "Famille, Professionnel, Éducation"), (found.Title, found.Language, found.Edition));
         Assert.True(found.Entry!.IsVerified);
         Assert.True(found.Size > 0);
+
+        // Le fichier préparé ne dit que la base (26100) ; la description dit la version, pour lui seul.
+        Assert.Equal(26300, ImageLibrary.BuildOf(item.Path));
+        Assert.Equal(26300, ImageLibrary.BuildOf(item.Path + Path.DirectorySeparatorChar));
+        Assert.Equal(26300, ImageLibrary.BuildOf(Path.Combine(item.Path, "sources", "install.wim")));
+        Assert.Null(ImageLibrary.BuildOf(item.Path + "_2"));
+        Assert.Null(ImageLibrary.BuildOf(library.FilePath(entry) + ".autre"));
     }
 
     [Fact]

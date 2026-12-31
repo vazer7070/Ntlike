@@ -131,7 +131,7 @@ public class SystemContentPlannerTests
         Assert.All(context.Contributions.SetupCompleteHooks, h =>
         {
             Assert.Contains(@"$patterns = @('\Microsoft\Windows\Defrag\*', '!\Microsoft\Windows\Defrag\Scheduled*')", h.PowerShell, StringComparison.Ordinal);
-            ScriptChecks.AssertPowerShell51(h.PowerShell);
+            ScriptChecks.AssertPowerShell40(h.PowerShell);
         });
     }
 

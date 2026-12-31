@@ -1651,12 +1651,10 @@ function Dismount-NtlInterruptedHives {
     }
 }
 
-# Au début du plan ; rien à faire à la reprise dans une image montée.
+# Avant la première étape, reprise dans une image montée comprise : chaque étape charge et décharge ses propres ruches, aucune n'en attend une
+# d'une étape précédente.
 function Clear-NtlInterruptedHives {
-    $open = Get-NtlEnclosingScopes -Number $script:NtlStartNumber
-    if ($open.Count -eq 0) {
-        Dismount-NtlInterruptedHives
-    }
+    Dismount-NtlInterruptedHives
 }
 
 # ----- Actions DISM dynamiques ---------------------------------------------
@@ -1825,6 +1823,7 @@ function Invoke-NtlDismPatternRemoval {
         [string]$Description = 'Action DISM dynamique',
         [switch]$IncludeDisabled,
         [switch]$Returned,
+        [switch]$MayBeUnsupported,
         [switch]$ContinueOnItemError
     )
     $wanted = New-NtlPatternSet -Patterns $Patterns -Protected $Protected
@@ -1841,7 +1840,12 @@ function Invoke-NtlDismPatternRemoval {
         throw
     }
     catch {
-        throw ('Impossible de lister les ' + $Label + ' de l''image ' + $Image + ' : ' + (Get-NtlErrorText $_))
+        $failure = 'Impossible de lister les ' + $Label + ' de l''image ' + $Image + ' : ' + (Get-NtlErrorText $_)
+        if (-not $MayBeUnsupported) {
+            throw $failure
+        }
+        Add-NtlWarning -Message $failure
+        return
     }
     $items = ConvertFrom-NtlDismList -Lines $script:NtlLastOutput
     $selected = New-Object System.Collections.ArrayList
@@ -2143,6 +2147,7 @@ function Invoke-NtlStep {
         [Parameter(Mandatory = $true)][string]$Title,
         [string]$Target,
         [ValidateSet('Abort', 'Continue')][string]$OnFailure = 'Abort',
+        [int]$CleanSince = 0,
         [string]$OpensScope,
         [string]$RequiredFile,
         [scriptblock[]]$Rollback = @(),
@@ -2179,6 +2184,19 @@ function Invoke-NtlStep {
         Add-NtlWarning -Message ($subject + ' ignoré, fichier absent : ' + $RequiredFile)
         Add-NtlResult -Number $Number -Id $Id -Title $Title -Outcome 'NotRun'
         $script:NtlAbandonedUntil = Get-NtlLastStepOfScope -Number $Number -Id $OpensScope
+        return
+    }
+    $cause = $null
+    if ($CleanSince -gt 0) {
+        $cause = $script:NtlFailedSteps | Where-Object { $_['Number'] -ge $CleanSince } | Select-Object -First 1
+    }
+    if ($cause) {
+        $name = $cause['Title']
+        if ($name.Length -gt 60) {
+            $name = $name.Substring(0, 59).TrimEnd() + '…'
+        }
+        Add-NtlWarning -Message ($Title + ' : non faite, échec de « ' + $name + ' »')
+        Add-NtlResult -Number $Number -Id $Id -Title $Title -Outcome 'NotRun'
         return
     }
     $header = 'Étape ' + $Number + '/' + $script:NtlStepCount + ' : ' + $Title + ' [' + $Id + ']'
@@ -2261,7 +2279,7 @@ function Invoke-NtlStep {
         return
     }
     if ($outcome -eq 'Failed') {
-        [void]$script:NtlFailedSteps.Add(@{ Number = $Number; Id = $Id })
+        [void]$script:NtlFailedSteps.Add(@{ Number = $Number; Id = $Id; Title = $Title })
         if ($OnFailure -eq 'Abort' -and -not $ContinueOnError) {
             Stop-NtlRun -Reason 'Failed' -Id $Id -Title $Title -Failure $failure
             return

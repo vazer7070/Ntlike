@@ -1,4 +1,5 @@
 name: CI
+run-name: ${{ inputs.filtre && 'Essais choisis, sans le programme' || inputs.programme && 'Programme seul, sans les essais' || '' }}
 
 on:
   push:
@@ -21,6 +22,10 @@ on:
         description: "Lancer seulement ces tests, sur Windows et sans publier (ex. FullyQualifiedName~TargetDisk) ; vide : contrôle complet"
         type: string
         default: ""
+      programme:
+        description: "Compiler et publier le programme sans lancer les essais (trois minutes)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,7 +41,7 @@ env:
 jobs:
   linux:
     name: Tests (Linux)
-    if: ${{ !inputs.filtre }}
+    if: ${{ !inputs.filtre && !inputs.programme }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -65,11 +70,14 @@ jobs:
         with:
           global-json-file: global.json
       - name: Restore
+        if: ${{ !inputs.programme }}
         run: dotnet restore Ntlike.sln
       - name: Build
         id: build
+        if: ${{ !inputs.programme }}
         run: dotnet build Ntlike.sln -c Release --no-restore -warnaserror
       - name: Test
+        if: ${{ !inputs.programme }}
         shell: pwsh
         env:
           FILTRE: ${{ inputs.filtre }}
@@ -133,20 +141,20 @@ jobs:
           name: ntlike-win-x64
           path: publish/win-x64
       - name: Assistant with the published programs
-        if: ${{ !inputs.filtre }}
+        if: ${{ !inputs.filtre && !inputs.programme }}
         shell: pwsh
         run: |
           $folder = "$env:GITHUB_WORKSPACE/publish/win-x64"
           ./tests/EndToEnd/Test-Assistant.ps1 -Program "$folder/ntlike.exe" -Window "$folder/NTLikeGui.exe" -ReportDirectory "$env:GITHUB_WORKSPACE/TestResults"
           exit $LASTEXITCODE
       - name: Upload test results
-        if: always()
+        if: ${{ always() && !inputs.programme }}
         uses: actions/upload-artifact@v4
         with:
           name: test-results-windows
           path: TestResults
       - name: Upload GUI snapshots
-        if: ${{ always() && !inputs.filtre }}
+        if: ${{ always() && !inputs.filtre && !inputs.programme }}
         uses: actions/upload-artifact@v4
         with:
           name: gui-snapshots

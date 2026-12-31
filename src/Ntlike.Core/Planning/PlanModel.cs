@@ -87,6 +87,9 @@ public sealed record BuildContents
     /// <summary>Éditions traitées, ou systèmes d'une image Linux.</summary>
     public IReadOnlyList<string> Editions { get; init; } = [];
 
+    /// <summary>Noms de ces éditions dans l'image (<c>NAME</c>) ; vide si ce sont ceux de <see cref="Editions"/>.</summary>
+    public IReadOnlyList<string> ImageNames { get; init; } = [];
+
     /// <summary>Index demandés ; vide = tous.</summary>
     public IReadOnlyList<int> Indexes { get; init; } = [];
 
@@ -179,6 +182,9 @@ public sealed class PlanStep
     /// Point de reprise : l'étape enregistre l'image montée sans la démonter. Une construction coupée plus loin reprend après elle.
     /// </summary>
     public ScopeCommit? Commits { get; init; }
+
+    /// <summary>Étape à partir de laquelle un échec, même toléré, fait passer celle-ci : ce qu'elle garde serait incomplet. Null = toujours exécutée.</summary>
+    public string? CleanSince { get; init; }
 
     public override string ToString() => $"{Id} — {Title}";
 }

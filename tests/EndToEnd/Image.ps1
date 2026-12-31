@@ -129,13 +129,13 @@ function Save-Preset([string] $Name, $Content) {
     $path
 }
 
-# Construit, montre les étapes longues ou en échec, et rend les lignes d'une rubrique du rapport.
-function Invoke-Build([string] $Name, $Content, [string] $Section, [string[]] $Source, [string] $Workspace) {
+# Construit, montre les étapes longues ou en échec, et rend les lignes d'une rubrique du rapport. « $Codes » : codes de fin attendus.
+function Invoke-Build([string] $Name, $Content, [string] $Section, [string[]] $Source, [string] $Workspace, [int[]] $Codes = @(0)) {
     $preset = Save-Preset $Name $Content
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $code = Invoke-Logged $Program (@('build', $preset) + $Source + @('--workspace', $Workspace, '--yes', '--verbose', '--continue-on-error')) -LogFile (Join-Path $ReportDirectory "$Name.txt")
-    Add-Check $Name $(if ($code -eq 0) { 'OK' } else { 'ECHEC' }) ('code {0}, {1:N0} min' -f $code, $clock.Elapsed.TotalMinutes)
-    if ($code -ne 0) { Show-Log $Workspace }
+    Add-Check $Name $(if ($Codes -contains $code) { 'OK' } else { 'ECHEC' }) ('code {0}, {1:N0} min' -f $code, $clock.Elapsed.TotalMinutes)
+    if ($Codes -notcontains $code) { Show-Log $Workspace }
     $script:isBuilt = $code -in 0, 7
     $file = Get-ChildItem -LiteralPath (Join-Path $Workspace 'Constructions') -Recurse -File -Filter 'rapport.json' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
     if (-not $file) { throw "pas de rapport dans $Workspace\Constructions" }

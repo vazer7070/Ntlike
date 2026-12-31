@@ -70,6 +70,8 @@ public class LanguagePlanTests
         step.Id.Split(':')[1] switch
         {
             var id when id.StartsWith("languages-add", StringComparison.Ordinal) => "langues",
+            var id when id.StartsWith("languages-features", StringComparison.Ordinal) => "composants",
+            var id when id.StartsWith("languages-remove", StringComparison.Ordinal) => "retrait",
             var id when id.StartsWith("languages.", StringComparison.Ordinal) => id,
             var id when id.StartsWith("capabilities-add", StringComparison.Ordinal) => "fonctionnalités",
             _ when step.Actions.Any(a => a.Guard is UpdatePackageGuard { IsPreparation: false }) => "mise à jour " + string.Join('+', step.Actions.Select(a => a.Guard).OfType<UpdatePackageGuard>().SelectMany(g => g.Calls).Select(c => c.File.KbNumber).Distinct()),
@@ -95,7 +97,7 @@ public class LanguagePlanTests
         var order = Order(plan, "install#1");
         Assert.Equal(2, order.Count(k => k.StartsWith("mise à jour 5072033", StringComparison.Ordinal)));
         Assert.Equal("mise à jour 5072033", order[0]);
-        Assert.True(order.IndexOf("langues") < order.IndexOf("fonctionnalités"), string.Join(", ", order));
+        Assert.True(order.IndexOf("langues") < order.IndexOf("composants") && order.IndexOf("composants") < order.IndexOf("fonctionnalités"), string.Join(", ", order));
         Assert.True(order.IndexOf("fonctionnalités") < order.LastIndexOf("mise à jour 5072033"), string.Join(", ", order));
         Assert.True(order.IndexOf("langues") > 0);
         Assert.True(order.LastIndexOf("mise à jour 5072033") < order.IndexOf("languages.verify"), string.Join(", ", order));
@@ -120,7 +122,7 @@ public class LanguagePlanTests
         });
 
         var order = Order(plan, "install#1").Where(k => k != "languages.verify" && k != "languages.media");
-        Assert.Equal(changesOnly ? ["langues", "mise à jour 5072033"] : ["mise à jour 5072033"], order);
+        Assert.Equal(changesOnly ? ["langues", "retrait", "mise à jour 5072033"] : ["mise à jour 5072033"], order);
     }
 
     /// <summary>Une langue déjà dans l'image, avec des composants demandés : la mise à jour ne repasse que pour ce qui est ajouté.</summary>
@@ -155,7 +157,7 @@ public class LanguagePlanTests
     }
 
     [Fact]
-    public void Script_AddsThePackThenItsFeatures_ThenSettings()
+    public void Scripts_AddThePackAndItsSettings_ThenItsFeatures()
     {
         var plan = Build(p =>
         {
@@ -166,12 +168,20 @@ public class LanguagePlanTests
             p.Languages.Remove = ["fr-FR"];
         });
 
-        var script = Script(plan, "languages-add");
+        // Un composant refusé ou une langue que DISM garde n'arrête pas la construction, à la différence d'une langue de l'édition qui manque.
+        Assert.Equal(FailurePolicy.Abort, plan.Steps.Single(s => s.Id.Contains("languages-add", StringComparison.Ordinal)).OnFailure);
+        Assert.Equal(FailurePolicy.Continue, plan.Steps.Single(s => s.Id.Contains("languages-remove", StringComparison.Ordinal)).OnFailure);
+        Assert.Equal(FailurePolicy.Continue, plan.Steps.Single(s => s.Id.Contains("languages-features", StringComparison.Ordinal)).OnFailure);
+        Assert.True(plan.Steps.FindIndex(s => s.Id.Contains("languages-features", StringComparison.Ordinal)) < plan.Steps.FindIndex(s => s.Id.Contains("languages-remove", StringComparison.Ordinal)));
+        var script = Script(plan, "languages-features");
         string[] expected = ["Language.Basic~~~de-DE~0.0.1.0", "Language.OCR~~~de-DE~0.0.1.0", "Language.Handwriting~~~de-DE~0.0.1.0", "Language.TextToSpeech~~~de-DE~0.0.1.0", "Language.Speech~~~de-DE~0.0.1.0"];
         Assert.Equal(expected, expected.OrderBy(e => script.IndexOf(e, StringComparison.Ordinal)));
         Assert.Contains(Iso, script, StringComparison.Ordinal);
+        script = Script(plan, "languages-add");
+        Assert.DoesNotContain("Language.Basic~", script, StringComparison.Ordinal);
+        Assert.Contains(Iso, script, StringComparison.Ordinal);
         Assert.Contains("'/Set-SKUIntlDefaults:de-DE', '/Set-UILangFallback:en-US'", script.ReplaceLineEndings(" "), StringComparison.Ordinal);
-        Assert.Contains("/Gen-LangINI", plan.Steps.CommandLines().Single(c => c.Contains("LangINI", StringComparison.OrdinalIgnoreCase)), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/Gen-LangINI", Script(plan, "languages.media"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -194,6 +204,88 @@ public class LanguagePlanTests
         Assert.Equal(["mise à jour 5072033", "langues", "mise à jour 5072033"], Order(plan, "boot#1"));
         Assert.Contains("/Set-AllIntl:de-DE", Script(plan, "boot#2:languages-add"), StringComparison.Ordinal);
         Assert.Contains("Tag = 'es-ES'", Script(plan, "languages.setup"), StringComparison.Ordinal);
+
+        // Une langue de Windows PE ou du programme d'installation n'arrête jamais la construction.
+        Assert.All(
+            plan.Steps.Where(s => !s.Id.StartsWith("install", StringComparison.Ordinal) && s.Id.Contains(":languages", StringComparison.Ordinal)),
+            s => Assert.Equal(FailurePolicy.Continue, s.OnFailure));
+    }
+
+    /// <summary>Une simple région n'est pas une langue de Windows PE : DISM la refuserait.</summary>
+    [Fact]
+    public void ARegion_IsNotTheLanguageOfWindowsPE()
+    {
+        var plan = Build(p =>
+        {
+            p.Languages.Add = ["de-DE"];
+            p.Languages.Default = "fr-BE";
+            p.Languages.Setup = p.BootImage.Enabled = p.BootImage.ProcessSetup = true;
+        });
+
+        Assert.DoesNotContain("fr-BE", Script(plan, "boot#2:languages-add"), StringComparison.Ordinal);
+        Assert.DoesNotContain("fr-BE", Script(plan, "languages.setup"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Le plan ne promet pas des textes qu'aucune source n'a : ni WinPE-Setup, ni support traduit.</summary>
+    [Theory]
+    [InlineData(null, "de-DE", true, true)]
+    [InlineData(null, "fr-FR", true, false)]
+    [InlineData(@"x64\WinPE_OCs\de-de\WinPE-Setup-Client_de-de.cab", "de-DE", false, false)]
+    [InlineData(@"arm64\WinPE_OCs\de-de\WinPE-Setup_de-de.cab", "de-DE", true, true)]
+    [InlineData(@"sources\de-de\setup.exe.mui", "de-DE", false, false)]
+    public void SetupTextsThatNoSourceHolds_AreTold(string? file, string main, bool isTold, bool isDefault)
+    {
+        BuildPlan Plan(bool setup) => Build(
+            p =>
+            {
+                p.Languages.Add = ["de-DE"];
+                p.Languages.Default = main;
+                p.Languages.Setup = p.BootImage.Enabled = p.BootImage.ProcessSetup = setup;
+            },
+            Inputs().AddImage(Iso, [.. LanguageFiles.Media("de-DE"), .. file is null ? [] : (string[])[file]]));
+
+        var issues = Plan(true).Issues.Where(i => i.Code == "NTL-LANG-019").ToList();
+        Assert.Equal(isTold ? 1 : 0, issues.Count);
+        Assert.All(issues, i => Assert.Equal((IssueSeverity.Warning, "Textes du programme d'installation absents des sources : de-DE.", "languages.setup"), (i.Severity, i.Message, i.Path)));
+        Assert.All(issues, i => Assert.Equal(isDefault, i.Detail!.Contains("de-DE reste la langue par défaut demandée", StringComparison.Ordinal)));
+        Assert.DoesNotContain(Plan(false).Issues, i => i.Code == "NTL-LANG-019");
+    }
+
+    /// <summary>Un support qui a déjà les textes n'en attend pas d'une source ; des fichiers WinPE-Setup, que rien n'y prend, ne comptent pas.</summary>
+    [Theory]
+    [InlineData(@"sources\de-de\setup.exe.mui", false)]
+    [InlineData(@"sources\es-es\setup.exe.mui", true)]
+    [InlineData(@"x64\WinPE_OCs\de-de\WinPE-Setup_de-de.cab", true)]
+    public void SetupTextsOfTheMediaItself_AreNotMissing(string file, bool isTold)
+    {
+        var plan = Build(
+            p =>
+            {
+                p.Languages.Add = ["de-DE"];
+                p.Languages.Setup = p.BootImage.Enabled = p.BootImage.ProcessSetup = true;
+            },
+            Inputs().AddImage(TestContexts.IsoRequest().SourcePath, [@"sources\install.wim", file]));
+
+        Assert.Equal(isTold, plan.Issues.Any(i => i.Code == "NTL-LANG-019"));
+    }
+
+    /// <summary>Avec une édition par langue, chacune a la sienne par défaut : seule celle que le preset nomme est dite demandée.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("es-es")]
+    public void OneEditionPerLanguage_OnlyTheLanguageOfThePreset_IsSaidAsked(string? main)
+    {
+        var plan = Build(p =>
+        {
+            p.Languages.Add = ["de-DE", "es-ES"];
+            p.Languages.Layout = LanguageLayout.ImagePerLanguage;
+            p.Languages.Default = main;
+            p.Languages.Setup = p.BootImage.Enabled = p.BootImage.ProcessSetup = true;
+        });
+
+        var issues = plan.Issues.Where(i => i.Code == "NTL-LANG-019").ToList();
+        Assert.Equal(2, issues.Count);
+        Assert.Equal(main is null ? [] : ["es-ES reste la langue par défaut demandée."], issues.SelectMany(i => i.Detail!.Split('\n')).Where(l => l.Contains("reste", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -216,7 +308,7 @@ public class LanguagePlanTests
         Assert.DoesNotContain(plan.Steps, s => s.Title.Contains("retrait de", StringComparison.Ordinal) && s.Id.StartsWith("install#1:", StringComparison.Ordinal));
         var german = Script(plan, "install#3:languages-add");
         Assert.Contains("'/Set-AllIntl:de-DE'", german, StringComparison.Ordinal);
-        Assert.Contains("'fr-FR'", german, StringComparison.Ordinal);
+        Assert.Contains("'fr-FR'", Script(plan, "install#3:languages-remove"), StringComparison.Ordinal);
         Assert.DoesNotContain("es-ES", german, StringComparison.Ordinal);
         Assert.Contains(plan.Issues, i => i.Code == LanguageIssueCodes.LayoutEditions && i.Message.Contains("6 éditions", StringComparison.Ordinal));
 
@@ -485,7 +577,7 @@ public class LanguagePlanTests
         var values = plan.Steps.ActionsOf<ApplyRegistryAction>().SelectMany(a => a.Operations).ToList();
         Assert.Contains(values, v => v.Name == "BlockCleanupOfUnusedPreinstalledLangPacks" && v.Data == "1");
         Assert.Contains(values, v => v.Name == "AllowLanguageFeaturesUninstall" && v.Data == "0");
-        Assert.Contains(plan.Steps.ActionsOf<WriteTextFileAction>(), a => a.Content.Contains("LPRemove", StringComparison.Ordinal));
+        ScriptChecks.AssertPowerShell51(plan.Steps.ActionsOf<WriteTextFileAction>().First(a => a.Content.Contains("LPRemove", StringComparison.Ordinal)).Content);
     }
 
     [Fact]
@@ -503,6 +595,11 @@ public class LanguagePlanTests
 
         var first = Kept(Build(p => Edit(p, "de-DE")));
         Assert.Equal(first, Kept(Build(p => Edit(p, "de-DE"))));
+
+        // Une langue refusée n'arrête pas la construction : l'image incomplète n'est pas gardée pour la suivante.
+        var plan = Build(p => { Edit(p, "de-DE"); p.Languages.Remove = ["en-*"]; });
+        var since = plan.Steps.Single(s => s.Id.Contains("serviced-image.keep", StringComparison.Ordinal)).CleanSince;
+        Assert.InRange(plan.Steps.FindIndex(s => s.Id == since), 0, plan.Steps.FindIndex(s => s.Id.Contains("languages-remove", StringComparison.Ordinal)));
         Assert.NotEqual(first, Kept(Build(p => Edit(p, "es-ES"))));
         Assert.NotEqual(first, Kept(Build(p => Edit(p, "de-DE"), Inputs().AddFile(Iso, 1L << 30))));
     }

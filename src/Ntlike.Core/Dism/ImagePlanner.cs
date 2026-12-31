@@ -1199,10 +1199,30 @@ public static partial class ImagePlanner
                 ("NtlDirectory", directory),
                 ("NtlFilter", stem + "*.swm"),
                 ("NtlPartPattern", "^" + Regex.Escape(stem) + @"[0-9]*\.swm$")),
-            DismCommand.Create(
+            DismScript(
                 context,
-                DismArgs.SplitImage(layout.WorkingImage, layout.FinalImage, Math.Max(1, context.Preset.Output.SplitSizeMb)),
-                $"Découpage en fichiers de {context.Preset.Output.SplitSizeMb} Mo"),
+                $"Découpage en fichiers de {context.Preset.Output.SplitSizeMb} Mo",
+                "découpage de l'image",
+                """
+                if ((Get-Item -LiteralPath $NtlImageFile -Force).Length -gt [long]$NtlSizeMb * 1MB) {
+                    Invoke-NtlikeDism -Arguments ('/Split-Image ' + (Format-NtlikeDismOption -Name 'ImageFile' -Value $NtlImageFile) + ' ' + (Format-NtlikeDismOption -Name 'SWMFile' -Value $NtlFirstPart) + ' /FileSize:' + $NtlSizeMb)
+                }
+                else {
+                    # DISM refuse (code 87) de découper une image qui tient dans un seul fichier : elle est ce fichier.
+                    if ($NtlOwned) {
+                        Move-NtlikeFile -Source $NtlImageFile -Destination $NtlFirstPart
+                    }
+                    else {
+                        Copy-Item -LiteralPath $NtlImageFile -Destination $NtlFirstPart
+                        Clear-NtlikeReadOnly -Path $NtlFirstPart
+                    }
+                    Write-Host ('Un seul fichier : ' + $NtlFirstPart + ' (' + (Format-NtlikeSize -Path $NtlFirstPart) + ')')
+                }
+                """,
+                ("NtlImageFile", layout.WorkingImage),
+                ("NtlFirstPart", layout.FinalImage),
+                ("NtlSizeMb", Math.Max(1, context.Preset.Output.SplitSizeMb)),
+                ("NtlOwned", layout.WorkingOwned)),
         };
         if (layout.WorkingOwned)
         {

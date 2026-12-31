@@ -81,8 +81,17 @@ public sealed partial class PlanExecutor
             }
         }
 
+        /// <summary>Listes de DISM lues depuis la dernière action qui a pu changer l'image.</summary>
+        private readonly DismListCache _lists = new();
+
         private async Task RunActionAsync(StepContext context, PlanAction action, CancellationToken token)
         {
+            var lists = action is HostedAction { OnlyReads: true } ? _lists : null;
+            if (lists is null)
+            {
+                _lists.Clear();
+            }
+
             try
             {
                 switch (action)
@@ -133,7 +142,7 @@ public sealed partial class PlanExecutor
                         await RunDismPatternAsync(context, dynamic, token).ConfigureAwait(false);
                         break;
                     case HostedAction hosted:
-                        await hosted.RunAsync(new HostedActionContext(this, context), token).ConfigureAwait(false);
+                        await hosted.RunAsync(new HostedActionContext(this, context, lists: lists), token).ConfigureAwait(false);
                         break;
                     default:
                         throw new ExecutionActionException($"Type d'action non pris en charge par l'exécuteur : {action.GetType().Name}.");
@@ -395,6 +404,11 @@ public sealed partial class PlanExecutor
                 {
                     succeeded = await RunProcessAsync(context, process, token).ConfigureAwait(false);
                 }
+            }
+            catch (ExecutionActionException ex) when (action.RefusalExitCode is { } refusal && ex.ErrorCode == unchecked((uint)refusal))
+            {
+                _refusedStepId = context.Step.Id;
+                throw;
             }
             finally
             {
@@ -830,7 +844,15 @@ public sealed partial class PlanExecutor
             }
             catch (Exception ex)
             {
-                throw new ExecutionActionException($"Impossible de lister les {kind} de l'image {action.ImagePath} : {DescribeException(ex)}", ex);
+                var failure = $"Impossible de lister les {kind} de l'image {action.ImagePath} : {DescribeException(ex)}";
+                if (!action.MayBeUnsupported || ex is not DismException)
+                {
+                    throw new ExecutionActionException(failure, ex);
+                }
+
+                AddWarning(context, failure);
+                ContributeAll(patterns.Where(p => !RemovalPatterns.IsKeep(p)), ReportStatus.Refused);
+                return;
             }
 
             foreach (var function in matches.Kept.GroupBy(k => k.Purpose, StringComparer.OrdinalIgnoreCase))

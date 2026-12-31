@@ -74,7 +74,7 @@ public sealed partial record ProtectedImageContent
         var serviceFiles = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var list in Lists)
         {
-            var concerned = functions.Where(f => f.Of(list).Count > 0 || (list == RemovalList.Paths && f.Folders.Count + f.Services.Count > 0)).ToList();
+            var concerned = functions.Where(f => Concerns(f, list)).ToList();
             if (concerned.Count == 0)
             {
                 continue;
@@ -218,6 +218,7 @@ public sealed partial record ProtectedImageContent
                 {
                     ItemCount = now.Count(i => i.Active),
                     Missing = missing,
+                    Unread = unread.Where(l => Concerns(function, l)).ToList(),
                     NotInstalled = now.Where(i => !i.Active && i.List is (RemovalList.Capabilities or RemovalList.Features) && !missing.Exists(m => m.Name == i.Name)).Select(i => i.Name).ToList(),
                     Kept = (kept ?? []).Where(k => k.Function.Id == function.Id && IsPresent(k, now)).Select(k => k.Name)
                         .Concat(now.Where(isRequested).Select(i => i.Name)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
@@ -231,6 +232,9 @@ public sealed partial record ProtectedImageContent
             : before is null ? ProtectionState.Present
             : ProtectionState.Complete;
     }
+
+    private static bool Concerns(ProtectedFunction function, RemovalList list) =>
+        function.Of(list).Count > 0 || (list == RemovalList.Paths && function.Folders.Count + function.Services.Count > 0);
 
     /// <summary>« Conservé » n'est dit que de ce que l'image contient.</summary>
     private static bool IsPresent(KeptRemoval kept, IReadOnlyList<ProtectedItem> items) =>

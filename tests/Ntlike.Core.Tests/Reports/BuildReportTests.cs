@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
@@ -6,6 +7,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Reports;
+using Ntlike.Core.Serialization;
 using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.Linux;
 using Ntlike.Core.Tests.TestSupport;
@@ -89,6 +91,30 @@ public sealed partial class BuildReportTests
         Assert.Contains("href=\"../../Logs/a%20b.log\"", files.ReadAllText(WinPath.Combine(journal.Folder, BuildReportWriter.HtmlName)), StringComparison.Ordinal);
         Assert.Contains("a b.log", beside, StringComparison.Ordinal);
         Assert.Equal(link is null ? [] : [link], Regex.Matches(beside, "href=\"([^\"]*)\"").Select(m => m.Groups[1].Value));
+    }
+
+    /// <summary>L'image d'un support, traitée sur place : le rapport n'entre pas dans le support, qui peut devenir une ISO.</summary>
+    [Theory]
+    [InlineData(@"E:\support\sources\install.wim", @"E:\support\sources\boot.wim", @"C:\NTLike\Output")]
+    [InlineData(@"E:\support\Sources\install.wim", @"E:\support\setup.exe", @"C:\NTLike\Output")]
+    [InlineData(@"C:\Autre\Media\sources\install.esd", @"C:\Autre\Media\sources\setup.exe", @"C:\NTLike\Output")]
+    [InlineData(@"E:\sources\install.wim", @"E:\sources\lisez-moi.txt", @"E:\sources")]
+    [InlineData(@"E:\images\install.wim", @"E:\images\boot.wim", @"E:\images")]
+    public void The_report_never_enters_a_media(string output, string other, string? expected)
+    {
+        var files = new InMemoryFileSystem();
+        files.AddFile(output, "x");
+        files.AddFile(other, "x");
+        var journal = Journal(Step("image"));
+        journal.Outputs = [new JournalOutput("Image d'installation", output, 1)];
+
+        Assert.Equal(expected, Folder());
+
+        // Une ISO hors du support garde le rapport près d'elle.
+        journal.Outputs.Add(new JournalOutput("ISO", @"D:\ISO\poste.iso", 1));
+        Assert.Equal(expected == @"C:\NTLike\Output" ? @"D:\ISO" : expected, Folder());
+
+        string? Folder() => WinPath.GetDirectoryName(BuildReportWriter.Write(files, new BuildPlan { Layout = new WorkspaceLayout(@"C:\NTLike"), PresetName = "Poste" }, journal));
     }
 
     [Fact]
@@ -283,6 +309,36 @@ public sealed partial class BuildReportTests
         Assert.DoesNotContain(lines, l => l.Contains("Post-installation", StringComparison.Ordinal) || l.Contains("identité", StringComparison.Ordinal));
         Assert.DoesNotContain(files.Files.Where(f => f.Key.Contains("rapport", StringComparison.Ordinal)), f => f.Value.Content.Contains("Secret-42", StringComparison.Ordinal));
         Assert.Equal(result.ReportFile, files.Files.Keys.Single(f => f.EndsWith("Poste.rapport.html", StringComparison.Ordinal)));
+    }
+
+    /// <summary>L'inventaire et le contrôle des fonctions protégées se suivent : DISM met huit secondes par liste.</summary>
+    [Fact]
+    public async Task The_lists_of_an_unchanged_image_are_read_once()
+    {
+        var preset = new Preset { Name = "Poste", Components = { RemoveAppx = ["Microsoft.BingNews"], Protect = [.. ProtectionCatalog.Default.Entries.Select(f => f.Id)] } };
+        var plan = new PlanBuilder().Build(preset, TestContexts.WimRequest(indexes: 6));
+        var dism = new FakeDismService();
+        dism.Appx.Add(new AppxPackageInfo { DisplayName = "Microsoft.BingNews", PackageName = "Microsoft.BingNews_1_x64" });
+        dism.Capabilities.Add(new CapabilityInfo { Name = "OpenSSH.Client~~~~0.0.1.0", State = InstallState.Installed });
+        dism.Features.Add(new FeatureInfo { Name = "NetFx3", State = FeatureState.Enabled });
+        var runner = new FakeProcessRunner().OnAsync(r => r.Arguments.Contains("/Remove-ProvisionedAppxPackage", StringComparison.Ordinal), (_, _, _) =>
+        {
+            dism.Appx.Clear();
+            dism.Capabilities.Clear();
+            return Task.FromResult(FakeProcessRunner.Ok());
+        });
+        var files = new InMemoryFileSystem();
+        var journal = BuildJournal.For(plan);
+
+        var result = await new PlanExecutor(runner, files, dism, registry: new InMemoryRegistryEditor()).ExecuteAsync(plan, new ExecutionOptions { Journal = journal });
+
+        // Avant les retraits, puis dans l'image terminée.
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(2, dism.Calls.Count(c => c.StartsWith("capabilities ", StringComparison.Ordinal)));
+        Assert.Equal(2, dism.Calls.Count(c => c.StartsWith("features ", StringComparison.Ordinal)));
+        ImageSnapshot Inventory(bool isAfter) => NtlikeJson.Deserialize<ImageSnapshot>(files.ReadAllText(ImageSnapshotPlanner.File(journal.Folder, 6, isAfter)))!;
+        Assert.Equal(["Microsoft.BingNews", "OpenSSH.Client~~~~0.0.1.0", "NetFx3"], [.. Inventory(false).Apps.Keys, .. Inventory(false).Capabilities.Keys, .. Inventory(false).Features.Keys]);
+        Assert.Equal(["NetFx3"], [.. Inventory(true).Apps.Keys, .. Inventory(true).Capabilities.Keys, .. Inventory(true).Features.Keys]);
     }
 
     private static BuildReport Full()

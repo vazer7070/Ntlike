@@ -96,7 +96,7 @@ public static partial class ConversionPlanner
 
         foreach (var edition in job.Editions.Where(e => e.IsRenamed))
         {
-            yield return new ValidationIssue(IssueSeverity.Info, ConversionIssues.Renamed, $"Édition {Number(edition.Index)} : {ShortText.Quote(edition.Name, 80)}.");
+            yield return new ValidationIssue(IssueSeverity.Info, ConversionIssues.Renamed, $"Édition {Number(edition.Index)} : {ShortText.Quote(edition.ShownName, 80)}.");
         }
 
         if (job.HasMedia)
@@ -223,7 +223,8 @@ public static partial class ConversionPlanner
                 };
             }
 
-            var newer = job.Editions.Where(e => setup.Build is { } build && e.Image.Info.Build > build).ToList();
+            // Dans l'ISO de 25H2, DISM dit 26200 de l'image d'installation et 26100 de boot.wim.
+            var newer = job.Editions.Where(e => setup.Build is not null && Generation(e.Image.Info.Build) > Generation(setup.Build)).ToList();
             if (newer.Count > 0)
             {
                 yield return Warning(ConversionIssues.SetupOlder, $"Plus récentes que le programme d'installation ({Number(setup.Build!.Value)}) : {Join(newer)}.") with
@@ -318,7 +319,7 @@ public static partial class ConversionPlanner
     private static string Name(ImageArchitecture architecture) => architecture switch { ImageArchitecture.X86 => "x86", ImageArchitecture.Arm64 => "ARM64", _ => "x64" };
 
     private static string Join(List<ConvertedEdition> editions) =>
-        editions.Count > 2 ? $"{ShortText.Cut(editions[0].Name, 30)} et {Number(editions.Count - 1)} autres" : string.Join(", ", editions.Select(e => ShortText.Cut(e.Name, 26)));
+        editions.Count > 2 ? $"{ShortText.Cut(editions[0].ShownName, 30)} et {Number(editions.Count - 1)} autres" : string.Join(", ", editions.Select(e => ShortText.Cut(e.ShownName, 26)));
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 

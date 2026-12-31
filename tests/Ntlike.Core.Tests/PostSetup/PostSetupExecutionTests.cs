@@ -828,7 +828,7 @@ public class PostSetupExecutionTests
         Directory.CreateDirectory(sandbox.Payload("State"));
         if (sign != "verrou")
         {
-            File.WriteAllText(sandbox.Payload("State", sign == "reprise" ? "PostSetup.resume.json" : "PostSetup.restart"), "{}");
+            File.WriteAllText(sign == "reprise" ? sandbox.Payload("State", "PostSetup.resume.json") : Path.Combine(sandbox.Root, "final-mark"), sign == "reprise" ? "{}" : "0");
         }
 
         var run = sandbox.Run(PostSetupPaths.DeferredScriptName);
@@ -1183,13 +1183,15 @@ public class PostSetupExecutionTests
         Assert.Equal(1, sandbox.Restarts);
         Assert.False(File.Exists(sandbox.Payload("State", "PostSetup.resume.json")));
 
-        // L'ordinateur s'arrête pendant l'attente.
+        // L'horloge est remise à l'heure, puis l'ordinateur s'arrête pendant l'attente.
+        File.SetLastWriteTimeUtc(sandbox.Payload("State", "PostSetup.restart"), DateTime.UtcNow.AddHours(-7));
         var interrupted = sandbox.Run(PostSetupPaths.FirstLogonScriptName);
         Assert.True(interrupted.ExitCode == 9, interrupted.StandardOutput + interrupted.StandardError);
         Assert.True(sandbox.ResumeRegistered("FirstLogon"));
         Assert.Equal(["machine.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));
 
-        File.SetLastWriteTimeUtc(sandbox.Payload("State", "PostSetup.restart"), DateTime.UtcNow.AddMinutes(-3));
+        File.SetLastWriteTimeUtc(sandbox.Payload("State", "PostSetup.restart"), DateTime.UtcNow);
+        sandbox.RestartWindows();
         var resumed = sandbox.Run(PostSetupPaths.FirstLogonScriptName, resume: true);
 
         Assert.True(resumed.ExitCode == 0, resumed.StandardOutput + resumed.StandardError);
@@ -1217,7 +1219,7 @@ public class PostSetupExecutionTests
             function Start-Sleep {
                 param($Seconds, $Milliseconds)
                 $script:TestWaits++
-                if ($script:TestWaits -eq 2) { [System.IO.File]::WriteAllText((Get-NtlikeFinalRestartPath), 'x') }
+                if ($script:TestWaits -eq 2) { Set-NtlikeRestartMark -Final }
                 if ($script:TestWaits -eq 4) { [Environment]::Exit(9) }
             }
             """);
@@ -1258,9 +1260,8 @@ public class PostSetupExecutionTests
         Assert.Contains("Redémarrage en cours", sandbox.Log("FirstLogon"));
         Assert.True(sandbox.ResumeRegistered("FirstLogon"));
 
-        // L'ordinateur a redémarré : l'horloge a avancé plus que la durée de fonctionnement.
-        var progress = Assert.Single(Directory.EnumerateFiles(sandbox.Root, "*FirstLogon.resume.json", SearchOption.AllDirectories));
-        File.SetLastWriteTimeUtc(progress, DateTime.UtcNow.AddMinutes(-1));
+        // L'ordinateur a redémarré : la clé volatile a disparu.
+        sandbox.RestartWindows();
         sandbox.Run(PostSetupPaths.FirstLogonScriptName, resume: true);
 
         Assert.Equal(["un.ps1", "deux.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));

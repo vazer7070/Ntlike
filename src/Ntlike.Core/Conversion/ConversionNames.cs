@@ -60,6 +60,7 @@ public static class ConversionNames
         var names = wanted.Select(e => e.Edition.Name?.Trim() is { Length: > 0 } name ? name
             : e.Image.Info.Name.Length > 0 ? e.Image.Info.Name
             : WinPath.GetFileNameWithoutExtension(request.Sources[e.Edition.Source].Path)).ToList();
+        var own = names.ToList();
         var renamed = MakeUnique(request, wanted, names);
         return wanted.Select((e, n) =>
         {
@@ -67,7 +68,8 @@ public static class ConversionNames
             var name = names[n];
             var isDisk = request.Sources[edition.Source].Kind == ConversionSourceKind.VirtualDisk;
             var newName = isDisk || name != image.Info.Name ? name : null;
-            var display = edition.DisplayName ?? newName;
+            // Le nom traduit d'une édition complétée reçoit le même complément.
+            var display = edition.DisplayName ?? (renamed.Contains(n) && !isDisk && !string.IsNullOrWhiteSpace(image.DisplayName) ? image.DisplayName + name[own[n].Length..] : newName);
             var description = edition.Description ?? (isDisk ? name : null);
             string?[] changes =
             [

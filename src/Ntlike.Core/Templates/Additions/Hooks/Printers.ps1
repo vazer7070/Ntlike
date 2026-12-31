@@ -11,7 +11,10 @@ foreach ($ntlItem in $ntlPrinters) {
         else {
             if ($ntlItem.Inf) {
                 $ntlInf = Join-Path $NtlikeRoot ('Additions\Printers\' + $ntlItem.Inf)
-                $null = Invoke-NtlikeProcess -FilePath (Join-Path $ntlSystem 'pnputil.exe') -ArgumentList ('/add-driver "' + $ntlInf + '" /install') -SuccessExitCodes 0, 259, 3010 -TimeoutMinutes 10
+                # Avant Windows 10 1607, pnputil n'a que ses anciennes options.
+                $ntlOptions = '/add-driver "' + $ntlInf + '" /install'
+                if ([Environment]::OSVersion.Version.Build -lt 14393) { $ntlOptions = '-i -a "' + $ntlInf + '"' }
+                $null = Invoke-NtlikeProcess -FilePath (Join-Path $ntlSystem 'pnputil.exe') -ArgumentList $ntlOptions -SuccessExitCodes 0, 259, 3010 -TimeoutMinutes 10
             }
             if (-not (Get-PrinterDriver -Name $ntlItem.Driver -ErrorAction SilentlyContinue)) {
                 Add-PrinterDriver -Name $ntlItem.Driver -ErrorAction Stop

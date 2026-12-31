@@ -22,7 +22,17 @@ public sealed class WimImageInfo
 
     public int Index { get; set; }
 
+    /// <summary>Nom montré par DISM et par le programme d'installation.</summary>
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Nom écrit dans l'image (<c>NAME</c>), celui des scripts, quand une image traduite en montre un autre ; null s'il est le même ou n'a pas été lu.
+    /// </summary>
+    public string? ImageName { get; set; }
+
+    /// <summary>L'édition a ce nom : celui qui est montré, ou celui qui est écrit dans l'image.</summary>
+    public bool IsNamed(string? name) =>
+        name?.Trim() is { Length: > 0 } text && (text.Equals(Name, StringComparison.OrdinalIgnoreCase) || text.Equals(ImageName, StringComparison.OrdinalIgnoreCase));
 
     public string? Description { get; set; }
 
@@ -35,6 +45,25 @@ public sealed class WimImageInfo
 
     /// <summary>Numéro de build (ex. 26100), extrait de <see cref="Version"/>.</summary>
     public int? Build { get; set; }
+
+    /// <summary>
+    /// Build du Windows que l'image contient, lu dans son registre ou donné par le catalogue dont elle vient ; null si seul le fichier parle. Il
+    /// dépasse <see cref="Build"/> pour une version activée au-dessus d'une autre (<c>19045</c> pour <c>19041</c>).
+    /// </summary>
+    public int? InstalledBuild { get; set; }
+
+    /// <summary>Même image, dont le build installé est connu ; inchangée si ce n'est pas lui (autre base de maintenance).</summary>
+    public WimImageInfo WithInstalledBuild(int? build)
+    {
+        if (build is not { } known || Build is not { } written || Dism.DismCompatibility.ServicingBaseBuild(known) != Dism.DismCompatibility.ServicingBaseBuild(written))
+        {
+            return this;
+        }
+
+        var copy = Copy();
+        copy.InstalledBuild = known;
+        return copy;
+    }
 
     /// <summary>« ServicePack Build » (UBR, ex. 1742).</summary>
     public int? ServicePackBuild { get; set; }
@@ -84,6 +113,9 @@ public sealed class WimImageInfo
     public bool IsWindowsPE => string.Equals(InstallationType, "WindowsPE", StringComparison.OrdinalIgnoreCase);
 
     public bool IsServer => InstallationType?.StartsWith("Server", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>Windows Server sans bureau.</summary>
+    public bool IsServerCore => string.Equals(InstallationType, "Server Core", StringComparison.OrdinalIgnoreCase);
 
     public string DisplayName => $"{Index} — {Name}";
 
