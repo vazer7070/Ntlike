@@ -478,10 +478,11 @@ public sealed class ConversionRunTests : IDisposable
         }
     }
 
-    /// <summary>Windows laisse hors connexion un disque dont une copie est déjà ouverte, ou selon sa stratégie : il est mis en ligne, sinon c'est dit.</summary>
+    /// <summary>Windows laisse hors connexion un disque dont une copie est déjà ouverte, ou selon sa stratégie : il est mis en ligne, sauf si l'utilisateur l'a attaché lui-même ; sinon c'est dit.</summary>
     [WimToolsTheory]
     [InlineData("oui", null)]
     [InlineData("refus", "hors connexion")]
+    [InlineData("attaché", "hors connexion")]
     public void OfflineDisk_IsPutOnline_OrSaid(string offline, string? expected)
     {
         var disk = _root.Combine("poste.vhdx");
@@ -504,8 +505,9 @@ public sealed class ConversionRunTests : IDisposable
             return;
         }
 
+        Assert.NotNull(error);
         Assert.Contains(expected, error, StringComparison.Ordinal);
-        Assert.Contains("protégé en écriture", error, StringComparison.Ordinal);
+        Assert.Equal(offline == "refus", error.Contains("protégé en écriture", StringComparison.Ordinal));
         Assert.DoesNotContain("BitLocker", error, StringComparison.Ordinal);
     }
 }
