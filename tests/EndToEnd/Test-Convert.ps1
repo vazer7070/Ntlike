@@ -239,6 +239,18 @@ function Get-Fingerprint([string] $Root) {
     [pscustomobject]@{ Files = $list; Hashes = @($hashes) }
 }
 
+# Une édition a, fichier par fichier, ce que l'édition 2 de boot.wim a dans l'ISO : mêmes chemins, mêmes tailles, mêmes données pour un
+# fichier sur quarante. DISM ne la monte qu'après avoir contrôlé la table d'intégrité du fichier.
+function Confirm-Content([string] $Label, [string] $File, [int] $Number) {
+    if ($null -eq $script:Reference) { Use-Edition $small 2 { param($root) $script:Reference = Get-Fingerprint $root } }
+    Use-Edition $File $Number -Verified {
+        param($root)
+        $found = Get-Fingerprint $root
+        Confirm-None "$Label : mêmes fichiers, mêmes tailles" @(Compare-List $script:Reference.Files $found.Files) $script:Reference.Files.Count 'fichiers'
+        Confirm-None "$Label : mêmes données" @(Compare-List $script:Reference.Hashes $found.Hashes) $script:Reference.Hashes.Count 'empreintes SHA-256'
+    }
+}
+
 # Ce que dit le registre d'un Windows hors ligne : édition, version, et état laissé par sysprep.
 function Get-OfflineWindows([string] $Root) {
     $script:Offline = $null
@@ -468,6 +480,8 @@ try {
         $after = Get-Item -LiteralPath $copy
         Confirm-That 'Résultat déjà là : fichier intact' { $after.Length -eq $before.Length -and $after.LastWriteTimeUtc -eq $before.LastWriteTimeUtc }
         Confirm-NoRemains 'Résultat déjà là'
+        # La table d'intégrité d'une copie est celle de sa source ou, quand la source n'en a pas, celle que NTLike a calculée lui-même.
+        Confirm-Content 'Copie, édition 2' $copy 2
     } $script:IsoRead
 
     Invoke-Part 'Petite image : éditions renommées, décrites et copiées sur place' {
@@ -479,15 +493,8 @@ try {
         Confirm-Equal "Éditions : nom montré par le programme d'installation" 'Référence' "$($wim.Editions | Where-Object Index -eq 1 | ForEach-Object DisplayName)"
         Confirm-Same 'Éditions : la copie a le contenu de son modèle' (Get-Edition $small 1) (Get-Edition $copy $script:EditedNames.Count)
         $script:EditDone = $true
-        # NTLike a refait la description et déplacé la table d'intégrité : DISM la contrôle avant de monter l'édition 2, que rien ne devait
-        # toucher et qui doit avoir, fichier par fichier, ce qu'elle a dans boot.wim.
-        Use-Edition $small 2 { param($root) $script:Reference = Get-Fingerprint $root }
-        Use-Edition $copy 2 -Verified {
-            param($root)
-            $found = Get-Fingerprint $root
-            Confirm-None 'Éditions : édition 2, mêmes fichiers, mêmes tailles' @(Compare-List $script:Reference.Files $found.Files) $script:Reference.Files.Count 'fichiers'
-            Confirm-None 'Éditions : édition 2, mêmes données' @(Compare-List $script:Reference.Hashes $found.Hashes) $script:Reference.Hashes.Count 'empreintes SHA-256'
-        }
+        # NTLike a refait la description et déplacé la table d'intégrité que DISM venait d'écrire : l'édition 2, que rien ne devait toucher.
+        Confirm-Content 'Éditions, édition 2' $copy 2
     } $script:CopyDone
 
     Invoke-Part 'Petite image : édition supprimée, dans un autre fichier' {
@@ -545,14 +552,7 @@ try {
     } $script:DeleteDone
 
     Invoke-Part 'Petite image : fichier par fichier' {
-        if ($null -eq $script:Reference) { Use-Edition $small 2 { param($root) $script:Reference = Get-Fingerprint $root } }
-        # DISM contrôle d'abord la table d'intégrité du fichier rassemblé.
-        Use-Edition $back 1 -Verified {
-            param($root)
-            $found = Get-Fingerprint $root
-            Confirm-None 'Rassemblement : mêmes fichiers, mêmes tailles' @(Compare-List $script:Reference.Files $found.Files) $script:Reference.Files.Count 'fichiers'
-            Confirm-None 'Rassemblement : mêmes données' @(Compare-List $script:Reference.Hashes $found.Hashes) $script:Reference.Hashes.Count 'empreintes SHA-256'
-        }
+        Confirm-Content 'Rassemblement' $back 1
         Remove-Item -LiteralPath $back -Force
     } $script:GatherDone
 
@@ -723,13 +723,7 @@ try {
             Confirm-Equal 'Retour en WIM : compression des WIM' 'LZX' (Read-Wim $restored).Compression
             Confirm-Same "Retour en WIM : même contenu que l'édition 2 de boot.wim" (Get-Edition $small 2) (Get-Edition $restored 1)
             Confirm-SameList "Retour en WIM : mêmes fichiers que l'édition 2 de boot.wim" $small 2 $restored 1
-            if ($null -eq $script:Reference) { Use-Edition $small 2 { param($root) $script:Reference = Get-Fingerprint $root } }
-            Use-Edition $restored 1 -Verified {
-                param($root)
-                $found = Get-Fingerprint $root
-                Confirm-None 'Retour en WIM : mêmes fichiers, mêmes tailles' @(Compare-List $script:Reference.Files $found.Files) $script:Reference.Files.Count 'fichiers'
-                Confirm-None 'Retour en WIM : mêmes données' @(Compare-List $script:Reference.Hashes $found.Hashes) $script:Reference.Hashes.Count 'empreintes SHA-256'
-            }
+            Confirm-Content 'Retour en WIM' $restored 1
         } $script:DeleteDone
     }
 
