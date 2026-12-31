@@ -313,7 +313,7 @@ public class TweakCatalogTests
         foreach (var entry in scripts)
         {
             Assert.DoesNotMatch(@"(?i)\bexit\b", entry.SetupCompleteScript!);
-            ScriptChecks.AssertPowerShell51(entry.SetupCompleteScript!);
+            ScriptChecks.AssertPowerShell40(entry.SetupCompleteScript!);
         }
 
         Assert.Contains("@FirewallAPI.dll,-28752", Catalog.Find("remote.enable-rdp")!.SetupCompleteScript);

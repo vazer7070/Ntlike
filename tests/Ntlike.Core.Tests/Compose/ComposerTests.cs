@@ -29,7 +29,10 @@ public sealed class ComposerTests : IAsyncLifetime
         AssertBuilt(outcome);
         Assert.Equal(CompositionOutcomeState.Built, outcome.State);
         var edition = Assert.Single(WindowsImageReader.ReadEditions(_world.Kept));
-        Assert.Equal(("Professional", 26200, 8037), (edition.EditionId!, edition.Build!.Value, edition.ServicePackBuild!.Value));
+        Assert.Equal(("Professional", 8037), (edition.EditionId!, edition.ServicePackBuild!.Value));
+
+        // Le fichier d'un support 25H2 dit 26100 ; la version gardée est celle que Microsoft a publiée.
+        Assert.Equal(26100, edition.Build);
         Assert.Contains(FakeWindowsTools.Cumulative(ComposeWorld.Second), await _world.PackagesAsync(_world.Kept));
         Assert.Equal(ComposeWorld.Second, outcome.Kept.Version);
         Assert.Equal(_world.Kept, Core.Execution.LocalPathFileSystem.PathForThisComputer(outcome.Kept.Path!));

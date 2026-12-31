@@ -1,5 +1,5 @@
 # =============================================================================
-# Réparations d'un Windows installé (Windows PowerShell 5.1), une par exécution.
+# Réparations d'un Windows installé (Windows PowerShell 4.0 et suivants), une par exécution.
 #
 # $NtlRepair : store, files, update, apps, recovery, boot ou wmi. $NtlFix : répare ; sinon ne fait que regarder.
 # $NtlIfNeeded : Windows Update et démarrage laissés tels quels si leur vérification est saine.

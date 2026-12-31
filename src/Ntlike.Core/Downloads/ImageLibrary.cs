@@ -253,6 +253,31 @@ public sealed class ImageLibrary(string folder, TimeProvider? time = null, strin
     /// <summary>Entrée enregistrée sous ce nom, ou null.</summary>
     public LibraryEntry? Find(string name) => ReadEntry(EntryPath(name));
 
+    /// <summary>
+    /// Build de Windows d'une image venue du catalogue de Microsoft par NTLike : son fichier ne donne que celui de sa base (19041 pour 19045). Null pour
+    /// tout autre fichier.
+    /// </summary>
+    /// <param name="path">Fichier téléchargé, support préparé, ou son <c>sources\install.*</c>.</param>
+    public static int? BuildOf(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var local = Path.TrimEndingDirectorySeparator(LocalPathFileSystem.PathForThisComputer(path.Trim().Trim('"')));
+        if (Path.GetDirectoryName(local) is { } parent && Path.GetFileName(parent).Equals("sources", StringComparison.OrdinalIgnoreCase))
+        {
+            local = Path.GetDirectoryName(parent) ?? local;
+        }
+
+        if (Path.GetDirectoryName(local) is not { Length: > 0 } folder)
+        {
+            return null;
+        }
+
+        var library = new ImageLibrary(folder);
+        return new[] { Path.GetFileName(local), Path.GetFileNameWithoutExtension(local) }.Select(library.Find).OfType<LibraryEntry>()
+            .FirstOrDefault(e => library.FilePath(e).Equals(local, StringComparison.OrdinalIgnoreCase) || (e.NeedsPreparation && library.MediaPath(e).Equals(local, StringComparison.OrdinalIgnoreCase)))
+            ?.Image?.WindowsBuild;
+    }
+
     /// <summary>État actuel d'une entrée.</summary>
     public LibraryItem Describe(LibraryEntry entry)
     {

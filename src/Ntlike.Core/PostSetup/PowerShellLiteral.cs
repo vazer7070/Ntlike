@@ -7,6 +7,15 @@ namespace Ntlike.Core.PostSetup;
 internal static class PowerShellLiteral
 {
     /// <summary>
+    /// Première ligne des scripts exécutés par un Windows installé : Windows 8.1 et Windows Server 2012 R2 ont PowerShell 4.0. Les tests
+    /// (<c>ScriptChecks</c>) y refusent ce qui est venu après.
+    /// </summary>
+    internal const string Requirement = "#Requires -Version 4.0";
+
+    /// <summary>Première build de Windows qui a PowerShell 4.0.</summary>
+    internal const int FirstBuild = 9600;
+
+    /// <summary>
     /// Chaîne entre apostrophes. PowerShell traite aussi U+2018, U+2019, U+201A et U+201B comme des apostrophes :
     /// toutes sont doublées.
     /// </summary>

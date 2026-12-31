@@ -49,11 +49,16 @@ public sealed record UpdateTarget
         };
     }
 
+    /// <summary>Version lue dans le registre de l'image, quand son fichier en laissait plusieurs possibles.</summary>
+    public UpdateTarget WithInstalledBuild(int? build) => Release.Candidates.FirstOrDefault(r => r.Build == build) is { } release
+        ? this with { Release = release, Support = WindowsSupport.For(release, EditionId) }
+        : this;
+
     /// <summary>Même chose, d'après une lecture déjà faite ; un magasin illisible ne prouve rien.</summary>
     public UpdateTarget With(SourceUpdates source)
     {
         ArgumentNullException.ThrowIfNull(source);
-        return this with
+        return WithInstalledBuild(source.InstalledBuild) with
         {
             Installed = source.Edition.Error is null ? source.Edition : null,
             Recovery = source.Recovery is { Error: null } recovery ? recovery : null,
@@ -75,19 +80,28 @@ public sealed record UpdateTarget
     /// <summary>Nom affiché (<c>Windows 11 25H2 x64</c>).</summary>
     public string Name => Release.Name + " " + ArchitectureText(Architecture);
 
-    /// <summary>Nom de dossier (<c>25H2-x64</c>, <c>Server2022-x64</c>).</summary>
+    /// <summary>
+    /// Nom de dossier (<c>Windows11-25H2-x64</c>, <c>Server2022-x64</c>) ; le build de la base quand la version n'est pas certaine
+    /// (<c>Windows10-19041-x64</c>).
+    /// </summary>
     public string FolderName => (Release.Family switch
     {
         WindowsFamily.Windows10 => "Windows10-",
         WindowsFamily.Windows11 => "Windows11-",
         _ => "Server",
-    } + Release.Label + "-" + ArchitectureText(Architecture)).Replace(' ', '-');
+    } + (Release.Candidates.Count > 0 ? Release.Build.ToString(CultureInfo.InvariantCulture) : Release.Label) + "-" + ArchitectureText(Architecture)).Replace(' ', '-');
+
+    /// <summary>Dossier que NTLike donnait à cette image, d'après la première version possible ; null si c'est le même.</summary>
+    internal string? FormerFolderName => Release.Candidates.Count > 0 ? (this with { Release = Release.Candidates[0] }).FolderName : null;
+
+    /// <summary>Identifiant d'édition, dont dépend la fin du support.</summary>
+    internal string? EditionId { get; init; }
 
     /// <summary>Cible d'une édition ; null si sa version ou son architecture n'est pas connue.</summary>
     public static UpdateTarget? From(WimImageInfo image)
     {
         ArgumentNullException.ThrowIfNull(image);
-        return WindowsReleases.Find(image.Build, image.IsServer) is { } release
+        return WindowsReleases.Of(image) is { } release
             && image.Architecture is ImageArchitecture.Amd64 or ImageArchitecture.Arm64 or ImageArchitecture.X86
             ? new UpdateTarget
             {
@@ -96,6 +110,7 @@ public sealed record UpdateTarget
                 Revision = image.ServicePackBuild,
                 Date = image.Created is { } created ? DateOnly.FromDateTime(created) : null,
                 Support = WindowsSupport.For(release, image.EditionId),
+                EditionId = image.EditionId,
             }
             : null;
     }
@@ -244,7 +259,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
     }
 
     /// <summary>Texte cherché dans le catalogue.</summary>
-    public static string Query(UpdateKind kind, WindowsRelease release, ImageArchitecture architecture) => Query(kind, release, architecture, withVersion: true);
+    public static string Query(UpdateKind kind, WindowsRelease release, ImageArchitecture architecture) => Query(kind, Family(release).First(), architecture, withVersion: true);
 
     /// <summary>Cherche les mises à jour, une recherche après l'autre. Un échec est porté par son conseil.</summary>
     /// <param name="target">Image.</param>
@@ -383,7 +398,7 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
     private async Task<IReadOnlyList<Candidate>> FindAsync(
         UpdateKind kind, UpdateTarget target, bool includePreviews, CatalogRead read, Reading reading, CancellationToken cancellationToken)
     {
-        foreach (var release in Family(target.Release))
+        foreach (var release in Family(target.Release).OrderByDescending(r => r.Build == target.Chosen?.Build && target.Release.Candidates.Contains(r)))
         {
             foreach (var withVersion in release.Build is 10240 or 22000 ? new[] { true, false } : [true])
             {
@@ -475,10 +490,16 @@ public sealed class UpdateAdvisor(IUpdateCatalog catalog)
 
     /// <summary>
     /// Versions servies par les mêmes mises à jour, la version demandée d'abord : le catalogue ne nomme pas toujours les versions
-    /// activées par un petit paquet au-dessus d'une autre.
+    /// activées par un petit paquet au-dessus d'une autre. Quand le fichier de l'image en laisse plusieurs possibles, la plus récente d'abord : c'est
+    /// elle qui reçoit encore des mises à jour, et elles servent toutes les autres.
     /// </summary>
     private static IEnumerable<WindowsRelease> Family(WindowsRelease release)
     {
+        if (release.Candidates.Count > 0)
+        {
+            return release.Candidates.Reverse();
+        }
+
         int[] shared = release switch
         {
             { Family: WindowsFamily.Windows11, Build: 26300 or 26200 } => [26200, 26100],

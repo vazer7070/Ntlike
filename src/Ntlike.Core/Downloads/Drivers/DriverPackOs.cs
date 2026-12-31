@@ -11,6 +11,9 @@ namespace Ntlike.Core.Downloads.Drivers;
 /// <param name="Architecture">Architecture.</param>
 public sealed partial record DriverPackOs(string Name, string? Version, bool IsWinPE = false, ImageArchitecture Architecture = ImageArchitecture.Amd64)
 {
+    /// <summary>Plus ancienne version possible, quand le fichier de l'image n'en dit pas une seule ; <see cref="Version"/> est alors la plus récente.</summary>
+    internal string? Since { get; init; }
+
     /// <summary>« Windows 11 24H2 », « Windows PE 11 ».</summary>
     public string Text => (IsWinPE ? "Windows PE " : "Windows ") + Suffix;
 
@@ -18,11 +21,14 @@ public sealed partial record DriverPackOs(string Name, string? Version, bool IsW
     public string ShortText => (IsWinPE ? "PE " : string.Empty) + Suffix;
 
     private string Suffix => Name
-        + (Version is null ? string.Empty : " " + Version)
+        + (Version is null ? string.Empty : Since is null ? " " + Version : $" {Since} à {Version}")
         + (Architecture is ImageArchitecture.Amd64 or ImageArchitecture.Unknown ? string.Empty : " " + ImageArchitectures.Tag(Architecture));
 
     /// <summary>Rang du numéro : 11, 10, 8.1…</summary>
     internal double Rank => double.TryParse(Name, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rank) ? rank : 0;
+
+    /// <summary>Un pack de cette version va à ce système.</summary>
+    internal bool Covers(string? version) => Version is null || version == Version || (Since is not null && VersionRankOf(version) >= VersionRankOf(Since) && VersionRankOf(version) <= VersionRank);
 
     /// <summary>Rang de la version, en année et mois (<c>1909</c>, <c>24H2</c> → 2410).</summary>
     internal int VersionRank => VersionRankOf(Version);
@@ -69,10 +75,14 @@ public sealed partial record DriverPackOs(string Name, string? Version, bool IsW
             return null;
         }
 
-        var release = WindowsReleases.Find(build, isServer: false)
+        var release = (image.IsServer ? WindowsReleases.Find(build, isServer: false) : WindowsReleases.Of(image))
             ?? WindowsReleases.All.Where(r => r.Family != WindowsFamily.Server && r.Build <= build).MaxBy(r => r.Build);
         var name = build switch { < 9200 => "7", < 9600 => "8", < 10240 => "8.1", < 22000 => "10", _ => "11" };
-        return new DriverPackOs(name, build < 10240 ? null : release?.Label, false, image.Architecture == ImageArchitecture.Unknown ? ImageArchitecture.Amd64 : image.Architecture);
+        var versions = release?.Candidates ?? [];
+        return new DriverPackOs(name, build < 10240 ? null : versions.Count > 0 ? versions[^1].Label : release?.Label, false, image.Architecture == ImageArchitecture.Unknown ? ImageArchitecture.Amd64 : image.Architecture)
+        {
+            Since = versions.Count > 0 ? versions[0].Label : null,
+        };
     }
 
     internal static int VersionRankOf(string? version)

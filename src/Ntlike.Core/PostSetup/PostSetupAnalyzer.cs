@@ -631,6 +631,11 @@ internal static partial class PostSetupAnalyzer
             sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.WingetUnsupportedBuild, $"winget n'est pas pris en charge sur la build {build} : ces paquets échoueront probablement.", "postSetup.software", "Il existe à partir de Windows 10 1809, et de Windows Server 2025 avec bureau.");
         }
 
+        if (model.HasWork && (context.Target?.Build ?? context.Target?.Info?.Build) < PowerShellLiteral.FirstBuild)
+        {
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.PowerShellTooOld, "PowerShell 4.0 absent avant Windows 8.1 et Server 2012 R2 : la post-installation ne s'exécutera pas.", "postSetup", "Sans objet si l'image contient déjà Windows Management Framework 4.0 ou 5.1.");
+        }
+
         CheckChocolateyAddress(model, sink);
         CheckLaunch(model, sink);
         if (model.NeedsPostSetup && model.Launch == PostSetupLaunch.SetupComplete && context.Target?.Info is { } info && !string.IsNullOrWhiteSpace(info.EditionId))

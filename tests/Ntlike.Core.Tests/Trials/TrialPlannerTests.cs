@@ -155,6 +155,19 @@ public sealed class TrialPlannerTests
         Assert.DoesNotContain(Plan(preset).Issues, i => i.Code == TrialIssues.NoAccount);
     }
 
+    /// <summary>PowerShell Direct n'existe pas dans un Windows antérieur à Windows 10 et Server 2016.</summary>
+    [Theory]
+    [InlineData(9600, true)]
+    [InlineData(14393, false)]
+    public void WindowsThatHyperVCannotEnter_IsSaid(int build, bool isTooOld)
+    {
+        var edition = Edition(1, "Windows Server", "ServerStandard");
+        (edition.InstallationType, edition.Build) = ("Server", build);
+        var plan = TrialPlanner.Create(Request(TrialRunnerTests.Preset(), Iso), Inputs().SetEditions(Iso, edition));
+        Assert.Equal(isTooOld, plan.OpensNoSession);
+        Assert.Equal(isTooOld ? 1 : 0, plan.Issues.Count(i => i is { Code: TrialIssues.NoAccount, Severity: IssueSeverity.Warning, Message.Length: <= 120 }));
+    }
+
     [Fact]
     public void KeysAreSent_UnlessTheIsoStartsWithoutOne()
     {
@@ -354,6 +367,25 @@ public sealed class TrialPlannerTests
         (edition.InstallationType, edition.Build) = (installation, 20348);
         var plan = TrialPlanner.Create(Request(preset, Iso), Inputs().SetEditions(Iso, edition));
         Assert.Equal(waits, plan.Issues.Any(i => i is { Code: TrialIssues.Unanswered, Path: "unattend.localAccounts" }));
+    }
+
+    /// <summary>Un nom demandé au premier démarrage le fait attendre, comme un compte ou un disque manquant.</summary>
+    [Theory]
+    [InlineData(ComputerNameMode.Prompt, "Client", true, true)]
+    [InlineData(ComputerNameMode.Prompt, "Client", false, false)]
+    [InlineData(ComputerNameMode.Prompt, "Server", true, false)]
+    [InlineData(ComputerNameMode.Random, "Client", true, false)]
+    public void AComputerNameAskedAtTheFirstStart_IsSaid(ComputerNameMode mode, string installation, bool isAnswered, bool waits)
+    {
+        var preset = TrialRunnerTests.Preset();
+        preset.Unattend.Enabled = isAnswered;
+        preset.Unattend.ComputerNameMode = mode;
+        var edition = Edition(1, "Windows", "Edition");
+        (edition.InstallationType, edition.Build) = (installation, installation == "Server" ? 20348 : 26100);
+        var issue = TrialPlanner.Create(Request(preset, Iso), Inputs().SetEditions(Iso, edition)).Issues.SingleOrDefault(i => i.Path == "unattend.computerNameMode");
+        Assert.Equal(waits ? (TrialIssues.Unanswered, IssueSeverity.Warning, true) : (null, IssueSeverity.Info, false),
+            (issue?.Code, issue?.Severity ?? IssueSeverity.Info, issue?.Message.EndsWith("le premier démarrage attendra quelqu'un.", StringComparison.Ordinal) ?? false));
+        Assert.True((issue?.Message.Length ?? 0) <= 120);
     }
 
     [Theory]

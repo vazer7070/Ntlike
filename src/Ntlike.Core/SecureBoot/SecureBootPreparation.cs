@@ -84,7 +84,7 @@ public static class SecureBootPreparation
     {
         var s = new StringBuilder();
         void Line(string text = "") => s.Append(text).Append(NewLine);
-        Line("#Requires -Version 5.1");
+        Line(PowerShellLiteral.Requirement);
         Line("# " + PowerShellLiteral.SingleLine(EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300));
         Line("param([Parameter(Mandatory = $true)][ValidateSet('Deploy', 'Revoke', 'Svn', 'Stop')][string]$Action, [switch]$Last)");
         Line("$ErrorActionPreference = 'Stop'");

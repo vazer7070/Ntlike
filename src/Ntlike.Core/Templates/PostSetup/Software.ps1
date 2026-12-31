@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Bibliothèque NTLike de post-installation : logiciels et scripts (Windows PowerShell 5.1).
+# Bibliothèque NTLike de post-installation : logiciels et scripts (Windows PowerShell 4.0 et suivants).
 #
 # Chaque logiciel est décrit par une table générée ($script:NtlikeSoftware['NN-nom']) :
 #   Key, Name, Kind (Msi, Exe, Msix, Winget, Chocolatey, PowerShell, Command, Registry), Folder (relatif à
@@ -187,7 +187,7 @@ function New-NtlikeSecretLauncher {
     $null = Get-NtlikeItemArguments -Item $Item
     $text = ''
     foreach ($pair in @(@('ntlTarget', $Path), @('ntlSecretFile', (Join-Path $NtlikeRoot $Item.SecretFile)), @('ntlText', [string]$Item.Arguments))) {
-        $text += "`${0} = '{1}'`r`n" -f $pair[0], [System.Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($pair[1])
+        $text += "`${0} = {1}`r`n" -f $pair[0], (ConvertTo-NtlikeQuoted -Text $pair[1])
     }
 
     $launcher = Join-Path $env:TEMP ('ntlike-{0}.ps1' -f [Guid]::NewGuid().ToString('N'))

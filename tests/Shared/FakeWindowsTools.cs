@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Compose;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
@@ -49,14 +50,20 @@ internal sealed partial class FakeWindowsTools : IProcessRunner, IDismService, I
         [WinRe] = new TestWim().Image("WindowsPE", "26100.1", "fr-FR", new Dictionary<string, byte[]> { [Hive] = [], ["Windows/System32/winpeshl.ini"] = "x"u8.ToArray() }).ToArray(),
     };
 
+    /// <summary>
+    /// Build et révision qu'écrit le fichier d'une image : celui de la base de maintenance, comme sur les supports de Microsoft (26100 pour
+    /// un support 25H2, 19041 pour un support 22H2 de Windows 10).
+    /// </summary>
+    public static string Written(string build) => string.Create(CultureInfo.InvariantCulture, $"{DismCompatibility.ServicingBaseBuild(int.Parse(build.Split('.')[0], CultureInfo.InvariantCulture))}.{build.Split('.')[1]}");
+
     /// <summary>install.wim de ces éditions.</summary>
     public static TestWim Install(string build, string language, params string[] editions) =>
-        editions.Aggregate(new TestWim(), (wim, edition) => wim.Image(edition, build, language, Edition()));
+        editions.Aggregate(new TestWim(), (wim, edition) => wim.Image(edition, Written(build), language, Edition()));
 
     /// <summary>boot.wim : Windows PE et le programme d'installation.</summary>
     public static TestWim Boot(string build, string language = "fr-FR") => new TestWim()
-        .Image("WindowsPE", build, language, new Dictionary<string, byte[]> { [Hive] = [], ["Windows/System32/a.txt"] = "x"u8.ToArray() })
-        .Image("WindowsPE", build, language, new Dictionary<string, byte[]> { [Hive] = [], ["sources/setup.exe"] = Encoding.UTF8.GetBytes("setup " + build) });
+        .Image("WindowsPE", Written(build), language, new Dictionary<string, byte[]> { [Hive] = [], ["Windows/System32/a.txt"] = "x"u8.ToArray() })
+        .Image("WindowsPE", Written(build), language, new Dictionary<string, byte[]> { [Hive] = [], ["sources/setup.exe"] = Encoding.UTF8.GetBytes("setup " + build) });
 
     /// <summary>Support complet, dans un dossier.</summary>
     public static string Media(string folder, string build, params string[] editions)
@@ -71,10 +78,10 @@ internal sealed partial class FakeWindowsTools : IProcessRunner, IDismService, I
     public static byte[] Esd(string build, string language, params string[] editions)
     {
         var wim = new TestWim()
-            .Image("Windows Setup Media", build, language, new Dictionary<string, byte[]> { ["setup.exe"] = "setup"u8.ToArray(), ["sources/lang.ini"] = "x"u8.ToArray() })
-            .Image("WindowsPE", build, language, new Dictionary<string, byte[]> { [Hive] = [] })
-            .Image("WindowsPE", build, language, new Dictionary<string, byte[]> { [Hive] = [], ["sources/setup.exe"] = "setup"u8.ToArray() });
-        return editions.Aggregate(wim, (w, e) => w.Image(e, build, language, Edition())).ToArray();
+            .Image("Windows Setup Media", Written(build), language, new Dictionary<string, byte[]> { ["setup.exe"] = "setup"u8.ToArray(), ["sources/lang.ini"] = "x"u8.ToArray() })
+            .Image("WindowsPE", Written(build), language, new Dictionary<string, byte[]> { [Hive] = [] })
+            .Image("WindowsPE", Written(build), language, new Dictionary<string, byte[]> { [Hive] = [], ["sources/setup.exe"] = "setup"u8.ToArray() });
+        return editions.Aggregate(wim, (w, e) => w.Image(e, Written(build), language, Edition())).ToArray();
     }
 
     public async Task<ProcessResult> RunAsync(ProcessRequest request, Action<string>? outputLine = null, CancellationToken cancellationToken = default)
@@ -245,7 +252,7 @@ internal sealed partial class FakeWindowsTools : IProcessRunner, IDismService, I
 
         // Comme DISM : la révision de l'édition est celle de la mise à jour cumulative ajoutée.
         var version = Encoding.UTF8.GetString(files.GetValueOrDefault(Hive) ?? []).Split('\n').Where(p => p.Contains("RollupFix", StringComparison.Ordinal)).Select(p => string.Join('.', p.Split('~')[^1].Split('.')[..2])).LastOrDefault();
-        images[index - 1] = images[index - 1] with { Version = version ?? images[index - 1].Version, Files = files };
+        images[index - 1] = images[index - 1] with { Version = version is null ? images[index - 1].Version : Written(version), Files = files };
         Save(image, images);
     }
 

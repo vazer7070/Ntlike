@@ -19,7 +19,7 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
 
 ## Décisions
 
-- Un seul script par usage, en Windows PowerShell 5.1, sans NTLike : l'ordinateur, la tâche planifiée, un partage et FOG lancent le même texte.
+- Un seul script par usage, en Windows PowerShell (4.0 et suivants), sans NTLike : l'ordinateur, la tâche planifiée, un partage et FOG lancent le même texte.
 - `InstalledHost.RunAsync` compose un modèle avec ses variables, l'exécute, puis lit la ligne `##ntlike result <base64 JSON>`.
 - Le plan nomme l'ordinateur ; le script reçoit ce nom (`-Computer`) et s'arrête s'il n'est pas le bon.
 - Les retraits sont ceux d'une image (`Templates/Components`). La comparaison remplace `Invoke-NtlRemoval` par une fonction qui note.

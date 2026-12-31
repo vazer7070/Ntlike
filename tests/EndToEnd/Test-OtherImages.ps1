@@ -8,7 +8,8 @@
   2. « info » et « image inventory » comparés à ce que DISM et le registre disent de l'image montée ; Server Core aussi, quand il y est.
   3. Plan sans erreur, construction, puis ISO montée en lecture seule : ce qui est demandé est absent ou ajouté, le reste n'a pas bougé, et
      le rapport de construction dit la même chose.
-  4. « trial run » sur cette ISO, puis lecture de la machine sans NTLike.
+  4. « trial run » sur cette ISO, puis lecture de la machine sans NTLike. Hyper-V n'ouvre pas de session dans Windows Server 2012 R2 : sa
+     machine est lue éteinte, sur son disque, et ce qui ne s'y lit pas est marqué « ignoré ».
   À lancer en administrateur sur une machine jetable, avec Hyper-V. 80 Go libres pour windows11 et windows10, 60 pour les autres.
   Code de sortie : 0, ou 1 après un échec.
 .PARAMETER System
@@ -27,7 +28,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Program,
-    [Parameter(Mandatory)] [ValidateSet('windows11', 'windows10', 'server-2025', 'server-2022', 'server-2019', 'server-2016')] [string] $System,
+    [Parameter(Mandatory)] [ValidateSet('windows11', 'windows10', 'server-2025', 'server-2022', 'server-2019', 'server-2016', 'server-2012r2')] [string] $System,
     [string] $Image = '',
     [string] $WorkDirectory = 'D:\images',
     [string] $ReportDirectory = (Join-Path $WorkDirectory 'rapport'),
@@ -46,6 +47,8 @@ $mount = Join-Path $WorkDirectory 'montage'
 $builtDisc = Join-Path $space 'Output\Win11-perso.iso'
 $presetFile = Join-Path $WorkDirectory 'poste.ntlike.json'
 $isServer = $System -like 'server-*'
+# Avant Windows 10 et Server 2016 : ni session par Hyper-V, ni capacités, ni contrôle de la puce TPM.
+$isOld = $System -eq 'server-2012r2'
 $isReadme = $System -eq 'windows11'
 $machineName = 'ESSAI-VM'
 $marker = 'NTLikeEssai'
@@ -247,9 +250,9 @@ function Select-Wish([string[]] $Names, [string[]] $Wishes, [int] $Count = 1) { 
 function Export-Driver([int] $Build, [string] $Folder) {
     $found = foreach ($driver in Get-WindowsDriver -Online) {
         if (-not (Test-Path -LiteralPath $driver.OriginalFileName)) { continue }
-        # Sections de modèles « NTamd64.10.0...17763 » : sans numéro, elles valent pour tout Windows.
+        # Sections de modèles « NTamd64.10.0...17763 » : sans numéro de build, elles valent dès Windows 10 ; sans rien, pour tout Windows.
         $text = Get-Content -LiteralPath $driver.OriginalFileName -Raw
-        $builds = @([regex]::Matches($text, '(?i)NTamd64(?:\.(\d*)\.?(\d*)\.?(\d*)\.?(\d*)\.?(\d*))?') | ForEach-Object { if ($_.Groups[5].Value) { [int] $_.Groups[5].Value } else { 0 } })
+        $builds = @([regex]::Matches($text, '(?i)NTamd64(?:\.(\d*)\.?(\d*)\.?(\d*)\.?(\d*)\.?(\d*))?') | ForEach-Object { if ($_.Groups[5].Value) { [int] $_.Groups[5].Value } elseif ($_.Groups[1].Value -eq '10') { 10240 } else { 0 } })
         if (-not $builds.Count -or ($builds | Measure-Object -Minimum).Minimum -gt $Build) { continue }
         [pscustomobject]@{ Published = $driver.Driver; File = $driver.OriginalFileName; Size = (Get-ChildItem -LiteralPath (Split-Path -Parent $driver.OriginalFileName) -Recurse -File | Measure-Object Length -Sum).Sum
             Services = @([regex]::Matches($text, '(?im)^\s*AddService\s*=\s*"?([^,"\s]+)') | ForEach-Object { $_.Groups[1].Value }) }
@@ -455,6 +458,21 @@ function Test-VirtualTpm {
     }
 }
 
+# Ouvre le disque d'une machine éteinte et rend ce que le bloc lit dans chacune de ses grandes partitions, dont il reçoit la racine.
+function Read-MachineDisk([string] $Machine, [scriptblock] $Reading) {
+    $disk = "$(@(Read-HyperV { Get-VMHardDiskDrive -VMName $Machine -ErrorAction Stop })[0].Path)"
+    try {
+        Mount-DiskImage -ImagePath $disk | Out-Null
+        Start-Sleep -Seconds 5
+        $number = (Get-DiskImage -ImagePath $disk).Number
+        foreach ($partition in @(Get-Partition -DiskNumber $number -ErrorAction SilentlyContinue | Where-Object Size -gt 10GB)) {
+            $letter = "$($partition.DriveLetter)".Trim([char[]] @(0, 32))
+            if ($letter) { & $Reading "${letter}:\" } else { Write-Host "Partition $($partition.PartitionNumber) sans lettre." }
+        }
+    }
+    finally { Dismount-DiskImage -ImagePath $disk -ErrorAction SilentlyContinue | Out-Null }
+}
+
 function Get-Account([string] $Name) { New-Object Management.Automation.PSCredential ".\$Name", ([Net.NetworkCredential]::new('', $env:NTLIKE_ESSAI_MOTDEPASSE).SecurePassword) }
 
 function Show-Picture([string] $Label, [string] $Path) {
@@ -487,17 +505,7 @@ function Show-Installation {
         catch { Write-Host "Session dans $name : $($_.Exception.Message)" }
         try {
             Stop-VM -Name $name -TurnOff -Force -ErrorAction SilentlyContinue
-            $disk = "$(@(Read-HyperV { Get-VMHardDiskDrive -VMName $name -ErrorAction Stop })[0].Path)"
-            try {
-                Mount-DiskImage -ImagePath $disk | Out-Null
-                Start-Sleep -Seconds 5
-                $number = (Get-DiskImage -ImagePath $disk).Number
-                foreach ($partition in @(Get-Partition -DiskNumber $number -ErrorAction SilentlyContinue | Where-Object Size -gt 10GB)) {
-                    $letter = "$($partition.DriveLetter)".Trim([char[]] @(0, 32))
-                    if ($letter) { & $reading "${letter}:\" | ForEach-Object { Write-Host "$_" } } else { Write-Host "Partition $($partition.PartitionNumber) sans lettre." }
-                }
-            }
-            finally { Dismount-DiskImage -ImagePath $disk -ErrorAction SilentlyContinue | Out-Null }
+            Read-MachineDisk $name $reading | ForEach-Object { Write-Host "$_" }
         }
         catch { Write-Host "Disque de $name : $($_.Exception.Message)" }
     }
@@ -527,10 +535,12 @@ function Confirm-Trial($Result) {
         foreach ($check in $list[$state]) { Write-Host ('  {0} | {1} / {2} : « {3} » {4}' -f $state, $check.section, $check.name, (Get-JsonValue $check 'actual'), (Get-JsonValue $check 'expected')) }
     }
     Confirm-None 'Essai : aucun contrôle en échec' @($list.failed | ForEach-Object { "$($_.section) / $($_.name) : $(Get-JsonValue $_ 'actual')" }) @(Get-JsonValue $Result 'checks').Count 'contrôles'
-    $awaited = @('Installation / Windows installé', 'Installation / Post-installation', 'Nom et domaine / Nom', 'Région / Langue de Windows', 'Secrets / Secrets du preset', 'Image / Image de cette construction') +
+    $awaited = if ($isOld) { 'Installation / Installation finie', 'Image / Image de cette construction', 'Services / Conforme au preset' } else { @('Installation / Windows installé', 'Installation / Post-installation', 'Nom et domaine / Nom', 'Région / Langue de Windows', 'Secrets / Secrets du preset', 'Image / Image de cette construction') +
         # Sans la liste des applications, que Server Core n'a pas, la comparaison est dite incomplète.
         @(if ($script:chosenEdition.InstallationType -ne 'Server Core') { 'Services / Conforme au preset' }) +
         @($script:asked.Accounts | ForEach-Object { "Comptes / $_" }) + @($script:asked.Software | ForEach-Object { "Logiciels / $_" })
+    }
+    if ($isOld) { Confirm-Equal 'Essai : machine lue sur son disque' 'sur le disque, machine éteinte' (Get-JsonValue $Result 'reading') }
     $right = @($list.right | ForEach-Object { "$($_.section) / $($_.name)" })
     Confirm-None 'Essai : contrôles conformes attendus' @($awaited | Where-Object { $right -notcontains $_ }) $awaited.Count 'contrôles'
 }
@@ -562,19 +572,54 @@ $guestReading = {
     [pscustomobject] $facts
 }
 
+# Les mêmes valeurs, lues sur le disque de la machine éteinte. Ce que seul un Windows en marche dit commence par « non lu ».
+function Read-GuestDisk([string] $Machine, [string[]] $Services, [string[]] $Values) {
+    if ("$(Read-HyperV { Get-VM -Name $Machine -ErrorAction Stop } | ForEach-Object State)" -ne 'Off') { Stop-VM -Name $Machine -Force }
+    $found = Read-MachineDisk $Machine {
+        param([string] $Root)
+        if (-not (Test-Path -LiteralPath (Join-Path $Root 'Windows\System32\config\SYSTEM'))) { return }
+        $select = [int] (Use-Hive $Root 'SYSTEM' { param($Hive) Get-RegistryValue $Hive 'Select' 'Current' })
+        $control = 'ControlSet{0:000}\Control' -f $select
+        $readings = [ordered]@{
+            Nom = { Use-Hive $Root 'SYSTEM' { param($Hive) Get-RegistryValue $Hive "$control\ComputerName\ComputerName" 'ComputerName' } }
+            Edition = { (Use-Hive $Root 'SOFTWARE' { param($Hive) foreach ($value in 'EditionID', 'InstallationType', 'CurrentBuild') { Get-RegistryValue $Hive 'Microsoft\Windows NT\CurrentVersion' $value } }) -join ' ' }
+            Langue = { (Use-Hive $Root 'SYSTEM' { param($Hive) $key = $Hive.OpenSubKey("$control\MUI\UILanguages"); try { $key.GetSubKeyNames() } finally { $key.Close() } }) -join ', ' }
+            Compte = { 'non lu : machine éteinte' }
+            Construction = { Get-BuildIdentity $Root }
+            Commande = { [IO.File]::ReadAllText((Join-Path $Root 'fait.txt')).Trim() }
+            Applications = { 'non lu : machine éteinte' }
+            Provisionnees = { @(Get-AppxProvisionedPackage -Path $Root | ForEach-Object { $_.DisplayName }) }
+            Capacites = { 'non lu : ce Windows n''a pas de capacités' }
+            Fonctionnalites = { @(Get-WindowsOptionalFeature -Path $Root | Where-Object { "$($_.State)" -eq 'Enabled' } | ForEach-Object { $_.FeatureName }) }
+            Taches = { @(Get-TaskList $Root) }
+            Pilotes = { @(Get-WindowsDriver -Path $Root | ForEach-Object { Split-Path -Leaf $_.OriginalFileName }) }
+            Demarrages = { $list = @(Get-ServiceList $Root); @(foreach ($wanted in $Services) { $service = $list | Where-Object Name -eq $wanted; if ($service) { "$wanted $($service.Start)" } else { "$wanted absent" } }) }
+            Valeurs = { @(foreach ($wanted in $Values) { $part = $wanted.Split('|'); "$wanted|$(Use-Hive $Root 'SOFTWARE' { param($Hive) Get-RegistryValue $Hive ($part[0] -replace '^SOFTWARE\\', '') $part[1] })" }) }
+        }
+        $facts = [ordered]@{}
+        foreach ($fact in $readings.Keys) { $facts[$fact] = try { & $readings[$fact] } catch { "illisible : $($_.Exception.Message)" } }
+        [pscustomobject] $facts
+    }
+    if (-not $found) { throw "Aucun Windows sur le disque de $Machine." }
+    @($found)[0]
+}
+
 # Éléments retirés de l'image et toujours là une fois Windows installé. Une liste que ce Windows n'a pas est ignorée.
 function Confirm-Absent([string] $Label, [string[]] $Gone, $Found) {
     $text = "$(@($Found) | Select-Object -First 1)"
+    if ($text -like 'non lu*') { Add-Check "Dans la machine : $Label" 'IGNORE' $text; return }
     if ($text -like 'illisible*') { Add-Check "Dans la machine : $Label" $(if ($Gone.Count) { 'ECHEC' } else { 'IGNORE' }) $text; return }
     Confirm-None "Dans la machine : $Label" @($Gone | Where-Object { @($Found) -contains $_ }) $Gone.Count 'absents' -Optional
 }
 
 function Confirm-Guest([string] $Name) {
-    if ("$(Read-HyperV { Get-VM -Name $Name -ErrorAction Stop } | ForEach-Object State)" -ne 'Running') { Start-VM -Name $Name }
     $values = @(Get-ExpectedValue)
     $arguments = @(, [string[]] @($script:asked.ServicesOff + $script:asked.ServicesGone)) + @(, [string[]] @($values | ForEach-Object { "$($_[0])|$($_[1])" }))
     $guest = $null
+    if ($isOld) { $guest = Read-GuestDisk $Name @arguments }
+    elseif ("$(Read-HyperV { Get-VM -Name $Name -ErrorAction Stop } | ForEach-Object State)" -ne 'Running') { Start-VM -Name $Name }
     foreach ($attempt in 1..36) {
+        if ($guest) { break }
         try { $guest = Invoke-Command -VMName $Name -Credential (Get-Account $script:asked.Accounts[0]) -ScriptBlock $guestReading -ArgumentList $arguments -ErrorAction Stop; break }
         catch {
             if ($attempt -eq 36) { throw }
@@ -585,7 +630,8 @@ function Confirm-Guest([string] $Name) {
     Confirm-Equal 'Dans la machine : nom' $machineName $guest.Nom
     Confirm-Equal 'Dans la machine : édition, type, build' "$($script:chosenEdition.EditionId) $($script:chosenEdition.InstallationType) $script:installedBuild" $guest.Edition
     Confirm-Equal 'Dans la machine : langue' $script:language $guest.Langue
-    Confirm-Equal 'Dans la machine : compte administrateur' "$($script:asked.Accounts[0]) True" $guest.Compte
+    if ($isOld) { Add-Check 'Dans la machine : compte administrateur' 'IGNORE' $guest.Compte }
+    else { Confirm-Equal 'Dans la machine : compte administrateur' "$($script:asked.Accounts[0]) True" $guest.Compte }
     Confirm-Equal 'Dans la machine : construction' $script:journal.id $guest.Construction
     if ($script:asked.Software -contains 'Commande') { Confirm-Equal 'Dans la machine : commande de la post-installation' 'fait' $guest.Commande }
     Confirm-Absent 'applications retirées' $script:asked.Apps $guest.Applications
@@ -621,8 +667,9 @@ try {
             Write-Host $answer.Text
             Confirm-Equal 'ntlike trial host' '0 ready' "$($answer.Code) $(Get-JsonValue ($answer.Text | ConvertFrom-Json) 'state')"
             if ($answer.Code -ne 0) { throw "Hyper-V n'est pas prêt." }
-            $script:hasTpm = Test-VirtualTpm
-            if (-not $script:hasTpm) { Add-Check 'Puce TPM virtuelle' 'IGNORE' "Hyper-V n'en donne pas ici : la machine s'en passe" }
+            $script:hasTpm = -not $isOld -and (Test-VirtualTpm)
+            if ($isOld) { Add-Check 'Puce TPM virtuelle' 'IGNORE' "ce Windows n'en demande pas" }
+            elseif (-not $script:hasTpm) { Add-Check 'Puce TPM virtuelle' 'IGNORE' "Hyper-V n'en donne pas ici : la machine s'en passe" }
             $script:memory = Get-VmMemory $MemoryMegabytes -Reserve 1000
             if ($isReadme) { Initialize-TestNetwork }
         }
@@ -639,7 +686,8 @@ try {
             if ($script:lastCode -in 0, 2 -or $script:Clock.Elapsed.TotalMinutes -gt $TimeLimit / 2) { break }
         }
         if ($script:lastCode -eq 2 -and ($script:lastSaid -join ' ') -match 'Langue absente') {
-            Add-Check 'Image en français' 'ECHEC' ($script:lastSaid -join ' ')
+            # Microsoft peut n'avoir gardé l'évaluation d'un ancien Windows qu'en anglais.
+            Add-Check 'Image en français' $(if ($isOld) { 'IGNORE' } else { 'ECHEC' }) ($script:lastSaid -join ' ')
             $script:lines[0] = $script:lines[0].Replace('fr-FR', 'en-US')
             $path = Invoke-Line $script:lines[0] 'source'
         }

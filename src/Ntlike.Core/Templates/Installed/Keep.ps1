@@ -1,5 +1,5 @@
 # =============================================================================
-# Tâche qui refait les retraits : est-elle là, et qu'a-t-elle fait la dernière fois (Windows PowerShell 5.1).
+# Tâche qui refait les retraits : est-elle là, et qu'a-t-elle fait la dernière fois (Windows PowerShell 4.0 et suivants).
 # =============================================================================
 
 function Get-NtlKeep {

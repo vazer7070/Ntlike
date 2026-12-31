@@ -54,9 +54,6 @@ internal sealed record PostSetupJoinSettings(
 /// </summary>
 internal static class DomainJoinScripts
 {
-    /// <summary>SID du groupe local Administrateurs (nom localisé selon la langue).</summary>
-    public const string AdministratorsSid = "S-1-5-32-544";
-
     /// <summary>NERR_UserExists (lmerr.h) : un compte du même nom existe ; la jonction est retentée une fois sans création.</summary>
     public const int AccountExistsError = 2224;
 
@@ -265,7 +262,9 @@ internal static class DomainJoinScripts
         Line();
         Line("    # Identifiants du compte de jonction (jamais journalisés).");
         Line($"    $ntlJoinUser = {q(settings.Username)}");
-        Line($"    $ntlJoinPassword = [System.Net.NetworkCredential]::new('', {q(settings.Password)}).SecurePassword");
+        Line("    $ntlJoinSecret = New-Object System.Net.NetworkCredential");
+        Line($"    $ntlJoinSecret.Password = {q(settings.Password)}");
+        Line("    $ntlJoinPassword = $ntlJoinSecret.SecurePassword");
         Line("    $ntlCredential = New-Object -TypeName System.Management.Automation.PSCredential -ArgumentList $ntlJoinUser, $ntlJoinPassword");
         Line("    $ntlJoinParameters = @{ DomainName = $ntlDomainName; Credential = $ntlCredential; Options = @('JoinWithNewName', 'AccountCreate'); Force = $true; ErrorAction = 'Stop' }");
         if (!string.IsNullOrWhiteSpace(settings.OrganizationalUnit))
@@ -525,17 +524,12 @@ internal static class DomainJoinScripts
         line($"{indent}$ntlMissing = @()");
         line($"{indent}foreach ($ntlMember in {PowerShellLiteral.Array(members)}) {{");
         line($"{indent}    try {{");
-        line($"{indent}        Add-LocalGroupMember -SID '{AdministratorsSid}' -Member $ntlMember -ErrorAction Stop");
-        line($"{indent}        Write-NtlikeLog -Message \"$ntlMember ajouté aux administrateurs locaux.\"");
+        line($"{indent}        if (Add-NtlikeAdministrator -Member $ntlMember) {{ Write-NtlikeLog -Message \"$ntlMember ajouté aux administrateurs locaux.\" }}");
+        line($"{indent}        else {{ Write-NtlikeLog -Message \"$ntlMember est déjà administrateur local.\" }}");
         line($"{indent}    }}");
         line($"{indent}    catch {{");
-        line($"{indent}        if ($_.FullyQualifiedErrorId -like 'MemberExists*') {{");
-        line($"{indent}            Write-NtlikeLog -Message \"$ntlMember est déjà administrateur local.\"");
-        line($"{indent}        }}");
-        line($"{indent}        else {{");
-        line($"{indent}            $ntlMissing += $ntlMember");
-        line($"{indent}            Write-NtlikeLog -Message \"Impossible d'ajouter $ntlMember aux administrateurs locaux : $($_.Exception.Message)\" -Level Warning");
-        line($"{indent}        }}");
+        line($"{indent}        $ntlMissing += $ntlMember");
+        line($"{indent}        Write-NtlikeLog -Message \"Impossible d'ajouter $ntlMember aux administrateurs locaux : $($_.Exception.Message)\" -Level Warning");
         line($"{indent}    }}");
         line($"{indent}}}");
         line($"{indent}if ($ntlMissing.Count -gt 0) {{");

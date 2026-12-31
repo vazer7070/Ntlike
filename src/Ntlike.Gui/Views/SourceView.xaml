@@ -184,7 +184,7 @@
                       </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
-                  <DataGridTextColumn Header="Version" Width="124" SortMemberPath="Info.Build" Binding="{Binding Version, Mode=OneWay}">
+                  <DataGridTextColumn Header="Version" Width="168" SortMemberPath="Info.Build" Binding="{Binding Version, Mode=OneWay}">
                     <DataGridTextColumn.ElementStyle>
                       <Style TargetType="TextBlock">
                         <Setter Property="TextTrimming" Value="CharacterEllipsis" />

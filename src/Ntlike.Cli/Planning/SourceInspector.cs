@@ -1,3 +1,4 @@
+using Ntlike.Core.Downloads;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -53,7 +54,7 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
                 }
 
                 var image = FindInstallImage(source);
-                return await UseAsync(new SourceInspection(source, kind, image, await ReadImagesAsync(image, indexes, progress, cancellationToken).ConfigureAwait(false), null), whileOpen).ConfigureAwait(false);
+                return await UseAsync(new SourceInspection(source, kind, image, await ReadImagesAsync(source, image, indexes, progress, cancellationToken).ConfigureAwait(false), null), whileOpen).ConfigureAwait(false);
 
             default:
                 if (!files.FileExists(source))
@@ -61,7 +62,7 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
                     throw new CliException(ExitCodes.InvalidArguments, $"Fichier image introuvable : {source}");
                 }
 
-                return await UseAsync(new SourceInspection(source, kind, source, await ReadImagesAsync(source, indexes, progress, cancellationToken).ConfigureAwait(false), null), whileOpen).ConfigureAwait(false);
+                return await UseAsync(new SourceInspection(source, kind, source, await ReadImagesAsync(source, source, indexes, progress, cancellationToken).ConfigureAwait(false), null), whileOpen).ConfigureAwait(false);
         }
     }
 
@@ -98,7 +99,7 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
             var root = Value(lines, DriveMarker)
                        ?? throw new CliException(ExitCodes.ExecutionFailed, "L'ISO est monté, mais aucune lettre de lecteur ne lui a été attribuée.", "Montez l'ISO dans l'Explorateur, puis indiquez son lecteur comme source.");
             var image = FindInstallImage(root);
-            var images = await ReadImagesAsync(image, indexes, progress, cancellationToken).ConfigureAwait(false);
+            var images = await ReadImagesAsync(iso, image, indexes, progress, cancellationToken).ConfigureAwait(false);
             return await UseAsync(new SourceInspection(iso, SourceKind.Iso, image, images, Value(lines, LabelMarker)), whileOpen).ConfigureAwait(false);
         }
         finally
@@ -139,7 +140,7 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
             $"{root} n'est pas un support Windows : ni install.wim, ni install.esd, ni install.swm dans le dossier sources.");
     }
 
-    private async Task<IReadOnlyList<WimImageInfo>> ReadImagesAsync(string imageFile, IReadOnlyCollection<int> indexes, Action<string>? progress, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<WimImageInfo>> ReadImagesAsync(string source, string imageFile, IReadOnlyCollection<int> indexes, Action<string>? progress, CancellationToken cancellationToken)
     {
         progress?.Invoke($"Lecture des éditions : {imageFile}");
         var summary = await dism.GetImageInfoAsync(imageFile, cancellationToken).ConfigureAwait(false);
@@ -152,7 +153,9 @@ internal sealed class SourceInspector(IDismService dism, IProcessRunner runner, 
                 : await dism.GetImageInfoAsync(imageFile, item.Index, cancellationToken).ConfigureAwait(false));
         }
 
-        return images;
+        // Une image que NTLike a téléchargée est d'une version connue ; son fichier n'en dit que la base.
+        var build = ImageLibrary.BuildOf(source);
+        return [.. images.Select(i => i.WithInstalledBuild(build))];
     }
 
     private static string? Value(IEnumerable<string> lines, string marker) =>

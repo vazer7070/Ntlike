@@ -271,7 +271,7 @@ public static class InstalledUpgrade
     }
 
     /// <summary>
-    /// Script autonome (Windows PowerShell 5.1) : <c>-Action Check</c> (défaut), <c>Scan</c>, <c>Upgrade</c> ou <c>Result</c>.
+    /// Script autonome (Windows PowerShell 4.0 et suivants) : <c>-Action Check</c> (défaut), <c>Scan</c>, <c>Upgrade</c> ou <c>Result</c>.
     /// Codes : 0, 3010 redémarrage, 7 échec, 10 mise à niveau impossible.
     /// </summary>
     /// <param name="options">Options du preset.</param>
@@ -281,7 +281,7 @@ public static class InstalledUpgrade
         ArgumentNullException.ThrowIfNull(options);
         var s = new StringBuilder();
         void Line(string text = "") => s.Append(text).Append("\r\n");
-        Line("#Requires -Version 5.1");
+        Line(PowerShellLiteral.Requirement);
         Line("# " + PowerShellLiteral.SingleLine(Catalog.EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300));
         Line("# Mise à niveau sur place. Check contrôle, Scan demande à Setup, Upgrade lance, Result relit les journaux.");
         Line("# Codes : 0, 3010 redémarrage, 7 échec, 10 mise à niveau impossible.");

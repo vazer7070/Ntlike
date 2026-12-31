@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Bibliothèque NTLike de post-installation : redémarrages intermédiaires (Windows PowerShell 5.1).
+# Bibliothèque NTLike de post-installation : redémarrages intermédiaires (Windows PowerShell 4.0 et suivants).
 #
 # Seul mécanisme de reprise de NTLike, armé au début des phases SetupComplete et FirstLogon : une coupure de courant ou un
 # redémarrage imprévu n'arrête donc pas la phase, et un élément peut demander un redémarrage avant les étapes suivantes

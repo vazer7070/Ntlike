@@ -1,5 +1,5 @@
 # =============================================================================
-# Mise à niveau sur place d'un Windows démarré : applications et fichiers gardés (Windows PowerShell 5.1).
+# Mise à niveau sur place d'un Windows démarré : applications et fichiers gardés (Windows PowerShell 4.0 et suivants).
 #
 # $NtlMedia : support d'installation (dossier, partage, .iso). $NtlArguments : ligne de commande de Setup. $NtlBypass : matériel non pris
 # en charge accepté. $NtlApply : script du preset à lancer après la mise à niveau, $NtlUsers : aussi pour les comptes existants.
@@ -371,7 +371,7 @@ function Get-NtlUpgradeResult {
     $result.from = [string]$state.from
     $result.target = [string]$state.target
     # InstallDate change à chaque mise à niveau, même vers la même version.
-    $installed = [DateTimeOffset]::FromUnixTimeSeconds($script:NtlCurrent.installed).LocalDateTime
+    $installed = (New-Object DateTime(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).AddSeconds($script:NtlCurrent.installed).ToLocalTime()
     if ($installed -gt $started) {
         $result.state = 'succeeded'
         $result.text = 'Windows est passé de ' + $state.from + ' à ' + $script:NtlCurrent.build + '.' + $script:NtlCurrent.revision

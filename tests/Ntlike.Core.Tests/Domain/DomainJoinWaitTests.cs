@@ -44,7 +44,7 @@ public sealed class DomainJoinWaitTests
             return [pscustomobject]@{ ComputerName = $pending }
         }
         function Rename-Computer { param([string]$NewName, [switch]$Force, $ErrorAction) Say "RENAME|$NewName"; $script:pending = $NewName }
-        function Add-LocalGroupMember { param([string]$SID, [string]$Member, $ErrorAction) }
+        function Add-NtlikeAdministrator { param([string]$Member) return $true }
         function Add-Computer { param([string]$DomainName, [pscredential]$Credential, [string[]]$Options, [string]$OUPath, [switch]$Force, $ErrorAction)
             if ($Credential.GetNetworkCredential().Password -cne $env:NTL_PASSWORD) { throw 'mot de passe incorrect' }
             Say "JOIN|$script:pending|$($Credential.UserName)" }
@@ -159,7 +159,7 @@ public sealed class DomainJoinWaitTests
         Assert.Contains(@"TASK|\NTLike\DomainJoin|SYSTEM|startup", first);
         Assert.Contains("STEP|Deferred", first);
         Assert.Contains(first, l => l.StartsWith("icacls.exe|", StringComparison.Ordinal) && l.EndsWith("/inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F", StringComparison.Ordinal));
-        ScriptChecks.AssertPowerShell51(File.ReadAllText(WaitingFile(root)));
+        ScriptChecks.AssertPowerShell40(File.ReadAllText(WaitingFile(root)));
         Assert.DoesNotContain("Secret!", File.ReadAllText(WaitingFile(root)), StringComparison.Ordinal);
         Assert.Equal(["DomainJoin.ps1", "DomainJoin.ps1.secrets"], WaitingFolder(root));
 
@@ -321,9 +321,9 @@ public sealed class DomainJoinWaitTests
     [Fact]
     public void The_scripts_are_windows_powershell_51()
     {
-        ScriptChecks.AssertPowerShell51(DomainJoinScripts.PostSetupJoin(Settings(check: true)));
-        ScriptChecks.AssertPowerShell51(DomainJoinScripts.RenameFromPattern(Settings().Pattern!, reboot: true));
-        ScriptChecks.AssertPowerShell51(DomainJoinScripts.RenameFromPattern(Settings().Pattern!, reboot: false));
+        ScriptChecks.AssertPowerShell40(DomainJoinScripts.PostSetupJoin(Settings(check: true)));
+        ScriptChecks.AssertPowerShell40(DomainJoinScripts.RenameFromPattern(Settings().Pattern!, reboot: true));
+        ScriptChecks.AssertPowerShell40(DomainJoinScripts.RenameFromPattern(Settings().Pattern!, reboot: false));
     }
 
     /// <summary>L'étape enregistrée se passe de la bibliothèque : ce que ses fonctions appellent est copié avec elles.</summary>

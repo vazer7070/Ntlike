@@ -953,8 +953,8 @@ la construction et l'essai. `--json` écrit le rapport entier. Avec `--what-if`,
 | Code | Gravité | Signification |
 |---|---|---|
 | `NTL-VM-001` | Erreur | Image introuvable, ou qui ne se démarre pas dans une machine virtuelle ; Hyper-V ne prend que les disques VHD et VHDX. |
-| `NTL-VM-002` | Avertissement | L'installation attendra quelqu'un devant l'écran : disque, compte ou réponses manquants. |
-| `NTL-VM-003` | Avertissement | Aucun compte n'ouvre la machine : elle est contrôlée éteinte, ou, gardée, personne ne pourra l'ouvrir. De même si le service `vmicvmsession` est désactivé ou retiré. |
+| `NTL-VM-002` | Avertissement | L'installation attendra quelqu'un devant l'écran : disque, compte, nom de l'ordinateur ou réponses manquants. |
+| `NTL-VM-003` | Avertissement | Aucun compte n'ouvre la machine : elle est contrôlée éteinte, ou, gardée, personne ne pourra l'ouvrir. De même si le service `vmicvmsession` est désactivé ou retiré, ou pour une image antérieure à Windows 10 et Windows Server 2016. |
 | `NTL-VM-004` | Avertissement | Le preset compte sur un réseau que la machine n'a pas : domaine, logiciels ou paquets à télécharger. |
 | `NTL-VM-005` | Avertissement | Windows 11 refuse une machine sans Secure Boot, sans puce TPM ou de moins de 4096 Mo de mémoire. |
 | `NTL-VM-006` | Erreur, Avertissement | Scénario impossible avec cette image ; erreur s'il n'en reste aucun. |
@@ -1583,7 +1583,7 @@ ntlike drivers hardware export --output \\serveur\Materiel\accueil.materiel.json
 
 ### `ntlike drivers hardware script`
 
-Écrit `Export-NtlikeHardware.ps1`, à lancer sur un ordinateur sans NTLike (PowerShell 5.1) :
+Écrit `Export-NtlikeHardware.ps1`, à lancer sur un ordinateur sans NTLike (PowerShell 4.0 ou suivant) :
 `powershell -ExecutionPolicy Bypass -File Export-NtlikeHardware.ps1`.
 
 | Option | Description |
@@ -3433,7 +3433,7 @@ ntlike host apply poste.ntlike.json --target E:\ --yes
 
 ### `ntlike host script`
 
-Écrit un script Windows PowerShell 5.1 qui compare ou corrige un poste sans NTLike : clé USB, partage, GPO. Il ne contient aucun secret, donc rien de ce
+Écrit un script Windows PowerShell (4.0 et suivants) qui compare ou corrige un poste sans NTLike : clé USB, partage, GPO. Il ne contient aucun secret, donc rien de ce
 qui en demande un.
 
 | Option | Description |

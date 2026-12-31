@@ -109,6 +109,11 @@ public sealed record DownloadableImage
     [JsonIgnore]
     public string Name => new WindowsRelease(Family, 0, Version).Name;
 
+    /// <summary>Numéro de build de Windows, d'après celui qui est publié, sinon d'après la version ; null s'ils ne sont pas connus.</summary>
+    [JsonIgnore]
+    public int? WindowsBuild => MediaCatalogParser.BuildKey(Build).Build is > 0 and var build ? build
+        : WindowsReleases.All.FirstOrDefault(r => r.Family == Family && r.Label == Version)?.Build;
+
     /// <summary>Éditions, avec la durée d'évaluation (ex. « Entreprise (90 jours) »).</summary>
     [JsonIgnore]
     public string EditionText => EvaluationDays is { } days ? $"{EditionLabel} ({days} jours)" : EditionLabel;

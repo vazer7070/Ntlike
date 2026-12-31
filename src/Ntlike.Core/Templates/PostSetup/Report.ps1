@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Rapport de l'ordinateur : lit Windows et les journaux de NTLike, écrit Report.json, puis l'envoie (Windows PowerShell 5.1).
+# Rapport de l'ordinateur : lit Windows et les journaux de NTLike, écrit Report.json, puis l'envoie (Windows PowerShell 4.0 et suivants).
 #
 # Aucun réseau pour l'écrire, aucun secret lu, aucun document d'un utilisateur. $ReportOptions vient de la construction.
 # =============================================================================

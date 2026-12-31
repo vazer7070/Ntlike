@@ -423,14 +423,14 @@ public class UpdatePlanTests
     [Fact]
     public void ResetBase_CanBeLeftToTheComputer()
     {
-        Assert.Empty(ScriptChecks.PowerShell51Problems(FirstStartUpdates.Script()));
+        ScriptChecks.AssertPowerShell40(FirstStartUpdates.Script());
         var plan = Build(p => p.Updates.ResetBaseAtFirstStart = true, Files());
         Assert.DoesNotContain(plan.Steps.DismArguments(), a => a.Contains("/ResetBase", StringComparison.Ordinal));
         Assert.Contains(FirstStartUpdates.Label, plan.Steps.SelectMany(s => s.Actions).OfType<WriteTextFileAction>().First(a => a.Path.EndsWith("PostSetup.ps1", StringComparison.Ordinal)).Content);
         var context = TestContexts.Create(new Preset { Updates = { ResetBaseAtFirstStart = true } });
         FirstStartUpdates.Contribute(context);
         var script = Assert.Single(context.Contributions.SetupCompleteHooks).PowerShell;
-        Assert.Empty(ScriptChecks.PowerShell51Problems(script));
+        ScriptChecks.AssertPowerShell40(script);
         Assert.Contains("/StartComponentCleanup /ResetBase'", script);
     }
 

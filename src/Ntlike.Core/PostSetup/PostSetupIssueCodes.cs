@@ -161,4 +161,7 @@ public static class PostSetupIssueCodes
 
     /// <summary>Avertissement : lancement à la première session ; un poste où personne n'ouvre de session n'est pas configuré.</summary>
     public const string WaitsForLogon = "NTL-POST-051";
+
+    /// <summary>Avertissement : Windows antérieur à 8.1 et à Server 2012 R2, sans PowerShell 4.0 ; rien de la post-installation ne s'exécutera.</summary>
+    public const string PowerShellTooOld = "NTL-POST-052";
 }

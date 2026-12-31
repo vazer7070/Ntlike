@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Bibliothèque NTLike de post-installation : lancement de la phase système (Windows PowerShell 5.1).
+# Bibliothèque NTLike de post-installation : lancement de la phase système (Windows PowerShell 4.0 et suivants).
 #
 # Windows n'exécute pas SetupComplete.cmd avec une clé OEM, sauf sur les éditions Entreprise et Server. D'autres
 # déclencheurs, écrits dans l'image, lancent donc le même PostSetup.ps1 (paramètre -Trigger) :

@@ -125,6 +125,9 @@ public sealed record TrialPlan
 
     public bool Keep { get; init; }
 
+    /// <summary>Hyper-V n'ouvrira pas de session dans la machine, quels que soient les comptes : elle est contrôlée éteinte.</summary>
+    internal bool OpensNoSession { get; init; }
+
     public bool HasErrors => Issues.Any(i => i.Severity == IssueSeverity.Error);
 
     /// <summary>Dossier des machines de cet essai.</summary>
@@ -231,6 +234,9 @@ public static class TrialPlanner
 
     private const int FirstWindows11Build = 22000;
 
+    /// <summary>Premier Windows où Hyper-V ouvre une session (PowerShell Direct) : Windows 10, puis Windows Server 2016.</summary>
+    private const int FirstSessionBuild = 10240;
+
     /// <summary>Place qu'un Windows installé prend au moins, quand l'image ne dit pas la sienne.</summary>
     private const long InstalledWindows = 12L << 30;
 
@@ -290,9 +296,10 @@ public static class TrialPlanner
         var chooses = windows && (media == TrialMediaKind.Wim || (media == TrialMediaKind.Iso && answer == TrialAnswer.Minimal));
         var (index, edition) = EditionOf(request, chooses, editions, Report);
         CheckSpace(request, media, size ?? 0, edition, inputs, Warn);
+        var isTooOld = windows && request.Engine == TrialEngine.HyperV && (edition ?? editions.FirstOrDefault())?.Build is < FirstSessionBuild;
         if (windows)
         {
-            CheckAnswer(request, media, answer, isEmbedded, hardware, isServer, Warn);
+            CheckAnswer(request, media, answer, isEmbedded, hardware, isServer, isTooOld, Warn);
         }
         else if (media == TrialMediaKind.Iso && preset.Linux?.Install is not { Enabled: true })
         {
@@ -352,6 +359,7 @@ public static class TrialPlanner
             Issues = issues,
             Timeout = TimeSpan.FromMinutes(Math.Clamp(options.TimeoutMinutes, 5, 24 * 60)),
             Keep = options.KeepMachine,
+            OpensNoSession = isTooOld || IsClosed(preset),
         };
     }
 
@@ -580,7 +588,7 @@ public static class TrialPlanner
         return isEmbedded ? (TrialAnswer.None, true) : (exists && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile) ? TrialAnswer.Preset : TrialAnswer.Minimal, false);
     }
 
-    private static void CheckAnswer(TrialRequest request, TrialMediaKind media, TrialAnswer answer, bool isEmbedded, TrialHardware hardware, bool isServer, Action<string, string, string?, string?> warn)
+    private static void CheckAnswer(TrialRequest request, TrialMediaKind media, TrialAnswer answer, bool isEmbedded, TrialHardware hardware, bool isServer, bool isTooOld, Action<string, string, string?, string?> warn)
     {
         var unattend = request.Preset.Unattend;
         var own = answer != TrialAnswer.Minimal && unattend.Enabled && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile);
@@ -601,6 +609,12 @@ public static class TrialPlanner
             warn(TrialIssues.Unanswered, "Aucun compte dans le fichier de réponses : le premier démarrage attendra quelqu'un.", "unattend.localAccounts", null);
         }
 
+        // Windows Server ne demande jamais de nom : il en choisit un.
+        if (own && unattend.ComputerNameMode == ComputerNameMode.Prompt && !isServer)
+        {
+            warn(TrialIssues.Unanswered, "Aucun nom d'ordinateur dans le fichier de réponses : le premier démarrage attendra quelqu'un.", "unattend.computerNameMode", null);
+        }
+
         if (answer == TrialAnswer.Minimal && request.Preset.Trial.KeepMachine && request.Password is not { IsEmpty: false })
         {
             warn(TrialIssues.NoAccount, "Machine gardée : donnez un compte et son mot de passe, sinon personne ne pourra l'ouvrir.", "trial.keepMachine", null);
@@ -611,6 +625,10 @@ public static class TrialPlanner
         if (IsClosed(request.Preset))
         {
             warn(TrialIssues.NoAccount, $"Service {SessionService} désactivé ou retiré : la machine sera contrôlée éteinte, sur son disque.", "services.changes", null);
+        }
+        else if (isTooOld)
+        {
+            warn(TrialIssues.NoAccount, "Avant Windows 10 et Server 2016, pas de session par Hyper-V : machine contrôlée éteinte, sur son disque.", null, null);
         }
         else if (!enters && (isEmbedded || answer == TrialAnswer.Preset))
         {

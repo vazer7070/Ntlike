@@ -31,7 +31,7 @@ public class NetworkPlannerTests
         var context = TestContexts.Create(preset, inputs: new InMemoryPlanInputs());
         var steps = AdditionsPlanner.Apply(context).ToList();
         PlanAssert.WellFormed(steps, context.Issues);
-        Assert.All(context.Contributions.SetupCompleteHooks, h => ScriptChecks.AssertPowerShell51(h.PowerShell));
+        Assert.All(context.Contributions.SetupCompleteHooks, h => ScriptChecks.AssertPowerShell40(h.PowerShell));
         Assert.All(context.Contributions.SetupCompleteHooks.Where(h => h.ContainsSecret), h => ScriptChecks.AssertNoAutomaticScriptLogging(h.PowerShell));
         return (steps.SelectMany(s => s.Actions).ToList(), context);
     }
@@ -46,7 +46,7 @@ public class NetworkPlannerTests
         var script = Assert.Single(actions.OfType<WriteTextFileAction>());
         Assert.Equal(Mount + @"\Windows\Setup\NTLike\Network\Adapters.ps1", script.Path);
         Assert.Equal(TextFileEncoding.Utf8Bom, script.Encoding);
-        ScriptChecks.AssertPowerShell51(script.Content);
+        ScriptChecks.AssertPowerShell40(script.Content);
         Assert.Contains("Mac = '00-11-22-33-44-AA'; Match = $null", script.Content);
         Assert.Contains("Ipv4 = @('192.168.1.10 255.255.255.0'); Ipv6 = @('fd00::10/64')", script.Content);
         Assert.DoesNotContain("Absente", script.Content);
@@ -218,7 +218,7 @@ public class NetworkPlannerTests
         var (actions, context) = Plan(preset);
 
         var script = Assert.Single(actions.OfType<WriteTextFileAction>());
-        ScriptChecks.AssertPowerShell51(script.Content);
+        ScriptChecks.AssertPowerShell40(script.Content);
         Assert.Equal((Mount + @"\Windows\Setup\NTLike\Network\Drives.ps1", false), (script.Path, script.Sensitive));
         Assert.Contains(@"Index = 0; Letter = 'S'; Path = '\\srv\commun'; Label = 'Commun'; Account = $null; Once = $false", script.Content);
         Assert.DoesNotContain("double", script.Content);

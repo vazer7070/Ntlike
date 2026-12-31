@@ -113,13 +113,27 @@ public sealed class DriverCatalogTests : IAsyncLifetime
         Assert.Equal(name is null ? null : new DriverPackOs(name, version, isWinPE, architecture), DriverPackOs.Parse(text));
 
     [Theory]
-    [InlineData(26100, "Windows 11 24H2")]
+    [InlineData(26100, "Windows 11 24H2 à 26H2")]
+    [InlineData(19041, "Windows 10 2004 à 22H2")]
+    [InlineData(26200, "Windows 11 25H2")]
     [InlineData(20348, "Windows 10 22H2")]
     [InlineData(17763, "Windows 10 1809")]
     [InlineData(9600, "Windows 8.1")]
     [InlineData(null, null)]
     public void Images_HaveASystem(int? build, string? expected) =>
         Assert.Equal(expected, DriverPackOs.From(new WimImageInfo { Index = 1, Name = "x", Architecture = ImageArchitecture.Amd64, Build = build })?.Text);
+
+    /// <summary>Le fichier d'une image dit 19041 pour toutes les versions de 2004 à 22H2 : le pack le plus récent de celles-ci lui va.</summary>
+    [Fact]
+    public void AnUncertainVersion_TakesTheMostRecentPackOfItsRange()
+    {
+        var os = DriverPackOs.From(new WimImageInfo { Index = 1, Build = 19041, Architecture = ImageArchitecture.Amd64 });
+        DriverPack Pack(string version) => new() { Manufacturer = "HP", Model = "ProBook", Identifiers = [], Os = DriverPackOs.Parse(version), Address = "https://example.org/" + version };
+        (string, DriverPackFit)? Chosen(params string[] versions) => DriverPackFinder.Choose(versions.Select(Pack), os) is { } choice ? (choice.Pack.Os!.Text, choice.Fit) : null;
+        Assert.Equal(("Windows 10 21H2", DriverPackFit.Exact), Chosen("10 1909", "10 2004", "10 21H2", "11 23H2"));
+        Assert.Equal(("Windows 10 22H2", DriverPackFit.Exact), Chosen("10 22H2", "10 21H2"));
+        Assert.Equal(("Windows 10 1909", DriverPackFit.Closest), Chosen("10 1909", "11 21H2"));
+    }
 
     [Fact]
     public async Task Catalogs_AreKeptOneDay()

@@ -1,4 +1,4 @@
-# --- Contrôle d'un Windows installé, de l'intérieur (essai de NTLike, Windows PowerShell 5.1) ---
+# --- Contrôle d'un Windows installé, de l'intérieur (essai de NTLike, Windows PowerShell 4.0 et suivants) ---
 # Lit seulement ; le rapport de l'ordinateur s'écrit dans son dossier de journaux, comme d'habitude.
 param([switch]$Quick)
 $ErrorActionPreference = 'Stop'
@@ -21,12 +21,14 @@ function Get-NtlRegistry {
 }
 
 function Get-NtlAccounts {
+    # Le module LocalAccounts date de PowerShell 5.1. Le nom du groupe dépend de la langue.
+    $group = (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')).Translate([System.Security.Principal.NTAccount]).Value
     $administrators = @{}
-    foreach ($member in @(([ADSI]('WinNT://./' + (Get-LocalGroup -SID 'S-1-5-32-544').Name + ',group')).psbase.Invoke('Members'))) {
+    foreach ($member in @(([ADSI]('WinNT://./' + $group.Substring($group.IndexOf('\') + 1) + ',group')).psbase.Invoke('Members'))) {
         $sid = New-Object System.Security.Principal.SecurityIdentifier ([byte[]]$member.GetType().InvokeMember('objectSid', 'GetProperty', $null, $member, $null)), 0
         $administrators[$sid.Value] = $true
     }
-    foreach ($user in @(Get-LocalUser)) { [ordered]@{ name = [string]$user.Name; enabled = [bool]$user.Enabled; administrator = $administrators.ContainsKey($user.SID.Value) } }
+    foreach ($user in @(Get-CimInstance -ClassName Win32_UserAccount -Filter 'LocalAccount=TRUE')) { [ordered]@{ name = [string]$user.Name; enabled = (-not $user.Disabled); administrator = $administrators.ContainsKey([string]$user.SID) } }
 }
 
 function Get-NtlEvents {
@@ -80,7 +82,7 @@ $facts = [ordered]@{
 if (-not $Quick) {
     $facts.userLocale = [string](Read-NtlPart 'Région' { (Get-Culture).Name })
     $facts.systemLocale = [string](Read-NtlPart 'Langue du système' { (Get-WinSystemLocale).Name })
-    $facts.timeZone = [string](Read-NtlPart 'Fuseau horaire' { (Get-TimeZone).Id })
+    $facts.timeZone = [string](Read-NtlPart 'Fuseau horaire' { [TimeZoneInfo]::Local.Id })
     $facts.languages = @(Read-NtlPart 'Langues' { $NtlOs.MUILanguages })
     $facts.accounts = @(Read-NtlPart 'Comptes' { Get-NtlAccounts })
     $facts.services = @(Read-NtlPart 'Services' { Get-NtlServices })
@@ -89,7 +91,11 @@ if (-not $Quick) {
     $facts.events = @(Read-NtlPart 'Journal Système' { Get-NtlEvents })
     $facts.autoLogonPassword = ($null -ne (Get-NtlRegistry -Key ($NtlWindows + '\Winlogon') -Name 'DefaultPassword'))
     $facts.answerFiles = @(foreach ($file in @('Panther\unattend.xml', 'Panther\unattend-original.xml', 'Panther\Unattend\unattend.xml', 'System32\Sysprep\unattend.xml')) { $path = Join-Path $env:SystemRoot $file; if (Test-Path -LiteralPath $path) { $path } })
-    $facts.applications = @(Read-NtlPart 'Applications' { Get-AppxPackage -AllUsers | ForEach-Object { [string]$_.Name } | Sort-Object -Unique })
+    $facts.applications = @(Read-NtlPart 'Applications' {
+            # Server Core n'a pas d'applications.
+            try { Get-AppxPackage -AllUsers | ForEach-Object { [string]$_.Name } | Sort-Object -Unique }
+            catch { if ([string](Get-NtlRegistry -Key $NtlWindows -Name 'InstallationType') -ne 'Server Core') { throw } }
+        })
     $facts.repeated = @(Read-NtlPart 'Étapes' {
             foreach ($file in @(Get-ChildItem -LiteralPath ([Environment]::ExpandEnvironmentVariables('@@LOGS@@')) -Filter '*.result.json' -File -ErrorAction SilentlyContinue)) {
                 @(([System.IO.File]::ReadAllText($file.FullName) | ConvertFrom-Json).steps | Group-Object -Property name | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })

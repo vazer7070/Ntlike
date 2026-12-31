@@ -193,6 +193,7 @@ public static partial class ImagePlanner
                     Architecture = source.Architecture,
                     Version = source.Version,
                     Build = source.Build,
+                    InstalledBuild = source.InstalledBuild,
                     ServicePackBuild = source.ServicePackBuild,
                     ServicePackLevel = source.ServicePackLevel,
                     EditionId = edition,

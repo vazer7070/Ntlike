@@ -42,7 +42,7 @@ public class UserClassesHookBuilderTests
             new RegistryOperation { Key = @"HKCU\Software\Classes\Existing", Name = "Seul", Type = RegistryValueType.DWord, Data = "1", OnlyIfKeyExists = true },
         ]);
 
-        ScriptChecks.AssertPowerShell51(script);
+        ScriptChecks.AssertPowerShell40(script);
         Assert.DoesNotContain("\n", script.Replace("\r\n", string.Empty, StringComparison.Ordinal));
         Assert.Contains(@"CreateSubKey('Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32')", script);
         Assert.Contains("SetValue('', '', [Microsoft.Win32.RegistryValueKind]::String)", script);

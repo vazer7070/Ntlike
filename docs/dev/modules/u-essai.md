@@ -31,7 +31,8 @@ du moteur, de la ligne de commande et de la page.
 - Sans compte, ou sous Linux : la machine est finie quand elle ne fait plus rien pendant dix minutes, puis elle est éteinte et son disque est lu
   (`TrialDiskReader`, `InstalledHost` pour Windows, `TrialLinuxChecks` pour Linux).
 - Le disque dit si c'est vraiment fini : `SYSTEM\Setup` pour Windows, `TrialLinuxStart` (journal, `random-seed`, `wtmp` comparés à l'image) pour Linux.
-- `vmicvmsession` désactivé ou retiré (`TrialPlanner.IsClosed`) : PowerShell Direct ne répondra pas, le disque est lu.
+- `vmicvmsession` désactivé ou retiré (`TrialPlanner.IsClosed`), ou Windows antérieur à Windows 10 et Server 2016 : PowerShell Direct ne
+  répondra pas (`TrialPlan.OpensNoSession`), le disque est lu au bout de dix minutes de calme.
 - Une ISO qui attend une touche (`IsoBootPrompt`, d'après son image El Torito) reçoit la barre d'espace jusqu'à ce que le message disparaisse.
 - Redémarrage pendant une installation depuis une ISO : la machine repart sur son disque. Sous QEMU, `-no-reboot` l'éteint ; elle est relancée sans le support.
 

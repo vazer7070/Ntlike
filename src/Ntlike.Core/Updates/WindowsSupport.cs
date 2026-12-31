@@ -21,8 +21,15 @@ public sealed record WindowsSupport(DateOnly End, bool IsExtended = false)
     public static WindowsSupport? For(WindowsRelease release, string? editionId)
     {
         ArgumentNullException.ThrowIfNull(release);
+        if (release.Candidates.Count > 0)
+        {
+            // Plusieurs versions possibles : la fin la plus tardive, pour ne jamais dire terminé un support qui dure peut-être.
+            var all = release.Candidates.Select(r => For(r, editionId)).ToList();
+            return all.Contains(null) ? null : all.MaxBy(s => s!.End);
+        }
+
         var edition = editionId?.Trim() ?? string.Empty;
-        var isLongTerm = edition.StartsWith("EnterpriseS", StringComparison.OrdinalIgnoreCase) || edition.StartsWith("IoTEnterpriseS", StringComparison.OrdinalIgnoreCase);
+        var isLongTerm = IsLongTerm(edition);
         var isIot = edition.StartsWith("IoT", StringComparison.OrdinalIgnoreCase);
         var isEnterprise = edition.StartsWith("Enterprise", StringComparison.OrdinalIgnoreCase) || edition.StartsWith("Education", StringComparison.OrdinalIgnoreCase)
             || edition.Equals("ServerRdsh", StringComparison.OrdinalIgnoreCase) || isIot || edition.Length == 0;
@@ -57,6 +64,10 @@ public sealed record WindowsSupport(DateOnly End, bool IsExtended = false)
 
         static WindowsSupport On(int year, int month, int day, bool isExtended = false) => new(new DateOnly(year, month, day), isExtended);
     }
+
+    /// <summary>Édition LTSC.</summary>
+    internal static bool IsLongTerm(string? editionId) =>
+        editionId?.Trim() is { } edition && (edition.StartsWith("EnterpriseS", StringComparison.OrdinalIgnoreCase) || edition.StartsWith("IoTEnterpriseS", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Le support est terminé ce jour-là.</summary>
     public bool IsOver(DateOnly today) => today > End;

@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Bibliothèque NTLike de post-installation : lancement du rapport de l'ordinateur (Windows PowerShell 5.1).
+# Bibliothèque NTLike de post-installation : lancement du rapport de l'ordinateur (Windows PowerShell 4.0 et suivants).
 # =============================================================================
 
 function Invoke-NtlikeReport {

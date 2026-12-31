@@ -342,7 +342,7 @@ public sealed class UnattendGeneratorTests
         Assert.Equal([UnattendGenerator.RecoveryAttributesCommand], commands);
         Assert.True(UnattendGenerator.RecoveryAttributesCommand.Length <= UnattendValidation.MaxCommandPathLength);
         Assert.Contains("NTL-UNATT-044", document.Issues.Codes(IssueSeverity.Info));
-        ScriptChecks.AssertPowerShell51(UnattendGenerator.RecoveryAttributesScript);
+        ScriptChecks.AssertPowerShell40(UnattendGenerator.RecoveryAttributesScript);
     }
 
     [Theory]
@@ -509,7 +509,7 @@ public sealed class UnattendGeneratorTests
 
         var script = command[prefix.Length..^1];
         Assert.DoesNotContain('"', script);
-        ScriptChecks.AssertPowerShell51(script);
+        ScriptChecks.AssertPowerShell40(script);
     }
 
     [Fact]
@@ -716,7 +716,7 @@ public sealed class UnattendGeneratorTests
             "YQBkAG0AaQBuAEEAZABtAGkAbgBpAHMAdAByAGEAdABvAHIAUABhAHMAcwB3AG8AcgBkAA==",
             document.RequiredComponent("oobeSystem", Shell).Value("UserAccounts/AdministratorPassword/Value"));
         Assert.Equal([UnattendGenerator.EnableAdministratorCommand], document.Commands("specialize"));
-        ScriptChecks.AssertPowerShell51(UnattendGenerator.EnableAdministratorCommand["powershell.exe -NoProfile -NonInteractive -Command \"".Length..^1]);
+        ScriptChecks.AssertPowerShell40(UnattendGenerator.EnableAdministratorCommand["powershell.exe -NoProfile -NonInteractive -Command \"".Length..^1]);
 
         options.AdministratorPassword = null;
         Assert.Contains("NTL-UNATT-028", UnattendTestData.Generate(UnattendScenario.ImageEmbedded, options).Issues.Codes(IssueSeverity.Warning));

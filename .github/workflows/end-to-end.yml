@@ -22,7 +22,7 @@ on:
       systeme:
         description: "Mode images : l'image à télécharger ; windows11 suit la « Première image » du README"
         type: choice
-        options: [windows11, windows10, server-2025, server-2022, server-2019, server-2016]
+        options: [windows11, windows10, server-2025, server-2022, server-2019, server-2016, server-2012r2]
         default: windows11
       core:
         description: "Mode images : Server Core au lieu de l'édition avec bureau"

@@ -65,7 +65,7 @@ public sealed partial class EditionRowViewModel : ObservableObject
         _ => SourceDiagnostics.ArchitectureText(_info.Architecture),
     };
 
-    /// <summary>Version de Windows et build (ex. « 24H2 (26100.1742) »).</summary>
+    /// <summary>Version de Windows et build (ex. « 24H2 (26100.1742) », ou « 2004 à 22H2 (19041.3803) » quand le fichier n'en dit pas plus).</summary>
     public string Version => Release is { } release ? $"{release.Label} ({Build})" : Build;
 
     /// <summary>Nom complet de la version (ex. « Windows 11 24H2 »), ou null si le build n'est pas répertorié.</summary>
@@ -74,8 +74,8 @@ public sealed partial class EditionRowViewModel : ObservableObject
     /// <summary>Build et révision (ex. <c>26100.1742</c>).</summary>
     public string Build => _info switch
     {
-        { Build: { } build, ServicePackBuild: { } revision } => string.Create(CultureInfo.InvariantCulture, $"{build}.{revision}"),
-        { Build: { } build } => build.ToString(CultureInfo.InvariantCulture),
+        { Build: { } build, ServicePackBuild: { } revision } => string.Create(CultureInfo.InvariantCulture, $"{_info.InstalledBuild ?? build}.{revision}"),
+        { Build: { } build } => (_info.InstalledBuild ?? build).ToString(CultureInfo.InvariantCulture),
         { Version: { Length: > 0 } version } => version,
         _ => Unread,
     };
@@ -84,11 +84,7 @@ public sealed partial class EditionRowViewModel : ObservableObject
 
     public string Size => _info.SizeBytes > 0 ? SizeText.Format(_info.SizeBytes) : Unread;
 
-    private WindowsRelease? Release => WindowsReleases.Find(_info.Build, IsServer);
-
-    private bool IsServer =>
-        _info.InstallationType?.StartsWith("Server", StringComparison.OrdinalIgnoreCase) == true
-        || _info.EditionId?.StartsWith("Server", StringComparison.OrdinalIgnoreCase) == true;
+    private WindowsRelease? Release => WindowsReleases.Of(_info);
 
     /// <summary>Édition à traiter lors de l'application (<see cref="ProjectSession.SelectedIndexes"/>).</summary>
     public bool IsChecked

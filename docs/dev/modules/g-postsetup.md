@@ -16,7 +16,7 @@ dans `src/Ntlike.Core/Presets/PostSetupOptions.cs` (voir « Preset »).
 Construction (planificateur pur)                Poste déployé
 --------------------------------                ------------------------------------------------------------
 PostSetupPlanner.Apply(context)                 Déclencheur choisi (SYSTEM, § 2) : SetupComplete.cmd ou Launch.cmd
-  ├─ copie des installateurs locaux               └─ PostSetup.ps1 (Windows PowerShell 5.1)
+  ├─ copie des installateurs locaux               └─ PostSetup.ps1 (Windows PowerShell 4.0+)
   ├─ écriture des scripts générés                      ├─ SetupComplete.oem.cmd (script d'origine, cmd.exe distinct)
   ├─ fichiers sensibles (dossier Secrets)              ├─ extraits, logiciels, scripts, nettoyage, redémarrage
   ├─ SetupComplete.cmd (+ script d'origine)                 └─ tâche planifiée \NTLike\PostSetupDeferred si besoin
@@ -312,8 +312,9 @@ Un extrait dispose de `$NtlikeRoot`, `$NtlikeLogDir`, `Write-NtlikeLog -Message 
 arguments ni la sortie du processus, ce qui est d'office le cas dans un extrait `ContainsSecret`) et
 `Request-NtlikeReboot -Reason …` (noms dans `PayloadConventions`). Il s'exécute dans la portée de script de la
 bibliothèque, y compris un extrait sensible écrit dans un fichier séparé (le fichier est lu puis compilé : `& fichier.ps1`
-créerait une nouvelle portée et perdrait par exemple la demande de redémarrage). Il doit rester compatible Windows
-PowerShell 5.1 (pas de `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`).
+créerait une nouvelle portée et perdrait par exemple la demande de redémarrage). Il doit rester compatible
+Windows PowerShell 4.0, celui de Windows Server 2012 R2 : ni `??`, `?.`, ternaire, `&&`/`||`, `-Parallel`, ni `::new()`, `class`,
+`-NoNewline`, modules LocalAccounts et PnpDevice, `Get-ItemPropertyValue`… (`ScriptChecks.AssertPowerShell40`).
 
 ### Extraits du module Ajouts
 
@@ -496,7 +497,7 @@ Espace de noms `Ntlike.Core.PostSetup`.
 | `PostSetupPlanner.CreateFirstLogonCommand()`, `FirstLogonCommandLine`, `FirstLogonLaunchCommand` | Commande contribuée au module Unattend (`UnattendCommand`, ordre 1000, ASCII, `cmd.exe /d /s /c "…"`) et commande `powershell.exe … -File FirstLogon.ps1` de la valeur RunOnce (REG_EXPAND_SZ, < 260 caractères). |
 | `PostSetupPlanner.DeferredMaxAttempts`, `AnswerFileCleanupGraceHours` | Constantes affichables (12 exécutions, 2 heures). |
 | `PostSetupPaths` | Noms et chemins (scripts, dossiers, tâche, valeur RunOnce, témoins, journaux). |
-| `PostSetupIssueCodes` | Constantes `NTL-POST-001` à `NTL-POST-051`. |
+| `PostSetupIssueCodes` | Constantes `NTL-POST-001` à `NTL-POST-052`. |
 | `Embedding.SoftwareDownloads.Find(context)`, `SoftwareDownload`, `SoftwareDownloader` | Logiciels à récupérer pendant la construction, et leur récupération. |
 | `ActiveSetupRegistration` | `Namespace`, `ComponentId(presetName)`, `VersionFor(timestamp)`, `DisplayName(presetName)`, `StubPath()`, `Operations(softwareMountRoot, presetName, timestamp)`. |
 | `SoftwareCatalog`, `SoftwareCatalogEntry`, `SoftwareInstallMethod` | Catalogue pour « Ajouter un logiciel » : `Entries`, `Find(id)`, `entry.Supports(method)`, `CreateItem(id, method, source)`. |
@@ -589,6 +590,7 @@ manquant). Les dépendances (`Requires`) ne sont pas ajoutées automatiquement :
 | 049 | Avertissement | Commandes de première session du fichier de réponses qu'un redémarrage de la phase peut couper |
 | 050 | Avertissement | Lancement avant l'OOBE d'éléments qui ont besoin du réseau |
 | 051 | Avertissement | Lancement à la première session : un poste sans session ouverte n'est pas configuré |
+| 052 | Avertissement | Windows antérieur à 8.1 et à Server 2012 R2 : sans PowerShell 4.0, la post-installation ne s'exécute pas |
 
 Un message tient en une phrase de 120 caractères au plus, sous la forme `« Nom » : phrase.` ; l'explication est dans `Detail`.
 

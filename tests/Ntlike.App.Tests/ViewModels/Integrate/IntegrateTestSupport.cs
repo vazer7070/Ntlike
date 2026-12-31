@@ -64,7 +64,7 @@ internal sealed class IntegrateHost : IDisposable
     /// <summary>Choisit une source et une édition, comme la page « Source ».</summary>
     public IntegrateHost WithEdition(ImageArchitecture architecture = ImageArchitecture.Amd64, int build = 26100)
     {
-        var edition = new WimImageInfo { Index = 6, Name = "Windows 11 Professionnel", Architecture = architecture, Build = build, EditionId = "Professional" };
+        var edition = new WimImageInfo { Index = 6, Name = "Windows 11 Professionnel", Architecture = architecture, Build = build, InstalledBuild = build, EditionId = "Professional" };
         Session.SourcePath = MediaRoot;
         Session.MediaRoot = MediaRoot;
         Session.InstallImagePath = MediaRoot + @"\sources\install.wim";

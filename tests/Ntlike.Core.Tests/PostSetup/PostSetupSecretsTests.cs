@@ -143,7 +143,8 @@ public class PostSetupSecretsTests
     {
         var certificates = EmbeddedTemplates.ReadText("Additions/Hooks/Certificates.ps1");
 
-        Assert.Contains("[System.Net.NetworkCredential]::new('', $ntlItem.Password).SecurePassword", certificates);
+        Assert.Contains("$ntlSecret.Password = $ntlItem.Password", certificates);
+        Assert.DoesNotContain("-ArgumentList $ntlItem.Password", certificates);
         Assert.DoesNotContain("ConvertTo-SecureString", certificates);
     }
 

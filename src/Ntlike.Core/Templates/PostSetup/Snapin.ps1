@@ -1,5 +1,5 @@
 ﻿# =============================================================================
-# Bibliothèque NTLike de post-installation : paquet d'un snapin FOG (Windows PowerShell 5.1).
+# Bibliothèque NTLike de post-installation : paquet d'un snapin FOG (Windows PowerShell 4.0 et suivants).
 #
 # Le client FOG extrait le paquet, lance ntlike-install.cmd sous le compte SYSTEM, lit le code de sortie, puis supprime le
 # dossier. Codes : 0 (installé, déjà présent ou non concerné), 3010 (redémarrage attendu), 1618 (à reprendre plus tard),

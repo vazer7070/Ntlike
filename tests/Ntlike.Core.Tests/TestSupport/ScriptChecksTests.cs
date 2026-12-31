@@ -1,3 +1,7 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Ntlike.Core.Catalog;
+
 namespace Ntlike.Core.Tests.TestSupport;
 
 public class ScriptChecksTests
@@ -27,6 +31,69 @@ public class ScriptChecksTests
         }
 
         Assert.NotEmpty(ScriptChecks.PowerShell51Problems(script));
+    }
+
+    /// <summary>Windows Server 2012 R2 n'a que PowerShell 4.0 : un script qui s'en contente n'emploie rien de ce qui est venu après.</summary>
+    [Fact]
+    public void ScriptForPowerShell40_RefusesWhatCameAfter()
+    {
+        string[] later =
+        [
+            "Add-LocalGroupMember -SID 'S-1-5-32-544' -Member 'x'",
+            "$zone = Get-TimeZone",
+            "$value = Get-ItemPropertyValue -Path 'HKLM:\\SOFTWARE' -Name 'x'",
+            "Set-Content -Path 'x' -Value 'y' -NoNewline",
+            "Get-ChildItem -Path 'C:\\' -Recurse -Depth 2",
+            "$null = New-Item -ItemType SymbolicLink -Path 'a' -Value 'b'",
+            "$list = [System.Collections.ArrayList]::new()",
+            "$date = [DateTimeOffset]::FromUnixTimeSeconds(1)",
+            "if ($x -is [System.Management.Automation.InformationRecord]) { 1 }",
+            "enum Etat { A }",
+            "Get-WindowsCapability -Online",
+        ];
+        if (!ScriptChecks.PowerShellAvailable && !ScriptChecks.WindowsPowerShellAvailable)
+        {
+            return;
+        }
+
+        var problems = ScriptChecks.PowerShell51Problems("#Requires -Version 4.0\n" + string.Join('\n', later));
+
+        Assert.All(Enumerable.Range(2, later.Length), line => Assert.Contains(problems, p => p.Contains($"Ligne {line}: absent de PowerShell 4.0", StringComparison.Ordinal)));
+        Assert.Empty(ScriptChecks.PowerShell51Problems(string.Join('\n', later)));
+        ScriptChecks.AssertPowerShell40("$list = New-Object System.Collections.ArrayList\nGet-ChildItem -Path 'C:\\' -Recurse | Select-Object -First 1");
+    }
+
+    /// <summary>Tout modèle exécuté par un Windows installé, même ceux que les autres tests n'assemblent pas ; les marques « @@ » valent <c>$null</c>.</summary>
+    [Fact]
+    public void ScriptsOfAnInstalledWindows_NeedOnlyPowerShell40()
+    {
+        string[] folders = ["PostSetup.", "Installed.", "Additions.Hooks.", "SecureBoot.", "Drivers."];
+        string[] others =
+        [
+            "Trials.Guest.ps1", "Trials.Maintenance.ps1", "Trials.Find-Secrets.ps1", "Updates.ResetBase.ps1", "Components.Common.ps1", "Components.Paths.ps1", "Components.Services.ps1",
+            "Components.SystemApps.ps1", "Components.Tasks.ps1", "Deployment.Fog-DriversHook.ps1", "Deployment.Fog-ModelDrivers.ps1", "Deployment.Fog-PrepareCapture.ps1",
+            "Deployment.Fog-ServerCertificate.ps1",
+        ];
+        var files = EmbeddedTemplates.ListFiles().Select(EmbeddedTemplates.NormalizeResourceName)
+            .Where(n => n.EndsWith(".ps1", StringComparison.Ordinal) && (others.Contains(n) || folders.Any(f => n.StartsWith(f, StringComparison.Ordinal))))
+            .ToList();
+        Assert.Empty(others.Except(files));
+        Assert.True(files.Count > 40, $"{files.Count} modèle(s)");
+        var all = new StringBuilder();
+        for (var i = 0; i < files.Count; i++)
+        {
+            var text = Regex.Replace(EmbeddedTemplates.ReadText(files[i]).TrimStart('\uFEFF'), @"@@\w+@@", "$null");
+            text = Regex.Replace(text, "(?im)^#requires.*$", string.Empty);
+            if (files[i] == "Trials.Maintenance.ps1")
+            {
+                // La capacité que l'essai ajoute : Windows 10 ou suivant, par nature.
+                text = text.Replace("-WindowsCapability", "-Capacite", StringComparison.Ordinal);
+            }
+
+            all.Append("# ").Append(files[i]).Append("\nfunction Test-Modele").Append(i).Append(" {\n").Append(text.ReplaceLineEndings("\n")).Append("\n}\n");
+        }
+
+        ScriptChecks.AssertPowerShell40(all.ToString());
     }
 
     /// <summary>Le vérificateur est exécuté tel quel par Windows PowerShell 5.1.</summary>

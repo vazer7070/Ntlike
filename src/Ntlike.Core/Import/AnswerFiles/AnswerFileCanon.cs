@@ -249,9 +249,14 @@ internal static partial class AnswerFileCanon
         };
     }
 
-    /// <summary>Commande, avec une seule écriture pour <c>reg add</c>.</summary>
+    /// <summary>Commande, avec une seule écriture pour <c>reg add</c> et pour l'activation du compte Administrateur.</summary>
     internal static string Command(string value)
     {
+        if (value == UnattendGenerator.FormerEnableAdministratorCommand)
+        {
+            return UnattendGenerator.EnableAdministratorCommand;
+        }
+
         var words = RegistryWord().Matches(value).Select(m => m.Value.Trim('"')).ToList();
         if (words.Count < 3 || words[0].ToLowerInvariant() is not ("reg" or "reg.exe") || !words[1].Equals("add", StringComparison.OrdinalIgnoreCase) || value.AsSpan().IndexOfAny("&|<>") >= 0)
         {
