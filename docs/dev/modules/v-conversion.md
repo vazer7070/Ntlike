@@ -82,10 +82,11 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
 
 - `ConversionTestKit` : images réelles de `TestData/Conversion` (faites par wimtools, sur la machine de développement seulement) et un faux DISM, plus strict que le
   vrai : ajout à la fin, nom déjà pris, ESD, découpage. Les scripts exportés s'exécutent avec `pwsh`.
-- Un vrai DISM (10.0.15063, signé par Microsoft) lancé sous Wine le 31 décembre 2026 sur de petites images : `/Export-Image` accepte deux fois la même édition et un nom
-  déjà pris, garde tailles et nombres de fichiers, retire le nom montré avec `/DestinationName`, garde la marque de démarrage même sans `/Bootable`, ESD compris, et
-  accepte `recovery` pour un `.wim` ; `/Split-Image` donne le même identifiant à toutes les parties, y écrit toutes les éditions et retire la marque de démarrage ;
-  `/Get-ImageInfo` lit la première partie seule.
+- Deux DISM signés par Microsoft, 10.0.15063 et 10.0.26100 (celui du kit de déploiement, de la famille de la machine d'essai), lancés sous Wine le 31 décembre 2026
+  sur de petites images, font de même : `/Export-Image` accepte deux fois la même édition et un nom déjà pris, garde tailles et nombres de fichiers, retire le nom montré avec
+  `/DestinationName`, garde la marque de démarrage même sans `/Bootable`, ESD compris, et accepte `recovery` pour un `.wim` ; `/Split-Image` donne le même identifiant à
+  toutes les parties, y écrit toutes les éditions et retire la marque de démarrage ; `/Get-ImageInfo` lit la première partie seule. `/CheckIntegrity` refuse un fichier
+  dont un octet a changé (code 112). `/List-Image` ne fait que lire l'image ; `Get-WindowsImageContent` l'ouvre en écriture et échoue sur une ISO.
 - `tests/EndToEnd/Test-Convert.ps1`, mode `convertir` de l'essai complet : tout avec le vrai DISM. Jamais lancé à ce jour sur un vrai Windows. Ses lectures qui se passent de DISM
   (en-tête d'un fichier WIM, `ei.cfg`, programmes lancés par une conversion) sont dans `TestConvertTests`.
 

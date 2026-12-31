@@ -118,6 +118,14 @@ function Get-Edition([string] $File, [int] $Number) {
     }
 }
 
+# Fichiers et dossiers d'une édition, d'après DISM. Le cmdlet qui les donne, Get-WindowsImageContent, ouvre l'image en écriture : dans une ISO, Windows
+# le lui refuse.
+function Get-EditionContent([string] $File, [int] $Number) {
+    $lines = @(& (Join-Path $env:SystemRoot 'System32\dism.exe') /English /List-Image "/ImageFile:$File" "/Index:$Number")
+    if ($LASTEXITCODE -ne 0) { throw "DISM ne donne pas les fichiers de l'édition $Number de $File : code $LASTEXITCODE. $(@($lines | Where-Object { $_ } | Select-Object -Last 3) -join ' ')" }
+    $lines | Where-Object { $_.StartsWith('\') }
+}
+
 # Ce qui n'est que dans une des deux listes : « - » pour la première, « + » pour la seconde.
 function Compare-List([string[]] $Expected, [string[]] $Actual) {
     $left = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
@@ -138,8 +146,8 @@ function Confirm-Same([string] $Label, $Expected, $Actual) {
 
 # Deux éditions qui ont les mêmes fichiers et dossiers, d'après la liste qu'en donne DISM.
 function Confirm-SameList([string] $Label, [string] $Source, [int] $SourceNumber, [string] $Result, [int] $ResultNumber) {
-    $expected = @(Get-WindowsImageContent -ImagePath $Source -Index $SourceNumber)
-    $found = @(Get-WindowsImageContent -ImagePath $Result -Index $ResultNumber)
+    $expected = @(Get-EditionContent $Source $SourceNumber)
+    $found = @(Get-EditionContent $Result $ResultNumber)
     Confirm-None $Label @(Compare-List $expected $found) $expected.Count 'fichiers et dossiers'
 }
 
@@ -707,12 +715,12 @@ try {
             # Ce qui manque à la capture et ce qu'elle a de plus, fichier par fichier : affiché, pour resserrer plus tard les deux contrôles à peu près.
             try {
                 $watch = [Diagnostics.Stopwatch]::StartNew()
-                $list = @(Get-WindowsImageContent -ImagePath $captured -Index 1)
+                $list = @(Get-EditionContent $captured 1)
                 Use-Iso {
                     param($drive)
                     $install = Get-ChildItem -LiteralPath "$drive\sources" -File | Where-Object Name -match '^install\.(wim|esd)$' | Select-Object -First 1
                     if (-not $install) { throw "l'image d'installation de l'ISO est découpée" }
-                    $changes = @(Compare-List @(Get-WindowsImageContent -ImagePath $install.FullName -Index $Index) $list)
+                    $changes = @(Compare-List @(Get-EditionContent $install.FullName $Index) $list)
                     foreach ($sign in '-', '+') {
                         $lines = @($changes | Where-Object { $_.StartsWith($sign) })
                         $title = if ($sign -eq '-') { "fichiers et dossiers de l'image qui manquent" } else { 'fichiers et dossiers en plus' }

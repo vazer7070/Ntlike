@@ -65,7 +65,7 @@ internal static partial class ConversionTestKit
 
     /// <summary>
     /// Remplaçant de dism.exe, fait avec wimtools : comme le vrai, ajoute à la suite et retire le nom affiché d'une édition exportée sous un autre
-    /// nom (<c>/DestinationName</c>). Plus strict que lui (10.0.15063) : refuse un nom déjà présent (183), une compression « recovery » hors d'un
+    /// nom (<c>/DestinationName</c>). Plus strict que lui (10.0.15063 et 10.0.26100) : refuse un nom déjà présent (183), une compression « recovery » hors d'un
     /// .esd et le découpage d'un ESD (87), et ne marque l'édition de démarrage que sur demande (<c>/Bootable</c>).
     /// </summary>
     private const string Dism = """
