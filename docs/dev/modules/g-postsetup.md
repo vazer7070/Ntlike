@@ -221,9 +221,9 @@ FirstLogon :
   à la fin. Si la reprise ne peut pas être armée, la suite continue aussi sans redémarrer.
 - Chaque script prend un verrou nommé sans attendre (`Enter-NtlikeMutex`) : une seconde exécution, reprise comprise, quitte
   aussitôt sans toucher au résultat, aux secrets ni à l'ouverture de session automatique. Pendant les 30 s d'un redémarrage
-  intermédiaire, une exécution relancée quitte aussi : l'avancement garde la durée de fonctionnement de Windows (`Uptime`), et
-  si elle a augmenté autant que l'horloge, l'ordinateur n'a pas encore redémarré (`Test-NtlikeRestarting`) ; plus courte, elle
-  prouve le contraire. Deferred.ps1 ne fait rien tant que la phase SetupComplete n'est pas terminée.
+  intermédiaire, une exécution relancée quitte aussi (`Test-NtlikeRestarting`) : la clé volatile
+  `SOFTWARE\NTLikeRestarting<script>` (HKLM, ou HKCU sans élévation) existe tant que l'ordinateur n'a pas redémarré, quelle que soit
+  l'horloge ; après deux minutes de fonctionnement (`Uptime` de l'avancement), le redémarrage a été annulé et la suite reprend. Deferred.ps1 ne fait rien tant que la phase SetupComplete n'est pas terminée.
 - FirstLogon.ps1 attend la fin d'une phase SetupComplete en cours ou interrompue, tant que son avancement existe ou que son
   verrou `NTLike-PostSetup` est tenu (240 min au plus, 15 min si elle ne tourne plus). Si la session s'ouvre pendant les 30 s du
   redémarrage final (témoin `State\PostSetup.restart`), il ne commence rien et reprend à l'ouverture de session suivante du même

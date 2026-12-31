@@ -248,8 +248,10 @@ internal static partial class ConversionTestKit
             function Mount-DiskImage { param($ImagePath, $Access, [switch]$PassThru) if ($Access -ne 'ReadOnly') { throw 'ecriture' }; Add-Content $NtlMounts $ImagePath }
             function Dismount-DiskImage { param($ImagePath) Set-Content $NtlMounts @(Get-Content $NtlMounts | Where-Object { $_ -ne $ImagePath }) }
             function Get-Volume { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$Image) process { [pscustomobject]@{ DriveLetter = 'Z'; Path = 'x' } } }
-            function Get-Disk { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$Image) process { [pscustomobject]@{ Number = 7 } } }
-            function Get-Partition { [CmdletBinding()] param($DiskNumber, $PartitionNumber) [pscustomobject]@{ Type = 'System'; DriveLetter = 'S'; PartitionNumber = 1 }; [pscustomobject]@{ Type = 'Basic'; DriveLetter = 'W'; PartitionNumber = 3 } }
+            $NtlOffline = [bool]$env:NTL_FAKE_OFFLINE
+            function Get-Disk { [CmdletBinding()] param([Parameter(ValueFromPipeline = $true)]$Image, $Number) process { [pscustomobject]@{ Number = 7; IsOffline = $script:NtlOffline } } }
+            function Set-Disk { [CmdletBinding()] param($Number, $IsOffline) if ($env:NTL_FAKE_OFFLINE -eq 'refus') { throw 'Le support est protégé en écriture.' }; $script:NtlOffline = $IsOffline }
+            function Get-Partition { [CmdletBinding()] param($DiskNumber, $PartitionNumber) if ($script:NtlOffline) { return }; [pscustomobject]@{ Type = 'System'; DriveLetter = 'S'; PartitionNumber = 1 }; [pscustomobject]@{ Type = 'Basic'; DriveLetter = 'W'; PartitionNumber = 3 } }
 
             """);
         text = text.Replace("$letter + ':\\'", "$NtlContents[$Source.Path] + '/'", StringComparison.Ordinal)

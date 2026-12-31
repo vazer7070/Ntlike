@@ -115,6 +115,13 @@ function Use-NtlDisk {
             if ($null -eq $number) { Start-Sleep -Milliseconds 500 }
         }
         if ($null -eq $number) { throw 'Le disque virtuel n''apparaît pas dans Windows.' }
+        $disk = Get-Disk -Number $number
+        if ($disk.IsOffline) {
+            try { Set-Disk -Number $number -IsOffline $false -ErrorAction Stop }
+            catch { throw ('Windows garde ce disque virtuel hors connexion : ' + $_.Exception.Message) }
+            # Un disque neuf n'a pas de partition ; les autres paraissent un instant après.
+            for ($try = 0; ($try -lt 20) -and ([string]$disk.PartitionStyle -ne 'RAW') -and (-not (Get-Partition -DiskNumber $number -ErrorAction SilentlyContinue)); $try++) { Start-Sleep -Milliseconds 500 }
+        }
         return (& $Block $number)
     }
     finally { $null = Dismount-DiskImage -ImagePath $Path -ErrorAction SilentlyContinue }

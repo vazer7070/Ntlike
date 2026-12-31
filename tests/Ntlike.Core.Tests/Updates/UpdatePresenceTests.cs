@@ -12,6 +12,7 @@ using Ntlike.Core.Tests.Media;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Updates;
 
@@ -91,6 +92,32 @@ public sealed class UpdatePresenceTests : IDisposable
         var alone = Save("windows10.0-kb5066792-x64.cab", RealFiles.Package("Package_for_RollupFix", "19041.6500.1.1", "KB5066792"));
         var action = Action(alone);
         Assert.Same(action, await Recovery(alone).PrepareAsync(action, new RealContext(new PackagesOnly(), cache), default));
+    }
+
+    /// <summary>Le .msu de Windows 11 24H2 et ultérieurs est une image WIM : la pile de maintenance que WinRE a déjà y est reconnue.</summary>
+    [CabinetTheory]
+    [InlineData("26100.5074.1.7", false)]
+    [InlineData("26100.7010.1.3", true)]
+    public async Task TheRecoveryImage_KeepsTheServicingStackOfAWimPackage(string version, bool added)
+    {
+        var file = new TestWim().Image("Update", "26100.7462",
+            ("DesktopDeployment.cab", RealFiles.Cabinet(("a.txt", "a"u8.ToArray()), ("b.txt", "b"u8.ToArray()))),
+            ("SSU-26100-x64.cab", RealFiles.Package("Package_for_ServicingStack_1", version, "KB5072033")),
+            ("Windows11.0-KB5072033-x64.psf", "différences"u8.ToArray())).Save(Path.Combine(_directory.FullName, "windows11.0-kb5072033-x64.msu"));
+        var guard = new UpdatePackageGuard("/image", [new PackageCall(Info(file) with { Kind = UpdateKind.ServicingStack }, Arguments(file))]);
+        var cache = Cache();
+        var context = new RealContext(new PackagesOnly(Stack), cache);
+        var action = Action(file);
+
+        // Ni copie dans un dossier à part, ni ajout.
+        var copy = new RealContext(new PackagesOnly(Stack), cache);
+        Assert.Equal(added, await (guard with { IsPreparation = true }).PrepareAsync(action, copy, default) is not null);
+        Assert.Empty(copy.Entries);
+        Assert.Same(added ? action : null, await guard.PrepareAsync(action, context, default));
+
+        Assert.Equal(added ? [] : ["KB5072033 (pile de maintenance)"], context.Entries.Select(e => e.Name));
+        Assert.All(context.Entries, e => Assert.StartsWith("Déjà présent, installé", e.Detail));
+        Assert.False(Directory.Exists(cache.Folder) && Directory.EnumerateFileSystemEntries(cache.Folder).Any());
     }
 
     /// <summary>Le vrai script, avec un DISM simulé : la pile de maintenance seule ne fait pas une mise à jour cumulative.</summary>

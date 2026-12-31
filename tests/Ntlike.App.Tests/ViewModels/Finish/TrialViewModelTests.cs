@@ -290,7 +290,8 @@ public sealed class TrialViewModelTests : IDisposable
         Assert.Equal(1, page.Edition);
         _host.Session.Preset.Unattend.Enabled = true;
         page.Image = iso;
-        await WaitAsync(() => page.Issues.Count == 0);
+        // L'espace libre est celui de l'ordinateur qui fait le test : un disque presque plein ajoute son avertissement.
+        await WaitAsync(() => page.Issues.All(i => i.Code == TrialIssues.Space));
         Assert.False(page.HasEdition);
     }
 

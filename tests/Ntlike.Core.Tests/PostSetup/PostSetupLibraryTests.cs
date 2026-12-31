@@ -392,11 +392,12 @@ public class PostSetupLibraryTests
     }
 
     /// <summary>
-    /// Redémarrage demandé : il est encore à venir tant que la durée de fonctionnement augmente comme l'horloge. Plus courte qu'à
-    /// l'enregistrement, elle prouve qu'il a eu lieu, quelle que soit l'heure affichée : la phase reprend.
+    /// Redémarrage demandé : il est encore à venir tant que la clé volatile existe, même si l'horloge est corrigée entre-temps. Elle
+    /// disparaît quand il a lieu : la phase reprend, quelles que soient l'heure affichée et la durée de fonctionnement. Un redémarrage
+    /// annulé n'est plus attendu après deux minutes.
     /// </summary>
     [Fact]
-    public void Restart_IsNoLongerAwaitedOnceDoneWhateverTheClockSays()
+    public void Restart_IsAwaitedUntilWindowsRestartsWhateverTheClockSays()
     {
         if (!ScriptChecks.PowerShellAvailable)
         {
@@ -407,14 +408,27 @@ public class PostSetupLibraryTests
             $saved = [DateTime]'2026-01-01T12:00:00'
             function Get-Date { return $script:TestNow }
             function Get-NtlikeUptime { return $script:TestUptime }
-            foreach ($case in @(@('Avant', 20, 3615), @('Après', 60, 55), @('Après, une heure de retard', -3540, 55))) {
+            function Test-NtlikeRestartMark { param([switch]$Progress) return ($Progress -and $script:TestMark) }
+            $command = Get-Command Test-NtlikeRestarting
+            $dated = if ($command.Parameters.ContainsKey('Saved')) { @{ Saved = $saved } } else { @{} }
+            foreach ($case in @(
+                    @('Avant', 20, 3615, $true), @('Avant, sept heures d''avance', 25220, 3615, $true), @('Avant, sept heures de retard', -25180, 3615, $true),
+                    @('Après', 60, 55, $false), @('Après, une heure de retard', -3540, 55, $false), @('Après, ordinateur lent', 20, 3615, $false),
+                    @('Annulé', 200, 3795, $true))) {
                 $script:TestNow = $saved.AddSeconds($case[1])
                 $script:TestUptime = 1000 * $case[2]
-                $script:Results[$case[0]] = Test-NtlikeRestarting -Progress ([pscustomobject]@{ Restarting = $true; Uptime = 3595000 }) -Saved $saved
+                $script:TestMark = $case[3]
+                $script:Results[$case[0]] = Test-NtlikeRestarting -Progress ([pscustomobject]@{ Restarting = $true; Uptime = 3595000 }) @dated
             }
             """);
 
-        Assert.Equal([("Avant", true), ("Après", false), ("Après, une heure de retard", false)], result.EnumerateObject().Select(p => (p.Name, p.Value.GetBoolean())));
+        Assert.Equal(
+            [
+                ("Avant", true), ("Avant, sept heures d'avance", true), ("Avant, sept heures de retard", true),
+                ("Après", false), ("Après, une heure de retard", false), ("Après, ordinateur lent", false),
+                ("Annulé", false),
+            ],
+            result.EnumerateObject().Select(p => (p.Name, p.Value.GetBoolean())));
     }
 
     /// <summary>

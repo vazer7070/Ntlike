@@ -1258,9 +1258,8 @@ public class PostSetupExecutionTests
         Assert.Contains("Redémarrage en cours", sandbox.Log("FirstLogon"));
         Assert.True(sandbox.ResumeRegistered("FirstLogon"));
 
-        // L'ordinateur a redémarré : l'horloge a avancé plus que la durée de fonctionnement.
-        var progress = Assert.Single(Directory.EnumerateFiles(sandbox.Root, "*FirstLogon.resume.json", SearchOption.AllDirectories));
-        File.SetLastWriteTimeUtc(progress, DateTime.UtcNow.AddMinutes(-1));
+        // L'ordinateur a redémarré : la clé volatile a disparu.
+        sandbox.RestartWindows();
         sandbox.Run(PostSetupPaths.FirstLogonScriptName, resume: true);
 
         Assert.Equal(["un.ps1", "deux.ps1"], Calls(sandbox).Select(c => c.Split('|')[0]));

@@ -5,6 +5,7 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.Services.Downloads;
 using Ntlike.App.Services.Linux;
+using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels;
 using Ntlike.Core.Deployment.Fog.Publishing;
 using Ntlike.Core.Deployment.Pxe;
@@ -31,7 +32,8 @@ public sealed class TestHost : IDisposable
     public TestHost(Action<IServiceCollection>? configure = null)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IUiDispatcher>(ImmediateDispatcher.Instance);
+        // Dans UiThread.Run, la fin d'un travail d'arrière-plan passe par le fil du test, comme avec WPF ; ailleurs, elle est immédiate.
+        services.AddSingleton(UiThread.Dispatcher);
         services.AddSingleton(Dialogs);
         services.AddSingleton<IDialogService>(Dialogs);
         services.AddSingleton(Clipboard);

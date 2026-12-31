@@ -464,6 +464,8 @@ function Stop-NtlikeProcessTree {
     try {
         $taskkill = Join-Path $env:SystemRoot 'System32\taskkill.exe'
         if (Test-Path -LiteralPath $taskkill -PathType Leaf) {
+            # Avec « Stop », Windows PowerShell 5.1 couperait taskkill à sa première ligne d'erreur (un descendant déjà terminé).
+            $ErrorActionPreference = 'Continue'
             $null = & $taskkill /PID $Process.Id /T /F 2>&1
         }
     }

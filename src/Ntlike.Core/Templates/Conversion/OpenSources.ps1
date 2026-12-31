@@ -60,6 +60,13 @@ function Open-NtlikeDisk {
         if (-not $disk) { Start-Sleep -Milliseconds 500 }
     }
     if (-not $disk) { throw "Le disque virtuel n'apparaît pas dans Windows : $image" }
+    if ($disk.IsOffline) {
+        # Stratégie de Windows, ou disque de même identifiant déjà présent (une copie) : sans mise en ligne, aucune partition n'est lisible.
+        $reason = ''
+        try { Set-Disk -Number $disk.Number -IsOffline $false -ErrorAction Stop } catch { $reason = ' ' + $_.Exception.Message }
+        if ((Get-Disk -Number $disk.Number).IsOffline) { throw "Windows garde ce disque hors connexion (une copie est peut-être déjà ouverte) : $image$reason" }
+        for ($try = 0; $try -lt 20 -and -not (Get-Partition -DiskNumber $disk.Number -ErrorAction SilentlyContinue); $try++) { Start-Sleep -Milliseconds 500 }
+    }
     foreach ($partition in @(Get-Partition -DiskNumber $disk.Number -ErrorAction SilentlyContinue)) {
         if ('System', 'Reserved', 'Recovery' -contains [string]$partition.Type) { continue }
         $letter = [string]$partition.DriveLetter
@@ -95,6 +102,8 @@ function Test-NtlikeGeneralized {
         Get-ChildItem -LiteralPath $folder -Force | ForEach-Object { $_.Attributes = 'Normal' }
         if ((Invoke-NtlikeProcess -FilePath $NtlReg -Arguments ('load ' + $key + ' ' + (ConvertTo-NtlikeArgument $file))) -ne 0) { return $null }
         $loaded = $true
+        # Avec « Stop », Windows PowerShell 5.1 arrêterait l'appel à la première ligne de la sortie d'erreur.
+        $ErrorActionPreference = 'Continue'
         $text = (& $NtlReg query ($key + '\Microsoft\Windows\CurrentVersion\Setup\State') /v ImageState 2>&1 | Out-String)
         if ($text -notmatch 'IMAGE_STATE_\w+') { return $null }
         Write-Host ('État de Windows : ' + $Matches[0])

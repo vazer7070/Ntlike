@@ -477,4 +477,35 @@ public sealed class ConversionRunTests : IDisposable
             Assert.Equal("ok", Verify(_root.Combine(name)));
         }
     }
+
+    /// <summary>Windows laisse hors connexion un disque dont une copie est déjà ouverte, ou selon sa stratégie : il est mis en ligne, sinon c'est dit.</summary>
+    [WimToolsTheory]
+    [InlineData("oui", null)]
+    [InlineData("refus", "hors connexion")]
+    public void OfflineDisk_IsPutOnline_OrSaid(string offline, string? expected)
+    {
+        var disk = _root.Combine("poste.vhdx");
+        File.WriteAllText(disk, "vhdxfile");
+        var content = _root.Combine("windows");
+        Directory.CreateDirectory(Path.Combine(content, "Windows", "System32", "config"));
+        File.WriteAllText(Path.Combine(content, "Windows", "System32", "config", "SOFTWARE"), "ruche");
+        var request = Request(ConversionSourceReader.Read(disk), _root.Combine("a.wim")) with { Editions = [new(0, 1) { Name = "Atelier" }], Compression = CompressionKind.Fast };
+
+        var (output, error) = ConversionTestKit.Run(
+            ConversionPlanner.BuildPlan(request),
+            _root.FullName,
+            new Dictionary<string, string> { [disk] = content },
+            new Dictionary<string, string> { ["NTL_FAKE_OFFLINE"] = offline });
+
+        if (expected is null)
+        {
+            Assert.True(error is null, error + output);
+            Assert.Equal(["Atelier"], Names(_root.Combine("a.wim")));
+            return;
+        }
+
+        Assert.Contains(expected, error, StringComparison.Ordinal);
+        Assert.Contains("protégé en écriture", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("BitLocker", error, StringComparison.Ordinal);
+    }
 }

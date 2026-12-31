@@ -4,7 +4,9 @@ using System.Text.Json;
 using Ntlike.Core.Downloads;
 using Ntlike.Core.Downloads.Updates;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Linux.Images.FileSystems;
 using Ntlike.Core.Planning;
+using Ntlike.Core.SecureBoot.Sources;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Updates;
@@ -20,7 +22,8 @@ public sealed record ExpandedPackage(string Path, string Identity, int? Kb);
 /// sinon de nouveau pour chaque édition, WinRE et boot.wim. Un dossier par contenu (empreinte SHA-256).
 /// </summary>
 /// <remarks>
-/// Les <c>.msu</c> de Windows 11 24H2 et ultérieurs (format WIM, fichiers différentiels) ne s'ajoutent que tels quels : ils ne sont pas extraits.
+/// Les <c>.msu</c> de Windows 11 24H2 et ultérieurs (format WIM, fichiers différentiels) ne s'ajoutent que tels quels : ils ne sont pas extraits,
+/// seule l'identité de leur pile de maintenance est lue (<see cref="ServicingStacksAsync"/>).
 /// </remarks>
 public sealed class PackageCache
 {
@@ -127,6 +130,63 @@ public sealed class PackageCache
 
         var hash = await FingerprintAsync(path, cancellationToken).ConfigureAwait(false);
         return Read(Path.Combine(_folder, hash[..24])) is { } entry ? [.. entry.Packages.Select(p => CbsIdentity.TryParse(p.Identity)).OfType<CbsIdentity>()] : [];
+    }
+
+    /// <summary>
+    /// Piles de maintenance d'un <c>.msu</c> au format WIM : seuls leurs cabinets (<c>SSU-*.cab</c>) en sortent, le temps de lire leur manifeste.
+    /// Vide si le fichier est d'un autre format.
+    /// </summary>
+    /// <exception cref="IOException">Lecture ou écriture impossible.</exception>
+    /// <exception cref="UnauthorizedAccessException">Accès refusé.</exception>
+    internal async Task<IReadOnlyList<CbsIdentity>> ServicingStacksAsync(string path, IProcessRunner runner, IToolLocator tools, CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(path) || CabinetTool.IsCabinet(path))
+        {
+            return [];
+        }
+
+        var temporary = Path.Combine(_folder, "ssu" + TemporaryMark + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            using var source = new FileSource(path);
+            var image = new WimImage(source);
+            var found = new List<CbsIdentity>();
+            foreach (var file in image.Files(1, static _ => false).Where(f => IsServicingStack(f.Path)).ToList())
+            {
+                var cabinet = Path.Combine(temporary, found.Count + ".cab");
+                Directory.CreateDirectory(temporary);
+                using (var content = image.Open(file))
+                {
+                    await using var input = new SourceStream(content);
+                    await using var output = File.Create(cabinet);
+                    await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+                }
+
+                var folder = Path.Combine(temporary, "contenu");
+                await ExpandPackageAsync(cabinet, folder, runner, tools, cancellationToken).ConfigureAwait(false);
+                if (ReadManifest(folder)?.Identity is not { Kind: Presets.UpdateKind.ServicingStack } identity)
+                {
+                    return [];
+                }
+
+                found.Add(identity);
+                FileTree.Delete(folder);
+            }
+
+            return found;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or EndOfStreamException or ArgumentException or OverflowException)
+        {
+            // Ni cabinet ni WIM lisible : DISM jugera.
+            return [];
+        }
+        finally
+        {
+            Delete(temporary);
+        }
+
+        static bool IsServicingStack(string name) =>
+            name.StartsWith("SSU-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".cab", StringComparison.OrdinalIgnoreCase);
     }
 
     private Task<string> FingerprintAsync(string path, CancellationToken cancellationToken)

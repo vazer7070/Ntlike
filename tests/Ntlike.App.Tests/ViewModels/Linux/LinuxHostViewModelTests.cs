@@ -115,7 +115,12 @@ public sealed class LinuxHostViewModelTests
         bench.Host.Linux.Gate = gate.Task;
 
         var running = block.InstallCommand.ExecuteAsync(null);
-        SpinWait.SpinUntil(() => block.Operation.Percent is 40, TimeSpan.FromSeconds(10));
+        for (var tries = 0; tries < 1000 && block.Operation.Percent is not 40; tries++)
+        {
+            // L'avancement arrive par le fil du test : il doit rester libre.
+            await Task.Delay(10);
+        }
+
         Assert.Equal(("Installation des programmes", false), (block.Operation.Text, block.CanEdit));
         Assert.False(block.RepairCommand.CanExecute(null));
         Assert.False(bench.Host.Get<WorkspaceViewModel>().CanEditRoot);

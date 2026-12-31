@@ -57,6 +57,8 @@ function Get-NtlServices {
 
 function Invoke-NtlScript {
     param([string]$File, [string[]]$Arguments)
+    # Avec « Stop », Windows PowerShell 5.1 arrêterait l'appel à la première ligne de la sortie d'erreur, avant le code de sortie.
+    $ErrorActionPreference = 'Continue'
     $null = & $NtlPowerShell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot $File) @Arguments 2>&1
     return $LASTEXITCODE
 }
