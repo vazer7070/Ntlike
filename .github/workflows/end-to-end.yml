@@ -345,23 +345,19 @@ jobs:
           global-json-file: global.json
       - name: Publish CLI (ntlike.exe)
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
-      - name: Image
+      # Le script télécharge l'image lui-même, après les contrôles qui n'en ont pas besoin : un programme qui ne se lance pas se voit en une minute.
+      - name: Secure Boot
         shell: pwsh
         env:
           LANGUE: ${{ inputs.langue }}
           IMAGE: ${{ inputs.image }}
-        run: |
-          . ./tests/EndToEnd/Common.ps1
-          Save-Download $(if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }) D:\image.iso
-      - name: Secure Boot
-        shell: pwsh
-        env:
           VARIANTE: ${{ inputs.variante }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
           $machine = @{}
           if ($env:VARIANTE -ne 'leger') { $machine = @{ Machine = $true; Revoke = $true } }
-          ./tests/EndToEnd/Test-SecureBoot.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-secureboot -ReportDirectory D:\ntlike\rapport @machine
+          ./tests/EndToEnd/Test-SecureBoot.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\ntlike-secureboot -ReportDirectory D:\ntlike\rapport @machine
           exit $LASTEXITCODE
       - name: Upload report
         if: always()
