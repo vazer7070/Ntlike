@@ -5,16 +5,16 @@
   Chaque résultat est relu sans NTLike : par DISM (éditions, liste des fichiers, montage avec contrôle de la table d'intégrité), dans le
   fichier lui-même (en-tête et description du format WIM), dans le registre du disque virtuel et dans les fichiers du support.
 
-  D'abord une petite image de Microsoft, boot.wim de l'ISO (600 Mo, deux éditions, dont celle qui démarre) : chaque commande y dure
-  quelques secondes.
+  D'abord la conversion de l'ISO entière en simulation, puis une petite image de Microsoft, son boot.wim (600 Mo, deux éditions, dont celle
+  qui démarre) : chaque commande y dure quelques secondes.
     1. Copie telle quelle, refus d'écraser un résultat.
-    2. Éditions renommées, décrites et copiées sur place, puis supprimées dans un autre fichier.
+    2. Édition renommée et décrite sur place, copiée sur place, puis supprimée dans un autre fichier.
     3. Recompression, coupée en plein travail puis refaite.
-    4. WIM découpé en SWM puis rassemblé, comparé fichier par fichier à l'édition d'origine.
+    4. WIM découpé en SWM puis rassemblé, comparé fichier par fichier à l'édition d'origine ; jeu d'une seule partie.
     5. Support fait de deux sources, puis découpé sur place.
   Puis, sans -Quick, l'image d'installation entière (plus de 4 Go : table d'intégrité, clé FAT32) :
     6. ISO vers WIM, édition renommée sur place.
-    7. Support de deux éditions venues de deux sources, découpé pour une clé FAT32.
+    7. Support de deux éditions, l'une de l'ISO et l'autre de boot.wim, découpé pour une clé FAT32.
     8. Disque virtuel fait depuis ce support découpé, puis capturé.
     9. ESD de la petite image, puis retour en WIM.
   À lancer en administrateur, dans un dossier de travail réservé à l'essai. Dix minutes et 10 Go avec -Quick ; une heure et 30 Go sans.
@@ -48,6 +48,7 @@ $kept = Join-Path $WorkDirectory 'sans.wim'
 $fast = Join-Path $WorkDirectory 'rapide.wim'
 $parts = Join-Path $WorkDirectory 'parties.swm'
 $back = Join-Path $WorkDirectory 'retour.wim'
+$single = Join-Path $WorkDirectory 'seule.swm'
 $media = Join-Path $WorkDirectory 'support'
 $first = Join-Path $WorkDirectory 'origine.wim'
 $large = Join-Path $WorkDirectory 'grand-support'
@@ -118,6 +119,14 @@ function Get-Edition([string] $File, [int] $Number) {
     }
 }
 
+# Fichiers et dossiers d'une édition, d'après DISM. Le cmdlet qui les donne, Get-WindowsImageContent, ouvre l'image en écriture : dans une ISO, Windows
+# le lui refuse.
+function Get-EditionContent([string] $File, [int] $Number) {
+    $lines = @(& (Join-Path $env:SystemRoot 'System32\dism.exe') /English /List-Image "/ImageFile:$File" "/Index:$Number")
+    if ($LASTEXITCODE -ne 0) { throw "DISM ne donne pas les fichiers de l'édition $Number de $File : code $LASTEXITCODE. $(@($lines | Where-Object { $_ } | Select-Object -Last 3) -join ' ')" }
+    $lines | Where-Object { $_.StartsWith('\') }
+}
+
 # Ce qui n'est que dans une des deux listes : « - » pour la première, « + » pour la seconde.
 function Compare-List([string[]] $Expected, [string[]] $Actual) {
     $left = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
@@ -138,16 +147,18 @@ function Confirm-Same([string] $Label, $Expected, $Actual) {
 
 # Deux éditions qui ont les mêmes fichiers et dossiers, d'après la liste qu'en donne DISM.
 function Confirm-SameList([string] $Label, [string] $Source, [int] $SourceNumber, [string] $Result, [int] $ResultNumber) {
-    $expected = @(Get-WindowsImageContent -ImagePath $Source -Index $SourceNumber)
-    $found = @(Get-WindowsImageContent -ImagePath $Result -Index $ResultNumber)
+    $expected = @(Get-EditionContent $Source $SourceNumber)
+    $found = @(Get-EditionContent $Result $ResultNumber)
     Confirm-None $Label @(Compare-List $expected $found) $expected.Count 'fichiers et dossiers'
 }
 
-# Un fichier d'images relu de deux façons : par DISM, et dans le fichier lui-même. $Boot : édition qui doit démarrer ; -1 : sans objet.
+# Un fichier d'images relu de deux façons : par DISM, et dans le fichier lui-même. $Names : noms écrits dans le fichier ; ceux que DISM montre
+# sont ceux qu'il a montrés de la source. $Boot : édition qui doit démarrer ; -1 : sans objet.
 function Confirm-Wim([string] $Label, [string] $File, [string[]] $Names, [int] $Boot = -1) {
     $wim = Read-Wim $File
+    $visible = @($Names | ForEach-Object { if ($script:ShownNames.ContainsKey($_)) { $script:ShownNames[$_] } else { $_ } })
     Write-Host ('{0} : {1:N0} Mo, compression {2}, {3} édition(s), démarre sur {4}' -f (Split-Path -Leaf $File), ((Get-Item -LiteralPath $File).Length / 1MB), $wim.Compression, $wim.Count, $wim.Boot)
-    Confirm-Equal "$Label : éditions lues par DISM" ($Names -join ' | ') (@(Get-WindowsImage -ImagePath $File | Sort-Object ImageIndex | ForEach-Object ImageName) -join ' | ')
+    Confirm-Equal "$Label : éditions lues par DISM" ($visible -join ' | ') (@(Get-WindowsImage -ImagePath $File | Sort-Object ImageIndex | ForEach-Object ImageName) -join ' | ')
     Confirm-Equal "$Label : éditions écrites dans le fichier" ($Names -join ' | ') (@($wim.Editions | Sort-Object Index | ForEach-Object Name) -join ' | ')
     Confirm-That "$Label : table d'intégrité écrite" { $wim.Integrity }
     if ($Boot -lt 0) { return }
@@ -181,6 +192,7 @@ function Use-Disk([string] $File, [scriptblock] $Reading) {
     Mount-DiskImage -ImagePath $File -Access ReadOnly | Out-Null
     try {
         $root = ''
+        $refusal = ''
         $partitions = @()
         foreach ($attempt in 1..20) {
             $found = Get-DiskImage -ImagePath $File | Get-Disk -ErrorAction SilentlyContinue
@@ -188,14 +200,16 @@ function Use-Disk([string] $File, [scriptblock] $Reading) {
                 # Selon ses réglages, Windows laisse hors ligne un disque qu'il découvre : ses partitions n'ont alors pas de lettre.
                 if ($found.IsOffline) {
                     Write-Host "Disque $($found.Number) hors ligne : mis en ligne."
-                    Set-Disk -Number $found.Number -IsOffline $false -ErrorAction SilentlyContinue
+                    try { Set-Disk -Number $found.Number -IsOffline $false -ErrorAction Stop } catch { $refusal = $_.Exception.Message }
                 }
                 $partitions = @(Get-Partition -DiskNumber $found.Number -ErrorAction SilentlyContinue)
                 foreach ($partition in $partitions | Where-Object { 'System', 'Reserved', 'Recovery' -notcontains "$($_.Type)" }) {
                     $letter = "$($partition.DriveLetter)".Trim([char[]] @(0, 32))
                     if ($letter -and (Test-Path -LiteralPath "${letter}:\Windows\System32\config\SOFTWARE")) { $root = "${letter}:\" }
                     # Windows ne donne pas toujours de lettre aux partitions d'un disque ouvert en lecture seule.
-                    elseif (-not $letter -and $attempt -gt 4) { Add-PartitionAccessPath -DiskNumber $found.Number -PartitionNumber $partition.PartitionNumber -AssignDriveLetter -ErrorAction SilentlyContinue }
+                    elseif (-not $letter -and $attempt -gt 4) {
+                        try { Add-PartitionAccessPath -DiskNumber $found.Number -PartitionNumber $partition.PartitionNumber -AssignDriveLetter -ErrorAction Stop } catch { $refusal = $_.Exception.Message }
+                    }
                 }
             }
             if ($root) { break }
@@ -204,7 +218,7 @@ function Use-Disk([string] $File, [scriptblock] $Reading) {
         foreach ($partition in $partitions) {
             Write-Host ('  partition {0} : {1}, {2:N0} Mo à partir de {3:N0} Mo, lettre « {4} »' -f $partition.PartitionNumber, $partition.Type, ($partition.Size / 1MB), ($partition.Offset / 1MB), "$($partition.DriveLetter)".Trim([char[]] @(0, 32)))
         }
-        if (-not $root) { throw "Aucun Windows lisible dans $File" }
+        if (-not $root) { throw "Aucun Windows lisible dans $File. $refusal" }
         & $Reading $root $partitions
     }
     finally { Dismount-DiskImage -ImagePath $File | Out-Null }
@@ -321,7 +335,9 @@ function Invoke-Conversion([string] $Label, [string[]] $Arguments, [int] $Expect
     Confirm-Equal "$Label : code de sortie" $Expected $answer.Code
     if ($answer.Code -ne $Expected) {
         Show-Build $workspace $true
-        throw "$Label : code $($answer.Code) au lieu de $Expected"
+        # La cause que donne NTLike, code de DISM compris : le résumé des échecs, à la fin du journal, la reprend.
+        $cause = if ($answer.Text -match '(?m)^\s*Étape en échec[^\n]*\n\s*(\S[^\r\n]*)') { $Matches[1] } else { ($answer.Errors -split '\r?\n')[0] }
+        throw "$Label : code $($answer.Code) au lieu de $Expected. $cause"
     }
     $answer
 }
@@ -395,16 +411,18 @@ function Clear-Trial {
         try { if ((Test-Path -LiteralPath $file) -and (Get-DiskImage -ImagePath $file).Attached) { Dismount-DiskImage -ImagePath $file | Out-Null } }
         catch { Write-Host "Détachement de $file : $($_.Exception.Message)" }
     }
-    $own = @($workspace, $mount, $small, $copy, $kept, $fast, $back, $media, $first, $large, $disk, $captured, $archive, $restored | ForEach-Object { [regex]::Escape((Split-Path -Leaf $_)) }) + 'parties\d*\.swm', 'rien\.wim', 'texte\.wim'
+    $own = @($workspace, $mount, $small, $copy, $kept, $fast, $back, $single, $media, $first, $large, $disk, $captured, $archive, $restored | ForEach-Object { [regex]::Escape((Split-Path -Leaf $_)) }) + 'parties\d*\.swm', 'rien\.wim', 'texte\.wim'
     $pattern = '^(' + ($own -join '|') + ')(\.ntlike.*)?$|\.hiv(\.|$)'
     Clear-Work @(Get-ChildItem -LiteralPath $WorkDirectory -Force | Where-Object Name -match $pattern | ForEach-Object FullName)
 }
 
-$script:ProgramWorks = $script:IsoRead = $script:CopyDone = $script:EditDone = $script:DeleteDone = $script:MediaDone = $script:GatherDone = $false
-$script:LargeDone = $script:RenameDone = $script:MergeDone = $script:SplitDone = $script:DiskDone = $script:Cut = $false
+$script:ProgramWorks = $script:IsoRead = $script:CopyDone = $script:EditDone = $script:MediaDone = $script:GatherDone = $false
+$script:RoomFound = $script:LargeDone = $script:MergeDone = $script:SplitDone = $script:DiskDone = $script:Cut = $false
 $script:Reference = $script:EditionFile = $script:Offline = $script:InImage = $script:OnDisk = $null
-$script:IsoFiles = $script:IsoEditions = $script:BootNames = $script:EditedNames = $script:KeptNames = @()
-$script:BootIndex = $script:KeptBootIndex = 0
+$script:IsoFiles = $script:IsoEditions = $script:IsoNames = $script:BootNames = @()
+# Nom écrit dans l'image (NAME) : nom que DISM en montre (DISPLAYNAME). Un Windows traduit garde le premier en anglais.
+$script:ShownNames = @{}
+$script:BootIndex = 0
 try {
     # Un essai arrêté avant la fin a pu laisser un disque attaché ou une image montée.
     Clear-Trial
@@ -443,6 +461,7 @@ try {
             if (-not $install) { throw "Pas d'image d'installation dans $Image" }
             Write-Host ('{0} : {1:N1} Go' -f $install.FullName, ($install.Length / 1GB))
             $script:IsoEditions = @(Get-WindowsImage -ImagePath $install.FullName | Sort-Object ImageIndex | ForEach-Object { Get-Edition $install.FullName $_.ImageIndex })
+            $script:IsoNames = @((Read-Wim $install.FullName).Editions | Sort-Object Index | ForEach-Object Name)
             $script:IsoFiles = @(Get-FileList "$drive\")
             $config = Join-Path "$drive\sources" 'ei.cfg'
             if (Test-Path -LiteralPath $config) { $script:EditionFile = [IO.File]::ReadAllText($config) }
@@ -451,7 +470,11 @@ try {
         }
         Confirm-That 'ISO détachée après sa lecture' { -not (Get-DiskImage -ImagePath $Image).Attached }
         $number = 0
-        foreach ($edition in $script:IsoEditions) { $number++; Write-Host ('  {0} : {1}, {2}, {3}, {4:N1} Go, {5:N0} fichiers' -f $number, $edition.Name, $edition.Edition, $edition.Version, ($edition.Size / 1GB), $edition.Files) }
+        foreach ($edition in $script:IsoEditions) {
+            $script:ShownNames[$script:IsoNames[$number]] = $edition.Name
+            $number++
+            Write-Host ('  {0} : {1} (dans le fichier : {2}), {3}, {4}, {5:N1} Go, {6:N0} fichiers' -f $number, $edition.Name, $script:IsoNames[$number - 1], $edition.Edition, $edition.Version, ($edition.Size / 1GB), $edition.Files)
+        }
         Write-Host "ei.cfg de l'ISO : $(if ($null -ne $script:EditionFile) { ($script:EditionFile -split '\r?\n' | Where-Object { $_ }) -join ' ' } else { 'absent' }) ; $($script:IsoFiles.Count) fichiers"
         if ($Index -lt 1 -or $Index -gt $script:IsoEditions.Count) { throw "Pas d'édition $Index dans $Image, qui en a $($script:IsoEditions.Count)" }
         $wim = Read-Wim $small
@@ -459,13 +482,22 @@ try {
         Write-Host ('boot.wim : {0:N0} Mo, compression {1}, démarre sur {2}, table d''intégrité : {3} ; éditions : {4}' -f ((Get-Item -LiteralPath $small).Length / 1MB), $wim.Compression, $wim.Boot, $wim.Integrity, $names)
         if ($wim.Count -lt 2) { throw "boot.wim n'a qu'une édition : l'essai en demande deux" }
         $script:BootNames = @($wim.Editions | Sort-Object Index | ForEach-Object Name)
+        foreach ($number in 1..$wim.Count) {
+            $edition = Get-Edition $small $number
+            $script:ShownNames[$script:BootNames[$number - 1]] = $edition.Name
+            Write-Host ('  {0} : {1}, {2}, {3}, {4:N2} Go, {5:N0} fichiers' -f $number, $edition.Name, $edition.Edition, $edition.Version, ($edition.Size / 1GB), $edition.Files)
+        }
         $script:BootIndex = $wim.Boot
-        # Sur place : la première édition est renommée et copiée à la fin ; puis elle est supprimée dans un autre fichier.
-        $script:EditedNames = @('Référence') + @($script:BootNames | Select-Object -Skip 1) + @("Atelier d'Étienne")
-        $script:KeptNames = @($script:EditedNames | Select-Object -Skip 1)
-        $script:KeptBootIndex = [Math]::Max(0, $script:BootIndex - 1)
         $script:IsoRead = $true
     } $script:ProgramWorks
+
+    Invoke-Part "Conversion de l'ISO, simulée" {
+        # NTLike lit lui-même toute l'ISO de Microsoft, sans la monter : il ne doit rien reprocher à ses éditions, ni écrire quoi que ce soit.
+        $answer = Invoke-Conversion 'Simulation' @('convert', $Image, '-o', $media, '--format', 'swm', '--what-if')
+        Confirm-Equal "Simulation : rien à redire à l'ISO de Microsoft" '' (@([regex]::Matches($answer.Text, 'NTL-IMG-\d+') | ForEach-Object Value | Sort-Object -Unique) -join ', ')
+        Confirm-That 'Simulation : rien écrit' { -not (Test-Path -LiteralPath $media) }
+        Confirm-NoRemains 'Simulation'
+    } $script:IsoRead
 
     Invoke-Part 'Petite image : copie telle quelle' {
         $null = Invoke-Conversion 'Copie' @('convert', $small, '-o', $copy)
@@ -484,44 +516,54 @@ try {
         Confirm-Content 'Copie, édition 2' $copy 2
     } $script:IsoRead
 
-    Invoke-Part 'Petite image : éditions renommées, décrites et copiées sur place' {
-        $null = Invoke-Conversion 'Éditions' @('edit', $copy, '--name', '1=Référence', '--describe', "1=Poste de l'atelier, été", '--duplicate', "1=Atelier d'Étienne")
-        Confirm-NoRemains 'Éditions'
-        Confirm-Wim 'Éditions' $copy $script:EditedNames $script:BootIndex
-        $wim = Read-Wim $copy
-        Confirm-Equal 'Éditions : description lue par DISM' "Poste de l'atelier, été" (Get-Edition $copy 1).Description
-        Confirm-Equal "Éditions : nom montré par le programme d'installation" 'Référence' "$($wim.Editions | Where-Object Index -eq 1 | ForEach-Object DisplayName)"
-        Confirm-Same 'Éditions : la copie a le contenu de son modèle' (Get-Edition $small 1) (Get-Edition $copy $script:EditedNames.Count)
+    Invoke-Part 'Petite image : édition renommée et décrite sur place' {
+        $null = Invoke-Conversion 'Édition renommée' @('edit', $copy, '--name', '1=Référence', '--describe', "1=Poste de l'atelier, été")
+        Confirm-NoRemains 'Édition renommée'
+        Confirm-Wim 'Édition renommée' $copy (@('Référence') + @($script:BootNames | Select-Object -Skip 1)) $script:BootIndex
+        Confirm-Equal 'Édition renommée : description lue par DISM' "Poste de l'atelier, été" (Get-Edition $copy 1).Description
+        Confirm-Equal "Édition renommée : nom montré par le programme d'installation" 'Référence' "$((Read-Wim $copy).Editions | Where-Object Index -eq 1 | ForEach-Object DisplayName)"
         $script:EditDone = $true
-        # NTLike a refait la description et déplacé la table d'intégrité que DISM venait d'écrire : l'édition 2, que rien ne devait toucher.
-        Confirm-Content 'Éditions, édition 2' $copy 2
+        # NTLike a refait la description et déplacé la table d'intégrité, que DISM contrôle ici ; l'édition 2 n'a pas dû changer.
+        Confirm-Content 'Édition renommée, édition 2' $copy 2
     } $script:CopyDone
 
-    Invoke-Part 'Petite image : édition supprimée, dans un autre fichier' {
-        $null = Invoke-Conversion 'Suppression' @('edit', $copy, '--delete', '1', '-o', $kept)
-        Confirm-NoRemains 'Suppression'
-        Confirm-Wim 'Suppression' $kept $script:KeptNames $script:KeptBootIndex
-        Confirm-Equal "Suppression : le fichier d'origine garde ses éditions" $script:EditedNames.Count (Read-Wim $copy).Count
-        Remove-Item -LiteralPath $copy -Force
-        $script:DeleteDone = $true
+    Invoke-Part 'Petite image : édition copiée sur place' {
+        # DISM refait tout le fichier, qui a ensuite deux fois le même contenu sous deux noms.
+        $names = @((Read-Wim $copy).Editions | Sort-Object Index | ForEach-Object Name) + @("Atelier d'Étienne")
+        $null = Invoke-Conversion 'Édition copiée' @('edit', $copy, '--duplicate', "1=Atelier d'Étienne")
+        Confirm-NoRemains 'Édition copiée'
+        Confirm-Wim 'Édition copiée' $copy $names $script:BootIndex
+        Confirm-Same 'Édition copiée : le contenu de son modèle' (Get-Edition $small 1) (Get-Edition $copy $names.Count)
+        Confirm-SameList 'Édition copiée : les fichiers de son modèle' $small 1 $copy $names.Count
     } $script:EditDone
 
+    Invoke-Part 'Petite image : édition supprimée, dans un autre fichier' {
+        # Le fichier de départ a, ou non, l'édition copiée plus haut : ce qui est attendu se lit dans le fichier.
+        $before = Read-Wim $copy
+        $names = @($before.Editions | Sort-Object Index | ForEach-Object Name)
+        $null = Invoke-Conversion 'Édition supprimée' @('edit', $copy, '--delete', '1', '-o', $kept)
+        Confirm-NoRemains 'Édition supprimée'
+        Confirm-Wim 'Édition supprimée' $kept @($names | Select-Object -Skip 1) ([Math]::Max(0, $before.Boot - 1))
+        Confirm-Equal "Édition supprimée : le fichier d'origine garde ses éditions" ($names -join ' | ') (@((Read-Wim $copy).Editions | Sort-Object Index | ForEach-Object Name) -join ' | ')
+    } $script:EditDone
+    Clear-Work @($copy, $kept)
+
     Invoke-Part 'Petite image : recompression, coupée puis refaite' {
-        $line = @('convert', $kept, '-o', $fast, '--compression', 'fast')
+        $line = @('convert', $small, '-o', $fast, '--compression', 'fast')
         Stop-Conversion 'Coupure' $line
         if ($script:Cut) { Confirm-That 'Coupure : rien à la place du résultat' { -not (Test-Path -LiteralPath $fast) } }
         elseif (Test-Path -LiteralPath $fast) { Remove-Item -LiteralPath $fast -Force }
         # La conversion suivante retire d'abord ce que la coupure a laissé.
         $null = Invoke-Conversion 'Recompression' $line
         Confirm-NoRemains 'Recompression'
-        Confirm-Wim 'Recompression' $fast $script:KeptNames $script:KeptBootIndex
+        Confirm-Wim 'Recompression' $fast $script:BootNames $script:BootIndex
         Confirm-Equal 'Recompression : compression rapide' 'XPRESS' (Read-Wim $fast).Compression
-        Confirm-Same 'Recompression : même contenu' (Get-Edition $kept 1) (Get-Edition $fast 1)
+        Confirm-Same 'Recompression : même contenu' (Get-Edition $small 1) (Get-Edition $fast 1)
         Remove-Item -LiteralPath $fast -Force
-    } $script:DeleteDone
+    } $script:IsoRead
 
     Invoke-Part 'Petite image : découpée, puis rassemblée' {
-        $null = Invoke-Conversion 'Découpage' @('convert', $kept, '-o', $parts, '--part-size', '100')
+        $null = Invoke-Conversion 'Découpage' @('convert', $small, '-o', $parts, '--part-size', '100')
         Confirm-NoRemains 'Découpage'
         $files = @(Get-ChildItem -Path (Join-Path $WorkDirectory 'parties*.swm') | Sort-Object { [int] ($_.BaseName -replace '\D') })
         $headers = @($files | ForEach-Object { Read-Wim $_.FullName })
@@ -531,7 +573,7 @@ try {
         Confirm-That 'Découpage : parties de 100 Mo' { ($files | Measure-Object Length -Maximum).Maximum -le 150MB } ('la plus grande : {0:N1} Mo' -f (($files | Measure-Object Length -Maximum).Maximum / 1MB))
         Confirm-Equal 'Découpage : parties numérotées dans l''ordre' (@(1..$files.Count) -join ' ') (@($headers | ForEach-Object Part) -join ' ')
         Confirm-That 'Découpage : un seul jeu' { @($headers | ForEach-Object { "$($_.Id) $($_.Parts)" } | Sort-Object -Unique).Count -eq 1 -and $headers[0].Parts -eq $files.Count }
-        Confirm-Equal 'Découpage : éditions écrites dans la première partie' ($script:KeptNames -join ' | ') (@($headers[0].Editions | ForEach-Object Name) -join ' | ')
+        Confirm-Equal 'Découpage : éditions écrites dans la première partie' ($script:BootNames -join ' | ') (@($headers[0].Editions | ForEach-Object Name) -join ' | ')
         # Fait de Windows que seul un vrai DISM établit : lit-il un jeu par sa première partie ? Le rassemblement, lui, est jugé plus bas.
         try { Write-Host "DISM lit la première partie seule : $(@(Get-WindowsImage -ImagePath $parts | ForEach-Object ImageName) -join ' | ')" }
         catch { Write-Host "DISM ne lit pas la première partie seule : $($_.Exception.Message)" }
@@ -539,34 +581,42 @@ try {
 
         $null = Invoke-Conversion 'Rassemblement' @('convert', $parts, '-o', $back)
         Confirm-NoRemains 'Rassemblement'
+        $script:GatherDone = $true
         # L'édition qui démarre est celle que le jeu désigne : DISM peut ne pas l'avoir gardée en découpant.
-        Confirm-Wim 'Rassemblement' $back $script:KeptNames $(if ($headers[0].Boot -ge 1 -and $headers[0].Boot -le $script:KeptNames.Count) { $headers[0].Boot } else { 0 })
-        # Dans l'ordre du résultat : les éditions 2 et suivantes de boot.wim, puis la copie de la première.
-        foreach ($number in 1..$script:KeptNames.Count) {
-            $origin = if ($number -lt $script:KeptNames.Count) { $number + 1 } else { 1 }
-            Confirm-Same "Rassemblement : édition $number, même contenu que l'édition $origin de boot.wim" (Get-Edition $small $origin) (Get-Edition $back $number)
-            Confirm-SameList "Rassemblement : édition $number, mêmes fichiers que l'édition $origin de boot.wim" $small $origin $back $number
+        Confirm-Wim 'Rassemblement' $back $script:BootNames $(if ($headers[0].Boot -ge 1 -and $headers[0].Boot -le $script:BootNames.Count) { $headers[0].Boot } else { 0 })
+        foreach ($number in 1..$script:BootNames.Count) {
+            Confirm-Same "Rassemblement : édition $number, même contenu" (Get-Edition $small $number) (Get-Edition $back $number)
+            Confirm-SameList "Rassemblement : édition $number, mêmes fichiers" $small $number $back $number
         }
         Remove-Item -Path (Join-Path $WorkDirectory 'parties*.swm') -Force
-        $script:GatherDone = $true
-    } $script:DeleteDone
+    } $script:IsoRead
 
     Invoke-Part 'Petite image : fichier par fichier' {
-        Confirm-Content 'Rassemblement' $back 1
+        Confirm-Content 'Rassemblement' $back 2
         Remove-Item -LiteralPath $back -Force
     } $script:GatherDone
 
+    Invoke-Part 'Petite image : jeu d''une seule partie' {
+        # DISM refuse de découper une image qui tient dans une partie : NTLike en fait la seule du jeu, que DISM doit lire.
+        $null = Invoke-Conversion 'Une seule partie' @('convert', $small, '-o', $single, '--index', '2', '--compression', 'fast')
+        Confirm-NoRemains 'Une seule partie'
+        Confirm-Equal 'Une seule partie : un fichier' 'seule.swm' (@(Get-ChildItem -Path (Join-Path $WorkDirectory 'seule*.swm') | ForEach-Object Name) -join ', ')
+        Confirm-Wim 'Une seule partie' $single @($script:BootNames[1]) $(if ($script:BootIndex -eq 2) { 1 } else { 0 })
+        Confirm-SameList 'Une seule partie : les fichiers de son modèle' $small 2 $single 1
+        Remove-Item -LiteralPath $single -Force
+    } $script:IsoRead
+
     Invoke-Part 'Support fait de deux sources' {
         # Le support vient de l'ISO ; son image d'installation, de la seule édition demandée à la seconde source.
-        $null = Invoke-Conversion 'Support' @('merge', $Image, $kept, '-o', $media, '--index', '2:1')
+        $null = Invoke-Conversion 'Support' @('merge', $Image, $small, '-o', $media, '--index', '2:2')
         Confirm-NoRemains 'Support'
         Confirm-That 'Support : ISO détachée' { -not (Get-DiskImage -ImagePath $Image).Attached }
-        Confirm-Wim 'Support' (Join-Path $media 'sources\install.wim') @($script:KeptNames[0])
+        Confirm-Wim 'Support' (Join-Path $media 'sources\install.wim') @($script:BootNames[1])
         Confirm-MediaFiles 'Support' $media
         Confirm-Equal "Support : boot.wim est celui de l'ISO" (Get-FileHash -LiteralPath $small -Algorithm SHA256).Hash (Get-FileHash -LiteralPath (Join-Path $media 'sources\boot.wim') -Algorithm SHA256).Hash
         Confirm-EditionFile 'Support' $media 1 1
         $script:MediaDone = $true
-    } $script:DeleteDone
+    } $script:IsoRead
 
     Invoke-Part 'Support découpé sur place' {
         $config = Join-Path $media 'sources\ei.cfg'
@@ -577,7 +627,7 @@ try {
         foreach ($file in $files) { Write-Host ('  {0} : {1:N1} Mo' -f $file.Name, ($file.Length / 1MB)) }
         $names = @($files | ForEach-Object Name)
         Confirm-That 'Support découpé : install.wim remplacé par ses parties' { @($files | Where-Object Extension -ne '.swm').Count -eq 0 -and $files.Count -ge 2 -and $names -contains 'install.swm' } ($names -join ', ')
-        Confirm-Equal 'Support découpé : éditions écrites dans la première partie' $script:KeptNames[0] (@((Read-Wim (Join-Path $media 'sources\install.swm')).Editions | ForEach-Object Name) -join ' | ')
+        Confirm-Equal 'Support découpé : éditions écrites dans la première partie' $script:BootNames[1] (@((Read-Wim (Join-Path $media 'sources\install.swm')).Editions | ForEach-Object Name) -join ' | ')
         Confirm-MediaFiles 'Support découpé' $media
         Confirm-Equal 'Support découpé : ei.cfg inchangé' $before $(if (Test-Path -LiteralPath $config) { [IO.File]::ReadAllText($config) } else { '' })
     } $script:MediaDone
@@ -589,10 +639,11 @@ try {
             # Au plus fort, le disque virtuel (13 Go), sa capture (10 Go) et ce qui est déjà là.
             $free = Get-FreeSpace $WorkDirectory
             if ($free -lt 30) { throw ('{0:N0} Go libres dans {1} : la suite en demande 30' -f $free, $WorkDirectory) }
+            $script:RoomFound = $true
             $null = Invoke-Conversion 'ISO vers WIM' @('convert', $Image, '-o', $first)
             Confirm-NoRemains 'ISO vers WIM'
             Confirm-That 'ISO vers WIM : ISO détachée' { -not (Get-DiskImage -ImagePath $Image).Attached }
-            Confirm-Wim 'ISO vers WIM' $first @($script:IsoEditions | ForEach-Object Name)
+            Confirm-Wim 'ISO vers WIM' $first $script:IsoNames
             Confirm-Same "ISO vers WIM : même contenu que l'ISO" $script:IsoEditions[$Index - 1] (Get-Edition $first $Index)
             $script:LargeDone = $true
         } $script:IsoRead
@@ -600,11 +651,10 @@ try {
         Invoke-Part "Image d'installation : édition renommée sur place" {
             $null = Invoke-Conversion 'Grand fichier' @('edit', $first, '--name', "$Index=Référence")
             Confirm-NoRemains 'Grand fichier'
-            $names = @($script:IsoEditions | ForEach-Object Name)
+            $names = @($script:IsoNames | ForEach-Object { $_ })
             $names[$Index - 1] = 'Référence'
             Confirm-Wim 'Grand fichier' $first $names
             Confirm-Same 'Grand fichier : même contenu' $script:IsoEditions[$Index - 1] (Get-Edition $first $Index)
-            $script:RenameDone = $true
             # La table d'intégrité d'un fichier de plus de 4 Go, écrite puis refaite par NTLike, est contrôlée par DISM. Le registre de
             # l'image, lu ici, dira plus bas si le disque virtuel porte bien ce Windows.
             Use-Edition $first $Index -Verified {
@@ -613,20 +663,20 @@ try {
                 $script:InImage = Get-OfflineWindows $root
             }
         } $script:LargeDone
+        Clear-Work @($first)
 
         Invoke-Part 'Support de deux éditions, de deux sources' {
-            $null = Invoke-Conversion 'Grand support' @('merge', $Image, $first, '-o', $large, '--index', "1:$Index", '--index', "2:$Index")
+            $null = Invoke-Conversion 'Grand support' @('merge', $Image, $small, '-o', $large, '--index', "1:$Index", '--index', '2:1')
             Confirm-NoRemains 'Grand support'
             Confirm-That 'Grand support : ISO détachée' { -not (Get-DiskImage -ImagePath $Image).Attached }
             $install = Join-Path $large 'sources\install.wim'
-            Confirm-Wim 'Grand support' $install @($script:IsoEditions[$Index - 1].Name, 'Référence')
-            foreach ($number in 1, 2) { Confirm-Same "Grand support : édition $number, même contenu que l'ISO" $script:IsoEditions[$Index - 1] (Get-Edition $install $number) }
+            Confirm-Wim 'Grand support' $install @($script:IsoNames[$Index - 1], $script:BootNames[0])
+            Confirm-Same "Grand support : édition 1, même contenu que l'ISO" $script:IsoEditions[$Index - 1] (Get-Edition $install 1)
+            Confirm-Same 'Grand support : édition 2, même contenu que boot.wim' (Get-Edition $small 1) (Get-Edition $install 2)
             Confirm-MediaFiles 'Grand support' $large
             Confirm-EditionFile 'Grand support' $large 2 2
-            # Le support a tout ce que demande la suite.
-            Remove-Item -LiteralPath $first -Force
             $script:MergeDone = $true
-        } $script:RenameDone
+        } $script:RoomFound
 
         Invoke-Part 'Support découpé pour une clé FAT32' {
             $null = Invoke-Conversion 'Clé FAT32' @('convert', $large, '-o', $large, '--format', 'swm', '--force')
@@ -637,15 +687,16 @@ try {
             Confirm-That 'Clé FAT32 : install.wim remplacé par ses parties' { @($files | Where-Object Extension -ne '.swm').Count -eq 0 -and $names -contains 'install.swm' } ($names -join ', ')
             $big = @(Get-ChildItem -LiteralPath $large -Recurse -File -Force | Where-Object Length -ge 4GB | ForEach-Object Name)
             Confirm-Equal 'Clé FAT32 : aucun fichier de 4 Go ou plus' '' ($big -join ', ')
-            Confirm-Equal 'Clé FAT32 : éditions écrites dans la première partie' (@($script:IsoEditions[$Index - 1].Name, 'Référence') -join ' | ') (@((Read-Wim (Join-Path $large 'sources\install.swm')).Editions | ForEach-Object Name) -join ' | ')
+            Confirm-Equal 'Clé FAT32 : éditions écrites dans la première partie' (@($script:IsoNames[$Index - 1], $script:BootNames[0]) -join ' | ') (@((Read-Wim (Join-Path $large 'sources\install.swm')).Editions | ForEach-Object Name) -join ' | ')
             Confirm-MediaFiles 'Clé FAT32' $large
             $script:SplitDone = $true
         } $script:MergeDone
 
         Invoke-Part 'Disque virtuel, fait depuis le support découpé' {
             # DISM applique lui-même l'image découpée : la preuve que le jeu de parties est bon.
-            $answer = Invoke-Conversion 'Disque virtuel' @('convert', $large, '-o', $disk, '--index', '2')
+            $answer = Invoke-Conversion 'Disque virtuel' @('convert', $large, '-o', $disk, '--index', '1')
             Confirm-NoRemains 'Disque virtuel'
+            $script:DiskDone = $true
             # NTLike ne fait qu'avertir quand bcdboot ou reagentc laissent le disque sans démarrage ou sans récupération.
             Confirm-Equal 'Disque virtuel : construit sans avertissement' '' ((Get-Notice $answer) -join ' ; ')
             Confirm-That 'Disque virtuel : détaché' { -not (Get-DiskImage -ImagePath $disk).Attached } ('{0:N1} Go' -f ((Get-Item -LiteralPath $disk).Length / 1GB))
@@ -664,7 +715,6 @@ try {
                 if (Test-Path -LiteralPath $recovery) { Get-Content -LiteralPath $recovery | Where-Object { $_ -match 'ImageLocation' } | ForEach-Object { Write-Host "ReAgent.xml : $($_.Trim())" } }
             }
             Confirm-That 'Disque virtuel : détaché après sa lecture' { -not (Get-DiskImage -ImagePath $disk).Attached }
-            $script:DiskDone = $true
         } $script:SplitDone
 
         Invoke-Part 'Disque virtuel capturé' {
@@ -683,21 +733,25 @@ try {
             # Windows écrit quelques fichiers sur un volume qu'il prépare, et DISM n'en capture pas certains (fichier d'échange, corbeille).
             Confirm-That 'Capture : autant de fichiers, à 2 % près' { [Math]::Abs($found.Files - $origin.Files) -le 0.02 * $origin.Files } "$($found.Files) au lieu de $($origin.Files)"
             Confirm-That 'Capture : même taille, à 6 % près' { [Math]::Abs($found.Size - $origin.Size) -le 0.06 * $origin.Size } ('{0:N2} Go au lieu de {1:N2}' -f ($found.Size / 1GB), ($origin.Size / 1GB))
-            # NTLike prévient quand le Windows capturé n'a pas été généralisé : c'est le registre du disque, lu plus haut, qui dit ce qu'il en est.
+            # NTLike prévient quand le Windows capturé n'a pas été généralisé : le registre du disque, lu plus haut, dit ce qu'il en est ; à défaut,
+            # celui de l'image appliquée.
             $told = "$($answer.Text) $($answer.Errors)"
             $said = if ($told -match 'de sysprep est illisible') { 'état illisible' } elseif ($told -match 'par sysprep : ses copies') { 'non généralisé' } else { 'rien' }
-            $state = "$($script:OnDisk.State)"
-            $expected = if ($state -like 'IMAGE_STATE_GENERALIZE_*') { 'rien' } elseif ($state -match '^IMAGE_STATE_\w') { 'non généralisé' } else { 'état illisible' }
-            Confirm-Equal "Capture : avertissement de sysprep pour l'état « $state »" $expected $said
+            $registry = if ($null -ne $script:OnDisk) { $script:OnDisk } else { $script:InImage }
+            if ($null -eq $registry) { Add-Check 'Capture : avertissement de sysprep' 'IGNORE' "registre jamais lu ; NTLike a dit : $said" }
+            else {
+                $expected = if ($registry.State -like 'IMAGE_STATE_GENERALIZE_*') { 'rien' } elseif ($registry.State -match '^IMAGE_STATE_\w') { 'non généralisé' } else { 'état illisible' }
+                Confirm-Equal "Capture : avertissement de sysprep pour l'état « $($registry.State) »" $expected $said
+            }
             # Ce qui manque à la capture et ce qu'elle a de plus, fichier par fichier : affiché, pour resserrer plus tard les deux contrôles à peu près.
             try {
                 $watch = [Diagnostics.Stopwatch]::StartNew()
-                $list = @(Get-WindowsImageContent -ImagePath $captured -Index 1)
+                $list = @(Get-EditionContent $captured 1)
                 Use-Iso {
                     param($drive)
                     $install = Get-ChildItem -LiteralPath "$drive\sources" -File | Where-Object Name -match '^install\.(wim|esd)$' | Select-Object -First 1
                     if (-not $install) { throw "l'image d'installation de l'ISO est découpée" }
-                    $changes = @(Compare-List @(Get-WindowsImageContent -ImagePath $install.FullName -Index $Index) $list)
+                    $changes = @(Compare-List @(Get-EditionContent $install.FullName $Index) $list)
                     foreach ($sign in '-', '+') {
                         $lines = @($changes | Where-Object { $_.StartsWith($sign) })
                         $title = if ($sign -eq '-') { "fichiers et dossiers de l'image qui manquent" } else { 'fichiers et dossiers en plus' }
@@ -708,23 +762,23 @@ try {
             }
             catch { Write-Host "Capture : listes de fichiers non comparées : $($_.Exception.Message)" }
         } $script:DiskDone
-        Clear-Work @($disk, $captured, $large, $first)
+        Clear-Work @($disk, $captured, $large)
 
         Invoke-Part 'Petite image : ESD, puis retour en WIM' {
-            $null = Invoke-Conversion 'ESD' @('convert', $kept, '-o', $archive)
+            $null = Invoke-Conversion 'ESD' @('convert', $small, '-o', $archive)
             Confirm-NoRemains 'ESD'
-            Confirm-Wim 'ESD' $archive $script:KeptNames
+            Confirm-Wim 'ESD' $archive $script:BootNames
             Confirm-Equal 'ESD : compression des ESD de Microsoft' 'LZMS' (Read-Wim $archive).Compression
-            Write-Host ('ESD : {0:N0} Mo ; le WIM : {1:N0} Mo. Il dit démarrer sur l''édition {2}.' -f ((Get-Item -LiteralPath $archive).Length / 1MB), ((Get-Item -LiteralPath $kept).Length / 1MB), (Read-Wim $archive).Boot)
+            Write-Host ('ESD : {0:N0} Mo ; le WIM : {1:N0} Mo. Il dit démarrer sur l''édition {2}.' -f ((Get-Item -LiteralPath $archive).Length / 1MB), ((Get-Item -LiteralPath $small).Length / 1MB), (Read-Wim $archive).Boot)
             $marked = (Read-Wim $archive).Boot
             $null = Invoke-Conversion 'Retour en WIM' @('convert', $archive, '-o', $restored)
             Confirm-NoRemains 'Retour en WIM'
-            Confirm-Wim 'Retour en WIM' $restored $script:KeptNames $(if ($marked -ge 1 -and $marked -le $script:KeptNames.Count) { $marked } else { 0 })
+            Confirm-Wim 'Retour en WIM' $restored $script:BootNames $(if ($marked -ge 1 -and $marked -le $script:BootNames.Count) { $marked } else { 0 })
             Confirm-Equal 'Retour en WIM : compression des WIM' 'LZX' (Read-Wim $restored).Compression
-            Confirm-Same "Retour en WIM : même contenu que l'édition 2 de boot.wim" (Get-Edition $small 2) (Get-Edition $restored 1)
-            Confirm-SameList "Retour en WIM : mêmes fichiers que l'édition 2 de boot.wim" $small 2 $restored 1
-            Confirm-Content 'Retour en WIM' $restored 1
-        } $script:DeleteDone
+            foreach ($number in 1..$script:BootNames.Count) { Confirm-Same "Retour en WIM : édition $number, même contenu" (Get-Edition $small $number) (Get-Edition $restored $number) }
+            Confirm-SameList 'Retour en WIM : édition 2, mêmes fichiers' $small 2 $restored 2
+            Confirm-Content 'Retour en WIM, édition 2' $restored 2
+        } $script:IsoRead
     }
 
     Invoke-Part 'Ce qui reste sur cet ordinateur' {

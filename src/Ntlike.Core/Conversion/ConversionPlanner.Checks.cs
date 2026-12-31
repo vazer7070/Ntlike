@@ -223,7 +223,8 @@ public static partial class ConversionPlanner
                 };
             }
 
-            var newer = job.Editions.Where(e => setup.Build is { } build && e.Image.Info.Build > build).ToList();
+            // Dans l'ISO de 25H2, DISM dit 26200 de l'image d'installation et 26100 de boot.wim.
+            var newer = job.Editions.Where(e => setup.Build is not null && Generation(e.Image.Info.Build) > Generation(setup.Build)).ToList();
             if (newer.Count > 0)
             {
                 yield return Warning(ConversionIssues.SetupOlder, $"Plus récentes que le programme d'installation ({Number(setup.Build!.Value)}) : {Join(newer)}.") with

@@ -43,6 +43,8 @@ public sealed class ConversionPlannerTests
         var wim = Source(@"D:\a.wim");
         Assert.Equal(["sources", "copy", "verify", "finish"], Steps(Request(wim)));
         Assert.Equal(["sources", "split", "verify", "finish"], Steps(Request(wim, @"D:\b.swm", format: InstallImageFormat.Swm)));
+        Assert.Equal(["sources", "split", "verify", "finish"], Steps(Request(wim with { ImageBytes = (3800L << 20) + 1 }, @"D:\b.swm", format: InstallImageFormat.Swm)));
+        Assert.Equal(["sources", "copy", "verify", "finish"], Steps(Request(wim with { ImageBytes = 3800L << 20 }, @"D:\b.swm", format: InstallImageFormat.Swm)));
         Assert.Equal(["sources", "edition-1", "edition-2", "verify", "finish"], Steps(Request(wim, @"D:\b.esd", format: InstallImageFormat.Esd)));
         Assert.Equal(["sources", "edition-1", "edition-2", "verify", "finish"], Steps(Request(wim) with { Compression = CompressionKind.Fast }));
         Assert.Equal(["sources", "edition-1", "information", "split", "verify", "finish"], Steps(Request(wim, @"D:\b.swm", format: InstallImageFormat.Swm) with { Editions = [new(0, 2) { Name = "A" }] }));
@@ -245,6 +247,19 @@ public sealed class ConversionPlannerTests
         var request = Request(newest, @"D:\tout", ConversionResult.Folder) with { Sources = [newest, Source(@"D:\b.wim", images: Image(1, "B", build: first, type: type))] };
 
         Assert.Equal(expected, ConversionPlanner.BuildPlan(request).Issues.Any(i => i.Code == ConversionIssues.SeveralVersions));
+    }
+
+    [Theory]
+    [InlineData(26100, 26200, false)]
+    [InlineData(19041, 19045, false)]
+    [InlineData(22621, 26200, true)]
+    [InlineData(26100, 28000, true)]
+    public void SetupOlder_IsNotSaidOfTheMediaThatMicrosoftMakes(int setup, int edition, bool expected)
+    {
+        // L'ISO de 25H2 : DISM dit 26200 d'install.wim et 26100 de boot.wim.
+        var media = Media(images: Image(1, "Windows 11 Pro", build: edition)) with { Setup = new SetupVersion(ImageArchitecture.Amd64, setup, 1) };
+
+        Assert.Equal(expected, ConversionPlanner.BuildPlan(Request(media, @"D:\tout", ConversionResult.Folder)).Issues.Any(i => i.Code == ConversionIssues.SetupOlder));
     }
 
     [Theory]

@@ -64,8 +64,10 @@ internal static partial class ConversionTestKit
         }) { Flags = edition };
 
     /// <summary>
-    /// Remplaçant de dism.exe, fait avec wimtools : ajoute à la suite, refuse un nom déjà présent (183), une compression « recovery » hors d'un
-    /// .esd et le découpage d'un ESD (87), et ne marque l'édition de démarrage que sur demande (<c>/Bootable</c>), comme le vrai.
+    /// Remplaçant de dism.exe, fait avec wimtools : comme le vrai, ajoute à la suite, retire le nom affiché d'une édition exportée sous un autre
+    /// nom (<c>/DestinationName</c>) et refuse de découper une image qui tient dans une partie (87) ; <c>NTL_PART_MB</c> découpe une petite image, comme
+    /// une grande. Plus strict que lui (10.0.15063 et 10.0.26100) : refuse un nom déjà présent (183), une compression « recovery » hors d'un
+    /// .esd et le découpage d'un ESD (87), et ne marque l'édition de démarrage que sur demande (<c>/Bootable</c>).
     /// </summary>
     private const string Dism = """
         #!/bin/bash
@@ -95,10 +97,15 @@ internal static partial class ConversionTestKit
             if [ -f "$dst" ] && wimlib-imagex info "$dst" | grep -qxE "Name: +$(printf %s "$name" | sed 's/[][().*^$+?{}|\\]/\\&/g')"; then echo "Error: 183"; exit 183; fi
             echo "[==========================50.0%                          ]"
             wimlib-imagex export "$src" "${o[sourceindex]}" "$dst" "$name" "${ref[@]}" "${comp[@]}" "${boot[@]}" $check >/dev/null || exit 13
+            if [ -n "${o[destinationname]}" ]; then
+              last=$(wimlib-imagex info "$dst" | sed -n 's/^Image Count: *//p')
+              wimlib-imagex info "$dst" "$last" --image-property DISPLAYNAME= $check >/dev/null || exit 13
+            fi
             [ -n "$NTL_DISM_FAIL_AFTER" ] && [ "$(wc -l < "$NTL_DISM_LOG")" -ge "$NTL_DISM_FAIL_AFTER" ] && { echo "Error: 112"; exit 112; }
             exit 0;;
           split-image)
             src=$(p "${o[imagefile]}"); [[ "$src" == *.esd ]] && { echo "Error: 87"; exit 87; }
+            [ -z "$NTL_PART_MB" ] && [ "$(wc -c < "$src")" -le $((${o[filesize]} * 1048576)) ] && { echo "Error: 87"; exit 87; }
             wimlib-imagex split "$src" "$(p "${o[swmfile]}")" "${NTL_PART_MB:-${o[filesize]}}" $check >/dev/null || exit 13;;
           capture-image)
             [ "${o[compress]}" = recovery ] && { echo "Error: 87"; exit 87; }
@@ -135,9 +142,10 @@ internal static partial class ConversionTestKit
     /// <param name="cut">Coupe la mise en place juste avant ce déplacement ou cet effacement (1 : le premier) ; les sources ne sont alors pas fermées.</param>
     /// <param name="crash">Coupure de courant : rien ne revient en arrière.</param>
     /// <param name="only">Seule étape jouée, sans son préfixe ; null : toutes.</param>
+    /// <param name="windows">Fonctions PowerShell qui remplacent celles du Windows simulé.</param>
     /// <returns>Sortie, et message d'erreur ou null.</returns>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416", Justification = "Essais hors Windows.")]
-    public static (string Output, string? Error) Run(BuildPlan plan, string folder, IReadOnlyDictionary<string, string>? mounted = null, IReadOnlyDictionary<string, string>? environment = null, int cut = 0, bool crash = false, string? only = null)
+    public static (string Output, string? Error) Run(BuildPlan plan, string folder, IReadOnlyDictionary<string, string>? mounted = null, IReadOnlyDictionary<string, string>? environment = null, int cut = 0, bool crash = false, string? only = null, string windows = "")
     {
         Assert.False(plan.HasErrors, string.Join('\n', plan.Issues));
         var tools = Directory.CreateDirectory(Path.Combine(folder, "outils", "System32")).FullName;
@@ -206,7 +214,7 @@ internal static partial class ConversionTestKit
                 case PowerShellAction { Description: var description } when cut > 0 && description!.StartsWith("Fermer", StringComparison.Ordinal):
                     return null;
                 case PowerShellAction script:
-                    var text = Prepare(script.Script, Path.Combine(tools, "dism.exe"), mounted);
+                    var text = Prepare(script.Script, Path.Combine(tools, "dism.exe"), mounted, windows);
                     if (cut > 0 && script.Description!.StartsWith("Mettre en place", StringComparison.Ordinal))
                     {
                         text = Cut.Replace("#CUT#", cut.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal) + text;
@@ -227,7 +235,7 @@ internal static partial class ConversionTestKit
     public static string Local(string path) => path.Replace('\\', '/');
 
     /// <summary>Le script d'une vraie conversion, avec des chemins de cet ordinateur et des montages simulés.</summary>
-    private static string Prepare(string script, string dism, IReadOnlyDictionary<string, string>? mounted)
+    private static string Prepare(string script, string dism, IReadOnlyDictionary<string, string>? mounted, string windows)
     {
         var text = LocalLiteral().Replace(script.ReplaceLineEndings("\n"), m => m.Value.Replace('\\', '/')).Replace("$NtlDism = 'dism.exe'", $"$NtlDism = '{dism}'", StringComparison.Ordinal);
         if (mounted is null)
@@ -256,7 +264,7 @@ internal static partial class ConversionTestKit
             """);
         text = text.Replace("$letter + ':\\'", "$NtlContents[$Source.Path] + '/'", StringComparison.Ordinal)
             .Replace("$letter + ':\\Windows", "$NtlContents[$Source.Path] + '\\Windows", StringComparison.Ordinal);
-        return stubs + text;
+        return stubs + windows + text;
     }
 
     /// <summary>Vérifie tout le contenu d'un fichier image avec wimtools : « ok », ou ce qu'ils disent.</summary>

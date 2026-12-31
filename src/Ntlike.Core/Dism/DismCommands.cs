@@ -80,9 +80,6 @@ public static class DismArgs
     public static string ExportImageFromSwm(string firstSwm, string swmPattern, int sourceIndex, string destinationFile, CompressionKind compression = CompressionKind.Maximum) =>
         $"/Export-Image {O("SourceImageFile", firstSwm)} {O("SWMFile", swmPattern)} /SourceIndex:{I(sourceIndex)} {O("DestinationImageFile", destinationFile)} {Compress(compression)} /CheckIntegrity";
 
-    public static string SplitImage(string imageFile, string firstSwmFile, int fileSizeMb) =>
-        $"/Split-Image {O("ImageFile", imageFile)} {O("SWMFile", firstSwmFile)} /FileSize:{I(fileSizeMb)}";
-
     public static string DeleteImage(string imageFile, int index, bool checkIntegrity = true) =>
         $"/Delete-Image {O("ImageFile", imageFile)} /Index:{I(index)}" + (checkIntegrity ? " /CheckIntegrity" : string.Empty);
 

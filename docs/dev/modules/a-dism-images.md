@@ -242,7 +242,8 @@ Ordre des opérations :
    éditions trouvées à l'exécution. Compression : `Output.Compression` (ESD : `recovery`).
 3. **Découpage** (`install.split`) : parties d'un découpage précédent supprimées (`<nom>.swm`, `<nom>2.swm`… seulement :
    un autre fichier désigné par `<nom>*.swm`, par exemple une autre image du dossier Output, est conservé avec un
-   avertissement), `/Split-Image /FileSize:<SplitSizeMb>`, puis suppression du .wim de travail lorsqu'il appartient à NTLike.
+   avertissement), `/Split-Image /FileSize:<SplitSizeMb>`, puis suppression du .wim de travail lorsqu'il appartient à NTLike. DISM refuse
+   (code 87) de découper une image qui tient dans un seul fichier : elle devient `<nom>.swm` telle quelle.
 
 Après la finalisation, `context.InstallImagePath` désigne le fichier final (install.esd ou première partie .swm le
 cas échéant).
