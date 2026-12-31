@@ -29,6 +29,9 @@ public sealed partial class FragmentSettingRow(FragmentSetting setting, bool sho
         }
     }
 
+    /// <summary>Ordre de la colonne : 16 avant 1024.</summary>
+    public NaturalText? ValueOrder => NaturalText.Of(Value);
+
     [RelayCommand]
     private void Remove() => remove();
 }
