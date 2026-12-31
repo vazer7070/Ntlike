@@ -371,8 +371,16 @@ public sealed partial class ApplyViewModel
                 return;
             }
 
-            _tried = _trials is null ? _tried : (await _trials.ListAsync()).Where(t => t.Report.Image.BuildId.Length > 0).DistinctBy(t => t.Report.Image.BuildId).ToDictionary(t => t.Report.Image.BuildId);
-            (_journals, Interrupted, _stopped) = (journals, interrupted, ReferenceEquals(resumable, interrupted) ? null : resumable);
+            var tried = _trials is null ? _tried : (await _trials.ListAsync()).Where(t => t.Report.Image.BuildId.Length > 0).DistinctBy(t => t.Report.Image.BuildId).ToDictionary(t => t.Report.Image.BuildId);
+
+            // Une relecture commencée pendant la lecture des essais a lu un état plus récent : celle-ci ne le remplace pas.
+            if (reading != _reading)
+            {
+                await _refresh;
+                return;
+            }
+
+            (_tried, _journals, Interrupted, _stopped) = (tried, journals, interrupted, ReferenceEquals(resumable, interrupted) ? null : resumable);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

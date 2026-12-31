@@ -185,6 +185,40 @@ public class ApplyBuildsTests
         Assert.Equal([BuildState.Succeeded, BuildState.Abandoned], page.Builds.Select(b => b.Journal!.State));
     });
 
+    /// <summary>Deux relectures se croisent : la plus ancienne, qui finit la dernière, ne remet pas l'état qu'elle avait lu.</summary>
+    [Fact]
+    public void An_older_reading_that_ends_last_does_not_bring_its_state_back() => UiThread.Run(async () =>
+    {
+        using var host = Ready();
+        var page = await BuildAsync(host);
+        await WaitAsync(() => page.Builds is [{ Journal: not null, CanResume: false }]);
+
+        // La première relecture a lu les constructions ; elle est retenue pendant qu'elle lit les essais.
+        using var reached = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var held = 0;
+        host.Files.OnEnumerate = (folder, pattern) =>
+        {
+            if (pattern == BuildReportWriter.JsonName && folder.EndsWith(@"\Essais", StringComparison.OrdinalIgnoreCase) && Interlocked.Exchange(ref held, 1) == 0)
+            {
+                reached.Set();
+                release.Wait(TimeSpan.FromSeconds(30));
+            }
+        };
+        var older = page.OnActivatedAsync();
+        Assert.True(await Task.Run(() => reached.Wait(TimeSpan.FromSeconds(30))));
+        await WaitAsync(() => !page.IsChecking);
+
+        // Entre-temps la construction a échoué ; une seconde relecture le montre.
+        Interrupt(host, BuildState.Failed);
+        await page.RefreshCommand.ExecuteAsync(null);
+        Assert.True(Assert.Single(page.Builds).CanResume);
+
+        release.Set();
+        await older;
+        Assert.True(Assert.Single(page.Builds).CanResume);
+    });
+
     [Fact]
     public void Abandon_unmounts_and_leaves_the_build_in_the_list() => UiThread.Run(async () =>
     {

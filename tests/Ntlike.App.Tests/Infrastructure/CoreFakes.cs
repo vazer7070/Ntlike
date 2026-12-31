@@ -251,8 +251,12 @@ public sealed class FakeFileSystem : IFileSystem
         Directories.Remove(normalized);
     }
 
+    /// <summary>Appelé avant chaque énumération (dossier, motif) : un test y retient une lecture.</summary>
+    public Action<string, string>? OnEnumerate { get; set; }
+
     public IEnumerable<string> EnumerateFiles(string directory, string searchPattern, bool recurse)
     {
+        OnEnumerate?.Invoke(directory, searchPattern);
         var prefix = Normalize(directory) + "\\";
         return Files.Keys
             .Where(f => f.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))

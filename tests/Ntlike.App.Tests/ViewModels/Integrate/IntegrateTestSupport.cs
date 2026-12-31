@@ -18,11 +18,20 @@ namespace Ntlike.App.Tests.ViewModels.Integrate;
 /// </summary>
 internal static class UiThread
 {
+    private static readonly AsyncLocal<QueueContext?> Running = new();
+
+    /// <summary>
+    /// Répartiteur du test en cours, avec les règles de celui de WPF : immédiat depuis le fil du test, posté depuis un autre. Sans lui,
+    /// la fin d'un travail d'arrière-plan modifierait la page depuis son propre fil, en même temps que le test.
+    /// </summary>
+    public static IUiDispatcher Dispatcher { get; } = new ContextDispatcher();
+
     public static void Run(Func<Task> test)
     {
         var previous = SynchronizationContext.Current;
         using var context = new QueueContext();
         SynchronizationContext.SetSynchronizationContext(context);
+        Running.Value = context;
         try
         {
             var task = test();
@@ -37,7 +46,54 @@ internal static class UiThread
         }
         finally
         {
+            Running.Value = null;
             SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    private sealed class ContextDispatcher : IUiDispatcher
+    {
+        /// <summary>File du test, s'il faut y passer : null sur le fil du test, et hors de <see cref="Run"/>.</summary>
+        private static QueueContext? Elsewhere => Running.Value is { } context && !ReferenceEquals(SynchronizationContext.Current, context) ? context : null;
+
+        public bool CheckAccess() => Elsewhere is null;
+
+        public void Post(Action action)
+        {
+            if (Elsewhere is { } context)
+            {
+                context.Post(static state => ((Action)state!)(), action);
+            }
+            else
+            {
+                action();
+            }
+        }
+
+        public Task InvokeAsync(Action action)
+        {
+            if (Elsewhere is not { } context)
+            {
+                action();
+                return Task.CompletedTask;
+            }
+
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            context.Post(
+                _ =>
+                {
+                    try
+                    {
+                        action();
+                        done.SetResult();
+                    }
+                    catch (Exception ex)
+                    {
+                        done.SetException(ex);
+                    }
+                },
+                null);
+            return done.Task;
         }
     }
 
@@ -90,6 +146,7 @@ internal sealed class IntegrateHost : IDisposable
             services.AddSingleton<IHostEnvironment>(Machine);
             services.AddSingleton<IFileSystem>(Files);
             services.AddSingleton(inputs ?? new DriveRootPlanInputs(Inputs));
+            services.AddSingleton(UiThread.Dispatcher);
             configure?.Invoke(services);
         });
     }

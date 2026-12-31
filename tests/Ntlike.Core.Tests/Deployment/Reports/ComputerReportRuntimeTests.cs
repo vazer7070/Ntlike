@@ -367,10 +367,7 @@ public class ComputerReportRuntimeTests
     [UnixPowerShellFact]
     public async Task Snapin_ReturnsTheReportItselfForTheLegacyClient()
     {
-        using var listener = new HttpListener();
-        var port = FreePort();
-        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        listener.Start();
+        using var listener = Listen(out var port);
         var received = Task.Run(async () =>
         {
             var context = await listener.GetContextAsync();
@@ -625,6 +622,26 @@ public class ComputerReportRuntimeTests
 
     private static SoftwareItem Software(string name, PostSetupPhase phase = PostSetupPhase.SetupComplete, bool enabled = true) =>
         new() { Name = name, Kind = SoftwareKind.Exe, Source = @"D:\setup.exe", Phase = phase, Enabled = enabled };
+
+    /// <summary>Écoute sur un port libre ; un autre essai peut le prendre entre la sonde et l'écoute : un autre port est alors essayé.</summary>
+    private static HttpListener Listen(out int port)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            port = FreePort();
+            var listener = new HttpListener();
+            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            try
+            {
+                listener.Start();
+                return listener;
+            }
+            catch (HttpListenerException) when (attempt < 20)
+            {
+                listener.Close();
+            }
+        }
+    }
 
     private static int FreePort()
     {
