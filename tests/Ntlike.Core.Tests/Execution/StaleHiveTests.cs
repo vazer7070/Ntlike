@@ -248,6 +248,19 @@ public sealed class StaleHiveTests
     }
 
     [Fact]
+    public async Task Resuming_in_a_mounted_image_unloads_the_hives_of_a_killed_dism()
+    {
+        Mounted(DismSoftware, OwnFile);
+
+        var result = await Execute(HivePlan(), new ExecutionOptions { StartAtStepId = "registry", ResumeInOpenScopes = true });
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal($"reg.exe unload \"{DismSoftware}\"", _runner.CommandLines[0]);
+        Assert.False(_registry.KeyExists(DismSoftware));
+        Assert.Equal("tool.exe commit", _runner.CommandLines[^1]);
+    }
+
+    [Fact]
     public async Task Cancellation_during_the_initial_unload_runs_no_step()
     {
         Mounted(Software, OwnFile);
