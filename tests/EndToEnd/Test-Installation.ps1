@@ -242,6 +242,7 @@ $readFacts = {
         Fuseau = { (Get-TimeZone).Id }
         Clavier = { Get-Value "$user\Keyboard Layout\Preload" '1' }
         Comptes = { Get-LocalUser | ForEach-Object { '{0} ({1}) {2}' -f $_.Name, $_.FullName, $(if ($_.Enabled) { 'actif' } else { 'désactivé' }) } }
+        AdministrateurIntegre = { Get-LocalUser | Where-Object { "$($_.SID)" -like 'S-1-5-21-*-500' } | ForEach-Object { if ($_.Enabled) { 'actif' } else { 'désactivé' } } }
         Administrateurs = {
             ([ADSI] "WinNT://./$((Get-LocalGroup -SID 'S-1-5-32-544').Name),group").psbase.Invoke('Members') | ForEach-Object {
                 $member = $_
@@ -686,6 +687,7 @@ try {
                 $member = @($facts.Administrateurs | Where-Object { $_ -like "*\$($user.name)" }).Count -eq 1
                 Confirm-That "Compte $($user.name) $(if ($user.isAdministrator) { 'administrateur' } else { 'standard' })" { if ($member -eq [bool]$user.isAdministrator) { $true } else { $facts.Administrateurs -join ' ; ' } }
             }
+            Confirm-Equal 'Administrateur intégré' 'actif' $facts.AdministrateurIntegre
             if (-not @($script:Removed | Where-Object id -eq 'windows-re').Count) { Confirm-That 'Partition de récupération active' { if ($facts.Recuperation -match 'Enabled|Activé') { $true } else { $facts.Recuperation } } }
             Confirm-Equal 'Bureau à distance autorisé' 0 $facts.BureauDistance
         } $known

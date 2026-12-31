@@ -249,6 +249,8 @@
         "isAdministrator": false
       }
     ],
+    "enableBuiltInAdministrator": true,
+    "administratorPassword": { "storage": "environment", "data": "NTLIKE_ESSAI_MOTDEPASSE" },
     "autoLogon": {
       "enabled": true,
       "username": "Testeur",
