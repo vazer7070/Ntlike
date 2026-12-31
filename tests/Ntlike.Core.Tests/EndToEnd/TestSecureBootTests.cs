@@ -125,6 +125,31 @@ public sealed class TestSecureBootTests
     }
 
     /// <summary>
+    /// Le code de <c>secureboot prepare deploy</c> doit dire ce que Windows a fait. Un micrologiciel qui refuse la KEK finit par 4, et ce code n'est
+    /// juste que si Windows a écrit pourquoi : ailleurs, il cacherait un défaut de NTLike.
+    /// </summary>
+    [PowerShellFact]
+    public void The_code_of_the_deployment_is_judged_by_what_Windows_wrote()
+    {
+        var run = Run("""
+            foreach ($name in 'Get-List', 'Get-Obstacle', 'Test-DeployCode') { . ([scriptblock]::Create((Get-ScriptFunction $name))) }
+            Set-StrictMode -Version Latest
+            $rows = @(
+                , @('fini', $true, '1808 08:00')
+                , @('en-cours', $false, '1800 08:01|1043 08:00')
+                , @('refus', $false, '1799 08:06|1803 08:05')
+            )
+            foreach ($row in $rows) {
+                $name, $done, $events = $row
+                $obstacle = Get-Obstacle ([pscustomobject]@{ Events = $events; Error = ''; Old = $false; Build = '26200.7462'; Task = 'Ready' })
+                '{0};{1}' -f $name, (@(0, 11, 4, 10, 1 | Where-Object { Test-DeployCode $_ $done $obstacle }) -join ',')
+            }
+            """, new());
+
+        Assert.Equal(["fini;0", "en-cours;11", "refus;11,4"], run);
+    }
+
+    /// <summary>
     /// Le script lit db, KEK et dbx sans NTLike : les noms des certificats de Microsoft en clair dans la variable, et le SVN minimal par ses octets.
     /// Sur les certificats du catalogue et sur un dbx écrit comme Windows l'écrit, il doit trouver ce que <c>secureboot host</c> trouve.
     /// </summary>

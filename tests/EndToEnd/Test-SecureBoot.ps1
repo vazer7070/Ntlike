@@ -465,6 +465,9 @@ function Get-Obstacle($State) {
     $parts -join ' ; '
 }
 
+# « prepare deploy » et ce que Windows a fait : 0 fini, 11 redémarrage attendu, 4 seulement si Windows a écrit pourquoi il ne finira pas.
+function Test-DeployCode([int] $Code, $Done, [string] $Obstacle) { ($Code -eq 0 -and $Done) -or ($Code -eq 11 -and -not $Done) -or ($Code -eq 4 -and -not $Done -and $Obstacle -ne '') }
+
 # Ce qui avance d'un passage à l'autre : identique après un redémarrage, Windows n'ira pas plus loin.
 function Get-Progress($State) { '{0} / {1} / {2} / {3} / {4} / {5} / {6}' -f $State.Db, $State.Kek, $State.Dbx, $State.Status, [int]$State.Pending, (Get-ManagerYear $State), $State.Svn }
 
@@ -1094,9 +1097,9 @@ try {
             $year = Get-ManagerYear $state
             $obstacle = Get-Obstacle $state
             $detail = 'code {0} ; avancement « {1} », en attente 0x{2:X}, gestionnaire de démarrage {3} ; {4}' -f $code, $state.Status, [int]$state.Pending, $year, $obstacle
-            # Le code de la commande dit ce que Windows dit : 0 quand tout est en place, 11 tant qu'un redémarrage est attendu. Sans la tâche de
-            # Windows, le refus a été jugé au premier passage.
-            if ($done -or "$($state.Task)" -ne 'absente') { Confirm-That 'prepare deploy : le code suit l''état de Windows' { ($code -eq 0 -and $done) -or ($code -eq 11 -and -not $done) } $detail }
+            # Le code de la commande dit ce que Windows dit : 0 quand tout est en place, 11 tant qu'un redémarrage est attendu, 4 quand Windows ne
+            # finira pas et dit pourquoi. Sans la tâche de Windows, le refus a été jugé au premier passage.
+            if ($done -or "$($state.Task)" -ne 'absente') { Confirm-That 'prepare deploy : le code suit l''état de Windows' { Test-DeployCode $code $done $obstacle } $detail }
             $name = 'Certificats et gestionnaire de démarrage de 2023 en place'
             if ($ready) { Add-Check $name 'IGNORE' "ils l'étaient avant la première demande ; $detail" }
             elseif ($done -and $year -eq '2023') { Add-Check $name 'OK' $detail }
