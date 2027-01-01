@@ -338,6 +338,12 @@ internal static partial class PostSetupAnalyzer
         }
 
         CheckKindRules(item, label, path, arguments, IsFromUser(context, index), sink);
+        if (item is { Kind: SoftwareKind.Msi, Phase: PostSetupPhase.SetupComplete } && extension == ".msi" && localSource is not null && !UsesBuildTimeToken(source)
+            && context.Inputs.ReadMsiProperties(localSource) is { } properties && MsiDatabase.IsPerUser(properties, arguments))
+        {
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.PerUserBeforeSession, $"{label} : ce paquet s'installe pour un seul utilisateur, avant toute session.", path + ".phase", "Choisissez la première session de chaque utilisateur.");
+        }
+
         if (item.Kind is SoftwareKind.Command or SoftwareKind.Exe or SoftwareKind.PowerShell)
         {
             var text = fileName + " " + arguments;
@@ -409,11 +415,15 @@ internal static partial class PostSetupAnalyzer
             sink.Add(IssueSeverity.Info, PostSetupIssueCodes.MsixPerUser, $"{label} : hors SetupComplete, le paquet MSIX est installé pour l'utilisateur seulement.", path + ".phase", "Il est provisionné pour tous si le script est élevé.");
         }
 
-        if (item.Phase == PostSetupPhase.EveryUserFirstLogon && item.Kind is SoftwareKind.Msi or SoftwareKind.Exe)
+        if (item.Phase == PostSetupPhase.EveryUserFirstLogon && item.Kind is SoftwareKind.Msi or SoftwareKind.Exe && !IsPerUserMsi(item))
         {
             sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ElevationRequiredForEveryUser, $"{label} : cette phase s'exécute sans élévation, seule une installation par utilisateur réussit.", path + ".phase");
         }
     }
+
+    /// <summary>Les arguments demandent une installation pour le seul utilisateur, qui n'a pas besoin d'élévation.</summary>
+    internal static bool IsPerUserMsi(SoftwareItem item) =>
+        item.Kind == SoftwareKind.Msi && MsiDatabase.IsPerUser(new Dictionary<string, string>(), item.Arguments);
 
     private static PlannedScript? AnalyzeScript(PlanContext context, ScriptItem item, int index, int number, IssueSink sink)
     {

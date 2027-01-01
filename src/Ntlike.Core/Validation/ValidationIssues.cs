@@ -46,6 +46,7 @@ public static class ValidationIssues
         ["NTL-POST-031"] = ["NTL-POST-112"],
         ["NTL-POST-037"] = ["NTL-POST-111"],
         ["NTL-POST-039"] = ["NTL-POST-117"],
+        ["NTL-POST-053"] = ["NTL-POST-137"],
         ["NTL-REG-003"] = ["NTL-REG-108"],
         ["NTL-REG-006"] = ["NTL-REG-112"],
         ["NTL-REG-007"] = ["NTL-REG-113"],

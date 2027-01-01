@@ -1786,6 +1786,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-POST-134` | Avertissement | Script de Chocolatey en http : il peut être modifié en chemin. |
 | `NTL-POST-135` | Avertissement | `snapin` à `only` sans snapin FOG demandé : le logiciel ne serait installé nulle part. |
 | `NTL-POST-136` | Avertissement | `launch` à `beforeOobe` avec `restartAfter` : le redémarrage et la suite attendent la fin de l'installation. |
+| `NTL-POST-137` | Avertissement | Paquet .msi pour un seul utilisateur (`MSIINSTALLPERUSER=1`) installé avant toute session : choisissez la phase `everyUserFirstLogon`. |
 | `NTL-RAP-101` | Avertissement | `report.folder` n'est pas un chemin réseau : il est ignoré. |
 | `NTL-RAP-102` | Avertissement | `report.folder` sans jonction au domaine : le partage doit accepter les anonymes. |
 | `NTL-RAP-103` | Avertissement | Rapports vers FOG sans snapins produits ni publication. |

@@ -14,6 +14,7 @@ namespace Ntlike.App.Services.PostSetup;
 /// <param name="CatalogId">Entrée du catalogue reconnue, ou null.</param>
 /// <param name="ProductCode">Code de produit d'un .msi, ou null.</param>
 /// <param name="Version">Version annoncée par le fichier, ou null.</param>
+/// <param name="IsPerUser">Paquet .msi qui s'installe pour un seul utilisateur.</param>
 public sealed record InstallerInfo(
     SoftwareKind Kind,
     string Name,
@@ -21,7 +22,8 @@ public sealed record InstallerInfo(
     string? Technology = null,
     string? CatalogId = null,
     string? ProductCode = null,
-    string? Version = null);
+    string? Version = null,
+    bool IsPerUser = false);
 
 /// <summary>
 /// Reconnaît un installateur : type d'après l'extension, arguments silencieux d'après sa technologie ou le catalogue, nom et code
@@ -177,6 +179,7 @@ public sealed partial class InstallerAnalyzer
             Name = Value("ProductName") ?? info.Name,
             ProductCode = Value("ProductCode"),
             Version = Value("ProductVersion"),
+            IsPerUser = MsiDatabase.IsPerUser(properties, info.Arguments),
         };
 
         string? Value(string name) => properties.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;

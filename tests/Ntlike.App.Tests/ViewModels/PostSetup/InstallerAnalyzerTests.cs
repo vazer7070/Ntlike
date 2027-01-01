@@ -2,6 +2,7 @@ using System.Text;
 using Ntlike.App.Services.PostSetup;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 
 namespace Ntlike.App.Tests.ViewModels.PostSetup;

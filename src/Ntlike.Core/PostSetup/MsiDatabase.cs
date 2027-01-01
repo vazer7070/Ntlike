@@ -1,18 +1,35 @@
 using System.Buffers.Binary;
 using System.Text;
 
-namespace Ntlike.App.Services.PostSetup;
+namespace Ntlike.Core.PostSetup;
 
 /// <summary>
 /// Table <c>Property</c> d'un paquet Windows Installer (.msi), lue sans msi.dll : fichier composé OLE (MS-CFB), réserve de
 /// chaînes, puis table rangée par colonnes.
 /// </summary>
-internal static class MsiDatabase
+public static class MsiDatabase
 {
     private const uint EndOfChain = 0xFFFFFFFE;
     private const int MaxStream = 64 * 1024 * 1024;
     private const string NameAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._";
     private static readonly byte[] Signature = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+
+    /// <summary>
+    /// Le paquet s'installe pour un seul utilisateur : <c>MSIINSTALLPERUSER</c> à 1, sans <c>ALLUSERS</c> qui le demande pour tous, ni
+    /// dans le paquet ni dans les arguments.
+    /// </summary>
+    public static bool IsPerUser(IReadOnlyDictionary<string, string> properties, string? arguments)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+        return Value("MSIINSTALLPERUSER") == "1" && Value("ALLUSERS") is null or "" or "2";
+
+        string? Value(string name)
+        {
+            var given = (arguments ?? string.Empty).Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries)
+                .LastOrDefault(a => a.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase));
+            return given is not null ? given[(name.Length + 1)..].Trim('"') : properties.GetValueOrDefault(name)?.Trim();
+        }
+    }
 
     /// <summary>Propriétés du paquet (ProductName, ProductCode…), vide si le fichier n'est pas un .msi lisible.</summary>
     public static IReadOnlyDictionary<string, string> ReadProperties(Stream file)

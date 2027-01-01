@@ -67,6 +67,7 @@ public class PostSetupAnalyzerTests
     [InlineData(PostSetupIssueCodes.WingetUnsupportedBuild, IssueSeverity.Warning, "winget-1803")]
     [InlineData(PostSetupIssueCodes.PowerShellTooOld, IssueSeverity.Warning, "server-2012")]
     [InlineData(PostSetupIssueCodes.ElevationRequiredForEveryUser, IssueSeverity.Warning, "installation-machine-utilisateur")]
+    [InlineData(PostSetupIssueCodes.PerUserBeforeSession, IssueSeverity.Warning, "msi-utilisateur")]
     [InlineData(PostSetupIssueCodes.UrlWithCredentials, IssueSeverity.Error, "url-identifiants")]
     [InlineData(PostSetupIssueCodes.ScriptKindMismatch, IssueSeverity.Warning, "script-extension")]
     [InlineData(PostSetupIssueCodes.FirstLogonContext, IssueSeverity.Info, "premiere-session")]
@@ -102,6 +103,30 @@ public class PostSetupAnalyzerTests
             Assert.InRange(i.Message.Length, 1, 120);
             Assert.DoesNotContain('\n', i.Message);
         });
+    }
+
+    /// <summary>« Pour tous » l'emporte, dans le paquet comme dans les arguments.</summary>
+    [Theory]
+    [InlineData("1", null, null, true)]
+    [InlineData("1", "2", null, true)]
+    [InlineData("1", "1", null, false)]
+    [InlineData("1", null, "/qn ALLUSERS=1", false)]
+    [InlineData(null, "1", "ALLUSERS=\"\" MSIINSTALLPERUSER=1", true)]
+    [InlineData(null, null, null, false)]
+    public void Msi_PerUser_IsReadFromThePackageAndItsArguments(string? perUser, string? allUsers, string? arguments, bool expected)
+    {
+        var properties = new Dictionary<string, string>();
+        if (perUser is not null)
+        {
+            properties["MSIINSTALLPERUSER"] = perUser;
+        }
+
+        if (allUsers is not null)
+        {
+            properties["ALLUSERS"] = allUsers;
+        }
+
+        Assert.Equal(expected, MsiDatabase.IsPerUser(properties, arguments));
     }
 
     [Fact]
@@ -600,6 +625,10 @@ public class PostSetupAnalyzerTests
                 break;
             case "installation-machine-utilisateur":
                 Add(Exe("7-Zip", phase: PostSetupPhase.EveryUserFirstLogon));
+                break;
+            case "msi-utilisateur":
+                inputs = new InMemoryPlanInputs().AddBytes(@"D:\utilisateur.msi", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "Software", "utilisateur.msi")));
+                Add(new SoftwareItem { Name = "Notes", Kind = SoftwareKind.Msi, Source = @"D:\utilisateur.msi" });
                 break;
             case "url-identifiants":
                 Add(Exe("Privé", "https://utilisateur:motdepasse@download.example.org/setup.exe"));

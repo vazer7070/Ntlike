@@ -353,6 +353,7 @@ public class PresetValidatorRuleTests
             p.Unattend.CustomAnswerFile = @"C:\Reponses\autounattend.xml";
             p.PostSetup.Software.Add(Msi("Lecteur", phase: PostSetupPhase.FirstLogon));
         }, "postSetup"),
+        ["POST-137 paquet par utilisateur avant toute session"] = new("NTL-POST-137", Warning, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "Notes", Kind = SoftwareKind.Msi, Source = @"D:\notes.msi", Arguments = "MSIINSTALLPERUSER=1" }), "postSetup.software[0].phase"),
         ["POST-111 installateur par utilisateur"] = new("NTL-POST-111", Warning, p => p.PostSetup.Software.Add(Msi("Lecteur", phase: PostSetupPhase.EveryUserFirstLogon)), "postSetup.software[0].phase"),
         ["POST-112 délai illimité"] = new("NTL-POST-112", Warning, p => { var s = Msi("Lecteur"); s.TimeoutMinutes = 0; p.PostSetup.Software.Add(s); }, "postSetup.software[0].timeoutMinutes"),
         ["POST-112 délai illimité d'un script"] = new("NTL-POST-112", Warning, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Long", Content = "Write-Output 1", TimeoutMinutes = 0 }), "postSetup.scripts[0].timeoutMinutes"),
