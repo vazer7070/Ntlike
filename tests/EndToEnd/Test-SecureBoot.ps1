@@ -60,7 +60,7 @@ $withMachine = [bool]$Machine -or [bool]$Revoke
 $guestFolder = 'C:\essai-ntlike'
 $guestSpace = "$guestFolder\espace"
 # Ce que les parties se passent : l'ISO lue par NTLike, les chargeurs de boot.wim, les ISO créées, la machine.
-$trial = @{ Audit = $null; Loader = 'efi\boot\bootx64.efi'; Loaders = @{}; HasMedia = $false; Isos = @{}; Blocked = @{}; Svn = @{}; Waits = @{}; HyperV = $false; Memory = 0; Guest = $null; Started = @{} }
+$trial = @{ Audit = $null; Loader = 'efi\boot\bootx64.efi'; Loaders = @{}; Managers = @{}; HasMedia = $false; Isos = @{}; Blocked = @{}; Svn = @{}; Waits = @{}; HyperV = $false; Memory = 0; Guest = $null; Started = @{} }
 
 # Propriété d'un objet JSON, ou rien : NTLike n'écrit pas celles qui sont vides.
 function Get-Field($Object, [string] $Name) {
@@ -200,6 +200,17 @@ function Test-SvnResource([Parameter(Mandatory)] [string] $Path) {
     $latin.GetString([IO.File]::ReadAllBytes($Path)).Contains($latin.GetString([Text.Encoding]::Unicode.GetBytes('BOOTMGRSECURITYVERSIONNUMBER')))
 }
 
+# Sous-système d'un exécutable : un micrologiciel n'ouvre que ceux de 10 à 13. 16 est un programme que le gestionnaire de démarrage de Windows
+# ouvre lui-même.
+function Get-Subsystem([Parameter(Mandatory)] [string] $Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    [int][BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 0x5C)
+}
+
+function Get-ContentHash([Parameter(Mandatory)] [string] $Path) {
+    if (Test-Path -LiteralPath $Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash } else { 'absent' }
+}
+
 # Un fichier vu par NTLike est celui que Windows lit : même autorité, même empreinte, même SVN.
 function Confirm-File([Parameter(Mandatory)] [string] $Label, $Row, [Parameter(Mandatory)] [string] $Path, [hashtable] $Hashes) {
     if (-not $Row) { Add-Check $Label 'ECHEC' 'dans l''image ouverte par Windows, non trouvé par NTLike'; return }
@@ -315,6 +326,13 @@ function Confirm-Wim([Parameter(Mandatory)] [string] $Wim, [Parameter(Mandatory)
         }
         $hashes = Get-WindowsHash @($pairs | ForEach-Object { $_.Path })
         foreach ($pair in $pairs) { Confirm-File $pair.Label $pair.Row $pair.Path $hashes }
+        if ($leaf -ne 'boot.wim') { return }
+        foreach ($manager in @('2011', 'Windows\Boot\EFI\bootmgr.efi'), @('2023', 'Windows\Boot\EFI_EX\bootmgr_EX.efi')) {
+            $mounted = Join-Path $mount $manager[1]
+            $there = Test-Path -LiteralPath $mounted
+            if ($there) { $trial.Managers[$manager[0]] = Get-ContentHash $mounted }
+            Write-Host ('  {0} {1}, {2} : {3}' -f $leaf, $Number, $manager[1], $(if ($there) { "sous-système $(Get-Subsystem $mounted), signé par $(Get-SignerYear $mounted)" } else { 'absent' }))
+        }
     }
 }
 
@@ -889,8 +907,14 @@ try {
             foreach ($loader in $trial.Loader, 'bootmgr.efi') {
                 $row = $rows | Where-Object { $_.file -eq ($loader -replace '\\', '/') -and $_.place -notmatch 'El Torito|#|\.bin' } | Select-Object -First 1
                 $opened = Join-Path $root $loader
-                if (Test-Path -LiteralPath $opened) { $pairs += [pscustomobject]@{ Label = $loader; Row = $row; Path = $opened } }
-                else { Add-Check $loader $(if ($row) { 'ECHEC' } else { 'IGNORE' }) 'absent de l''ISO ouverte par Windows' }
+                if (-not (Test-Path -LiteralPath $opened)) { Add-Check $loader $(if ($row) { 'ECHEC' } else { 'IGNORE' }) 'absent de l''ISO ouverte par Windows'; continue }
+                # NTLike ne cite que ce qu'un micrologiciel ouvre : citer les autres ferait croire qu'une vieille signature y bloque le démarrage.
+                $subsystem = Get-Subsystem $opened
+                if ($subsystem -lt 10 -or $subsystem -gt 13) {
+                    Confirm-That "$loader : pas cité, aucun micrologiciel ne l'ouvre" { $null -eq $row } "sous-système $subsystem, signé par $(Get-SignerYear $opened)"
+                    continue
+                }
+                $pairs += [pscustomobject]@{ Label = $loader; Row = $row; Path = $opened }
             }
             $hashes = Get-WindowsHash @($pairs | ForEach-Object { $_.Path })
             foreach ($pair in $pairs) { Confirm-File $pair.Label $pair.Row $pair.Path $hashes }
@@ -904,8 +928,8 @@ try {
             # Tout, sauf l'image de Windows, qui ne sert pas à démarrer.
             if (Test-Path -LiteralPath $media) { Remove-Item -LiteralPath $media -Recurse -Force }
             $copied = Invoke-Logged "$env:SystemRoot\System32\robocopy.exe" @((Split-Path -Parent $sources), $media, '/E', '/XF', 'install.wim', 'install.esd', 'install*.swm', '/R:2', '/W:5', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
-            # Jusqu'à 7, robocopy a copié ; à partir de 8, des fichiers manquent.
-            if ($copied -ge 8) { throw "robocopy : code $copied" }
+            # Jusqu'à 7, robocopy a copié ; à partir de 8, des fichiers manquent. Un code négatif est celui d'un programme qui a planté.
+            if ($copied -lt 0 -or $copied -ge 8) { throw "robocopy : code $copied" }
         }
         Get-ChildItem -LiteralPath $media -Recurse -File | ForEach-Object { $_.IsReadOnly = $false }
         # NTLike exige une image de Windows dans un support ; son contenu ne sert pas à créer une ISO.
@@ -935,7 +959,9 @@ try {
     Invoke-Part 'Chargeur d''un support' {
         if (-not $trial.HasMedia) { Add-Check 'secureboot loader' 'IGNORE' 'le support n''a pas été copié'; return }
         # Finit par 2011 : « iso create --certificate pca2011 » garde les fichiers du dossier.
+        $manager = Join-Path $media 'bootmgr.efi'
         foreach ($choice in '2011', '2023', 'both', '2011') {
+            $former = Get-ContentHash $manager
             $changed = Invoke-Program @('secureboot', 'loader', $media, '--use', $choice)
             Confirm-Equal "loader $choice : code" 0 $changed.Code
             if ($changed.Code -ne 0) { continue }
@@ -944,7 +970,9 @@ try {
             $loader = Join-Path $media $trial.Loader
             Confirm-Equal "loader $choice : $($trial.Loader) signé par" $year (Get-SignerYear $loader)
             if ($trial.Loaders[$year] -and (Test-Path -LiteralPath $loader)) { Confirm-Equal "loader $choice : $($trial.Loader) est le fichier de boot.wim" $trial.Loaders[$year] (Get-FileHash -LiteralPath $loader -Algorithm SHA256).Hash }
-            Confirm-Equal "loader $choice : bootmgr.efi signé par" $year (Get-SignerYear (Join-Path $media 'bootmgr.efi'))
+            # La signature n'est pas contrôlée : Microsoft laisse celle de 2011 à bootmgr.efi, même parmi les fichiers de 2023.
+            if ($trial.Managers[$year]) { Confirm-Equal "loader $choice : bootmgr.efi est le fichier de boot.wim" $trial.Managers[$year] (Get-ContentHash $manager) }
+            elseif ($trial.Managers.Count) { Confirm-Equal "loader $choice : bootmgr.efi reste le même, boot.wim n'en a pas de $year" $former (Get-ContentHash $manager) }
             Confirm-Equal "loader $choice : efi\boot2011" ($choice -eq 'both') (Test-Path -LiteralPath (Join-Path $media 'efi\boot2011'))
         }
     }

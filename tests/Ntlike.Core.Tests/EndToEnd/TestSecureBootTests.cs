@@ -199,6 +199,25 @@ public sealed class TestSecureBootTests
     }
 
     /// <summary>
+    /// <c>bootmgr.efi</c> est à la racine de chaque support de Windows, mais aucun micrologiciel ne l'ouvre : NTLike ne le cite pas, et l'essai ne
+    /// doit pas l'attendre.
+    /// </summary>
+    [PowerShellFact]
+    public void A_program_that_no_firmware_opens_is_told_from_the_others()
+    {
+        ushort[] subsystems = [1, 3, 10, 11, 12, 13, 16];
+        var files = subsystems.ToDictionary(s => $"{s}.efi", s => new TestBootFile { Subsystem = s }.ToArray());
+
+        var run = Run("""
+            . ([scriptblock]::Create((Get-ScriptFunction 'Get-Subsystem')))
+            Get-ChildItem -LiteralPath $env:FILES -Filter '*.efi' | ForEach-Object { '{0};{1}' -f $_.BaseName, (Get-Subsystem $_.FullName) }
+            """, files);
+
+        Assert.Equal(subsystems.Select(s => $"{s};{s}").Order(StringComparer.Ordinal), run.Order(StringComparer.Ordinal));
+        Assert.All(subsystems, s => Assert.Equal(s is >= 10 and <= 13, new BootFileReader().Read(files[$"{s}.efi"], "bootmgr.efi")!.IsEfi));
+    }
+
+    /// <summary>
     /// Les fichiers communs sont chargés dans la portée du script, et PowerShell ignore la casse : une variable du script qui prend le nom d'une des
     /// leurs (<c>$script:Checks</c>, <c>$script:Clock</c>) la remplace, et le compte des échecs ou l'heure des parties sont perdus sans un mot.
     /// </summary>
