@@ -126,6 +126,7 @@ internal static partial class PresetSummary
         yield return Statement(options.TrimComponentStore, "Magasin de composants réduit : plus aucune mise à jour ni fonctionnalité ajoutable");
         yield return Statement(options.CleanApps, "Anciennes versions d'applications supprimées");
         yield return Statement(options.RemoveAgain, "Retraits refaits après une mise à jour de Windows");
+        yield return Statement(options.BlockAppsReturn, "Retour des applications supprimées bloqué par stratégie");
         yield return List("Fonctions protégées", options.Protect.Select(p => ProtectionCatalog.Default.Find(p) is { } function ? $"{function.Id} — {function.Name}" : p));
         yield return Statement(options.Level != RemovalLevel.Unlimited, "Limite des retraits : " + EffectiveRemovals.LabelOf(options.Level));
     }

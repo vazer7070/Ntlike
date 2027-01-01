@@ -154,6 +154,10 @@
         "removeAgain": {
           "type": "boolean",
           "default": false
+        },
+        "blockAppsReturn": {
+          "type": "boolean",
+          "default": false
         }
       },
       "additionalProperties": false,

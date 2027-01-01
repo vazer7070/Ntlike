@@ -362,6 +362,8 @@ public sealed record InstalledReference
             "registry.regFiles" when index >= 0 => WinPath.GetFileName(preset.Registry.RegFiles[index]),
             "components.removeBundles" => BundleExpansion.NameOf(operation),
             "settings.oem" => "Informations OEM",
+            "settings.startFolders" => "Dossiers du menu Démarrer",
+            "components.blockAppsReturn" => "Retour des applications bloqué",
             "languages.keepUnused" => "Langues inutilisées conservées",
             _ => string.IsNullOrEmpty(operation.Name) ? key : $"{key} : {operation.Name}",
         };

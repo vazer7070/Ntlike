@@ -79,6 +79,12 @@ public sealed class ComponentOptions
     /// l'ordinateur s'en charge, sans NTLike.
     /// </summary>
     public bool RemoveAgain { get; set; }
+
+    /// <summary>
+    /// Interdit par stratégie le retour des applications retirées que la stratégie de Microsoft connaît (Windows 11 24H2 et suivants,
+    /// Entreprise et Éducation).
+    /// </summary>
+    public bool BlockAppsReturn { get; set; }
 }
 
 /// <summary>Ce que les retraits d'un preset peuvent toucher.</summary>

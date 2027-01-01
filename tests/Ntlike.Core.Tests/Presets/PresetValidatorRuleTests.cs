@@ -125,6 +125,11 @@ public class PresetValidatorRuleTests
             p.Features.EnableFeatures.Add("Sysmon");
             p.PostSetup.Software.Add(new SoftwareItem { Name = "Sysmon", Kind = SoftwareKind.Winget, PackageId = "Microsoft.Sysinternals.Sysmon" });
         }, "postSetup.software[0]"),
+        ["COMP-131 retour d'aucune application connue"] = new("NTL-COMP-131", Warning, p =>
+        {
+            p.Components.BlockAppsReturn = true;
+            p.Components.RemoveAppx.Add("Microsoft.BingSearch*");
+        }, "components.blockAppsReturn"),
         ["COMP-130 tâche activée et supprimée"] = new("NTL-COMP-130", Warning, p =>
         {
             p.Components.RemoveTasks.Add(@"\Microsoft\Windows\Maps\*");

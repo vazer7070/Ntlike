@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Commands;
+using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Files;
 using Ntlike.Core.Planning;
@@ -167,6 +168,11 @@ public static class RegistryPlanner
             sources.Add("menu Démarrer");
         }
 
+        if (AddAppsReturnPolicy(context, batch))
+        {
+            sources.Add("applications retirées");
+        }
+
         if (batch.UserClasses.Count > 0)
         {
             context.Contributions.UserFirstLogonHooks.Add(UserClassesHookBuilder.CreateHook(batch.UserClasses));
@@ -231,6 +237,7 @@ public static class RegistryPlanner
         AddCustomOperations(context, batch);
         AddOem(context, batch);
         AddStartFolders(context, batch);
+        AddAppsReturnPolicy(context, batch);
         return batch.Online;
     }
 
@@ -813,6 +820,35 @@ public static class RegistryPlanner
         }
 
         batch.Report.Add(new ReportEntry(ReportSections.Settings, ReportStatus.Changed, "Dossiers du menu Démarrer"));
+        return true;
+    }
+
+    private static bool AddAppsReturnPolicy(PlanContext context, OperationBatch batch)
+    {
+        const string Path = "components.blockAppsReturn";
+        if (context.Preset.Components?.BlockAppsReturn != true || AppsReturnPolicy.Families(context.Preset) is not { Count: > 0 } families)
+        {
+            return false;
+        }
+
+        var target = context.RequireTarget();
+        if (!AppsReturnPolicy.AppliesTo(target.Build ?? target.Info?.Build, target.Info))
+        {
+            context.AddOnce(
+                IssueSeverity.Warning,
+                ComponentIssueCodes.AppsReturnUnsupported,
+                "Le retour des applications ne se bloque que sur Windows 11 24H2 ou plus récent, Entreprise ou Éducation.",
+                Path,
+                $"{target.Label} ({WindowsEditions.Describe(target.Info)}).");
+            return false;
+        }
+
+        if (batch.Add(AppsReturnPolicy.Operations(families), Path, comment: "Retour des applications bloqué") == 0)
+        {
+            return false;
+        }
+
+        batch.Report.Add(new ReportEntry(ReportSections.Settings, ReportStatus.Changed, "Retour des applications bloqué") { Detail = string.Join(", ", families) });
         return true;
     }
 

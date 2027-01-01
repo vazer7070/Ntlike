@@ -21,6 +21,7 @@ removeCapabilities = Capacités retirées | Capacité retirée | Retraits | Retr
 removeFeaturePayload = Retirer les fichiers des désactivées
 removePackages = Paquets retirés | Paquet retiré | Retraits | Retrait
 removeAgain = Retirer de nouveau après une mise à jour
+blockAppsReturn = Bloquer le retour des applications
 cleanApps = Retirer les anciennes versions d'applis
 unhidePackages = Rendre supprimables les paquets masqués
 trimComponentStore = Réduire le magasin de composants

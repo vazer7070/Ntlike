@@ -144,6 +144,7 @@ Les tableaux ci-dessous les décrivent.
 | `protect` | `[]` | Fonctions protégées : un retrait qui leur prendrait quelque chose le laisse en place, le reste est retiré ; liste dans [Fonctions protégées](#fonctions-protégées). |
 | `level` | `unlimited` | Limite des retraits : `unlimited` (tout), `keepUpdates` (rien de ce que demandent Windows Update et l'ajout d'une mise à jour ou d'une fonctionnalité) ou `native` (seulement ce que DISM sait retirer). Un ensemble dont `native` laisse des fichiers, applications système, tâches, services ou paquets n'écrit pas non plus ses valeurs de registre et ne désactive pas ses services. |
 | `removeAgain` | `false` | Refait ces retraits quand une mise à jour de Windows les a ramenés : tâche planifiée du poste, sans NTLike, avec son journal. FOG la met aussi en place, ou la retire, par snapin (`fog.generateSnapins`). |
+| `blockAppsReturn` | `false` | Écrit la stratégie de Microsoft qui interdit le retour des applications retirées (`RemoveDefaultMicrosoftStorePackages`) : ni Windows, ni le Store ne les réinstallent. Windows 11 24H2 et suivants, éditions Entreprise et Éducation ; vaut pour les 26 applications de la liste de Microsoft. |
 | `cleanApps` | `false` | Supprime les anciennes versions d'applications que plus rien n'utilise et remplace les fichiers identiques des autres par des liens. Au niveau `native`, seuls ces liens sont faits. |
 
 Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa place et même si un ensemble le retire :
@@ -1461,6 +1462,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-128` | Avertissement | Sysmon démarré (`features.startSysmon`) sans la fonctionnalité `Sysmon` dans `features.enableFeatures`. |
 | `NTL-COMP-129` | Avertissement | Sysmon de Sysinternals installé avec la fonctionnalité Sysmon de Windows : Microsoft ne permet pas les deux. |
 | `NTL-COMP-130` | Avertissement | Tâche de `enableTasks` aussi dans `disableTasks` (elle reste activée) ou supprimée (elle n'est pas activée). |
+| `NTL-COMP-131` | Avertissement | `blockAppsReturn` sans application retirée que la stratégie de Microsoft connaisse. |
 
 ### Langues
 

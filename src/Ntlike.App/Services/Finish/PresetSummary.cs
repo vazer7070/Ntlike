@@ -77,6 +77,7 @@ public static class PresetSummary
             components.TrimComponentStore ? "magasin de composants réduit" : null,
             components.CleanApps ? "anciennes versions d'applications supprimées" : null,
             components.RemoveAgain ? "retraits refaits après une mise à jour" : null,
+            components.BlockAppsReturn ? "retour des applications bloqué" : null,
             Count(Filled(components.Protect), "fonction protégée", "fonctions protégées"),
             components.Level is RemovalLevel.Unlimited ? null : "limite : " + EffectiveRemovals.LabelOf(components.Level));
         Add(

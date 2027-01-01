@@ -237,6 +237,9 @@ public class ProtectionPageTests
         page.RemoveCommand.Execute(null);
         image.Session.Preset.Components.TrimComponentStore = true;
         image.Session.Preset.Components.CleanApps = true;
+        Assert.False(image.Session.Preset.Components.BlockAppsReturn);
+        page.BlockAppsReturn = true;
+        Assert.True(image.Session.Preset.Components.BlockAppsReturn);
         Assert.Null(page.LevelNote);
         Assert.True(page.AllowsOldApps);
 

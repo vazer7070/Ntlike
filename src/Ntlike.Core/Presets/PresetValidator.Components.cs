@@ -189,6 +189,11 @@ public static partial class PresetValidator
                 }
             }
 
+            if (components.BlockAppsReturn && AppsReturnPolicy.Families(effective.Preset).Count == 0)
+            {
+                Report(IssueSeverity.Warning, "NTL-COMP-131", "components.blockAppsReturn", "Aucune application retirée ne fait partie de celles que la stratégie bloque.");
+            }
+
             if (effective.Excluded.Count > 0)
             {
                 var count = effective.Excluded.Count;
