@@ -64,6 +64,7 @@ $script:Named = -not $AskedName        # question du nom finie, ou absente
 $script:Build = 0                     # version de Windows installée
 $script:Removed = @()                 # ensembles que le preset y retire
 $script:Facts = $null
+$script:Classes = @()                 # valeurs HKCU\Software\Classes attendues
 
 # --- Machine virtuelle ---
 
@@ -181,7 +182,7 @@ function Show-DiskLogs {
             Get-Partition -DiskNumber $number -ErrorAction SilentlyContinue | ForEach-Object { '  {0} : {1}, {2:N0} Mo' -f $_.PartitionNumber, $_.Type, ($_.Size / 1MB) } | Write-Host
             return
         }
-        $files = Get-ChildItem -Path "${root}Windows\Logs\NTLike\*", "${root}Windows\debug\netsetup.log", "${root}Windows\Panther\setuperr.log", "${root}Windows\Panther\UnattendGC\setup*.log", "${root}`$WINDOWS.~BT\Sources\Panther\setup*.log" -File -ErrorAction SilentlyContinue
+        $files = Get-ChildItem -Path "${root}Windows\Logs\NTLike\*", "${root}Windows\debug\netsetup.log", "${root}Windows\Panther\setuperr.log", "${root}Windows\Panther\UnattendGC\setup*.log", "${root}`$WINDOWS.~BT\Sources\Panther\setup*.log", "${root}Users\*\AppData\Local\NTLike\*", "${root}Users\*\AppData\Local\Temp\NTLike\*" -File -ErrorAction SilentlyContinue
         foreach ($file in $files) { Write-Host ''; Write-Host "--- $($file.FullName) ($($file.LastWriteTime.ToString('HH:mm:ss')))"; Get-Content -LiteralPath $file.FullName -Tail 120 -Encoding UTF8 | Write-Host }
         Write-Host ''
         Write-Host '--- Ouvertures de session refusées'
@@ -238,7 +239,7 @@ $openSession = {
 
 # Relevé du poste : chaque fait est lu à part, celui qui échoue est nommé dans « Illisibles » sans faire perdre les autres.
 $readFacts = {
-    param([string] $Account, [string[]] $Paths)
+    param([string] $Account, [string[]] $Paths, [string[]] $Classes)
     $ProgressPreference = 'SilentlyContinue'
     $ErrorActionPreference = 'Stop'
     $sid = (Get-LocalUser -Name $Account).SID.Value
@@ -251,6 +252,11 @@ $readFacts = {
         Add-Type -AssemblyName System.Drawing
         $picture = New-Object System.Drawing.Bitmap $Path
         try { $pixel = $picture.GetPixel(5, 5); '{0},{1},{2}' -f $pixel.R, $pixel.G, $pixel.B } finally { $picture.Dispose() }
+    }
+    function Get-Picture([string] $Path) {
+        Add-Type -AssemblyName System.Drawing
+        $picture = New-Object System.Drawing.Bitmap $Path
+        try { '{0}x{1}|{2}' -f $picture.Width, $picture.Height, (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash } finally { $picture.Dispose() }
     }
     # Un programme qui écrit sur sa sortie d'erreur ne doit pas arrêter le relevé.
     function Get-Output([scriptblock] $Block) { $ErrorActionPreference = 'Continue'; & $Block 2>&1 | Out-String }
@@ -295,6 +301,24 @@ $readFacts = {
         CommandeDirecte = { Get-Content -LiteralPath 'C:\Essai\commande.txt' -ErrorAction SilentlyContinue }
         EtapeCoupee = { Get-Content -LiteralPath 'C:\Essai\etape-coupee.txt' -ErrorAction SilentlyContinue }
         TemoinUtilisateur = { Get-Content -LiteralPath (Join-Path $profileFolder 'AppData\Local\Essai\utilisateur.txt') -ErrorAction SilentlyContinue }
+        # HKCU\Software\Classes a sa propre ruche, à côté de celle du compte.
+        ClassesCompte = {
+            foreach ($value in $Classes) {
+                $key, $name = $value.Split('|')[0, 1]
+                $item = Get-Item -LiteralPath "${user}_Classes\$key" -ErrorAction SilentlyContinue
+                if ($item -and $null -ne $item.GetValue($name)) { '{0}|{1}|{2}' -f $key, $name, $item.GetValue($name) }
+            }
+        }
+        RunCompte = {
+            if (-not (Test-Path -LiteralPath $user)) { 'NTLike : registre du compte non chargé' }
+            $run = Get-Item -LiteralPath "$user\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue
+            if ($run) { $run.GetValueNames() }
+        }
+        ActiveSetup = {
+            Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Active Setup\Installed Components' | Where-Object { "$($_.GetValue('StubPath'))" -like '*UserFirstLogon*' } | ForEach-Object {
+                '{0} : machine {1}, compte {2}' -f $_.PSChildName, $_.GetValue('Version'), (Get-Value "$user\Software\Microsoft\Active Setup\Installed Components\$($_.PSChildName)" 'Version')
+            }
+        }
         SeptZip = { 'C:\Program Files\7-Zip\7z.exe', 'C:\Essai\7-Zip\7z.exe' | Where-Object { Test-Path -LiteralPath $_ } }
         Charge = { Get-ChildItem 'C:\Windows\Setup\NTLike' -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object FullName }
         Declencheurs = {
@@ -307,6 +331,8 @@ $readFacts = {
         EcranOuverture = { Get-Pixel 'C:\Windows\Web\Screen\img100.jpg' }
         EmpreinteEcran = { (Get-FileHash -LiteralPath 'C:\Windows\Web\Screen\img100.jpg').Hash }
         FondEcran = { Get-Value "$user\Control Panel\Desktop" 'WallPaper' }
+        ImageFond = { Get-Picture 'C:\Windows\Web\Wallpaper\Windows\img0.jpg' }
+        ImageEcran = { Get-Picture 'C:\Windows\Web\Screen\img100.jpg' }
         CouleurFond = { Get-Pixel (Get-Value "$user\Control Panel\Desktop" 'WallPaper') }
         Variables = { foreach ($name in 'NTLIKE_ESSAI', 'Path') { '{0}={1}' -f $name, [Environment]::GetEnvironmentVariable($name, 'Machine') } }
         Autorisation = { Get-Value 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' 'UserAuthentication' }
@@ -326,6 +352,8 @@ $readFacts = {
         Cartes = { Get-NetAdapter | ForEach-Object { '{0} | {1} | {2}' -f $_.Name, $_.MacAddress, $_.Status } }
         # Une adresse posée sur une carte débranchée n'est pas toujours rendue par Get-NetIPAddress : le registre fait foi.
         CarteFixe = { $card = Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$(& $guid 'Essai fixe')"; 'DHCP {0} | {1}/{2} | DNS {3}' -f $card.EnableDHCP, ($card.IPAddress -join ','), ($card.SubnetMask -join ','), $card.NameServer }
+        # Carte débranchée : Windows garde EnableDHCP à 1 et note dans DisableDhcpOnConnect qu'il le retirera au raccordement.
+        CarteFixeDhcp = { $card = Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$(& $guid 'Essai fixe')"; 'DHCP retiré au raccordement {0} | interface {1}' -f $card.DisableDhcpOnConnect, (Get-NetIPInterface -InterfaceAlias 'Essai fixe' -AddressFamily IPv4 -ErrorAction SilentlyContinue).Dhcp }
         AdressesFixes = { Get-NetIPAddress -InterfaceAlias 'Essai fixe' -ErrorAction SilentlyContinue | ForEach-Object { '{0}/{1} {2}' -f $_.IPAddress, $_.PrefixLength, $_.AddressState } }
         LiaisonIPv6 = { (Get-NetAdapterBinding -Name 'Essai fixe' -ComponentID ms_tcpip6).Enabled }
         NetBios = { Get-Value "HKLM:\SYSTEM\CurrentControlSet\Services\NetBT\Parameters\Interfaces\Tcpip_$(& $guid 'Essai')" 'NetbiosOptions' }
@@ -357,7 +385,7 @@ $readFacts = {
         DeroulementWindows = { Select-String -LiteralPath 'C:\Windows\Panther\UnattendGC\setupact.log' -Pattern 'FirstBoot', 'PreOobe', 'PostOobe', 'SetupComplete', 'FirstLogon', 'SynchronousCommand', 'RunOnce', 'AutoLogon', 'reboot' -ErrorAction SilentlyContinue | Select-Object -Last 80 | ForEach-Object Line }
         ErreursInstallation = { foreach ($file in 'C:\Windows\Panther\setuperr.log', 'C:\Windows\Panther\UnattendGC\setuperr.log') { Get-Content -LiteralPath $file -Tail 25 -ErrorAction SilentlyContinue | Where-Object { $_ } } }
         Journaux = {
-            Get-ChildItem -Path 'C:\Windows\Logs\NTLike\*', 'C:\Windows\debug\netsetup.log' -File -ErrorAction SilentlyContinue | Where-Object Name -notlike '*transcript*' | ForEach-Object {
+            Get-ChildItem -Path 'C:\Windows\Logs\NTLike\*', 'C:\Windows\debug\netsetup.log', "$profileFolder\AppData\Local\NTLike\*", "$profileFolder\AppData\Local\Temp\NTLike\*" -File -ErrorAction SilentlyContinue | Where-Object Name -notlike '*transcript*' | ForEach-Object {
                 $lines = @{}
                 # Le détail d'une installation MSI n'est utile qu'à sa fin.
                 if ($_.Name -like 'msi-*') { $lines.Tail = 40 }
@@ -403,6 +431,91 @@ $readDrives = {
     foreach ($session in Get-SmbSession -ErrorAction SilentlyContinue) { 'session de partage : {0}' -f $session.ClientUserName }
 }
 
+# Journal du script de chaque utilisateur, dans le profil du compte.
+$readUserLog = {
+    param([string] $Account)
+    $sid = (Get-LocalUser -Name $Account).SID.Value
+    $folder = (Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid").ProfileImagePath
+    foreach ($line in Get-Content -LiteralPath (Join-Path $folder 'AppData\Local\NTLike\UserFirstLogon.log') -Encoding UTF8 -ErrorAction SilentlyContinue) { "$line" }
+}
+
+# Fenêtres visibles de la session, et processus du script des lecteurs réseau. Lancé par une tâche, qui ouvre une console : il se relance
+# sans fenêtre, puis attend que celle-ci soit fermée.
+$listWindows = {
+    param([switch] $Relance)
+    if (-not $Relance) {
+        $start = New-Object System.Diagnostics.ProcessStartInfo -ArgumentList @((Get-Process -Id $PID).Path, ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Relance' -f $PSCommandPath))
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $null = [System.Diagnostics.Process]::Start($start)
+        exit 0
+    }
+    Start-Sleep -Seconds 15
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class FenetresVisibles {
+    delegate bool Suite(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Suite next, IntPtr data);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int length);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int length);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    public static List<string> Lire() {
+        var lines = new List<string>();
+        EnumWindows(delegate(IntPtr window, IntPtr data) {
+            if (!IsWindowVisible(window)) return true;
+            var title = new StringBuilder(256);
+            var name = new StringBuilder(256);
+            GetWindowText(window, title, 256);
+            GetClassName(window, name, 256);
+            uint id;
+            GetWindowThreadProcessId(window, out id);
+            string process;
+            try { process = System.Diagnostics.Process.GetProcessById((int)id).ProcessName; } catch (Exception) { process = "?"; }
+            lines.Add("fenêtre|" + name + "|" + process + "|" + title);
+            return true;
+        }, IntPtr.Zero);
+        return lines;
+    }
+}
+'@
+    $lines = @([FenetresVisibles]::Lire()) + @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*Network\Drives.ps1*' } | ForEach-Object { "lecteurs|$($_.ProcessId)" })
+    Set-Content -LiteralPath "$PSScriptRoot\fenetres.tmp" -Value $lines -Encoding UTF8
+    Move-Item -LiteralPath "$PSScriptRoot\fenetres.tmp" -Destination "$PSScriptRoot\fenetres.txt"
+}
+
+# Exécute $listWindows dans la session ouverte du compte ; une minute et demie au plus.
+$readWindows = {
+    param([string] $Account, [string] $Text)
+    $folder = 'C:\ProgramData\NTLikeEssai'
+    $file = Join-Path $folder 'fenetres.txt'
+    $null = New-Item -ItemType Directory -Force -Path $folder
+    Set-Content -LiteralPath (Join-Path $folder 'fenetres.ps1') -Value $Text -Encoding UTF8
+    $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$folder\fenetres.ps1`""
+    $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$Account" -LogonType Interactive -RunLevel Highest
+    $null = Register-ScheduledTask -TaskName NTLikeEssaiFenetres -Action $action -Principal $principal -Force
+    try {
+        Start-ScheduledTask -TaskName NTLikeEssaiFenetres
+        for ($turn = 0; $turn -lt 90 -and -not (Test-Path -LiteralPath $file); $turn++) { Start-Sleep -Seconds 1 }
+        foreach ($line in Get-Content -LiteralPath $file -Encoding UTF8 -ErrorAction SilentlyContinue) { "$line" }
+    }
+    finally {
+        Unregister-ScheduledTask -TaskName NTLikeEssaiFenetres -Confirm:$false -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Carte à adresse fixe une fois raccordée, et première carte.
+$readCards = {
+    $card = Get-NetAdapter -Name 'Essai fixe'
+    $values = Get-ItemProperty -LiteralPath "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($card.InterfaceGuid)"
+    $read = { param([string] $Name) "$((Get-NetAdapter -Name $Name).Status)"; Get-NetIPAddress -InterfaceAlias $Name -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { '{0} {1}' -f $_.IPAddress, $_.AddressState } }
+    [pscustomobject]@{ Dhcp = "$($values.EnableDHCP)"; Fixe = @(& $read 'Essai fixe'); Premiere = @(& $read 'Essai') }
+}
+
 # Rapport du poste, refait à la demande, avec ce qui permet de le juger : journaux des phases et périphériques en erreur d'après Windows.
 $readReport = {
     $ProgressPreference = 'SilentlyContinue'
@@ -434,6 +547,37 @@ function Join-Failures([object[]] $Steps) { ($Steps | ForEach-Object { "$($_.nam
 function Test-Color([string] $Seen, [int[]] $Wanted) {
     $values = $Seen -split ','
     $values.Count -eq 3 -and -not @(0..2 | Where-Object { [Math]::Abs([int]$values[$_] - $Wanted[$_]) -gt 12 }).Count
+}
+
+# L'adresse fixe est posée, et DHCP retiré ou à retirer au raccordement.
+function Test-FixedCard([string] $Card, [string] $Dhcp, [string] $Address) { $Card -like "DHCP ? | $Address | *" -and ($Card -like 'DHCP 0 |*' -or $Dhcp -like 'DHCP retiré au raccordement 1 |*') }
+
+# La carte raccordée n'a que son adresse fixe, active, et n'en demande pas d'autre.
+function Test-PluggedCard($Cards, [string] $Address) { $Cards.Dhcp -eq '0' -and (@($Cards.Fixe) -join ' ; ') -eq "Up ; $Address Preferred" }
+
+# Fenêtres de console parmi celles que $listWindows a vues : celle de Windows, et celle du Terminal.
+function Find-ConsoleWindow([string[]] $Lines) { $Lines | Where-Object { $_ -match '^fenêtre\|((ConsoleWindowClass|CASCADIA_HOSTING_WINDOW_CLASS)\||[^|]*\|WindowsTerminal\|)' } }
+
+# Valeurs de HKCU\Software\Classes que les réglages du preset donnent à chaque utilisateur : « clé|nom|donnée ».
+function Get-UserClasses([string[]] $Tweaks, [int] $Build) {
+    $catalog = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\..\src\Ntlike.Core\Catalog\Data\tweaks.json'), $script:Utf8) | ConvertFrom-Json
+    foreach ($tweak in $catalog.tweaks | Where-Object { $_.id -in $Tweaks }) {
+        if (($tweak.minBuild -and $Build -lt $tweak.minBuild) -or ($tweak.maxBuild -and $Build -gt $tweak.maxBuild)) { continue }
+        foreach ($operation in $tweak.operations | Where-Object { $_.key -like 'HKCU\Software\Classes\*' -and (-not $_.kind -or $_.kind -eq 'setValue') }) {
+            '{0}|{1}|{2}' -f ($operation.key -replace '^HKCU\\Software\\Classes\\', ''), $operation.name, $operation.data
+        }
+    }
+}
+
+# L'image choisie dans le preset est celle du poste, à l'octet près.
+function Confirm-Picture([string] $Name, [string] $Chosen, [string] $Seen) {
+    Confirm-That $Name {
+        Add-Type -AssemblyName System.Drawing
+        $path = $Chosen.Replace('{preset}', $inputs)
+        $picture = New-Object System.Drawing.Bitmap $path
+        try { $wanted = '{0}x{1}|{2}' -f $picture.Width, $picture.Height, (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash } finally { $picture.Dispose() }
+        if ($Seen -eq $wanted) { $true } else { "$Seen au lieu de $wanted" }
+    } $Seen
 }
 
 # Le rapport que NTLike laisse sur le poste, comparé avec les journaux des phases et avec Windows.
@@ -688,13 +832,33 @@ try {
                 } while ((Get-Date) -lt $limit)
                 "utilisateur « $($seen.User) », $($seen.AutoLogon)"
             }
+            if ($script:LastLogon) {
+                Confirm-That 'Script de chaque utilisateur : terminé sans erreur' {
+                    $limit = (Get-Date).AddMinutes(2)
+                    do {
+                        $lines = @(Invoke-Guest $readUserLog @($account) -Tries 3)
+                        if (@($lines | Where-Object { $_ -like '*===== NTLike UserFirstLogon : fin (code 0)*' }).Count) { return $true }
+                        Start-Sleep -Seconds 10
+                    } while ((Get-Date) -lt $limit)
+                    if ($lines) { ($lines | Select-Object -Last 3) -join ' ; ' } else { 'aucun journal' }
+                }
+                # Le script des lecteurs réseau attend cinq minutes le serveur absent du lecteur S: : il travaille encore.
+                $windows = @(try { Invoke-Guest $readWindows @($account, $listWindows.ToString()) } catch { Write-Host "Fenêtres illisibles : $($_.Exception.Message)" })
+                $windows | ForEach-Object { "  $_" } | Write-Host
+                $consoles = @(Find-ConsoleWindow $windows)
+                if (-not @($windows | Where-Object { $_ -like 'fenêtre|*' }).Count) { Add-Check 'Aucune fenêtre de console dans la session' 'ECHEC' 'aucune fenêtre lue' }
+                elseif ($consoles.Count) { Add-Check 'Aucune fenêtre de console dans la session' 'ECHEC' ($consoles -join ' ; ') }
+                elseif (-not @($windows | Where-Object { $_ -like 'lecteurs|*' }).Count) { Add-Check 'Aucune fenêtre de console dans la session' 'IGNORE' 'le script des lecteurs réseau ne travaillait pas' }
+                else { Add-Check 'Aucune fenêtre de console dans la session' 'OK' 'le script des lecteurs réseau travaillait' }
+            }
             Show-Screen 'redemarrage' -Always
         } $script:Finished
 
         Invoke-Part 'Relevé du poste' {
             if ($removes) { $script:Removed = @(Get-RemovalBundles $options $script:Build) }
             $paths = @(if ($removes) { Get-RemovalPatterns $options 'removePaths' $script:Build | Where-Object { $_ -notlike '!*' } })
-            $json = "$(Invoke-Guest $readFacts @($account, $paths) -Tries 3)"
+            $script:Classes = @(Get-UserClasses $options.registry.tweaks $script:Build)
+            $json = "$(Invoke-Guest $readFacts @($account, $paths, $script:Classes) -Tries 3)"
             [IO.File]::WriteAllText((Join-Path $ReportDirectory "poste-$kind.json"), $json, $script:Utf8)
             $script:Facts = $json | ConvertFrom-Json
             foreach ($property in $script:Facts.PSObject.Properties) {
@@ -784,6 +948,8 @@ try {
             # Couleurs de fond de Images\fond.jpg et Images\verrouillage.jpg (New-TestInputs.ps1).
             Confirm-That "Fond d'écran" { if (Test-Color $facts.CouleurFond (22, 101, 52)) { $true } else { "$($facts.CouleurFond) dans $($facts.FondEcran)" } } $facts.FondEcran
             Confirm-That 'Écran de verrouillage' { if (Test-Color $facts.EcranOuverture (127, 29, 29)) { $true } else { "$($facts.EcranOuverture)" } } $facts.EcranOuverture
+            Confirm-Picture "Fond d'écran : image choisie, entière" $options.settings.appearance.wallpaper $facts.ImageFond
+            Confirm-Picture 'Écran de verrouillage : image choisie, entière' $options.settings.appearance.lockScreen $facts.ImageEcran
             $picture = Join-Path $ReportDirectory 'ecran-verrouillage.txt'
             if (Test-Path -LiteralPath $picture) { Write-Host "MESURE : image de l'écran de verrouillage $(if ([IO.File]::ReadAllText($picture) -eq $facts.EmpreinteEcran) { 'inchangée depuis la construction' } else { 'remplacée depuis la construction' })" }
             Confirm-Equal 'Fragment du fichier de réponses (authentification réseau du Bureau à distance)' 0 $facts.Autorisation
@@ -791,7 +957,7 @@ try {
 
         Invoke-Part 'Réseau du poste' {
             Confirm-That 'Carte réseau choisie par son adresse MAC' { if (@($facts.Cartes | Where-Object { $_ -like 'Essai fixe | 00-15-5D-00-FE-01 | *' }).Count -eq 1) { $true } else { $facts.Cartes -join ' ; ' } }
-            Confirm-That 'Adresse fixe' { if ($facts.CarteFixe -like 'DHCP 0 | 192.0.2.50/255.255.255.0 | *') { $true } else { "$($facts.CarteFixe) ; $($facts.AdressesFixes -join ' ; ')" } } ($facts.AdressesFixes -join ' ; ')
+            Confirm-That 'Adresse fixe' { if (Test-FixedCard $facts.CarteFixe $facts.CarteFixeDhcp '192.0.2.50/255.255.255.0') { $true } else { "$($facts.CarteFixe) ; $($facts.CarteFixeDhcp) ; $($facts.AdressesFixes -join ' ; ')" } } "$($facts.CarteFixe) ; $($facts.CarteFixeDhcp)"
             Confirm-That 'Serveur DNS de la carte' { if ($facts.CarteFixe -like '* | DNS 192.0.2.53') { $true } else { $facts.CarteFixe } }
             Confirm-Equal 'IPv6 retiré de la carte' 'False' $facts.LiaisonIPv6
             Confirm-That 'Première carte connectée renommée' { if (@($facts.Cartes | Where-Object { $_ -like 'Essai | *' }).Count -eq 1) { $true } else { $facts.Cartes -join ' ; ' } }
@@ -834,6 +1000,22 @@ try {
             Add-Check 'Partage ouvert avec le compte du lecteur' $(if ($seen) { 'OK' } else { 'IGNORE' }) $(if ($drives) { $drives -join ' ; ' } else { 'aucune session de partage vue par Windows' })
         } $known
 
+        Invoke-Part 'Carte à adresse fixe raccordée' {
+            # Le réseau de l'essai distribue des adresses : la carte ne doit pas en prendre.
+            Connect-VMNetworkAdapter -VMName $vmName -Name 'Fixe' -SwitchName $script:NetworkName
+            try {
+                $limit = (Get-Date).AddSeconds(90)
+                do {
+                    Start-Sleep -Seconds 5
+                    $cards = Invoke-Guest $readCards -Tries 3
+                } while (-not (Test-PluggedCard $cards '192.0.2.50') -and (Get-Date) -lt $limit)
+                $seen = "DHCP $($cards.Dhcp) | $(@($cards.Fixe) -join ' ; ')"
+                Confirm-That 'Adresse fixe, et elle seule, une fois la carte raccordée' { if (Test-PluggedCard $cards '192.0.2.50') { $true } else { $seen } } $seen
+                Confirm-That 'Première carte toujours connectée' { @($cards.Premiere)[0] -eq 'Up' -and @($cards.Premiere | Where-Object { $_ -like '192.168.77.* Preferred' }).Count -eq 1 } (@($cards.Premiere) -join ' ; ')
+            }
+            finally { Disconnect-VMNetworkAdapter -VMName $vmName -Name 'Fixe' }
+        } $known
+
         Invoke-Part 'Personnalisation et post-installation' {
             foreach ($expected in 'TelnetClient=Enabled', 'NetFx3=Enabled', 'WorkFolders-Client=Disabled') { Confirm-That "Fonctionnalité $expected" { if (@($facts.Fonctionnalites | Where-Object { $_ -like "$expected*" }).Count -eq 1) { $true } else { $facts.Fonctionnalites -join ' ; ' } } }
             foreach ($expected in 'SysMain=Disabled', 'RemoteRegistry=Manual') { Confirm-That "Service $expected" { if ($expected -in $facts.Services) { $true } else { $facts.Services -join ' ; ' } } }
@@ -845,6 +1027,8 @@ try {
             Confirm-That 'Condition refusée : rien exécuté' { $null -eq (& $witness 'condition-refusee.txt') }
             Confirm-That 'Script système exécuté par SYSTEM' { $line = "$(& $witness 'systeme.txt')"; if ($line -match 'Syst|SYSTEM') { $true } else { $line } }
             Confirm-Equal 'Script de chaque utilisateur' $account $facts.TemoinUtilisateur
+            Confirm-That 'Script de chaque utilisateur : rien à relancer' { $left = @($facts.RunCompte | Where-Object { $_ -like 'NTLike*' }); if ($left.Count) { $left -join ', ' } else { $true } }
+            Confirm-None 'Réglages HKCU\Software\Classes du compte' @($script:Classes | Where-Object { $_ -notin @($facts.ClassesCompte) }) $script:Classes.Count 'valeurs' -Optional
             Confirm-Equal 'Argument secret reçu en entier' $env:NTLIKE_ESSAI_MOTDEPASSE.Length (& $witness 'secret.txt')
             Confirm-Equal 'Fichiers .reg importés (64 bits|32 bits)' 'valeur é|32' $facts.RegistreImporte
             foreach ($path in 'C:\Program Files\7-Zip\7z.exe', 'C:\Essai\7-Zip\7z.exe') { Confirm-That "Logiciel installé : $path" { $path -in $facts.SeptZip } }
