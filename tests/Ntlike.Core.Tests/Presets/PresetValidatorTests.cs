@@ -1,4 +1,5 @@
 using Ntlike.Core.Deployment.Fog;
+using Ntlike.Core.Domain;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
@@ -280,6 +281,33 @@ public class PresetValidatorTests
         preset.PostSetup.DeletePayloadWhenDone = deletePayload;
 
         Assert.Equal(expected, PresetValidator.Validate(preset).Select(i => i.Code).Where(c => c is "NTL-FOG-123" or "NTL-FOG-124"));
+    }
+
+    /// <summary>Le client FOG donne au poste le nom de son hôte : un nom saisi est remplacé, avec ou sans capture.</summary>
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    public void A_typed_name_is_replaced_by_the_client_of_FOG(bool client, bool capture, bool reported)
+    {
+        var preset = new Preset { Name = "Référence" };
+        preset.Deployment.Fog.Enabled = true;
+        preset.Deployment.Fog.InstallClient = client;
+        preset.Deployment.Fog.GenerateCaptureKit = capture;
+        preset.Unattend.Enabled = true;
+        preset.Unattend.ComputerNameMode = ComputerNameMode.Prompt;
+
+        var found = PresetValidator.Validate(preset).Where(i => i.Code == "NTL-FOG-124").ToList();
+        Assert.Equal(reported ? [(IssueSeverity.Warning, "Le client FOG remplacera le nom saisi par celui de l'hôte.", "unattend.computerNameMode")] : [], found.Select(i => (i.Severity, i.Message, i.Path!)));
+
+        preset.Unattend.CustomAnswerFile = @"D:\a.xml";
+        Assert.DoesNotContain(PresetValidator.Validate(preset), i => i.Code == "NTL-FOG-124");
+
+        // Le plan d'une jonction par FOG le dit aussi : une seule des deux phrases reste.
+        preset.Unattend.CustomAnswerFile = null;
+        preset.Domain.Mode = DomainJoinMode.FogClient;
+        var merged = ValidationIssues.Merge(PresetValidator.Validate(preset), DomainJoinValidator.Validate(preset.Domain, preset.Unattend));
+        Assert.Equal(reported ? "NTL-FOG-124" : "NTL-DOM-027", Assert.Single(merged, i => i.Path == "unattend.computerNameMode").Code);
     }
 
     /// <summary>Sans nom de repli, la jonction du fichier de réponses est faite après l'installation : mêmes conséquences.</summary>

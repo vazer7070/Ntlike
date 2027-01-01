@@ -53,10 +53,21 @@ public static partial class AnswerFileReader
                 return;
             }
 
-            name.Value = "*";
+            // Un fichier pour deux architectures dit la même chose dans chacune.
             const string deployment = "Microsoft-Windows-Deployment";
-            At(original.Component(Specialize, deployment), "RunSynchronous")?.Elements(UnattendXml.Ns + "RunSynchronousCommand")
-                .Where(c => Value(c, "Path")?.Contains("NTLCompName.vbs", StringComparison.OrdinalIgnoreCase) == true).Remove();
+            foreach (var part in original.Components.Where(c => c.Pass == Specialize))
+            {
+                if (part.Name.Equals(Shell, StringComparison.OrdinalIgnoreCase) && At(part.Element, "ComputerName") is { HasElements: false } same && same.Value.Trim() == text)
+                {
+                    same.Value = "*";
+                }
+                else if (part.Name.Equals(deployment, StringComparison.OrdinalIgnoreCase))
+                {
+                    At(part.Element, "RunSynchronous")?.Elements(UnattendXml.Ns + "RunSynchronousCommand")
+                        .Where(c => Value(c, "Path")?.Contains("NTLCompName.vbs", StringComparison.OrdinalIgnoreCase) == true).Remove();
+                }
+            }
+
             if (_options.ComputerNameMode != ComputerNameMode.Prompt)
             {
                 return;
@@ -112,9 +123,62 @@ public static partial class AnswerFileReader
             _options.SkipAutoActivation = IsTrue(Value(original.Component(Specialize, "Microsoft-Windows-Security-SPP-UX"), "SkipAutoActivation"));
             _options.DisableCeip = Value(original.Component(Specialize, "Microsoft-Windows-SQMApi"), "CEIPEnabled") == "0";
             ReadRemoteDesktop();
-            ReadDomain(At(original.Component(Specialize, "Microsoft-Windows-UnattendedJoin"), "Identification"));
+            ReadDomain(At(original.Component(Specialize, Join), "Identification"));
             ReadSpecializeCommands();
+            MoveJoin();
         }
+
+        /// <summary>
+        /// Nom demandé : la jonction est faite après l'installation, sous le nom saisi. Celle du fichier, et les comptes du domaine qu'elle
+        /// permet d'ajouter, ne sont donc pas gardés en XML : ils s'appliqueraient avant, avec le mot de passe en clair.
+        /// </summary>
+        private void MoveJoin()
+        {
+            if (!DomainPlanner.IsMovedToPostSetup(_options, _domain))
+            {
+                return;
+            }
+
+            var joins = original.Components.Where(c => c.Pass == Specialize && c.Name.Equals(Join, StringComparison.OrdinalIgnoreCase)).ToList();
+            var main = original.Component(Specialize, Join);
+            foreach (var other in joins.Where(j => j.Element != main && At(j.Element, "Identification") is { } same && AnswerFileCanon.Same(same, At(main, "Identification")!)))
+            {
+                Remove(other);
+            }
+
+            // Ce que le preset n'a pas pu prendre se voit sur la jonction que NTLike écrirait dans le fichier de réponses.
+            _options.ComputerNameMode = ComputerNameMode.Random;
+            var written = Generate();
+            _options.ComputerNameMode = ComputerNameMode.Prompt;
+            _lost.AddRange(AnswerFileComparer.Compare(original, written).Where(d => d.Kind != AnswerFileDifferenceKind.Added
+                && (d.Path.Contains("/DomainAccounts/", StringComparison.Ordinal)
+                    || (d.Path.StartsWith($"{Specialize}/{Join}", StringComparison.OrdinalIgnoreCase) && !SetupJoinOnly.Any(n => d.Path.Contains(n, StringComparison.Ordinal))))));
+
+            _domain.Mode = DomainJoinMode.PostSetup;
+            foreach (var join in joins)
+            {
+                Remove(join);
+            }
+
+            foreach (var shell in original.Components.Where(c => c.Pass == OobeSystem && c.Name.Equals(Shell, StringComparison.OrdinalIgnoreCase)))
+            {
+                At(shell.Element, "UserAccounts", "DomainAccounts")?.Remove();
+            }
+
+            void Remove(AnswerFileComponent component)
+            {
+                if (original.Components.Remove(component))
+                {
+                    component.Element.Remove();
+                }
+            }
+        }
+
+        /// <summary>Réglages de la jonction que fait le programme d'installation ; le domaine du compte est toujours lu.</summary>
+        private static readonly string[] SetupJoinOnly = ["/DebugJoin", "/TimeoutPeriodInSeconds", "/Credentials/Domain"];
+
+        /// <summary>Partie de la jonction déplacée que le preset n'a pas.</summary>
+        private readonly List<AnswerFileDifference> _lost = [];
 
         private void ReadRemoteDesktop()
         {

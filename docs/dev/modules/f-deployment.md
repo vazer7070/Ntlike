@@ -239,7 +239,8 @@ peut donc pas nettoyer les postes déployés.
   automatique. Rien n'est ajouté avec `-SkipSysprep`.
 
 **Jonction et noms** : pour la même raison, une jonction `PostSetup` et un modèle de nom (`Pattern`) ne concernent que la machine
-de référence (`NTL-FOG-123`, `NTL-FOG-124`) ; le README du kit le rappelle.
+de référence (`NTL-FOG-123`, `NTL-FOG-124`) ; le README du kit le rappelle. `NTL-FOG-124` dit aussi qu'un nom demandé est remplacé par le client FOG,
+avec ou sans capture.
 
 **Nom des postes** : si `FOG_CHANGE_HOSTNAME_EARLY` est actif sur le serveur (valeur par défaut), FOS écrit le nom de l'hôte
 dans la ruche SYSTEM du disque déployé, avant le premier démarrage. Seules les valeurs de `ControlSet001` sont écrites

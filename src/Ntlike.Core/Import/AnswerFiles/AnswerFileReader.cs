@@ -20,6 +20,7 @@ public static partial class AnswerFileReader
     private const string Setup = "Microsoft-Windows-Setup";
     private const string Shell = "Microsoft-Windows-Shell-Setup";
     private const string International = "Microsoft-Windows-International-Core";
+    private const string Join = "Microsoft-Windows-UnattendedJoin";
     private const string WindowsPE = "windowsPE";
     private const string OfflineServicing = "offlineServicing";
     private const string Generalize = "generalize";
@@ -130,6 +131,7 @@ public static partial class AnswerFileReader
                 differences = [.. differences, .. AnswerFileComparer.Compare(original, Generate(asWritten: true)).Where(d => differences.All(k => k.Path != d.Path))];
             }
 
+            differences = [.. differences, .. _lost];
             Report(differences);
             ProtectSecrets();
             return new AnswerFileImport(_scenario, _options, _hasDomain ? _domain : null, _wds, _media, differences, _issues) { Given = Given() };

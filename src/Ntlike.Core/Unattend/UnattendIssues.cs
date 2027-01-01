@@ -115,7 +115,8 @@ internal static class ComputerNameOption
 
     /// <summary>
     /// Problème bloquant du nom fixe ou du modèle, ou null s'il est utilisable (ou si le mode n'en demande pas). Avec un
-    /// problème, le poste garde le nom aléatoire attribué par Windows.
+    /// problème, le poste garde le nom aléatoire attribué par Windows. Un texte proposé refusé n'est qu'un avertissement : la question
+    /// est posée sans lui.
     /// </summary>
     public static ValidationIssue? Check(UnattendOptions options)
     {
@@ -133,7 +134,7 @@ internal static class ComputerNameOption
                 return Error(UnattendIssueCodes.ComputerNameInvalid, $"Modèle de nom refusé : {reason}. Un nom aléatoire est utilisé.");
 
             case ComputerNameMode.Prompt when !string.IsNullOrEmpty(name) && name != "*" && UnattendValidation.CheckProposedName(name) is { } reason:
-                return Error(UnattendIssueCodes.ComputerNameInvalid, $"Nom proposé refusé : {reason}. Aucun nom n'est proposé.");
+                return new ValidationIssue(IssueSeverity.Warning, UnattendIssueCodes.ComputerNameInvalid, $"Nom proposé ignoré : {reason}.") { Path = Path };
 
             default:
                 return null;

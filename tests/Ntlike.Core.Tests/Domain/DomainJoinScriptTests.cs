@@ -249,6 +249,38 @@ public sealed class DomainJoinScriptTests
         Assert.EndsWith("|" + joinedAs, Assert.Single(Joins(output)), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Compte créé d'avance : Windows a joint le domaine avant le premier démarrage. Un autre nom que celui saisi est un échec de l'étape,
+    /// et l'ordinateur n'est pas renommé. Ailleurs, un membre d'un domaine qui porte un autre nom n'est que signalé.
+    /// </summary>
+    [Theory]
+    [InlineData(true, true, "PC-SAISI", "LOG|Info|L'ordinateur porte le nom saisi : PC-SAISI.")]
+    [InlineData(true, true, "WIN-ABCDEF", "THROW|l'ordinateur est membre du domaine corp.contoso.local sous le nom WIN-ABCDEF : il n'est pas renommé PC-SAISI")]
+    [InlineData(true, false, "WIN-ABCDEF", "RENAME|PC-SAISI|LOG|Info|Ordinateur renommé PC-SAISI (effectif après le redémarrage).|REBOOT")]
+    [InlineData(false, true, "WIN-ABCDEF", "LOG|Warning|L'ordinateur est membre du domaine corp.contoso.local : il n'est pas renommé PC-SAISI.")]
+    public void The_typed_name_is_compared_with_the_one_in_use(bool joinsDuringSetup, bool isMember, string name, string expected)
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var run = PowerShellRunner.Run(Mocks + $$"""
+            $NtlikeRoot = Join-Path $env:SystemRoot 'NTLike'
+            $null = New-Item -ItemType Directory -Path (Join-Path $NtlikeRoot 'State') -Force
+            [System.IO.File]::WriteAllLines((Join-Path $NtlikeRoot 'State/ComputerName.txt'), [string[]]@('name=PC-SAISI', 'clone='))
+            $machine.PartOfDomain = ${{isMember}}; $machine.Domain = 'corp.contoso.local'; $machine.Active = '{{name}}'; $machine.Pending = '{{name}}'
+            try {
+            {{DomainJoinScripts.RenameFromAnswer(reboot: true, joinsDuringSetup)}}
+            }
+            catch { Write-Output "THROW|$($_.Exception.Message)" }
+            finally { Remove-Item -LiteralPath $env:SystemRoot -Recurse -Force }
+            """);
+
+        Assert.True(run.ExitCode == 0, run.StandardError + run.StandardOutput);
+        Assert.Equal(expected, string.Join('|', run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)));
+    }
+
     [Fact]
     public void A_member_of_the_domain_is_left_alone()
     {

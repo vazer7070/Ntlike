@@ -509,14 +509,30 @@ internal static class DomainJoinScripts
     /// est différent. Une question qui n'a pas pu être posée est un échec de l'étape ; un membre d'un domaine n'est pas renommé.
     /// </summary>
     /// <param name="reboot">Demande un redémarrage ; faux si la jonction au domaine s'en charge.</param>
-    public static string RenameFromAnswer(bool reboot)
+    /// <param name="joinsDuringSetup">
+    /// Windows a joint le domaine pendant l'installation, avec un compte créé d'avance : un autre nom que celui saisi est un échec de l'étape.
+    /// </param>
+    public static string RenameFromAnswer(bool reboot, bool joinsDuringSetup = false)
     {
         var script = new StringBuilder("# Nom de l'ordinateur saisi pendant l'installation (NTLike, module Unattend et domaine).\n")
             .Append(ComputerNamePrompt.AnswerFunction).Append('\n').Append(AnswerBlock).Append('\n');
+        if (joinsDuringSetup)
+        {
+            script.Replace(KeptName, OtherName);
+        }
+
         return PostSetup.PowerShellLiteral.NormalizeNewLines(reboot ? script.ToString() : script.Replace("    Request-NtlikeReboot\n", string.Empty).ToString());
     }
 
-    private const string AnswerBlock = """
+    private const string KeptName = """
+        Write-NtlikeLog -Message "L'ordinateur est membre du domaine $($ntlComputerSystem.Domain) : il n'est pas renommé $($ntlAsked.Name)." -Level Warning
+        """;
+
+    private const string OtherName = """
+        throw "l'ordinateur est membre du domaine $($ntlComputerSystem.Domain) sous le nom $ntlActiveName : il n'est pas renommé $($ntlAsked.Name)"
+        """;
+
+    private const string AnswerBlock = $$"""
         $ntlAsked = Get-NtlikeAskedName -Root $NtlikeRoot
         $ntlComputerSystem = Get-CimInstance -ClassName Win32_ComputerSystem
         $ntlActiveName = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName' -Name ComputerName).ComputerName
@@ -531,7 +547,7 @@ internal static class DomainJoinScripts
             Write-NtlikeLog -Message "L'ordinateur porte le nom saisi : $ntlActiveName."
         }
         elseif ($ntlComputerSystem.PartOfDomain) {
-            Write-NtlikeLog -Message "L'ordinateur est membre du domaine $($ntlComputerSystem.Domain) : il n'est pas renommé $($ntlAsked.Name)." -Level Warning
+            {{KeptName}}
         }
         else {
             if ($ntlAsked.Name -ne $ntlPendingName) { Rename-Computer -NewName $ntlAsked.Name -Force -ErrorAction Stop }

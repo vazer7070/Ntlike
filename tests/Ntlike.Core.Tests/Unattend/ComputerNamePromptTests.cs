@@ -6,6 +6,7 @@ using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
+using Ntlike.Core.Validation;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Unattend;
@@ -231,6 +232,25 @@ public sealed class ComputerNamePromptTests : IDisposable
         Assert.DoesNotContain("Get-NtlikeComputerNameFromPattern", ScriptOf(preset), StringComparison.Ordinal);
 
         Assert.Equal([$"Fenetre [{text}] []"], Run(preset, Pass("'PC-01'")));
+    }
+
+    /// <summary>Un texte proposé n'est qu'une suggestion : refusé, il laisse la case vide et ne bloque jamais la construction.</summary>
+    [Theory]
+    [InlineData("Poste_accueil")]
+    [InlineData("NOM-DE-LA-SALLE-01")]
+    [InlineData("PC-{MODEL:4}")]
+    [InlineData("PC-{SERIAL:20}")]
+    public void A_refused_proposal_does_not_block_the_build(string proposal)
+    {
+        var preset = Asked(p => (p.Unattend.ComputerName, p.Unattend.EmbedInImage) = (proposal, true));
+        var found = PresetValidator.Validate(preset).Where(i => i.Path == "unattend.computerName").ToList();
+        var planned = UnattendTestData.Generate(UnattendScenario.ImageEmbedded, preset.Unattend).Issues.Where(i => i.Path == "unattend.computerName").ToList();
+
+        Assert.Equal(("NTL-UNATT-119", IssueSeverity.Warning), (Assert.Single(found).Code, found[0].Severity));
+        Assert.Equal(("NTL-UNATT-010", IssueSeverity.Warning), (Assert.Single(planned).Code, planned[0].Severity));
+        Assert.Equal(found, ValidationIssues.Merge(found, planned));
+        Assert.Null(ComputerNamePrompt.Proposal(preset.Unattend));
+        Assert.Contains("function Get-NtlProposal { return '' }", ScriptOf(preset), StringComparison.Ordinal);
     }
 
     /// <summary>Le modèle proposé se calcule sur l'ordinateur, avec sa carte de référence ; sans identifiant ni nom de repli, la case est vide.</summary>

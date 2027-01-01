@@ -170,12 +170,7 @@ public static class DomainJoinValidator
 
                 if (nameMode == ComputerNameMode.Prompt && domain.UnsecureJoin)
                 {
-                    Explain(
-                        IssueSeverity.Warning,
-                        DomainIssueCodes.PatternWithUnattendJoin,
-                        "L'ordinateur rejoint le domaine sous un nom aléatoire : le nom saisi n'est pas appliqué.",
-                        "Le compte pré-créé ne permet pas la jonction après l'installation : préférez un nom fixe ou un compte de jonction.",
-                        "unattend.computerNameMode");
+                    Add(IssueSeverity.Warning, DomainIssueCodes.PatternWithUnattendJoin, "Le nom saisi doit être celui du compte créé d'avance.", "unattend.computerNameMode");
                 }
                 else if (nameMode == ComputerNameMode.Pattern)
                 {

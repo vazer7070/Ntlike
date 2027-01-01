@@ -105,6 +105,16 @@ public sealed class PresetImporterTests
         Assert.Equal(mode == ComputerNameMode.Prompt, import.NotImported.Count == 0);
     }
 
+    /// <summary>Nom demandé et domaine : une seule jonction, après l'installation.</summary>
+    [Fact]
+    public void DeploymentToolkitRules_ThatAskTheName_JoinTheDomainOnce()
+    {
+        var preset = Read("[Settings]\nPriority=Default\n[Default]\nSkipComputerName=NO\nJoinDomain=corp.local\nDomainAdmin=svc-join\nDomainAdminPassword=Jonction1!\n").Preset;
+
+        Assert.Equal(DomainJoinMode.PostSetup, Ntlike.Core.Domain.DomainPlanner.EffectiveJoin(preset.Unattend, preset.Domain).Mode);
+        Assert.DoesNotContain("UnattendedJoin", Unattend.UnattendTestData.Generate(Ntlike.Core.Unattend.UnattendScenario.ImageEmbedded, preset.Unattend, preset.Domain).Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ComputedRules_AreListedAndNotGuessed()
     {

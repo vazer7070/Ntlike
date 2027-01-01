@@ -184,6 +184,95 @@ public sealed class AnswerFileReaderTests
         Assert.Empty(import.Options.SpecializeCommands);
     }
 
+    private static string WithJoin(string name, string identification, string more = "") => $"""
+        <unattend xmlns="urn:schemas-microsoft-com:unattend">
+          <settings pass="specialize">
+            <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64"><ComputerName>{name}</ComputerName></component>
+            <component name="Microsoft-Windows-UnattendedJoin" processorArchitecture="amd64"><Identification>{identification}</Identification></component>
+            {more}
+          </settings>
+        </unattend>
+        """;
+
+    private const string AskedCredentials = "<Credentials><Domain>CORP</Domain><Password>Jonction1!</Password><Username>svc-join</Username></Credentials><JoinDomain>corp.local</JoinDomain>";
+
+    private static readonly string OwnQuestion = $"""
+        <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64"><RunSynchronous><RunSynchronousCommand><Order>1</Order><Path>{System.Security.SecurityElement.Escape(ComputerNamePrompt.Command)}</Path></RunSynchronousCommand></RunSynchronous></component>
+        """;
+
+    /// <summary>
+    /// Nom demandé et jonction : le preset joint l'ordinateur après l'installation, sous le nom saisi. Une jonction restée en XML le
+    /// joindrait avant, une seconde fois, avec son mot de passe en clair.
+    /// </summary>
+    [Theory]
+    [InlineData("[Prompt]")]
+    [InlineData("*")]
+    public void AnAskedName_JoinsTheDomainOnce(string name)
+    {
+        const string x86 = """
+            <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="x86"><ComputerName>[Prompt]</ComputerName></component>
+            <component name="Microsoft-Windows-Deployment" processorArchitecture="x86"><RunSynchronous><RunSynchronousCommand><Order>1</Order><Path>cscript.exe C:\Windows\Setup\NTLCompName.vbs</Path></RunSynchronousCommand></RunSynchronous></component>
+            """;
+        var text = WithJoin(
+            name,
+            AskedCredentials + "<MachineObjectOU>OU=Postes,DC=corp,DC=local</MachineObjectOU>",
+            (name == "*" ? OwnQuestion : x86) + $"""<component name="Microsoft-Windows-UnattendedJoin" processorArchitecture="x86"><Identification>{AskedCredentials}<MachineObjectOU>OU=Postes,DC=corp,DC=local</MachineObjectOU></Identification></component>""");
+        var import = AnswerFileReader.Read(text, new AnswerFileImportOptions { Secret = t => SecretValue.FromProtected("essai", "x" + t.Length) });
+
+        Assert.Equal(ComputerNameMode.Prompt, import.Options.ComputerNameMode);
+        Assert.Equal((DomainJoinMode.PostSetup, "corp.local", "svc-join", "CORP", "OU=Postes,DC=corp,DC=local"), (import.Domain!.Mode, import.Domain.Domain, import.Domain.Username, import.Domain.CredentialDomain, import.Domain.OrganizationalUnit));
+        Assert.Equal("x10", import.Domain.Password!.Data);
+        Assert.DoesNotContain(import.Options.Fragments, f => f.Pass == UnattendPass.Specialize);
+        Assert.DoesNotContain(import.Issues, i => i.Severity != IssueSeverity.Info);
+        Assert.Empty(import.Differences);
+
+        var preset = new Preset();
+        import.ApplyTo(preset);
+        Assert.DoesNotContain("Jonction1!", PresetSerializer.Save(preset), StringComparison.Ordinal);
+        Assert.DoesNotContain("UnattendedJoin", UnattendTestData.Generate(import.Scenario, import.Options, domain: import.Domain).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>Ce que la jonction après l'installation ne sait pas reprendre est dit, sans valeur secrète.</summary>
+    [Fact]
+    public void AMovedJoin_SaysWhatIsLost()
+    {
+        const string accounts = """
+            </settings><settings pass="oobeSystem"><component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64"><UserAccounts>
+              <DomainAccounts><DomainAccountList><Domain>CORP</Domain>
+                <DomainAccount><Name>Techniciens</Name><Group>Administrators</Group></DomainAccount>
+                <DomainAccount><Name>Visiteurs</Name><Group>Remote Desktop Users</Group></DomainAccount>
+              </DomainAccountList></DomainAccounts>
+            </UserAccounts></component>
+            """;
+        var import = AnswerFileReader.Read(WithJoin("[Prompt]", AskedCredentials.Replace("svc-join", "a/b", StringComparison.Ordinal) + "<MachineObjectOU>Postes</MachineObjectOU>", accounts));
+
+        Assert.Equal(DomainJoinMode.PostSetup, import.Domain!.Mode);
+        Assert.Equal([@"CORP\Techniciens"], import.Domain.LocalAdministrators);
+        Assert.DoesNotContain(import.Options.Fragments, f => f.Xml.Contains("Jonction1!", StringComparison.Ordinal) || f.Xml.Contains("DomainAccount", StringComparison.Ordinal));
+        var lost = import.Issues.Where(i => i.Code == ImportIssueCodes.NotEquivalent).Select(i => i.Detail!).ToList();
+        foreach (var expected in new[] { "MachineObjectOU : Postes", "Credentials/Username : a/b", "Credentials/Password : •••", "Visiteurs" })
+        {
+            Assert.Contains(lost, l => l.Contains(expected, StringComparison.Ordinal));
+        }
+
+        Assert.DoesNotContain(lost, l => l.Contains("Techniciens", StringComparison.Ordinal) || l.Contains("JoinDomain", StringComparison.Ordinal));
+        Assert.All(import.Issues, i => Assert.DoesNotContain("Jonction1!", i.ToString() + i.Detail, StringComparison.Ordinal));
+    }
+
+    /// <summary>Groupe de travail, compte créé d'avance, fichier de jonction hors ligne : le fichier de réponses les porte toujours, une seule fois.</summary>
+    [Theory]
+    [InlineData("<JoinWorkgroup>ATELIER</JoinWorkgroup>", DomainJoinMode.Workgroup, false)]
+    [InlineData("<JoinDomain>corp.local</JoinDomain><MachinePassword>Poste1!</MachinePassword><UnsecureJoin>true</UnsecureJoin>", DomainJoinMode.Unattend, false)]
+    [InlineData("<Provisioning><AccountData>ARAIAMzMzMyg</AccountData></Provisioning>", null, true)]
+    public void AnAskedName_LeavesTheOtherJoins(string identification, DomainJoinMode? mode, bool isFragment)
+    {
+        var import = AnswerFileReader.Read(WithJoin("[Prompt]", identification));
+        Assert.Equal((ComputerNameMode.Prompt, mode), (import.Options.ComputerNameMode, import.Domain?.Mode));
+        Assert.Empty(import.Differences);
+        Assert.Equal(isFragment, import.Options.Fragments.Any(f => f.Pass == UnattendPass.Specialize));
+        Assert.Single(XDocument.Parse(UnattendTestData.Generate(import.Scenario, import.Options, domain: import.Domain).Text).Descendants(), e => e.Name.LocalName == "Identification");
+    }
+
     [Fact]
     public void ScriptsOfAnotherGenerator_SurviveUnchanged()
     {

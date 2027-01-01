@@ -294,8 +294,9 @@ public static partial class PresetValidator
                     WarningDetailed("NTL-UNATT-119", path, "Nom « * » ignoré : nom demandé pendant l'installation.");
                     break;
 
-                case ComputerNameMode.Prompt when Has(name):
-                    CheckNamePattern(name, isProposal: true);
+                // Un texte proposé n'est qu'une suggestion, que la personne corrige : il ne bloque rien.
+                case ComputerNameMode.Prompt when Has(name) && UnattendValidation.CheckProposedName(name) is { } reason:
+                    WarningDetailed("NTL-UNATT-119", path, $"Nom proposé ignoré : {reason}.");
                     break;
 
                 case ComputerNameMode.Fixed:
@@ -336,13 +337,12 @@ public static partial class PresetValidator
                         break;
                     }
 
-                    CheckNamePattern(name, isProposal: false);
+                    CheckNamePattern(name);
                     break;
             }
         }
 
-        /// <summary>Modèle de nom, ou texte proposé quand le nom est demandé : celui-ci peut n'avoir aucun jeton.</summary>
-        private void CheckNamePattern(string name, bool isProposal)
+        private void CheckNamePattern(string name)
         {
             const string path = "unattend.computerName";
             var tokens = NameToken().Matches(name);
@@ -365,7 +365,7 @@ public static partial class PresetValidator
                 length += Math.Clamp(count, 1, 15);
             }
 
-            if (tokens.Count == 0 && !isProposal)
+            if (tokens.Count == 0)
             {
                 ErrorDetailed("NTL-UNATT-121", path, $"Modèle {Brief(name, 30)} sans jeton {{SERIAL:n}}, {{MAC:n}} ou {{RANDOM:n}}.");
             }
@@ -375,7 +375,7 @@ public static partial class PresetValidator
                 ErrorDetailed(
                     "NTL-UNATT-114",
                     path,
-                    $"{(isProposal ? "Le nom proposé a" : "Le modèle donne des noms de")} {Number(length)} caractères : {Number(ComputerNameRules.MaxLength)} au maximum.");
+                    $"Le modèle donne des noms de {Number(length)} caractères : {Number(ComputerNameRules.MaxLength)} au maximum.");
             }
 
             CheckComputerNameCharacters(NameToken().Replace(name, string.Empty));
