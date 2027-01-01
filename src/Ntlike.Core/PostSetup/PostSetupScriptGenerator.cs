@@ -73,6 +73,16 @@ internal static partial class PostSetupScriptGenerator
             files.Add(Script(PostSetupPaths.FirstLogonScriptName, FirstLogonScript(model), "Première ouverture de session"));
         }
 
+        if (model.Commands.Count > 0)
+        {
+            files.Add(new PostSetupGeneratedFile(
+                PostSetupPaths.ScriptInImage(PostSetupPaths.FirstLogonCommandsFileName),
+                string.Concat(model.Commands.Select(c => c.CommandLine + NewLine)),
+                TextFileEncoding.Utf8Bom,
+                Sensitive: false,
+                "Commandes de première session du preset"));
+        }
+
         if (model.NeedsUserFirstLogon)
         {
             files.Add(Script(PostSetupPaths.UserFirstLogonScriptName, UserFirstLogonScript(model), "Première ouverture de session de chaque utilisateur (Active Setup)"));
@@ -284,6 +294,11 @@ internal static partial class PostSetupScriptGenerator
         AppendSoftwareTable(sb, software);
         AppendScriptTable(sb, scripts);
         AppendLibrary(sb);
+        if (model.Commands.Count > 0)
+        {
+            sb.Append(LoadTemplate("Commands"));
+        }
+
         AppendReportCall(sb, model);
 
         sb.Append("# ----- Exécution -----").Append(NewLine);
@@ -308,6 +323,14 @@ internal static partial class PostSetupScriptGenerator
         inner.Append(Indent).Append(Indent).Append(KeepAutoLogon).Append(NewLine);
         AppendComment(inner, "Attente de la phase SetupComplete, si elle n'est pas terminée", Indent + Indent);
         AppendStep(inner, "Attente de la fin de l'installation", continueOnError: true, "Wait-NtlikePostSetup", repeat: true, level: Indent + Indent);
+        if (model.Commands.Count > 0)
+        {
+            AppendComment(inner, "Commandes de première session du preset", Indent + Indent);
+            foreach (var command in model.Commands)
+            {
+                AppendStep(inner, command.DisplayName, continueOnError: true, "Invoke-NtlikeFirstLogonCommand -Number " + PowerShellLiteral.Int(command.Number), restart: RestartBehavior.WhenRequested, level: Indent + Indent);
+            }
+        }
 
         var networkSoftware = software.Where(s => s.NeedsNetwork).ToList();
         if (model.WaitForNetwork && networkSoftware.Count > 0)

@@ -95,8 +95,10 @@ internal sealed class PostSetupSandbox : IDisposable
             [System.IO.File]::Delete($path)
             return 0
         }
+        # Chemins des témoins : leurs barres obliques inversées ne séparent pas les dossiers sous Linux.
+        $script:NtlikeRunMarker = $script:NtlikeRunMarker.Replace('\', [System.IO.Path]::DirectorySeparatorChar)
+        $script:NtlikeFirstLogonMarker = $script:NtlikeFirstLogonMarker.Replace('\', [System.IO.Path]::DirectorySeparatorChar)
         # Phase de chaque utilisateur : vraies fonctions de reprise, seule la valeur Run du compte est un fichier du dossier Run de son profil.
-        if ($script:NtlikeContext -eq 'User') { $script:NtlikeRunMarker = $script:NtlikeRunMarker.Replace('\', [System.IO.Path]::DirectorySeparatorChar) }
         $TestRegister = ${function:Register-NtlikeResume}
         $TestUnregister = ${function:Unregister-NtlikeResume}
         function Set-NtlikeRunValue {

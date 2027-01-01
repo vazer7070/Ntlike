@@ -15,14 +15,15 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Construction : retraits, registre, pilotes, WinRE, `boot.wim`, ISO, disque virtuel | réussie, 53 min avec l'import dans WDS |
 | Import dans WDS | réussi, 21 min |
 | Installation : nom, fuseau, comptes, pilotes, pare-feu, service, imprimante, tâches, certificats, police, stratégies, logiciels, redémarrages | réussis |
-| Installation sans réseau et sans personne, session rouverte après chaque redémarrage | réussie, 21 min jusqu'à la fin de la première session |
+| Installation sans réseau et sans personne, session rouverte après chaque redémarrage | réussie, de 14 à 21 min jusqu'à la fin de la première session |
 | Jonction au domaine (contrôleur Samba) : nom définitif, unité d'organisation, administrateurs locaux, session d'un compte du domaine | réussie |
 | winget et Chocolatey pendant l'installation, winget récupéré à la construction | réussi |
-| Commandes de première session, puis suppression du fichier de réponses | réussies |
+| Commandes de première session du fichier de réponses | perdues dans trois installations sur quatre, quand la post-installation redémarrait pendant cette session ; NTLike les lance depuis lui-même, après ses redémarrages : correction non essayée sur un vrai Windows |
+| Suppression du fichier de réponses après la première session | réussie |
 | Lancement après l'OOBE, comme avec une clé du constructeur ; courant coupé au milieu d'une étape | réussis : l'étape a repris, aucune n'a été faite deux fois |
-| Carte réseau choisie par son adresse MAC, DNS, IPv6 et NetBIOS, proxy, lecteurs réseau | réussis ; l'adresse fixe d'une carte sans câble n'a pas été revue avec le câble |
-| Fond d'écran, écran de verrouillage | fond d'écran avec une bande noire en haut et en bas ; corrigé depuis, correction non essayée |
-| Script de chaque utilisateur, première session ouverte avant la fin de l'installation | perdu par le dernier redémarrage ; corrigé depuis, correction non essayée |
+| Carte réseau choisie par son adresse MAC, DNS, IPv6 et NetBIOS, proxy, lecteurs réseau | réussis ; une adresse fixe donnée à une carte sans câble sert dès qu'il est branché |
+| Fond d'écran, écran de verrouillage | réussis : images entières |
+| Script de chaque utilisateur, première session ouverte avant la fin de l'installation | réussi : repris après le dernier redémarrage |
 | Choix du disque par une règle, dans le fichier de réponses | réussi, 6 min : Windows installé sur le plus petit de deux disques, l'autre intact ; avec **Seul disque interne** et plusieurs disques, rien d'effacé, disque demandé ; édition trouvée d'après la clé : simulée seulement |
 | Disque occupé, partitions gardées, NVMe ou USB, Windows 10 et Windows Server avec une règle de disque | essayés avec des disques simulés seulement |
 | Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
@@ -36,6 +37,7 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Secure Boot : signataire d'un fichier, PC qui le démarrent | réussi avec les fichiers publics de shim, d'iPXE, de GRUB, d'Ubuntu et de FOG : 15 démarrages dans QEMU, tous conformes à ce que NTLike annonce ; signataires, empreintes et SVN d'une ISO de Windows 11 25H2 comparés à ce que Windows y lit |
 | Secure Boot : chargeur changé sur une ISO de Windows, état de l'ordinateur | réussis sur un vrai Windows Server 2025 ; ISO de 2011 et de 2023 démarrées avec Secure Boot dans Hyper-V, la double jamais |
 | Secure Boot : certificats de 2023 installés, 2011 révoqué, SVN | réussis avec Windows 11 25H2 dans Hyper-V : l'ISO de 2011 est ensuite refusée, Windows et l'ISO de 2023 démarrent ; jamais avec le micrologiciel d'un vrai PC |
+| Fenêtre de NTLike | réussie sur un vrai Windows Server 2025 avec l'ISO de Windows 11 25H2 : image montée, 31 pages lues, petite image reçue et préparée, rien de monté après la fermeture ; construction lancée depuis la fenêtre : jamais |
 | Assistant relié à la fenêtre de NTLike | réussi sur un vrai Windows Server 2025 avec un client du protocole et les programmes publiés ; plusieurs fenêtres, ou une fenêtre lancée en administrateur face à une application qui ne l'est pas : simulé seulement ; jamais avec un assistant du commerce |
 | Essai d'une image dans une machine virtuelle | réussi avec QEMU et une image Ubuntu ; avec Hyper-V, donc pour Windows, simulé seulement |
 | Conversion, éditions modifiées, sources réunies | réussies avec le vrai DISM sur une petite image, contenu comparé : copie, édition renommée, copiée ou supprimée, recompression coupée puis refaite, image découpée puis rassemblée, support fait de deux sources ; capture d'un disque virtuel et ISO en résultat : simulées seulement |
@@ -67,7 +69,8 @@ construire d'abord une image, et l'installer dans une machine virtuelle.
 | Pilotes d'un poste exportés, signatures contrôlées, pilotes ajoutés à une image | réussis avec les 12 pilotes d'un Windows Server 2025, comparés à DISM et à Windows |
 | Relevé du matériel d'un poste | réussi avec Windows PowerShell 5.1 sur deux machines virtuelles Windows Server 2025 : aucun périphérique oublié, mêmes identifiants et mêmes pilotes que Windows ; jamais sur un vrai PC |
 | Matériel sans pilote | même pilote, même rang et mêmes périphériques sans pilote que ces deux Windows ; pilotes d'une image de Windows 11 25H2 comparés à DISM et au registre ; jamais sur un vrai PC |
-| Clé USB (MBR, GPT, FAT32 et NTFS) | écrite depuis la vraie ISO sur un disque virtuel, comparée fichier par fichier, refaite après une coupure ; les clés MBR (UEFI et BIOS) et FAT32 et NTFS (UEFI) démarrent dans Hyper-V et l'image s'applique au bon disque ; installation arrêtée là, jamais sur une vraie clé ni un vrai PC |
+| Clé USB (MBR, GPT, FAT32 et NTFS) | réussie dans Hyper-V, sur un disque virtuel : fichiers comparés, clé refaite après une coupure, démarrage en UEFI et en BIOS, image appliquée au bon disque, Windows installé jusqu'à la première session depuis la clé MBR en UEFI avec Secure Boot ; jamais sur une vraie clé ni un vrai PC |
+| Clé USB d'une ISO Linux | réussie dans Hyper-V : Ubuntu 26.04.1 écrite telle quelle, relue, démarrée avec Secure Boot |
 
 ### FOG et démarrage réseau
 

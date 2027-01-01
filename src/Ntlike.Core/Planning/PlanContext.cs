@@ -133,9 +133,15 @@ public sealed class PlanContributions
     /// <summary>Indique qu'un redémarrage est requis à la fin de la post-installation (ex. jonction au domaine).</summary>
     public bool RebootRequired { get; set; }
 
+    /// <summary>
+    /// FirstLogon.ps1 lance lui-même les commandes de première session du preset, après les redémarrages de la phase système : les
+    /// fichiers de réponses de la construction ne les contiennent pas.
+    /// </summary>
+    public bool RunsFirstLogonCommands { get; set; }
+
     public PlanContributions Clone()
     {
-        var copy = new PlanContributions { RebootRequired = RebootRequired };
+        var copy = new PlanContributions { RebootRequired = RebootRequired, RunsFirstLogonCommands = RunsFirstLogonCommands };
         copy.SetupCompleteHooks.AddRange(SetupCompleteHooks);
         copy.WinPECommands.AddRange(WinPECommands);
         copy.SpecializeCommands.AddRange(SpecializeCommands);

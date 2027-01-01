@@ -230,6 +230,8 @@ peut donc pas nettoyer les postes déployés.
 - Avant sysprep, les anciennes copies de la machine de référence sont supprimées (mêmes emplacements que la post-installation,
   sous-dossiers de `Panther` et de `Sysprep` compris, sauf le fichier passé à sysprep) : elles seraient capturées avec l'image, et une copie de `Panther\Unattend` passerait avant celle de
   sysprep dans l'ordre de recherche de Windows.
+- Le fichier de réponses de sysprep contient les commandes de première session du preset : FirstLogon.ps1, qui les lance sur la machine de
+  référence, n'existe pas sur un clone.
 - `clone-cleanup.ps1` (`PostSetupScriptGenerator.CloneScript`, mêmes fonctions que la post-installation) est copié dans l'image
   (`Setup\Scripts\NTLikeClone.ps1`). SetupComplete.cmd le lance avant de réactiver le client FOG (qui peut redémarrer le poste), puis
   `\NTLike\CloneSetup` à chaque démarrage, 30 minutes après une ouverture de session et toutes les heures ensuite. Il masque les mots de

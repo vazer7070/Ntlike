@@ -26,8 +26,9 @@ public enum AnswerFileKind
 }
 
 /// <summary>
-/// Fichier de réponses du preset, tel que la construction l'écrira : pour le support et l'image, les commandes ajoutées par les
-/// autres pages y figurent.
+/// Fichier de réponses du preset : pour le support et l'image, les commandes ajoutées par les autres pages y figurent. Il sert aussi avec
+/// une image que NTLike n'a pas construite : les commandes de première session du preset y restent, alors qu'une construction les confie à
+/// <c>FirstLogon.ps1</c> (<see cref="BuildRequest.StandaloneAnswerFiles"/>).
 /// </summary>
 public sealed partial class AnswerFileService
 {
@@ -104,6 +105,7 @@ public sealed partial class AnswerFileService
                 Indexes = indexes,
                 KnownImages = editions.Count > 0 || edition is null ? editions : [edition],
                 PresetDirectory = _session.PresetPath is { Length: > 0 } path ? WinPath.GetDirectoryName(path) : null,
+                StandaloneAnswerFiles = true,
             },
             IntegrationPaths.FromSession(_session),
             edition);

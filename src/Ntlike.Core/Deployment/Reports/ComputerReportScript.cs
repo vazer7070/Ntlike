@@ -142,9 +142,14 @@ internal static class ComputerReportScript
     private static IEnumerable<string> Patterns(ComputerReportOptions options) =>
         (options.IgnoredDevices ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim().Replace("[", "`[", StringComparison.Ordinal).Replace("]", "`]", StringComparison.Ordinal));
 
+    /// <summary>
+    /// Le rapport attend la première session. Ses commandes ne comptent que dans un fichier de réponses intégré : dans les autres cas, rien ne dit ici
+    /// que FirstLogon.ps1 les lance.
+    /// </summary>
     private static bool HasFirstLogon(Preset preset) =>
         preset.PostSetup.Software.Any(s => s is { Enabled: true, Phase: PostSetupPhase.FirstLogon, Snapin: not SoftwareSnapin.Only })
-        || preset.PostSetup.Scripts.Any(s => s is { Enabled: true, Phase: PostSetupPhase.FirstLogon });
+        || preset.PostSetup.Scripts.Any(s => s is { Enabled: true, Phase: PostSetupPhase.FirstLogon })
+        || (preset.Unattend is { Enabled: true, EmbedInImage: true } unattend && !Has(unattend.CustomAnswerFile) && UnattendCommandList.FirstLogon(unattend).Count > 0);
 
     private static bool Has(string? text) => !string.IsNullOrWhiteSpace(text);
 

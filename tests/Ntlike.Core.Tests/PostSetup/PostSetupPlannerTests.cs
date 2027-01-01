@@ -174,7 +174,7 @@ public class PostSetupPlannerTests
         var deleted = scripts.Actions.OfType<DeletePathAction>().Select(a => a.Path).ToList();
         Assert.Equal(
             [
-                Scripts + @"\Custom", Scripts + @"\Secrets", Scripts + @"\LogonSecrets", Scripts + @"\UserHooks",
+                Scripts + @"\Custom", Scripts + @"\Secrets", Scripts + @"\LogonSecrets", Scripts + @"\UserHooks", Scripts + @"\FirstLogonCommands.txt",
                 Mount + @"\Windows\Setup\NTLike\State", Mount + @"\ProgramData\NTLike\State", Mount + @"\Windows\Setup\NTLike\Report",
                 Mount + @"\Windows\Setup\NTLike\Installed", Mount + @"\Windows\Setup\NTLike\SecureBoot",
             ],

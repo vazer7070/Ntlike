@@ -112,6 +112,7 @@ public static class UnattendPlanner
             ExtraSpecializeCommands = context.Contributions.SpecializeCommands.ToList(),
             NetworkAdapters = context.Preset.Additions.NetworkAdapters,
             ExtraFirstLogonCommands = context.Contributions.FirstLogonCommands.ToList(),
+            FirstLogonCommandsInImage = context.Contributions.RunsFirstLogonCommands,
         };
         var document = Generate(context, request, blobReported);
         return
@@ -191,6 +192,7 @@ public static class UnattendPlanner
             ExtraSpecializeCommands = contributions.SpecializeCommands.ToList(),
             NetworkAdapters = context.Preset.Additions.NetworkAdapters,
             ExtraFirstLogonCommands = contributions.FirstLogonCommands.ToList(),
+            FirstLogonCommandsInImage = contributions.RunsFirstLogonCommands,
         };
         var document = Generate(context, request, blobReported);
         return

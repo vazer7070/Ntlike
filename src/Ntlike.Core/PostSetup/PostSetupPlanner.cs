@@ -107,6 +107,7 @@ public static class PostSetupPlanner
         }
 
         var steps = BuildSteps(context, model);
+        context.Contributions.RunsFirstLogonCommands = model.Commands.Count > 0;
         if (model.LaunchedByAnswerFile
             && !context.Contributions.FirstLogonCommands.Any(c => c.CommandLine == FirstLogonCommandLine))
         {
@@ -282,6 +283,7 @@ public static class PostSetupPlanner
             new DeletePathAction(WinPath.Combine(scriptsRoot, PostSetupPaths.SecretsFolder)) { Description = "Supprimer les fichiers sensibles précédents" },
             new DeletePathAction(WinPath.Combine(scriptsRoot, PostSetupPaths.LogonSecretsFolder)) { Description = "Supprimer les secrets de session précédents" },
             new DeletePathAction(WinPath.Combine(scriptsRoot, PostSetupPaths.UserHooksFolder)) { Description = "Supprimer les extraits par utilisateur précédents" },
+            new DeletePathAction(WinPath.Combine(scriptsRoot, PostSetupPaths.FirstLogonCommandsFileName)) { Description = "Supprimer les commandes de première session précédentes" },
 
             // Image capturée après une première session : ses témoins empêcheraient les nouvelles phases.
             new DeletePathAction(InImage(PayloadConventions.RootInImage, PostSetupPaths.StateFolder)) { Description = "Supprimer l'état de la phase système précédente" },
@@ -313,7 +315,8 @@ public static class PostSetupPlanner
             Report =
             [
                 .. model.Software.Where(s => s.LocalSource is null && s.Download is null).Select(s => Installed(s.DisplayName)),
-                .. model.Scripts.Select(s => new ReportEntry(ReportSections.Commands, ReportStatus.Added, s.DisplayName) { Detail = OnTarget }),
+                .. model.Commands.Select(c => c.DisplayName).Concat(model.Scripts.Select(s => s.DisplayName))
+                    .Select(name => new ReportEntry(ReportSections.Commands, ReportStatus.Added, name) { Detail = OnTarget }),
             ],
         });
 

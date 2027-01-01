@@ -111,12 +111,19 @@ public sealed partial class UnattendGenerator
             });
         }
 
+        IReadOnlyList<UnattendCommand> user = options.FirstLogonCommands ?? [];
+        if (s.Request.FirstLogonCommandsInImage)
+        {
+            _ = UnattendCommandList.Filter(s.Issues, CommandListKind.FirstLogon, user, UnattendCommandList.FirstLogonPath);
+            user = [];
+        }
+
         var commands = UnattendCommandList.Merge(
             s.Issues,
             CommandListKind.FirstLogon,
             generated,
-            options.FirstLogonCommands ?? [],
-            "unattend.firstLogonCommands",
+            user,
+            UnattendCommandList.FirstLogonPath,
             s.Request.ExtraFirstLogonCommands ?? [],
             "contributions.firstLogonCommands");
         if (commands.Count > 0)

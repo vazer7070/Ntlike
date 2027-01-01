@@ -246,6 +246,7 @@ internal static class DeploymentSupport
             ExtraSpecializeCommands = contributions?.SpecializeCommands ?? [],
             NetworkAdapters = client ? [] : preset.Additions.NetworkAdapters,
             ExtraFirstLogonCommands = contributions?.FirstLogonCommands ?? [],
+            FirstLogonCommandsInImage = contributions?.RunsFirstLogonCommands ?? false,
         };
 
         try

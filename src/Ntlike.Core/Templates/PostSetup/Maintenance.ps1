@@ -536,18 +536,24 @@ function Test-NtlikeLogonSince {
     return $false
 }
 
+function Get-NtlikeCommandsPath {
+    # Commandes de première session du preset, que FirstLogon.ps1 lance.
+    return (Join-Path $NtlikeRoot 'Scripts\FirstLogonCommands.txt')
+}
+
 function Test-NtlikeFirstLogonPending {
     <#
     .SYNOPSIS
         Vrai tant que la première ouverture de session peut encore dépendre du fichier de réponses.
     .DESCRIPTION
         Seules comptent les copies qui contiennent des commandes de première ouverture de session (FirstLogonCommands,
-        LogonCommands) ou une ouverture de session automatique (AutoLogon). Dans ce cas, la suppression attend :
+        LogonCommands) ou une ouverture de session automatique (AutoLogon), et les commandes que FirstLogon.ps1 lance lui-même.
+        Dans ce cas, la suppression attend :
           - en SetupComplete (contexte System), toujours : la première ouverture de session n'a pas encore eu lieu, sauf si le
             témoin de FirstLogon.ps1 (effacé à la construction) prouve le contraire ;
           - qu'un utilisateur réel ait ouvert une session depuis le report (date notée dans l'état) ;
           - que FirstLogon.ps1 ne soit plus en cours d'exécution ;
-          - si une copie lance FirstLogon.ps1 (dernière commande, ordre 1000) : son témoin, ou au plus
+          - si une copie lance FirstLogon.ps1 (dernière commande, ordre 1000), ou s'il a des commandes : son témoin, ou au plus
             $script:NtlikeFirstLogonGraceHours heures (valeur générée) après l'ouverture de session constatée ; le
             témoin manque aussi quand FirstLogon.ps1 a échoué sans élévation, d'où cette attente bornée.
         Les copies sont ainsi supprimées après la dernière commande de la première ouverture de session.
@@ -565,6 +571,11 @@ function Test-NtlikeFirstLogonPending {
             if ($text -match 'FirstLogon\.ps1') { $launchesFirstLogon = $true }
         }
         catch { }
+    }
+
+    if (Test-Path -LiteralPath (Get-NtlikeCommandsPath) -PathType Leaf) {
+        $hasCommands = $true
+        $launchesFirstLogon = $true
     }
 
     if (-not $hasCommands) { return $false }
@@ -624,6 +635,8 @@ function Remove-NtlikeAnswerFiles {
         if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-NtlikePath -Path $file }
     }
 
+    # Un premier utilisateur sans élévation ne peut pas supprimer les siennes ; sans témoin, elles restent à lancer.
+    if (Test-Path -LiteralPath $script:NtlikeFirstLogonMarker -PathType Leaf) { Remove-NtlikePath -Path (Get-NtlikeCommandsPath) }
     Clear-NtlikeAnswerFilePointer
     return $true
 }
@@ -681,13 +694,16 @@ function Remove-NtlikeSecrets {
 
 function Complete-NtlikeFirstLogon {
     # Fin de la phase FirstLogon : témoin (sauf échecs sans élévation, à rejouer) et suppression des arguments secrets.
+    # Une commande du preset ne se lance qu'une fois : son échec ne fait pas rejouer la phase.
     param([string]$RetryMessage)
 
-    $failed = @($script:NtlikeSteps.ToArray() | Where-Object { $_.Status -eq 'Failed' })
+    $failed = @($script:NtlikeSteps.ToArray() | Where-Object { ($_.Status -eq 'Failed') -and ($_.Name -notmatch '^Commande \d{2,}( : |$)') })
     $elevated = Test-NtlikeElevated
     if ($elevated -or ($failed.Count -eq 0)) {
         Set-NtlikeRunMarker -Path $script:NtlikeRunMarker
         Remove-NtlikePath -Path (Join-Path $NtlikeRoot 'Scripts\LogonSecrets')
+        # Sans élévation, Deferred.ps1 le fait.
+        if ($elevated) { Remove-NtlikePath -Path (Get-NtlikeCommandsPath) }
         $script:NtlikeFirstLogonDone = $elevated
     }
     else {

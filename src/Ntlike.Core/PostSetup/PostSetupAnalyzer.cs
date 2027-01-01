@@ -50,13 +50,14 @@ internal static partial class PostSetupAnalyzer
         var otherWork = hasCandidates || rebootWhenDone;
         var unattend = context.Preset.Unattend ?? new UnattendOptions();
         var cleanup = options.CleanupAnswerFiles && (unattend.Enabled || otherWork);
+        var commands = FirstLogonCommands(context, unattend);
         var sink = new IssueSink(issues);
 
         var model = new PostSetupModel
         {
             PresetName = string.IsNullOrWhiteSpace(context.Preset.Name) ? "NTLike" : context.Preset.Name.Trim(),
             Timestamp = context.Timestamp,
-            LogDirectory = otherWork || cleanup ? ResolveLogDirectory(options.LogDirectory, sink) : PostSetupPaths.DefaultLogDirectory,
+            LogDirectory = otherWork || cleanup || commands.Count > 0 ? ResolveLogDirectory(options.LogDirectory, sink) : PostSetupPaths.DefaultLogDirectory,
             Launch = Enum.IsDefined(options.Launch) ? options.Launch : PostSetupLaunch.Automatic,
             WaitForNetwork = options.WaitForNetwork,
             NetworkTimeoutSeconds = Math.Clamp(options.NetworkTimeoutSeconds, 0, 86_400),
@@ -97,14 +98,39 @@ internal static partial class PostSetupAnalyzer
             }
         }
 
+        model.Commands.AddRange(commands);
         AddHooks(model.SystemHooks, contributions.SetupCompleteHooks, user: false, sink);
         AddHooks(model.UserHooks, contributions.UserFirstLogonHooks, user: true, sink);
         CheckGlobalRules(context, model, unattend, sink);
         model.LaunchedByAnswerFile = IsLaunchedByAnswerFile(context, model, unattend, sink);
-        model.LaunchedBySpecialize = model.NeedsPostSetup && model.Launch == PostSetupLaunch.BeforeOobe
-            && unattend.Enabled && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
-            && (unattend.EmbedInImage || (unattend.WriteToMedia && context.MediaRoot is not null));
+        model.LaunchedBySpecialize = model.NeedsPostSetup && model.Launch == PostSetupLaunch.BeforeOobe && HasAnswerFile(context, unattend);
         return model;
+    }
+
+    /// <summary>Un fichier de réponses de NTLike accompagne l'image : il y est intégré, ou il est sur son support.</summary>
+    private static bool HasAnswerFile(PlanContext context, UnattendOptions unattend) =>
+        unattend.Enabled && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
+        && (unattend.EmbedInImage || (unattend.WriteToMedia && context.MediaRoot is not null));
+
+    /// <summary>
+    /// Commandes de première session du preset, quand FirstLogon.ps1 les lance : un redémarrage de la phase système pendant cette session peut
+    /// faire perdre à Windows celles d'un fichier de réponses. Ce choix vaut pour toutes les éditions, donc pour tous les fichiers de réponses de
+    /// la construction : sinon une commande serait perdue, ou lancée deux fois.
+    /// </summary>
+    private static List<PlannedCommand> FirstLogonCommands(PlanContext context, UnattendOptions unattend)
+    {
+        if (context.Request.StandaloneAnswerFiles || !HasAnswerFile(context, unattend)
+            || PlanBuilder.ResolveEditions(context.Request).Any(e => e.Info?.Build < PowerShellLiteral.FirstBuild))
+        {
+            return [];
+        }
+
+        return [.. UnattendCommandList.FirstLogon(unattend).Select((command, index) =>
+        {
+            var name = "Commande " + (index + 1).ToString("00", CultureInfo.InvariantCulture);
+            var description = PowerShellLiteral.SingleLine(command.Description, 120);
+            return new PlannedCommand(index + 1, command.CommandLine.Trim(), description.Length == 0 ? name : $"{name} : {description}");
+        })];
     }
 
     private static PlannedSoftware? AnalyzeSoftware(PlanContext context, SoftwareItem item, int index, int number, string key, IssueSink sink)
@@ -676,12 +702,13 @@ internal static partial class PostSetupAnalyzer
             && (model.RebootWhenDone || model.SoftwareFor(PostSetupPhase.SetupComplete).Any())
             && unattend.Enabled
             && string.IsNullOrWhiteSpace(unattend.CustomAnswerFile)
+            && model.Commands.Count == 0
             && unattend.FirstLogonCommands.Any(c => c.Enabled))
         {
-            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.FirstLogonCommandsCut, "Un redémarrage de la post-installation peut couper les commandes de première session.", "unattend.firstLogonCommands", "Placez-les plutôt dans la post-installation, à la première ouverture de session : cette phase attend la fin de l'installation et reprend après un redémarrage.");
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.FirstLogonCommandsCut, "Un redémarrage de la post-installation peut couper les commandes de première session.", "unattend.firstLogonCommands", "Intégrez le fichier de réponses à l'image : NTLike les lance alors lui-même, après les redémarrages.");
         }
 
-        if (model.NeedsFirstLogon)
+        if (model.HasPhase(PostSetupPhase.FirstLogon))
         {
             sink.Add(IssueSeverity.Info, PostSetupIssueCodes.FirstLogonContext, "La phase FirstLogon a les droits du premier utilisateur qui ouvre une session.", "postSetup", "Une installation pour la machine exige un compte administrateur ; FirstLogon.ps1 note l'absence d'élévation dans son journal.");
         }

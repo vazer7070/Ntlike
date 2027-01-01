@@ -12,9 +12,11 @@ public class ExportedSecretsTests
     private const string Secret = "S3cr3t-Jonction";
     private const string Warning = "données sensibles non chiffrées";
 
-    private static string Export(Preset preset, bool include = false)
+    private static string Export(Preset preset, bool include = false, bool standalone = false)
     {
-        var plan = new PlanBuilder().Build(preset, TestContexts.IsoRequest(1));
+        var request = TestContexts.IsoRequest(1);
+        request.StandaloneAnswerFiles = standalone;
+        var plan = new PlanBuilder().Build(preset, request);
         return new PowerShellScriptExporter().Export(plan, new ScriptExportOptions { SensitiveValues = [Secret], IncludeSensitiveContent = include });
     }
 
@@ -107,7 +109,10 @@ public class ExportedSecretsTests
         var announced = Announced(Export(preset));
 
         Assert.Contains(announced, l => l.Contains(@"Tasks\01.xml", StringComparison.Ordinal));
-        Assert.Contains(announced, l => l.Contains("unattend", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(announced, l => l.Contains("FirstLogonCommands.txt", StringComparison.Ordinal));
+
+        // Un fichier de réponses qui sert sans l'image la garde, avec ses caractères échappés.
+        Assert.Contains(Announced(Export(preset, standalone: true)), l => l.Contains("unattend", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

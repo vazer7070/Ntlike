@@ -153,7 +153,8 @@ les passes effectivement écrites.
 **oobeSystem**
 - `International-Core` ; `Shell-Setup/OOBE` (pages masquées, `ProtectYourPC`, NTL-UNATT-084) ; `UserAccounts`
   (comptes locaux, mot de passe de l'administrateur intégré, comptes du domaine ajoutés aux administrateurs locaux pour
-  une jonction par le fichier) ; `AutoLogon` ; `FirstLogonCommands`. Windows ajoute une ouverture à `LogonCount`
+  une jonction par le fichier) ; `AutoLogon` ; `FirstLogonCommands`, sans les commandes du preset quand FirstLogon.ps1 les lance
+  (`UnattendRequest.FirstLogonCommandsInImage`, docs/dev/modules/g-postsetup.md, § 2). Windows ajoute une ouverture à `LogonCount`
   ([documentation](https://learn.microsoft.com/en-us/windows-hardware/customize/desktop/unattend/microsoft-windows-shell-setup-autologon-logoncount)) :
   le fichier contient donc `logonCount - 1` ; pour une seule ouverture, il contient 1 et la première commande de session remet
   le compteur à zéro, sauf si la post-installation le garde (docs/dev/modules/g-postsetup.md, § 3).
@@ -666,7 +667,8 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
   specialize suivent la documentation, sans essai réel. Le fichier contient `Provisioning` ou `Credentials`, jamais les deux :
   leur priorité, non établie, n'intervient donc pas. `TimeoutPeriodInMinutes` n'est pas écrit (délai par défaut de Windows).
 - `FirstLogonCommands` : Windows ne garantit ni leur ordre par rapport aux valeurs RunOnce, ni leur exécution si l'ordinateur
-  redémarre pendant l'une d'elles (docs/dev/modules/g-postsetup.md, § 2).
+  redémarre avant elles ou pendant l'une d'elles : celles du preset passent donc par FirstLogon.ps1 dès que le fichier de réponses
+  accompagne l'image (docs/dev/modules/g-postsetup.md, § 2).
 
 ## 11. Tronc commun
 

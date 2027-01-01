@@ -28,6 +28,9 @@ public static class PostSetupPaths
     /// <summary>Script de la première ouverture de session.</summary>
     public const string FirstLogonScriptName = "FirstLogon.ps1";
 
+    /// <summary>Commandes de première session du preset, une par ligne, que <see cref="FirstLogonScriptName"/> lance (<c>Get-NtlikeCommandsPath</c>).</summary>
+    public const string FirstLogonCommandsFileName = "FirstLogonCommands.txt";
+
     /// <summary>Script exécuté par Active Setup à la première ouverture de session de chaque utilisateur.</summary>
     public const string UserFirstLogonScriptName = "UserFirstLogon.ps1";
 
