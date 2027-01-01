@@ -144,6 +144,34 @@ public sealed class OfflineImageInventoryTests : IDisposable
         Assert.Equal((null, null), (found["Absente_cw5n1h2txyewy"].RelativePath, found["Absente_cw5n1h2txyewy"].SizeBytes));
     }
 
+    /// <summary>Le nombre du nom change à chaque version : la famille reste reconnue, avec les applications de son manifeste.</summary>
+    [Fact]
+    public async Task CodedPartsOfTheShell_AreFamilies()
+    {
+        const string applications = "<Applications><Application Id=\"App\"><VisualElements DisplayName=\"ms-resource:Nom\"/></Application><Application Id=\"Autre\"><VisualElements DisplayName=\"Bureaux\"/></Application></Applications></Package>";
+        string Coded(string name) => Manifest(name, "ms-resource:Nom").Replace("</Package>", applications, StringComparison.Ordinal);
+        _software.Key(@"Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\InboxApplications").Key("MicrosoftWindows.54792954.Filons_1000.26100.6584.0_x64__cw5n1h2txyewy")
+            .Set("Path", @"X:\Windows\SystemApps\SxS\MicrosoftWindows.54792954.Filons_cw5n1h2txyewy\AppxManifest.xml");
+        _image.Write(@"Windows\SystemApps\SxS\MicrosoftWindows.54792954.Filons_cw5n1h2txyewy\AppxManifest.xml", Coded("MicrosoftWindows.54792954.Filons"));
+        _image.Write(@"Windows\SystemApps\SxS\MicrosoftWindows.1.Voiess_cw5n1h2txyewy\AppxManifest.xml", Coded("MicrosoftWindows.1.Voiess"));
+        _image.Write(@"Windows\SystemApps\MicrosoftWindows.Client.Core_cw5n1h2txyewy\AppxManifest.xml", Coded("MicrosoftWindows.Client.Core"));
+        Save();
+
+        var found = await _inventory.GetSystemAppsAsync(_image.Path);
+
+        Assert.Equal(["Composant d'interface (Voiess)", "Composant d'interface (Filons)", "Composants d'interface de Windows"], found.Select(a => a.DisplayName));
+        Assert.All(found.Take(2), a => Assert.Equal(["App", "Bureaux"], a.Applications));
+        Assert.Empty(found[2].Applications);
+    }
+
+    [Theory]
+    [InlineData("MicrosoftWindows.54792954.Filons_cw5n1h2txyewy", "MicrosoftWindows.*.Filons_*")]
+    [InlineData("MicrosoftWindows.8.Speion_1.0.0.0_x64__cw5n1h2txyewy", "MicrosoftWindows.*.Speion_*")]
+    [InlineData("MicrosoftWindows.Livtop", "MicrosoftWindows.Livtop_*")]
+    [InlineData("MicrosoftWindows.Client.CBS_cw5n1h2txyewy", null)]
+    [InlineData("MicrosoftWindows.UndockedDevKit_cw5n1h2txyewy", null)]
+    public void AShellPart_HasAPatternWithoutItsNumber(string name, string? pattern) => Assert.Equal(pattern, ShellPart.Find(name)?.Pattern);
+
     [Fact]
     public async Task Packages_GiveStateVisibilityOwnersAndDate()
     {

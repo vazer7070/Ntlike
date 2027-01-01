@@ -50,7 +50,7 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
         new("drivers", "Pilotes", false, async (c, root, ct) => (await c.Inventory.GetDriversAsync(root, ct).ConfigureAwait(false))
             .Select(d => new ImageItemJson("driver", d.PublishedName ?? d.InfName, d.IsInbox ? null : d.InfName, d.IsInbox ? "inbox" : "added", d.Version, d.SizeBytes, Join(d.ClassName, d.Provider)))),
         new("system-apps", "Applications système", false, async (c, root, ct) => (await c.Inventory.GetSystemAppsAsync(root, ct).ConfigureAwait(false))
-            .Select(a => new ImageItemJson("systemApp", a.FolderName, a.DisplayName, null, a.Version, a.SizeBytes, a.PackageFullName))),
+            .Select(a => new ImageItemJson("systemApp", a.FolderName, a.DisplayName, null, a.Version, a.SizeBytes, Join(a.PackageFullName, a.Applications.Count == 0 ? null : string.Join(", ", a.Applications))))),
     ];
 
     private static string? PackageState(int? state) => state switch
