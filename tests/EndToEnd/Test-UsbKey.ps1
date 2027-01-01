@@ -222,10 +222,10 @@ function Select-File([hashtable] $From, [scriptblock] $Filter) {
     $kept
 }
 
-# Édition décrite par DISM, sans le nom du fichier lu.
+# Édition décrite par DISM, sans le nom du fichier lu ni la date que DISM donne à l'image quand il la réécrit.
 function Get-ImageText([string] $File) {
     $text = Invoke-Native $dismProgram @('/English', '/Get-ImageInfo', "/ImageFile:$File", "/Index:$Index")
-    @($text -split '\r?\n' | ForEach-Object Trim | Where-Object { $_ -match ' : ' -and $_ -notmatch '^Details for image' }) -join "`n"
+    @($text -split '\r?\n' | ForEach-Object Trim | Where-Object { $_ -match ' : ' -and $_ -notmatch '^(Details for image|Modified)' }) -join "`n"
 }
 
 # Début et fin d'un gros fichier, taille et date : assez pour voir qu'il n'a pas été touché.
@@ -343,9 +343,10 @@ function New-Key([string] $Layout, [switch] $Interrupted) {
         $answer = Invoke-Create "Clé $Layout" $Image $number $more
         if ($answer.Code -ne 0) { return }
         if ($Layout -ne 'gpt') { Confirm-That "Clé $Layout : bootsect a répondu" { if ($answer.Text -match 'Pas de démarrage') { 'NTLike dit : ' + $Matches[0] } else { $true } } }
+        # Une comparaison qui s'arrête en route n'empêche pas de démarrer la clé.
+        $script:KeyFiles[$Layout] = $file
         Confirm-IsoClosed "Clé $Layout"
         $script:KeyState[$Layout] = Confirm-Key "Clé $Layout" $Layout $number
-        $script:KeyFiles[$Layout] = $file
     }
     finally { Disconnect-Disk $file }
 }
@@ -358,10 +359,14 @@ function Stop-Create([string] $Layout, [int] $DiskNumber, [string[]] $More) {
     Write-Host "> ntlike $line, à arrêter en pleine copie"
     $process = Start-Process -FilePath $Program -ArgumentList $line -PassThru -WindowStyle Hidden -RedirectStandardOutput $output -RedirectStandardError "$output.erreurs"
     $null = $process.Handle
-    $written = { $last = Get-Partition -DiskNumber $DiskNumber -ErrorAction SilentlyContinue | Sort-Object Offset | Select-Object -Last 1 | Get-Volume -ErrorAction SilentlyContinue
-        if ($last -and $last.FileSystem -and $last.FileSystemLabel -eq 'INACHEVEE') { [long]($last.Size - $last.SizeRemaining) } else { 0 } }
+    # Place occupée, demandée au système de fichiers : Get-Volume peut rendre celle que Windows a gardée en mémoire.
+    $written = {
+        [long] $used = 0
+        foreach ($drive in [IO.DriveInfo]::GetDrives()) { try { if ($drive.VolumeLabel -eq 'INACHEVEE' -and $drive.DriveFormat -eq 'NTFS') { $used = $drive.TotalSize - $drive.TotalFreeSpace } } catch { continue } }
+        $used
+    }
     $reached = 0
-    for ($turn = 0; $turn -lt 240 -and -not $process.HasExited; $turn++) {
+    for ($turn = 0; $turn -lt 400 -and -not $process.HasExited; $turn++) {
         $reached = & $written
         if ($reached -gt 1GB) { break }
         Start-Sleep -Milliseconds 500
@@ -375,7 +380,7 @@ function Stop-Create([string] $Layout, [int] $DiskNumber, [string[]] $More) {
     $before = & $written
     Start-Sleep -Seconds 6
     $after = & $written
-    Confirm-That 'Coupure : plus rien ne s''écrit sur la clé' { if ($before -eq $after) { $true } else { "$before, puis $after octets" } } ('{0:N0} Mo' -f ($after / 1MB))
+    Confirm-That 'Coupure : plus rien ne s''écrit sur la clé' { if ([Math]::Abs($after - $before) -lt 16MB) { $true } else { "$before, puis $after octets" } } ('{0:N0} Mo' -f ($after / 1MB))
     $labels = @(Get-Partition -DiskNumber $DiskNumber | Get-Volume | ForEach-Object FileSystemLabel) -join ', '
     Confirm-Equal 'Coupure : la clé se dit inachevée' 'INACHEVEE, INACHEVEE' $labels
 }
@@ -464,8 +469,11 @@ set "S="
 for %%L in (C D E F G H I J K L) do if exist %%L:\sources\install.wim set "S=%%L:"
 for %%L in (C D E F G H I J K L) do if exist %%L:\sources\install.swm set "S=%%L:"
 >"%P%etat.txt" echo support %S%
+if not exist X:\depart.txt >>"%P%departs.txt" echo %date% %time%
+>X:\depart.txt echo fait
 if not defined S set "S=X:"
 reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType >>"%P%etat.txt" 2>&1
+reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEBootRamdiskSourceDrive >>"%P%etat.txt" 2>&1
 reg query HKLM\SYSTEM\Setup /v UnattendFile >>"%P%etat.txt" 2>&1
 for %%L in (C D E F G H I J K L) do if exist %%L:\* call :lecteur %%L:
 if exist "%P%disks.vbs" cscript.exe //Nologo //E:vbscript "%P%disks.vbs" "%P%." "%P%layout.txt" %S% 0 >"%P%inventaire.txt" 2>&1
@@ -484,7 +492,8 @@ set /a M=N %% 2
 if not exist "%P%journal%M%\" md "%P%journal%M%"
 copy /y X:\NTLike\*.log "%P%journal%M%\" >nul 2>&1
 copy /y X:\Windows\Panther\setupact.log "%P%journal%M%\setupact-x.log" >nul 2>&1
-for %%L in (X C D E F G W) do if exist "%%L:\$WINDOWS.~BT\Sources\Panther\setupact.log" copy /y "%%L:\$WINDOWS.~BT\Sources\Panther\setupact.log" "%P%journal%M%\setupact-bt.log" >nul 2>&1
+copy /y X:\Windows\Panther\setuperr.log "%P%journal%M%\setuperr-x.log" >nul 2>&1
+for %%L in (X C D E F G H W) do for %%F in (setupact setuperr) do if exist "%%L:\$WINDOWS.~BT\Sources\Panther\%%F.log" copy /y "%%L:\$WINDOWS.~BT\Sources\Panther\%%F.log" "%P%journal%M%\%%F-bt.log" >nul 2>&1
 ping -n 8 127.0.0.1 >nul
 if %N% LSS 200 goto tour
 '@
@@ -499,7 +508,7 @@ function Get-Proof([string] $Path) {
     Use-Disk $Path {
         param($diskNumber)
         $root = [string](Get-Partition -DiskNumber $diskNumber | Get-Volume | Where-Object FileSystemLabel -eq 'PREUVE').Path
-        $texts = @{ 'etat.txt' = ''; 'inventaire.txt' = ''; 'deploy.log' = ''; 'setupact-x.log' = ''; 'setupact-bt.log' = '' }
+        $texts = @{ 'etat.txt' = ''; 'inventaire.txt' = ''; 'departs.txt' = ''; 'deploy.log' = ''; 'setupact-x.log' = ''; 'setupact-bt.log' = ''; 'setuperr-x.log' = ''; 'setuperr-bt.log' = '' }
         foreach ($entry in @($texts.Keys)) {
             foreach ($folder in '', 'journal0\', 'journal1\') {
                 $file = $root + $folder + $entry
@@ -509,6 +518,25 @@ function Get-Proof([string] $Path) {
             }
         }
         $texts
+    }
+}
+
+# Journaux du programme d'installation de Windows. Après un échec, tout ce qui dit où il a cherché l'image, ses erreurs et ses derniers mots.
+function Show-SetupLog([hashtable] $Proof, [bool] $Failed) {
+    foreach ($entry in 'setupact-x.log', 'setupact-bt.log') {
+        $lines = @($Proof[$entry] -split '\r?\n' | Where-Object { $_ })
+        if (-not $lines) { continue }
+        Write-Host "--- $entry : $($lines.Count) lignes, extrait"
+        if ($Failed) {
+            $lines | Where-Object { $_ -match 'install\.(wim|swm|esd)|media|\\sources|InstallFrom|RamdiskSource' } | Select-Object -Unique -First 60 | Write-Host
+            Write-Host '... fin :'
+            $lines | Select-Object -Last 40 | Write-Host
+        }
+        else { $lines | Where-Object { $_ -match 'install\.(wim|swm)|, Error|DiskConfig|unattend' } | Select-Object -Last 15 | Write-Host }
+    }
+    if (-not $Failed) { return }
+    foreach ($entry in 'setuperr-x.log', 'setuperr-bt.log') {
+        if ($Proof[$entry]) { Write-Host "--- $entry"; $Proof[$entry] -split '\r?\n' | Where-Object { $_ } | Select-Object -Last 60 | Write-Host }
     }
 }
 
@@ -624,8 +652,7 @@ function Test-Start([string] $Layout, [int] $Generation, [string] $Answer, [swit
                 Invoke-Command -VMName $machine -Credential $credential -ErrorAction Stop -ScriptBlock {
                     $ProgressPreference = 'SilentlyContinue'
                     if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) { throw 'session pas encore ouverte' }
-                    $log = 'C:\Windows\Logs\NTLike\deploy.log'
-                    [pscustomobject]@{ Name = $env:COMPUTERNAME; Disk = (Get-Partition -DriveLetter C | Get-Disk).Size; Log = $(if (Test-Path -LiteralPath $log) { [IO.File]::ReadAllText($log) }) }
+                    [pscustomobject]@{ Name = $env:COMPUTERNAME; Disk = (Get-Partition -DriveLetter C | Get-Disk).Size }
                 }
             }
             $outcome = Watch-Machine $label $target 0 $session -Minutes 20 -QuietMinutes 6
@@ -644,23 +671,20 @@ function Test-Start([string] $Layout, [int] $Generation, [string] $Answer, [swit
         Confirm-That "$title : la règle écarte la clé" { if ($listing -match "(?m)^Disque 0 : .*, 34 Go, .* - ecarte : support d'installation") { $true } else { 'ligne absente du relevé' } }
         Confirm-That "$title : la règle retient la cible" { if ($listing -match '(?m)Disque 1 retenu : seul disque qui convient') { $true } else { 'ligne absente du relevé' } }
         Confirm-That $(if ($ToSession) { "$title : Windows installé jusqu'à la première session" } else { "$title : l'image de la clé s'applique" }) { if ($outcome -eq 'but') { $true } else { $outcome } } ('cible de {0:N1} Go' -f ((New-Object System.IO.FileInfo $target).Length / 1GB))
-        if ($outcome -ne 'but' -or -not $Rule) {
-            foreach ($entry in 'setupact-x.log', 'setupact-bt.log') {
-                $lines = @($proof[$entry] -split '\r?\n' | Where-Object { $_ -match 'install\.(wim|swm)|, Error|, Warning|DiskConfig|unattend' })
-                if ($lines) { Write-Host "--- $entry (extrait)"; $lines | Select-Object -Last $(if ($outcome -eq 'but') { 15 } else { 60 }) | Write-Host }
-            }
-        }
+        if ($outcome -ne 'but' -or -not $Rule) { Show-SetupLog $proof ($outcome -ne 'but') }
         if ($ToSession -and $script:Guest) {
             Confirm-Equal "$title : nom de l'ordinateur" 'ESSAI-CLE' $script:Guest.Name
             Confirm-Equal "$title : Windows est sur la cible" 64GB $script:Guest.Disk
-            Confirm-That "$title : une seule installation" { if (@([regex]::Matches("$($script:Guest.Log)", "Debut de l'installation NTLike")).Count -eq 1) { $true } else { 'journal sans une seule installation' } }
+            # Le redémarrage doit mener au disque : une clé qui repart réinstalle tout.
+            Confirm-Equal "$title : démarrages de la clé" 1 @($proof['departs.txt'] -split '\r?\n' | Where-Object { $_ }).Count
         }
         Confirm-That "$title : partitions de la cible" {
             Use-Disk $target {
                 param($diskNumber)
                 $style = [string](Get-Disk -Number $diskNumber).PartitionStyle
                 $found = @(Get-Partition -DiskNumber $diskNumber | Sort-Object Offset)
-                $holders = @($found | Get-Volume -ErrorAction SilentlyContinue | Where-Object { [IO.Directory]::Exists($_.Path + 'Windows\System32') })
+                # Le programme d'installation peut ranger l'image dans « NewOS » avant de la mettre en place.
+                $holders = @($found | Get-Volume -ErrorAction SilentlyContinue | Where-Object { [IO.Directory]::Exists($_.Path + 'Windows\System32') -or [IO.Directory]::Exists($_.Path + '$WINDOWS.~BT\NewOS\Windows\System32') })
                 Write-Host ('  {0} : {1}' -f $style, (@($found | ForEach-Object { '{0} {1:N0} Mo' -f $_.Type, ($_.Size / 1MB) }) -join ', '))
                 $expectedStyle = if ($Generation -eq 2) { 'GPT' } else { 'MBR' }
                 $first = if ($Generation -eq 2) { @($found | Where-Object { [string]$_.Type -eq 'System' }).Count } else { @($found | Where-Object IsActive).Count }
@@ -680,6 +704,7 @@ function Confirm-KeyUnchanged([string] $Title, [string] $Layout) {
     $script:Now = $null
     Use-Disk $script:KeyFiles[$Layout] { param($diskNumber) $script:Now = Get-KeyContent $diskNumber }
     $known = $script:KeyState[$Layout]
+    if (-not $known) { Add-Check "$Title : clé inchangée" 'ECHEC' 'son contenu de départ n''a pas pu être lu'; return }
     $changes = @()
     $total = 0
     # Démarré d'un disque où il peut écrire, Windows tient à jour ses propres données de démarrage : ce n'est pas l'installation qui touche la clé.

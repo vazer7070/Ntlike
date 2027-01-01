@@ -77,6 +77,9 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 - Une clé Linux en FAT32 ne démarre qu'en UEFI : la copie brute démarre aussi en BIOS.
 - Au-delà de 32 000 Mo, le reste d'une clé FAT32 n'est pas partitionné.
 - La disposition FAT32 et NTFS fait trouver à l'installation ses fichiers sur la seconde partition : usage répandu, pas essayé ici sur un vrai PC.
+  Un utilisateur a vu le nouveau programme d'installation de 24H2 échouer ainsi, et réussir avec `install.swm` sur une seule partition FAT32
+  ([récit](https://www.elevenforum.com/t/unable-to-clean-install-windows-24h2-preview-26100-560-using-install-media-with-2-partitions.25853/)). Le script
+  d'installation de NTLike (règle du disque) n'en dépend pas : il cherche l'image sur tous les lecteurs.
 - L'installation de Windows cherche `autounattend.xml` à la racine des supports amovibles, pas à celle d'un disque fixe
   ([ordre de Microsoft](https://learn.microsoft.com/windows-hardware/manufacture/desktop/windows-setup-automation-overview)).
 - `tests/EndToEnd/Test-UsbKey.ps1` (mode `cle` de l'essai complet) écrit les trois sortes de clés, les compare à l'ISO et les démarre dans Hyper-V.
