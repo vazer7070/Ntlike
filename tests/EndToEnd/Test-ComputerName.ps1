@@ -26,10 +26,9 @@ function Invoke-Naming([string] $Text) {
 `$NtlikeLogDir = '$work'
 `$script:NtlikeWinlogonKey = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
 function Write-NtlikeLog { param([string]`$Message, [string]`$Level = 'Info') [Console]::Out.WriteLine('JOURNAL ' + `$Message) }
-function Get-NtlikeSystemAccountName { return (New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')).Translate([System.Security.Principal.NTAccount]).Value }
 . '$(Join-Path $work 'nom.ps1')'
 . '$(Join-Path $work 'attente.ps1')'
-. '$(Join-Path $work 'secrets.ps1')'
+. '$(Join-Path $work 'fonctions.ps1')'
 "@
     [IO.File]::WriteAllText($path, $prefix + [Environment]::NewLine + $Text, $utf8Bom)
     $lines = @(& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $path 2>&1 | ForEach-Object { "$_" })

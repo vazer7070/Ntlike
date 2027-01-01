@@ -41,7 +41,7 @@ public sealed class WindowsMountHoldersTests : IDisposable
         var path = File("Windows", "System32", "drivers", "etc", "hosts");
         var inside = Path.Combine(_folder, "Windows");
         using var open = System.IO.File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        using var console = Process.Start(new ProcessStartInfo("cmd.exe", "/k") { WorkingDirectory = inside, UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true })!;
+        using var console = Process.Start(new ProcessStartInfo("cmd.exe", "/k echo pret") { WorkingDirectory = inside, UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true })!;
         try
         {
             await console.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));

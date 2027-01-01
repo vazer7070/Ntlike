@@ -31,7 +31,8 @@ internal static class PowerShellEngine
     /// <summary>
     /// À placer au début d'un lanceur : prépare Windows PowerShell 5.1 à un faux dossier Windows, puis rétablit les variables mises de côté par
     /// <see cref="Apply"/>. Avec un faux <c>%SystemRoot%</c>, .NET Framework ne charge plus ce qu'il n'a pas encore servi (console, écriture XML, modules),
-    /// et le compilateur C# comme les empreintes de fichiers demandent chaque fois le vrai dossier.
+    /// pas même le code de mscorlib, qu'il ne lit qu'au premier appel à compiler (« The given assembly name or codebase … was invalid ») ;
+    /// le compilateur C# et les empreintes de fichiers demandent chaque fois le vrai dossier.
     /// </summary>
     public const string Prepare = """
         if ($PSVersionTable.PSEdition -eq 'Desktop') {
@@ -45,6 +46,9 @@ internal static class PowerShellEngine
                 $xml.Save($writer)
                 $writer.Close()
                 $null = Get-FileHash -LiteralPath $PSCommandPath
+                [Console]::Out.Write('')
+                [Console]::Error.Write('')
+                foreach ($loaded in [AppDomain]::CurrentDomain.GetAssemblies()) { if (-not $loaded.IsDynamic) { $null = $loaded.GetManifestResourceNames() } }
             }
             function global:Add-Type { $fake = $env:SystemRoot; $env:SystemRoot = $global:NtlTrueRoot; try { Microsoft.PowerShell.Utility\Add-Type @args } finally { $env:SystemRoot = $fake } }
             function global:Get-FileHash { $fake = $env:SystemRoot; $env:SystemRoot = $global:NtlTrueRoot; try { Microsoft.PowerShell.Utility\Get-FileHash @args } finally { $env:SystemRoot = $fake } }

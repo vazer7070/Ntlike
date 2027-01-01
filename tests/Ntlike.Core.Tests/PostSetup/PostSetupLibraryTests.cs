@@ -1225,7 +1225,8 @@ public class PostSetupLibraryTests
             [System.IO.File]::WriteAllText($text, 'x')
             $all = Join-Path $TestRoot 'tous.msi'
             $bytes = [System.IO.File]::ReadAllBytes($one)
-            for ($i = 0; $i -lt $bytes.Length - 8; $i++) { if ($bytes[$i] -eq 3 -and $bytes[$i + 4] -eq 10 -and $bytes[$i + 1] -eq 0 -and $bytes[$i + 5] -eq 0) { $bytes[$i + 4] = 2; break } }
+            $count = [BitConverter]::ToString($bytes).Replace('-', '').IndexOf('030000000A000000')
+            $bytes[$count / 2 + 4] = 2
             [System.IO.File]::WriteAllBytes($all, $bytes)
             $script:Results.Files = @($one, $all, $text, (Join-Path $TestRoot 'absent.msi') | ForEach-Object { [string](Test-NtlikeOneUserPackage -Path $_) })
             # Le paquet n'est pas gardé ouvert.

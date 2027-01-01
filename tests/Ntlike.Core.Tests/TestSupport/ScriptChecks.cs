@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.TestSupport;
@@ -56,7 +57,14 @@ public static class ScriptChecks
     {
         var text = Ntlike.Core.Catalog.EmbeddedTemplates.ReadText(template).ReplaceLineEndings("\n");
         var start = text.IndexOf("function " + name + " {", StringComparison.Ordinal);
-        return text[start..(text.IndexOf("\n}\n", start, StringComparison.Ordinal) + 3)];
+        var end = start;
+        do
+        {
+            // Une accolade en début de ligne peut aussi fermer le C# d'un texte @'…'@.
+            end = text.IndexOf("\n}\n", end, StringComparison.Ordinal) + 2;
+        }
+        while (Regex.Count(text[start..end], "@['\"]\n") != Regex.Count(text[start..end], "\n['\"]@"));
+        return text[start..(end + 1)];
     }
 
     /// <summary>

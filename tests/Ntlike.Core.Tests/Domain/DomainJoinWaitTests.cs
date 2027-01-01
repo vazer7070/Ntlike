@@ -510,19 +510,25 @@ public sealed class DomainJoinWaitTests
     [Fact]
     public void Functions_of_the_waiting_step_need_no_other()
     {
-        var text = DomainJoinWait.Functions;
-        var start = text.IndexOf("foreach ($function in @(", StringComparison.Ordinal);
-        var copied = Regex.Matches(text[start..text.IndexOf(")) {", start, StringComparison.Ordinal)], "'([\\w-]+)'").Select(m => m.Groups[1].Value).ToList();
-        var known = Regex.Matches(text, @"'function ([\w-]+) \{").Select(m => m.Groups[1].Value).Concat(copied).ToHashSet(StringComparer.Ordinal);
-        var library = EmbeddedTemplates.ListFiles().Select(EmbeddedTemplates.NormalizeResourceName).Where(f => f.StartsWith("PostSetup.", StringComparison.Ordinal)).ToList();
+        var copied = CopiedFunctions();
+        var known = Regex.Matches(DomainJoinWait.Functions, @"'function ([\w-]+) \{").Select(m => m.Groups[1].Value).Concat(copied.Keys).ToHashSet(StringComparer.Ordinal);
 
-        Assert.Contains("Get-NtlikeRegistryValue", copied);
-        foreach (var name in copied)
+        Assert.Contains("Get-NtlikeRegistryValue", copied.Keys);
+        foreach (var function in copied.Values)
         {
-            var template = library.Single(f => EmbeddedTemplates.ReadText(f).Contains("function " + name + " {", StringComparison.Ordinal));
-            var calls = Regex.Matches(ScriptChecks.Function(template, name), @"\b[A-Z][a-z]+-Ntlike\w+").Select(m => m.Value).Distinct();
+            var calls = Regex.Matches(function, @"\b[A-Z][a-z]+-Ntlike\w+").Select(m => m.Value).Distinct();
             Assert.All(calls, call => Assert.Contains(call, known));
         }
+    }
+
+    /// <summary>Nom et texte des fonctions de la bibliothèque que l'étape en attente copie.</summary>
+    internal static IReadOnlyDictionary<string, string> CopiedFunctions()
+    {
+        var text = DomainJoinWait.Functions;
+        var start = text.IndexOf("foreach ($function in @(", StringComparison.Ordinal);
+        var library = EmbeddedTemplates.ListFiles().Select(EmbeddedTemplates.NormalizeResourceName).Where(f => f.StartsWith("PostSetup.", StringComparison.Ordinal)).ToList();
+        return Regex.Matches(text[start..text.IndexOf(")) {", start, StringComparison.Ordinal)], "'([\\w-]+)'").Select(m => m.Groups[1].Value)
+            .ToDictionary(name => name, name => ScriptChecks.Function(library.Single(f => EmbeddedTemplates.ReadText(f).Contains("function " + name + " {", StringComparison.Ordinal)), name));
     }
 
     /// <summary>Toute jonction peut attendre le réseau ; l'annuaire et le nom de FOG ne sont lus que si le preset le demande.</summary>
