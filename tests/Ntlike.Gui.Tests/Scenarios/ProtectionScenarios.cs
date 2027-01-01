@@ -33,6 +33,15 @@ internal sealed class ProtectionScenarios : IGuiScenarioSource
         {
             Services = AddInventory,
         },
+        new("dependance-a-retirer", static (host, dism) =>
+        {
+            host.Session.LoadPreset(new Preset { Name = "Poste allégé", Services = { Remove = { "RpcSs" } } }, @"C:\Presets\poste-allege.ntlike.json");
+            SampleImage.Mount(host, dism);
+            _ = SelectAsync(host, "RpcSs");
+        })
+        {
+            Services = AddInventory,
+        },
         new("niveau-natif", static (host, dism) =>
         {
             Load(host, dism, RemovalLevel.Native);

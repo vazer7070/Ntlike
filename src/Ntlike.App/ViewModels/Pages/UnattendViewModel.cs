@@ -237,6 +237,11 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
 
     private void ReadImage()
     {
+        // Lue quand la page s'affiche, pas dès que l'image est montée.
+        if (!IsActive)
+        {
+            return;
+        }
         ImageFilesText = ImageFiles() is { Count: > 0 } files ? "Déjà dans l'image : " + string.Join(", ", files) : null;
         _reading.Start(async token =>
         {

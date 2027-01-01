@@ -19,6 +19,14 @@ public static class ServiceDependencies
             .ToList();
     }
 
+    /// <summary>Noms de service inutilisables, avec le rang de leur entrée dans le preset.</summary>
+    internal static IEnumerable<(int Index, string? Name)> InvalidNames(Preset preset) =>
+        (preset.Services?.RemoveDependencies ?? [])
+            .Select((r, i) => (Removal: r, Index: i))
+            .Where(r => r.Removal is not null)
+            .SelectMany(r => (r.Removal.Dependencies ?? []).Prepend(r.Removal.Name), (r, name) => (r.Index, (string?)name))
+            .Where(n => !ServiceCatalog.IsValidServiceName(n.Item2));
+
     /// <summary>Retire la dépendance du service ; une seule entrée par service.</summary>
     /// <returns>Vrai si le preset a changé.</returns>
     public static bool Add(Preset preset, string service, string dependency)

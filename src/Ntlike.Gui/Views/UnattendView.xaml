@@ -4,6 +4,9 @@
              xmlns:post="clr-namespace:Ntlike.Gui.Views.PostSetup"
              xmlns:unattend="clr-namespace:Ntlike.Gui.Views.Unattend"
              Focusable="False">
+  <UserControl.Resources>
+    <ResourceDictionary Source="Registry/RegistryStyles.xaml" />
+  </UserControl.Resources>
   <DockPanel>
     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
       <CheckBox Content="Créer le fichier de réponses" Margin="0,4,28,4" IsChecked="{Binding IsEnabled}" />

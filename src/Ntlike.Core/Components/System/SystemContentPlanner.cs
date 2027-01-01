@@ -1,9 +1,11 @@
 using Ntlike.Core.Components.Dependencies;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Dism;
+using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Components.System;
 
@@ -201,6 +203,16 @@ public static class SystemContentPlanner
     /// <summary>Dépendances retirées, avant les fichiers et les services : ceux dont plus rien n'a besoin ne sont ni signalés ni conservés.</summary>
     private static PlanStep? ServiceDependenciesStep(PlanContext context)
     {
+        foreach (var (i, name) in ServiceDependencies.InvalidNames(context.Preset))
+        {
+            context.AddOnce(
+                IssueSeverity.Error,
+                RegistryIssueCodes.InvalidServiceName,
+                $"Nom de service invalide : {ShortText.Quote(name, 60)}",
+                $"services.removeDependencies[{i}]",
+                "Nom court attendu (ex. DiagTrack), sans « \\ » ni « / ».");
+        }
+
         var removals = ServiceDependencies.Of(context.Preset);
         return removals.Count == 0 ? null : RegistryPlanner.BuildHiveStep(
             context,

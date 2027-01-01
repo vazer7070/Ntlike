@@ -344,7 +344,7 @@ Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module 
 | `NTL-REG-030` | Avertissement | Démasquage des paquets CBS. |
 | `NTL-REG-040` | Avertissement | LabConfig écrit dans boot.wim. |
 | `NTL-REG-041` | Avertissement | Contournement demandé mais index 2 de boot.wim non traité. |
-| `NTL-SVC-001` | Erreur | Nom de service invalide. |
+| `NTL-SVC-001` | Erreur | Nom de service invalide, `removeDependencies` compris. |
 | `NTL-SVC-002` | Information | Service absent du catalogue (appliqué tel quel). |
 | `NTL-SVC-003` | Avertissement | Service sensible désactivé ou passé en manuel. |
 | `NTL-SVC-004` | Avertissement | Mode Boot/System pour un service. |
