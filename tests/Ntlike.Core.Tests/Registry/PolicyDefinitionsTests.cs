@@ -69,6 +69,84 @@ public class PolicyDefinitionsTests
     }
 
     /// <summary>
+    /// Chaque stratégie du catalogue existe, sous cette clé et ce nom, dans Windows 11 25H2, ou figure dans <see cref="Elsewhere"/> : ailleurs, elle resterait
+    /// sans effet, et rien ne le dirait.
+    /// </summary>
+    [Fact]
+    public void Every_policy_of_the_catalogue_is_where_windows_11_reads_it()
+    {
+        var known = new HashSet<string>(Elsewhere, StringComparer.OrdinalIgnoreCase);
+        foreach (var line in File.ReadLines(Path.Combine(AppContext.BaseDirectory, "TestData", "Policies", "windows11-25h2.txt")))
+        {
+            var parts = line.Split('|');
+            foreach (var hive in parts[0] switch { "Machine" => new[] { "HKLM" }, "User" => ["HKCU"], _ => ["HKLM", "HKCU"] })
+            {
+                known.UnionWith(parts[2].Split(',').Select(name => $@"{hive}\{parts[1]}\{name}"));
+            }
+        }
+
+        var written = Written().Where(w => w.Operation.Key.Contains(@"\Policies\", StringComparison.OrdinalIgnoreCase)).ToList();
+        var unknown = written.Where(w => !known.Contains($@"{w.Operation.Key}\{w.Operation.Name}") && !known.Contains($@"{w.Operation.Key}\*"))
+            .Select(w => $@"{w.Id} : {w.Operation.Key}\{w.Operation.Name}").ToList();
+
+        Assert.True(written.Count > 250, $"{written.Count} stratégies");
+        Assert.True(unknown.Count == 0, string.Join(Environment.NewLine, unknown));
+    }
+
+    /// <summary>Stratégies que les fichiers ADMX de Windows 11 25H2 (26200.6584) ne décrivent pas.</summary>
+    private static readonly string[] Elsewhere =
+    [
+        // Décrites par Edge et OneDrive.
+        @"HKLM\SOFTWARE\Policies\Microsoft\Edge\*",
+        @"HKLM\SOFTWARE\Policies\Microsoft\EdgeUpdate\*",
+        @"HKLM\SOFTWARE\Policies\Microsoft\OneDrive\KFMBlockOptIn",
+
+        // Options de sécurité et valeurs décrites par la documentation de Microsoft.
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\EnableLUA",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\ConsentPromptBehaviorAdmin",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\ConsentPromptBehaviorUser",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\PromptOnSecureDesktop",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\FilterAdministratorToken",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\TypeOfAdminApprovalMode",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\DontDisplayLastUserName",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\DisableCAD",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\InactivityTimeoutSecs",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\NoConnectedUser",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\ShutdownWithoutLogon",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\LocalAccountTokenFilterPolicy",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\EnableLinkedConnections",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Kerberos\Parameters\SupportedEncryptionTypes",
+        @"HKLM\SOFTWARE\Policies\Microsoft\MRT\DontOfferThroughWUAU",
+        @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WorkplaceJoin\BlockAADWorkplaceJoin",
+
+        // Retirées de Windows 11.
+        @"HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds\EnableFeeds",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Servicing\RepairContentServerSource",
+
+        // Plus récentes.
+        @"HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent\DisableGetStarted",
+        @"HKLM\SOFTWARE\Policies\Microsoft\Windows\Explorer\DisableFileExplorerPrelaunch",
+        @"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services\Client\RedirectionWarningDialogVersion",
+
+        // Connues d'autres outils seulement.
+        @"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot\TurnOffWindowsCopilot",
+        @"HKLM\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy\LetAppsAccessGenerativeAI",
+        @"HKLM\SOFTWARE\Policies\WindowsNotepad\DisableAIFeatures",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint\DisableGenerativeErase",
+        @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint\DisableRemoveBackground",
+    ];
+
+    /// <summary>
+    /// Valeurs que les catalogues écrivent. Une valeur de retour est celle de Windows : hors des stratégies, elle n'a pas à en être une (LegacyDefaultPrinterMode
+    /// vaut 0xffffffff à l'origine).
+    /// </summary>
+    private static IEnumerable<(string Id, RegistryOperation Operation)> Written() => TweakCatalog.Default.Entries
+        .SelectMany(e => e.AllOperations().Concat(e.Revert.Where(o => o.Key.Contains(@"\Policies\", StringComparison.OrdinalIgnoreCase))).Select(o => (e.Id, Operation: o)))
+        .Concat(BundleCatalog.Default.Entries.SelectMany(b => b.Registry.Select(o => (b.Id, Operation: o))))
+        .Concat(InstalledLanguages.KeepUnused.Select(o => (Id: "langues", Operation: o)))
+        .Where(w => w.Operation.Kind == RegistryOperationKind.SetValue && !string.IsNullOrEmpty(w.Operation.Name));
+
+    /// <summary>
     /// Chaque stratégie du catalogue que ce Windows connaît y est écrite avec son type et une donnée qu'il accepte. Les autres
     /// (Edge, OneDrive, versions plus récentes) sont listées dans le fichier <c>NTLIKE_POLICY_REPORT</c>.
     /// </summary>
@@ -78,12 +156,7 @@ public class PolicyDefinitionsTests
         var windows = PolicyDefinitions.Read(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "PolicyDefinitions"));
         Assert.True(windows.Count > 1000, $"{windows.Count} valeurs lues");
 
-        // Une valeur de retour est celle de Windows : hors des stratégies, elle n'a pas à en être une (LegacyDefaultPrinterMode vaut 0xffffffff à l'origine).
-        var written = TweakCatalog.Default.Entries
-            .SelectMany(e => e.AllOperations().Concat(e.Revert.Where(o => o.Key.Contains(@"\Policies\", StringComparison.OrdinalIgnoreCase))).Select(o => (e.Id, Operation: o)))
-            .Concat(BundleCatalog.Default.Entries.SelectMany(b => b.Registry.Select(o => (b.Id, Operation: o))))
-            .Concat(InstalledLanguages.KeepUnused.Select(o => (Id: "langues", Operation: o)))
-            .Where(w => w.Operation.Kind == RegistryOperationKind.SetValue && !string.IsNullOrEmpty(w.Operation.Name))
+        var written = Written()
             .Select(w => (w.Id, w.Operation, Answer: windows.Compare(w.Operation)))
             .Where(w => w.Answer.Verdict != PolicyVerdict.Unknown || w.Operation.Key.Contains(@"\Policies\", StringComparison.OrdinalIgnoreCase))
             .ToList();
