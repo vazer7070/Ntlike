@@ -207,7 +207,9 @@ function Compare-Defender {
         Confirm-None 'Microsoft Defender : plateforme entière' $missing "$offered, après $current"
     }
     $wrong = $given | Where-Object { -not (Test-SameFile $_.FullName (Join-Path $data $_.FullName.Substring($folder.Length + 1))) } | ForEach-Object Name
-    Confirm-None 'Microsoft Defender : fichiers du kit dans l''image' $wrong ('{0} fichiers ; moteur {1}, définitions {2}' -f $given.Count, (Read-Version (Join-Path $definitions 'mpengine.dll')), (Read-Version (Join-Path $definitions 'mpavdlta.vdm')))
+    $versions = 'moteur {0}, définitions {1}' -f (Read-Version (Join-Path $definitions 'mpengine.dll')), (Read-Version (Join-Path $definitions 'mpavdlta.vdm'))
+    Confirm-None 'Microsoft Defender : fichiers du kit dans l''image' $wrong "$($given.Count) fichiers ; $versions"
+    Confirm-That 'Microsoft Defender : versions données par le rapport' { [bool]@($script:entries | Where-Object { $_.name -eq 'Microsoft Defender' -and $_.detail -like "*$versions*" }).Count } $versions
 }
 
 # Fichier qu'un script exporté porte en base64.

@@ -309,6 +309,21 @@ public sealed class UpdatePresenceTests : IDisposable
         Assert.Equal(System.Diagnostics.FileVersionInfo.GetVersionInfo(assembly.Location).FileVersion, PeVersion.Read(assembly.Location)?.ToString());
     }
 
+    /// <summary>Le moteur de l'antivirus contient les bibliothèques qu'il imite, avec leur version (10.0.10126.0) avant la sienne.</summary>
+    [Fact]
+    public void TheVersionOfAProgram_IsNotThatOfAnotherOneInside()
+    {
+        var content = File.ReadAllBytes(typeof(PeVersion).Assembly.Location);
+        var own = PeVersion.Read(new MemoryStream(content));
+        RealFiles.Program("10.0.10126.0").AsSpan(94).CopyTo(content.AsSpan(4096));
+
+        Assert.NotNull(own);
+        Assert.Equal(own, PeVersion.Read(new MemoryStream(content)));
+
+        // Fichier coupé avant ses ressources : ce qui s'y trouve encore est donné.
+        Assert.Equal(new Version(10, 0, 10126, 0), PeVersion.Read(new MemoryStream(content[..8192])));
+    }
+
     [Fact]
     public void SetupFiles_OnlyReplaceOlderOnes()
     {
