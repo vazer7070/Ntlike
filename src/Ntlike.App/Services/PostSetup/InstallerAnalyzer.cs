@@ -173,16 +173,16 @@ public sealed partial class InstallerAnalyzer
 
     private static InstallerInfo ReadMsi(InstallerInfo info, Stream stream)
     {
-        var properties = MsiDatabase.ReadProperties(stream);
+        var package = MsiDatabase.Read(stream);
         return info with
         {
             Name = Value("ProductName") ?? info.Name,
             ProductCode = Value("ProductCode"),
             Version = Value("ProductVersion"),
-            IsPerUser = MsiDatabase.IsPerUser(properties, info.Arguments),
+            IsPerUser = package.IsOnlyPerUser(info.Arguments),
         };
 
-        string? Value(string name) => properties.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
+        string? Value(string name) => package.Properties.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
     }
 
     private static InstallerInfo ReadExe(InstallerInfo info, Stream stream)

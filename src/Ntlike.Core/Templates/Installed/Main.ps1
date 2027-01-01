@@ -72,6 +72,8 @@ function Invoke-NtlAgain {
     if ($IfUpdated -and $before -eq $version -and $state.Failed -eq 0) { Write-NtlLine 'Windows n''a pas été mis à jour.'; return }
     foreach ($list in @('addApps', 'addCapabilities', 'enableFeatures', 'services', 'registry', 'updates')) { $NtlReference.$list = @() }
     $NtlReference.checkDevices = $false
+    $NtlReference.PSObject.Properties.Remove('sysmon')
+    $script:NtlOnlyRemovals = $true
     if ($NtlReference.languages) {
         foreach ($list in @('add', 'features')) { $NtlReference.languages.$list = @() }
         # La langue par défaut n'est pas réglée de nouveau, mais celle qu'elle remplace reste tant qu'elle ne l'est pas.

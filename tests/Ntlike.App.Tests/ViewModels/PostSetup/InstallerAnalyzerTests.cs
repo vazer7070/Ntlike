@@ -82,7 +82,8 @@ public class InstallerAnalyzerTests
         Assert.Equal("2.5.1", info.Version);
         Assert.Equal("{4C1F2A70-6C2B-4E7F-9C55-0C1B4E5D7A10}", info.ProductCode);
         Assert.Null(info.Arguments);
-        Assert.Equal("Société Contoso", MsiDatabase.ReadProperties(new MemoryStream(bytes))["Manufacturer"]);
+        Assert.False(info.IsPerUser);
+        Assert.Equal("Société Contoso", MsiDatabase.Read(new MemoryStream(bytes)).Properties["Manufacturer"]);
     }
 
     [Fact]
@@ -91,7 +92,7 @@ public class InstallerAnalyzerTests
         var bytes = File.ReadAllBytes(Path.Combine(RepositoryPaths.Root, "tests", "Ntlike.App.Tests", "ViewModels", "PostSetup", "Data", "contoso.msi"));
         for (var length = 0; length < bytes.Length; length += 97)
         {
-            Assert.NotNull(MsiDatabase.ReadProperties(new MemoryStream(bytes[..length])));
+            Assert.NotNull(MsiDatabase.Read(new MemoryStream(bytes[..length])));
         }
 
         // Octets altérés un à un dans l'en-tête et le répertoire : jamais d'exception ni de boucle sans fin.
@@ -99,7 +100,7 @@ public class InstallerAnalyzerTests
         {
             var copy = (byte[])bytes.Clone();
             copy[i] ^= 0xFF;
-            Assert.NotNull(MsiDatabase.ReadProperties(new MemoryStream(copy)));
+            Assert.NotNull(MsiDatabase.Read(new MemoryStream(copy)));
         }
 
         _host.Inputs.AddBytes(Folder + "x.msi", bytes[..600]);

@@ -1157,7 +1157,7 @@ public class PostSetupLibraryTests
 
     /// <summary>
     /// Un paquet qui ne fixe pas <c>ALLUSERS</c> ne s'installe que pour le compte qui appelle <c>msiexec</c> : SYSTEM le demande donc pour tous,
-    /// sauf si les arguments en décident.
+    /// sauf si les arguments en décident. Dans une session, un paquet fait pour un seul utilisateur reste à elle.
     /// </summary>
     [Fact]
     public void Msi_IsInstalledForEveryUserUnlessItsArgumentsDecide()
@@ -1173,6 +1173,7 @@ public class PostSetupLibraryTests
             function Get-NtlikeWorkingDirectory { return $null }
             function Get-NtlikeItemArguments { param($Item) return $Item.Arguments }
             function Invoke-NtlikeProcess { param($FilePath, $ArgumentList, $SuccessExitCodes, $TimeoutMinutes, $WorkingDirectory, [switch]$SensitiveArguments) $script:TestLine = $ArgumentList; return 0 }
+            function Test-NtlikeOneUserPackage { param([string]$Path) return ($Path -eq 'C:\utilisateur.msi') }
             function Get-TestProperties {
                 param([string]$Context, [bool]$Elevated, [string]$Arguments, [string]$File = 'C:\app.msi')
                 $script:NtlikeContext = $Context
@@ -1189,6 +1190,9 @@ public class PostSetupLibraryTests
             $script:Results.Choice = Get-TestProperties 'System' $true 'ALLUSERS=2 MSIINSTALLPERUSER=1'
             $script:Results.Context = Get-TestProperties 'System' $true 'MSIINSTALLPERUSER=1'
             $script:Results.Patch = Get-TestProperties 'System' $true 'REINSTALL=ALL' 'C:\app.msp'
+            $script:Results.OneUserSystem = Get-TestProperties 'System' $true '' 'C:\utilisateur.msi'
+            $script:Results.OneUserDeferred = Get-TestProperties 'Deferred' $true '' 'C:\utilisateur.msi'
+            $script:Results.OneUserSession = Get-TestProperties 'FirstLogon' $true 'SERVER=srv' 'C:\utilisateur.msi'
             """);
 
         Assert.Equal(
@@ -1203,8 +1207,32 @@ public class PostSetupLibraryTests
                 ["Choice"] = "ALLUSERS=2 MSIINSTALLPERUSER=1",
                 ["Context"] = "MSIINSTALLPERUSER=1",
                 ["Patch"] = "REINSTALL=ALL",
+                ["OneUserSystem"] = "ALLUSERS=1",
+                ["OneUserDeferred"] = "ALLUSERS=1",
+                ["OneUserSession"] = "SERVER=srv",
             },
             result.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? string.Empty));
+    }
+
+    /// <summary>Windows Installer lit lui-même le résumé et la table du paquet ; un fichier qu'il n'ouvre pas est pour tous.</summary>
+    [WindowsFact]
+    public void Msi_ForOneUserIsRecognisedByWindowsInstaller()
+    {
+        var user = Path.Combine(AppContext.BaseDirectory, "TestData", "Software", "utilisateur.msi");
+        var result = RunLibrary($$"""
+            $one = {{PowerShellLiteral.Quote(user)}}
+            $text = Join-Path $TestRoot 'texte.msi'
+            [System.IO.File]::WriteAllText($text, 'x')
+            $all = Join-Path $TestRoot 'tous.msi'
+            $bytes = [System.IO.File]::ReadAllBytes($one)
+            for ($i = 0; $i -lt $bytes.Length - 8; $i++) { if ($bytes[$i] -eq 3 -and $bytes[$i + 4] -eq 10 -and $bytes[$i + 1] -eq 0 -and $bytes[$i + 5] -eq 0) { $bytes[$i + 4] = 2; break } }
+            [System.IO.File]::WriteAllBytes($all, $bytes)
+            $script:Results.Files = @($one, $all, $text, (Join-Path $TestRoot 'absent.msi') | ForEach-Object { [string](Test-NtlikeOneUserPackage -Path $_) })
+            # Le paquet n'est pas gardé ouvert.
+            [System.IO.File]::Open($all, 'Open', 'ReadWrite', 'None').Dispose()
+            """);
+
+        Assert.Equal(["True", "False", "False", "False"], result.GetProperty("Files").EnumerateArray().Select(f => f.GetString()));
     }
 
     /// <summary>.NET rend un REG_DWORD à partir de 0x80000000 en négatif ; le preset l'écrit comme l'éditeur du Registre, ou en hexadécimal.</summary>

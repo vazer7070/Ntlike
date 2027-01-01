@@ -46,6 +46,8 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Nom d'après les cartes réseau ou la fiche FOG, nom de repli **Aucun**, étape en attente rejouée par SYSTEM avec ses secrets | réussis sur un vrai Windows Server 2025, sans renommer le poste |
 | Compte préparé par WDS, nom avec `{RANDOM}`, contrôle du compte ordinateur | essayés avec un annuaire simulé |
 | Nom demandé pendant l'installation | essayé avec une fenêtre simulée, jamais pendant une vraie installation |
+| Sysmon démarré, tâches activées, dépendances de services retirées, dossiers du menu Démarrer, support du fabricant, `.msi` pour un seul utilisateur, ancien fichier de réponses supprimé, mode S | vérifiés par des tests automatiques, jamais sur un vrai Windows |
+| Retour des applications bloqué | stratégie écrite dans le registre de l'image ; son effet n'a pas été vérifié sur un vrai Windows |
 
 Une seule image réelle a été ouverte. Windows 10, Windows Server, les autres langues et ARM64 n'ont été essayés qu'avec des données de test :
 construire d'abord une image, et l'installer dans une machine virtuelle.
@@ -177,6 +179,8 @@ Essais du 22 au 29 décembre 2026.
 | Rapport d'une image Linux | Pas d'inventaire avant et après : il dit seulement ce que les étapes ont fait. |
 | Fonction protégée | Garde ce que NTLike connaît et les dépendances déclarées par Windows ; un logiciel peut avoir d'autres besoins. Sans image ouverte, les services requis et leurs fichiers ne sont connus qu'à la construction. |
 | Retraits et mises à jour | Une fois Windows installé, une mise à jour peut ramener des éléments retirés. Avec **Retirer de nouveau après une mise à jour** (**Composants**), une tâche du poste les retire encore. |
+| Retour des applications bloqué | Seulement pour les 26 applications de la liste de Microsoft : le format de sa liste libre dans le registre n'est pas publié. |
+| Sysmon déjà installé | Windows ne dit pas clairement quelle configuration il a chargée : la comparaison d'un Windows installé la donne « non comparée », et la correction la charge de nouveau. |
 | Taille d'une capacité ou d'une fonctionnalité | Celle d'une capacité n'apparaît que si Microsoft la publie ou si ses paquets la déclarent ; celle d'une fonctionnalité n'est pas connue. |
 | Langues à télécharger | Microsoft ne publie pas d'adresse d'ISO pour Windows 11 21H2 et 26H1, Windows 10 1809 à 1909, Windows Server 2016 et 23H2 ; en ARM64, seulement pour les langues de Windows 10. Sinon, fournir l'ISO ou le dossier. |
 | Langues de Windows et de Windows Server | Elles ne sont pas interchangeables. |
@@ -250,6 +254,9 @@ NTLike prévient et laisse faire. Un retrait ne se répare pas toujours sur le p
 | Microsoft Store, Programme d'installation d'application | Plus d'applications du Store, plus de winget ni de `.msix`. |
 | WinRE | Plus de réparation du démarrage ni de réinitialisation. |
 | Impression, Bureau à distance, biométrie | Fonctions perdues, y compris pour les logiciels qui les utilisent. |
+| Dépendance d'un service retirée | Le service démarre, mais ce qu'il demandait à l'autre échoue. |
+| Plateforme de sécurité des antivirus (wesp) | Les antivirus qui s'appuient dessus ne protègent plus. |
+| Commande tar, netplwiz, ctl3d32 | Les scripts qui appellent `tar.exe`, la fenêtre des comptes avancés et les logiciels des années 1990 ne fonctionnent plus. |
 | Pilotes fournis avec Windows | Poste sans disque, sans réseau ou sans clavier, si le matériel en dépend. |
 | Fichiers ou paquets choisis à la main | Installation ou démarrage impossibles, sans avertissement de Windows. |
 

@@ -306,6 +306,31 @@ public sealed class InstalledScriptTests
         Assert.Equal(["OpenSSH.Server", "Spooler", "TelnetClient"], pc.Compare(preset).Differences.Select(d => d.Name.Split('~')[0]).Order(StringComparer.Ordinal));
     }
 
+    /// <summary>Une tâche à activer échappe à la désactivation, sans être activée de nouveau ; Sysmon n'est pas démarré.</summary>
+    [UnixPowerShellFact]
+    public void Keep_NeitherStartsSysmonNorEnablesTasks()
+    {
+        using var pc = new InstalledSandbox();
+        pc.Add("features", new JsonObject { ["FeatureName"] = "Sysmon", ["State"] = "Enabled" });
+        pc.Key(@"SYSTEM\ControlSet001\Services\Spooler");
+        pc.Add("tasks", new JsonObject { ["Path"] = @"\Dossier\Autre", ["Enabled"] = true });
+        pc.Add("tasks", new JsonObject { ["Path"] = @"\Dossier\Voulue", ["Enabled"] = false });
+        var preset = new Preset
+        {
+            Name = "Poste",
+            Components = new ComponentOptions { EnableTasks = [@"\Dossier\Voulue"], DisableTasks = [@"\Dossier\*"] },
+            Features = new FeatureOptions { EnableFeatures = ["Sysmon"], StartSysmon = true },
+        };
+        Assert.Equal(0, pc.Run(preset, "Register").ExitCode);
+
+        var run = pc.Run(preset, "Again");
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Contains(@"Modifié : \Dossier\Autre", run.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Sysmon", run.Output + pc.Calls, StringComparison.Ordinal);
+        Assert.Equal(["Surveillance de Sysmon", @"\Dossier\Voulue"], pc.Compare(preset).Differences.Select(d => d.Name).Order(StringComparer.Ordinal));
+    }
+
     [UnixPowerShellFact]
     public void Keep_TriesAgainAfterAFailure_EvenWithoutAnUpdate()
     {

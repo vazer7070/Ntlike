@@ -4,48 +4,62 @@ using System.Text;
 namespace Ntlike.Core.PostSetup;
 
 /// <summary>
-/// Table <c>Property</c> d'un paquet Windows Installer (.msi), lue sans msi.dll : fichier composé OLE (MS-CFB), réserve de
+/// Table <c>Property</c> et résumé d'un paquet Windows Installer (.msi), lus sans msi.dll : fichier composé OLE (MS-CFB), réserve de
 /// chaînes, puis table rangée par colonnes.
 /// </summary>
 public static class MsiDatabase
 {
     private const uint EndOfChain = 0xFFFFFFFE;
     private const int MaxStream = 64 * 1024 * 1024;
+    private const string Summary = "\u0005SummaryInformation";
     private const string NameAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz._";
     private static readonly byte[] Signature = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
-    /// <summary>
-    /// Le paquet s'installe pour un seul utilisateur : <c>MSIINSTALLPERUSER</c> à 1, sans <c>ALLUSERS</c> qui le demande pour tous, ni
-    /// dans le paquet ni dans les arguments.
-    /// </summary>
-    public static bool IsPerUser(IReadOnlyDictionary<string, string> properties, string? arguments)
-    {
-        ArgumentNullException.ThrowIfNull(properties);
-        return Value("MSIINSTALLPERUSER") == "1" && Value("ALLUSERS") is null or "" or "2";
-
-        string? Value(string name)
-        {
-            var given = (arguments ?? string.Empty).Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries)
-                .LastOrDefault(a => a.StartsWith(name + "=", StringComparison.OrdinalIgnoreCase));
-            return given is not null ? given[(name.Length + 1)..].Trim('"') : properties.GetValueOrDefault(name)?.Trim();
-        }
-    }
-
-    /// <summary>Propriétés du paquet (ProductName, ProductCode…), vide si le fichier n'est pas un .msi lisible.</summary>
-    public static IReadOnlyDictionary<string, string> ReadProperties(Stream file)
+    /// <summary>Propriétés (ProductName, ProductCode…) et résumé du paquet ; <see cref="MsiPackage.Unknown"/> si le fichier n'est pas un .msi lisible.</summary>
+    public static MsiPackage Read(Stream file)
     {
         ArgumentNullException.ThrowIfNull(file);
         try
         {
-            var streams = new CompoundFile(file).ReadStreams("_StringPool", "_StringData", "Property");
-            return streams.Count == 3
-                ? ReadPropertyTable(streams["Property"], ReadStrings(streams["_StringPool"], streams["_StringData"], out var wide), wide)
-                : new Dictionary<string, string>();
+            var streams = new CompoundFile(file).ReadStreams("_StringPool", "_StringData", "Property", Summary);
+            return streams.TryGetValue("_StringPool", out var pool) && streams.TryGetValue("_StringData", out var data) && streams.TryGetValue("Property", out var table)
+                ? new MsiPackage(
+                    ReadPropertyTable(table, ReadStrings(pool, data, out var wide), wide),
+                    streams.TryGetValue(Summary, out var summary) ? ReadWordCount(summary) : 0)
+                : MsiPackage.Unknown;
         }
         catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException or ArgumentException or NotSupportedException or OverflowException or IndexOutOfRangeException)
         {
-            return new Dictionary<string, string>();
+            return MsiPackage.Unknown;
         }
+    }
+
+    /// <summary>« Word Count », propriété 15 du résumé (MS-OLEPS) ; 0 si elle manque.</summary>
+    private static int ReadWordCount(byte[] summary)
+    {
+        const int WordCount = 15;
+        const int Int32 = 3;
+        if (Number(44) is not { } section || Number(section + 4L) is not { } count)
+        {
+            return 0;
+        }
+
+        for (var i = 0L; i < count; i++)
+        {
+            if (Number(section + 8 + (i * 8)) is not { } id)
+            {
+                return 0;
+            }
+
+            if (id == WordCount && Number(section + 12 + (i * 8)) is { } offset && Number((long)section + offset) == Int32)
+            {
+                return Number((long)section + offset + 4) ?? 0;
+            }
+        }
+
+        return 0;
+
+        int? Number(long position) => position >= 0 && position + 4 <= summary.Length ? BinaryPrimitives.ReadInt32LittleEndian(summary.AsSpan((int)position)) : null;
     }
 
     /// <summary>Chaînes numérotées à partir de 1. L'en-tête donne la page de codes et la taille des numéros (2 ou 3 octets).</summary>
@@ -195,8 +209,9 @@ public static class MsiDatabase
                     continue;
                 }
 
-                var name = DecodeTableName(Encoding.Unicode.GetString(directory, entry, nameLength - 2));
-                if (name is null || !tables.Contains(name))
+                var stored = Encoding.Unicode.GetString(directory, entry, nameLength - 2);
+                var name = DecodeTableName(stored) ?? stored;
+                if (!tables.Contains(name))
                 {
                     continue;
                 }

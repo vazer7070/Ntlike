@@ -192,7 +192,8 @@ public static partial class PresetValidator
                 Item(IssueSeverity.Warning, "NTL-POST-137", "phase", "installé pour un seul utilisateur, avant toute session.", "Choisissez la première session de chaque utilisateur.");
             }
 
-            if (!snapinOnly && !isPerUser && software.Phase == PostSetupPhase.EveryUserFirstLogon && software.Kind is SoftwareKind.Msi or SoftwareKind.Exe or SoftwareKind.Msix or SoftwareKind.Chocolatey)
+            // Un .msi peut être fait pour un seul utilisateur : seule la lecture du paquet le dit (NTL-POST-037).
+            if (!snapinOnly && software.Phase == PostSetupPhase.EveryUserFirstLogon && software.Kind is SoftwareKind.Exe or SoftwareKind.Msix or SoftwareKind.Chocolatey)
             {
                 Item(IssueSeverity.Warning, "NTL-POST-111", "phase", "sans élévation, une installation pour la machine échouera.", "« everyUserFirstLogon » s'exécute avec les droits de chaque utilisateur ; utilisez « setupComplete ».");
             }

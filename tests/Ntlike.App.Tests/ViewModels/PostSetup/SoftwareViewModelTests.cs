@@ -226,7 +226,7 @@ public class SoftwareViewModelTests
         await page.AddFilesAsync([@"D:\Presets\notes.msi"]);
 
         var software = Assert.Single(host.Preset.PostSetup.Software);
-        Assert.Equal((PostSetupPhase.EveryUserFirstLogon, "MSIINSTALLPERUSER=1"), (software.Phase, software.Arguments));
+        Assert.Equal((PostSetupPhase.EveryUserFirstLogon, null), (software.Phase, software.Arguments));
         await page.Check;
         Assert.Null(Assert.Single(page.List.Items).Attention);
     });

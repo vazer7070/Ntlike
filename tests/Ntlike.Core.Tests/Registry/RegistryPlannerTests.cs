@@ -762,6 +762,67 @@ public class RegistryPlannerTests
         Assert.Empty(context.Issues);
     }
 
+    /// <summary>
+    /// La stratégie refuserait aussi une application que le preset installe, sous son nom, celui d'un catalogue de logiciels, l'identifiant du
+    /// Store ou un fichier renommé.
+    /// </summary>
+    [Theory]
+    [InlineData("MSTeams", @"D:\Apps\MSTeams-x64.msix", null, null)]
+    [InlineData("MSTeams", null, "Microsoft.Teams", null)]
+    [InlineData("MSTeams", null, "XP8BT8DW290MPQ", null)]
+    [InlineData("MSTeams", null, null, "microsoft-teams")]
+    [InlineData("MSTeams", @"https://exemple.invalid/teamsbootstrapper.exe?canal=1", null, null)]
+    [InlineData("Microsoft.WindowsTerminal", null, null, "windows-terminal")]
+    [InlineData("Microsoft.WindowsTerminal", null, "microsoft-windows-terminal", null)]
+    [InlineData("Microsoft.Paint", @"D:\Apps\Microsoft.Paint_11.2508.0.0_x64.msixbundle", null, null)]
+    [InlineData("Microsoft.Paint", @"D:\Apps\dessin.msixbundle", null, null)]
+    [InlineData("Microsoft.WindowsNotepad", @"D:\Apps\bloc.msix", null, null)]
+    [InlineData(null, @"D:\Apps\Microsoft.PaintStudio_1.0.0.0_x64.msix", "Microsoft.Teams.Classic", null)]
+    public void Apps_the_preset_installs_stay_out_of_the_return_policy(string? app, string? file, string? package, string? catalogId)
+    {
+        string[] removed = ["Microsoft.Paint", "Microsoft.WindowsNotepad", "Microsoft.WindowsTerminal", "MSTeams"];
+        var inputs = new InMemoryPlanInputs()
+            .AddBytes(@"D:\Apps\dessin.msixbundle", TestApp.Package("AppxMetadata/AppxBundleManifest.xml", "Microsoft.Paint"))
+            .AddBytes(@"D:\Apps\bloc.msix", TestApp.Package("AppxManifest.xml", "Microsoft.WindowsNotepad"));
+        foreach (var (enabled, asSoftware) in new[] { (true, true), (false, true), (true, false), (false, false) })
+        {
+            var preset = new Preset { Name = "Test", Components = { BlockAppsReturn = true, RemoveAppx = [.. removed] } };
+            if (!asSoftware && file is not null)
+            {
+                preset.Features.AddAppx.Add(new AppxProvisioning { PackagePath = file, Enabled = enabled });
+            }
+            else
+            {
+                var kind = package is not null ? SoftwareKind.Winget : file?.Contains(".msix", StringComparison.Ordinal) == true ? SoftwareKind.Msix : SoftwareKind.Exe;
+                preset.PostSetup.Software.Add(new SoftwareItem { Name = "Application", Kind = kind, Source = file ?? string.Empty, PackageId = package, CatalogId = catalogId, Enabled = enabled });
+            }
+
+            var context = Install(preset, new WimImageInfo { Index = 1, EditionId = "Enterprise", InstallationType = "Client" }, build: 26200, inputs: inputs);
+
+            var families = Apply(Assert.Single(RegistryPlanner.ApplyRegistry(context))).Operations.Skip(1).Select(o => o.Key[(o.Key.LastIndexOf('\\') + 1)..]);
+            Assert.Equal(removed.Where(n => !enabled || n != app).Select(n => n + "_8wekyb3d8bbwe"), families);
+        }
+    }
+
+    /// <summary>Windows lit d'abord le fichier de réponses que cette valeur désigne.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Old_answer_file_named_in_the_registry_is_forgotten(bool remove)
+    {
+        var preset = new Preset { Name = "Test", Unattend = { RemoveExisting = remove } };
+
+        var steps = RegistryPlanner.ApplyRegistry(Install(preset)).ToList();
+
+        Assert.Equal(remove, steps.Count == 1);
+        if (remove)
+        {
+            var operation = Assert.Single(Apply(steps[0]).Operations);
+            Assert.Equal((RegistryOperationKind.DeleteValue, "UnattendFile", true), (operation.Kind, operation.Name, operation.OnlyIfKeyExists));
+            Assert.EndsWith(@"SYSTEM\Setup", operation.Key, StringComparison.Ordinal);
+        }
+    }
+
     [Theory]
     [InlineData(26100, 4484, false, true)]
     [InlineData(26100, 4484, true, false)]

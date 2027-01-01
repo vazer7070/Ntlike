@@ -741,7 +741,9 @@ internal sealed class OnlinePlanInputs(IPlanInputs inner, IEnumerable<string> pa
 
     public Guid? ReadImageId(string path) => inner.ReadImageId(path);
 
-    public IReadOnlyDictionary<string, string>? ReadMsiProperties(string path) => inner.ReadMsiProperties(path);
+    public PostSetup.MsiPackage? ReadMsi(string path) => inner.ReadMsi(path);
+
+    public string? ReadAppName(string path) => inner.ReadAppName(path);
 
     public Execution.VolumeSpace? GetVolumeSpace(string path) => inner.GetVolumeSpace(path);
 

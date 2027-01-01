@@ -575,6 +575,35 @@ function Get-NtlikeSoftwareFile {
     return $path
 }
 
+function Test-NtlikeOneUserPackage {
+    # Paquet fait pour un seul utilisateur : sans ALLUSERS dans sa table Property, et dit installable sans élévation (bit 3 du « Word
+    # Count » de son résumé). Un paquet qui ne se lit pas est pour tous.
+    param([Parameter(Mandatory = $true)][string]$Path)
+
+    $held = New-Object System.Collections.ArrayList
+    $call = {
+        param($Target, [string]$Member, [string]$Kind, [object[]]$Values)
+        $result = $Target.GetType().InvokeMember($Member, $Kind, $null, $Target, $Values)
+        if ($null -ne $result -and [System.Runtime.InteropServices.Marshal]::IsComObject($result)) { [void]$held.Add($result) }
+        return $result
+    }
+    try {
+        $installer = New-Object -ComObject 'WindowsInstaller.Installer'
+        [void]$held.Add($installer)
+        $database = & $call $installer 'OpenDatabase' 'InvokeMethod' @($Path, 0)
+        $summary = & $call $database 'SummaryInformation' 'GetProperty' @(0)
+        if (([int](& $call $summary 'Property' 'GetProperty' @(15)) -band 8) -eq 0) { return $false }
+        $view = & $call $database 'OpenView' 'InvokeMethod' @('SELECT `Value` FROM `Property` WHERE `Property` = ''ALLUSERS''')
+        $null = & $call $view 'Execute' 'InvokeMethod' $null
+        return ($null -eq (& $call $view 'Fetch' 'InvokeMethod' $null))
+    }
+    catch { return $false }
+    finally {
+        # msiexec ouvre ensuite le même fichier.
+        for ($i = $held.Count - 1; $i -ge 0; $i--) { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($held[$i]) }
+    }
+}
+
 function Install-NtlikeMsi {
     param(
         [Parameter(Mandatory = $true)][hashtable]$Item,
@@ -594,8 +623,10 @@ function Install-NtlikeMsi {
     }
 
     $extra = Get-NtlikeItemArguments -Item $Item
-    # Sans ALLUSERS, Windows Installer n'installe que pour le compte qui l'appelle : ici SYSTEM, que personne n'ouvre.
-    if (($verb -eq '/i') -and (Test-NtlikeMachineScope) -and ($extra -notmatch '(^|\s)(ALLUSERS|MSIINSTALLPERUSER)\s*=')) { $arguments += ' ALLUSERS=1' }
+    # Sans ALLUSERS, Windows Installer n'installe que pour le compte qui l'appelle : SYSTEM, que personne n'ouvre, ou le premier administrateur.
+    # Dans une session, un paquet fait pour un seul utilisateur s'installe pour elle.
+    if (($verb -eq '/i') -and (Test-NtlikeMachineScope) -and ($extra -notmatch '(^|\s)(ALLUSERS|MSIINSTALLPERUSER)\s*=') -and
+        (($script:NtlikeContext -ne 'FirstLogon') -or (-not (Test-NtlikeOneUserPackage -Path $Path)))) { $arguments += ' ALLUSERS=1' }
     if ($extra) { $arguments += (' ' + $extra) }
     $null = Invoke-NtlikeProcess -FilePath $msiexec -ArgumentList $arguments -SuccessExitCodes $Item.SuccessExitCodes -TimeoutMinutes $Item.TimeoutMinutes -WorkingDirectory (Get-NtlikeWorkingDirectory -Item $Item) -SensitiveArguments:([bool]$Item.SecretFile)
 }

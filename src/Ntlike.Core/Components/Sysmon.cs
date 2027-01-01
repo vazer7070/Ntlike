@@ -43,8 +43,15 @@ internal static class Sysmon
                 "    if ($ntlCommand.Count -eq 0) { throw 'sysmon.exe est absent : ce Windows n''a pas la fonctionnalité Sysmon.' }",
                 "    $ntlSysmon = $ntlCommand[0].Path",
                 "}",
-                configuration is null ? "$null = Invoke-NtlikeProcess -FilePath $ntlSysmon -ArgumentList '-i' -TimeoutMinutes 10"
-                    : $"$null = Invoke-NtlikeProcess -FilePath $ntlSysmon -ArgumentList ('-i \"' + (Join-Path $NtlikeRoot {PlanningSupport.PowerShellLiteral(relative)}) + '\"') -TimeoutMinutes 10",
+                "$ntlServices = @(Get-Service -Name 'sysmon*' -ErrorAction SilentlyContinue)",
+                "if ($ntlServices.Count -eq 0) {",
+                "    " + Run("-i", configuration is null ? null : relative),
+                "}",
+                // Image capturée où il était déjà installé.
+                "else {",
+                "    foreach ($ntlService in $ntlServices) { if ([string]$ntlService.Status -ne 'Running') { Start-Service -Name $ntlService.Name -ErrorAction Stop } }",
+                .. configuration is null ? Array.Empty<string>() : ["    " + Run("-c", relative)],
+                "}",
             ]),
         });
         if (configuration is not null)
@@ -59,6 +66,11 @@ internal static class Sysmon
             };
         }
     }
+
+    private static string Run(string verb, string? file) =>
+        "$null = Invoke-NtlikeProcess -FilePath $ntlSysmon -ArgumentList "
+        + (file is null ? $"'{verb}'" : $"('{verb} \"' + (Join-Path $NtlikeRoot {PlanningSupport.PowerShellLiteral(file)}) + '\"')")
+        + " -TimeoutMinutes 10";
 
     /// <summary>Fichier de configuration du preset, ou null ; un fichier introuvable est signalé.</summary>
     public static string? Configuration(PlanContext context)

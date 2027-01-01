@@ -2,6 +2,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Languages.Sources;
 using Ntlike.Core.Planning;
+using Ntlike.Core.PostSetup;
 
 namespace Ntlike.App.Services.Integrate;
 
@@ -54,10 +55,16 @@ internal sealed class AnalysisInputs(IPlanInputs inner, CancellationToken cancel
         return inner.WaitsForKey(path);
     }
 
-    public IReadOnlyDictionary<string, string>? ReadMsiProperties(string path)
+    public MsiPackage? ReadMsi(string path)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return inner.ReadMsiProperties(path);
+        return inner.ReadMsi(path);
+    }
+
+    public string? ReadAppName(string path)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.ReadAppName(path);
     }
 
     public Guid? ReadImageId(string path)

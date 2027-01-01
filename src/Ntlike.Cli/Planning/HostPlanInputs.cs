@@ -69,8 +69,9 @@ internal sealed class HostPlanInputs : IPlanInputs
 
     public Guid? ReadImageId(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.ReadImageId(local) : null;
 
-    public IReadOnlyDictionary<string, string>? ReadMsiProperties(string path) =>
-        Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.ReadMsiProperties(local) : null;
+    public Core.PostSetup.MsiPackage? ReadMsi(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.ReadMsi(local) : null;
+
+    public string? ReadAppName(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.ReadAppName(local) : null;
 
     public VolumeSpace? GetVolumeSpace(string path) => HostPaths.ToLocal(path) is { } local ? PhysicalPlanInputs.Instance.GetVolumeSpace(local) : null;
 

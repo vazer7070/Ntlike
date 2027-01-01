@@ -299,9 +299,14 @@ Pour ajouter un ensemble : noms relevés dans une image, motifs précis (aucun a
   Quand une mise à jour cumulative est intégrée dans l'édition, les capacités sont ajoutées avant elle (comme les
   fonctionnalités à la demande), par `IntegrateUpdates`.
 - **Sysmon** (`startSysmon`, `Components/Sysmon.cs`) : la fonctionnalité `Sysmon` n'enregistre rien avant `sysmon -i [fichier]`, lancé au premier
-  démarrage, ou par la correction d'un Windows installé si aucun service `sysmon*` ne tourne. Sources : learn.microsoft.com,
-  `sysmon/overview` et `sysmon/how-to-enable-sysmon`. Elles ne disent ni le dossier de `sysmon.exe` (cherché dans `System32`, puis dans le
-  `PATH`), ni le numéro de la première mise à jour qui l'apporte.
+  démarrage, ou par la correction d'un Windows installé, si aucun service `sysmon*` n'existe. Un service arrêté est démarré ; un service présent
+  reçoit la configuration du preset par `sysmon -c fichier`. Sources : learn.microsoft.com, `sysmon/overview` et `sysmon/how-to-enable-sysmon`. Elles
+  ne disent ni le dossier de `sysmon.exe` (cherché dans `System32`, puis dans le `PATH`), ni le numéro de la première mise à jour qui l'apporte, ni
+  sous quel nom le registre garde l'empreinte du fichier chargé : une valeur de `SysmonDrv\Parameters` égale à `SHA256=` suivi de l'empreinte du
+  fichier du preset dit « rien à faire », tout le reste « configuration non comparée ».
+- **Retour des applications** (`blockAppsReturn`, `Components/AppsReturnPolicy.cs`) : la stratégie refuserait aussi une application que le preset
+  installe. En sortent les applications trouvées dans `features.addAppx` et `postSetup.software` : nom du paquet lu dans son manifeste
+  (`IPlanInputs.ReadAppName`), début du nom de fichier, identifiant winget, Chocolatey ou du Microsoft Store.
 - **Applications** : `/Add-ProvisionedAppxPackage` avec dépendances, licence (sinon `/SkipLicense`) et régions ; fichiers
   vérifiés quand c'est possible (`NTL-COMP-014`), extension inattendue signalée (`NTL-COMP-015`), absence de dépendances
   signalée pour information (`NTL-COMP-020`).

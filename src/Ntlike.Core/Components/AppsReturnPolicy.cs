@@ -1,4 +1,5 @@
 using Ntlike.Core.Imaging;
+using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Utilities;
@@ -23,58 +24,85 @@ public static class AppsReturnPolicy
     /// <summary>Révision de Windows 11 24H2 qui lit la stratégie (KB5083631, avril 2026) ; 25H2 la lit depuis sa sortie.</summary>
     public const int FirstRevision = 8328;
 
-    private const string MicrosoftPublisher = "8wekyb3d8bbwe";
-
     /// <summary>Éditions qui appliquent la stratégie.</summary>
     private static readonly string[] Editions = [WindowsEditions.Enterprise, WindowsEditions.Education];
 
-    private static readonly string[] MicrosoftApps =
+    /// <summary>Application de la stratégie, et les autres noms sous lesquels un preset peut l'installer.</summary>
+    /// <param name="Name">Nom du paquet.</param>
+    /// <param name="StoreId">Identifiant du Microsoft Store, que winget accepte aussi ; null s'il n'est pas connu.</param>
+    /// <param name="Aliases">Identifiants winget et Chocolatey, et débuts de noms de fichiers.</param>
+    internal sealed record App(string Name, string? StoreId = null, params string[] Aliases)
+    {
+        public string Publisher { get; init; } = "8wekyb3d8bbwe";
+
+        public string Family => $"{Name}_{Publisher}";
+
+        /// <summary>Nom complet d'une application provisionnée, auquel un motif comme « Microsoft.BingNews_* » peut être comparé.</summary>
+        public string PackageName => $"{Name}_0.0.0.0_neutral_~_{Publisher}";
+
+        /// <summary>Un de ces identifiants ou de ces fichiers l'installe.</summary>
+        public bool IsInstalledBy(IReadOnlySet<string> identifiers, IReadOnlyList<string> files) =>
+            Aliases.Append(StoreId).Append(Name).OfType<string>().Any(n => identifiers.Contains(n) || files.Any(f => IsFileOf(f, n)));
+
+        // « MSTeams-x64.msix », « Microsoft.Paint_11.2508.0.0_x64.msixbundle », mais pas « Microsoft.PaintStudio.msix ».
+        private static bool IsFileOf(string file, string name) =>
+            file.StartsWith(name, StringComparison.OrdinalIgnoreCase) && (file.Length == name.Length || !char.IsLetterOrDigit(file[name.Length]));
+    }
+
+    /// <summary>Applications de la stratégie.</summary>
+    internal static IReadOnlyList<App> Apps { get; } =
     [
-        "Microsoft.BingNews",
-        "Microsoft.BingWeather",
-        "Microsoft.Copilot",
-        "Microsoft.GamingApp",
-        "Microsoft.MicrosoftOfficeHub",
-        "Microsoft.MicrosoftSolitaireCollection",
-        "Microsoft.MicrosoftStickyNotes",
-        "Microsoft.OutlookForWindows",
-        "Microsoft.Paint",
-        "Microsoft.ScreenSketch",
-        "Microsoft.Todos",
-        "Microsoft.Windows.Photos",
-        "Microsoft.WindowsCalculator",
-        "Microsoft.WindowsCamera",
-        "Microsoft.WindowsFeedbackHub",
-        "Microsoft.WindowsNotepad",
-        "Microsoft.WindowsSoundRecorder",
-        "Microsoft.WindowsTerminal",
-        "Microsoft.Xbox.TCUI",
-        "Microsoft.XboxGamingOverlay",
-        "Microsoft.XboxIdentityProvider",
-        "Microsoft.XboxSpeechToTextOverlay",
-        "Microsoft.ZuneMusic",
-        "MicrosoftCorporationII.QuickAssist",
-        "MSTeams",
+        new("Clipchamp.Clipchamp", "9P1J8S7CCWWT") { Publisher = "yxz26nhyzhsrt" },
+        new("Microsoft.BingNews", "9WZDNCRFHVFW"),
+        new("Microsoft.BingWeather", "9WZDNCRFJ3Q2"),
+        new("Microsoft.Copilot", "9NHT9RB2F4HD"),
+        new("Microsoft.GamingApp", "9MV0B5HZVK9Z"),
+        new("Microsoft.MicrosoftOfficeHub", "9WZDNCRD29V9"),
+        new("Microsoft.MicrosoftSolitaireCollection"),
+        new("Microsoft.MicrosoftStickyNotes", "9NBLGGH4QGHW"),
+        new("Microsoft.OutlookForWindows", "9NRX63209R7B"),
+        new("Microsoft.Paint", "9PCFS5B6T72H"),
+        new("Microsoft.ScreenSketch", "9MZ95KL8MR0L"),
+        new("Microsoft.Todos", "9NBLGGH5R558"),
+        new("Microsoft.Windows.Photos", "9WZDNCRFJBH4"),
+        new("Microsoft.WindowsCalculator", "9WZDNCRFHVN5"),
+        new("Microsoft.WindowsCamera", "9WZDNCRFJBBG"),
+        new("Microsoft.WindowsFeedbackHub", "9NBLGGH4R32N"),
+        new("Microsoft.WindowsNotepad", "9MSMLRH6LZF3"),
+        new("Microsoft.WindowsSoundRecorder", "9WZDNCRFHWKN"),
+        new("Microsoft.WindowsTerminal", null, "microsoft-windows-terminal"),
+        new("Microsoft.Xbox.TCUI"),
+        new("Microsoft.XboxGamingOverlay", "9NZKPSTSNW4P"),
+        new("Microsoft.XboxIdentityProvider", "9WZDNCRD1HKW"),
+        new("Microsoft.XboxSpeechToTextOverlay"),
+        new("Microsoft.ZuneMusic", "9WZDNCRFJ3PT"),
+        new("MicrosoftCorporationII.QuickAssist", "9P7BP5VNWKX5"),
+        new("MSTeams", "XP8BT8DW290MPQ", "Microsoft.Teams", "teamsbootstrapper", "microsoft-teams-new-bootstrapper"),
     ];
 
-    /// <summary>Applications de la stratégie : nom et nom de famille de paquet.</summary>
-    internal static IReadOnlyList<(string Name, string Family)> Apps { get; } =
-        [("Clipchamp.Clipchamp", "Clipchamp.Clipchamp_yxz26nhyzhsrt"), .. MicrosoftApps.Select(n => (n, $"{n}_{MicrosoftPublisher}"))];
-
     /// <summary>
-    /// Noms de famille des applications que le preset retire et que la stratégie connaît, sauf celles qu'il ajoute lui-même.
+    /// Noms de famille des applications que le preset retire et que la stratégie connaît, sauf celles qu'il installe lui-même : la stratégie
+    /// refuserait leur installation.
     /// </summary>
     /// <param name="effective">Preset dont les retraits sont déjà les retraits réels (<see cref="Protections.EffectiveRemovals"/>).</param>
-    public static IReadOnlyList<string> Families(Preset effective)
+    /// <param name="installed">Noms lus dans les paquets que le preset installe, dont le fichier peut porter un autre nom.</param>
+    public static IReadOnlyList<string> Families(Preset effective, IEnumerable<string>? installed = null)
     {
         ArgumentNullException.ThrowIfNull(effective);
         var removed = RemovalPatterns.Parse(effective.Components?.RemoveAppx);
-        var added = (effective.Features?.AddAppx ?? []).Where(a => a is { Enabled: true }).Select(a => WinPath.GetFileName(a.PackagePath ?? string.Empty)).ToList();
-        return Apps
-            .Where(a => removed.Match(a.Name, PackageName(a.Name, a.Family)) is not null)
-            .Where(a => !added.Any(f => f.StartsWith(a.Name, StringComparison.OrdinalIgnoreCase) && f[a.Name.Length..] is ['_' or '.', ..]))
-            .Select(a => a.Family)
+        var software = (effective.PostSetup?.Software ?? []).Where(s => s is { Enabled: true }).ToList();
+        var identifiers = software
+            .SelectMany(s => SoftwareCatalog.Find(s.CatalogId) is { } entry ? [s.PackageId, entry.WingetId, entry.ChocolateyId] : new[] { s.PackageId })
+            .Concat(installed ?? [])
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var files = (effective.Features?.AddAppx ?? []).Where(a => a is { Enabled: true }).Select(a => a.PackagePath)
+            .Concat(software.Select(s => s.Source))
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(p => WinPath.GetFileName(p!.Trim()))
             .ToList();
+        return [.. Apps.Where(a => removed.Match(a.Name, a.PackageName) is not null && !a.IsInstalledBy(identifiers, files)).Select(a => a.Family)];
     }
 
     /// <summary>Valeurs qui activent la stratégie pour ces applications.</summary>
@@ -92,9 +120,6 @@ public static class AppsReturnPolicy
     internal static bool NeedsUpdate(Preset preset, int? build, WimImageInfo? info) =>
         (info?.InstalledBuild ?? build) == FirstBuild && info?.ServicePackBuild is < FirstRevision
             && preset.Updates is not ({ Online.Enabled: true } or { Packages.Count: > 0 });
-
-    // Nom complet d'une application provisionnée, auquel un motif comme « Microsoft.BingNews_* » peut être comparé.
-    private static string PackageName(string name, string family) => $"{name}_0.0.0.0_neutral_~_{family[(family.LastIndexOf('_') + 1)..]}";
 
     private static RegistryOperation Value(string key, string name) => new() { Key = key, Name = name, Type = RegistryValueType.DWord, Data = "1" };
 }

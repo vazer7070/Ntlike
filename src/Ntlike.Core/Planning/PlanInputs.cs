@@ -52,8 +52,11 @@ public interface IPlanInputs
     /// <summary>Identifiant d'un .wim, d'un .esd ou d'une partie .swm, commun aux parties d'un même jeu ; null s'il ne se lit pas.</summary>
     Guid? ReadImageId(string path) => null;
 
-    /// <summary>Propriétés d'un .msi ; null s'il est absent ou illisible.</summary>
-    IReadOnlyDictionary<string, string>? ReadMsiProperties(string path) => null;
+    /// <summary>Ce qu'un .msi dit de lui-même ; null s'il est absent ou illisible.</summary>
+    PostSetup.MsiPackage? ReadMsi(string path) => null;
+
+    /// <summary>Nom écrit dans un paquet d'application (.msix, .appx et leurs groupes) ; null s'il ne se lit pas.</summary>
+    string? ReadAppName(string path) => null;
 
     /// <summary>Place libre du volume d'un chemin, qui peut ne pas exister encore ; null si elle est inconnue.</summary>
     Execution.VolumeSpace? GetVolumeSpace(string path) => null;
@@ -161,8 +164,9 @@ public sealed class InMemoryPlanInputs : IPlanInputs
 
     public Guid? ReadImageId(string path) => TryReadBytes(path) is { } bytes ? Imaging.WimEditions.ReadId(() => new MemoryStream(bytes, writable: false)) : null;
 
-    public IReadOnlyDictionary<string, string>? ReadMsiProperties(string path) =>
-        TryReadBytes(path) is { } bytes ? PostSetup.MsiDatabase.ReadProperties(new MemoryStream(bytes, writable: false)) : null;
+    public PostSetup.MsiPackage? ReadMsi(string path) => TryReadBytes(path) is { } bytes ? PostSetup.MsiDatabase.Read(new MemoryStream(bytes, writable: false)) : null;
+
+    public string? ReadAppName(string path) => TryReadBytes(path) is { } bytes ? Components.AppPackage.ReadName(new MemoryStream(bytes, writable: false)) : null;
 
     public Execution.VolumeSpace? GetVolumeSpace(string path) => Space;
 
@@ -214,12 +218,17 @@ public sealed class PhysicalPlanInputs : IPlanInputs
 
     public Guid? ReadImageId(string path) => Imaging.WimEditions.ReadId(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
 
-    public IReadOnlyDictionary<string, string>? ReadMsiProperties(string path)
+    public PostSetup.MsiPackage? ReadMsi(string path) => ReadFile(path, PostSetup.MsiDatabase.Read);
+
+    public string? ReadAppName(string path) => ReadFile(path, Components.AppPackage.ReadName);
+
+    private static T? ReadFile<T>(string path, Func<Stream, T?> read)
+        where T : class
     {
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            return PostSetup.MsiDatabase.ReadProperties(file);
+            return read(file);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

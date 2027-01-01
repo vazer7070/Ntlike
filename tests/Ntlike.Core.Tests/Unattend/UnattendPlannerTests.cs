@@ -71,8 +71,8 @@ public sealed class UnattendPlannerTests
     [Theory]
     [InlineData(false, false, 0)]
     [InlineData(true, false, 2)]
-    [InlineData(false, true, 4)]
-    [InlineData(true, true, 4)]
+    [InlineData(false, true, 6)]
+    [InlineData(true, true, 6)]
     public void Old_answer_files_never_win_over_the_new_one(bool embed, bool remove, int deleted)
     {
         var preset = PresetWith(u => { u.EmbedInImage = embed; u.RemoveExisting = remove; u.Enabled = embed; });
@@ -85,6 +85,7 @@ public sealed class UnattendPlannerTests
         Assert.Equal(deleted, paths.Count);
         Assert.Equal(deleted > 0, paths.Contains(@"C:\NTLike\Mount\Install\Windows\Panther\Unattend\unattend.xml"));
         Assert.Equal(remove, paths.Contains(@"C:\NTLike\Mount\Install\Windows\System32\Sysprep\unattend.xml"));
+        Assert.Equal(remove, paths.Contains(@"C:\NTLike\Mount\Install\autounattend.xml"));
         if (embed || remove)
         {
             var plan = new PlanBuilder().Build(preset, TestContexts.IsoRequest(6));

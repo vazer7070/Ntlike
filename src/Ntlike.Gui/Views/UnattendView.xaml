@@ -12,7 +12,7 @@
       <CheckBox Content="Créer le fichier de réponses" Margin="0,4,28,4" IsChecked="{Binding IsEnabled}" />
       <CheckBox Content="Sur le support" Margin="0,4,20,4" IsChecked="{Binding WriteToMedia}" IsEnabled="{Binding IsEnabled}" ToolTip="autounattend.xml à la racine" />
       <CheckBox Content="Dans l'image" Margin="0,4,28,4" IsChecked="{Binding EmbedInImage}" IsEnabled="{Binding IsEnabled}" ToolTip="Windows\Panther\unattend.xml" />
-      <CheckBox Content="Supprimer l'ancien de l'image" Margin="0,4" IsChecked="{Binding RemoveExisting}" ToolTip="Windows\Panther, Panther\Unattend, System32\Sysprep" />
+      <CheckBox Content="Supprimer l'ancien de l'image" Margin="0,4" IsChecked="{Binding RemoveExisting}" ToolTip="Windows\Panther, System32\Sysprep, racine du disque" />
     </WrapPanel>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" Visibility="{Binding ImageFilesText, Converter={StaticResource NullToVisibility}}">
       <Button DockPanel.Dock="Right" Content="Reprendre…" Style="{StaticResource LinkButton}" Margin="12,0,0,0" Command="{Binding ImportFromImageCommand}" />

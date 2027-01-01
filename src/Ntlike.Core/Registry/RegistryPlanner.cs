@@ -8,6 +8,7 @@ using Ntlike.Core.Files;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -171,6 +172,12 @@ public static class RegistryPlanner
         if (AddAppsReturnPolicy(context, batch))
         {
             sources.Add("applications retirées");
+        }
+
+        if (context.Preset.Unattend.RemoveExisting
+            && batch.Add([new RegistryOperation { Kind = RegistryOperationKind.DeleteValue, Key = ImageAnswerFiles.RegistryKey, Name = ImageAnswerFiles.RegistryValue, OnlyIfKeyExists = true }], "unattend.removeExisting") > 0)
+        {
+            sources.Add("ancien fichier de réponses");
         }
 
         if (batch.UserClasses.Count > 0)
@@ -826,7 +833,7 @@ public static class RegistryPlanner
     private static bool AddAppsReturnPolicy(PlanContext context, OperationBatch batch)
     {
         const string Path = "components.blockAppsReturn";
-        if (context.Preset.Components?.BlockAppsReturn != true || AppsReturnPolicy.Families(context.Preset) is not { Count: > 0 } families)
+        if (context.Preset.Components?.BlockAppsReturn != true || AppsReturnPolicy.Families(context.Preset, InstalledApps(context)) is not { Count: > 0 } families)
         {
             return false;
         }
@@ -862,6 +869,14 @@ public static class RegistryPlanner
         batch.Report.Add(new ReportEntry(ReportSections.Settings, ReportStatus.Changed, "Retour des applications bloqué") { Detail = string.Join(", ", families) });
         return true;
     }
+
+    /// <summary>Noms écrits dans les paquets d'applications que le preset installe.</summary>
+    private static IEnumerable<string> InstalledApps(PlanContext context) =>
+        (context.Preset.Features?.AddAppx ?? []).Where(a => a is { Enabled: true }).Select(a => a.PackagePath)
+            .Concat((context.Preset.PostSetup?.Software ?? []).Where(s => s is { Enabled: true, Kind: SoftwareKind.Msix }).Select(s => s.Source))
+            .Select(p => PlanningSupport.ExpandPath(context, p, out _))
+            .Select(p => p is null ? null : context.Inputs.ReadAppName(p))
+            .OfType<string>();
 
     private static bool AddOem(PlanContext context, OperationBatch batch)
     {

@@ -233,7 +233,8 @@ la build et les informations de l'édition montée, le blob de jonction (méthod
 Avec `WriteToMedia` aussi : NTL-UNATT-070 (installée depuis le support, l'édition reçoit `autounattend.xml`, qui remplace
 la copie intégrée).
 
-`RemoveExisting` (étape `unattend.remove`) supprime d'abord les fichiers de réponses déjà dans l'image (`ImageAnswerFiles.Locations`).
+`RemoveExisting` (étape `unattend.remove`) supprime d'abord les fichiers de réponses déjà dans l'image (`ImageAnswerFiles.Locations`, dans l'ordre de
+« Windows Setup Automation Overview »), et l'étape du registre la valeur `HKLM\SYSTEM\Setup\UnattendFile`, lue avant eux.
 Le fichier intégré étant écrit dans `Windows\Panther`, ceux de `Windows\Panther\Unattend`, que Windows lit avant lui, sont
 supprimés dans tous les cas.
 
