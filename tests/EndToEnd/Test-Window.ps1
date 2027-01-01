@@ -143,7 +143,12 @@ function Save-Facts([IO.FileInfo] $File) {
     $edition = Get-WindowsImage -ImagePath $File.FullName -Index $Index
     Write-Host ('{0} : {1}, {2}, {3}' -f $edition.ImageName, $edition.EditionId, $edition.Version, ($edition.Languages -join ' '))
     Mount-Install $File.FullName $Index $mount -ReadOnly
-    try { $facts = Get-NameList (Read-Image $mount) } finally { Dismount-Install }
+    try {
+        $facts = Get-NameList (Read-Image $mount)
+        # La fenêtre lit la liste de dism.exe : un nom qu'il ne donne pas n'est pas un défaut de la page.
+        $listed = @(& "$env:SystemRoot\System32\dism.exe" /English "/Image:$mount" /Get-Features | Select-String '^Feature Name : (.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() })
+        Write-Host "dism.exe : $($listed.Count) fonctionnalités ; absentes de sa liste : $((Get-Missing $facts.features $listed) -join ', ')"
+    } finally { Dismount-Install }
     $facts.name = "$($edition.ImageName)"
     $facts.editionId = "$($edition.EditionId)"
     # « 10.0.26200.6584 » : la page montre « 26200.6584 ».

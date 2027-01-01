@@ -72,7 +72,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
             Step("Construction arrêtée", Stop, Built);
         }
 
-        Step("Fermeture", Close);
+        Step("Fermeture", leaves ? CloseWhileReading : Close);
     }
 
     /// <summary>Une étape, puis ce qui s'est passé pendant ce temps : erreurs, boîtes oubliées, ralentissements.</summary>
@@ -173,9 +173,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         Go("Tâches planifiées");
         user.Wait("tâches lues", () => user.Has<Button>("Tout développer"), plan.ReadTime);
         user.Click("Tout développer");
-        // La liste compte aussi les dossiers.
-        var folders = facts.Tasks.SelectMany(Folders).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-        List("tâches et dossiers", null, null, "Tâches planifiées", facts.Tasks, facts.Tasks.Count + folders);
+        List("tâches et dossiers", null, null, "Tâches planifiées", facts.Tasks, [.. ShownFolders(facts.Tasks)]);
         Go("Mises à jour");
         log.Line("mises à jour : " + string.Join(" / ", user.Texts().Take(8)));
         Go("Pilotes");
@@ -192,7 +190,8 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
     }
 
     /// <summary>Une liste : son nombre de lignes, puis deux de ses noms cherchés dans la page.</summary>
-    private void List(string what, string? selector, string? kind, string list, IReadOnlyList<string> expected, int? count = null, bool isExact = true, bool search = true)
+    /// <param name="folders">Dossiers que la liste montre en plus.</param>
+    private void List(string what, string? selector, string? kind, string list, IReadOnlyList<string> expected, IReadOnlyList<string>? folders = null, bool isExact = true, bool search = true)
     {
         if (selector is not null)
         {
@@ -201,13 +200,20 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
 
         // Une liste pas encore lue est vide, ce qui peut être le nombre attendu.
         user.WaitForRest(plan.ReadTime);
-        var wanted = count ?? expected.Count;
-        var isRead = user.IsTrueWithin(() => user.Has<ItemsControl>(list) && (isExact ? user.Count(list) == wanted : user.Count(list) > 0), plan.ReadTime);
+        var wanted = expected.Count + (folders?.Count ?? 0);
+        var isRead = user.IsTrueWithin(() => user.Has<ItemsControl>(list) && (isExact ? user.Count(list) == wanted : user.Count(list) > 0));
         var shown = user.Has<ItemsControl>(list) ? user.Count(list) : 0;
         log.Check(what, isRead, isExact ? $"{shown} lignes, {wanted} d'après DISM et le registre" : $"{shown} lignes, {wanted} d'après DISM");
         if (!isRead)
         {
-            log.Evidence($"« {list} »", user.Rows(list, 4).Append(string.Join(" / ", user.Texts().Take(12))));
+            var names = user.Identities(list);
+            log.Evidence($"« {list} »",
+            [
+                "absents de la page : " + Differing([.. expected, .. folders ?? []], names),
+                "seulement dans la page : " + Differing(names, [.. expected, .. folders ?? []]),
+                .. user.Rows(list, 4),
+                string.Join(" / ", user.Texts().Take(12)),
+            ]);
             return;
         }
 
@@ -243,6 +249,20 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
     private IEnumerable<string> Samples(IReadOnlyList<string> names) =>
         names.Count == 0 ? [] : new[] { names[names.Count / 3], names[names.Count * 4 / 5] }.Distinct().Take(plan.Pictures is null ? 1 : 2);
 
+    private static string Differing(IEnumerable<string> names, IEnumerable<string> others)
+    {
+        var found = names.Except(others, StringComparer.OrdinalIgnoreCase).ToList();
+        return found.Count == 0 ? "aucun" : $"{found.Count} ({string.Join(" ; ", found.Take(12))})";
+    }
+
+    /// <summary>Dossiers montrés par la page : celui qui n'en contient qu'un autre est réuni à lui.</summary>
+    private static IEnumerable<string> ShownFolders(IReadOnlyList<string> tasks)
+    {
+        var folders = tasks.SelectMany(Folders).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var contents = tasks.Concat(folders).ToLookup(p => p[..p.LastIndexOf('\\')], StringComparer.OrdinalIgnoreCase);
+        return folders.Where(f => contents[f].Skip(1).Any() || !folders.Contains(contents[f].First()));
+    }
+
     private static IEnumerable<string> Folders(string task)
     {
         for (var i = task.LastIndexOf('\\'); i > 0; i = task.LastIndexOf('\\', i - 1))
@@ -260,7 +280,7 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         {
             var time = Go(page);
 
-            // Une page quittée arrête le DISM qui la lit : l'image, elle, sert encore. Leave l'essaie à part.
+            // Quitter une page pendant sa lecture est essayé à part : Leave.
             try
             {
                 user.WaitForRest(plan.ReadTime);
@@ -646,6 +666,8 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         }
 
         log.Check("aucune image montée, aucun programme en marche", mounted.Count + tools.Count == 0, mounted.Count + tools.Count == 0 ? null : string.Join(", ", mounted.Concat(tools)));
+        var hives = machine.LoadedHives();
+        log.Check("aucune ruche d'image chargée", hives.Count == 0, hives.Count == 0 ? null : string.Join(", ", hives));
     }
 
     // ----- g. Arrêt -----
@@ -731,6 +753,19 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         user.WaitForRest();
 
         // L'essai a pu laisser un preset modifié : la question est normale, et peut ne pas venir.
+        dialogs.Expect("Preset non enregistré", true);
+        user.CloseWindow();
+        dialogs.TakeUnused();
+    }
+
+    /// <summary>Ferme la fenêtre pendant que DISM lit l'image : rien n'est demandé, et l'image se démonte une fois cette lecture finie.</summary>
+    private void CloseWhileReading()
+    {
+        Go("Fonctionnalités");
+        user.WaitForRest(plan.ReadTime);
+        user.Click("Actualiser");
+        log.Line(user.IsTrueWithin(() => user.Bars().Any(b => b.Value is null), TimeSpan.FromSeconds(5)) ? "lecture en cours à la fermeture" : "lecture finie avant la fermeture");
+        Thread.Sleep(plan.LeaveAfter);
         dialogs.Expect("Preset non enregistré", true);
         user.CloseWindow();
         dialogs.TakeUnused();

@@ -136,6 +136,9 @@ internal interface IJourneyMachine
     /// <summary>Dossiers où une image est montée.</summary>
     IReadOnlyList<string> MountedImages();
 
+    /// <summary>Ruches d'une image encore chargées dans le registre.</summary>
+    IReadOnlyList<string> LoadedHives();
+
     /// <summary>Programmes de construction encore en marche.</summary>
     IReadOnlyList<string> RunningTools();
 

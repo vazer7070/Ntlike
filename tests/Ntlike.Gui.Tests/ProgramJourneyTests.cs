@@ -101,6 +101,8 @@ internal sealed class ProgramBench : IJourneyMachine, IDisposable
 
     public IReadOnlyList<string> MountedImages() => [];
 
+    public IReadOnlyList<string> LoadedHives() => [];
+
     public IReadOnlyList<string> RunningTools() => [];
 
     public IReadOnlyList<string> TakeErrors() => WpfHost.Run(_bindings.TakeErrors);

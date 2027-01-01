@@ -157,6 +157,8 @@ internal sealed class JourneyBench : IJourneyMachine, IDisposable
 
     public IReadOnlyList<string> MountedImages() => _programs.Mounted;
 
+    public IReadOnlyList<string> LoadedHives() => [];
+
     public IReadOnlyList<string> RunningTools() => _programs.Running;
 
     public IReadOnlyList<string> TakeErrors() => WpfHost.Run(() =>

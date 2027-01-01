@@ -270,6 +270,13 @@ internal sealed class RealJourney : IJourneyMachine
         }).OfType<string>().Where(path => path.TrimStart('\\', '?').StartsWith(_work, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
+    public IReadOnlyList<string> LoadedHives()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\hivelist");
+        var folder = Path.GetFullPath(_work)[2..];
+        return (key?.GetValueNames() ?? []).Where(name => (key!.GetValue(name) as string)?.Contains(folder, StringComparison.OrdinalIgnoreCase) == true).ToList();
+    }
+
     public IReadOnlyList<string> RunningTools() =>
         Tools().Where(t => !_toolsBefore.Contains(t.Id)).Select(t => $"{t.Name} ({t.Id})").ToList();
 

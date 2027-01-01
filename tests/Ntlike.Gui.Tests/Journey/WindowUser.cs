@@ -12,6 +12,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Ntlike.App.ViewModels;
+using Ntlike.App.ViewModels.Integrate;
+using Ntlike.App.ViewModels.Registry;
+using Ntlike.App.ViewModels.Remove;
 
 namespace Ntlike.Gui.Tests.Journey;
 
@@ -131,6 +134,16 @@ internal sealed class WindowUser(Dispatcher dispatcher, Func<Window?> window)
         var control = Find<ItemsControl>(list, Root());
         return Enumerable.Range(0, control.Items.Count).Select(i => Container(control, i)).OfType<FrameworkElement>().Select(NameOf).ToList();
     });
+
+    /// <summary>Ce que désigne chaque ligne d'une liste, même hors de la vue : le nom que lui donnent DISM ou le registre.</summary>
+    public IReadOnlyList<string> Identities(string list) => Read(() => Find<ItemsControl>(list).Items.Cast<object>().Select(item => item switch
+    {
+        ComponentRow row => row.Identity,
+        ContentRow row => row.Id,
+        ServiceRow row => row.Name,
+        TaskRow row => row.Path,
+        _ => item.ToString() ?? string.Empty,
+    }).ToList());
 
     /// <summary>Texte des premières lignes d'une liste.</summary>
     public IReadOnlyList<string> Rows(string list, int count, bool inWindow = false) => Read(() =>
