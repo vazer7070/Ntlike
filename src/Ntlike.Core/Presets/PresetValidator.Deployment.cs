@@ -4,6 +4,7 @@ using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Network;
 using Ntlike.Core.Deployment.Wds;
 using Ntlike.Core.Security;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -306,6 +307,11 @@ public static partial class PresetValidator
                     "unattend.computerNameMode",
                     "Modèle de nom : seule la machine de référence le reçoit, pas les postes déployés par FOG.",
                     "Un poste déployé prend le nom de son hôte FOG.");
+            }
+
+            if (f.InstallClient && ComputerNamePrompt.IsAsked(U))
+            {
+                FogWarning("NTL-FOG-124", "unattend.computerNameMode", "Le client FOG remplacera le nom saisi par celui de l'hôte.");
             }
         }
 

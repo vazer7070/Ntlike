@@ -20,6 +20,7 @@ public static class ValidationIssues
         ["NTL-DOM-018"] = ["NTL-DOM-114"],
         ["NTL-DOM-019"] = ["NTL-DOM-122"],
         ["NTL-DOM-025"] = ["NTL-DOM-118"],
+        ["NTL-DOM-027"] = ["NTL-FOG-124"],
         ["NTL-DOM-028"] = ["NTL-DOM-119"],
         ["NTL-FILE-002"] = ["NTL-FILE-102"],
         ["NTL-FILE-003"] = ["NTL-FILE-106"],

@@ -1865,7 +1865,7 @@ Ces codes ne viennent pas d'un preset, mais de `ntlike image convert`, `edit` et
 | `NTL-FOG-121` | Avertissement | Identifiant de système FOG qui ne correspond pas à un Windows récent. |
 | `NTL-FOG-122` | Avertissement | Système FOG 99 (« Other ») : aucun nom d'ordinateur écrit sur le disque déployé, images redimensionnables refusées. |
 | `NTL-FOG-123` | Avertissement | Jonction après l'installation (choisie, ou due à `computerNameFallback: none` ou à un nom demandé) avec le kit de capture : seule la machine de référence est jointe, pas les postes déployés à partir de son image. |
-| `NTL-FOG-124` | Avertissement | Modèle de nom avec le kit de capture : seule la machine de référence reçoit ce nom. |
+| `NTL-FOG-124` | Avertissement | Nom que les postes déployés ne gardent pas : modèle avec le kit de capture (seule la machine de référence le reçoit), ou nom demandé avec le client FOG (il donne celui de l'hôte). |
 | `NTL-FOG-125` | Erreur | Client FOG à installer sans paquet, ou sans programme pour Linux : indiquez `clientMsiPath` ou `clientDownloadUrl`. |
 | `NTL-FOG-126` | Erreur | Adresse de téléchargement du client FOG invalide, ou en http sans empreinte `clientMsiSha256`. |
 | `NTL-FOG-127` | Erreur | Empreinte SHA-256 du client FOG ou de l'autorité de FOG invalide. |
