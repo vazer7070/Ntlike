@@ -44,9 +44,9 @@ Le script (`Pxe-WdsBoot.ps1`) :
   `Boot\NTLike\windows.ipxe`, le menu des images de WDS : wimboot en démarre une, lue par IIS, sinon par TFTP. wimboot prend `bootmgfw.efi`, `BCD` et `boot.sdi` dans l'image ; ce qui
   y manque vient du serveur. `Setup.exe` ne trouve plus WDS dans la réponse PXE : `winpeshl.ini` le lui donne (`/wds /wdsdiscover /wdsserver:`), un fichier par adresse du serveur.
   Pas de wimboot en BIOS : une image de 784 Mo n'y était pas arrivée en 230 s.
-- L'ordre des images est celui de WDS (`DisplayOrder`, puis le nom). Une image sans accent dans son nom de fichier passe par TFTP ; les autres demandent IIS.
-- La tâche `NTLike-WDS` relance la copie du script (`-Refresh`, compte SYSTEM) 15 s après l'événement BINLSVC 1305, que WDS écrit quand il refait ses données de démarrage, et
-  toutes les heures. Elle ne redémarre jamais WDS, et s'arrête sans bruit quand son rôle est parti.
+- La première image est celle par défaut de WDS (`BINLSVC\BootImages\x64uefi` puis `x64`, valeur `BootImagePath`) ; les autres suivent `DisplayOrder`, puis le nom. Une image sans accent dans son nom de fichier passe par TFTP ; les autres demandent IIS.
+- La tâche `NTLike-WDS` relance la copie du script (`-Refresh`, compte SYSTEM) 15 s après l'événement BINLSVC 1305, que WDS écrit quand il refait ses données de démarrage (service
+  démarré, image ajoutée, désactivée, renommée ou retirée), et toutes les heures. Elle ne redémarre jamais WDS, et s'arrête sans bruit quand son rôle est parti.
 - État, copies et script de la tâche sont dans `%ProgramFiles%\NTLike\WDS`, où seuls les administrateurs écrivent. `state.json` est échangé d'un coup, avant chaque changement. Un
   fichier que personne d'autre n'a touché est reconnu à son empreinte ; un programme de Windows remis par WDS est remplacé et devient la copie à rendre ; ce qu'un administrateur a
   changé est gardé par la tâche, et copié en `.old` par un nouveau lancement.
@@ -167,6 +167,7 @@ il monte la racine d'un Linux et y écrit `/etc/hostname` et `/etc/hosts`, avec 
 | Point | Prouvé par |
 |---|---|
 | iPXE par WDS | BIOS, UEFI et UEFI par le shim d'Ubuntu (Secure Boot coupé) : programme, script, `boot.ipxe`, noyau, initrd. Entrée Windows, images par TFTP puis par le web : en BIOS, le programme de WDS relit le serveur, le fichier et l'option 252 (`temoin.sh`, iPXE 2.0.0) ; en UEFI, wimboot lance le `bootmgfw.efi` de l'image |
+| `Set-NtlikeWdsBoot.ps1`, sur un vrai Windows Server 2025 et avec deux machines Hyper-V | menu de NTLike sans touche, en BIOS (10 s), en UEFI (14 s) et avec Secure Boot (9 s) ; Windows PE par le menu, en BIOS (143 s, par TFTP) et en UEFI (24 s, par IIS) ; `Setup.exe` lancé avec l'adresse de WDS ; image ajoutée, désactivée, renommée ou retirée suivie en moins de 20 s ; `-Remove` rend les fichiers, le registre et les réglages d'origine, et WDS seul démarre de nouveau Windows (`Test-WdsMachines.ps1`, `Test-Wds.ps1`) |
 | iPXE par WDS vers un serveur FOG | BIOS et UEFI, sans menu : `default.ipxe` lu en TFTP sur une autre machine, `next-server` à son adresse (serveur simulé) |
 | Publication du WinPE | `FogPublisher` : fichiers identiques une fois relus par HTTP, seconde publication sans écriture, un seul fichier modifié renvoyé |
 | `dhcpd.conf`, `kea-dhcp4.conf`, `dnsmasq-proxy.conf` (à côté d'un autre DHCP) | BIOS (iPXE de QEMU), UEFI x64 (OVMF, PXE puis « UEFI HTTPv4 ») : fichier de démarrage, `default.ipxe`, `boot.php`, menu de FOG avec l'entrée de NTLike |
@@ -194,7 +195,7 @@ mot de passe que si cette clé est approuvée : première connexion dans les 24 
 
 Reste à essayer :
 
-- `Set-NtlikeWdsBoot.ps1` de bout en bout sur un vrai serveur : des machines Hyper-V ont suivi le même chemin, mis en place à la main (`Test-WdsMachines.ps1`) ;
+- Windows par le menu d'un poste UEFI dont Secure Boot est activé : aucun modèle d'Hyper-V n'accepte à la fois les programmes de Windows et le shim d'iPXE ;
 - la création du disque et la machine Hyper-V de la capture, sur un vrai Windows ;
 - le WinPE du kit par le menu de FOG (l'essai emploie un chargeur factice, non signé) et un vrai ordinateur, dont l'UEFI ARM64 et 32 bits ;
 - un disque GPT avec ses partitions EFI et de récupération : l'essai emploie un disque MBR d'une partition NTFS ;

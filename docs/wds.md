@@ -99,8 +99,8 @@ Pour installer Linux ou ouvrir le menu de FOG depuis un serveur WDS, sans perdre
 
 - iPXE démarre sans touche. En BIOS, WDS demande ensuite F12 s'il est réglé ainsi ; pour l'éviter :
   `wdsutil /Set-Server /PxePromptPolicy /Known:NoPrompt /New:NoPrompt`.
-- La tâche planifiée `NTLike-WDS` suit les images : ajoutées, aussitôt ; renommées, désactivées ou retirées, dans l'heure. Elle remet iPXE si WDS a remis
-  ses programmes. Son dernier passage est dans `%ProgramFiles%\NTLike\WDS\journal.txt`.
+- La tâche planifiée `NTLike-WDS` suit aussitôt les images ajoutées, renommées, désactivées ou retirées. L'image par défaut de WDS est la première du menu.
+  Elle remet iPXE si WDS a remis ses programmes. Son dernier passage est dans `%ProgramFiles%\NTLike\WDS\journal.txt`.
 - Un fichier changé à la main reste tel quel. Le script, relancé, le remplace et en garde une copie (`.old`).
 - `-Remove` remet les programmes, les fichiers et IIS comme avant, sauf ce qui a été changé depuis, même si WDS a été désinstallé.
 - Un serveur donné par son nom est remplacé par son adresse à l'écriture des fichiers : les générer de nouveau si l'adresse change.

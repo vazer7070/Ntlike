@@ -384,7 +384,7 @@ function Get-NtlikePlainText {
 }
 
 function Get-NtlikeImage {
-    # Images de démarrage activées, dans l'ordre de WDS.
+    # Images de démarrage activées : celle par défaut de WDS, puis son ordre.
     param([string]$Architecture)
     $files = @(Get-ChildItem -LiteralPath (Join-Path $root ('Boot\' + $Architecture + '\Images')) -Filter '*.wim' -File -ErrorAction SilentlyContinue |
         Where-Object { $_.Extension -eq '.wim' } | Sort-Object -Property Name)
@@ -421,7 +421,9 @@ function Get-NtlikeImage {
         [pscustomobject]@{ File = $file; Name = $shown; Order = $order }
     })
 
-    return $found | Sort-Object -Property Order, Name
+    $default = @(($Architecture + 'uefi'), $Architecture | ForEach-Object { Get-NtlikeValue -Key ($serverKey + '\BootImages\' + $_) -Name 'BootImagePath' } | Where-Object { [string]$_ -ne '' }) | Select-Object -First 1
+    $default = "$default".Replace('/', '\').TrimStart('\')
+    return $found | Sort-Object -Property { 'Boot\' + $Architecture + '\Images\' + $_.File.Name -ne $default }, Order, Name
 }
 
 function Get-NtlikeWindowsScript {
@@ -829,11 +831,15 @@ function Publish-NtlikeFolder {
 }
 
 function Test-NtlikeWeb {
-    # Lit un fichier du dossier à son adresse web, comme un poste : une image de WDS s'il y en a une.
+    # Lit un fichier du dossier à son adresse web, comme un poste ; de WDS, seules les images sont lues ainsi.
     param([string]$Url, [string]$Folder)
-    $file = Get-ChildItem -LiteralPath $Folder -Recurse -File -Force | Sort-Object -Property { $_.Extension -ne '.wim' } | Select-Object -First 1
+    $isWds = $Folder -eq (Join-Path $root 'Boot')
+    $file = Get-ChildItem -LiteralPath $Folder -Recurse -File -Force | Where-Object { -not $isWds -or $_.Extension -eq '.wim' } | Select-Object -First 1
     if ($null -eq $file) {
-        Write-NtlikeWarning ('Dossier vide : ' + $Folder)
+        if (-not $isWds) {
+            Write-NtlikeWarning ('Dossier vide : ' + $Folder)
+        }
+
         return
     }
 

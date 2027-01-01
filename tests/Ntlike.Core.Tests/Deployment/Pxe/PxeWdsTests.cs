@@ -304,6 +304,31 @@ public sealed class PxeWdsTests : IDisposable
         Assert.Contains("FOLDERS|False", result);
     }
 
+    /// <summary>L'image par défaut de WDS, celle des postes UEFI d'abord, est la première du menu et part sans touche.</summary>
+    [Theory]
+    [InlineData("", "", "ancienne.wim nouvelle.wim winpe.wim")]
+    [InlineData(@"Boot\x64\Images\winpe.wim", "", "winpe.wim ancienne.wim nouvelle.wim")]
+    [InlineData(@"Boot\x64\Images\winpe.wim", @"\boot\X64\images\Nouvelle.wim", "nouvelle.wim ancienne.wim winpe.wim")]
+    [InlineData(@"Boot\x86\Images\winpe.wim", "", "ancienne.wim nouvelle.wim winpe.wim")]
+    public void Default_image_of_wds_comes_first(string bios, string uefi, string expected)
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer(withIis: false, $$"""
+            foreach ($name in 'ancienne', 'nouvelle', 'winpe') { Add-FakeImage -File ($name + '.wim') -Name $name }
+            $images = $wds + '\WDSPXE\Providers\BINLSVC\BootImages\'
+            $global:Fake.Registry[$images + 'x64'].BootImagePath = '{{bios}}'
+            $global:Fake.Registry[$images + 'x64uefi'].BootImagePath = '{{uefi}}'
+            Install
+            'ORDER|' + (@([regex]::Matches((Read-Remote 'Boot/NTLike/windows.ipxe'), '(?m)^item \S+ (\S+)$') | ForEach-Object { $_.Groups[1].Value + '.wim' }) -join ' ')
+            """);
+
+        Assert.Contains("ORDER|" + expected, result);
+    }
+
     /// <summary>La première image de démarrage apporte le programme UEFI de Windows : la tâche planifiée remet iPXE et offre l'image, sans redémarrer WDS.</summary>
     [Fact]
     public void Image_added_later_is_followed_by_the_task()
@@ -314,7 +339,7 @@ public sealed class PxeWdsTests : IDisposable
         }
 
         var result = RunServer(withIis: true, """
-            Install
+            & $server 3>&1 6>$null | ForEach-Object { 'WARN|' + $_ }
             $task = [xml]$global:Fake.Tasks['NTLike-WDS']
             'TASK|' + $task.Task.Principals.Principal.UserId + '|' + $task.Task.Actions.Exec.Arguments.Replace($env:ProgramFiles, '').Replace('/', '\')
             'EVENT|' + $task.Task.Triggers.EventTrigger.Subscription
@@ -339,6 +364,7 @@ public sealed class PxeWdsTests : IDisposable
 
         Assert.Contains(@"TASK|S-1-5-18|-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""\NTLike\WDS\Set-NtlikeWdsBoot.ps1"" -Refresh", result);
         Assert.Contains("EVENT|<QueryList><Query Id=\"0\" Path=\"Application\"><Select Path=\"Application\">*[System[Provider[@Name='BINLSVC'] and EventID=1305]]</Select></Query></QueryList>", result);
+        Assert.DoesNotContain(result, l => l.StartsWith("WARN|", StringComparison.Ordinal));
         Assert.Contains("NONE|True", result);
         Assert.Contains("WDS|Windows x64 wdsmgfw.efi", result);
         Assert.Contains("IPXE|ipxe/secureboot/snponly-shimx64.efi", result);

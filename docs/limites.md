@@ -90,13 +90,12 @@ Ce qui a été essayé est dans [fog.md](fog.md#ce-qui-a-été-essayé). Restent
 
 ### WDS et kit réseau
 
-L'import dans WDS a été essayé sur un vrai Windows Server 2025. Des machines Hyper-V, BIOS et UEFI, y ont démarré iPXE par WDS sans touche, puis Windows
-depuis le menu, avec les mêmes programmes et les mêmes lignes que `Set-NtlikeWdsBoot.ps1`, mis en place à la main. Ce script, son retrait et sa tâche planifiée
-ne sont essayés que sur un serveur simulé. Restent à vérifier :
+L'import dans WDS et `Set-NtlikeWdsBoot.ps1` ont été essayés sur un vrai Windows Server 2025. Des machines Hyper-V, BIOS et UEFI, y ont démarré le menu de
+NTLike sans touche, avec Secure Boot aussi, puis Windows PE depuis ce menu. La tâche planifiée a suivi les images de WDS, et `-Remove` a rendu le serveur
+comme avant. Restent à vérifier :
 
-- `Set-NtlikeWdsBoot.ps1` de bout en bout sur un vrai serveur ;
 - WDS, FOG et Linux sur de vrais postes ;
-- Secure Boot activé, les postes ARM64 et UEFI 32 bits ;
+- Windows depuis le menu avec Secure Boot, les postes ARM64 et UEFI 32 bits ;
 - le kit réseau et la gestion du serveur depuis la page **WDS**.
 
 ### Images Linux

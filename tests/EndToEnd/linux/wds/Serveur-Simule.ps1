@@ -218,8 +218,8 @@ if (Test-Path $State) {
 else {
     # Programmes que Windows Server garde, et ceux qu'il met dans RemoteInstall : aucun pour les postes UEFI tant qu'aucune image n'est ajoutée.
     $bios = 'abortpxe.com', 'bootmgr.exe', 'pxeboot.com', 'pxeboot.n12', 'wdsnbp.com'
-    $kept = @{ x86 = $bios + 'bootmgfw.efi'; x64 = $bios + 'bootmgfw.efi', 'wdsmgfw.efi'; arm64 = @() }
-    $served = @{ x86 = $bios + 'default.bcd'; x64 = $bios + 'bootmgfw.efi', 'default.bcd'; arm64 = @('default.bcd') }
+    $kept = @{ x86 = $bios + 'bootmgfw.efi'; x64 = $bios + @('bootmgfw.efi', 'wdsmgfw.efi'); arm64 = @() }
+    $served = @{ x86 = $bios + @('default.bcd', 'default.bcd.LOG2'); x64 = $bios + @('bootmgfw.efi', 'default.bcd', 'default.bcd.LOG2'); arm64 = @('default.bcd', 'default.bcd.LOG2') }
     foreach ($architecture in 'x86', 'x64', 'arm64') {
         foreach ($name in $kept[$architecture]) { Set-FakeFile (Join-Path $env:SystemRoot "System32/RemInst/Boot/$architecture/$name") "Windows $architecture $name" }
         foreach ($name in $served[$architecture]) { Set-FakeFile (Join-Path $remote "Boot/$architecture/$name") "Windows $architecture $name" }
@@ -228,6 +228,7 @@ else {
     $null = New-Item -ItemType Directory -Force $env:ProgramData, $env:ProgramFiles, (Join-Path $env:SystemRoot 'System32/Tasks')
 
     $bootPrograms = $wds + '\WDSPXE\Providers\BINLSVC\BootPrograms\'
+    $bootImages = $wds + '\WDSPXE\Providers\BINLSVC\BootImages\'
     $global:Fake = @{
         Registry = @{
             ($wds + '\WDSTFTP') = @{ RootFolder = $remote; ReadFilter = @('\boot\*', '\tmp\*', 'boot\*', 'tmp\*') }
@@ -237,6 +238,11 @@ else {
             ($bootPrograms + 'x64') = @{ 'Default' = 'boot\x64\pxeboot.com'; 'N12' = 'boot\x64\pxeboot.n12' }
             ($bootPrograms + 'arm') = @{ 'Default' = 'boot\arm\bootmgfw.efi'; 'N12' = 'boot\arm\bootmgfw.efi' }
             ($bootPrograms + 'arm64') = @{ 'Default' = 'boot\arm64\bootmgfw.efi'; 'N12' = 'boot\arm64\bootmgfw.efi' }
+            # Image par défaut, que wdsutil /Set-Server /BootImage choisit.
+            ($bootImages + 'x86') = @{ 'Default' = ''; 'BootImagePath' = '' }
+            ($bootImages + 'x64') = @{ 'Default' = ''; 'BootImagePath' = '' }
+            ($bootImages + 'x64uefi') = @{ 'BootImagePath' = '' }
+            ($bootImages + 'arm64') = @{ 'Default' = ''; 'BootImagePath' = '' }
         }
         Services = @{ WDSServer = 'Running'; W3SVC = 'Stopped'; WAS = 'Stopped' }
         Features = @('WDS', 'WDS-Deployment')
@@ -400,7 +406,7 @@ Set-Item -Path 'function:global:icacls.exe' -Value {
     $global:LASTEXITCODE = 0
 }
 function New-NetFirewallRule { param($Name, $DisplayName, $Direction, $Protocol, $LocalPort, $Action) $global:Fake.Firewall = @($global:Fake.Firewall; "$Name $LocalPort"); Save-FakeServer }
-function Invoke-WebRequest { param([string]$Uri, [string]$Method, [switch]$UseBasicParsing, [int]$TimeoutSec) $global:Calls.Add("web $Uri"); if ($global:FakeWeb) { throw $global:FakeWeb } }
+function Invoke-WebRequest { param([string]$Uri, [string]$Method, [switch]$UseBasicParsing, [int]$TimeoutSec) $global:Calls.Add("web $Uri"); if ($global:FakeWeb) { throw $global:FakeWeb }; if ($Uri -match '\.LOG\d?$') { throw '(404)' } }
 function Remove-NetFirewallRule { [CmdletBinding()]param($Name) $global:Fake.Firewall = @($global:Fake.Firewall | Where-Object { $_ -notlike "$Name *" }); Save-FakeServer }
 
 if ($WithIis -and -not (Test-Path ($State + '.iis'))) { [Microsoft.Web.Administration.ServerManager]::Reset() }
