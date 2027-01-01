@@ -262,4 +262,12 @@ public static class DismCommand
             OutputKind = ProcessOutputKind.Dism,
         };
     }
+
+    /// <summary>
+    /// Remise en état d'un dossier de montage : démontage sans enregistrer, échec toléré. Un dossier où rien n'est plus monté est déjà en état : l'étape a pu
+    /// échouer avant le montage, ou après le démontage.
+    /// </summary>
+    internal static RunProcessAction Discard(IToolLocator tools, WorkspaceLayout layout, string mountDirectory, string description) =>
+        Create(tools, layout, DismArgs.UnmountImage(mountDirectory, commit: false), description)
+            with { SuccessExitCodes = [.. SuccessCodes, DismErrors.NothingMounted], AllowFailure = true };
 }

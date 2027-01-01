@@ -96,22 +96,24 @@ public sealed class RecoveryPartitionSizeTests
                     ["NtlFreeMb"] = 250,
                     ["NtlPartitionMb"] = partition,
                     ["NtlPlaces"] = "fichier de réponses",
-                    ["NtlSizeFile"] = ps.PathOf("size.txt"),
+                    ["NtlSizeFile"] = ps.PathOf("global", "size.txt"),
                 });
         }
 
+        // Aucune étape n'a créé ce dossier quand le support contient déjà un install.wim.
+        Assert.False(Directory.Exists(ps.PathOf("global")));
         var small = Run(900, 1024);
         small.AssertSucceeded();
         Assert.Contains("Partition de récupération de 1024 Mo (fichier de réponses) : indiquez 1150 Mo, WinRE en fait 900.", small.Output, StringComparison.Ordinal);
         var entry = Assert.Single(small.Output.Split('\n').Select(l => ReportEntry.TryParse(l.Trim())).OfType<ReportEntry>());
         Assert.Equal((ReportSections.Deployment, "Partition de récupération trop petite : 1024 Mo"), (entry.Section, entry.Name));
         Assert.Equal("1150 Mo nécessaires : Winre.wim en fait 900, et ses mises à jour demandent 250 Mo libres", entry.Detail);
-        Assert.Equal("1150", File.ReadAllText(ps.PathOf("size.txt")));
+        Assert.Equal("1150", File.ReadAllText(ps.PathOf("global", "size.txt")));
 
         var enough = Run(774, 1024);
         enough.AssertSucceeded();
         Assert.DoesNotContain("WARNING", enough.Output, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("##ntlike", enough.Output, StringComparison.Ordinal);
-        Assert.Equal("1150", File.ReadAllText(ps.PathOf("size.txt")));
+        Assert.Equal("1150", File.ReadAllText(ps.PathOf("global", "size.txt")));
     }
 }

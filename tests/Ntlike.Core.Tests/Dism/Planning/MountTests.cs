@@ -72,6 +72,9 @@ public class MountTests
             scope.Rollback.OfType<RunProcessAction>().Select(a => a.Arguments));
         Assert.All(scope.Rollback.OfType<RunProcessAction>(), a => Assert.True(a.AllowFailure));
         Assert.Equal(2, ((RunProcessAction)scope.Rollback[0]).Retries);
+
+        // Une étape peut échouer alors que l'image est déjà démontée.
+        Assert.Contains(DismErrors.NothingMounted, ((RunProcessAction)scope.Rollback[0]).SuccessExitCodes);
     }
 
     [Fact]

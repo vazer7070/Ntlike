@@ -141,7 +141,7 @@ modèles `Templates/Dism`. Les commandes DISM directes passent par `DismCommand.
 | | `global:install.convert` | Prepare | Source .esd ou .swm : conversion en `Output\<nom>.wim`, ou dans la copie de travail que la demande nomme. |
 | | `global:install.copy` | Prepare | Source .wim dont la demande nomme une copie de travail (`BuildRequest.WorkingImagePath`) : copie simple, sans export. |
 | `Mount` | `<portée>:mount.verify` | Mount | Vérification du fichier image et du dossier de montage, sans portée : un dossier occupé par une autre image arrête le plan sans que le retour arrière démonte cette image. Le kit réseau reprend cette étape (`ImagePlanner.VerifyMountStep`, phase `Artifacts`). |
-| | `<portée>:mount` | Mount | Ouvre la portée de la cible ; retour arrière : `/Unmount-Image /Discard` (2 nouvelles tentatives en cas d'échec) puis `/Cleanup-Mountpoints`. |
+| | `<portée>:mount` | Mount | Ouvre la portée de la cible ; retour arrière : `/Unmount-Image /Discard` (2 nouvelles tentatives en cas d'échec ; 50, réponse de DISM pour un dossier où rien n'est monté, n'en est pas un) puis `/Cleanup-Mountpoints`. |
 | | `install#n:mount.check` | Mount | Image déjà montée (`Target.AlreadyMounted`) : script `CheckMounted.ps1`, aucune portée. |
 | `ApplySettings` | `install#n:settings.intl` | Settings | Édition d'installation uniquement. |
 | | `install#n:settings.associations` | Settings | `/Import-DefaultAppAssociations`. |

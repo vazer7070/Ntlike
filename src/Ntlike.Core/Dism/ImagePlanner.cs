@@ -615,8 +615,7 @@ public static partial class ImagePlanner
     {
         var actions = new List<PlanAction>
         {
-            DismCommand.Create(context, DismArgs.UnmountImage(target.MountDirectory, commit: false), $"Démontage sans enregistrer de {target.Label}")
-                with { AllowFailure = true, Retries = 2, RetryDelaySeconds = 10 },
+            DismCommand.Discard(context.Tools, context.Layout, target.MountDirectory, $"Démontage sans enregistrer de {target.Label}") with { Retries = 2, RetryDelaySeconds = 10 },
             DismCommand.Create(context, DismArgs.CleanupMountpoints(), "Nettoyage des points de montage DISM") with { AllowFailure = true },
         };
         if (workDirectory is not null)

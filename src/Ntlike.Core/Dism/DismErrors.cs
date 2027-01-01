@@ -60,6 +60,9 @@ public static class DismErrors
     /// <summary>Enregistrement refusé : un démontage précédent, arrêté par un fichier resté ouvert, n'a fait que la moitié du travail.</summary>
     internal const uint HalfUnmounted = 0xC142011D;
 
+    /// <summary>Réponse de <c>/Unmount-Image</c> quand rien n'est monté dans le dossier, lue sur DISM 10.0.26100.</summary>
+    internal const int NothingMounted = 50;
+
     private static readonly DismErrorEntry[] Entries =
     [
         // ----- Réussite -----

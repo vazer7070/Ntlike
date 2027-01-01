@@ -163,7 +163,7 @@ public sealed class BuildResume
             yield return DismCommand.Create(tools, layout, DismArgs.RemountImage(mount), $"Remontage de {mount}") with { AllowFailure = true };
         }
 
-        yield return DismCommand.Create(tools, layout, DismArgs.UnmountImage(mount, commit: false), $"Démontage de {mount} sans enregistrer") with { AllowFailure = true, Retries = 2, RetryDelaySeconds = 10 };
+        yield return DismCommand.Discard(tools, layout, mount, $"Démontage de {mount} sans enregistrer") with { Retries = 2, RetryDelaySeconds = 10 };
     }
 
     /// <summary>Ce qu'un montage perdu a laissé dans son dossier.</summary>

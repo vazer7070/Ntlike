@@ -152,7 +152,8 @@ internal sealed partial class FakeWindowsTools : IProcessRunner, IDismService, I
         {
             if (!_mounts.Remove(mount!, out var mounted))
             {
-                return unchecked((int)0xC1420114);
+                // Le vrai DISM répond « The request is not supported ».
+                return 50;
             }
 
             if (arguments.Contains("/Commit", StringComparison.Ordinal))
