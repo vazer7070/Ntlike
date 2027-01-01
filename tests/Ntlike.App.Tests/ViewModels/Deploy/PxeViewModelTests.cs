@@ -145,6 +145,34 @@ public class PxeViewModelTests
         }
     });
 
+    /// <summary>Un fichier qui n'est pas une ISO de Linux : la page le dit, rien ne remonte au programme.</summary>
+    [Fact]
+    public void AFileThatIsNotALinuxIso_IsNamedByThePage() => UiThread.Run(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("ntlike-pxe-").FullName;
+        try
+        {
+            using var host = new FogHost();
+            host.Host.Session.LoadPreset(new Preset { Name = "Serveurs", System = PresetSystem.Linux }, null);
+            var page = host.Pxe;
+            page.ServerAddress = "192.168.1.20";
+            page.Linux.Folder = Path.Combine(folder, "web");
+            page.Linux.Enabled = true;
+            var file = Path.Combine(folder, "windows.iso");
+            File.WriteAllText(file, string.Empty);
+            host.Dialogs.FilesToOpen.Enqueue(file);
+
+            await page.Linux.SendCommand.ExecuteAsync(null);
+
+            Assert.Equal("Ce fichier n'est pas l'ISO d'un système Linux.", page.Linux.Operation.Error);
+            Assert.True(page.Linux.SendCommand.CanExecute(null));
+        }
+        finally
+        {
+            TestFolder.Delete(folder);
+        }
+    });
+
     // ----- Configurations -----
 
     [Fact]
