@@ -1,8 +1,8 @@
 ﻿# =============================================================================
 # Bibliothèque NTLike de post-installation : redémarrages intermédiaires (Windows PowerShell 4.0 et suivants).
 #
-# Seul mécanisme de reprise de NTLike, armé au début des phases SetupComplete et FirstLogon : une coupure de courant ou un
-# redémarrage imprévu n'arrête donc pas la phase, et un élément peut demander un redémarrage avant les étapes suivantes
+# Seul mécanisme de reprise de NTLike, armé au début de chaque phase : une coupure de courant ou un redémarrage imprévu
+# n'arrête donc pas la phase, et un élément peut demander un redémarrage avant les étapes suivantes
 # (Invoke-NtlikeStep -RestartAfter). L'avancement est écrit dans <Script>.resume.json avant et après chaque étape :
 # étapes terminées avec leur résultat, étape en cours, nombre de redémarrages, heure de début. Le même script,
 # relancé avec -Resume, saute les étapes terminées et continue dans le même journal ; le nettoyage et le redémarrage
@@ -12,6 +12,9 @@
 #   FirstLogon.ps1 : tâche planifiée \NTLike\FirstLogonResume (ouverture de session du même utilisateur, élevée), ou
 #   valeur Run de cet utilisateur s'il n'est pas administrateur (RunOnce n'est pas toujours lu pour lui, et ne sert
 #   qu'une fois). Cette tâche exécute aussi le premier passage (Start-NtlikeResumeTask).
+#   UserFirstLogon.ps1 : toujours une valeur Run du compte, même élevé. La session où Active Setup l'a lancé peut se fermer
+#   avant sa fin (redémarrage final de PostSetup.ps1), et Windows ne dit pas s'il le relancera : les deux sont admis.
+#   Chaque compte a son avancement, à côté de son témoin. Cette phase ne redémarre jamais l'ordinateur elle-même.
 # Une étape recommence une fois si c'est une étape de NTLike, ou si elle a été coupée par un arrêt brutal ou par un
 # redémarrage venu d'ailleurs (mise à jour de Windows, client FOG). Un installateur qui a redémarré lui-même le poste n'est
 # pas rejoué : son résultat vient de sa détection, sinon il est supposé acquis si un redémarrage était prévu, sinon c'est
@@ -35,8 +38,9 @@ $script:NtlikeResumeArmed = $false
 $script:NtlikeResumeRefused = $false
 
 function Get-NtlikeProgressPath {
-    # L'avancement de FirstLogon.ps1 est à côté de son témoin : l'utilisateur doit pouvoir l'écrire.
+    # L'avancement des phases d'un utilisateur est à côté de leur témoin : il doit pouvoir l'écrire.
     param([string]$Name = $script:NtlikeScriptName)
+    if ($Name -eq 'UserFirstLogon') { return (Join-Path (Split-Path -Parent $script:NtlikeRunMarker) 'UserFirstLogon.resume.json') }
     if ($Name -eq 'FirstLogon') { return (Join-Path (Split-Path -Parent $script:NtlikeFirstLogonMarker) 'FirstLogon.resume.json') }
     return (Join-Path $NtlikeRoot ('State\{0}.resume.json' -f $Name))
 }
@@ -129,13 +133,17 @@ function Test-NtlikeOtherRestart {
     .DESCRIPTION
         L'événement 1074 contient le programme qui a demandé le redémarrage, puis son commentaire. Un programme de Windows
         qu'un installateur ou un script utilise pour redémarrer ne prouve rien : l'étape est alors tenue pour responsable.
+        Dans la phase de chaque utilisateur, le redémarrage d'une autre phase de NTLike ou d'un autre compte vient d'ailleurs, et la
+        session a pu se fermer sans redémarrage.
     #>
     param([Parameter(Mandatory = $true)][datetime]$Since)
+    $user = $script:NtlikeContext -eq 'User'
     try {
         $filter = @{ LogName = 'System'; Id = 1074; StartTime = $Since }
         $request = Get-WinEvent -FilterHashtable $filter -Oldest -ErrorAction Stop | Where-Object { $_.ProviderName -like '*User32' } | Select-Object -First 1
-        if ($null -eq $request) { return $false }
+        if ($null -eq $request) { return $user }
         $values = @($request.Properties | ForEach-Object { [string]$_.Value })
+        if ($user -and (($values[5] -like 'NTLike: *') -or ($values[6] -and ($values[6] -ne (Get-NtlikeCurrentUser))))) { return $true }
         # « C:\Windows\System32\CloudExperienceHostBroker.exe (PC-01) »
         if ($values[0] -notmatch '^(.+\\([^\\]+?)\.exe)(\s|$)') { return $false }
         $program = $Matches[1]
@@ -148,7 +156,7 @@ function Test-NtlikeOtherRestart {
         return (@('Temp', 'SystemTemp', 'Installer', 'Setup', 'ccmcache') -notcontains ($program.Substring($root.Length) -split '\\')[0])
     }
     catch {
-        return $false
+        return $user
     }
 }
 
@@ -180,7 +188,8 @@ function Restore-NtlikeProgress {
     }
 
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-        if (-not $Resume) { return $true }
+        # Phase de chaque utilisateur : seul son témoin dit qu'elle est finie (profil itinérant repris sur un autre poste).
+        if ((-not $Resume) -or ($script:NtlikeContext -eq 'User')) { return $true }
         Write-NtlikeLog -Message 'Reprise demandée, mais aucun avancement n''est enregistré : rien à faire.' -Level Warning
         Unregister-NtlikeResume
         return $false
@@ -241,15 +250,33 @@ function Restore-NtlikeProgress {
 
 function Get-NtlikeResumeTaskName { return ($script:NtlikeScriptName + 'Resume') }
 
+function Test-NtlikeRunResume {
+    # Vrai si la reprise est une valeur Run du compte, et non une tâche planifiée.
+    return (($script:NtlikeContext -eq 'User') -or (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))))
+}
+
+function Set-NtlikeRunValue {
+    # Valeur Run du compte qui relance ce script ; sans texte, elle est supprimée.
+    param([string]$Value)
+
+    $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    $name = 'NTLike{0}Resume' -f $script:NtlikeScriptName
+    if (-not $Value) {
+        Remove-ItemProperty -LiteralPath $key -Name $name -ErrorAction SilentlyContinue
+        return
+    }
+
+    if (-not (Test-Path -LiteralPath $key)) { $null = New-Item -Path $key -Force }
+    $null = New-ItemProperty -LiteralPath $key -Name $name -Value $Value -PropertyType String -Force
+}
+
 function Register-NtlikeResume {
     # Prépare la relance de ce script au prochain démarrage (SYSTEM) ou à la prochaine ouverture de session (utilisateur).
     $scriptPath = Join-Path $NtlikeRoot ('Scripts\{0}.ps1' -f $script:NtlikeScriptName)
     $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     $arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Resume' -f $scriptPath
-    if (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))) {
-        $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-        if (-not (Test-Path -LiteralPath $key)) { $null = New-Item -Path $key -Force }
-        $null = New-ItemProperty -LiteralPath $key -Name 'NTLikeFirstLogonResume' -Value ('"{0}" {1}' -f $powershell, $arguments) -PropertyType String -Force
+    if (Test-NtlikeRunResume) {
+        Set-NtlikeRunValue -Value ('"{0}" {1}' -f $powershell, $arguments)
         return
     }
 
@@ -300,8 +327,8 @@ function Start-NtlikeResumeTask {
 }
 
 function Unregister-NtlikeResume {
-    if (($script:NtlikeContext -ne 'System') -and (-not (Test-NtlikeElevated))) {
-        Remove-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'NTLikeFirstLogonResume' -ErrorAction SilentlyContinue
+    if (Test-NtlikeRunResume) {
+        Set-NtlikeRunValue
         return
     }
 
@@ -344,13 +371,14 @@ function Enable-NtlikeResume {
 }
 
 function Clear-NtlikeProgress {
-    # Fin de la phase : plus rien à reprendre.
+    # Fin de la phase : plus rien à reprendre. -Force : même si ce script n'a rien armé (valeur Run restée après une coupure).
+    param([switch]$Force)
     if ($script:NtlikeScriptName -eq 'PostSetup') {
         Set-NtlikePostSetupDone
         Unregister-NtlikeLaunch -KeepTask:($script:NtlikeLaunch -eq 'BeforeOobe')
     }
 
-    if (-not $script:NtlikeResumeArmed) { return }
+    if (-not ($script:NtlikeResumeArmed -or $Force)) { return }
     # Dans cet ordre : après une coupure, une tâche sans avancement s'efface au démarrage suivant, un avancement sans tâche resterait.
     Remove-Item -LiteralPath (Get-NtlikeProgressPath) -Force -ErrorAction SilentlyContinue
     Unregister-NtlikeResume

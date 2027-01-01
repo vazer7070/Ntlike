@@ -363,7 +363,7 @@ internal static partial class PostSetupScriptGenerator
     internal static string UserFirstLogonScript(PostSetupModel model)
     {
         var sb = new StringBuilder();
-        AppendHeader(sb, model, "Post-installation NTLike, phase EveryUserFirstLogon : exécuté par Active Setup, sans élévation, à la première ouverture de session de chaque utilisateur (avant le bureau).");
+        AppendHeader(sb, model, "Post-installation NTLike, phase EveryUserFirstLogon : exécuté par Active Setup, sans élévation, à la première ouverture de session de chaque utilisateur (avant le bureau), puis repris à l'ouverture suivante si sa session se ferme avant la fin.", "param([switch]$Resume)");
         AppendConfiguration(sb, model, "User", "UserFirstLogon", @"%LOCALAPPDATA%\NTLike\UserFirstLogon-" + model.BuildStamp + ".done");
         var software = model.SoftwareFor(PostSetupPhase.EveryUserFirstLogon).ToList();
         var scripts = model.ScriptsFor(PostSetupPhase.EveryUserFirstLogon).ToList();
@@ -377,17 +377,19 @@ internal static partial class PostSetupScriptGenerator
         sb.Append("$mutex = $null").Append(NewLine);
         sb.Append("try {").Append(NewLine);
         AppendLock(sb, "('NTLike-UserFirstLogon-' + $env:USERNAME)", PostSetupPaths.UserFirstLogonScriptName);
-        sb.Append(Indent).Append("if (Test-Path -LiteralPath $script:NtlikeRunMarker -PathType Leaf) {").Append(NewLine);
-        sb.Append(Indent).Append(Indent).Append("Write-NtlikeLog -Message 'Phase déjà exécutée pour cet utilisateur : rien à faire.'").Append(NewLine);
-        sb.Append(Indent).Append('}').Append(NewLine);
-        sb.Append(Indent).Append("else {").Append(NewLine);
+        AppendResume(sb);
+        AppendComment(sb, "Avec un avancement, la session s'est fermée entre le témoin et la fin : il reste à finir, sans refaire d'étape");
+        sb.Append(Indent).Append("if ((Test-Path -LiteralPath $script:NtlikeRunMarker -PathType Leaf) -and (-not $script:NtlikeResumeArmed)) {").Append(NewLine);
+        sb.Append(Indent).Append(Indent).Append("Clear-NtlikeProgress -Force").Append(NewLine);
+        AppendLeave(sb, "Phase déjà exécutée pour cet utilisateur : rien à faire.");
+        sb.Append(Indent).Append(ArmResume).Append(NewLine);
 
         var inner = new StringBuilder();
-        var level = Indent + Indent;
+        const string level = Indent;
         if (model.NeedsPostSetup)
         {
             AppendComment(inner, "Attente de la phase système (courte : l'ouverture de session attend la fin du script)", level);
-            AppendStep(inner, "Attente de la fin de l'installation", continueOnError: true, "Wait-NtlikePostSetup -TimeoutMinutes 5 -IdleMinutes 2", level: level);
+            AppendStep(inner, "Attente de la fin de l'installation", continueOnError: true, "Wait-NtlikePostSetup -TimeoutMinutes 5 -IdleMinutes 2", repeat: true, level: level);
         }
 
         AppendHookStage(inner, model.UserHooks, PostSetupHookStage.Early, "Extraits « début »", removeSecretFiles: false, level);
@@ -404,8 +406,8 @@ internal static partial class PostSetupScriptGenerator
         AppendHookStage(inner, model.UserHooks, PostSetupHookStage.AfterSoftware, "Extraits « après les logiciels »", removeSecretFiles: false, level);
         AppendHookStage(inner, model.UserHooks, PostSetupHookStage.Final, "Extraits « fin »", removeSecretFiles: false, level);
         sb.Append(inner);
-        sb.Append(level).Append("Set-NtlikeRunMarker -Path $script:NtlikeRunMarker").Append(NewLine);
-        sb.Append(Indent).Append('}').Append(NewLine).Append(NewLine);
+        AppendComment(sb, "Avant l'effacement de l'avancement (Complete-NtlikeSession) : une coupure entre les deux ne refait rien");
+        sb.Append(level).Append("Set-NtlikeRunMarker -Path $script:NtlikeRunMarker").Append(NewLine).Append(NewLine);
         AppendStep(sb, "Redémarrage", continueOnError: true, "Invoke-NtlikeRestart", always: true);
         sb.Append(Indent).Append("$script:NtlikeExitCode = Complete-NtlikeSession").Append(NewLine);
         AppendFatalHandler(sb);
