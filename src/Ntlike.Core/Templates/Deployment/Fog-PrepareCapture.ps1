@@ -142,7 +142,9 @@ function Invoke-NtlikeFogApi {
             $request.ContentType = 'application/json; charset=utf-8'
             $request.ContentLength = $bytes.Length
             $stream = $request.GetRequestStream()
-            try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Close() }
+            # Fermer un corps incomplet lèverait une autre erreur, qui cacherait celle-ci.
+            try { $stream.Write($bytes, 0, $bytes.Length) } catch { $request.Abort(); throw }
+            $stream.Close()
         }
         $text = Read-NtlikeFogResponse $request.GetResponse()
         if ([string]::IsNullOrWhiteSpace($text)) { return $null }

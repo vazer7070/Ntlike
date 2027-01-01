@@ -742,7 +742,9 @@ function Send-ReportToLegacyClient {
         $body = [System.Text.Encoding]::ASCII.GetBytes('exitdesc=' + $Text.Replace('%', '%25').Replace('+', '%2B').Replace('&', '%26').Replace('=', '%3D').Replace(' ', '+').Replace("`r", '').Replace("`n", '%0A'))
         $request.ContentLength = $body.Length
         $stream = $request.GetRequestStream()
-        try { $stream.Write($body, 0, $body.Length) } finally { $stream.Dispose() }
+        # Fermer un corps incomplet lèverait une autre erreur, qui cacherait celle-ci.
+        try { $stream.Write($body, 0, $body.Length) } catch { $request.Abort(); throw }
+        $stream.Close()
         $request.GetResponse().Close()
         Write-NtlikeLog -Message 'Rapport rendu à FOG par le client historique.'
     }
