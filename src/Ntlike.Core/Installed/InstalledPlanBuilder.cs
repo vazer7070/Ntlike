@@ -62,8 +62,8 @@ public static class InstalledPlanBuilder
         "updates.startComponentCleanup", "updates.resetBase", "updates.resetBaseAtFirstStart", "updates.defender", "updates.components",
     ];
 
-    /// <summary>Parties de <c>settings</c> qui valent pour un Windows installé.</summary>
-    private static readonly string[] AppliedSettings = ["settings.oem", "settings.edition", "settings.productKey"];
+    /// <summary>Options de <see cref="SpecializedPrefixes"/> qui valent pour un Windows installé.</summary>
+    private static readonly string[] AppliedOptions = ["settings.oem", "settings.edition", "settings.productKey", "bootImage.serviceWinRE"];
 
     /// <summary>Contexte d'un Windows installé ; <paramref name="windows"/> null : un ordinateur dont on ne sait rien (tâche, snapin).</summary>
     internal static PlanContext CreateContext(Preset preset, BuildRequest request, InstalledWindows? windows, ISecretResolver secrets, IToolLocator? tools, IPlanInputs? inputs)
@@ -91,9 +91,10 @@ public static class InstalledPlanBuilder
         ArgumentNullException.ThrowIfNull(request);
         var options = request.Installed ?? throw new ArgumentException("Aucun Windows installé dans la demande.", nameof(request));
         var windows = options.Windows;
+        var whole = preset;
         if (options.UpdatesOnly)
         {
-            preset = new Preset { Name = "Mises à jour", Updates = preset.Updates, Build = preset.Build };
+            preset = new Preset { Name = "Mises à jour", Updates = preset.Updates, BootImage = new BootImageOptions { ServiceWinRE = preset.BootImage is { ServiceWinRE: true } }, Build = preset.Build };
         }
 
         var context = CreateContext(preset, request, windows, secrets, tools, inputs);
@@ -161,6 +162,7 @@ public static class InstalledPlanBuilder
         }
 
         steps.AddRange(Drivers(context, windows));
+        steps.AddRange(InstalledRecovery.Steps(context, whole, windows));
         foreach (var (section, title) in new[] { ("paths", "Fichiers retirés"), ("tasks", "Tâches planifiées"), ("services", "Services") })
         {
             if (Has(reference, section))
@@ -712,7 +714,7 @@ public static class InstalledPlanBuilder
         return steps;
     }
 
-    private static bool IsIgnored(string? path) => path is not null && !AppliedSettings.Any(p => IsUnder(path, p)) && SpecializedPrefixes.Any(p => IsUnder(path, p));
+    private static bool IsIgnored(string? path) => path is not null && !AppliedOptions.Any(p => IsUnder(path, p)) && SpecializedPrefixes.Any(p => IsUnder(path, p));
 
     private static bool IsUnder(string path, string option) =>
         path.StartsWith(option, StringComparison.OrdinalIgnoreCase) && (path.Length == option.Length || path[option.Length] is '.' or '[');
@@ -748,6 +750,11 @@ public static class InstalledPlanBuilder
             if (SecureBootPreparation.Steps(preset).Count > 0)
             {
                 online.Add("Secure Boot");
+            }
+
+            if (preset.BootImage is { ServiceWinRE: true })
+            {
+                online.Add("WinRE");
             }
 
             if (preset.Components?.DisableTasks is { Count: > 0 })
@@ -787,7 +794,13 @@ public static class InstalledPlanBuilder
         Add("fichier de réponses", p => p.Unattend);
         Add("domaine", p => p.Domain);
         Add("scripts de post-installation", p => p.PostSetup.Scripts);
-        Add("images de démarrage", p => p.BootImage);
+        Add("images de démarrage", p =>
+        {
+            // WinRE est traité (InstalledRecovery).
+            var boot = Serialization.NtlikeJson.Clone(p.BootImage);
+            boot.ServiceWinRE = false;
+            return boot;
+        });
         Add("support et image produits", p => new object[] { p.Media, p.Output });
         Add("déploiement", p => p.Deployment);
         Add("réglages régionaux, fichiers et apparence", p =>

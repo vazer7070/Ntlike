@@ -3548,7 +3548,8 @@ ntlike host upgrade --result
 ### `ntlike host updates`
 
 Cherche les mises à jour de l'ordinateur avec l'agent Windows Update et installe celles qui sont choisies ; `--preset` installe plutôt celles d'un preset,
-fichiers et `updates.online` compris, avec DISM. Options `--target` (avec `--preset`), `-w`, `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et
+fichiers et `updates.online` compris, avec DISM. Avec `bootImage.serviceWinRE`, les mises à jour Safe OS et les pilotes qui visent WinRE vont dans celui de
+l'ordinateur, si sa partition a 250 Mo libres. Options `--target` (avec `--preset`), `-w`, `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et
 `--log` [plus haut](#windows-installé).
 
 | Option | Description |

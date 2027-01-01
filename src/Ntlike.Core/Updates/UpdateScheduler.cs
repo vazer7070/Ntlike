@@ -681,6 +681,12 @@ internal static class UpdateScheduler
     private static void PlanWinRE(PlanContext context, UpdateOptions options, List<UpdateFileInfo> all, List<UpdateFileInfo> applicable, bool manual, UpdateSchedule schedule)
     {
         var ops = schedule.Operations;
+        if (context.Request.Installed is not null)
+        {
+            // WinRE de l'ordinateur : sa partition est petite, et Windows Update n'y met lui aussi que la mise à jour Safe OS.
+            applicable = [.. applicable.Where(f => f.Kind != UpdateKind.Cumulative)];
+        }
+
         var cumulatives = applicable.Where(f => f.Kind == UpdateKind.Cumulative && !f.IsFolder).ToList();
         var target = SelectTarget(cumulatives, schedule.Issues);
         var ignored = cumulatives.Where(f => !ReferenceEquals(f, target)).ToList();
