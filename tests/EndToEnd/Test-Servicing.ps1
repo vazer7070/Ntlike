@@ -2,16 +2,18 @@
 .SYNOPSIS
   Ce que seul un vrai Windows montre de l'entretien des images : programme qui tient un montage, processeurs laissés à DISM, WinRE de l'ordinateur.
 .DESCRIPTION
-  1. Construit une image ESD avec un seul processeur pendant qu'un autre programme garde un fichier de l'image ouvert : NTLike doit le nommer, puis finir.
+  1. Construit une image avec un seul processeur pendant qu'un autre programme garde un fichier de l'image ouvert : NTLike doit le nommer, puis finir.
      Chaque dism.exe et DismHost.exe vu pendant ce temps doit n'avoir qu'un processeur. D'une ISO, seul boot.wim est pris : 600 Mo au lieu de 6 Go.
   2. Avec -Recovery : « host updates --preset » met à jour WinRE de cet ordinateur avec la mise à jour Safe OS qu'il trouve dans le Catalogue Microsoft
      Update, puis sa version et son état sont relus sans NTLike.
-  Vingt minutes, dix de plus avec -Recovery, et deux fois et demie la place de l'image. Ordinateur jetable, console administrateur. Code de sortie : 0, ou 1
-  après un échec.
+  Cinq minutes, quinze de plus avec -Esd, une avec -Recovery, et deux fois et demie la place de l'image. Ordinateur jetable, console administrateur. Code de
+  sortie : 0, ou 1 après un échec.
 .PARAMETER Program
   ntlike.exe publié.
 .PARAMETER Image
-  ISO de Windows, ou fichier .wim.
+  ISO de Windows, ou fichier .wim ; sans elle, l'image WinRE de cet ordinateur.
+.PARAMETER Esd
+  Compresse l'image en ESD, la compression la plus longue.
 .PARAMETER Recovery
   Met aussi à jour WinRE de cet ordinateur.
 .EXAMPLE
@@ -20,8 +22,9 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Program,
-    [Parameter(Mandatory)] [string] $Image,
+    [string] $Image,
     [int] $Index = 1,
+    [switch] $Esd,
     [switch] $Recovery,
     [string] $WorkDirectory = 'D:\ntlike\entretien',
     [string] $ReportDirectory
@@ -32,7 +35,19 @@ if (-not $ReportDirectory) { $ReportDirectory = Join-Path $WorkDirectory 'rappor
 $space = Join-Path $WorkDirectory 'espace'
 $log = Join-Path $ReportDirectory 'entretien.log'
 $seen = Join-Path $ReportDirectory 'processeurs.txt'
+$story = Join-Path $ReportDirectory 'veille.txt'
 New-Item -ItemType Directory -Force -Path $WorkDirectory, $ReportDirectory | Out-Null
+
+# Dossier de WinRE donné par reagentc ; rien s'il n'est pas actif.
+function Get-RecoveryFolder { [regex]::Match((Invoke-Native (Join-Path $env:SystemRoot 'System32\ReAgentc.exe') @('/info')), '\\\\\?\\GLOBALROOT\S+').Value }
+
+if (-not $Image) {
+    $folder = Get-RecoveryFolder
+    if (-not $folder) { throw "WinRE de cet ordinateur n'est pas actif : donnez -Image." }
+    $Image = Join-Path $WorkDirectory 'winre.wim'
+    [IO.File]::Copy("$folder\Winre.wim", $Image, $true)
+    [IO.File]::SetAttributes($Image, 'Normal')
+}
 Assert-Input
 
 function Save-TestPreset([string] $Name, $Content) {
@@ -43,21 +58,29 @@ function Save-TestPreset([string] $Name, $Content) {
 
 # Programme à part : ouvre un fichier de la première image montée, le garde vingt secondes après le premier démontage, et note les processeurs de DISM.
 $watch = @'
-param([string] $Space, [string] $Seen)
-$held = $null; $until = $null; $kept = $false
+param([string] $Space, [string] $Seen, [string] $Story)
+# Hérités de PowerShell 7, ses dossiers de modules cacheraient ceux de Windows PowerShell.
+$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+$ErrorActionPreference = 'Stop'
+function Write-Story([string] $Text) { [IO.File]::AppendAllText($Story, ('{0:HH:mm:ss} {1}' -f (Get-Date), $Text) + "`r`n") }
+$held = $null; $until = $null; $kept = $false; $last = ''
+Write-Story "PID $PID"
 while ($true) {
-    foreach ($process in Get-Process dism, DismHost -ErrorAction SilentlyContinue) {
-        # Celui que Get-WindowsImage aurait lancé ici n'est pas à NTLike.
-        if ((Get-CimInstance Win32_Process -Filter "ProcessId = $($process.Id)").ParentProcessId -eq $PID) { continue }
-        try { [IO.File]::AppendAllText($Seen, ('{0} {1}' -f $process.ProcessName, $process.ProcessorAffinity.ToInt64()) + "`r`n") } catch { }
+    try {
+        foreach ($process in Get-Process dism, DismHost -ErrorAction SilentlyContinue) {
+            # Celui que Get-WindowsImage aurait lancé ici n'est pas à NTLike.
+            if ((Get-CimInstance Win32_Process -Filter "ProcessId = $($process.Id)").ParentProcessId -eq $PID) { continue }
+            try { [IO.File]::AppendAllText($Seen, ('{0} {1}' -f $process.ProcessName, $process.ProcessorAffinity.ToInt64()) + "`r`n") } catch { }
+        }
+        if (-not $held -and -not $kept) {
+            $mount = Get-WindowsImage -Mounted | Where-Object { $_.Path -like "$Space\*" -and $_.MountStatus -eq 'Ok' } | Select-Object -First 1
+            $file = if ($mount) { Join-Path $mount.Path 'Windows\System32\ntdll.dll' }
+            if ($file -and (Test-Path -LiteralPath $file)) { $held = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite'); Write-Story "ouvert : $file" }
+        }
+        if ($held -and -not $until -and (Get-CimInstance Win32_Process -Filter "Name = 'dism.exe'" | Where-Object CommandLine -match '/Unmount-')) { $until = (Get-Date).AddSeconds(20); Write-Story 'premier démontage' }
+        if ($until -and (Get-Date) -gt $until) { $held.Dispose(); $held = $until = $null; $kept = $true; Write-Story 'refermé' }
     }
-    if (-not $held -and -not $kept) {
-        $mount = Get-WindowsImage -Mounted | Where-Object { $_.Path -like "$Space\*" -and $_.MountStatus -eq 'Ok' } | Select-Object -First 1
-        $file = if ($mount) { Join-Path $mount.Path 'Windows\System32\ntdll.dll' }
-        if ($file -and (Test-Path -LiteralPath $file)) { $held = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite') }
-    }
-    if ($held -and -not $until -and (Get-CimInstance Win32_Process -Filter "Name = 'dism.exe'" | Where-Object CommandLine -match '/Unmount-')) { $until = (Get-Date).AddSeconds(20) }
-    if ($until -and (Get-Date) -gt $until) { $held.Dispose(); $held = $until = $null; $kept = $true }
+    catch { if ("$_" -ne $last) { $last = "$_"; Write-Story $last } }
     Start-Sleep -Milliseconds 500
 }
 '@
@@ -72,17 +95,21 @@ Invoke-Part 'Montage tenu, un seul processeur' {
     }
     $script = Join-Path $WorkDirectory 'veille.ps1'
     [IO.File]::WriteAllText($script, $watch, (New-Object System.Text.UTF8Encoding $true))
-    Remove-Item -LiteralPath $seen, $log -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $seen, $story, $log -ErrorAction SilentlyContinue
     $preset = Save-TestPreset 'entretien' ([ordered]@{
             schemaVersion = 1
             name = 'Entretien'
             registry = [ordered]@{ tweaks = @('system.disable-hibernation') }
-            output = [ordered]@{ compression = 'recovery'; createIso = $false }
+            output = [ordered]@{ compression = $(if ($Esd) { 'recovery' } else { 'fast' }); createIso = $false }
         })
-    $holder = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Space `"$space`" -Seen `"$seen`"" -WindowStyle Hidden -PassThru
-    try { $null = Confirm-Program 'Construction ESD avec un processeur' @('build', $preset, '--source', $source, '--index', "$Index", '--workspace', $space, '--processors', '1', '--yes', '--verbose', '--log', $log) }
+    $holder = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Space `"$space`" -Seen `"$seen`" -Story `"$story`"" -WindowStyle Hidden -PassThru
+    try { $null = Confirm-Program 'Construction avec un processeur' @('build', $preset, '--source', $source, '--index', "$Index", '--workspace', $space, '--processors', '1', '--yes', '--verbose', '--log', $log) }
     finally { if (-not $holder.HasExited) { Stop-Process -Id $holder.Id -Force } }
     Show-Build $space $false
+    Write-Host '--- Programme qui tient le montage'
+    Get-Content -LiteralPath $story -Encoding UTF8 -ErrorAction SilentlyContinue | Write-Host
+    Write-Host '--- Démontage au journal'
+    Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -match '/Unmount-|tentative|Dossier utilisé|Aucun programme trouvé|encore chargé' } | Write-Host
     $line = Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -match "PID $($holder.Id)\)" } | Select-Object -First 1
     Confirm-That 'Programme qui tient le montage nommé au journal' { [bool]$line } "$line"
     $all = @(Get-Content -LiteralPath $seen | Group-Object)
@@ -92,8 +119,7 @@ Invoke-Part 'Montage tenu, un seul processeur' {
 if ($Recovery) {
     Invoke-Part 'WinRE de cet ordinateur' {
         function Read-Recovery {
-            $text = Invoke-Native (Join-Path $env:SystemRoot 'System32\ReAgentc.exe') @('/info')
-            $folder = [regex]::Match($text, '\\\\\?\\GLOBALROOT\S+').Value
+            $folder = Get-RecoveryFolder
             $info = if ($folder) { Get-WindowsImage -ImagePath "$folder\Winre.wim" -Index 1 }
             [pscustomobject]@{ IsEnabled = [bool]$folder; Version = [version]$info.Version }
         }
