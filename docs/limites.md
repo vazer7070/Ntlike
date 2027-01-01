@@ -22,7 +22,7 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Lancement après l'OOBE, comme avec une clé du constructeur ; courant coupé au milieu d'une étape | réussis : l'étape a repris, aucune n'a été faite deux fois |
 | Carte réseau choisie par son adresse MAC, DNS, IPv6 et NetBIOS, proxy, lecteurs réseau | réussis ; l'adresse fixe d'une carte sans câble n'a pas été revue avec le câble |
 | Fond d'écran, écran de verrouillage | fond d'écran avec une bande noire en haut et en bas ; corrigé depuis, correction non essayée |
-| Script de chaque utilisateur, première session ouverte avant la fin de l'installation | perdu par le dernier redémarrage |
+| Script de chaque utilisateur, première session ouverte avant la fin de l'installation | perdu par le dernier redémarrage ; corrigé depuis, correction non essayée |
 | Choix du disque par une règle, dans le fichier de réponses | réussi, 6 min : Windows installé sur le plus petit de deux disques, l'autre intact ; avec **Seul disque interne** et plusieurs disques, rien d'effacé, disque demandé ; édition trouvée d'après la clé : simulée seulement |
 | Disque occupé, partitions gardées, NVMe ou USB, Windows 10 et Windows Server avec une règle de disque | essayés avec des disques simulés seulement |
 | Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
@@ -32,8 +32,8 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Langues : lecture d'une image, ISO des langues | réussies sur un vrai Windows Server 2025 : langues de `boot.wim`, `install.wim` et WinRE comme DISM les donne, ISO de Windows 11 24H2 téléchargée et ses signatures contrôlées |
 | Langues, capacités, `lang.ini`, .NET Framework 3.5 depuis Windows 11 26H1 : ajout à une image | essayé avec un DISM et un serveur simulés |
 | Secure Boot : signataire d'un fichier, PC qui le démarrent | réussi avec les fichiers publics de shim, d'iPXE, de GRUB, d'Ubuntu et de FOG : 15 démarrages dans QEMU, tous conformes à ce que NTLike annonce ; signataires, empreintes et SVN d'une ISO de Windows 11 25H2 comparés à ce que Windows y lit |
-| Secure Boot : chargeur changé sur une ISO de Windows, état de l'ordinateur | réussis sur un vrai Windows Server 2025 ; ISO au chargeur de 2023 démarrée avec Secure Boot dans Hyper-V, celle de 2011 et la double jamais |
-| Secure Boot : certificats de 2023 installés, 2011 révoqué, SVN | essayés avec des commandes simulées, jamais avec un vrai micrologiciel |
+| Secure Boot : chargeur changé sur une ISO de Windows, état de l'ordinateur | réussis sur un vrai Windows Server 2025 ; ISO de 2011 et de 2023 démarrées avec Secure Boot dans Hyper-V, la double jamais |
+| Secure Boot : certificats de 2023 installés, 2011 révoqué, SVN | réussis avec Windows 11 25H2 dans Hyper-V : l'ISO de 2011 est ensuite refusée, Windows et l'ISO de 2023 démarrent ; jamais avec le micrologiciel d'un vrai PC |
 | Assistant relié à la fenêtre de NTLike | réussi sur un vrai Windows Server 2025 avec un client du protocole et les programmes publiés ; plusieurs fenêtres, ou une fenêtre lancée en administrateur face à une application qui ne l'est pas : simulé seulement ; jamais avec un assistant du commerce |
 | Essai d'une image dans une machine virtuelle | réussi avec QEMU et une image Ubuntu ; avec Hyper-V, donc pour Windows, simulé seulement |
 | Conversion, éditions modifiées, sources réunies | réussies avec le vrai DISM sur une petite image, contenu comparé : copie, édition renommée, copiée ou supprimée, recompression coupée puis refaite, image découpée puis rassemblée, support fait de deux sources ; capture d'un disque virtuel et ISO en résultat : simulées seulement |
@@ -198,6 +198,7 @@ Essais du 22 au 29 décembre 2026.
 | Nom demandé pendant l'installation | Si la fenêtre ne peut pas s'afficher, le nom est aléatoire et l'étape est en échec. Un compte préparé (`unsecureJoin`) rejoint le domaine sous un nom aléatoire. |
 | Jonction par le fichier de réponses | Windows n'essaie qu'une fois : sans réseau pendant l'installation, le poste reste hors du domaine. |
 | Compte ordinateur existant | Contrôlé seulement avec une jonction **Après l'installation**, si le compte porte l'identifiant SMBIOS noté par NTLike ou par WDS, ou l'adresse que WDS note sur un compte préparé : elle est comparée aux cartes du poste. |
+| Inscription liée à un réseau dans FOG | L'avertissement sur l'entrée par défaut du menu PXE ne tient pas compte des profils d'inscription que FOG réserve à un réseau. |
 | Hôte renommé dans FOG après le déploiement | Le poste garde la fiche du déploiement : le redéployer, ou supprimer `C:\Windows\Setup\ntlike-fog-host.txt`. |
 | BypassNRO | De moins en moins fiable : créer un compte local dans le fichier de réponses. |
 | Wi-Fi | Le profil n'est ajouté que si le poste a une carte Wi-Fi. |

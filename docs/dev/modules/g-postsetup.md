@@ -205,8 +205,8 @@ que le domaine ne résolvait pas encore juste après la jonction (docs/dev/modul
 ### Redémarrages intermédiaires (`Restart.ps1`)
 
 `restartAfter` d'un logiciel ou d'un script : `atEnd` (défaut : un code 3010 ou 1641 redémarre à la fin de la phase),
-`whenRequested` (redémarrage aussitôt si l'élément le demande) ou `always` (s'il réussit). Un seul mécanisme, pour les phases SetupComplete et
-FirstLogon :
+`whenRequested` (redémarrage aussitôt si l'élément le demande) ou `always` (s'il réussit). Un seul mécanisme, pour les trois phases ;
+celle de chaque utilisateur reprend sans jamais redémarrer l'ordinateur :
 
 1. la reprise est armée au début de la phase, même sans `restartAfter` : une coupure de courant ou un redémarrage imprévu
    n'arrête pas la suite. L'avancement (étapes terminées et leur résultat, étape en cours, nombre de redémarrages) est écrit
@@ -694,7 +694,8 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
 - **Reprise après redémarrage** : tâches planifiées, valeur RunOnce et `shutdown.exe` sont remplacés par des doublures dans les tests.
   L'enchaînement complet (redémarrages des deux phases, redémarrage final, reprises, session rouverte toute seule) a été observé sur un
   poste réel le 23 décembre 2026 ; le relais de FirstLogon.ps1 vers sa tâche et la reprise d'une étape coupée par Windows, ajoutés
-  depuis, ne l'ont pas été. La forme exacte de l'événement 1074 vient de la documentation de Microsoft et n'a pas été relevée.
+  depuis, ne l'ont pas été. L'événement 1074 relevé le 1er janvier 2027 sur Windows 11 25H2 porte, dans cet ordre : programme
+  (avec l'ordinateur), ordinateur, motif, code, type, commentaire, compte.
 - **`winget download`** : la disposition des fichiers (dépendances dans un sous-dossier) et les codes d'erreur ne sont pas vérifiés avec un
   vrai winget ; tous les sous-dossiers sont donc parcourus. Les arguments par défaut des familles Burn, Inno Setup et NSIS ne servent que si
   le manifeste n'en donne pas.
