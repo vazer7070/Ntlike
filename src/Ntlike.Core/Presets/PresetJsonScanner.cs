@@ -312,6 +312,9 @@ internal static class PresetJsonScanner
         private readonly byte[] _utf8;
         private readonly List<int> _starts = [0];
 
+        /// <summary>Dernière position comptée : la lecture avance, et tout un preset peut tenir sur une ligne.</summary>
+        private (int Start, int Offset, int Column) _last = (0, 0, 1);
+
         public LineIndex(byte[] utf8)
         {
             _utf8 = utf8;
@@ -335,8 +338,8 @@ internal static class PresetJsonScanner
             var index = _starts.BinarySearch(offset);
             var line = index >= 0 ? index : ~index - 1;
             var start = _starts[line];
-            var column = 1;
-            for (var i = start; i < offset && i < _utf8.Length; i++)
+            var (from, column) = _last.Start == start && _last.Offset <= offset ? (_last.Offset, _last.Column) : (start, 1);
+            for (var i = from; i < offset && i < _utf8.Length; i++)
             {
                 if ((_utf8[i] & 0xC0) != 0x80)
                 {
@@ -344,6 +347,7 @@ internal static class PresetJsonScanner
                 }
             }
 
+            _last = (start, offset, column);
             return new PresetTextLocation(line + 1, column, offset - start);
         }
     }

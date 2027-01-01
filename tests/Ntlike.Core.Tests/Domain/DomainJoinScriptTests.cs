@@ -24,7 +24,8 @@ public sealed class DomainJoinScriptTests
     /// </summary>
     private const string Mocks = """
         $ErrorActionPreference = 'Stop'
-        $env:SystemRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('ntl-join-' + [guid]::NewGuid().ToString('N'))
+        $testFolder = Join-Path ([System.IO.Path]::GetTempPath()) ('ntl-join-' + [guid]::NewGuid().ToString('N'))
+        $env:SystemRoot = $testFolder
         $null = New-Item -ItemType Directory -Path (Join-Path $env:SystemRoot 'debug') -Force
         $machine = @{ PartOfDomain = $false; Domain = 'WORKGROUP'; Active = 'DESKTOP-A1B2C3D'; Pending = 'DESKTOP-A1B2C3D' }
         $script:joins = 0
@@ -87,7 +88,7 @@ public sealed class DomainJoinScriptTests
             + "$failures = @(" + failures + ")\r\n" + setup + "\r\n"
             + "try {\r\n" + DomainJoinScripts.PostSetupJoin(settings) + afterJoin + "Write-Output 'FIN'\r\n}\r\n"
             + "catch { Write-Output \"THROW|$($_.Exception.Message)\" }\r\n"
-            + "finally { Remove-Item -LiteralPath $env:SystemRoot -Recurse -Force }\r\n";
+            + "finally { Remove-Item -LiteralPath $testFolder -Recurse -Force }\r\n";
         var run = PowerShellRunner.Run(script, environment);
         Assert.True(run.ExitCode == 0, run.StandardError + run.StandardOutput);
         Assert.DoesNotContain(Password, run.StandardOutput, StringComparison.Ordinal);

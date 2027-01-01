@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.EndToEnd;
 
@@ -32,7 +33,9 @@ public sealed class FindSecretsTests : IDisposable
         var code = Regex.Match(File.ReadAllText(ScriptPath()), @"@'\r?\n(using .*?)\r?\n'@", RegexOptions.Singleline).Groups[1].Value;
         Assert.NotEmpty(code);
 
-        var run = PowerShellRunner.Run($"Add-Type -CompilerOptions '-langversion:5' -TypeDefinition @'\n{code}\n'@\n[NtlikeSearch.Scanner].FullName");
+        // Windows PowerShell 5.1 ne compile que C# 5 ; à PowerShell 7, il faut le demander.
+        var option = PowerShellEngine.Desktop is null ? "-CompilerOptions '-langversion:5' " : string.Empty;
+        var run = PowerShellRunner.Run($"Add-Type {option}-TypeDefinition @'\n{code}\n'@\n[NtlikeSearch.Scanner].FullName");
 
         Assert.True(run.ExitCode == 0, run.StandardError);
         Assert.Contains("NtlikeSearch.Scanner", run.StandardOutput);

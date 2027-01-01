@@ -24,7 +24,7 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Fond d'écran, écran de verrouillage | fond d'écran avec une bande noire en haut et en bas ; corrigé depuis, correction non essayée |
 | Script de chaque utilisateur, première session ouverte avant la fin de l'installation | perdu par le dernier redémarrage |
 | Choix du disque par une règle, dans le fichier de réponses (28 décembre 2026) | réussi, 7 min : Windows installé sur le plus petit de deux disques, l'autre intact ; avec **Seul disque interne** et deux disques, rien d'effacé, disque demandé. Ajoutés depuis et simulés seulement : partitions lues par `diskpart`, édition trouvée d'après la clé |
-| Disque occupé, partitions gardées, NVMe ou USB, démarrage en BIOS ou par une clé USB, Windows 10 et Windows Server avec une règle de disque | essayés avec des disques simulés seulement |
+| Disque occupé, partitions gardées, NVMe ou USB, Windows 10 et Windows Server avec une règle de disque | essayés avec des disques simulés seulement |
 | Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
 | Rapport de chaque ordinateur | réussi à la fin d'une installation de Windows 11, avec un serveur FOG 1.8.1 et son agent sous Linux, et sur un vrai Windows Server 2025 avec un dossier partagé ; jamais avec l'ancien client FOG, sur un partage de domaine ni après un vrai déploiement |
 | Mises à jour déjà présentes, second passage, paquets imbriqués, WinRE, Defender, composants de Microsoft, `/ResetBase` au premier démarrage ou avant une capture | essayés avec un DISM, un sysprep et un catalogue simulés |
@@ -61,7 +61,7 @@ construire d'abord une image, et l'installer dans une machine virtuelle.
 | Pilotes d'un poste exportés, signatures contrôlées, pilotes ajoutés à une image | réussis avec les 12 pilotes d'un Windows Server 2025, comparés à DISM et à Windows |
 | Relevé du matériel d'un poste | réussi avec Windows PowerShell 5.1 sur deux machines virtuelles Windows Server 2025 : aucun périphérique oublié, mêmes identifiants et mêmes pilotes que Windows ; jamais sur un vrai PC |
 | Matériel sans pilote | même pilote, même rang et mêmes périphériques sans pilote que ces deux Windows ; pilotes d'une image de Windows 11 25H2 comparés à DISM et au registre ; jamais sur un vrai PC |
-| Clé USB | une petite clé GPT écrite puis relue sur un disque virtuel par un vrai Windows ; aucune clé faite d'une vraie ISO, aucun démarrage |
+| Clé USB (MBR, GPT, FAT32 et NTFS) | écrite depuis la vraie ISO sur un disque virtuel, comparée fichier par fichier, refaite après une coupure ; les clés MBR (UEFI et BIOS) et FAT32 et NTFS (UEFI) démarrent dans Hyper-V et l'image s'applique au bon disque ; installation arrêtée là, jamais sur une vraie clé ni un vrai PC |
 
 ### FOG et démarrage réseau
 

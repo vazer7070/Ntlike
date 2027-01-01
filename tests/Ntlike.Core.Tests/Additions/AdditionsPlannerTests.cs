@@ -551,7 +551,7 @@ public class AdditionsPlannerTests
             function Get-Service { param($Name, $ErrorAction) return $Name }
             function Start-Service { param($Name, $ErrorAction) }
             function Register-ScheduledTask { param($TaskPath, $TaskName, $Xml, [switch]$Force, $ErrorAction)
-                Add-Content (Join-Path $TestRoot 'appels.txt') ('tâche ' + $TaskPath + $TaskName + ' ' + ([xml]$Xml).Task.Actions.Exec.Command) }
+                Add-Content (Join-Path $TestRoot 'appels.txt') ('inscrit ' + $TaskPath + $TaskName + ' ' + ([xml]$Xml).Task.Actions.Exec.Command) }
             function Get-PrinterDriver { param($Name, $ErrorAction) }
             function Add-PrinterDriver { param($Name, $ErrorAction) }
             function Get-PrinterPort { param($Name, $ErrorAction) }
@@ -575,7 +575,7 @@ public class AdditionsPlannerTests
         var calls = File.ReadAllLines(Path.Combine(sandbox.Root, "appels.txt"));
         Assert.Contains(@"pfx Cert:\LocalMachine\Root True 14", calls);
         Assert.Contains(calls, c => c.Contains("wlan add profile filename=", StringComparison.Ordinal));
-        Assert.Contains(@"tâche \Contoso\Inventaire inv.exe", calls);
+        Assert.Contains(@"inscrit \Contoso\Inventaire inv.exe", calls);
         Assert.Contains("imprimante Accueil HP Universal IP_10.0.0.9", calls);
         Assert.Contains(calls, c => c.Contains("/duplicatescheme e9a42b02", StringComparison.Ordinal));
         Assert.Contains(calls, c => c.EndsWith("/hibernate on", StringComparison.Ordinal));

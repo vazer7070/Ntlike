@@ -223,6 +223,32 @@ public class PresetSerializerTests
         Assert.Equal(3, ex.Column);
     }
 
+    /// <summary>Un autre outil peut écrire tout un preset sur une ligne : chaque position se compte depuis la précédente, pas depuis le début.</summary>
+    [Fact]
+    public void Load_LongPresetOnOneLine_LocatesItsElementsAtOnce()
+    {
+        static string Document(int count) =>
+            "{\"name\":\"Préréglage\",\"registry\":{\"operations\":["
+            + string.Join(',', Enumerable.Range(0, count).Select(i => $$"""{"key":"HKLM\\SOFTWARE\\Été\\{{i}}","name":"Valeur","type":"string","data":"é"}""")) + "]}}";
+
+        static TimeSpan Measure(int count)
+        {
+            var text = Document(count);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Equal(count, PresetSerializer.Load(text).Preset.Registry.Operations.Count);
+            return watch.Elapsed;
+        }
+
+        // Une liste huit fois plus courte dit ce que cette machine met maintenant : elle peut être très occupée.
+        Measure(20);
+        var (brief, whole) = (Measure(1000), Measure(8000));
+        Assert.True(whole < (brief * 24) + TimeSpan.FromSeconds(5), $"{whole} pour 8000 opérations, {brief} pour 1000");
+
+        var wrong = Document(3)[..^3] + ",{\"key\":\"a\",\"KEY\":\"b\"}]}}";
+        var ex = LoadFails(wrong);
+        Assert.Equal((1, wrong.IndexOf("\"KEY\"", StringComparison.Ordinal) + 1), (ex.Line, ex.Column));
+    }
+
     [Fact]
     public void Load_DuplicateProperty_FailsWithBothLines()
     {
