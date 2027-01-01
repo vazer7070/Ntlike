@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Registry;
 
 namespace Ntlike.Core.Tests.Components;
 
@@ -48,6 +50,16 @@ public class BundleInventoryTests
         {
             Assert.True(Matches(bundle, RemovalList.SystemApps, name), name);
         }
+    }
+
+    /// <summary>Un antivirus peut s'appuyer sur ce pilote : il est nommé, et aucun ensemble ne le touche.</summary>
+    [Fact]
+    public void TheSecurityPlatform_IsKnownAndInNoBundle()
+    {
+        var entry = ServiceCatalog.Default.FindByServiceName("wesp")!;
+
+        Assert.Equal(("Plateforme de sécurité des antivirus", true, RiskLevel.Caution), (entry.Name, entry.IsDriver, entry.Risk));
+        Assert.DoesNotContain(BundleCatalog.Default.Entries, b => Matches(b, RemovalList.Services, "wesp") || b.DisableServices.Contains("wesp", StringComparer.OrdinalIgnoreCase));
     }
 
     private static bool Matches(RemovalBundle bundle, RemovalList list, string name) =>
