@@ -238,6 +238,15 @@ public sealed class ImageBrowseServiceTests
         await bench.Host.Get<SourceInspector>().LoadAsync(SourceTestBench.IsoFile);
         await bench.Host.Get<ImageBrowseService>().MountAsync(Request(@"E:\sources\install.wim", readOnly: false));
         var lifetime = bench.Host.Get<AppLifetime>();
+        var busy = bench.Host.Get<BusyService>();
+        var shown = new List<string?>();
+        busy.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(BusyService.Message))
+            {
+                shown.Add(busy.Message);
+            }
+        };
         var order = new List<string>();
         bench.Session.PropertyChanged += (_, e) =>
         {
@@ -253,6 +262,7 @@ public sealed class ImageBrowseServiceTests
         Assert.True(lifetime.CanClose());
         Assert.Empty(await lifetime.ShutdownAsync(TimeSpan.FromMinutes(1)));
 
+        Assert.Equal(["Démontage de l'image…"], shown);
         Assert.Equal(["démonté, éjections : 0"], order);
         Assert.Equal(1, bench.CountDismounts());
         Assert.Contains($"Unmount {Browse} commit=False", bench.Dism.Calls);

@@ -86,6 +86,7 @@ public sealed class ImageBrowseService
     private readonly ActivityLog _log;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly IInstalledHost _installed;
+    private readonly BusyService _busy;
     private string? _temporaryImage;
     private OpenedDisk? _attachedDisk;
 
@@ -100,7 +101,8 @@ public sealed class ImageBrowseService
         ActivityLog log,
         AppLifetime lifetime,
         IsoMountService isoMounts,
-        IInstalledHost installed)
+        IInstalledHost installed,
+        BusyService busy)
     {
         ArgumentNullException.ThrowIfNull(lifetime);
         ArgumentNullException.ThrowIfNull(isoMounts);
@@ -113,6 +115,7 @@ public sealed class ImageBrowseService
         _messenger = messenger ?? throw new ArgumentNullException(nameof(messenger));
         _log = log ?? throw new ArgumentNullException(nameof(log));
         _installed = installed ?? throw new ArgumentNullException(nameof(installed));
+        _busy = busy ?? throw new ArgumentNullException(nameof(busy));
 
         _session.PropertyChanged += OnSessionPropertyChanged;
 
@@ -508,7 +511,9 @@ public sealed class ImageBrowseService
             $"Quitter NTLike ?\nLes modifications faites dans {mounted.MountDirectory} seront perdues.",
             isDanger: true);
 
-    private Task ShutdownAsync(CancellationToken cancellationToken) => UnmountAsync(commit: false, progress: null, cancellationToken);
+    /// <summary>Démontage à la fermeture : il peut durer deux minutes, et la barre d'état en montre l'avancement.</summary>
+    private Task ShutdownAsync(CancellationToken cancellationToken) =>
+        UnmountAsync(commit: false, new ImmediateProgress<SourceProgress>(p => _busy.Report(p.Percent, p.Message)), cancellationToken);
 
     private async Task<string> ExportAsync(BrowseRequest request, IProgress<SourceProgress>? progress, CancellationToken cancellationToken)
     {

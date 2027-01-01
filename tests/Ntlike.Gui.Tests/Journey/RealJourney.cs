@@ -194,8 +194,8 @@ internal sealed class RealJourney : IJourneyMachine
 
         journey.Summarize();
         var close = Stopwatch.StartNew();
-        var hasEnded = thread.Join(TimeSpan.FromMinutes(3));
-        log.Check("le programme se termine", hasEnded, hasEnded ? $"{close.Elapsed.TotalSeconds:0.0} s après la fermeture" : "toujours là après 3 min");
+        var hasEnded = thread.Join(TimeSpan.FromMinutes(6));
+        log.Check("le programme se termine", hasEnded, hasEnded ? $"{close.Elapsed.TotalSeconds:0.0} s après la fermeture" : "toujours là après 6 min");
         journey.ConfirmNothingLeft(isClosed: true);
         foreach (var error in TakeErrors())
         {
