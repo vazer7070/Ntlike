@@ -210,7 +210,7 @@ public sealed class InstalledHostTests : IDisposable
                 $session | Add-Member ScriptMethod CreateUpdateDownloader { $d = [pscustomobject]@{ Updates = $null }; $d | Add-Member ScriptMethod Download { [pscustomobject]@{ ResultCode = 2 } }; return $d }
                 $session | Add-Member ScriptMethod CreateUpdateInstaller {
                     $i = [pscustomobject]@{ Updates = $null }
-                    $i | Add-Member ScriptMethod Install { $bad = $this.Updates[0].Identity.UpdateID -eq $env:NTL_BAD; $r = [pscustomobject]@{ ResultCode = $(if ($bad) { 4 } else { 2 }); RebootRequired = (-not $bad) }; $r | Add-Member ScriptMethod GetUpdateResult { param($n) [pscustomobject]@{ HResult = -2147010798 } }; return $r }
+                    $i | Add-Member ScriptMethod Install { $bad = $this.Updates[0].Identity.UpdateID -eq $env:NTL_BAD -and -not (Test-Path -LiteralPath ($env:SystemRoot + '/repaired')); $r = [pscustomobject]@{ ResultCode = $(if ($bad) { 4 } else { 2 }); RebootRequired = (-not $bad) }; $r | Add-Member ScriptMethod GetUpdateResult { param($n) [pscustomobject]@{ HResult = -2147010798 } }; return $r }
                     return $i }
                 return $session }
             function New-Object { param([string]$TypeName, $ArgumentList, $ComObject) if ($ComObject) { return ,(Microsoft.PowerShell.Utility\New-Object 'System.Collections.ArrayList') }; if ($null -ne $ArgumentList) { Microsoft.PowerShell.Utility\New-Object -TypeName $TypeName -ArgumentList $ArgumentList } else { Microsoft.PowerShell.Utility\New-Object -TypeName $TypeName } }
@@ -231,10 +231,24 @@ public sealed class InstalledHostTests : IDisposable
         Assert.Equal(InstalledSandbox.Restart, done.ExitCode);
         Assert.Equal(["Déjà installée ou retirée : partie", "2026-12 Cumulative Update (KB5072033)", "Outil (KB890830)"], InstalledSandbox.ReportOf(done).Select(e => e.Name));
 
-        var failed = _ps.RunScript("$env:NTL_BAD = 'lcu'\n" + script);
+        // Magasin de composants endommagé : réparé une fois, puis la mise à jour est refaite.
+        var dism = _ps.CreateFile("#!/bin/sh\necho \"$*\" >> \"$SystemRoot/dism.txt\"\n[ -n \"$NTL_REPAIRS\" ] && : > \"$SystemRoot/repaired\" && exit 0\nexit 5\n", "System32", "Dism.exe");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(dism, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        var bad = $"$env:SystemRoot = '{_ps.Root}'\n$env:NTL_BAD = 'lcu'\n" + script;
+        var failed = _ps.RunScript(bad);
         Assert.Equal(7, failed.ExitCode);
-        Assert.Equal([ReportStatus.Kept, ReportStatus.Failed, ReportStatus.Added], InstalledSandbox.ReportOf(failed).Select(e => e.Status));
+        Assert.Equal([ReportStatus.Kept, ReportStatus.Failed, ReportStatus.Failed, ReportStatus.Added], InstalledSandbox.ReportOf(failed).Select(e => e.Status));
+        Assert.Equal("Magasin de composants non réparé (0x00000005)", InstalledSandbox.ReportOf(failed).ElementAt(1).Name);
         Assert.Contains("Magasin de composants endommagé (0x80073712)", failed.Error, StringComparison.Ordinal);
+
+        var repaired = _ps.RunScript("$env:NTL_REPAIRS = '1'\n" + bad);
+        Assert.Equal(InstalledSandbox.Restart, repaired.ExitCode);
+        Assert.Equal(["kept", "changed", "added", "added"], InstalledSandbox.ReportOf(repaired).Select(e => e.Status.ToString().ToLowerInvariant()));
+        Assert.Equal(["/English /Online /Cleanup-Image /RestoreHealth /NoRestart", "/English /Online /Cleanup-Image /RestoreHealth /NoRestart"], File.ReadAllLines(_ps.PathOf("dism.txt")));
     }
 
     [UnixPowerShellFact]

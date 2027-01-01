@@ -195,6 +195,23 @@ public class BuildServiceTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_LimitsTheProcessorsOfTheSettings()
+    {
+        var runner = new FakeProcessRunner();
+        using var host = new TestHost(s => s.AddSingleton<IProcessRunner>(runner).AddSingleton<IFileSystem>(new FakeFileSystem()));
+        var service = host.Get<BuildService>();
+        host.Session.Settings.Processors = 3;
+        host.Session.SourcePath = @"D:\Images\install.wim";
+        var plan = service.CreatePlan();
+        plan.Steps.Clear();
+        plan.Issues.Clear();
+        plan.Steps.Add(new PlanStep { Id = "t.1", Title = "Essai", Phase = PlanPhase.Prepare, Actions = [new RunProcessAction("outil.exe", "/essai")] });
+
+        Assert.True((await service.ExecuteAsync(plan)).Success);
+        Assert.Equal(3, Assert.Single(runner.Requests, r => r.Arguments == "/essai").Processors);
+    }
+
+    [Fact]
     public void ExportScript_UsesTheToolsOfTheExecutor_AndMasksSecrets()
     {
         using var host = new TestHost(s => s.AddSingleton<IToolLocator>(new AdkTools()));

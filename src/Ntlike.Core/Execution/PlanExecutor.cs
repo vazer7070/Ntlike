@@ -158,11 +158,15 @@ public sealed partial class PlanExecutor
         private bool _logErrorReported;
         private IDisposable? _lock;
 
+        /// <summary>Processeurs laissés aux programmes ; null : tous.</summary>
+        private int? _processors;
+
         public Run(PlanExecutor owner, BuildPlan plan, ExecutionOptions options, IExecutionObserver observer, CancellationToken cancellation)
         {
             _owner = owner;
             _plan = plan;
             _options = options;
+            _processors = options.Processors;
             _cancellation = cancellation;
             _masker = new SecretMasker(options.SensitiveValues).WithLocalPaths(plan);
             if (!options.WhatIf && options.LogFile is { } logFile)
@@ -468,6 +472,15 @@ public sealed partial class PlanExecutor
             }
         }
 
+        private async Task ExecuteActionsAsync(StepContext context)
+        {
+            foreach (var action in context.Step.Actions)
+            {
+                _cancellation.ThrowIfCancellationRequested();
+                await ExecuteActionAsync(context, action, _cancellation).ConfigureAwait(false);
+            }
+        }
+
         private async Task<StepResult> ExecuteStepAsync(PlanStep step, int index)
         {
             var number = index + 1;
@@ -489,10 +502,20 @@ public sealed partial class PlanExecutor
             var cancelled = false;
             try
             {
-                foreach (var action in step.Actions)
+                try
                 {
-                    _cancellation.ThrowIfCancellationRequested();
-                    await ExecuteActionAsync(context, action, _cancellation).ConfigureAwait(false);
+                    await ExecuteActionsAsync(context).ConfigureAwait(false);
+                }
+                catch (ExecutionActionException ex) when (step.RestartOnCrash && ex.ErrorCode is { } code && Dism.DismErrors.IsCrash(code))
+                {
+                    _processors = Math.Max(1, Math.Min(_options.Processors ?? int.MaxValue, Environment.ProcessorCount) / 2);
+                    Log(ExecutionLogLevel.Info, ex.Message);
+                    AddWarning(context, $"Étape recommencée avec {ActionText.Count(_processors.Value, "processeur", "processeurs")} : {ex.Reason}");
+                    await ExecuteActionsAsync(context).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _processors = _options.Processors;
                 }
             }
             catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)

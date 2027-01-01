@@ -41,26 +41,56 @@ public sealed partial class PlanExecutor
                 return;
             }
 
-            try
+            for (var repaired = false; ;)
             {
                 try
                 {
                     await RunActionAsync(context, prepared, token).ConfigureAwait(false);
+                    break;
                 }
-                catch (ExecutionActionException ex) when (!ReferenceEquals(prepared, action))
+                catch (ExecutionActionException ex)
                 {
-                    Note($"{ex.Message} Nouvel essai avec l'action du plan.");
-                    prepared = action;
-                    await RunActionAsync(context, action, token).ConfigureAwait(false);
+                    if (!repaired && ex.ErrorCode is { } code && guard.RepairFor(code) is { } repair && _repairs.Add(repair))
+                    {
+                        repaired = await RepairAsync(context, repair, ex, token).ConfigureAwait(false);
+                        if (repaired)
+                        {
+                            continue;
+                        }
+                    }
+                    else if (!repaired && !ReferenceEquals(prepared, action))
+                    {
+                        Note($"{ex.Message} Nouvel essai avec l'action du plan.");
+                        prepared = action;
+                        continue;
+                    }
+
+                    guard.Failed(prepared, ex.Reason ?? ex.Message, hosted);
+                    throw;
                 }
-            }
-            catch (ExecutionActionException ex)
-            {
-                guard.Failed(prepared, ex.Reason ?? ex.Message, hosted);
-                throw;
             }
 
             guard.Succeeded(prepared, hosted);
+        }
+
+        /// <summary>Réparations déjà faites (<see cref="ActionGuard.RepairFor"/>).</summary>
+        private readonly HashSet<PlanAction> _repairs = [];
+
+        /// <summary>Répare la cause d'un échec ; faux si la réparation échoue elle aussi : l'échec d'origine reste alors celui de l'étape.</summary>
+        private async Task<bool> RepairAsync(StepContext context, PlanAction repair, ExecutionActionException failure, CancellationToken token)
+        {
+            Log(ExecutionLogLevel.Info, failure.Message);
+            AddWarning(context, $"{ActionText.Title(repair)}, puis nouvel essai : {failure.Reason ?? failure.Message}");
+            try
+            {
+                await RunActionAsync(context, repair, token).ConfigureAwait(false);
+                return true;
+            }
+            catch (ExecutionActionException ex)
+            {
+                AddWarning(context, ex.Message);
+                return false;
+            }
         }
 
         /// <summary>Un contrôle qui échoue n'empêche pas l'action.</summary>
@@ -243,9 +273,11 @@ public sealed partial class PlanExecutor
                 WorkingDirectory = string.IsNullOrEmpty(action.WorkingDirectory) ? null : action.WorkingDirectory,
                 Timeout = action.TimeoutSeconds is > 0 ? TimeSpan.FromSeconds(action.TimeoutSeconds.Value) : null,
                 OutputKind = action.OutputKind,
+                Processors = _processors,
             };
             var commandLine = "> " + ActionText.CommandLineText(action);
             var failure = string.Empty;
+            string? busy = null;
             uint? errorCode = null;
             for (var attempt = 1; attempt <= attempts; attempt++)
             {
@@ -272,7 +304,8 @@ public sealed partial class PlanExecutor
                     AddWarning(context, warning);
                 }
 
-                foreach (var entry in tracker.Report)
+                // Une action refaite après une réparation redit ce qu'elle avait déjà fait.
+                foreach (var entry in tracker.Report.Where(e => context.Report?.Contains(Complete(context.Step, e)) != true).ToList())
                 {
                     Contribute(context, entry);
                 }
@@ -311,11 +344,20 @@ public sealed partial class PlanExecutor
                 {
                     var delay = TimeSpan.FromSeconds(Math.Max(0, action.RetryDelaySeconds));
                     Note($"Échec ({failure}) : nouvelle tentative {attempt + 1}/{attempts} dans {action.RetryDelaySeconds} s.");
+                    if (await ExplainBusyMountAsync(action, errorCode, delay, token).ConfigureAwait(false) is { } holders)
+                    {
+                        Note(holders);
+                    }
+
                     await _owner.DelayAsync(delay, token).ConfigureAwait(false);
+                }
+                else
+                {
+                    busy = await ExplainBusyMountAsync(action, errorCode, null, token).ConfigureAwait(false);
                 }
             }
 
-            var message = $"{ActionText.Title(action)} : {failure}" + (attempts > 1 ? $" (après {attempts} tentatives)" : string.Empty);
+            var message = $"{ActionText.Title(action)} : {failure}" + (attempts > 1 ? $" (après {attempts} tentatives)" : string.Empty) + (busy is null ? string.Empty : ". " + busy);
             if (action.AllowFailure)
             {
                 AddWarning(context, message + " — échec toléré.");
@@ -324,6 +366,12 @@ public sealed partial class PlanExecutor
 
             throw new ExecutionActionException(message) { ErrorCode = errorCode, Reason = failure };
         }
+
+        /// <summary>Ce qui tient le dossier de montage quand DISM le dit utilisé, cherché pendant la pause qui suit l'échec au plus.</summary>
+        private async Task<string?> ExplainBusyMountAsync(RunProcessAction action, uint? code, TimeSpan? limit, CancellationToken token) =>
+            action.OutputKind == ProcessOutputKind.Dism && code is { } known
+                ? await BusyMount.ExplainAsync(_owner._services?.GetService(typeof(IMountHolders)) as IMountHolders, action.Arguments, known, limit, token).ConfigureAwait(false)
+                : null;
 
         /// <summary>
         /// Une ligne de rapport par pilote. Un pilote refusé n'arrête pas la construction, même quand aucun n'est accepté : DISM les a tous traités. Rend

@@ -62,8 +62,8 @@ public static class InstalledPlanBuilder
         "updates.startComponentCleanup", "updates.resetBase", "updates.resetBaseAtFirstStart", "updates.defender", "updates.components",
     ];
 
-    /// <summary>Parties de <c>settings</c> qui valent pour un Windows installé.</summary>
-    private static readonly string[] AppliedSettings = ["settings.oem", "settings.edition", "settings.productKey"];
+    /// <summary>Options de <see cref="SpecializedPrefixes"/> qui valent pour un Windows installé.</summary>
+    private static readonly string[] AppliedOptions = ["settings.oem", "settings.edition", "settings.productKey", "bootImage.serviceWinRE"];
 
     /// <summary>Contexte d'un Windows installé ; <paramref name="windows"/> null : un ordinateur dont on ne sait rien (tâche, snapin).</summary>
     internal static PlanContext CreateContext(Preset preset, BuildRequest request, InstalledWindows? windows, ISecretResolver secrets, IToolLocator? tools, IPlanInputs? inputs)
@@ -91,9 +91,10 @@ public static class InstalledPlanBuilder
         ArgumentNullException.ThrowIfNull(request);
         var options = request.Installed ?? throw new ArgumentException("Aucun Windows installé dans la demande.", nameof(request));
         var windows = options.Windows;
+        var whole = preset;
         if (options.UpdatesOnly)
         {
-            preset = new Preset { Name = "Mises à jour", Updates = preset.Updates, Build = preset.Build };
+            preset = new Preset { Name = "Mises à jour", Updates = preset.Updates, BootImage = new BootImageOptions { ServiceWinRE = preset.BootImage is { ServiceWinRE: true } }, Build = preset.Build };
         }
 
         var context = CreateContext(preset, request, windows, secrets, tools, inputs);
@@ -141,7 +142,7 @@ public static class InstalledPlanBuilder
             steps.Add(SectionStep(context, options, "Langues", "languages", PlanPhase.EnableFeatures));
         }
 
-        var updates = Updates(context, windows, fromFiles, out var verification);
+        var updates = Updates(context, whole, windows, fromFiles, out var verification);
         steps.AddRange(updates);
         if (updates.Count > 0)
         {
@@ -161,6 +162,7 @@ public static class InstalledPlanBuilder
         }
 
         steps.AddRange(Drivers(context, windows));
+        steps.AddRange(InstalledRecovery.Steps(context, whole, windows));
         foreach (var (section, title) in new[] { ("paths", "Fichiers retirés"), ("tasks", "Tâches planifiées"), ("services", "Services") })
         {
             if (Has(reference, section))
@@ -465,10 +467,11 @@ public static class InstalledPlanBuilder
     /// redémarrage : le calendrier d'une image n'en sait rien. Un Windows éteint reçoit ses langues entre ces fichiers, comme une image.
     /// </summary>
     /// <param name="context">Plan en cours.</param>
+    /// <param name="whole">Preset complet, même quand seules ses mises à jour sont demandées.</param>
     /// <param name="windows">Windows à modifier.</param>
     /// <param name="addsFiles">Le script ajoute des langues prises dans un support, sans les derniers correctifs.</param>
     /// <param name="verification">Relecture des langues, à faire à la fin.</param>
-    private static List<PlanStep> Updates(PlanContext context, InstalledWindows windows, bool addsFiles, out List<PlanStep> verification)
+    private static List<PlanStep> Updates(PlanContext context, Preset whole, InstalledWindows windows, bool addsFiles, out List<PlanStep> verification)
     {
         var updates = context.Preset.Updates;
         var preset = new Preset { Name = context.Preset.Name, Updates = new UpdateOptions { Packages = updates.Packages, AutoOrder = updates.AutoOrder } };
@@ -502,12 +505,16 @@ public static class InstalledPlanBuilder
 
         steps.AddRange(UpdatePlanner.ReleaseCopies(copy));
         PlanningSupport.AddIssuesOnce(context, copy.Issues);
-        return [.. steps.Select(s => Reapplied(ToInstalled(s, windows), MarkerPath(context)))];
+        var repair = InstalledRepair.ForUpdates(context, whole, windows);
+        return [.. steps.Select(s => Guarded(ToInstalled(s, windows), MarkerPath(context), repair))];
     }
 
-    /// <summary>Les étapes d'un Windows démarré ajoutent de nouveau une mise à jour cumulative après une langue ou une capacité prise dans un support.</summary>
-    private static PlanStep Reapplied(PlanStep step, string marker) =>
-        With(step, [.. step.Actions.Select(a => a.Guard is UpdatePackageGuard guard ? a with { Guard = guard with { AddedMarker = marker } } : a)], step.Report);
+    /// <summary>
+    /// Les étapes d'un Windows démarré ajoutent de nouveau une mise à jour cumulative après une langue ou une capacité prise dans un support ; un magasin de
+    /// composants endommagé est réparé, puis la mise à jour est ajoutée de nouveau.
+    /// </summary>
+    private static PlanStep Guarded(PlanStep step, string marker, PlanAction? repair) =>
+        With(step, [.. step.Actions.Select(a => a.Guard is UpdatePackageGuard guard ? a with { Guard = guard with { AddedMarker = marker, StoreRepair = repair } } : a)], step.Report);
 
     /// <summary>
     /// Pilotes, choisis comme pour une image. DISM n'en ajoute pas à un Windows démarré : pnputil les installe sur les périphériques présents.
@@ -713,7 +720,7 @@ public static class InstalledPlanBuilder
         return steps;
     }
 
-    private static bool IsIgnored(string? path) => path is not null && !AppliedSettings.Any(p => IsUnder(path, p)) && SpecializedPrefixes.Any(p => IsUnder(path, p));
+    private static bool IsIgnored(string? path) => path is not null && !AppliedOptions.Any(p => IsUnder(path, p)) && SpecializedPrefixes.Any(p => IsUnder(path, p));
 
     private static bool IsUnder(string path, string option) =>
         path.StartsWith(option, StringComparison.OrdinalIgnoreCase) && (path.Length == option.Length || path[option.Length] is '.' or '[');
@@ -749,6 +756,11 @@ public static class InstalledPlanBuilder
             if (SecureBootPreparation.Steps(preset).Count > 0)
             {
                 online.Add("Secure Boot");
+            }
+
+            if (preset.BootImage is { ServiceWinRE: true })
+            {
+                online.Add("WinRE");
             }
 
             if (preset.Components?.DisableTasks is { Count: > 0 })
@@ -788,7 +800,13 @@ public static class InstalledPlanBuilder
         Add("fichier de réponses", p => p.Unattend);
         Add("domaine", p => p.Domain);
         Add("scripts de post-installation", p => p.PostSetup.Scripts);
-        Add("images de démarrage", p => p.BootImage);
+        Add("images de démarrage", p =>
+        {
+            // WinRE est traité (InstalledRecovery).
+            var boot = Serialization.NtlikeJson.Clone(p.BootImage);
+            boot.ServiceWinRE = false;
+            return boot;
+        });
         Add("support et image produits", p => new object[] { p.Media, p.Output });
         Add("déploiement", p => p.Deployment);
         Add("réglages régionaux, fichiers et apparence", p =>

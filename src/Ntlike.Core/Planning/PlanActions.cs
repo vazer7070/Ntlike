@@ -33,6 +33,13 @@ public abstract record ActionGuard
     /// </summary>
     public abstract Task<PlanAction?> PrepareAsync(PlanAction action, IHostedActionContext context, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Ce qui peut réparer la cause d'un échec, ou null. L'exécuteur ne fait une même réparation qu'une fois par plan ; si elle réussit, l'action est refaite
+    /// une fois.
+    /// </summary>
+    /// <param name="code">Code de la commande en échec (celui que dism.exe écrit, sinon son code de sortie).</param>
+    public virtual PlanAction? RepairFor(uint code) => null;
+
     /// <summary>L'action a réussi.</summary>
     /// <param name="action">Action exécutée.</param>
     /// <param name="context">Étape en cours.</param>

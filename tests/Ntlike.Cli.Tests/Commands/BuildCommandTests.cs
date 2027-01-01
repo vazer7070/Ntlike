@@ -198,6 +198,15 @@ public sealed class BuildCommandTests : IDisposable
     }
 
     [Fact]
+    public void Processors_AreLimitedForEveryProgram()
+    {
+        Assert.Equal(ExitCodes.Success, Build(TestPresets.Simple(), "--yes", "--processors", "2").ExitCode);
+
+        Assert.Contains(_host.Runner.Requests, r => r.Processors == 2 && r.Arguments.Contains("/Export-Image", StringComparison.Ordinal));
+        Assert.NotEqual(ExitCodes.Success, Build(TestPresets.Simple(), "--yes", "--processors", "0").ExitCode);
+    }
+
+    [Fact]
     public void ContinueOnError_GivesExitCode7()
     {
         _host.Runner.Handler = r => r.Arguments.Contains("/Export-Image", StringComparison.Ordinal)

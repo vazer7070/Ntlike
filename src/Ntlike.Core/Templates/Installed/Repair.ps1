@@ -4,6 +4,7 @@
 # $NtlRepair : store, files, update, apps, recovery, boot ou wmi. $NtlFix : répare ; sinon ne fait que regarder.
 # $NtlIfNeeded : Windows Update et démarrage laissés tels quels si leur vérification est saine.
 # $NtlOnline, $NtlRoot (« C:\ »), $NtlBuild, $NtlEdition : ce Windows. $NtlSource, $NtlLimit : image d'origine, sans Windows Update.
+# $NtlDamaged : une mise à jour a déjà dit que le magasin est endommagé ; il est réparé sans analyse.
 # État rendu : healthy (rien à réparer), damaged, repaired, failed ou skipped.
 # =============================================================================
 
@@ -97,7 +98,7 @@ function Get-NtlHealth {
 }
 
 function Repair-NtlStore {
-    $health = Get-NtlHealth -Scan
+    $health = if ($NtlDamaged) { 'Repairable' } else { Get-NtlHealth -Scan }
     if ($health -eq 'Healthy') { return (New-NtlState 'healthy' 'Magasin de composants sain') }
     if ($health -eq 'NonRepairable') { return (New-NtlState 'failed' 'Magasin irréparable : mise à niveau sur place nécessaire') }
     if (-not $NtlFix) { return (New-NtlState 'damaged' 'Magasin de composants endommagé, réparable') }
@@ -121,7 +122,7 @@ function Repair-NtlStore {
         $run = Invoke-NtlProgram 'Dism.exe' $arguments -Minutes 240
     }
     $health = Get-NtlHealth
-    if ($health -eq 'Healthy') { return (New-NtlState 'repaired' 'Magasin de composants réparé') }
+    if ($health -eq 'Healthy' -and (-not $NtlDamaged -or $run.code -in @(0, 3010))) { return (New-NtlState 'repaired' 'Magasin de composants réparé') }
     Add-NtlDetail $run.last
     $text = 'Magasin non réparé (code 0x{0:X8})' -f $run.code
     if ($run.code -in @(-2146498529, -2146498283)) { $text = 'Magasin non réparé : fichiers absents de la source' } # 0x800F081F, 0x800F0915

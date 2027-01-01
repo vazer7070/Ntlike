@@ -167,7 +167,39 @@ public static class InstalledRepair
     /// <summary>
     /// Script autonome des réparations : <c>-Repair store,files</c>, <c>-Fix</c> et <c>-IfNeeded</c>. Sans argument, il vérifie tout sans rien modifier.
     /// </summary>
-    public static string Script(InstalledWindows windows, RepairOptions options, string scratch)
+    public static string Script(InstalledWindows windows, RepairOptions options, string scratch) => Script(windows, options, scratch, null);
+
+    /// <summary>
+    /// Réparation du magasin de composants quand il refuse une mise à jour du preset ; null si le preset l'empêche. La source est celle des fonctionnalités
+    /// (<c>features.featureSource</c>) si elle est une image de Windows ; sinon Windows Update, sauf si <c>features.limitAccess</c> l'interdit avec une source
+    /// choisie.
+    /// </summary>
+    internal static PowerShellAction? ForUpdates(PlanContext context, Presets.Preset preset, InstalledWindows windows)
+    {
+        var features = preset.Features;
+        var chosen = ComponentPlanner.HasOwnSource(preset) ? PlanningSupport.ExpandPath(context, features!.FeatureSource, out _) : null;
+        var limited = chosen is not null && features!.LimitAccess;
+        var source = chosen is not null && IsImage(context, chosen) ? chosen : null;
+        if (limited && source is null)
+        {
+            return null;
+        }
+
+        return new PowerShellAction(Script(windows, new RepairOptions { Source = source, LimitAccess = limited }, context.Layout.ScratchDirectory, RepairKind.Store))
+        {
+            Description = "Répare le magasin de composants" + (source is null ? " (Windows Update)" : $" ({source})"),
+        };
+    }
+
+    private static bool IsImage(PlanContext context, string path) =>
+        WinPath.GetExtension(path).ToLowerInvariant() is ".wim" or ".esd" or ".iso"
+        || ((string[])[@"sources\install.wim", @"sources\install.esd", "install.wim", "install.esd"]).Any(f => context.Inputs.FileExists(WinPath.Combine(path, f)));
+
+    /// <param name="windows">Windows à réparer.</param>
+    /// <param name="options">Options.</param>
+    /// <param name="scratch">Dossier temporaire.</param>
+    /// <param name="fixes">Réparation faite sans argument ; null : tout est seulement vérifié.</param>
+    private static string Script(InstalledWindows windows, RepairOptions options, string scratch, RepairKind? fixes)
     {
         ArgumentNullException.ThrowIfNull(windows);
         ArgumentNullException.ThrowIfNull(options);
@@ -176,11 +208,11 @@ public static class InstalledRepair
         Line(PowerShellLiteral.Requirement);
         Line("# " + PowerShellLiteral.SingleLine(Catalog.EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300));
         Line("# Réparations de Windows. Sans argument : vérifie tout, sans rien modifier ; -Fix répare. Codes : 0, 3010 redémarrage, 7 échec, 10 à réparer.");
-        Line("param([string]$Repair = '" + string.Join(',', All.Select(Id)) + "', [switch]$Fix, [switch]$IfNeeded)");
+        Line("param([string]$Repair = '" + (fixes is { } only ? Id(only) : string.Join(',', All.Select(Id))) + "', [switch]$Fix" + (fixes is null ? string.Empty : " = $true") + ", [switch]$IfNeeded)");
         Line("$ErrorActionPreference = 'Stop'");
         Line("$ProgressPreference = 'SilentlyContinue'");
         Line("try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }");
-        foreach (var (name, value) in Variables(windows, options, scratch))
+        foreach (var (name, value) in Variables(windows, options, scratch, damaged: fixes is RepairKind.Store))
         {
             Line($"${name} = {InstalledHost.Literal(value)}");
         }
@@ -209,7 +241,7 @@ public static class InstalledRepair
         return s.ToString();
     }
 
-    internal static Dictionary<string, object?> Variables(InstalledWindows windows, RepairOptions options, string scratch) => new()
+    internal static Dictionary<string, object?> Variables(InstalledWindows windows, RepairOptions options, string scratch, bool damaged = false) => new()
     {
         ["NtlOnline"] = windows.Online,
         ["NtlRoot"] = windows.Root,
@@ -218,6 +250,7 @@ public static class InstalledRepair
         ["NtlSource"] = options.Source,
         ["NtlLimit"] = options.LimitAccess,
         ["NtlScratch"] = scratch,
+        ["NtlDamaged"] = damaged,
     };
 
     private static bool IsMissing(PlanContext context, string path) =>

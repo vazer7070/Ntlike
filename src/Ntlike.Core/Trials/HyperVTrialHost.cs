@@ -262,6 +262,7 @@ public sealed class HyperVTrialHost(IProcessRunner runner, IFileSystem files, IT
                 ["NtlSizeMb"] = machine.Hardware.DiskSizeGb * 1024,
                 ["NtlFixed"] = false,
                 ["NtlRecoveryMb"] = 1024,
+                ["NtlRecoverySizeFile"] = null,
                 ["NtlImage"] = machine.MediaPath,
                 ["NtlSwmPattern"] = null,
                 ["NtlIndex"] = machine.MediaIndex,

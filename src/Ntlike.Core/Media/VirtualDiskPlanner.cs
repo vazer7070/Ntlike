@@ -102,6 +102,7 @@ public static class VirtualDiskPlanner
             ("NtlSizeMb", request.SizeGb * 1024),
             ("NtlFixed", request.FixedSize),
             ("NtlRecoveryMb", request.RecoveryPartition ? RecoverySizeMb : 0),
+            ("NtlRecoverySizeFile", request.RecoveryPartition ? ImagePlanner.RecoverySizeFile(context) : null),
             ("NtlImage", final.Path),
             ("NtlSwmPattern", split ? final.Path[..^WinPath.GetExtension(final.Path).Length] + "*.swm" : null),
             ("NtlIndex", request.Index),

@@ -669,6 +669,7 @@ interrompue (programme fermé, coupure de courant, image restée montée), la co
 | `--continue-on-error` | Poursuit après une étape en échec (code de sortie 7). |
 | `--keep-temp` | Conserve les scripts temporaires. |
 | `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
+| `--processors <NOMBRE>` | Processeurs laissés aux programmes lancés. Par défaut : tous. |
 | `--restart` | Abandonne la construction interrompue de l'espace de travail et recommence. |
 | `--resume` | Continue la construction arrêtée de l'espace de travail. |
 | `--resume-in-open-scopes` | Avec `--start-at` : l'image est toujours montée. |
@@ -3198,7 +3199,8 @@ ntlike image search D:\ISO\ubuntu.iso code --preset poste.ntlike.json --json
 
 ### `ntlike image unmount`
 
-Une et une seule des options `--commit` et `--discard`.
+Une et une seule des options `--commit` et `--discard`. Un dossier encore utilisé est une erreur qui nomme les programmes à fermer, avec leur PID ; un
+dossier seulement ouvert dans l'Explorateur n'a pas de nom.
 
 | Option | Description |
 |---|---|
@@ -3549,8 +3551,10 @@ ntlike host upgrade --result
 ### `ntlike host updates`
 
 Cherche les mises à jour de l'ordinateur avec l'agent Windows Update et installe celles qui sont choisies ; `--preset` installe plutôt celles d'un preset,
-fichiers et `updates.online` compris, avec DISM. Options `--target` (avec `--preset`), `-w`, `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et
-`--log` [plus haut](#windows-installé).
+fichiers et `updates.online` compris, avec DISM. Avec `bootImage.serviceWinRE`, les mises à jour Safe OS et les pilotes qui visent WinRE vont dans celui de
+l'ordinateur, si sa partition a 250 Mo libres. Si le magasin de composants endommagé refuse une mise à jour (`0x80073712`, `0x8007371B`), il est réparé
+une fois, avec l'image donnée par `features.featureSource`, sinon Windows Update, puis la mise à jour est refaite ; `host apply` fait de même. Options
+`--target` (avec `--preset`), `-w`, `--workspace`, `--what-if`, `-y`, `--yes`, `--verbose` et `--log` [plus haut](#windows-installé).
 
 | Option | Description |
 |---|---|

@@ -108,6 +108,12 @@ var editions = await dism.GetImageInfoAsync(@"D:\sources\install.wim", cancellat
   écrits dans l'image (`WimEditions`) ; le nom choisi par DISM reste le même. Le dossier et le fichier de
   `/Get-MountedImageInfo` sont retrouvés de même sur le disque.
 - Le service n'est pas sérialisé : l'appelant ne lance pas deux opérations sur la même image en parallèle.
+- **Dossier de montage occupé** (`BusyMount` : 32, `0xC0040007`, `0xC004000A`, `0xC1420116`, `0xC1420117`, seulement pour un enregistrement ou un
+  démontage) : `DismService` et `PlanExecutor` ajoutent à l'erreur ce que `IMountHolders` trouve, sans rien fermer. `WindowsMountHolders` lit les ruches
+  chargées, puis le programme et le dossier courant de chaque processus, puis demande les fichiers ouverts au Gestionnaire de redémarrage
+  (`RmRegisterResources`, `RmGetList`), cinq cents à la fois, ruches et journaux d'abord, `WinSxS` en dernier. Cinq secondes au plus, et jamais plus que la
+  pause avant la nouvelle tentative : ce qui est trouvé à temps est dit. Le Gestionnaire de redémarrage ne connaît que des fichiers : un dossier ouvert dans
+  l'Explorateur n'a pas de nom, d'où le conseil quand rien n'est trouvé. `wimserv.exe`, qui sert l'image, n'est jamais nommé.
 
 ## 4. Planificateur d'images (`ImagePlanner`)
 
@@ -195,6 +201,12 @@ remplace la destination ; le nombre d'éditions exportées est vérifié avant l
   état « Invalid » ou montage en lecture seule → erreur explicite ; dossier absent de la liste → avertissement
   (l'enregistrement final échouera si l'image n'a pas été montée par DISM) ; dans tous les cas la ruche
   `Windows\System32\config\SOFTWARE` doit exister. L'enregistrement final est `/Commit-Image` (l'image reste montée).
+- **Partition de récupération** : Winre.wim grossit avec ses pilotes, ses mises à jour et ses langues, et sa taille n'est connue qu'après son export.
+  `RecoverySize.ps1` la lit alors, y ajoute les 250 Mo libres que Microsoft demande pour ses mises à jour, et compare avec
+  `unattend.recoveryPartitionSizeMb` si le fichier de réponses ou le kit réseau crée une partition de récupération. Trop petite : un avertissement avec les
+  deux nombres, au journal et dans le rapport, jamais un refus. Le plan est fait avant, et le fichier de réponses garde donc la taille demandée : c'est
+  l'avertissement qui propose l'autre, pour la construction suivante. Les disques virtuels (`output.virtualDisk`, captures FOG) n'ont pas de réglage : leur
+  partition de 1024 Mo prend d'elle-même la taille calculée, si elle est plus grande (`Temp\global\recovery-size.txt`, la plus grande des éditions).
 
 ### 4.4 Paramètres internationaux (`ApplySettings`)
 

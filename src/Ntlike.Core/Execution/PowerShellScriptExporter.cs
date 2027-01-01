@@ -781,6 +781,11 @@ public sealed class PowerShellScriptExporter
                 head.Append(" -OnFailure Continue");
             }
 
+            if (step.RestartOnCrash)
+            {
+                head.Append(" -RestartOnCrash");
+            }
+
             if (step.CleanSince is { } since)
             {
                 head.Append(" -CleanSince ").Append((_plan.Steps.FindIndex(s => s.Id == since) + 1).ToString(CultureInfo.InvariantCulture));

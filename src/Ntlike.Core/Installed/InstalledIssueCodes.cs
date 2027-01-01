@@ -57,6 +57,9 @@ public static class InstalledIssueCodes
     /// <summary>Les comptes existants gardent leur langue.</summary>
     public const string LanguageOfAccounts = "NTL-HOST-018";
 
+    /// <summary>WinRE demandé, sans mise à jour ni pilote pour lui.</summary>
+    public const string NothingForRecovery = "NTL-HOST-020";
+
     /// <summary>Retraits à refaire après une mise à jour, sans aucun retrait.</summary>
     public const string NothingToRemoveAgain = "NTL-HOST-101";
 

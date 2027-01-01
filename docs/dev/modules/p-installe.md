@@ -55,6 +55,18 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
   la même mise à jour cumulative ; si Windows en a une plus récente, le journal le dit.
 - Tâches et stratégies de `languages.keepUnused` : celles d'une image.
 
+## Magasin endommagé pendant une mise à jour
+
+`0x80073712` (14098) et `0x8007371B` (14107) seulement : `0x800F081F` dit une source absente. `UpdatePackageGuard.StoreRepair` donne l'action
+(`InstalledRepair.ForUpdates` : le script des réparations, `store` seul, sans analyse car `$NtlDamaged`) ; `ActionGuard.RepairFor` la propose et l'exécuteur ne
+la fait qu'une fois par plan, puis refait l'action une fois. Avertissement avec l'échec, ligne « Réparation » puis ligne de la mise à jour au rapport.
+
+- Source : `features.featureSource` si elle a été changée et qu'elle est un .wim, un .esd, une ISO ou un dossier qui contient install.wim ou install.esd ;
+  sinon Windows Update. Une autre source avec `features.limitAccess` (valeur par défaut) interdit Windows Update : pas de réparation.
+- Agent Windows Update (`Updates.ps1`, `Repair-NtlStoreForUpdate`) : même règle, avec Windows Update, qui vient de servir à télécharger.
+- Image construite : rien. Elle est copiée de sa propre source, qui a le même défaut, et le preset n'a pas de champ pour en donner une autre.
+- Script exporté (`PowerShellScriptExporter`) : les contrôles d'avant action n'y sont pas, cette réparation non plus.
+
 ## Édition d'un Windows démarré
 
 - Client : pont WMI de la gestion des appareils (`MDM_WindowsLicensing`), par SYSTEM. La clé est un `CimMethodParameter` : ni ligne de commande, ni
@@ -72,6 +84,18 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
 - Serveur : la classe n'existe pas, et `DISM /Online /Set-Edition` veut la clé sur sa ligne de commande. NTLike donne la commande, sans la clé.
 - `InstalledConfirmation.EditionChange` : phrase de la confirmation, dans la page, `host apply` et `host upgrade` (le preset appliqué
   après la mise à niveau change aussi l'édition). Le snapin de mise à niveau n'en a pas : sa description nomme l'édition.
+
+## WinRE de l'ordinateur démarré
+
+- `bootImage.serviceWinRE`, comme pour une image : `InstalledRecovery` met dans le WinRE de l'ordinateur les mises à jour et les pilotes du preset qui visent
+  `winRE`, sauf la mise à jour cumulative (la partition est petite, et Windows Update n'y met lui aussi que la mise à jour Safe OS). `host updates --preset` le
+  fait aussi, pilotes compris.
+- Une seule étape, suite de Microsoft (« Add an update to Windows RE ») : `reagentc /info`, `/mountre`, DISM, `/StartComponentCleanup /ResetBase`,
+  `/unmountre /commit`, puis `/disable` et `/enable` si le disque est chiffré (protection suspendue comprise). Sa fin abandonne ce qui est resté monté
+  (`/discard`) : une étape arrêtée laisse l'ancien WinRE. Après l'enregistrement, seul un échec de `/enable` laisse WinRE désactivé, et l'erreur le dit.
+- Place libre lue avant le montage, comme le script de Microsoft (`Get-Partition`, `Win32_Volume`) : sous 250 Mo, rien n'est monté et l'erreur donne les deux
+  nombres. Aucune partition n'est redimensionnée.
+- WinRE désactivé, ou Windows éteint : rien n'est fait, et le plan ou l'étape le dit. Le script d'un preset sans NTLike et les snapins FOG ne traitent pas WinRE.
 
 ## Retirer de nouveau
 
@@ -114,5 +138,6 @@ applique le preset. Résultat : codes de Setup, `SetupDiagResults.xml`, `CompatD
 | `NTL-HOST-016` | Langues prises dans Windows Update |
 | `NTL-HOST-017` | Langues sans source |
 | `NTL-HOST-018` | Les comptes existants gardent leur langue |
+| `NTL-HOST-020` | WinRE demandé, sans mise à jour Safe OS ni pilote pour lui |
 
 Les codes `NTL-HOST-1xx` du validateur sont dans `docs/presets.md`.

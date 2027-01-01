@@ -596,7 +596,7 @@ les montre.
 | `bootImage.enabled` | `false` | Traite boot.wim (pilotes et mises à jour qui le visent, contournement des vérifications). |
 | `bootImage.processWinPE`, `bootImage.processSetup` | `true` | Index 1 (Windows PE) et index 2 (programme d'installation) de boot.wim. |
 | `bootImage.bypassHardwareRequirements` | `false` | Contourne les vérifications de Windows 11 dans le programme d'installation (index 2). |
-| `bootImage.serviceWinRE` | `false` | Traite l'environnement de récupération (Winre.wim) contenu dans l'image d'installation, même si `bootImage.enabled` vaut `false`. |
+| `bootImage.serviceWinRE` | `false` | Traite l'environnement de récupération (Winre.wim) contenu dans l'image d'installation, même si `bootImage.enabled` vaut `false`. Sur un Windows installé et démarré : son propre WinRE. |
 | `output.rebuildImage` | `true` | Réexporte l'image pour récupérer l'espace libéré (recommandé). |
 | `output.compression` | `maximum` | `none`, `fast`, `maximum` (WIM standard) ou `recovery` (fichier .esd, plus petit, non montable). |
 | `output.removeOtherEditions` | `false` | Supprime les éditions qui n'ont pas été traitées. |

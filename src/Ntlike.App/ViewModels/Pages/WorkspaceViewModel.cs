@@ -240,6 +240,25 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         }
     }
 
+    /// <summary>« Automatique », puis chaque nombre de processeurs de cet ordinateur.</summary>
+    public IReadOnlyList<string> ProcessorChoices { get; } =
+        ["Automatique", .. Enumerable.Range(1, Environment.ProcessorCount).Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture))];
+
+    /// <summary>Processeurs des constructions, dans <see cref="ProcessorChoices"/> ; un nombre que l'ordinateur n'a pas les laisse tous.</summary>
+    public int ProcessorIndex
+    {
+        get => Session.Settings.Processors is { } count && count > 0 && count < ProcessorChoices.Count ? count : 0;
+        set
+        {
+            if (value >= 0 && value != ProcessorIndex)
+            {
+                Session.Settings.Processors = value == 0 ? null : value;
+                SaveSettings();
+                OnPropertyChanged();
+            }
+        }
+    }
+
     private bool HasHistory => Session.Settings is { } s && (s.RecentPresets.Count > 0 || s.RecentSources.Count > 0 || s.LastSourcePath is not null);
 
     private bool CanUseDism => Operation.IsIdle && DismProblem is null;
@@ -252,6 +271,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         OnPropertyChanged(nameof(IsWindowsImage));
         OnPropertyChanged(nameof(ConfirmRiskyRemovals));
         OnPropertyChanged(nameof(ReadOnlyBrowse));
+        OnPropertyChanged(nameof(ProcessorIndex));
         NotifyCommands();
         if (!IsWindowsImage)
         {

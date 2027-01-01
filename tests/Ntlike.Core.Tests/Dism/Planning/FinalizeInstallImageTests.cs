@@ -242,6 +242,11 @@ public class FinalizeInstallImageTests
         var step = Assert.Single(steps);
         Assert.Equal("Compression de l'image en install.esd (compression ESD)", step.Title);
         const string work = @"C:\NTLike\Temp\global\install-export.esd";
+
+        // Refaite une fois après un arrêt brutal de DISM : le fichier est effacé avant le premier export.
+        Assert.True(step.RestartOnCrash);
+        Assert.Contains(step.Actions.TakeWhile(a => a is not RunProcessAction).OfType<DeletePathAction>(), a => a.Path == work);
+        Assert.All(Finalize(Preset(), Iso(true, 6)).Steps, s => Assert.False(s.RestartOnCrash));
         Assert.Contains(Export(MediaWim, 6, work, "recovery"), new[] { step }.DismArguments());
         var replace = Assert.IsType<PowerShellAction>(step.Actions[^1]);
         Assert.Equal(@"'C:\NTLike\Media\sources\install.esd'", replace.Variable("NtlDestination"));

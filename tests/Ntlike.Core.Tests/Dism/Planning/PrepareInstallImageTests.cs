@@ -22,7 +22,7 @@ public class PrepareInstallImageTests
 
         var workspace = ImagePlanner.PrepareInstallImage(context).ToList().Step("dism.workspace");
 
-        Assert.Equal(@"C:\NTLike\Temp\global\winre-6", Assert.Single(workspace.Actions.OfType<DeletePathAction>()).Path);
+        Assert.Equal([@"C:\NTLike\Temp\global\winre-6", @"C:\NTLike\Temp\global\recovery-size.txt"], workspace.Actions.OfType<DeletePathAction>().Select(a => a.Path));
     }
 
     [Fact]

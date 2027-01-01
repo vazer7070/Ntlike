@@ -12,12 +12,14 @@ using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.Source;
 using Ntlike.App.Services.Usb;
 using Ntlike.App.ViewModels;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Import;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 using Ntlike.Gui.Infrastructure;
 using Ntlike.Platform.Windows;
+using Ntlike.Platform.Windows.Mounts;
 using Ntlike.Platform.Windows.Registry;
 using Ntlike.Platform.Windows.Wsl;
 
@@ -98,6 +100,7 @@ public partial class App : Application
         services.AddSingleton<ComputerRegistryRead>(_ => LiveRegistryReader.ReadAsync);
         services.AddSingleton<ISecretProtector, DpapiSecretProtector>();
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
+        services.AddSingleton<IMountHolders, WindowsMountHolders>();
         services.AddSingleton<IWslMachine, WindowsWslMachine>();
         services.AddSingleton<IHostEnvironment>(_ => new HostEnvironment(Elevation.IsElevated));
         services.AddNtlikeApp();

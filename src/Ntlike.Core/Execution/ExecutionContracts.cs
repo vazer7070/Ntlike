@@ -23,6 +23,9 @@ public sealed record ProcessRequest(string FileName, string Arguments)
     /// un message sur la même ligne (<c>[====100.0%====] The operation completed successfully.</c>).
     /// </summary>
     public ProcessOutputKind OutputKind { get; init; }
+
+    /// <summary>Processeurs laissés au programme et à ceux qu'il lance ; null : tous.</summary>
+    public int? Processors { get; init; }
 }
 
 /// <summary>Résultat d'un processus terminé.</summary>
@@ -185,6 +188,9 @@ public sealed class ExecutionOptions
 
     /// <summary>Conserve les scripts temporaires (.ps1 des actions PowerShell) même en cas de succès (diagnostic).</summary>
     public bool KeepTemporaryFiles { get; init; }
+
+    /// <summary>Processeurs laissés aux programmes du plan ; null : tous.</summary>
+    public int? Processors { get; init; }
 
     /// <summary>
     /// Fichier tenu pendant une exécution réelle : s'il l'est déjà, l'exécution est refusée
