@@ -165,6 +165,85 @@ try {
     Write-List 'appx' { Get-AppxProvisionedPackage @target | Sort-Object DisplayName | ForEach-Object { '{0}|{1}|{2}' -f $_.DisplayName, $_.PackageName, $_.Version } }
     Write-List 'capacites' { Get-WindowsCapability @target | Sort-Object Name | ForEach-Object { '{0}|{1}' -f $_.Name, $_.State } }
     Write-List 'fonctionnalites' { Get-WindowsOptionalFeature @target | Sort-Object FeatureName | ForEach-Object { '{0}|{1}' -f $_.FeatureName, $_.State } }
+    Write-List 'fonctionnalites-paquets' {
+        # Sans /PackageName, DISM ne liste que les fonctionnalités du paquet principal de Windows : où sont les autres, et que répond-il à leur sujet ?
+        $root = 'INV_SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'
+        $owners = @{}
+        foreach ($name in (Open-Key $root).GetSubKeyNames() | Sort-Object) {
+            $key = Open-Key "$root\$name\Updates"
+            if (-not $key) { continue }
+            foreach ($feature in $key.GetValueNames() | Sort-Object) {
+                $owners[$feature] = @($owners[$feature] | Where-Object { $_ }) + $name
+                'PAQUET|{0}|{1}|{2}' -f $name, $feature, $key.GetValue($feature)
+            }
+            $key.Close()
+        }
+        $listing = @(& $dism /English "/Image:$mount" /Get-Features)
+        $listing | Where-Object { $_ -match 'listing' }
+        $listed = @($listing | Select-String '^Feature Name : (.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() })
+        "LISTE|$($listed.Count)"
+        foreach ($feature in Get-WindowsOptionalFeature @target | Where-Object FeatureName -notin $listed) {
+            $name = $feature.FeatureName
+            'ABSENTE|{0}|{1}|{2}' -f $name, $feature.State, ($owners[$name] -join ',')
+            Get-WindowsOptionalFeature @target -FeatureName $name | Format-List * | Out-String -Stream | Where-Object { $_.Trim() }
+            'SANS PAQUET'; & $dism /English "/Image:$mount" /Get-FeatureInfo "/FeatureName:$name" | Where-Object { $_.Trim() }
+            foreach ($package in $owners[$name]) {
+                "AVEC|$package"; & $dism /English "/Image:$mount" /Get-FeatureInfo "/FeatureName:$name" "/PackageName:$package" | Where-Object { $_.Trim() }
+                "LISTE DU PAQUET"; & $dism /English "/Image:$mount" /Get-Features "/PackageName:$package" | Where-Object { $_.Trim() }
+            }
+        }
+    }
+    Write-List 'fonctionnalites-retrait' {
+        # Copie montée en écriture : DISM désactive-t-il une fonctionnalité d'un autre paquet ? Dates du fichier, pour la reprise d'une construction.
+        $copy = Join-Path $WorkDirectory 'inventaire\install.wim'; $folder = Join-Path $WorkDirectory 'inventaire\ecriture'
+        New-Item -ItemType Directory -Force -Path $folder | Out-Null
+        Copy-Item -LiteralPath $wim -Destination $copy -Force
+        [IO.File]::SetAttributes($copy, 'Normal')
+        function Show-Date([string] $When) { $file = Get-Item -LiteralPath $copy; 'DATE|{0}|{1:o}|{2}|wimserv={3}' -f $When, $file.LastWriteTimeUtc, $file.Length, @(Get-Process wimserv -ErrorAction SilentlyContinue).Count }
+        function Invoke-Dism([string] $What, [string[]] $Arguments) {
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            $text = @(& $dism /English @Arguments | Where-Object { $_.Trim() -and $_ -notmatch '^\[|^Version|^Image Version|^Deployment' })
+            'DISM|{0}|code {1}|{2:0} s|{3}' -f $What, $LASTEXITCODE, $watch.Elapsed.TotalSeconds, ($text -join ' ')
+        }
+        Show-Date 'avant'
+        Invoke-Dism 'montage' @('/Mount-Image', "/ImageFile:$copy", "/Index:$Index", "/MountDir:$folder")
+        Show-Date 'montée'
+        $root = 'INV_SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'
+        $listed = @(& $dism /English "/Image:$folder" /Get-Features | Select-String '^Feature Name : (.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() })
+        foreach ($feature in Get-WindowsOptionalFeature -Path $folder | Where-Object FeatureName -notin $listed) {
+            $name = $feature.FeatureName
+            Invoke-Dism "$name désactivée sans paquet" @("/Image:$folder", '/Disable-Feature', "/FeatureName:$name", '/NoRestart')
+            "ETAT|$name|$((Get-WindowsOptionalFeature -Path $folder -FeatureName $name).State)"
+            foreach ($package in (Open-Key $root).GetSubKeyNames()) {
+                $key = Open-Key "$root\$package\Updates"
+                if (-not $key -or $name -notin $key.GetValueNames() -or (Open-Key "$root\$package").GetValue('CurrentState') -ne 112) { continue }
+                Invoke-Dism "$name désactivée avec $package" @("/Image:$folder", '/Disable-Feature', "/FeatureName:$name", "/PackageName:$package", '/NoRestart')
+                "ETAT|$name|$((Get-WindowsOptionalFeature -Path $folder -FeatureName $name).State)"
+                Invoke-Dism "$name activée avec $package" @("/Image:$folder", '/Enable-Feature', "/FeatureName:$name", "/PackageName:$package", '/NoRestart')
+                "ETAT|$name|$((Get-WindowsOptionalFeature -Path $folder -FeatureName $name).State)"
+            }
+        }
+        Invoke-Dism 'enregistrement' @('/Commit-Image', "/MountDir:$folder")
+        Show-Date 'enregistrée'
+        Invoke-Dism 'démontage' @('/Unmount-Image', "/MountDir:$folder", '/Discard')
+        Show-Date 'démontée'
+        foreach ($i in 1..30) { if (-not (Get-Process wimserv -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Seconds 2 }
+        Show-Date "après $($i * 2) s"
+        Remove-Item -LiteralPath $copy -Force
+    }
+    Write-List 'politiques' {
+        # Clé et valeur de chaque stratégie que Windows déclare, pour les comparer aux réglages du catalogue.
+        foreach ($file in Get-ChildItem -Path (Join-Path $mount 'Windows\PolicyDefinitions\*.admx') | Sort-Object Name) {
+            foreach ($policy in ([xml][IO.File]::ReadAllText($file.FullName)).policyDefinitions.policies.policy) {
+                $on = $policy.SelectSingleNode('*[local-name()="enabledValue"]/*'); $off = $policy.SelectSingleNode('*[local-name()="disabledValue"]/*')
+                '{0}|{1}|{2}|{3}|{4}|{5}|{6}' -f $file.BaseName, $policy.name, $policy.class, $policy.key, $policy.valueName, $(if ($on) { "$($on.LocalName) $($on.value)$($on.InnerText)" }), $(if ($off) { "$($off.LocalName) $($off.value)$($off.InnerText)" })
+                foreach ($element in $policy.SelectNodes('*[local-name()="elements"]/*|*[local-name()="enabledList"]/*|*[local-name()="disabledList"]/*')) {
+                    '  {0}|{1}|{2}' -f $element.LocalName, $(if ($element.key) { $element.key } else { $policy.key }), $element.valueName
+                }
+            }
+        }
+    }
+    Write-List 'amorces' { foreach ($path in 'Windows\Boot', 'Windows\System32\SecureBootUpdates') { if (Test-Path -LiteralPath (Join-Path $mount $path)) { Get-Tree (Join-Path $mount $path) 4 } } }
     Write-List 'paquets-dism' { Get-WindowsPackage @target | Sort-Object PackageName | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.PackageName, $_.PackageState, $_.ReleaseType, $_.InstallTime } }
     Write-List 'paquets-cbs' {
         $root = 'INV_SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages'
