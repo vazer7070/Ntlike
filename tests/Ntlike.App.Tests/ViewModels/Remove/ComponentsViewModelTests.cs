@@ -357,6 +357,24 @@ public class ComponentsViewModelTests
     });
 
     [Fact]
+    public void Un_composant_au_nom_code_part_quel_que_soit_son_nombre() => UiThread.Run(async () =>
+    {
+        using var image = CreateImage();
+        image.Inventory.SystemApps.Add(new ImageSystemAppInfo("MicrosoftWindows.54792954.Filons_cw5n1h2txyewy") { DisplayName = "Composant d'interface (Filons)", Applications = ["App", "Bureaux"] });
+        var page = await OpenAsync(image);
+        var row = page.AllRows.Single(r => r.Name == "Composant d'interface (Filons)");
+        Assert.Equal("Applications : App, Bureaux", row.Description);
+        Assert.Null(row.Risk);
+
+        page.Selection = [row];
+        page.RemoveCommand.Execute(null);
+        Assert.Equal(["MicrosoftWindows.*.Filons_*"], image.Session.Preset.Components.RemoveSystemApps);
+        Assert.True(row.IsRemoved);
+        page.RestoreCommand.Execute(null);
+        Assert.Empty(image.Session.Preset.Components.RemoveSystemApps);
+    });
+
+    [Fact]
     public void Chaque_application_systeme_est_unique()
     {
         Assert.Equal(SystemAppDirectory.Entries.Count, SystemAppDirectory.Entries.Select(e => e.Folder).Distinct(StringComparer.OrdinalIgnoreCase).Count());

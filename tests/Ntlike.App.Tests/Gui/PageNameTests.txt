@@ -8,6 +8,7 @@ drivers.skipArchitectureMismatch = Ignorer les pilotes d'une autre architecture
 drivers.packs[].latest = Chercher plus récent à chaque construction
 settings.appearance.enforce = Empêcher l'utilisateur de les changer
 commands[].content = Texte du script
+unattend.removeExisting = Supprimer l'ancien de l'image
 unattend.autoProductKey = Clé KMS de Windows Server sans clé saisie
 unattend.bypassHardwareRequirements = Ignorer la configuration requise de Windows 11
 unattend.autoLogon.enabled = Activer
@@ -61,6 +62,7 @@ components.removeCapabilities
 components.removePackages
 components.removeTasks
 components.disableTasks
+components.enableTasks
 components.removePaths
 components.removeSystemApps
 features.addCapabilities
@@ -94,6 +96,10 @@ services.changes
 services.changes[].name
 services.changes[].startMode
 services.remove
+services.removeDependencies
+services.removeDependencies[].name
+services.removeDependencies[].dependencies
+settings.startFolders
 settings.files[].source
 settings.files[].targets
 settings.oem

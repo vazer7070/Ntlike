@@ -123,6 +123,12 @@
             "type": "string"
           }
         },
+        "enableTasks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "trimComponentStore": {
           "type": "boolean",
           "default": false
@@ -146,6 +152,10 @@
           "default": false
         },
         "removeAgain": {
+          "type": "boolean",
+          "default": false
+        },
+        "blockAppsReturn": {
           "type": "boolean",
           "default": false
         }
@@ -186,6 +196,16 @@
           ]
         },
         "netFx3Installer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "startSysmon": {
+          "type": "boolean",
+          "default": false
+        },
+        "sysmonConfiguration": {
           "type": [
             "string",
             "null"
@@ -773,6 +793,24 @@
           "items": {
             "type": "string"
           }
+        },
+        "removeDependencies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "dependencies": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false,
@@ -841,6 +879,22 @@
             "null"
           ]
         },
+        "startFolders": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "settings",
+              "fileExplorer",
+              "documents",
+              "downloads",
+              "music",
+              "pictures",
+              "videos",
+              "network",
+              "personalFolder"
+            ]
+          }
+        },
         "oem": {
           "type": [
             "object",
@@ -872,6 +926,18 @@
               ]
             },
             "supportHours": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "supportProvider": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "supportAppUrl": {
               "type": [
                 "string",
                 "null"
@@ -2254,6 +2320,10 @@
           }
         },
         "embedInImage": {
+          "type": "boolean",
+          "default": false
+        },
+        "removeExisting": {
           "type": "boolean",
           "default": false
         },

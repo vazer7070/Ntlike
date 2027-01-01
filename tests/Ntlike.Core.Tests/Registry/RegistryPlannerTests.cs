@@ -1,5 +1,7 @@
 using System.Text;
 using Ntlike.Core.Catalog;
+using Ntlike.Core.Components;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -685,6 +687,8 @@ public class RegistryPlannerTests
             SupportUrl = "https://support.contoso.example",
             SupportPhone = "  ",
             SupportHours = "9h-18h",
+            SupportProvider = "Contoso Services",
+            SupportAppUrl = " ",
             LogoPath = @"D:\Oem\logo.bmp",
         });
 
@@ -694,6 +698,7 @@ public class RegistryPlannerTests
             ("Model", "Station 42"),
             ("SupportURL", "https://support.contoso.example"),
             ("SupportHours", "9h-18h"),
+            ("SupportProvider", "Contoso Services"),
             ("Logo", RegistryPlanner.OemLogoRuntimePath),
         ],
         operations.Select(o => (o.Name!, o.Data!)));
@@ -703,6 +708,87 @@ public class RegistryPlannerTests
             Assert.Equal(RegistryValueType.String, o.Type);
         });
         Assert.Empty(RegistryPlanner.BuildOemOperations(new OemInformation()));
+        Assert.Equal("SupportAppURL", Assert.Single(RegistryPlanner.BuildOemOperations(new OemInformation { SupportAppUrl = "contoso-support:" })).Name);
+    }
+
+    [Fact]
+    public void Start_folders_are_one_value_in_the_order_of_windows()
+    {
+        var preset = new Preset { Name = "Test", Settings = { StartFolders = [StartFolder.Downloads, StartFolder.Settings, StartFolder.Downloads] } };
+
+        var step = Assert.Single(RegistryPlanner.ApplyRegistry(Install(preset)));
+
+        var operation = Assert.Single(Apply(step).Operations);
+        Assert.Equal(("VisiblePlaces", RegistryValueType.Binary), (operation.Name, operation.Type));
+        Assert.EndsWith(@"\Software\Microsoft\Windows\CurrentVersion\Start", operation.Key, StringComparison.Ordinal);
+        Assert.Equal("86,08,73,52,aa,51,43,42,9f,7b,27,76,58,46,59,d4,2f,b3,67,e3,de,89,55,43,bf,ce,61,f3,7b,18,a9,37", operation.Data);
+        Assert.Contains(step.Report, r => r.Name == "Dossiers du menu Démarrer");
+    }
+
+    [Theory]
+    [InlineData(19045, false)]
+    [InlineData(22000, true)]
+    [InlineData(null, true)]
+    public void Start_folders_need_windows_11(int? build, bool written)
+    {
+        var context = Install(new Preset { Name = "Test", Settings = { StartFolders = [StartFolder.Network] } }, build: build);
+
+        Assert.Equal(written, RegistryPlanner.ApplyRegistry(context).Any());
+        Assert.Equal(written, RegistryPlanner.OnlineOperations(context).Any(o => o.Path == "settings.startFolders"));
+        Assert.Equal(!written, context.HasCode(RegistryIssueCodes.StartFoldersUnsupported));
+    }
+
+    [Fact]
+    public void Return_of_removed_apps_is_blocked_by_the_policy_for_those_it_knows()
+    {
+        var preset = new Preset
+        {
+            Name = "Test",
+            Components = { BlockAppsReturn = true, RemoveAppx = ["Microsoft.Bing*", "Clipchamp.Clipchamp_*", "Microsoft.Paint*", "Microsoft.WindowsNotepad", "!Microsoft.BingWeather*"] },
+            Features = { AddAppx = [new AppxProvisioning { PackagePath = @"D:\Apps\Microsoft.Paint_11.2508.0.0_x64.msixbundle" }] },
+        };
+        var context = Install(preset, new WimImageInfo { Index = 1, EditionId = "Enterprise", InstallationType = "Client" }, build: 26200);
+
+        var step = Assert.Single(RegistryPlanner.ApplyRegistry(context));
+
+        const string Root = @"\Policies\Microsoft\Windows\Appx\RemoveDefaultMicrosoftStorePackages";
+        Assert.Equal(
+            [Root, Root + @"\Clipchamp.Clipchamp_yxz26nhyzhsrt", Root + @"\Microsoft.BingNews_8wekyb3d8bbwe", Root + @"\Microsoft.WindowsNotepad_8wekyb3d8bbwe"],
+            Apply(step).Operations.Select(o => o.Key[o.Key.IndexOf(@"\Policies", StringComparison.OrdinalIgnoreCase)..]));
+        Assert.Equal(["Enabled", "RemovePackage", "RemovePackage", "RemovePackage"], Apply(step).Operations.Select(o => o.Name));
+        Assert.All(Apply(step).Operations, o => Assert.Equal((RegistryValueType.DWord, "1"), (o.Type, o.Data)));
+        Assert.Contains(step.Report, r => r.Name == "Retour des applications bloqué");
+        Assert.Equal(4, RegistryPlanner.OnlineOperations(context).Count(o => o.Path == "components.blockAppsReturn"));
+        Assert.Empty(context.Issues);
+    }
+
+    [Theory]
+    [InlineData(26100, 4484, false, true)]
+    [InlineData(26100, 4484, true, false)]
+    [InlineData(26100, 8328, false, false)]
+    [InlineData(26200, 6584, false, false)]
+    public void An_old_24H2_needs_its_update_to_block_the_return_of_apps(int build, int revision, bool updates, bool warned)
+    {
+        var preset = new Preset { Name = "Test", Components = { BlockAppsReturn = true, RemoveAppx = ["Microsoft.BingNews*"] }, Updates = { Online = { Enabled = updates } } };
+        var context = Install(preset, new WimImageInfo { Index = 1, EditionId = "Enterprise", ServicePackBuild = revision }, build: build);
+
+        Assert.Single(RegistryPlanner.ApplyRegistry(context));
+        Assert.Equal(warned, context.HasCode(ComponentIssueCodes.AppsReturnUnsupported));
+    }
+
+    [Theory]
+    [InlineData(22631, "Enterprise", false)]
+    [InlineData(26100, "Professional", false)]
+    [InlineData(26100, "EducationN", true)]
+    [InlineData(26200, null, true)]
+    public void Return_of_removed_apps_is_only_blocked_where_windows_reads_the_policy(int build, string? edition, bool written)
+    {
+        var preset = new Preset { Name = "Test", Components = { BlockAppsReturn = true, RemoveAppx = ["Microsoft.BingNews*"] } };
+        var context = Install(preset, new WimImageInfo { Index = 1, EditionId = edition }, build: build);
+
+        Assert.Equal(written, RegistryPlanner.ApplyRegistry(context).Any());
+        Assert.Equal(written, RegistryPlanner.OnlineOperations(context).Any());
+        Assert.Equal(!written, context.HasCode(ComponentIssueCodes.AppsReturnUnsupported));
     }
 
     [Fact]

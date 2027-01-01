@@ -44,6 +44,25 @@ public class FeaturesViewModelTests
     ]);
 
     [Fact]
+    public void ActivatingSysmonOffersToStartIt() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = Open(host);
+        await page.OnActivatedAsync();
+        Assert.False(page.ShowsSysmon);
+
+        Item(page, "Sysmon").IsAdded = true;
+        Assert.True(page.ShowsSysmon);
+        Assert.True(page.ShowsOptions);
+
+        page.StartSysmon = true;
+        page.SysmonConfiguration.Text = @"D:\regles.xml";
+        Assert.Equal(["Sysmon"], host.Session.Preset.Features.EnableFeatures);
+        Assert.True(host.Session.Preset.Features.StartSysmon);
+        Assert.Equal(@"D:\regles.xml", host.Session.Preset.Features.SysmonConfiguration);
+    });
+
+    [Fact]
     public void WithoutImageTheCatalogIsShown() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();

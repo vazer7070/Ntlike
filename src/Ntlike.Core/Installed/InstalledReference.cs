@@ -21,6 +21,9 @@ public sealed record ReferenceApp(string Name, string? Match);
 /// <summary>Mode de démarrage voulu : <c>Start</c> du registre, et le différé.</summary>
 public sealed record ReferenceService(string Name, int Start, bool Delayed);
 
+/// <summary>Dépendances que le service n'a plus.</summary>
+public sealed record ReferenceServiceDependencies(string Name, IReadOnlyList<string> Dependencies);
+
 /// <summary>Mise à jour que le preset installe.</summary>
 /// <param name="Name">Numéro KB et type.</param>
 /// <param name="Kb">Numéro KB.</param>
@@ -28,6 +31,9 @@ public sealed record ReferenceService(string Name, int Start, bool Delayed);
 /// <param name="Revision">Révision de Windows qu'elle apporte, si elle est connue.</param>
 /// <param name="Editions">Éditions qui la reçoivent, si l'ordinateur n'est pas connu ; null = toutes.</param>
 public sealed record ReferenceUpdate(string Name, int? Kb, bool Cumulative, int? Revision = null, IReadOnlyList<string>? Editions = null);
+
+/// <summary>Surveillance de Sysmon à démarrer. <paramref name="Configuration"/> : son fichier XML en Base64, ou null.</summary>
+public sealed record ReferenceSysmon(string? Configuration);
 
 /// <summary>Valeur ou clé voulue, avec le réglage dont elle vient. La donnée d'un secret n'y est jamais (<see cref="Hidden"/>).</summary>
 public sealed record ReferenceOperation
@@ -92,9 +98,15 @@ public sealed record InstalledReference
 
     public string? FeatureSource { get; init; }
 
+    public ReferenceSysmon? Sysmon { get; init; }
+
+    public IReadOnlyList<string> EnableTasks { get; init; } = [];
+
     public bool LimitAccess { get; init; }
 
     public IReadOnlyList<ReferenceService> Services { get; init; } = [];
+
+    public IReadOnlyList<ReferenceServiceDependencies> ServiceDependencies { get; init; } = [];
 
     public IReadOnlyList<ReferenceOperation> Registry { get; init; } = [];
 
@@ -156,7 +168,10 @@ public sealed record InstalledReference
             EnableFeatures = Names(features.EnableFeatures),
             FeatureSource = Source(context, features.FeatureSource),
             LimitAccess = features.LimitAccess,
+            Sysmon = features.StartSysmon ? new ReferenceSysmon(Components.Sysmon.Configuration(context) is { } file && context.Inputs.TryReadBytes(file) is { } xml ? Convert.ToBase64String(xml) : null) : null,
+            EnableTasks = RemovalPatterns.Parse(preset.Components?.EnableTasks).IsEmpty ? [] : RemovalPatterns.Normalize(preset.Components?.EnableTasks),
             Services = ServiceModes(preset),
+            ServiceDependencies = [.. Components.Dependencies.ServiceDependencies.Of(preset).Select(r => new ReferenceServiceDependencies(r.Service, r.Dependencies))],
             Registry = registry,
             Languages = InstalledLanguages.Reference(context),
             Edition = edition,
@@ -347,6 +362,8 @@ public sealed record InstalledReference
             "registry.regFiles" when index >= 0 => WinPath.GetFileName(preset.Registry.RegFiles[index]),
             "components.removeBundles" => BundleExpansion.NameOf(operation),
             "settings.oem" => "Informations OEM",
+            "settings.startFolders" => "Dossiers du menu Démarrer",
+            "components.blockAppsReturn" => "Retour des applications bloqué",
             "languages.keepUnused" => "Langues inutilisées conservées",
             _ => string.IsNullOrEmpty(operation.Name) ? key : $"{key} : {operation.Name}",
         };

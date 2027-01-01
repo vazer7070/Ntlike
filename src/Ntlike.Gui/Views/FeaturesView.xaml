@@ -72,6 +72,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
               <TextBlock Text="Dossier source" Style="{StaticResource FieldLabel}" />
               <StackPanel Grid.Column="1">
@@ -84,7 +85,13 @@
                          Visibility="{Binding ShowsNetFx3Installer, Converter={StaticResource BoolToVisibility}}" />
               <ContentControl Grid.Row="1" Grid.Column="1" Margin="0,8,0,0" Content="{Binding NetFx3Installer}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
                               Visibility="{Binding ShowsNetFx3Installer, Converter={StaticResource BoolToVisibility}}" />
-              <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,6,0,0">
+              <TextBlock Grid.Row="2" Text="Sysmon" Style="{StaticResource FieldLabel}" Margin="0,16,12,0" Visibility="{Binding ShowsSysmon, Converter={StaticResource BoolToVisibility}}" />
+              <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,14,0,0" Visibility="{Binding ShowsSysmon, Converter={StaticResource BoolToVisibility}}">
+                <CheckBox Content="Démarrer Sysmon" IsChecked="{Binding StartSysmon}" ToolTip="Au premier démarrage (sysmon -i)" />
+                <ContentControl Margin="0,6,0,0" Content="{Binding SysmonConfiguration}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False"
+                                Visibility="{Binding StartSysmon, Converter={StaticResource BoolToVisibility}}" />
+              </StackPanel>
+              <WrapPanel Grid.Row="3" Grid.ColumnSpan="2" Margin="0,6,0,0">
                 <CheckBox Content="Ne pas utiliser Windows Update (/LimitAccess)" Margin="0,2,24,2" IsChecked="{Binding LimitAccess}" />
                 <CheckBox Content="Retirer les fichiers des désactivées (/Remove)" Margin="0,2" IsChecked="{Binding RemoveFeaturePayload}" />
               </WrapPanel>

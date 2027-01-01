@@ -54,6 +54,12 @@ internal sealed class AnalysisInputs(IPlanInputs inner, CancellationToken cancel
         return inner.WaitsForKey(path);
     }
 
+    public IReadOnlyDictionary<string, string>? ReadMsiProperties(string path)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.ReadMsiProperties(path);
+    }
+
     public Guid? ReadImageId(string path)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -196,6 +196,25 @@
             <TextBlock Text="Nouveaux comptes" Style="{StaticResource SectionTitleText}" />
             <ContentControl Content="{Binding DefaultAppAssociations}" ContentTemplate="{StaticResource PathTemplate}" Focusable="False" />
             <ContentControl Content="{Binding StartLayout}" ContentTemplate="{StaticResource PathTemplate}" Focusable="False" />
+            <Grid Margin="0,3">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="170" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="Dossiers du menu" Style="{StaticResource FieldLabel}" VerticalAlignment="Top" Margin="0,5,12,0" />
+              <ItemsControl Grid.Column="1" ItemsSource="{Binding StartFolders}" Focusable="False" AutomationProperties.Name="Dossiers du menu Démarrer">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <CheckBox Margin="0,2,20,4" Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Grid>
           </StackPanel>
         </Border>
 
@@ -210,6 +229,7 @@
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
               <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -228,6 +248,10 @@
                 <TextBlock Text="{Binding SupportUrlProblem, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource WarningText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
                            Visibility="{Binding SupportUrlProblem, Converter={StaticResource NullToVisibility}}" />
               </StackPanel>
+              <TextBlock Grid.Row="3" Text="Support assuré par" Style="{StaticResource FieldLabel}" />
+              <TextBox Grid.Row="3" Grid.Column="1" Margin="0,3" Text="{Binding SupportProvider, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Support assuré par" />
+              <TextBlock Grid.Row="3" Grid.Column="2" Text="Application" Style="{StaticResource FieldLabel}" Margin="16,0,12,0" />
+              <TextBox Grid.Row="3" Grid.Column="3" Margin="0,3" Text="{Binding SupportAppUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Application de support" />
             </Grid>
             <ContentControl Content="{Binding OemLogo}" ContentTemplate="{StaticResource PathTemplate}" Focusable="False" ToolTip="BMP, 120 × 120 pixels" />
           </StackPanel>

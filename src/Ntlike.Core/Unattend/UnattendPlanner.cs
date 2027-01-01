@@ -40,6 +40,36 @@ public static class UnattendPlanner
     /// <summary>Nom du fichier de réponses lu par le programme d'installation à la racine d'un support.</summary>
     public const string MediaAnswerFileName = "autounattend.xml";
 
+    /// <summary>
+    /// Supprime les fichiers de réponses déjà dans l'édition montée : tous si <c>Unattend.RemoveExisting</c>, sinon ceux que Windows
+    /// lirait à la place du fichier intégré.
+    /// </summary>
+    public static IEnumerable<PlanStep> RemoveExisting(PlanContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var options = context.Preset.Unattend;
+        if (context.Target is not { Kind: ImageTargetKind.Install } target)
+        {
+            return [];
+        }
+
+        var embeds = options.Enabled && options.EmbedInImage;
+        var files = options.RemoveExisting ? ImageAnswerFiles.Locations
+            : embeds ? [.. ImageAnswerFiles.Locations.Where(l => WinPath.IsUnder(l, ImageAnswerFiles.FirstFolder))]
+            : [];
+        return files.Count == 0 ? [] :
+        [
+            new PlanStep
+            {
+                Id = context.StepId("unattend.remove"),
+                Title = "Suppression de l'ancien fichier de réponses de l'image",
+                Phase = PlanPhase.Files,
+                TargetLabel = target.Label,
+                Actions = [.. files.Select(f => new DeletePathAction(context.InImage(f)) { Recurse = false, TakeOwnership = true, Description = $"Supprime {f} de l'image" })],
+            },
+        ];
+    }
+
     /// <summary>Écrit <c>Windows\Panther\unattend.xml</c> dans l'édition montée si <c>Unattend.EmbedInImage</c>.</summary>
     public static IEnumerable<PlanStep> EmbedInImage(PlanContext context)
     {
@@ -383,7 +413,18 @@ public static class UnattendPlanner
                 return [];
             }
 
-            secrets = AnswerFileSecretScan.Find(PlanInputText.Decode(bytes));
+            var text = PlanInputText.Decode(bytes);
+            secrets = AnswerFileSecretScan.Find(text);
+            if (SMode.IsRequiredBy(text))
+            {
+                PlanIssues.AddOnce(
+                    context,
+                    IssueSeverity.Warning,
+                    UnattendIssueCodes.SModeRequired,
+                    "Le fichier de réponses personnalisé met Windows en mode S.",
+                    "unattend.customAnswerFile",
+                    "Seules les applications du Microsoft Store s'ouvriront.");
+            }
             if (media && !hasWindowsPE)
             {
                 PlanIssues.AddOnce(

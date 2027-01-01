@@ -120,6 +120,11 @@ internal sealed class AddingRuleCases : IRuleCaseSource
         ["REG-114 racine"] = new("NTL-REG-114", Error, p => p.Registry.Operations.Add(RegistryOperation.DeleteKey(@"HKLM\SOFTWARE")), "registry.operations[0].key"),
 
         ["UNATT-152 XML invalide"] = Fragment("NTL-UNATT-152", Error, ".xml", writeToMedia: true, new() { Xml = "<component" }),
+        ["UNATT-182 mode S"] = Fragment("NTL-UNATT-182", Warning, ".xml", writeToMedia: true, new()
+        {
+            Pass = UnattendPass.Specialize,
+            Xml = """<component name="Microsoft-Windows-CodeIntegrity"><SkuPolicyRequired>1</SkuPolicyRequired></component>""",
+        }),
         ["UNATT-153 passe non lue"] = Fragment("NTL-UNATT-153", Warning, ".pass", writeToMedia: false, new()
         {
             Pass = UnattendPass.WindowsPE,

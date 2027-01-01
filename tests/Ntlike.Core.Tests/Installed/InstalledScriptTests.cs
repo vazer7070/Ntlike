@@ -618,6 +618,47 @@ public sealed class InstalledScriptTests
         Assert.Contains("oem1.inf", InstalledScript.Generate(preset), StringComparison.Ordinal);
     }
 
+    [UnixPowerShellFact]
+    public void TasksAreSwitched_AndATaskOfBothListsIsEnabled()
+    {
+        using var pc = new InstalledSandbox();
+        pc.Add("tasks", new JsonObject { ["Path"] = @"\Dossier\Autre", ["Enabled"] = true });
+        pc.Add("tasks", new JsonObject { ["Path"] = @"\Dossier\Voulue", ["Enabled"] = false });
+        pc.Add("tasks", new JsonObject { ["Path"] = @"\Libre", ["Enabled"] = false });
+        var preset = new Preset { Name = "Poste", Components = new ComponentOptions { EnableTasks = [@"\Dossier\Voulue"] } };
+
+        var difference = Assert.Single(pc.Compare(preset).Differences);
+        Assert.Equal((@"\Dossier\Voulue", "activée", "désactivée"), (difference.Name, difference.Expected, difference.Actual));
+
+        preset.Components.DisableTasks = [@"\Dossier\*"];
+        Assert.Equal([@"\Dossier\Autre", @"\Dossier\Voulue"], pc.Compare(preset).Differences.Select(d => d.Name));
+        Assert.Equal(0, pc.Run(preset, "Apply").ExitCode);
+        Assert.True(pc.Compare(preset).IsCompliant);
+    }
+
+    [UnixPowerShellFact]
+    public void ADependencyIsRemovedFromAnInstalledService()
+    {
+        const string fax = @"SYSTEM\CurrentControlSet\Services\Fax";
+        using var pc = new InstalledSandbox();
+        pc.Number(fax, "Type", 16);
+        pc.List(fax, "DependOnService", "RpcSs", "Spooler");
+        var preset = new Preset { Name = "Poste" };
+        preset.Services.RemoveDependencies = [new ServiceDependencyRemoval { Name = "Fax", Dependencies = ["spooler"] }, new ServiceDependencyRemoval { Name = "Absent", Dependencies = ["Spooler"] }];
+
+        var difference = Assert.Single(pc.Compare(preset).Differences);
+        Assert.Equal(("services", "Fax", "ne dépend plus de Spooler", "dépend de RpcSs, Spooler"), (difference.Section, difference.Name, difference.Expected, difference.Actual));
+        var run = pc.Run(preset, "Apply");
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.True(pc.Compare(preset).IsCompliant);
+
+        // Plus aucune dépendance : la valeur part.
+        preset.Services.RemoveDependencies[0].Dependencies.Add("RpcSs");
+        Assert.Single(pc.Compare(preset).Differences);
+        Assert.Equal(0, pc.Run(preset, "Apply").ExitCode);
+        Assert.True(pc.Compare(preset).IsCompliant);
+    }
+
     [Fact]
     public void Generate_IsPowerShell51_AndHoldsNoSecret()
     {

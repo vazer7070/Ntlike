@@ -10,11 +10,43 @@ using Ntlike.App.Services.Registry;
 using Ntlike.App.ViewModels.Registry;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.ViewModels.Pages;
+
+/// <summary>Dossier du menu Démarrer, montré ou non aux nouveaux comptes.</summary>
+public sealed partial class StartFolderItem(StartFolder folder, Func<List<StartFolder>> folders, Action edited) : ObservableObject
+{
+    public string Label { get; } = PresetNames.Of(folder) ?? folder.ToString();
+
+    public bool IsChecked
+    {
+        get => folders().Contains(folder);
+        set
+        {
+            if (value == IsChecked)
+            {
+                return;
+            }
+
+            var list = folders();
+            list.RemoveAll(f => f == folder);
+            if (value)
+            {
+                list.Add(folder);
+                list.Sort();
+            }
+
+            OnPropertyChanged();
+            edited();
+        }
+    }
+
+    internal void Refresh() => OnPropertyChanged(nameof(IsChecked));
+}
 
 /// <summary>
 /// Page « Paramètres système » : nom de l'ordinateur et propriétaire (section <c>unattend</c>), édition et clé de produit, langue,
@@ -127,6 +159,7 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
             "Disposition du menu Démarrer (*.json;*.xml)|*.json;*.xml|Tous les fichiers (*.*)|*.*",
             v => Settings.StartLayout = v,
             _inspector.CheckStartLayoutAsync);
+        StartFolders = [.. Enum.GetValues<StartFolder>().Select(f => new StartFolderItem(f, () => Settings.StartFolders, AfterEdit))];
         OemLogo = Input(
             "Logo",
             @"{preset}\logo.bmp",
@@ -244,6 +277,9 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
     public SettingPathViewModel StartLayout { get; }
 
+    /// <summary>Dossiers du menu Démarrer de Windows 11.</summary>
+    public IReadOnlyList<StartFolderItem> StartFolders { get; }
+
     // ----- Alimentation -----
 
     public static IReadOnlyList<Choice<PowerPlanKind>> PowerPlanChoices { get; } = Choices.ForEnum<PowerPlanKind>(p => p switch
@@ -291,6 +327,12 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
     [ObservableProperty]
     private string _supportHours = string.Empty;
+
+    [ObservableProperty]
+    private string _supportProvider = string.Empty;
+
+    [ObservableProperty]
+    private string _supportAppUrl = string.Empty;
 
     [ObservableProperty]
     private string _supportUrl = string.Empty;
@@ -357,6 +399,11 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
         TimeZone.Load(settings.TimeZone);
         DefaultAppAssociations.Load(settings.DefaultAppAssociations);
         StartLayout.Load(settings.StartLayout);
+        foreach (var folder in StartFolders)
+        {
+            folder.Refresh();
+        }
+
         LoadComputer();
         Loading(() =>
         {
@@ -617,6 +664,10 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
     partial void OnSupportHoursChanged(string value) => WriteOem(o => o.SupportHours = Clean(value));
 
+    partial void OnSupportProviderChanged(string value) => WriteOem(o => o.SupportProvider = Clean(value));
+
+    partial void OnSupportAppUrlChanged(string value) => WriteOem(o => o.SupportAppUrl = Clean(value));
+
     partial void OnSupportUrlChanged(string value) => WriteOem(o => o.SupportUrl = Clean(value));
 
     /// <summary>Écrit une information du fabricant ; la section disparaît du preset quand elle est vide.</summary>
@@ -629,7 +680,7 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
         var oem = Settings.Oem ?? new OemInformation();
         write(oem);
-        var isEmpty = new[] { oem.Manufacturer, oem.Model, oem.SupportPhone, oem.SupportHours, oem.SupportUrl, oem.LogoPath }.All(string.IsNullOrWhiteSpace);
+        var isEmpty = new[] { oem.Manufacturer, oem.Model, oem.SupportPhone, oem.SupportHours, oem.SupportUrl, oem.SupportProvider, oem.SupportAppUrl, oem.LogoPath }.All(string.IsNullOrWhiteSpace);
         Settings.Oem = isEmpty ? null : oem;
         AfterEdit();
     }
@@ -664,6 +715,8 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
         Model = oem?.Model ?? string.Empty;
         SupportPhone = oem?.SupportPhone ?? string.Empty;
         SupportHours = oem?.SupportHours ?? string.Empty;
+        SupportProvider = oem?.SupportProvider ?? string.Empty;
+        SupportAppUrl = oem?.SupportAppUrl ?? string.Empty;
         SupportUrl = oem?.SupportUrl ?? string.Empty;
         OemLogo.Load(oem?.LogoPath);
     }

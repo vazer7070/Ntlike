@@ -164,4 +164,7 @@ public static class PostSetupIssueCodes
 
     /// <summary>Avertissement : Windows antérieur à 8.1 et à Server 2012 R2, sans PowerShell 4.0 ; rien de la post-installation ne s'exécutera.</summary>
     public const string PowerShellTooOld = "NTL-POST-052";
+
+    /// <summary>Avertissement : paquet MSI pour un seul utilisateur, installé avant qu'une session soit ouverte.</summary>
+    public const string PerUserBeforeSession = "NTL-POST-053";
 }

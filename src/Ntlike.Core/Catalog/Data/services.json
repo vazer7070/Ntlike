@@ -1961,6 +1961,18 @@
       "source": "docs/dev/research/catalogs.md, Tableau 5"
     },
     {
+      "id": "wesp",
+      "serviceName": "wesp",
+      "displayName": "Windows Endpoint Security Platform",
+      "name": "Plateforme de sécurité des antivirus",
+      "description": "Donne aux antivirus les événements du système sans pilote à eux.",
+      "category": "Sécurité et identité",
+      "risk": "caution",
+      "isDriver": true,
+      "notes": "Sans lui : les antivirus qui s'appuient dessus ne protègent plus. Dépend de FltMgr.",
+      "source": "elastic.co/security-labs/blog/windows-endpoint-security-platform-wesp (System32\\drivers\\wesp.sys, mini-filtre ; System32\\espclient.dll), lu sur une version Insider"
+    },
+    {
       "id": "wdnisdrv",
       "serviceName": "WdNisDrv",
       "displayName": "Microsoft Defender Antivirus Network Inspection System Driver",

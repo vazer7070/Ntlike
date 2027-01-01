@@ -116,6 +116,34 @@ public class TasksViewModelTests
     });
 
     [Fact]
+    public void Activer_leve_ce_qui_retire_ou_desactive() => UiThread.Run(async () =>
+    {
+        using var image = CreateImage();
+        var page = await OpenAsync(image);
+        var components = image.Session.Preset.Components;
+        components.DisableTasks.Add("*");
+        var maps = Row(page, @"\Microsoft\Windows\Maps\MapsUpdateTask");
+        maps.IsRemoved = true;
+        page.Selection = [maps];
+        page.EnableCommand.Execute(null);
+        Assert.Equal([maps.Path], components.EnableTasks);
+        Assert.Empty(components.RemoveTasks);
+        Assert.Equal("Activée", maps.Choice);
+        Assert.False(maps.IsDisabled);
+        Assert.Equal("0 tâche retirée, 4 désactivées, 1 activée", page.Summary);
+        page.Filter = TaskFilter.Different;
+        Assert.Contains(maps, page.Rows);
+
+        page.DisableCommand.Execute(null);
+        Assert.Empty(components.EnableTasks);
+        Assert.True(maps.IsDisabled);
+
+        page.EnableCommand.Execute(null);
+        page.RestoreCommand.Execute(null);
+        Assert.Empty(components.EnableTasks);
+    });
+
+    [Fact]
     public void Un_ensemble_retire_ses_taches() => UiThread.Run(async () =>
     {
         using var image = CreateImage();

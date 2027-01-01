@@ -75,6 +75,9 @@ public static class RegistryIssueCodes
     /// <summary>Fichier .reg REGEDIT4 décodé en Windows-1252 (information).</summary>
     public const string RegFileAnsiDecoded = "NTL-REG-025";
 
+    /// <summary>Dossiers du menu Démarrer demandés pour une image d'avant Windows 11 (avertissement, rien n'est écrit).</summary>
+    public const string StartFoldersUnsupported = "NTL-REG-026";
+
     /// <summary>Démasquage des paquets CBS demandé (avertissement : opération risquée).</summary>
     public const string UnhidePackagesRisky = "NTL-REG-030";
 

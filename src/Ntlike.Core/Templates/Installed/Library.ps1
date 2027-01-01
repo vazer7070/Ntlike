@@ -341,6 +341,23 @@ function Sync-NtlCapabilities {
 }
 
 function Sync-NtlFeatures {
+    Sync-NtlFeatureList
+    if (-not $NtlReference.sysmon) { return }
+    if (-not $NtlHost.Online) { Add-NtlNote 'Sysmon : seulement sur un Windows démarré.'; return }
+    if (@(Get-Service -Name 'sysmon*' -ErrorAction SilentlyContinue | Where-Object { [string]$_.Status -eq 'Running' }).Count -gt 0) { return }
+    if (-not $script:NtlApply) { Add-NtlDifference -Section 'features' -Kind 'different' -Name 'Surveillance de Sysmon' -Expected 'en marche' -Actual 'arrêtée'; return }
+    Invoke-NtlChange -NtlArea 'features' -NtlStatus 'changed' -NtlName 'Surveillance de Sysmon' -NtlDetail 'en marche' -NtlChange {
+        if (-not $NtlReference.sysmon.configuration) { Invoke-NtlTool -File 'Sysmon.exe' -Arguments @('-i'); return }
+        $file = [System.IO.Path]::GetTempFileName()
+        try {
+            [System.IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($NtlReference.sysmon.configuration))
+            Invoke-NtlTool -File 'Sysmon.exe' -Arguments @('-i', $file)
+        }
+        finally { [System.IO.File]::Delete($file) }
+    }
+}
+
+function Sync-NtlFeatureList {
     $added = @($NtlReference.enableFeatures | Where-Object { $_ })
     if (-not (Test-NtlList 'features') -and $added.Count -eq 0) { return }
     $set = New-NtlHostSet 'features'
@@ -411,6 +428,7 @@ function Sync-NtlPackages {
 
 function Sync-NtlPaths {
     if (-not (Test-NtlList 'paths')) { return }
+    Sync-NtlServiceDependencies
     $NtlBefore = {
         param($label)
         $folder = (Join-Path $NtlHost.Mount $label)
@@ -419,7 +437,31 @@ function Sync-NtlPaths {
     Invoke-NtlPaths -patterns @(Get-NtlPatterns 'paths') -protected @(Get-NtlProtected 'paths') -services @(Get-NtlProtected 'services') -system $NtlHost.System -mount $NtlHost.Mount
 }
 
+function Sync-NtlServiceDependencies {
+    # Avant les retraits de fichiers et de services : un service qui n'a plus besoin d'un autre ne le garde pas.
+    foreach ($entry in @($NtlReference.serviceDependencies)) {
+        if (-not $entry) { continue }
+        $key = (Get-NtlKey 'HKLM\SYSTEM\CurrentControlSet\Services') + '\' + $entry.name
+        $current = @([Ntlike.Offline.Registry]::Read($key, 'DependOnService') | Where-Object { $_ })
+        $found = @($current | Where-Object { @($entry.dependencies) -contains $_ })
+        if ($found.Count -eq 0) { continue }
+        $detail = 'ne dépend plus de ' + ($found -join ', ')
+        if (-not $script:NtlApply) { Add-NtlDifference -Section 'services' -Kind 'different' -Name $entry.name -Expected $detail -Actual ('dépend de ' + ($current -join ', ')); continue }
+        Invoke-NtlChange -NtlArea 'services' -NtlStatus 'changed' -NtlName $entry.name -NtlDetail $detail -NtlChange {
+            $left = [string[]]@($current | Where-Object { $found -notcontains $_ })
+            if ($left.Count -eq 0) { [void][Ntlike.Offline.Registry]::DeleteValue($key, 'DependOnService') }
+            else { [Ntlike.Offline.Registry]::Write($key, 'DependOnService', $left) }
+            # Le gestionnaire garde l'ancienne liste en mémoire, sauf s'il l'apprend lui-même ; « + » y désigne un groupe.
+            if ($NtlHost.Online) {
+                $groups = @([Ntlike.Offline.Registry]::Read($key, 'DependOnGroup') | Where-Object { $_ } | ForEach-Object { '+' + $_ })
+                $null = & (Join-Path $env:SystemRoot 'System32\sc.exe') config $entry.name 'depend=' $(if ($left.Count + $groups.Count -eq 0) { '/' } else { @($left + $groups) -join '/' })
+            }
+        }
+    }
+}
+
 function Sync-NtlServices {
+    Sync-NtlServiceDependencies
     if (Test-NtlList 'services') {
         $NtlBefore = {
             param($label)
@@ -483,14 +525,20 @@ function Sync-NtlTasks {
         }
         Invoke-NtlTasks -patterns @(Get-NtlPatterns 'tasks') -protected @(Get-NtlProtected 'tasks') -software $NtlHost.Software -mount $NtlHost.Mount
     }
-    if (-not (Test-NtlList 'disabledTasks')) { return }
-    if (-not $NtlHost.Online) { Add-NtlNote 'Tâches désactivées : seulement sur un Windows démarré.'; return }
-    $set = New-NtlHostSet 'disabledTasks'
+    $enabled = @($NtlReference.enableTasks | Where-Object { $_ })
+    if (-not (Test-NtlList 'disabledTasks') -and $enabled.Count -eq 0) { return }
+    if (-not $NtlHost.Online) { Add-NtlNote 'Tâches activées ou désactivées : seulement sur un Windows démarré.'; return }
+    $disable = New-NtlHostSet 'disabledTasks'
+    $enable = New-NtlPatternSet -Patterns $enabled
     foreach ($task in @(Get-NtlScheduledTasks)) {
         $path = [string]$task.Path
-        if (-not $task.Enabled -or $null -eq (Find-NtlPattern -Set $set -Names @($path, $path.TrimStart('\')))) { continue }
-        if (-not $script:NtlApply) { Add-NtlDifference -Section 'tasks' -Kind 'different' -Name $path -Expected 'désactivée' -Actual 'activée'; continue }
-        Invoke-NtlChange -NtlArea 'tasks' -NtlStatus 'changed' -NtlName $path -NtlDetail 'désactivée' -NtlChange { $task.Enabled = $false }
+        $names = @($path, $path.TrimStart('\'))
+        # Une tâche demandée dans les deux listes est activée.
+        $on = $null -ne (Find-NtlPattern -Set $enable -Names $names)
+        if ([bool]$task.Enabled -eq $on -or (-not $on -and $null -eq (Find-NtlPattern -Set $disable -Names $names))) { continue }
+        $wanted = $(if ($on) { 'activée' } else { 'désactivée' })
+        if (-not $script:NtlApply) { Add-NtlDifference -Section 'tasks' -Kind 'different' -Name $path -Expected $wanted -Actual $(if ($on) { 'désactivée' } else { 'activée' }); continue }
+        Invoke-NtlChange -NtlArea 'tasks' -NtlStatus 'changed' -NtlName $path -NtlDetail $wanted -NtlChange { $task.Enabled = $on }
     }
 }
 

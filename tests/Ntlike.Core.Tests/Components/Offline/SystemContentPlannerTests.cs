@@ -10,7 +10,9 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
 using Ntlike.Core.Tests.Dism.Planning;
+using Ntlike.Core.Tests.Media;
 using Ntlike.Core.Tests.Platform;
+using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Platform.Windows;
 
@@ -133,6 +135,55 @@ public class SystemContentPlannerTests
             Assert.Contains(@"$patterns = @('\Microsoft\Windows\Defrag\*', '!\Microsoft\Windows\Defrag\Scheduled*')", h.PowerShell, StringComparison.Ordinal);
             ScriptChecks.AssertPowerShell40(h.PowerShell);
         });
+    }
+
+    [Fact]
+    public void EnabledTasks_ComeAfterTheDisabledOnes()
+    {
+        var preset = new Preset();
+        preset.Components.DisableTasks = ["*"];
+        preset.Components.EnableTasks = [@"\Microsoft\Windows\Maps\MapsUpdateTask"];
+        var context = TestContexts.Create(preset);
+
+        Assert.Empty(SystemContentPlanner.Remove(context));
+
+        var hooks = context.Contributions.SetupCompleteHooks.OrderBy(h => h.Stage).ThenBy(h => h.Order).ToList();
+        Assert.Equal([false, true, false, true], hooks.Select(h => h.PowerShell.Contains("$enable = $true", StringComparison.Ordinal)));
+        Assert.All(hooks, h => ScriptChecks.AssertPowerShell40(h.PowerShell));
+    }
+
+    [UnixPowerShellFact]
+    public void TasksAreSwitched_OnlyWhenTheyAreNotAsAsked()
+    {
+        var preset = new Preset { Name = "Essai" };
+        preset.Components.DisableTasks = [@"\Dossier\*"];
+        preset.Components.EnableTasks = [@"\Dossier\Voulue", @"\Déjà"];
+        var context = PostSetupTestHelpers.Context(preset);
+        _ = SystemContentPlanner.Remove(context).ToList();
+        using var sandbox = new PostSetupSandbox(context, """
+            $TestTasks = @(foreach ($t in @('\Dossier\Autre|1', '\Dossier\Voulue|0', '\Déjà|1', '\Libre|0')) { $p, $s = $t -split '\|'; [pscustomobject]@{ Path = $p; Enabled = ($s -eq '1') } })
+            function New-Object {
+                if ($args[0] -ne '-ComObject') { return , (Microsoft.PowerShell.Utility\New-Object @args) }
+                $scheduler = [pscustomobject]@{}
+                $scheduler | Add-Member -MemberType ScriptMethod -Name Connect -Value { }
+                $scheduler | Add-Member -MemberType ScriptMethod -Name GetFolder -Value { param($p) return $this }
+                $scheduler | Add-Member -MemberType ScriptMethod -Name GetFolders -Value { param($z) }
+                $scheduler | Add-Member -MemberType ScriptMethod -Name GetTasks -Value { param($z) return $TestTasks }
+                return $scheduler
+            }
+            """);
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        var log = sandbox.Log();
+        foreach (var line in new[] { @"Tâche désactivée : \Dossier\Autre", @"Tâche activée : \Dossier\Voulue", "Tâches activées : 1." })
+        {
+            Assert.Contains(line, log, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(@"\Déjà", log, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"\Libre", log, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -264,6 +315,66 @@ public class SystemContentPlannerTests
         Assert.Contains("AVERTISSEMENT : Protege : Accès refusé", result.Output, StringComparison.Ordinal);
         Assert.Contains("2 éléments retirés.", result.Output, StringComparison.Ordinal);
         Assert.Contains("Motifs sans correspondance : Absent.", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADependencyLeavesEveryControlSetAndTheServiceIsNoLongerNamed()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        foreach (var set in new[] { @"NTLIKE_SYSTEM\ControlSet001\Services\", @"NTLIKE_SYSTEM\ControlSet002\Services\" })
+        {
+            image.AddNumber(set + "Spooler", "Type", 272);
+            image.AddNumber(set + "Fax", "Type", 16);
+            image.AddList(set + "Fax", "DependOnService", "RpcSs", "spooler");
+            image.AddNumber(set + "Seul", "Type", 16);
+            image.AddList(set + "Seul", "DependOnService", "Spooler");
+        }
+
+        Action<Preset> arrange = p =>
+        {
+            p.Services.Remove = ["Spooler"];
+            p.Services.RemoveDependencies =
+            [
+                new ServiceDependencyRemoval { Name = "Fax", Dependencies = ["Spooler"] },
+                new ServiceDependencyRemoval { Name = "Seul", Dependencies = ["Spooler"] },
+                new ServiceDependencyRemoval { Name = "Absent", Dependencies = ["Spooler"] },
+            ];
+        };
+        var result = image.Run(Step(arrange, "services-dependencies"));
+        var values = result.Registry.Where(l => l.Contains("DependOnService", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, values.Count);
+        Assert.All(values, l => Assert.Contains("Fax", l, StringComparison.Ordinal));
+        Assert.All(values, l => Assert.Contains("RpcSs", l, StringComparison.Ordinal));
+        Assert.All(values, l => Assert.DoesNotContain("spooler", l, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("Fax ne dépend plus de spooler.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Absent ne dépendait pas de Spooler.", result.Output, StringComparison.Ordinal);
+
+        var cut = Step(arrange, "services-dependencies");
+        var scripts = new[] { cut, Step(arrange, "services-remove") }.Select(s => Assert.Single(s.Actions.OfType<PowerShellAction>()).Script).ToList();
+        cut.Actions.Clear();
+        cut.Actions.Add(new PowerShellAction(string.Join("\n", scripts)));
+        result = image.Run(cut);
+        Assert.Contains("Retiré : Spooler", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("ne démarreront plus", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DependenciesAreRemovedBeforeTheFilesAndTheServices()
+    {
+        var preset = new Preset();
+        preset.Services.Remove = ["Spooler"];
+        preset.Components.RemovePaths = [@"Windows\System32\spoolsv.exe"];
+        preset.Services.RemoveDependencies = [new ServiceDependencyRemoval { Name = "Fax", Dependencies = ["Spooler"] }];
+        var context = TestContexts.Create(preset);
+        var steps = SystemContentPlanner.Remove(context).ToList();
+        PlanAssert.WellFormed(steps, context.Issues);
+        Assert.Equal(["services-dependencies", "paths-remove", "services-remove"], steps.Select(s => s.Id.Split(':')[1]));
+        ScriptChecks.AssertPowerShell51(Assert.Single(steps[0].Actions.OfType<PowerShellAction>()).Script);
     }
 
     [Theory]

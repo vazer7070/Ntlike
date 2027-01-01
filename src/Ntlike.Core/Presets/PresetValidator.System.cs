@@ -245,21 +245,25 @@ public static partial class PresetValidator
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var rdpWanted = U?.EnableRemoteDesktop == true
                 || P.Registry?.Tweaks?.Any(t => string.Equals(t?.Trim(), "remote.enable-rdp", StringComparison.OrdinalIgnoreCase)) == true;
+            foreach (var (i, removal) in Items(services.RemoveDependencies))
+            {
+                var path = Index("services.removeDependencies", i);
+                CheckName(path + ".name", removal.Name);
+                foreach (var (j, dependency) in Items(removal.Dependencies))
+                {
+                    CheckName(Index(path + ".dependencies", j), dependency);
+                }
+            }
+
             foreach (var (i, change) in Items(services.Changes))
             {
                 var path = Index("services.changes", i);
-                if (!Has(change.Name))
+                if (!CheckName(path + ".name", change.Name))
                 {
-                    Error("NTL-SVC-101", path + ".name", "Nom de service vide.");
                     continue;
                 }
 
                 var name = change.Name.Trim();
-                if (name.Length > 256 || name.IndexOfAny(['\\', '/']) >= 0)
-                {
-                    Error("NTL-SVC-102", path + ".name", $"Nom de service invalide : {Show(name)}");
-                    continue;
-                }
 
                 if (!seen.Add(name))
                 {
@@ -289,6 +293,24 @@ public static partial class PresetValidator
                         path + ".startMode",
                         $"Mode « {CamelCase(change.StartMode.ToString())} » réservé aux pilotes : {Brief(name)} ne démarrera pas.");
                 }
+            }
+
+            bool CheckName(string path, string? value)
+            {
+                if (!Has(value))
+                {
+                    Error("NTL-SVC-101", path, "Nom de service vide.");
+                    return false;
+                }
+
+                var name = value!.Trim();
+                if (name.Length > 256 || name.IndexOfAny(['\\', '/']) >= 0)
+                {
+                    Error("NTL-SVC-102", path, $"Nom de service invalide : {Show(name)}");
+                    return false;
+                }
+
+                return true;
             }
         }
 

@@ -8,6 +8,7 @@ using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.Unattend;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
@@ -17,11 +18,12 @@ namespace Ntlike.App.Tests.ViewModels.Unattend;
 /// <summary>Hôte de test des pages « Fichier de réponses » et « Domaine » : tout est en mémoire, sans délai.</summary>
 internal sealed class UnattendHost : IDisposable
 {
-    public UnattendHost(Preset? preset = null, bool isWindows = true, bool canProtect = true)
+    public UnattendHost(Preset? preset = null, bool isWindows = true, bool canProtect = true, FakeImageInventory? inventory = null)
     {
         Host = new TestHost(services =>
         {
             services.AddSingleton<IPlanInputs>(Inputs);
+            services.AddSingleton<IImageInventory>(inventory ?? new FakeImageInventory());
             services.AddSingleton<IProcessRunner>(Processes);
             services.AddSingleton<IFileSystem>(Files);
             services.AddSingleton<IDismService>(new FakeDismService());

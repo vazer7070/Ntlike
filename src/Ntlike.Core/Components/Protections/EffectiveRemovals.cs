@@ -108,7 +108,7 @@ public sealed class EffectiveRemovals
     {
         ArgumentNullException.ThrowIfNull(preset);
         var own = Names(preset.Services?.Changes);
-        return Guard(BundleExpansion.Apply(preset, bundles), protections, own, BundleExpansion.Resolve(preset.Components?.RemoveBundles, bundles), services);
+        return Guard(BundleExpansion.Apply(preset, bundles), protections, own, BundleExpansion.Resolve(preset.Components?.RemoveBundles, bundles), services?.Without(preset));
     }
 
     /// <summary>Retraits écrits dans le preset, sans ceux des ensembles.</summary>

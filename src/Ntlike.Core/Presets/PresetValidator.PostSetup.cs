@@ -186,7 +186,13 @@ public static partial class PresetValidator
                 Item(IssueSeverity.Warning, "NTL-POST-108", string.Empty, "réseau nécessaire, mais son attente est désactivée.");
             }
 
-            if (!snapinOnly && software.Phase == PostSetupPhase.EveryUserFirstLogon && software.Kind is SoftwareKind.Msi or SoftwareKind.Exe or SoftwareKind.Msix or SoftwareKind.Chocolatey)
+            var isPerUser = PostSetupAnalyzer.IsPerUserMsi(software);
+            if (!snapinOnly && isPerUser && software.Phase == PostSetupPhase.SetupComplete)
+            {
+                Item(IssueSeverity.Warning, "NTL-POST-137", "phase", "installé pour un seul utilisateur, avant toute session.", "Choisissez la première session de chaque utilisateur.");
+            }
+
+            if (!snapinOnly && !isPerUser && software.Phase == PostSetupPhase.EveryUserFirstLogon && software.Kind is SoftwareKind.Msi or SoftwareKind.Exe or SoftwareKind.Msix or SoftwareKind.Chocolatey)
             {
                 Item(IssueSeverity.Warning, "NTL-POST-111", "phase", "sans élévation, une installation pour la machine échouera.", "« everyUserFirstLogon » s'exécute avec les droits de chaque utilisateur ; utilisez « setupComplete ».");
             }

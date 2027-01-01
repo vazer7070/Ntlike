@@ -49,6 +49,11 @@ public sealed class ComponentOptions
     public List<string> DisableTasks { get; set; } = new();
 
     /// <summary>
+    /// Tâches planifiées à activer pendant la post-installation ; mêmes motifs que <see cref="RemoveTasks"/>. Une tâche aussi dans
+    /// <see cref="DisableTasks"/> est activée.
+    /// </summary>
+    public List<string> EnableTasks { get; set; } = new();
+    /// <summary>
     /// Réduit le magasin de composants (<c>WinSxS</c>) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni
     /// fonctionnalité, ni langue.
     /// </summary>
@@ -74,6 +79,12 @@ public sealed class ComponentOptions
     /// l'ordinateur s'en charge, sans NTLike.
     /// </summary>
     public bool RemoveAgain { get; set; }
+
+    /// <summary>
+    /// Interdit par stratégie le retour des applications retirées que la stratégie de Microsoft connaît (Windows 11 24H2 et suivants,
+    /// Entreprise et Éducation).
+    /// </summary>
+    public bool BlockAppsReturn { get; set; }
 }
 
 /// <summary>Ce que les retraits d'un preset peuvent toucher.</summary>
@@ -115,6 +126,12 @@ public sealed class FeatureOptions
     /// fonctionnalités ; null = celui que NTLike télécharge.
     /// </summary>
     public string? NetFx3Installer { get; set; }
+
+    /// <summary>Démarre la surveillance de Sysmon (<c>sysmon -i</c>) au premier démarrage : la fonctionnalité <c>Sysmon</c> seule n'enregistre rien.</summary>
+    public bool StartSysmon { get; set; }
+
+    /// <summary>Fichier de configuration XML de Sysmon ; null = configuration d'origine.</summary>
+    public string? SysmonConfiguration { get; set; }
 
     /// <summary>Applications Appx/MSIX à provisionner hors ligne.</summary>
     public List<AppxProvisioning> AddAppx { get; set; } = new();

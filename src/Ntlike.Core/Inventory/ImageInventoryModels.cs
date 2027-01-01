@@ -89,6 +89,9 @@ public sealed record ImageSystemAppInfo(string FolderName)
     public string? Version { get; init; }
 
     public long? SizeBytes { get; init; }
+
+    /// <summary>Applications du manifeste d'un composant au nom codé (<see cref="ShellPart"/>), sinon vide.</summary>
+    public IReadOnlyList<string> Applications { get; init; } = [];
 }
 
 /// <summary>Paquet du magasin de composants, masqués compris (ruche SOFTWARE).</summary>

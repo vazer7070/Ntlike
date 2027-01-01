@@ -340,10 +340,11 @@ Implémentation Windows de `IRegistryEditor`, destinée à l'exécuteur (module 
 | `NTL-REG-023` | Avertissement | Remarque d'analyse .reg (échappement inconnu, type ignoré…). |
 | `NTL-REG-024` | Avertissement | Fichier .reg sans opération ou entrée vide. |
 | `NTL-REG-025` | Information | Fichier REGEDIT4 relu en Windows-1252. |
+| `NTL-REG-026` | Avertissement | Dossiers du menu Démarrer sans effet avant Windows 11. |
 | `NTL-REG-030` | Avertissement | Démasquage des paquets CBS. |
 | `NTL-REG-040` | Avertissement | LabConfig écrit dans boot.wim. |
 | `NTL-REG-041` | Avertissement | Contournement demandé mais index 2 de boot.wim non traité. |
-| `NTL-SVC-001` | Erreur | Nom de service invalide. |
+| `NTL-SVC-001` | Erreur | Nom de service invalide, `removeDependencies` compris. |
 | `NTL-SVC-002` | Information | Service absent du catalogue (appliqué tel quel). |
 | `NTL-SVC-003` | Avertissement | Service sensible désactivé ou passé en manuel. |
 | `NTL-SVC-004` | Avertissement | Mode Boot/System pour un service. |

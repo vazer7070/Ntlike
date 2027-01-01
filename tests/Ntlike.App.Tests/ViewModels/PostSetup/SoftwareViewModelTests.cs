@@ -213,6 +213,24 @@ public class SoftwareViewModelTests
         Assert.Null(item.Attention);
     });
 
+    /// <summary>Un paquet pour un seul utilisateur ne s'installe pas avant qu'une session soit ouverte.</summary>
+    [Fact]
+    public void PerUserPackageWaitsForEachUser() => UiThread.Run(async () =>
+    {
+        using var host = new PostSetupHost();
+        host.Inputs.AddBytes(
+            @"D:\Presets\notes.msi",
+            File.ReadAllBytes(Path.Combine(Infrastructure.RepositoryPaths.Root, "tests", "Ntlike.Core.Tests", "TestData", "Software", "utilisateur.msi")));
+        var page = await host.OpenAsync<SoftwareViewModel>();
+
+        await page.AddFilesAsync([@"D:\Presets\notes.msi"]);
+
+        var software = Assert.Single(host.Preset.PostSetup.Software);
+        Assert.Equal((PostSetupPhase.EveryUserFirstLogon, "MSIINSTALLPERUSER=1"), (software.Phase, software.Arguments));
+        await page.Check;
+        Assert.Null(Assert.Single(page.List.Items).Attention);
+    });
+
     [Fact]
     public void FolderIsAdded() => UiThread.Run(async () =>
     {

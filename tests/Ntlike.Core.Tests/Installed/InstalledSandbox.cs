@@ -214,7 +214,7 @@ internal sealed class InstalledSandbox : IDisposable
             }
             if ($ClassName -eq 'SoftwareLicensingService') { return [pscustomobject]@{ Class = $ClassName } }
             $entry = $TestState.cim.PSObject.Properties[$ClassName]; if ($entry) { $entry.Value } }
-        function Get-Service { [CmdletBinding()] param([string]$Name) if ([Ntlike.Offline.Registry]::Exists('SYSTEM\ControlSet001\Services\' + $Name)) { [pscustomobject]@{ Name = $Name } } }
+        function Get-Service { [CmdletBinding()] param([string]$Name) foreach ($n in [Ntlike.Offline.Registry]::SubKeys('SYSTEM\ControlSet001\Services')) { if ($n -like $Name) { [pscustomobject]@{ Name = $n; Status = 'Running' } } } }
         function Stop-Service { [CmdletBinding()] param([string]$Name, [switch]$Force) Write-TestCall ('arrête ' + $Name) }
         function Get-NtlScheduledTasks { $TestState.tasks }
         function New-Object {
