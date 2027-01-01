@@ -123,6 +123,8 @@ internal static partial class UnattendFragments
                 continue;
             }
 
+            // Un réglage à retirer d'un groupe absent n'a rien à retirer.
+            items.ForEach(i => i.Descendants().Where(Removes).Remove());
             if (existing.Count > 0)
             {
                 existing[0].ReplaceWith(items);

@@ -391,10 +391,11 @@ personnalisé, ne sont jamais utilisés ; le poste est joint sous son nom actuel
   l'écriture, puis enregistre la tâche `\NTLike\DomainJoin` (ou `ComputerName`) : au démarrage, et à chaque connexion à un réseau (événement 10000 de
   `NetworkProfile` ; sans ce journal, au démarrage seulement). Une attente impossible à enregistrer est un échec de l'étape.
 - **Secrets.** Fichier `.secrets` à côté du script, écrit par `Copy-NtlikeHookSecrets` : rien dans le script ni dans une commande.
-- **Essai.** Il attend la fin de `PostSetup.ps1` (verrou `NTLike-PostSetup`), et garde le nom choisi au premier essai. Poste déjà joint, même à un
-  autre domaine : rien n'est refait. Une session ouverte n'est pas coupée : la jonction prend effet au redémarrage suivant.
+- **Essai.** Il attend la fin de `PostSetup.ps1` (verrou `NTLike-PostSetup`, ou reprise attendue, un quart d'heure au plus), et garde le nom choisi au
+  premier essai. Poste déjà joint, même à un autre domaine : rien n'est refait. Le redémarrage attend la fin des logiciels reportés (verrou
+  `NTLike-Deferred`, une heure au plus). Une session ouverte n'est pas coupée : la jonction prend effet au redémarrage suivant.
 - **Fin.** Réussite, refus définitif, ou trente jours, après un dernier essai (sans réseau, l'horloge était peut-être fausse) : tâche, script et mot de
-  passe supprimés. Le kit de capture FOG les retire aussi avant sysprep.
+  passe supprimés. Le kit de capture FOG les retire aussi, avec ou sans sysprep.
 - **Fichier de réponses.** `DomainPlanner.EffectiveJoin` déplace la jonction `unattend` après l'installation quand le modèle est sans repli
   (NTL-DOM-037) : Windows joindrait sous un nom aléatoire. Pas pour `unsecureJoin` ni pour `djoin`, dont le compte est créé d'avance.
 - **Compte existant** (`Get-NtlikeDomainAccount`, LDAP avec le compte de jonction) : identifiant SMBIOS noté dans `netbootGUID` ou, à
@@ -447,7 +448,7 @@ Windows ne pose plus la question depuis Windows 10. `ComputerNamePrompt` s'en ch
 - **Ailleurs.** Rapport : nom attendu = réponse, sauf jonction par FOG ou `djoin`. Capture FOG : réponse retirée avant sysprep. FOG-042 si
   l'inscription donne aussi un nom. Essais : le premier démarrage attend quelqu'un, Windows Server compris.
 - **Imports.** La commande de la question redonne le mode `prompt` (le nom proposé, qui vit dans le script, est perdu) ; sans `ComputerName`, le nom
-  est aléatoire, comme pour Windows. NTLite : `[Prompt]` et `%SERIAL%`. Jonction du même fichier : `postSetup`, sans fragment (ni
+  est aléatoire, comme pour Windows. NTLite : `[Prompt]` et `%SERIAL%`. Jonction du même fichier : `postSetup` dans les deux cas, sans fragment (ni
   `UnattendedJoin` ni `DomainAccounts`) ; ce que le preset n'a pas pu en prendre est signalé (NTL-IMP-001).
   MDT : `SkipComputerName=NO`, `OSDComputerName` devient le nom proposé.
 - **NTL-UNATT-013** ne reste que pour un fichier généré sans construire l'image : hors d'une image de ce preset, rien ne pose la question.

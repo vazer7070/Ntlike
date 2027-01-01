@@ -103,6 +103,18 @@ public class UnattendFragmentTests
         Assert.Equal("Administrators", (string?)Assert.Single(account.Elements(Ns + "Group")));
     }
 
+    /// <summary>Retirer un réglage d'un groupe que NTLike n'écrit pas n'écrit ni ce groupe, ni l'ordre de retrait.</summary>
+    [Fact]
+    public void A_removal_inside_a_missing_group_writes_nothing()
+    {
+        const string Xml = "<component name=\"Microsoft-Windows-Shell-Setup\"><Themes><WindowColor wcm:action=\"remove\" /><ThemeName>Parc</ThemeName></Themes><Display><DPI wcm:action=\"remove\" /></Display></component>";
+
+        var component = Component(Generate(With(UnattendPass.OobeSystem, Xml)), "oobeSystem", "Microsoft-Windows-Shell-Setup");
+
+        Assert.Equal("ThemeName", Assert.Single(component.Element(Ns + "Themes")!.Elements()).Name.LocalName);
+        Assert.Null(component.Element(Ns + "Display"));
+    }
+
     [Theory]
     [InlineData("<component name=\"x\"><a></component>", "XML invalide, ligne 1")]
     [InlineData("\n<component name=\"x\">\n<a>&nbsp;</a></component>", "XML invalide, ligne 3")]

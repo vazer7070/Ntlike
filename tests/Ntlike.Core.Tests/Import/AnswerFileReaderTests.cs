@@ -201,28 +201,36 @@ public sealed class AnswerFileReaderTests
         """;
 
     /// <summary>
-    /// Nom demandé et jonction : le preset joint l'ordinateur après l'installation, sous le nom saisi. Une jonction restée en XML le
-    /// joindrait avant, une seconde fois, avec son mot de passe en clair.
+    /// Nom demandé, ou calculé d'après l'ordinateur, et jonction : le preset joint l'ordinateur après l'installation, sous ce nom. Une jonction
+    /// restée en XML le joindrait avant, une seconde fois, avec son mot de passe en clair.
     /// </summary>
     [Theory]
-    [InlineData("[Prompt]")]
-    [InlineData("*")]
-    public void AnAskedName_JoinsTheDomainOnce(string name)
+    [InlineData("[Prompt]", ComputerNameMode.Prompt)]
+    [InlineData("*", ComputerNameMode.Prompt)]
+    [InlineData("PC-%SERIAL%", ComputerNameMode.Pattern)]
+    public void ANameKnownLate_JoinsTheDomainOnce(string name, ComputerNameMode mode)
     {
-        const string x86 = """
-            <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="x86"><ComputerName>[Prompt]</ComputerName></component>
+        var x86 = $"""
+            <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="x86"><ComputerName>{name}</ComputerName></component>
             <component name="Microsoft-Windows-Deployment" processorArchitecture="x86"><RunSynchronous><RunSynchronousCommand><Order>1</Order><Path>cscript.exe C:\Windows\Setup\NTLCompName.vbs</Path></RunSynchronousCommand></RunSynchronous></component>
             """;
+        const string accounts = "<UserAccounts><DomainAccounts><DomainAccountList><Domain>CORP</Domain><DomainAccount><Name>Tech</Name><Group>Administrators</Group></DomainAccount></DomainAccountList></DomainAccounts></UserAccounts>";
         var text = WithJoin(
             name,
             AskedCredentials + "<MachineObjectOU>OU=Postes,DC=corp,DC=local</MachineObjectOU>",
-            (name == "*" ? OwnQuestion : x86) + $"""<component name="Microsoft-Windows-UnattendedJoin" processorArchitecture="x86"><Identification>{AskedCredentials}<MachineObjectOU>OU=Postes,DC=corp,DC=local</MachineObjectOU></Identification></component>""");
+            (name == "*" ? OwnQuestion : x86) + $"""
+                <component name="Microsoft-Windows-UnattendedJoin" processorArchitecture="x86"><Identification>{AskedCredentials}<MachineObjectOU>OU=Postes,DC=corp,DC=local</MachineObjectOU></Identification></component>
+                </settings><settings pass="oobeSystem">
+                <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64">{accounts}<OOBE><ProtectYourPC>3</ProtectYourPC></OOBE></component>
+                <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="x86">{accounts}</component>
+                """);
         var import = AnswerFileReader.Read(text, new AnswerFileImportOptions { Secret = t => SecretValue.FromProtected("essai", "x" + t.Length) });
 
-        Assert.Equal(ComputerNameMode.Prompt, import.Options.ComputerNameMode);
+        Assert.Equal(mode, import.Options.ComputerNameMode);
         Assert.Equal((DomainJoinMode.PostSetup, "corp.local", "svc-join", "CORP", "OU=Postes,DC=corp,DC=local"), (import.Domain!.Mode, import.Domain.Domain, import.Domain.Username, import.Domain.CredentialDomain, import.Domain.OrganizationalUnit));
+        Assert.Equal([@"CORP\Tech"], import.Domain.LocalAdministrators);
         Assert.Equal("x10", import.Domain.Password!.Data);
-        Assert.DoesNotContain(import.Options.Fragments, f => f.Pass == UnattendPass.Specialize);
+        Assert.Empty(import.Options.Fragments);
         Assert.DoesNotContain(import.Issues, i => i.Severity != IssueSeverity.Info);
         Assert.Empty(import.Differences);
 
@@ -230,6 +238,38 @@ public sealed class AnswerFileReaderTests
         import.ApplyTo(preset);
         Assert.DoesNotContain("Jonction1!", PresetSerializer.Save(preset), StringComparison.Ordinal);
         Assert.DoesNotContain("UnattendedJoin", UnattendTestData.Generate(import.Scenario, import.Options, domain: import.Domain).Text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Un fichier sans dernière passe reste sans elle ; ce que le preset y ajoute ensuite, un compte ou une page masquée, n'est pas retiré avec
+    /// ce que NTLike écrit de lui-même.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("<settings pass=\"oobeSystem\"><component name=\"Microsoft-Windows-Shell-Setup\" processorArchitecture=\"amd64\"><RegisteredOwner>Parc</RegisteredOwner></component></settings>")]
+    public void AFileWithoutPages_KeepsWhatThePresetAddsLater(string lastPass)
+    {
+        var import = AnswerFileReader.Read($"""
+            <unattend xmlns="urn:schemas-microsoft-com:unattend">
+              <settings pass="specialize"><component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64"><ComputerName>PC-1</ComputerName></component></settings>{lastPass}
+            </unattend>
+            """);
+        XElement? Shell()
+        {
+            var root = XElement.Parse(UnattendTestData.Generate(import.Scenario, import.Options).Text);
+            return root.Elements().FirstOrDefault(s => (string?)s.Attribute("pass") == "oobeSystem")?.Elements().Single(c => (string?)c.Attribute("name") == "Microsoft-Windows-Shell-Setup");
+        }
+
+        Assert.Empty(import.Differences);
+        Assert.Null(Shell()?.Element(UnattendXml.Ns + "OOBE")?.Element(UnattendXml.Ns + "ProtectYourPC"));
+
+        import.Options.LocalAccounts.Add(new LocalAccount { Name = "Atelier", IsAdministrator = true, Password = SecretValue.FromPlain("Essai-123!") });
+        import.Options.HideEulaPage = true;
+        var shell = Shell()!;
+        Assert.Contains("Atelier", shell.Element(UnattendXml.Ns + "UserAccounts")!.Value, StringComparison.Ordinal);
+        Assert.Equal("true", shell.Element(UnattendXml.Ns + "OOBE")!.Element(UnattendXml.Ns + "HideEULAPage")!.Value);
+        Assert.Null(shell.Element(UnattendXml.Ns + "OOBE")!.Element(UnattendXml.Ns + "ProtectYourPC"));
+        Assert.DoesNotContain("remove", shell.ToString(), StringComparison.Ordinal);
     }
 
     /// <summary>Ce que la jonction après l'installation ne sait pas reprendre est dit, sans valeur secrète.</summary>

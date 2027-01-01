@@ -37,9 +37,12 @@ internal static class AnswerFileResidual
             }
         }
 
-        foreach (var component in right.Components.Where(c => left.Find(c.Pass, c.Name, Architecture(c, right)) is null && AnswerFileCanon.Flatten([c.Element]).Count > 0))
+        foreach (var component in right.Components.Where(c => left.Find(c.Pass, c.Name, Architecture(c, right)) is null))
         {
-            fragments.Add(ToFragment(component, "Retrait : " + ShortName(component.Name), [Removal(component, right)]));
+            if (Subtract(new XElement(component.Element.Name, component.Element.Attributes()), component.Element) is { } rest)
+            {
+                fragments.Add(ToFragment(component, "Retrait : " + ShortName(component.Name), [rest]));
+            }
         }
 
         if (original.RootElements.Count > 0)
@@ -94,7 +97,10 @@ internal static class AnswerFileResidual
 
         if (before.Count == 0)
         {
-            return [Action(new XElement(name), "remove")];
+            // Réglage par réglage : ce que le preset ajoutera ensuite au même groupe reste.
+            return generated is [{ HasElements: true } group] && group.Attribute(UnattendXml.Wcm + "action") is null
+                ? Subtract(new XElement(name), group) is { } settings ? [settings] : []
+                : [Action(new XElement(name), "remove")];
         }
 
         if (generated.Count == 0)

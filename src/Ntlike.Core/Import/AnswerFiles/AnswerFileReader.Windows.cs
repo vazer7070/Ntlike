@@ -129,12 +129,13 @@ public static partial class AnswerFileReader
         }
 
         /// <summary>
-        /// Nom demandé : la jonction est faite après l'installation, sous le nom saisi. Celle du fichier, et les comptes du domaine qu'elle
-        /// permet d'ajouter, ne sont donc pas gardés en XML : ils s'appliqueraient avant, avec le mot de passe en clair.
+        /// Nom demandé, ou calculé d'après l'ordinateur : la jonction est faite après l'installation, sous ce nom. Celle du fichier, et les
+        /// comptes du domaine qu'elle permet d'ajouter, ne sont donc pas gardés en XML : ils s'appliqueraient avant, avec le mot de passe en clair.
         /// </summary>
         private void MoveJoin()
         {
-            if (!DomainPlanner.IsMovedToPostSetup(_options, _domain))
+            var mode = _options.ComputerNameMode;
+            if (!DomainPlanner.IsMovedToPostSetup(_options, _domain) && !(mode == ComputerNameMode.Pattern && _domain is { Mode: DomainJoinMode.Unattend, UnsecureJoin: false }))
             {
                 return;
             }
@@ -146,10 +147,16 @@ public static partial class AnswerFileReader
                 Remove(other);
             }
 
+            var accounts = original.Components.Where(c => c.Pass == OobeSystem && c.Name.Equals(Shell, StringComparison.OrdinalIgnoreCase) && Accounts(c.Element) is not null).ToList();
+            if (Accounts(original.Component(OobeSystem, Shell)) is { } kept)
+            {
+                accounts.Where(c => Accounts(c.Element) is { } same && same != kept && AnswerFileCanon.Same(same, kept)).ToList().ForEach(RemoveAccounts);
+            }
+
             // Ce que le preset n'a pas pu prendre se voit sur la jonction que NTLike écrirait dans le fichier de réponses.
             _options.ComputerNameMode = ComputerNameMode.Random;
             var written = Generate();
-            _options.ComputerNameMode = ComputerNameMode.Prompt;
+            _options.ComputerNameMode = mode;
             _lost.AddRange(AnswerFileComparer.Compare(original, written).Where(d => d.Kind != AnswerFileDifferenceKind.Added
                 && (d.Path.Contains("/DomainAccounts/", StringComparison.Ordinal)
                     || (d.Path.StartsWith($"{Specialize}/{Join}", StringComparison.OrdinalIgnoreCase) && !SetupJoinOnly.Any(n => d.Path.Contains(n, StringComparison.Ordinal))))));
@@ -160,9 +167,22 @@ public static partial class AnswerFileReader
                 Remove(join);
             }
 
-            foreach (var shell in original.Components.Where(c => c.Pass == OobeSystem && c.Name.Equals(Shell, StringComparison.OrdinalIgnoreCase)))
+            accounts.ForEach(RemoveAccounts);
+
+            static XElement? Accounts(XElement? shell) => At(shell, "UserAccounts", "DomainAccounts");
+
+            void RemoveAccounts(AnswerFileComponent component)
             {
-                At(shell.Element, "UserAccounts", "DomainAccounts")?.Remove();
+                Accounts(component.Element)?.Remove();
+                if (At(component.Element, "UserAccounts") is { HasElements: false } empty)
+                {
+                    empty.Remove();
+                }
+
+                if (!component.Element.HasElements)
+                {
+                    Remove(component);
+                }
             }
 
             void Remove(AnswerFileComponent component)
