@@ -363,6 +363,26 @@ public sealed class UpdatePresenceTests : IDisposable
         Assert.Equal(6584, (await action.ReadAsync(new PackagesOnly(Cumulative))).Revision);
     }
 
+    /// <summary>Fichier donné à la main, dont NTLike ne lit pas l'identité : DISM l'accepte, et l'image reste à sa version d'avant.</summary>
+    [Theory]
+    [InlineData(6584, "26100.6584.1.20", 5065426, true)]
+    [InlineData(null, "26100.6584.1.20", 5065426, false)] // Révision d'avant inconnue.
+    [InlineData(6584, "26100.6584.1.20", null, false)] // Le paquet installé n'a pas de numéro : il peut être celui du fichier.
+    [InlineData(6584, "26100.7462.1.5", 5072033, false)] // Ajoutée.
+    [InlineData(6584, "26100.7623.1.2", 5074109, false)] // Remplacée par une plus récente du même preset.
+    [InlineData(7623, "26100.7623.1.2", 5074109, false)] // L'image était déjà plus récente.
+    public async Task ACumulativeGivenByHandThatChangesNothing_IsMissing(int? before, string version, int? kb, bool isMissing)
+    {
+        var file = Save("windows11.0-kb5072033-x64.msu", "MSWIM"u8.ToArray());
+        var action = new VerifyUpdatesAction("install.wim #1", _directory.FullName, [Info(file)]) { RevisionBefore = before };
+        var context = new RealContext(new PackagesOnly(new ImageCbsPackageInfo($"Package_for_RollupFix{Token}{version}") { State = 112, Kb = kb }, Stack), Cache());
+
+        await action.RunAsync(context, default);
+
+        Assert.Equal(isMissing ? ["KB5072033 (mise à jour cumulative) : absent de l'image après l'intégration."] : [], context.Warnings);
+        Assert.Equal(isMissing, context.Entries.Any(e => e.Status == ReportStatus.NotFound));
+    }
+
     [Fact]
     public async Task AnUpdateThatTheFirstStartFinishes_IsNotMissing()
     {

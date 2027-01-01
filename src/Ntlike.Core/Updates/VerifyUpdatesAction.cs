@@ -15,6 +15,9 @@ public sealed record VerifyUpdatesAction(string Image, string MountDirectory, IR
     /// <summary>Nom de la ligne du rapport qui donne tout ce que l'image contient.</summary>
     public const string ContentName = "Contenu de l'image";
 
+    /// <summary>Révision de l'image avant l'intégration (<c>26100.<b>6584</b></c>) ; null si elle n'est pas connue.</summary>
+    public int? RevisionBefore { get; init; }
+
     public override string Summary => $"Mises à jour présentes dans {Image}";
 
     public override IReadOnlyList<string> Details => [string.Join(", ", Expected.Select(UpdatePackageGuard.Name).Distinct(StringComparer.Ordinal))];
@@ -95,7 +98,7 @@ public sealed record VerifyUpdatesAction(string Image, string MountDirectory, IR
     /// Vrai si l'absence est prouvée. Le numéro d'un fichier n'est pas toujours celui du paquet installé (.NET, points de contrôle remplacés) :
     /// il n'est retenu que pour les paquets qui le portent.
     /// </summary>
-    private static bool IsMissing(ImageUpdates image, UpdateFileInfo file, IReadOnlyList<CbsIdentity> identities)
+    private bool IsMissing(ImageUpdates image, UpdateFileInfo file, IReadOnlyList<CbsIdentity> identities)
     {
         if (identities.Count > 0)
         {
@@ -109,9 +112,17 @@ public sealed record VerifyUpdatesAction(string Image, string MountDirectory, IR
             UpdateKind.ServicingStack or UpdateKind.DotNet or UpdateKind.SafeOS => same.Count == 0,
             UpdateKind.Cumulative => same.Count == 0
                 || (file.KbNumber is { } kb && same.TrueForAll(u => u.Kb is not null) && !same.Exists(u => u.Kb == kb)
-                    && UpdateStore.RevisionOf(file.Path) is { } revision && image.Revision < revision),
+                    && (UpdateStore.RevisionOf(file.Path) is { } revision ? image.Revision < revision : HasNotRisen(image, same, kb))),
             UpdateKind.Enablement => file.KbNumber is { } number && !installed.Exists(u => u.Kb == number),
             _ => false,
         };
     }
+
+    /// <summary>
+    /// Fichier donné à la main, dont NTLike ne sait ni l'identité ni la révision : l'image est restée à sa révision d'avant. Rien n'est prouvé si
+    /// cette révision n'est pas connue, si elle a monté (une autre mise à jour du preset l'a remplacé, peut-être) ou si l'image en a déjà une
+    /// dont le numéro est plus grand, donc sans doute plus récente que lui.
+    /// </summary>
+    private bool HasNotRisen(ImageUpdates image, List<InstalledUpdate> same, int kb) =>
+        RevisionBefore is { } before && image.Revision <= before && same.TrueForAll(u => u.Kb < kb);
 }

@@ -206,11 +206,14 @@ public class UpdatePlanTests
                 p.Updates.StartComponentCleanup = true;
                 p.Updates.Packages = [new() { Path = Pro, Kind = UpdateKind.Cumulative }];
             },
-            Files(Pro));
+            Files(Pro),
+            null,
+            Info(6, 26100, i => i.ServicePackBuild = 6584));
         var steps = plan.Steps.ToList();
         var verify = steps.FindIndex(s => s.Actions.OfType<VerifyUpdatesAction>().Any());
         Assert.True(verify > steps.FindIndex(s => s.Title.StartsWith("Nettoyage du magasin", StringComparison.Ordinal)));
         Assert.Equal([5072033], steps[verify].Actions.OfType<VerifyUpdatesAction>().Single().Expected.Select(f => f.KbNumber!.Value));
+        Assert.Equal(6584, steps[verify].Actions.OfType<VerifyUpdatesAction>().Single().RevisionBefore);
         Assert.DoesNotContain(Build(_ => { }, Files()).Steps, s => s.Actions.OfType<VerifyUpdatesAction>().Any());
     }
 
