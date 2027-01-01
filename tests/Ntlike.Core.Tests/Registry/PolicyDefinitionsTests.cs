@@ -78,7 +78,9 @@ public class PolicyDefinitionsTests
         var windows = PolicyDefinitions.Read(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "PolicyDefinitions"));
         Assert.True(windows.Count > 1000, $"{windows.Count} valeurs lues");
 
-        var written = TweakCatalog.Default.Entries.SelectMany(e => e.AllOperations().Concat(e.Revert).Select(o => (e.Id, Operation: o)))
+        // Une valeur de retour est celle de Windows : hors des stratégies, elle n'a pas à en être une (LegacyDefaultPrinterMode vaut 0xffffffff à l'origine).
+        var written = TweakCatalog.Default.Entries
+            .SelectMany(e => e.AllOperations().Concat(e.Revert.Where(o => o.Key.Contains(@"\Policies\", StringComparison.OrdinalIgnoreCase))).Select(o => (e.Id, Operation: o)))
             .Concat(BundleCatalog.Default.Entries.SelectMany(b => b.Registry.Select(o => (b.Id, Operation: o))))
             .Concat(InstalledLanguages.KeepUnused.Select(o => (Id: "langues", Operation: o)))
             .Where(w => w.Operation.Kind == RegistryOperationKind.SetValue && !string.IsNullOrEmpty(w.Operation.Name))
@@ -98,7 +100,7 @@ public class PolicyDefinitionsTests
         Assert.True(written.TrueForAll(w => w.Answer.Verdict != PolicyVerdict.Wrong), string.Join(Environment.NewLine, lines));
     }
 
-    /// <summary>Chaque icône du Bureau du catalogue est un dossier que ce Windows connaît.</summary>
+    /// <summary>Chaque icône du Bureau du catalogue est un dossier que ce Windows connaît ; Windows à la une n'existe pas sur un serveur.</summary>
     [WindowsFact]
     [SupportedOSPlatform("windows")]
     public void The_desktop_icons_of_the_catalogue_exist()
@@ -112,12 +114,62 @@ public class PolicyDefinitionsTests
         Report(["== Icônes du Bureau", .. lines]);
 
         Assert.True(icons.Count > 10);
-        Assert.True(icons.TrueForAll(i => i.Known), string.Join(Environment.NewLine, lines));
+        var isServer = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallationType", null) is "Server" or "Server Core";
+        Assert.True(icons.TrueForAll(i => i.Known || (isServer && i.Id == "shell.hide-spotlight-icon")), string.Join(Environment.NewLine, lines));
 
         static bool Exists(string key)
         {
             using var found = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(key);
             return found is not null;
+        }
+    }
+
+    /// <summary>
+    /// Les options des dossiers et les effets visuels du catalogue, comparés à ceux que l'Explorateur de ce Windows propose lui-même : chacun y est
+    /// déclaré avec sa valeur et les données qu'il accepte. Les valeurs qu'aucune option ne déclare sont listées.
+    /// </summary>
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public void The_folder_options_of_the_catalogue_are_those_of_windows()
+    {
+        const string Explorer = @"Software\Microsoft\Windows\CurrentVersion\Explorer";
+        var options = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        Read(Explorer + @"\Advanced\Folder");
+        Read(Explorer + @"\VisualEffects");
+
+        var written = TweakCatalog.Default.Entries.SelectMany(e => e.AllOperations().Select(o => (e.Id, Operation: o)))
+            .Where(w => w.Operation.Kind == RegistryOperationKind.SetValue && w.Operation.Key.StartsWith(@"HKCU\" + Explorer, StringComparison.OrdinalIgnoreCase)
+                && !w.Operation.Key.Contains("HideDesktopIcons", StringComparison.OrdinalIgnoreCase))
+            .Select(w => (w.Id, Value: $@"{w.Operation.Key}\{w.Operation.Name}", w.Operation.Data, Accepted: options.GetValueOrDefault($@"{w.Operation.Key}\{w.Operation.Name}")))
+            .ToList();
+        var known = written.Where(w => w.Accepted is not null).ToList();
+        var wrong = known.Where(w => !w.Accepted!.Contains(w.Data ?? "")).Select(w => $"{w.Id} : {w.Value} = {w.Data}, Windows accepte {string.Join(", ", w.Accepted!)}").ToList();
+        Report([$"== Options de l'Explorateur : {options.Count} déclarées, {known.Count} du catalogue connues, {wrong.Count} contredites", .. wrong, "== Sans déclaration",
+            .. written.Where(w => w.Accepted is null).Select(w => $"{w.Id} : {w.Value} = {w.Data}")]);
+
+        Assert.True(known.Count >= 10, $"{known.Count} sur {options.Count}");
+        Assert.True(wrong.Count == 0, string.Join(Environment.NewLine, wrong));
+
+        void Read(string path)
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(path);
+            if (key is null)
+            {
+                return;
+            }
+
+            // Une option de ce PC (HKeyRoot 0x80000002) n'est pas une préférence de l'utilisateur.
+            if (key.GetValue("RegPath") is string place && key.GetValue("ValueName") is string name && key.GetValue("HKeyRoot") is null or unchecked((int)0x80000001))
+            {
+                var value = $@"HKCU\{place}\{name}";
+                var accepted = options.TryGetValue(value, out var found) ? found : options[value] = [];
+                accepted.UnionWith(new[] { "CheckedValue", "UncheckedValue" }.Select(v => Convert.ToString(key.GetValue(v), System.Globalization.CultureInfo.InvariantCulture)).OfType<string>().Where(v => v.Length > 0));
+            }
+
+            foreach (var child in key.GetSubKeyNames())
+            {
+                Read($@"{path}\{child}");
+            }
         }
     }
 

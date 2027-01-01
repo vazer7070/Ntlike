@@ -81,9 +81,10 @@ internal sealed class PolicyDefinitions
     /// <summary>Les valeurs dont la stratégie, la clé ou le nom contient le motif : à lire avant d'ajouter un réglage.</summary>
     public IEnumerable<string> Search(string pattern) =>
         from values in _values
-        from value in values
-        where Regex.IsMatch($"{value.Policy} {values.Key}", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
-        select $"{value.File}, {value.Policy} : {values.Key} = {value.Expected}";
+        from policy in values.GroupBy(v => (v.File, v.Policy))
+        where Regex.IsMatch($"{policy.Key.Policy} {values.Key}", pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+        let expected = policy.Select(v => v.Expected).Distinct().ToList()
+        select $"{policy.Key.File}, {policy.Key.Policy} : {values.Key} = {string.Join(" ou ", expected.Count > 6 ? [.. expected.Take(3), "…", expected[^1]] : expected)}";
 
     private List<PolicyValue> Find(string key, string? name) => [.. _values[key + "\\" + name], .. _values[key + "\\" + AnyName]];
 

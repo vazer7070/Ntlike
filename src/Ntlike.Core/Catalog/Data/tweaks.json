@@ -4291,6 +4291,28 @@
       "source": "Winhance"
     },
     {
+      "id": "system.powershell-remotesigned-policy",
+      "name": "RemoteSigned imposé par stratégie",
+      "description": "L'utilisateur ne peut plus changer la stratégie d'exécution PowerShell.",
+      "category": "Système",
+      "risk": "caution",
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\PowerShell",
+          "name": "EnableScripts",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\PowerShell",
+          "name": "ExecutionPolicy",
+          "type": "string",
+          "data": "RemoteSigned"
+        }
+      ],
+      "notes": "Un script téléchargé et non signé est refusé, même lancé avec « -ExecutionPolicy Bypass ».",
+      "source": "PowerShellExecutionPolicy.admx (26100), learn.microsoft.com"
+    },
+    {
       "id": "update.exclude-drivers",
       "name": "Exclure les pilotes de Windows Update",
       "description": "Windows Update ne propose plus de pilotes avec les mises à jour qualité.",
@@ -4326,7 +4348,8 @@
       "conflicts": [
         "update.disable-automatic",
         "update.notify-only",
-        "update.active-hours"
+        "update.active-hours",
+        "update.deadline-7-days"
       ],
       "notes": "Téléchargement automatique, installation planifiée.",
       "source": "docs/dev/research/catalogs.md, R84"
@@ -4430,7 +4453,8 @@
       ],
       "conflicts": [
         "update.disable-auto-reboot",
-        "update.notify-only"
+        "update.notify-only",
+        "update.deadline-7-days"
       ],
       "source": "WindowsUpdate.admx"
     },
@@ -4454,7 +4478,8 @@
       ],
       "conflicts": [
         "update.disable-auto-reboot",
-        "update.disable-automatic"
+        "update.disable-automatic",
+        "update.deadline-7-days"
       ],
       "source": "WindowsUpdate.admx"
     },
@@ -4882,6 +4907,42 @@
       ],
       "notes": "Le poste peut être lent si une session s'ouvre pendant la mise à jour.",
       "source": "learn.microsoft.com"
+    },
+    {
+      "id": "update.deadline-7-days",
+      "name": "Mises à jour installées sous 7 jours",
+      "description": "Le redémarrage devient obligatoire après deux jours de délai.",
+      "category": "Windows Update",
+      "risk": "caution",
+      "minBuild": 22621,
+      "editions": [
+        "Professional",
+        "Enterprise",
+        "Education"
+      ],
+      "operations": [
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "SetComplianceDeadlineForQU",
+          "data": "1"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "ConfigureDeadlineForQualityUpdates",
+          "data": "7"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
+          "name": "ConfigureDeadlineGracePeriod",
+          "data": "2"
+        }
+      ],
+      "conflicts": [
+        "update.disable-automatic",
+        "update.notify-only",
+        "update.disable-auto-reboot"
+      ],
+      "source": "WindowsUpdate.admx (26100), learn.microsoft.com"
     },
     {
       "id": "oobe.bypass-nro",
