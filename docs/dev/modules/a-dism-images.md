@@ -103,6 +103,10 @@ var editions = await dism.GetImageInfoAsync(@"D:\sources\install.wim", cancellat
   `/Cleanup-Mountpoints` (et leurs alias `*-Wim`). L'annulation n'est vérifiée qu'avant le lancement et le délai
   maximal ne s'applique pas : interrompre DISM pendant un montage laisse un point de montage invalide.
 - `GetImageInfoAsync(fichier, index)` lève une `DismException` si la sortie ne contient aucune édition analysable.
+- DISM écrit les noms dans la page de codes de la console (437 sur un Windows américain, 850 sur un Windows français) :
+  « ’ » y devient « ' », un nom russe une suite de « ? ». `ExactNames` rend aux noms et aux descriptions les caractères
+  écrits dans l'image (`WimEditions`) ; le nom choisi par DISM reste le même. Le dossier et le fichier de
+  `/Get-MountedImageInfo` sont retrouvés de même sur le disque.
 - Le service n'est pas sérialisé : l'appelant ne lance pas deux opérations sur la même image en parallèle.
 
 ## 4. Planificateur d'images (`ImagePlanner`)

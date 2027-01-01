@@ -1,6 +1,8 @@
 using System.Globalization;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Tests.Execution;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Dism;
 
@@ -286,6 +288,28 @@ public class DismServiceTests
         Assert.Equal(["en-US"], image.Languages);
     }
 
+    /// <summary>Texte vu sur un Windows américain (page 437) pour l'image d'évaluation française de Microsoft.</summary>
+    [Theory]
+    [InlineData("Version d’évaluation de Windows 11 Entreprise", "", "Version d'évaluation de Windows 11 Entreprise", "Version d’évaluation de Windows 11 Entreprise")]
+    [InlineData("Windows 11 Pro", "Windows 11 Профессиональная", "Windows 11 ????????????????", "Windows 11 Профессиональная")]
+    [InlineData("Windows 11 Pro", "", "Windows 11 Home", "Windows 11 Home")]
+    public async Task GetImageInfoAsync_GivesTheNamesBackTheCharactersThatTheConsoleLacks(string name, string displayName, string shown, string expected)
+    {
+        using var folder = new TempDirectory();
+        var file = folder.Combine("install.wim");
+        await File.WriteAllBytesAsync(file, TestWim.CreateTranslated((name, displayName, "Enterprise")));
+        var (service, runner) = Create();
+        var output = $"Index : 1\r\nName : {shown}\r\n\r\n" + Ok;
+        runner.Returns(0, output).Returns(0, output);
+
+        var image = Assert.Single(await service.GetImageInfoAsync(file));
+        var details = await service.GetImageInfoAsync(file, 1);
+
+        Assert.Equal(expected, image.Name);
+        Assert.Equal(expected, details.Name);
+        Assert.Equal(displayName.Length > 0 ? name : null, image.ImageName);
+    }
+
     [Theory]
     [InlineData("fr-FR", 9)]
     [InlineData("en-US", 6)]
@@ -338,6 +362,41 @@ public class DismServiceTests
         Assert.Equal(@"C:\NTLike\mnt\re", mounted[1].MountDir);
         Assert.Equal("Needs Remount", mounted[1].Status);
     }
+
+    [Fact]
+    public async Task GetMountedImagesAsync_FindsTheFoldersWhoseCharactersTheConsoleLacks()
+    {
+        using var folder = new TempDirectory();
+        var mount = Directory.CreateDirectory(folder.Combine("Maître d’œuvre", "Montage")).FullName;
+        var image = folder.Combine("Maître d’œuvre", "été – Łódź.wim");
+        await File.WriteAllTextAsync(image, "image");
+        var (service, runner) = Create();
+        runner.Returns(0, Mounted(folder.Combine("Maître d'ouvre", "Montage"), folder.Combine("Maître d'ouvre", "été - Lódz.wim")));
+
+        var found = Assert.Single(await service.GetMountedImagesAsync());
+
+        Assert.Equal(mount, found.MountDir);
+        Assert.Equal(image, found.ImageFile);
+    }
+
+    [Fact]
+    public async Task GetMountedImagesAsync_KeepsATextThatCouldMeanTwoFolders()
+    {
+        using var folder = new TempDirectory();
+        Directory.CreateDirectory(folder.Combine("Дом"));
+        Directory.CreateDirectory(folder.Combine("Сад"));
+        var shown = folder.Combine("???");
+        var (service, runner) = Create();
+        runner.Returns(0, Mounted(shown, folder.Combine("absent.wim")));
+
+        var found = Assert.Single(await service.GetMountedImagesAsync());
+
+        Assert.Equal(shown, found.MountDir);
+        Assert.Equal(folder.Combine("absent.wim"), found.ImageFile);
+    }
+
+    private static string Mounted(string directory, string file) =>
+        $"Mounted images:\r\n\r\nMount Dir : {directory}\r\nImage File : {file}\r\nImage Index : 1\r\nMounted Read/Write : Yes\r\nStatus : Ok\r\n\r\n" + Ok;
 
     [Fact]
     public async Task MountCommands_UseDismArgs()

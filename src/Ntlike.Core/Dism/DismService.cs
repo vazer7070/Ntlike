@@ -98,7 +98,7 @@ public sealed class DismService : IDismService
             throw UnexpectedOutput($"Aucune édition n'a été trouvée dans « {imageFile} »", result);
         }
 
-        return images;
+        return ExactNames.Restore(images, imageFile);
     }
 
     public async Task<WimImageInfo> GetImageInfoAsync(string imageFile, int index, CancellationToken cancellationToken = default)
@@ -106,14 +106,21 @@ public sealed class DismService : IDismService
         ArgumentException.ThrowIfNullOrWhiteSpace(imageFile);
         ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
         var result = await RunAsync(DismArgs.GetImageInfo(imageFile, index), null, null, cancellationToken).ConfigureAwait(false);
-        return ImageInfoParser.ParseSingle(result.Output, index, DateCulture)
+        var image = ImageInfoParser.ParseSingle(result.Output, index, DateCulture)
             ?? throw UnexpectedOutput($"L'édition {index} de « {imageFile} » est absente de la sortie de DISM", result);
+        return ExactNames.Restore([image], imageFile)[0];
     }
 
     public async Task<IReadOnlyList<MountedImageInfo>> GetMountedImagesAsync(CancellationToken cancellationToken = default)
     {
         var result = await RunAsync(DismArgs.GetMountedImageInfo(), null, null, cancellationToken).ConfigureAwait(false);
-        return MountedImageParser.Parse(result.Output);
+        var images = MountedImageParser.Parse(result.Output);
+        foreach (var image in images)
+        {
+            (image.MountDir, image.ImageFile) = (ExactNames.RestorePath(image.MountDir), ExactNames.RestorePath(image.ImageFile));
+        }
+
+        return images;
     }
 
     public Task MountAsync(string imageFile, int index, string mountDirectory, bool readOnly, IProgress<double>? progress = null, CancellationToken cancellationToken = default)

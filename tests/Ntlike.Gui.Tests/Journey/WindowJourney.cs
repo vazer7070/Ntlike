@@ -30,6 +30,9 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
     private readonly List<Freeze> _freezes = [];
     private readonly List<Freeze> _stepFreezes = [];
 
+    /// <summary>Nom de l'édition dans la fenêtre.</summary>
+    private string _edition = string.Empty;
+
     /// <summary>Avancements vus pendant la construction ; un essai ordinaire les attend avant de la laisser finir.</summary>
     public int Moves { get; private set; }
 
@@ -128,19 +131,21 @@ internal sealed class WindowJourney(WindowUser user, JourneyLog log, PlannedDial
         log.Line(row);
         var size = (facts.Size / (double)(1L << 30)).ToString("0.#", French) + " Go";
         CheckAll("ligne de l'édition", new[] { facts.Name, facts.EditionId, facts.Build, size }.Select(v => (v, row.Contains(v, StringComparison.CurrentCultureIgnoreCase))));
+        // Un nom faux ne cache pas la suite.
+        _edition = row.Contains(facts.Name, StringComparison.CurrentCultureIgnoreCase) ? facts.Name : row.Split(" | ")[1];
     }
 
     // ----- b. Contenu -----
 
     private void Mount()
     {
-        user.Choose("Éditions", facts.Name);
+        user.Choose("Éditions", _edition);
         if (user.Count("Éditions") > 1)
         {
-            user.CheckOnly("Éditions", facts.Name, "Traiter");
+            user.CheckOnly("Éditions", _edition, "Traiter");
         }
 
-        user.Click($"Monter « {facts.Name} »");
+        user.Click($"Monter « {_edition} »");
         var steps = new List<double>();
         user.Wait("image montée", () =>
         {
