@@ -262,10 +262,18 @@ function Confirm-Result {
     finally { Close-Source }
 }
 
+# DISM encore en marche, hors de celui que les commandes de ce script gardent sous elles.
+function Get-DismProcess {
+    Get-Process -Name dism, DismHost, oscdimg -ErrorAction SilentlyContinue | Where-Object { "$($_.Parent.Id)" -ne "$PID" } | ForEach-Object { "$($_.ProcessName) $($_.Id)" }
+}
+
 function Confirm-Clean([string] $When) {
+    # DismHost finit un instant après la commande qui l'a lancé.
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while (@(Get-DismProcess).Count -and $clock.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Seconds 1 }
     Confirm-Equal "$When : aucune image montée" '' (@(Get-MountUnder $WorkDirectory | ForEach-Object Path) -join ', ')
     Confirm-Equal "$When : aucune ruche chargée" '' (@(Get-HiveUnder $WorkDirectory) -join ', ')
-    Confirm-Equal "$When : aucun DISM en marche" '' (@(Get-Process -Name dism, DismHost, oscdimg -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName) $($_.Id)" }) -join ', ')
+    Confirm-Equal "$When : aucun DISM en marche" '' (@(Get-DismProcess) -join ', ')
 }
 
 # --- Déroulement ---

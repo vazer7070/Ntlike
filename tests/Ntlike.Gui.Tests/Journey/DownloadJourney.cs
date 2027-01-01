@@ -1,10 +1,12 @@
 using System.Diagnostics;
+using System.Windows;
 using System.Windows.Controls;
 
 namespace Ntlike.Gui.Tests.Journey;
 
 /// <summary>La page « Télécharger » : la liste, une image, sa barre, sa préparation par DISM, puis le bouton qui l'emploie.</summary>
-internal sealed class DownloadJourney(WindowJourney journey, WindowUser user, JourneyLog log)
+/// <param name="publisher">Serveur de cet ordinateur ; null : ceux de Microsoft.</param>
+internal sealed class DownloadJourney(WindowJourney journey, WindowUser user, JourneyLog log, LocalPublisher? publisher, Size window)
 {
     /// <param name="limit">Téléchargement et préparation compris.</param>
     public void Run(TimeSpan limit)
@@ -17,7 +19,7 @@ internal sealed class DownloadJourney(WindowJourney journey, WindowUser user, Jo
 
     private void Choose()
     {
-        user.Resize(1320, 860);
+        user.Resize(window);
         user.GoTo("Télécharger");
         user.Tab("Téléchargements");
         user.Pick("Système", "Windows 11");
@@ -57,6 +59,10 @@ internal sealed class DownloadJourney(WindowJourney journey, WindowUser user, Jo
                 if (seen.Count == 0 || value > seen[^1])
                 {
                     seen.Add(value);
+                    if (publisher is not null && state == "Téléchargement")
+                    {
+                        publisher.Seen = seen.Count;
+                    }
                 }
             }
 

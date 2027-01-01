@@ -36,7 +36,7 @@ public class ProgramJourneyTests
         using (var heart = new Heartbeat(window.Dispatcher, () => $"{user.Page}, {user.Action}", () => user.OwnTime))
         {
             var journey = new WindowJourney(user, log, new PlannedDialogs(log), heart, bench.Plan, new ImageFacts(), bench);
-            new DownloadJourney(journey, user, log).Run(TimeSpan.FromMinutes(1));
+            new DownloadJourney(journey, user, log, bench.Publisher, bench.Plan.Window).Run(TimeSpan.FromMinutes(10));
         }
 
         Assert.True(log.Finish() == 0, text.ToString());
@@ -70,9 +70,10 @@ internal sealed class ProgramBench : IJourneyMachine, IDisposable
         content.AsSpan(72, 24).Clear();
         var esd = Path.Combine(_folder, "essai.esd");
         File.WriteAllBytes(esd, content);
+        Publisher = new LocalPublisher(esd, bytesPerSecond: 1 << 20);
         Services = WpfHost.Run(() => App.CreateServices(services =>
         {
-            RealJourney.Redirect(services, _folder, Plan, new PlannedDialogs(new JourneyLog(TextWriter.Null)), new RecordingShell(), esd, bytesPerSecond: 1 << 20);
+            RealJourney.Redirect(services, _folder, Plan, new PlannedDialogs(new JourneyLog(TextWriter.Null)), new RecordingShell(), Publisher);
             services.AddSingleton(MediaDism.Create());
         }));
     }
@@ -80,6 +81,8 @@ internal sealed class ProgramBench : IJourneyMachine, IDisposable
     public ServiceProvider Services { get; }
 
     public UserPlan Plan { get; }
+
+    public LocalPublisher Publisher { get; }
 
     public IReadOnlyList<string> Opened => [];
 

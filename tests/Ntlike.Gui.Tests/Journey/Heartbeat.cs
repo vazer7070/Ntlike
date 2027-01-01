@@ -26,6 +26,8 @@ internal sealed class Heartbeat : IDisposable
 
     private static readonly TimeSpan Period = TimeSpan.FromMilliseconds(50);
 
+    private static readonly TimeSpan Turn = TimeSpan.FromMilliseconds(200);
+
     private readonly Dispatcher _dispatcher;
     private readonly Func<string> _where;
     private readonly Func<TimeSpan> _ownTime;
@@ -71,7 +73,7 @@ internal sealed class Heartbeat : IDisposable
         {
             var sleep = Stopwatch.StartNew();
             Thread.Sleep(Period);
-            var late = sleep.Elapsed - Period;
+            var late = sleep.Elapsed > Period ? sleep.Elapsed - Period : TimeSpan.Zero;
             var where = _where();
             var own = _ownTime();
             var clock = Stopwatch.StartNew();
@@ -86,7 +88,12 @@ internal sealed class Heartbeat : IDisposable
                         return;
                     }
 
-                    operation.Task.Wait(TimeSpan.FromMilliseconds(200));
+                    // Ce que l'attente prend de plus que demandé est le retard de l'ordinateur, pas celui de la fenêtre.
+                    var turn = Stopwatch.StartNew();
+                    if (!operation.Task.Wait(Turn) && turn.Elapsed > Turn)
+                    {
+                        late += turn.Elapsed - Turn;
+                    }
                 }
             }
             catch (Exception exception) when (exception is AggregateException or TaskCanceledException)
@@ -100,7 +107,7 @@ internal sealed class Heartbeat : IDisposable
             {
                 lock (_gate)
                 {
-                    _freezes.Add(new Freeze(where, length, late > TimeSpan.Zero ? late : TimeSpan.Zero));
+                    _freezes.Add(new Freeze(where, length, late));
                 }
             }
         }

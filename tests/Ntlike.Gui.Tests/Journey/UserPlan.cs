@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Windows;
 
 namespace Ntlike.Gui.Tests.Journey;
 
@@ -104,6 +105,9 @@ internal sealed record UserPlan
         return found.Count > 0 ? found : throw new UserException($"L'image n'a aucun de ces composants : {string.Join(", ", wanted)}");
     }
 
+    /// <summary>Taille demandée à la fenêtre ; un écran plus petit la réduit.</summary>
+    public Size Window { get; init; } = new(1320, 860);
+
     public TimeSpan OpenTime { get; init; } = TimeSpan.FromMinutes(5);
 
     public TimeSpan MountTime { get; init; } = TimeSpan.FromMinutes(10);
@@ -114,6 +118,9 @@ internal sealed record UserPlan
 
     /// <summary>Temps laissé à la seconde construction une fois l'image montée, avant de l'arrêter.</summary>
     public TimeSpan StopAfter { get; init; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>Temps laissé à DISM avant de quitter la page qu'il lit.</summary>
+    public TimeSpan LeaveAfter { get; init; } = TimeSpan.FromSeconds(2);
 
     /// <summary>Attente à partir de laquelle la fenêtre est dite figée, ce qui est un échec.</summary>
     public TimeSpan FrozenAfter { get; init; } = Heartbeat.Frozen;
