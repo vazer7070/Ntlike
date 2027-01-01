@@ -7,6 +7,7 @@ using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Import;
 using Ntlike.Core.Languages;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
@@ -221,6 +222,7 @@ internal static partial class PresetSummary
         yield return Value("Fuseau horaire", options.TimeZone);
         yield return Value("Associations d'applications", options.DefaultAppAssociations);
         yield return Value("Disposition du menu Démarrer", options.StartLayout);
+        yield return List("Dossiers du menu Démarrer", options.StartFolders.Select(f => PresetNames.Of(f) ?? f.ToString()));
         if (options.Oem is { } oem)
         {
             var values = new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.SupportProvider, oem.SupportAppUrl, oem.LogoPath }.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();

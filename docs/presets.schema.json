@@ -875,6 +875,22 @@
             "null"
           ]
         },
+        "startFolders": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "settings",
+              "fileExplorer",
+              "documents",
+              "downloads",
+              "music",
+              "pictures",
+              "videos",
+              "network",
+              "personalFolder"
+            ]
+          }
+        },
         "oem": {
           "type": [
             "object",

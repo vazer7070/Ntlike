@@ -196,6 +196,25 @@
             <TextBlock Text="Nouveaux comptes" Style="{StaticResource SectionTitleText}" />
             <ContentControl Content="{Binding DefaultAppAssociations}" ContentTemplate="{StaticResource PathTemplate}" Focusable="False" />
             <ContentControl Content="{Binding StartLayout}" ContentTemplate="{StaticResource PathTemplate}" Focusable="False" />
+            <Grid Margin="0,3">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="170" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="Dossiers du menu" Style="{StaticResource FieldLabel}" VerticalAlignment="Top" Margin="0,5,12,0" />
+              <ItemsControl Grid.Column="1" ItemsSource="{Binding StartFolders}" Focusable="False" AutomationProperties.Name="Dossiers du menu Démarrer">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <CheckBox Margin="0,2,20,4" Content="{Binding Label}" IsChecked="{Binding IsChecked}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Grid>
           </StackPanel>
         </Border>
 

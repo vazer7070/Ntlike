@@ -531,6 +531,21 @@ public class SettingsViewModelTests
         Assert.Null(Settings(host).Oem);
     });
 
+    [Fact]
+    public void StartFoldersAreCheckedOneByOne() => UiThread.Run(async () =>
+    {
+        using var host = CreateHost();
+        var page = await ShowAsync(host, new SystemSettingsOptions { StartFolders = [StartFolder.Network] });
+        Assert.Equal("Réseau", Assert.Single(page.StartFolders, f => f.IsChecked).Label);
+
+        page.StartFolders[0].IsChecked = true;
+        Assert.Equal([StartFolder.Settings, StartFolder.Network], Settings(host).StartFolders);
+        Assert.True(host.Session.IsDirty);
+
+        page.StartFolders.Single(f => f.Label == "Réseau").IsChecked = false;
+        Assert.Equal([StartFolder.Settings], Settings(host).StartFolders);
+    });
+
     [Theory]
     [InlineData("logo.bmp", null, null)]
     [InlineData("petit.bmp", IssueSeverity.Warning, "64×64")]

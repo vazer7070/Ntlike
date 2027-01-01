@@ -90,6 +90,9 @@ public sealed class SystemSettingsOptions
     /// <summary>Disposition du menu Démarrer (LayoutModification.json pour Windows 11, .xml pour Windows 10).</summary>
     public string? StartLayout { get; set; }
 
+    /// <summary>Dossiers montrés en bas du menu Démarrer de Windows 11 ; vide = ceux de Windows.</summary>
+    public List<StartFolder> StartFolders { get; set; } = new();
+
     /// <summary>Informations OEM (Paramètres → Système → Informations).</summary>
     public OemInformation? Oem { get; set; }
 
@@ -101,6 +104,20 @@ public sealed class SystemSettingsOptions
 
     /// <summary>Dossier <c>$OEM$</c> à fusionner (<c>$$</c> → Windows, <c>$1</c> → racine du lecteur système).</summary>
     public string? OemFolder { get; set; }
+}
+
+/// <summary>Dossier à côté du bouton d'alimentation, dans l'ordre où Windows les montre.</summary>
+public enum StartFolder
+{
+    Settings,
+    FileExplorer,
+    Documents,
+    Downloads,
+    Music,
+    Pictures,
+    Videos,
+    Network,
+    PersonalFolder,
 }
 
 public sealed class OemInformation

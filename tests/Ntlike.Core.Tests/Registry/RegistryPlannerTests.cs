@@ -710,6 +710,33 @@ public class RegistryPlannerTests
     }
 
     [Fact]
+    public void Start_folders_are_one_value_in_the_order_of_windows()
+    {
+        var preset = new Preset { Name = "Test", Settings = { StartFolders = [StartFolder.Downloads, StartFolder.Settings, StartFolder.Downloads] } };
+
+        var step = Assert.Single(RegistryPlanner.ApplyRegistry(Install(preset)));
+
+        var operation = Assert.Single(Apply(step).Operations);
+        Assert.Equal(("VisiblePlaces", RegistryValueType.Binary), (operation.Name, operation.Type));
+        Assert.EndsWith(@"\Software\Microsoft\Windows\CurrentVersion\Start", operation.Key, StringComparison.Ordinal);
+        Assert.Equal("86,08,73,52,aa,51,43,42,9f,7b,27,76,58,46,59,d4,2f,b3,67,e3,de,89,55,43,bf,ce,61,f3,7b,18,a9,37", operation.Data);
+        Assert.Contains(step.Report, r => r.Name == "Dossiers du menu Démarrer");
+    }
+
+    [Theory]
+    [InlineData(19045, false)]
+    [InlineData(22000, true)]
+    [InlineData(null, true)]
+    public void Start_folders_need_windows_11(int? build, bool written)
+    {
+        var context = Install(new Preset { Name = "Test", Settings = { StartFolders = [StartFolder.Network] } }, build: build);
+
+        Assert.Equal(written, RegistryPlanner.ApplyRegistry(context).Any());
+        Assert.Equal(written, RegistryPlanner.OnlineOperations(context).Any(o => o.Path == "settings.startFolders"));
+        Assert.Equal(!written, context.HasCode(RegistryIssueCodes.StartFoldersUnsupported));
+    }
+
+    [Fact]
     public void Empty_oem_information_plans_nothing()
     {
         var context = Install(new Preset { Name = "Test", Settings = new SystemSettingsOptions { Oem = new OemInformation { Model = " " } } });

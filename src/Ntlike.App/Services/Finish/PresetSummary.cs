@@ -223,7 +223,7 @@ public static class PresetSummary
             language.Any(HasText) ? "langue et clavier" : null,
             HasText(settings.TimeZone) ? "fuseau horaire" : null,
             HasText(settings.DefaultAppAssociations) ? "applications par défaut" : null,
-            HasText(settings.StartLayout) ? "menu Démarrer" : null,
+            HasText(settings.StartLayout) || settings.StartFolders.Count > 0 ? "menu Démarrer" : null,
             settings.Oem is { } oem && new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.SupportProvider, oem.SupportAppUrl, oem.LogoPath }.Any(HasText)
                 ? "informations du fabricant"
                 : null,

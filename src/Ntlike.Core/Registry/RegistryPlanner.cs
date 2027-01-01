@@ -162,6 +162,11 @@ public static class RegistryPlanner
             sources.Add("informations OEM");
         }
 
+        if (AddStartFolders(context, batch))
+        {
+            sources.Add("menu Démarrer");
+        }
+
         if (batch.UserClasses.Count > 0)
         {
             context.Contributions.UserFirstLogonHooks.Add(UserClassesHookBuilder.CreateHook(batch.UserClasses));
@@ -225,6 +230,7 @@ public static class RegistryPlanner
         AddRegFiles(context, batch);
         AddCustomOperations(context, batch);
         AddOem(context, batch);
+        AddStartFolders(context, batch);
         return batch.Online;
     }
 
@@ -779,6 +785,35 @@ public static class RegistryPlanner
         }
 
         return any;
+    }
+
+    private static bool AddStartFolders(PlanContext context, OperationBatch batch)
+    {
+        const string Path = "settings.startFolders";
+        if (StartFolders.Operation(context.Preset.Settings?.StartFolders ?? []) is not { } operation)
+        {
+            return false;
+        }
+
+        var target = context.RequireTarget();
+        if ((target.Build ?? target.Info?.Build) is < StartFolders.FirstBuild and var build)
+        {
+            context.AddOnce(
+                IssueSeverity.Warning,
+                RegistryIssueCodes.StartFoldersUnsupported,
+                "Dossiers du menu Démarrer sans effet avant Windows 11.",
+                Path,
+                $"{target.Label} : build {build}.");
+            return false;
+        }
+
+        if (batch.Add([operation], Path, comment: "Dossiers du menu Démarrer") == 0)
+        {
+            return false;
+        }
+
+        batch.Report.Add(new ReportEntry(ReportSections.Settings, ReportStatus.Changed, "Dossiers du menu Démarrer"));
+        return true;
     }
 
     private static bool AddOem(PlanContext context, OperationBatch batch)
