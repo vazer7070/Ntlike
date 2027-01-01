@@ -482,9 +482,9 @@ public static class Program
                 .WithExample("fog", "api", "get", "host", "--filter", "name=PC-001", "--preset", "poste.ntlike.json")
                 .WithExample("fog", "api", "put", "setting", "12", "--data", "@reglage.json", "--preset", "poste.ntlike.json");
             fog.AddCommand<FogArtifactsCommand>("artifacts")
-                .WithDescription("Génère le kit de capture, l'entrée de menu iPXE et les snapins d'un preset.")
+                .WithDescription("Génère le kit de capture, l'entrée de menu iPXE, les snapins et l'extension d'inscription d'un preset.")
                 .WithExample("fog", "artifacts", "poste.ntlike.json", "-o", "fog")
-                .WithExample("fog", "artifacts", "poste.ntlike.json", "-o", "fog", "--only", "capture-kit");
+                .WithExample("fog", "artifacts", "poste.ntlike.json", "-o", "fog", "--only", "registration");
         });
 
         config.AddBranch("wds", wds =>

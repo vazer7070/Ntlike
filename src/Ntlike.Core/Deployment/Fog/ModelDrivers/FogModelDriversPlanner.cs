@@ -168,7 +168,7 @@ public static class FogModelDriversPlanner
             : null;
 
     /// <summary>Le preset a des pilotes par modèle.</summary>
-    internal static bool IsRequested(FogOptions fog) => fog is { Enabled: true, ModelDrivers.Enabled: true } && (fog.ModelDrivers.Models ?? []).Any(m => m is { Enabled: true });
+    public static bool IsRequested(FogOptions fog) => fog is { Enabled: true, ModelDrivers.Enabled: true } && (fog.ModelDrivers.Models ?? []).Any(m => m is { Enabled: true });
 
     private static FogDriverModel? Prepare(PlanContext context, FogDriverModel model, ImageArchitecture architecture)
     {

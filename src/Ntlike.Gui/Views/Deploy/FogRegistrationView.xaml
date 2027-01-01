@@ -58,6 +58,10 @@
               <deploy:FogField Header="Autres groupes" ToolTip="Postes concernés, en plus de ceux des groupes de l'inscription">
                 <ContentControl Content="{Binding PluginGroups}" ContentTemplateSelector="{StaticResource ViewLocator}" Focusable="False" />
               </deploy:FogField>
+              <StackPanel Orientation="Horizontal" Margin="190,8,0,0">
+                <Button Content="Enregistrer l'installateur…" Command="{Binding SaveInstallerCommand}" ToolTip="Pour un serveur sans accès SSH" />
+              </StackPanel>
+              <ContentControl Content="{Binding Operation}" ContentTemplate="{StaticResource FogOperationTemplate}" Focusable="False" />
             </StackPanel>
           </StackPanel>
         </Border>

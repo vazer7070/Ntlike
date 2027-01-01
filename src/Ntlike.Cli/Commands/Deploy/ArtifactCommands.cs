@@ -3,7 +3,9 @@ using System.Globalization;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Reports;
 using Ntlike.Core.Deployment;
+using Ntlike.Core.Deployment.Fog.ModelDrivers;
 using Ntlike.Core.Deployment.Fog.Publishing;
+using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup.Embedding;
@@ -15,18 +17,19 @@ using Spectre.Console.Cli;
 
 namespace Ntlike.Cli.Commands.Deploy;
 
-/// <summary>Kit de capture, entrée de menu iPXE et snapins FOG, sans construction.</summary>
+/// <summary>Kit de capture, entrée de menu iPXE, snapins et extension d'inscription FOG, sans construction.</summary>
 internal sealed class FogArtifactsCommand(IAnsiConsole console, ErrorConsole errors, DeploymentArtifacts generator)
     : ArtifactCommand<FogArtifactsCommand.Settings>(console, errors, generator)
 {
     private const string CaptureKit = "capture-kit";
     private const string Ipxe = "ipxe";
     private const string Snapins = "snapins";
+    private const string Registration = "registration";
 
     internal sealed class Settings : ArtifactSettings
     {
         [CommandOption("--only <ARTEFACT>")]
-        [Description("capture-kit, ipxe ou snapins ; répétable. Par défaut : ceux du preset.")]
+        [Description("capture-kit, ipxe, snapins ou registration ; répétable. Par défaut : ceux du preset.")]
         public string[] Only { get; set; } = [];
 
         [CommandOption("--item <NUMÉRO>")]
@@ -34,20 +37,30 @@ internal sealed class FogArtifactsCommand(IAnsiConsole console, ErrorConsole err
         public int? Item { get; set; }
 
         public override ValidationResult Validate() =>
-            Only.FirstOrDefault(o => o.Trim().ToLowerInvariant() is not (CaptureKit or Ipxe or Snapins)) is { } unknown
-                ? ValidationResult.Error($"Artefact FOG inconnu : « {unknown} ». Valeurs : capture-kit, ipxe, snapins.")
+            Only.FirstOrDefault(o => o.Trim().ToLowerInvariant() is not (CaptureKit or Ipxe or Snapins or Registration)) is { } unknown
+                ? ValidationResult.Error($"Artefact FOG inconnu : « {unknown} ». Valeurs : capture-kit, ipxe, snapins, registration.")
                 : Item is < 1 ? ValidationResult.Error("--item commence à 1.") : base.Validate();
     }
 
     protected override ArtifactKind Kind => ArtifactKind.Fog;
 
     protected override bool Keeps(Settings settings, PlanStep step) =>
-        settings.Item is not { } item || step.Actions.Any(a => a switch
-        {
-            DownloadSoftwareAction download => download.Download.Index == item - 1,
-            FogSnapinPackAction pack => pack.SoftwareIndex == item - 1,
-            _ => false,
-        });
+        settings.Item is { } item
+            ? step.Actions.Any(a => a switch
+            {
+                DownloadSoftwareAction download => download.Download.Index == item - 1,
+                FogSnapinPackAction pack => pack.SoftwareIndex == item - 1,
+                _ => false,
+            })
+            : settings.Only.Length == 0 || settings.Only.Any(o => step.Id.Contains(StepName(o), StringComparison.Ordinal));
+
+    /// <summary>Les valeurs de <c>--only</c> sont les noms des étapes : <c>fog-capture-kit</c>, <c>fog-snapin</c>…</summary>
+    private static string StepName(string only) => ":fog-" + only.Trim().ToLowerInvariant().TrimEnd('s');
+
+    /// <summary>Le preset demande un script à lancer sur le serveur FOG : <c>--only</c> n'est pas nécessaire pour l'obtenir.</summary>
+    private static bool HasInstaller(Preset preset) =>
+        FogRegistrationPlugin.IsRequested(preset)
+        || (preset.System == PresetSystem.Windows && (FogWindowsHost.IsRequested(preset) || FogModelDriversPlanner.IsRequested(preset.Deployment.Fog)));
 
     protected override bool Concerns(Settings settings, ValidationIssue issue) =>
         settings.Item is not { } item
@@ -69,12 +82,25 @@ internal sealed class FogArtifactsCommand(IAnsiConsole console, ErrorConsole err
             settings.Only = [Snapins];
         }
 
-        if (settings.Only.Length > 0)
+        var only = settings.Only.Select(o => o.Trim().ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
+        if (only.Count > 0)
         {
-            var only = settings.Only.Select(o => o.Trim().ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
             fog.GenerateCaptureKit = only.Contains(CaptureKit);
             fog.GenerateIpxeMenu = only.Contains(Ipxe);
             fog.GenerateSnapins = only.Contains(Snapins);
+        }
+
+        if (only.Contains(Registration) && !FogRegistrationPlugin.IsRequested(preset))
+        {
+            throw new CliException(
+                ExitCodes.InvalidArguments,
+                "Ce preset ne demande pas l'extension d'inscription.",
+                "Activez deployment.fog.registration.enabled et deployment.fog.registration.plugin.enabled.");
+        }
+
+        if (only.Contains(Registration) || (only.Count == 0 && HasInstaller(preset)))
+        {
+            return;
         }
 
         if (preset.System == PresetSystem.Linux && !fog.GenerateSnapins)

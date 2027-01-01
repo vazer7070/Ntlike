@@ -18,7 +18,8 @@ chacune dans `Views/Deploy/`. Services : `src/Ntlike.App/Services/Deploy/`. Les 
   efface le résultat : on ne corrige que ce qui a été montré. Un hôte conforme n'est listé que s'il a une remarque.
 - **Docks** : la liste « Adresses ignorées » de **Inscription** est `unattend.computerNameIgnoredAddresses`, la même que celle de la page
   « Fichier de réponses ». Dans la fiche d'un hôte, elle montre les adresses que FOG ignore ; en lot, elle ne fait qu'ajouter.
-- **Extension d'inscription** : publiée par l'accès SSH de **Pilotes**. L'aperçu de la publication ouvre donc une session SSH.
+- **Extension d'inscription** : publiée par l'accès SSH de **Pilotes**. L'aperçu de la publication ouvre donc une session SSH. Sans elle,
+  « Enregistrer l'installateur… » écrit les fichiers à lancer sur le serveur, sans connexion ni construction.
 - **Disque d'un poste** : la colonne applique la règle du preset, ou ce que l'hôte a déjà, à l'inventaire de FOG. Celui-ci ne garde qu'un disque par
   poste, sans sa taille : le modèle est montré, et l'infobulle dit ce qui se passe s'il y en a plusieurs. « À demander » seulement quand FOS posera la question.
 - **Rapports** (`FogReportsViewModel`) : lus dans FOG ou dans un dossier, à l'ouverture de l'onglet puis à la demande. Ceux qui demandent une action

@@ -1856,7 +1856,7 @@ Ces codes ne viennent pas d'un preset, mais de `ntlike image convert`, `edit` et
 
 | Code | Gravité | Signification |
 |---|---|---|
-| `NTL-FOG-040` | Avertissement | Extension d'inscription sans accès SSH : à installer à la main avec `{output}\FOG\Registration\install.sh`. |
+| `NTL-FOG-040` | Avertissement | Extension d'inscription sans accès SSH : à installer à la main avec `{output}\FOG\Registration\install.sh`, qu'écrit aussi `ntlike fog artifacts --only registration`. |
 | `NTL-FOG-041` | Erreur | Modèle de nom de l'extension invalide, ou jetons de FOG et de Windows mélangés. |
 | `NTL-FOG-042` | Avertissement | Modèle de nom de l'inscription, avec ou sans extension, différent de celui du fichier de réponses (l'adresse MAC seule est acceptée), ou nom demandé pendant l'installation. Avec `computerNameFallback: none`, la jonction attend tant que les noms diffèrent. |
 | `NTL-FOG-043` | Information | L'extension donne le domaine, mais le compte de jonction reste celui des réglages de FOG. |

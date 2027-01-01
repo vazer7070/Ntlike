@@ -313,6 +313,41 @@ public class FogPresetEditingTests
         Assert.Equal(expected, host.Page.Registration.ExampleName);
     }
 
+    /// <summary>Sans accès SSH, les fichiers de l'extension s'écrivent depuis la page, sans connexion ni construction.</summary>
+    [Fact]
+    public void Registration_SavesTheInstallerOfThePlugin() => UiThread.Run(async () =>
+    {
+        using var host = new FogHost();
+        var page = host.Page.Registration;
+        Assert.False(page.SaveInstallerCommand.CanExecute(null));
+        page.Enabled = true;
+        page.NameMask.Text = "UC{MAC:12}";
+        page.PluginEnabled = true;
+        Assert.True(page.SaveInstallerCommand.CanExecute(null));
+
+        // Choix du dossier abandonné.
+        await page.SaveInstallerCommand.ExecuteAsync(null);
+        Assert.Empty(host.Files.Files);
+
+        host.Dialogs.FoldersToOpen.Enqueue(@"D:\fog");
+        await page.SaveInstallerCommand.ExecuteAsync(null);
+
+        Assert.Equal(
+            [@"D:\fog\NtlikeRegistration.php", @"D:\fog\install.sh", @"D:\fog\plugin.config.php", @"D:\fog\rule.php"],
+            host.Files.Files.Keys.Order(StringComparer.Ordinal));
+        Assert.Contains("UC{MAC:12}", host.Files.Files[@"D:\fog\rule.php"], StringComparison.Ordinal);
+        Assert.Contains("sudo sh install.sh", page.Operation.Result, StringComparison.Ordinal);
+
+        page.NameMask.Text = "PC-**-**";
+        host.Dialogs.FoldersToOpen.Enqueue(@"D:\fog");
+        await page.SaveInstallerCommand.ExecuteAsync(null);
+        Assert.Contains("un seul bloc", page.Operation.Error, StringComparison.Ordinal);
+        Assert.Null(page.Operation.Result);
+
+        page.Enabled = false;
+        Assert.False(page.SaveInstallerCommand.CanExecute(null));
+    });
+
     [Fact]
     public void ClientHash_IsComputedFromTheChosenFile() => UiThread.Run(async () =>
     {

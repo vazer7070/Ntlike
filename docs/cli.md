@@ -185,7 +185,7 @@ ntlike build serveur.ntlike.json --source ubuntu-26.04.1-live-server-amd64.iso
 | [`fog registration delete`](#ntlike-fog-registration-delete) | Supprime un profil d'inscription. | tous |
 | [`fog plugin`](#ntlike-fog-plugin) | Montre l'extension d'inscription du serveur FOG, ou retire la règle d'un preset (SSH). | tous |
 | [`fog api`](#ntlike-fog-api) | Envoie une requête à l'API de FOG et affiche la réponse JSON. | tous |
-| [`fog artifacts`](#ntlike-fog-artifacts) | Génère le kit de capture, l'entrée de menu iPXE et les snapins d'un preset. | tous |
+| [`fog artifacts`](#ntlike-fog-artifacts) | Génère le kit de capture, l'entrée de menu iPXE, les snapins et l'extension d'inscription d'un preset. | tous |
 | [`pxe config`](#ntlike-pxe-config) | Écrit la configuration PXE des serveurs DHCP (Windows, ISC, Kea, dnsmasq) et le script de WDS. | tous |
 | [`pxe files`](#ntlike-pxe-files) | Réunit les programmes iPXE que WDS doit servir. | tous |
 | [`pxe linux`](#ntlike-pxe-linux) | Prépare l'installation par le réseau d'une ISO Linux (HTTP ou NFS, script iPXE). | tous |
@@ -2176,7 +2176,8 @@ ntlike fog status poste.ntlike.json --json
 ### `ntlike fog publish`
 
 Publie le [preset](presets.md#fog) et le résultat de sa construction : image, snapins, groupes, domaine, WinPE, menu,
-inscription. Une ligne par élément ; code 7 si l'un d'eux échoue, 3 si le jeton manque, 8 si le serveur ne répond pas ou le refuse.
+inscription. Une ligne par élément, avec les avertissements du preset qui le concernent ; code 7 si l'un d'eux échoue, 3 si le jeton manque,
+8 si le serveur ne répond pas ou le refuse. Une inscription impossible arrête tout avant la première écriture.
 
 | Option | Description |
 |---|---|
@@ -2836,19 +2837,21 @@ ntlike fog api delete host 12 --preset poste.ntlike.json
 ### `ntlike fog artifacts`
 
 Écrit les fichiers d'intégration à FOG, sans rien envoyer : `capture-kit` (préparation d'une machine de référence), `ipxe`
-(entrée de menu du WinPE), `snapins`. D'un preset Linux, seulement les snapins. En plus des [options communes](#preset-source-et-espace-de-travail) :
+(entrée de menu du WinPE), `snapins`, `registration` (installateur de l'extension d'inscription, pour un serveur sans accès SSH).
+D'un preset Linux, seulement les deux derniers. En plus des [options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|
 | `--item <NUMÉRO>` | Seulement le snapin de ce logiciel : sa position dans le preset, à partir de 1. |
 | `--no-secrets` | Remplace les secrets par des valeurs fictives. |
-| `--only <ARTEFACT>` | capture-kit, ipxe ou snapins ; répétable. Par défaut : ceux du preset. |
+| `--only <ARTEFACT>` | capture-kit, ipxe, snapins ou registration ; répétable. Par défaut : ceux du preset. |
 | `-o`, `--output <DOSSIER>` | Dossier de sortie. Obligatoire. |
 | `--strict` | Un avertissement donne aussi le code de sortie 3. |
 
 ```powershell
 ntlike fog artifacts poste.ntlike.json -o fog
 ntlike fog artifacts poste.ntlike.json -o fog --only capture-kit
+ntlike fog artifacts poste.ntlike.json -o fog --only registration
 ntlike fog artifacts poste.ntlike.json -o fog --item 2
 ```
 

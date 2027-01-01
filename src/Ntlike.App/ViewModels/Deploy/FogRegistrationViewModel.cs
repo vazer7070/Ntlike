@@ -1,16 +1,19 @@
 using System.Globalization;
+using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services.Deploy;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.Registration;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Unattend;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.App.ViewModels.Deploy;
 
 /// <summary>Section « Inscription » : profil donné aux postes inconnus qui démarrent par le réseau.</summary>
-public sealed class FogRegistrationViewModel : FogSectionViewModel
+public sealed partial class FogRegistrationViewModel : FogSectionViewModel
 {
     private const string Serial = "{SYSSERIAL}";
     private const string SampleSerial = "5CG1234XYZ";
@@ -48,7 +51,11 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
     public bool Enabled
     {
         get => Options.Enabled;
-        set => Change(Options.Enabled, value, v => Options.Enabled = v, nameof(Enabled));
+        set
+        {
+            Change(Options.Enabled, value, v => Options.Enabled = v, nameof(Enabled));
+            RefreshCommands();
+        }
     }
 
     /// <summary>Modèle du nom des postes : <c>{SYSSERIAL}</c>, un <c>*</c> par chiffre, ou <c>MAC</c>.</summary>
@@ -198,6 +205,37 @@ public sealed class FogRegistrationViewModel : FogSectionViewModel
         get => Typed.Show(Options.ProductKey);
         set => Change(Options.ProductKey, Typed.Keep(value, Optional(value)), v => Options.ProductKey = v, nameof(ProductKey));
     }
+
+    private bool CanSaveInstaller => Operation.IsIdle && Options.Enabled;
+
+    /// <summary>Écrit l'installateur de l'extension, à lancer soi-même sur un serveur sans accès SSH.</summary>
+    [RelayCommand(CanExecute = nameof(CanSaveInstaller))]
+    private async Task SaveInstallerAsync()
+    {
+        if (Context.Dialogs.OpenFolder("Installateur de l'extension") is not { Length: > 0 } folder)
+        {
+            return;
+        }
+
+        var preset = Copy();
+        preset.Deployment.Fog.Enabled = true;
+        var saved = await Operation.RunAsync("Écriture de l'installateur", (_, token) => Task.Run(
+            () =>
+            {
+                Context.Files.CreateDirectory(folder);
+                foreach (var (name, text) in FogRegistrationPlugin.Installer(preset))
+                {
+                    Context.Files.WriteAllText(WinPath.Combine(folder, name), text, TextFileEncoding.Utf8);
+                }
+            },
+            token));
+        if (saved)
+        {
+            Operation.Result = $"À lancer sur le serveur FOG : sudo sh {FogRegistrationPlugin.InstallFileName}";
+        }
+    }
+
+    protected override void RefreshCommands() => SaveInstallerCommand.NotifyCanExecuteChanged();
 
     public override void Reload()
     {

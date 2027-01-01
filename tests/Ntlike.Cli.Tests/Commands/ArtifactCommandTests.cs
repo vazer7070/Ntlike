@@ -67,7 +67,57 @@ public sealed class ArtifactCommandTests : IDisposable
         Assert.Equal(ExitCodes.InvalidArguments, none.ExitCode);
         Assert.Contains("--only", none.Errors);
         Assert.Equal(ExitCodes.InvalidArguments, unknown.ExitCode);
-        Assert.Contains("capture-kit, ipxe, snapins", unknown.Errors);
+        Assert.Contains("capture-kit, ipxe, snapins, registration", unknown.Errors);
+    }
+
+    /// <summary>Sans accès SSH, l'extension d'inscription s'installe à la main : ses fichiers s'obtiennent sans image ni construction.</summary>
+    [Theory]
+    [InlineData(PresetSystem.Windows)]
+    [InlineData(PresetSystem.Linux)]
+    public void Fog_WritesTheInstallerOfTheRegistrationPlugin(PresetSystem system)
+    {
+        var preset = FogPreset();
+        preset.System = system;
+        var registration = preset.Deployment.Fog.Registration;
+        (registration.Enabled, registration.NameMask, registration.Plugin.Enabled) = (true, "UC{MAC:12}", true);
+        preset.Deployment.Fog.Publish.Enabled = true;
+
+        var result = Run("fog", "artifacts", preset, "--only", " Registration");
+
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        Assert.Equal(["NtlikeRegistration.php", "install.sh", "plugin.config.php", "rule.php"], Names());
+        Assert.Contains("UC{MAC:12}", File.ReadAllText(OutputFile("Registration/rule.php")), StringComparison.Ordinal);
+        AssertNoSecret(result);
+
+        // --only ne garde que ce qu'il nomme ; sans lui, l'installateur accompagne le reste, même seul.
+        Directory.Delete(OutputFile("."), recursive: true);
+        Assert.Equal(system == PresetSystem.Windows ? ExitCodes.Success : ExitCodes.InvalidArguments, Run("fog", "artifacts", preset, "--only", "ipxe").ExitCode);
+        Assert.False(Directory.Exists(OutputFile("Registration")));
+        (preset.Deployment.Fog.GenerateCaptureKit, preset.Deployment.Fog.GenerateSnapins) = (false, false);
+        Assert.Equal(ExitCodes.Success, Run("fog", "artifacts", preset).ExitCode);
+        Assert.True(File.Exists(OutputFile("Registration/install.sh")));
+
+        registration.Plugin.Enabled = false;
+        var refused = Run("fog", "artifacts", preset, "--only", "registration");
+        Assert.Equal(ExitCodes.InvalidArguments, refused.ExitCode);
+        Assert.Contains("registration.plugin.enabled", refused.Errors, StringComparison.Ordinal);
+
+        IEnumerable<string?> Names() => Files().Select(Path.GetFileName);
+    }
+
+    /// <summary>Le script de la fiche de l'hôte se lance lui aussi à la main sur un serveur sans accès SSH.</summary>
+    [Fact]
+    public void Fog_WritesTheHostScript_WhenNothingElseIsAsked()
+    {
+        var preset = FogPreset(captureKit: false);
+        preset.Unattend.ComputerNameMode = ComputerNameMode.Pattern;
+        preset.Unattend.ComputerName = "PC-{MAC:6}";
+        preset.Unattend.ComputerNameAddress = ComputerNameAddress.FogHost;
+
+        var result = Run("fog", "artifacts", preset);
+
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        Assert.Contains(Files(), f => f.EndsWith("install.sh", StringComparison.Ordinal));
     }
 
     [Fact]
