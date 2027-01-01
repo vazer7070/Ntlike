@@ -139,6 +139,19 @@ public static class DismPatternMatcher
         };
     }
 
+    /// <summary>Lectures à ajouter à la liste : les fonctionnalités désignées par un motif que DISM ne liste pas (<see cref="DismArgs.UnlistedFeatures"/>).</summary>
+    public static IReadOnlyList<string> UnlistedArguments(DismPatternAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (action is not DisableFeaturesAction)
+        {
+            return [];
+        }
+
+        var patterns = RemovalPatterns.Parse(action.Patterns);
+        return [.. DismArgs.UnlistedFeatures.Where(f => patterns.Match(f) is not null).Select(f => DismArgs.GetFeatureInfo(DismImageRef.Offline(action.ImagePath), f))];
+    }
+
     /// <summary>
     /// Arguments dism.exe complets de la suppression d'un élément, avec les conventions de
     /// <see cref="DismCommand.Create"/> : <c>/English</c>, <c>/LogPath</c> et <c>/ScratchDir</c> de l'espace de travail.

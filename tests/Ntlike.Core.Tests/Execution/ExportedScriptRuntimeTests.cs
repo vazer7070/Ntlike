@@ -5,6 +5,7 @@ using Ntlike.Core.Catalog;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Dism;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 using static Ntlike.Core.Tests.Execution.ScriptRuntime;
@@ -591,6 +592,40 @@ public sealed class ExportedScriptRuntimeTests
         esac
         exit 0
         """;
+
+    /// <summary>DISM ne liste pas « Connexion Bureau à distance », mais la décrit et la désactive par son nom.</summary>
+    [Theory]
+    [InlineData("Microsoft-RemoteDesktop*", "Enabled", 1)]
+    [InlineData("Microsoft-RemoteDesktopConnection", "Disabled", 0)]
+    [InlineData("Microsoft-RemoteDesktopConnection", null, 0)]
+    public void Feature_dism_never_lists_is_turned_off_by_its_name(string pattern, string? state, int disabled)
+    {
+        if (!Available())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var dism = directory.Combine("dism.sh");
+        var information = directory.Combine("information.txt");
+        File.WriteAllText(information, DismSamples.Read("get-featureinfo.txt").Replace("State : Enabled", "State : " + state, StringComparison.Ordinal));
+        File.WriteAllText(dism, $$"""
+            #!/bin/sh
+            case "$*" in
+              *Get-Features*) printf 'Feature Name : TelnetClient\nState : Enabled\n' ;;
+              *Get-FeatureInfo*) {{(state is null ? "echo 'Error: 0x800f080c'; exit 12" : $"cat '{information}'")}} ;;
+              *Disable-Feature*) echo "$*" >> '{{directory.Combine("desactivees.log")}}' ;;
+            esac
+            exit 0
+            """.Replace("\r\n", "\n", StringComparison.Ordinal));
+        MakeExecutable(dism);
+
+        var run = Export(TestPlans.Plan(TestPlans.Step("features", new DisableFeaturesAction(directory.Combine("montage"), [pattern]))), directory, new ScriptExportOptions { RequireAdministrator = false, Tools = Tools(dism) });
+
+        Assert.True(run.ExitCode == 0, run.ToString());
+        Assert.Equal(disabled == 0, run.Output.Contains("Aucun élément ne correspond", StringComparison.Ordinal));
+        Assert.Equal(disabled, File.Exists(directory.Combine("desactivees.log")) ? Lines(directory.Combine("desactivees.log")).Count(l => l.Contains("/FeatureName:Microsoft-RemoteDesktopConnection ", StringComparison.Ordinal)) : 0);
+    }
 
     /// <summary>Comme la construction par NTLike : un pilote refusé est dit, et la suite se fait ; une réponse coupée reste un échec.</summary>
     [Theory]

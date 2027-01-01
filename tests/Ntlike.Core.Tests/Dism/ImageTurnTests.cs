@@ -34,7 +34,7 @@ public sealed class ImageTurnTests
         };
 
     /// <summary>DISM lit l'image jusqu'à <see cref="_end"/>.</summary>
-    private void Hold() => _runner.OnAsync(r => r.Arguments.Contains("/Get-Features", StringComparison.Ordinal), async (_, _, _) =>
+    private void Hold() => _runner.OnAsync(r => r.Arguments.Contains("/Get-Packages", StringComparison.Ordinal), async (_, _, _) =>
     {
         await _end.Task;
         return FakeProcessRunner.Ok();
@@ -50,7 +50,7 @@ public sealed class ImageTurnTests
     {
         Hold();
         var service = Service();
-        var reading = service.GetFeaturesAsync(DismImageRef.Offline(Mount));
+        var reading = service.GetPackagesAsync(DismImageRef.Offline(Mount));
         var dismount = service.UnmountAsync(directory, commit: false);
 
         Assert.Single(_runner.CommandLines);
@@ -65,7 +65,7 @@ public sealed class ImageTurnTests
     {
         Hold();
         var service = Service();
-        var reading = service.GetFeaturesAsync(DismImageRef.Offline(Mount));
+        var reading = service.GetPackagesAsync(DismImageRef.Offline(Mount));
 
         await service.UnmountAsync(@"C:\NTLike\Mount\Autre", commit: false);
 
@@ -80,14 +80,14 @@ public sealed class ImageTurnTests
         Hold();
         var service = Service();
         using var cancellation = new CancellationTokenSource();
-        var reading = service.GetFeaturesAsync(DismImageRef.Offline(Mount));
-        var waiting = service.GetPackagesAsync(DismImageRef.Offline(Mount), cancellation.Token);
+        var reading = service.GetPackagesAsync(DismImageRef.Offline(Mount));
+        var waiting = service.GetDriversAsync(DismImageRef.Offline(Mount), cancellationToken: cancellation.Token);
 
         await cancellation.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
         _end.SetResult();
         await reading;
-        await service.GetPackagesAsync(DismImageRef.Offline(Mount));
+        await service.GetDriversAsync(DismImageRef.Offline(Mount));
 
         Assert.Equal(2, _runner.CommandLines.Count);
     }
@@ -157,7 +157,7 @@ public sealed class ImageTurnTests
     {
         Loaded(DismHive, "Tour");
 
-        await Service().GetFeaturesAsync(DismImageRef.Offline(Mount));
+        await Service().GetPackagesAsync(DismImageRef.Offline(Mount));
 
         Assert.StartsWith("dism.exe", Assert.Single(_runner.CommandLines), StringComparison.Ordinal);
     }

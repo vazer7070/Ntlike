@@ -130,7 +130,16 @@ public static class DismArgs
 
     // ----- Fonctionnalités -----
 
+    /// <summary>
+    /// Fonctionnalités que DISM décrit, active et désactive par leur nom sans jamais les donner dans <c>/Get-Features</c>, qui s'arrête au paquet Foundation.
+    /// Relevé sur une image de Windows 11 25H2 : une seule, <c>mstsc</c>.
+    /// </summary>
+    public static IReadOnlyList<string> UnlistedFeatures { get; } = ["Microsoft-RemoteDesktopConnection"];
+
     public static string GetFeatures(DismImageRef image) => $"{Target(image)} /Get-Features";
+
+    /// <summary>Jamais avec <c>/PackageName</c> : d'un paquet remplacé, DISM rend un ancien état ; de l'autre, une fonctionnalité inconnue.</summary>
+    public static string GetFeatureInfo(DismImageRef image, string featureName) => $"{Target(image)} /Get-FeatureInfo {O("FeatureName", featureName)}";
 
     public static string EnableFeature(DismImageRef image, string featureName, bool all = true, string? source = null, bool limitAccess = false) =>
         $"{Target(image)} /Enable-Feature {O("FeatureName", featureName)}"
