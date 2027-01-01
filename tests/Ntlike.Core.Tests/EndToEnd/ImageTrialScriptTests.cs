@@ -13,6 +13,7 @@ public sealed partial class ImageTrialScriptTests
     [InlineData("Image.ps1")]
     [InlineData("Test-Updates.ps1")]
     [InlineData("Test-Drivers.ps1")]
+    [InlineData("Test-Servicing.ps1")]
     public void Script_RunsUnderWindowsPowerShell51(string name)
     {
         var path = Path.Combine(Folder, name);

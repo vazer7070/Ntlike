@@ -43,6 +43,10 @@ public sealed class InstalledRepairTests : IDisposable
         var refused = Run("store", health, after: "Repairable");
         Assert.Equal((7, ReportStatus.Failed, "Magasin non réparé : fichiers absents de la source"), (refused.Code, refused.Entry.Status, refused.Entry.Name));
         Assert.Contains("source sont introuvables", refused.Entry.Detail, StringComparison.Ordinal);
+
+        // Une mise à jour a déjà dit que le magasin est endommagé : il est réparé sans analyse, et le code de DISM décide.
+        var known = Run("store", health + "\n$global:Health = 'Healthy'\n$NtlDamaged = $true\n", after: "Healthy");
+        Assert.Equal((7, "Dism.exe /English /Online /Cleanup-Image /RestoreHealth /NoRestart"), (known.Code, Assert.Single(known.Trace)));
     }
 
     /// <summary>Lignes de l'article « Analyze the log file entries that the SFC program generates » de Microsoft, puis d'autres façons d'écrire le nom.</summary>

@@ -303,6 +303,12 @@ public static class DismErrors
         code is >= 0xC0000000 and <= 0xC0FFFFFF and not 0xC000013A
         || Normalize(code) is 8 or 14 or 1450 or 1455 or 1726;
 
+    /// <summary>
+    /// Magasin de composants endommagé, que <c>/RestoreHealth</c> peut réparer : <c>0x80073712</c> et <c>0x8007371B</c>. <c>0x800F081F</c> n'en est pas : ce
+    /// sont des fichiers source qui manquent.
+    /// </summary>
+    public static bool IsStoreDamaged(uint code) => Normalize(code) is 14098 or 14107;
+
     /// <summary>Entrée du catalogue pour un code (HRESULT ou Win32), ou null si le code est inconnu.</summary>
     public static DismErrorEntry? Find(uint code) => ByCode.GetValueOrDefault(Normalize(code));
 

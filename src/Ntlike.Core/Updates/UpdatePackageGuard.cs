@@ -42,6 +42,11 @@ internal sealed record UpdatePackageGuard(string MountDirectory, IReadOnlyList<P
     /// </summary>
     public string? AddedMarker { get; init; }
 
+    /// <summary>Répare le magasin de composants d'un Windows installé, quand c'est lui qui refuse la mise à jour ; null pour une image.</summary>
+    public PlanAction? StoreRepair { get; init; }
+
+    public override PlanAction? RepairFor(uint code) => !IsPreparation && Dism.DismErrors.IsStoreDamaged(code) ? StoreRepair : null;
+
     public override async Task<PlanAction?> PrepareAsync(PlanAction action, IHostedActionContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(action);

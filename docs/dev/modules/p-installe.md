@@ -55,6 +55,18 @@ dans `src/Ntlike.Core/Installed/`, les scripts dans `src/Ntlike.Core/Templates/I
   la même mise à jour cumulative ; si Windows en a une plus récente, le journal le dit.
 - Tâches et stratégies de `languages.keepUnused` : celles d'une image.
 
+## Magasin endommagé pendant une mise à jour
+
+`0x80073712` (14098) et `0x8007371B` (14107) seulement : `0x800F081F` dit une source absente. `UpdatePackageGuard.StoreRepair` donne l'action
+(`InstalledRepair.ForUpdates` : le script des réparations, `store` seul, sans analyse car `$NtlDamaged`) ; `ActionGuard.RepairFor` la propose et l'exécuteur ne
+la fait qu'une fois par plan, puis refait l'action une fois. Avertissement avec l'échec, ligne « Réparation » puis ligne de la mise à jour au rapport.
+
+- Source : `features.featureSource` si elle a été changée et qu'elle est un .wim, un .esd, une ISO ou un dossier qui contient install.wim ou install.esd ;
+  sinon Windows Update. Une autre source avec `features.limitAccess` (valeur par défaut) interdit Windows Update : pas de réparation.
+- Agent Windows Update (`Updates.ps1`, `Repair-NtlStoreForUpdate`) : même règle, avec Windows Update, qui vient de servir à télécharger.
+- Image construite : rien. Elle est copiée de sa propre source, qui a le même défaut, et le preset n'a pas de champ pour en donner une autre.
+- Script exporté (`PowerShellScriptExporter`) : les contrôles d'avant action n'y sont pas, cette réparation non plus.
+
 ## Édition d'un Windows démarré
 
 - Client : pont WMI de la gestion des appareils (`MDM_WindowsLicensing`), par SYSTEM. La clé est un `CimMethodParameter` : ni ligne de commande, ni

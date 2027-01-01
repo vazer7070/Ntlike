@@ -41,26 +41,56 @@ public sealed partial class PlanExecutor
                 return;
             }
 
-            try
+            for (var repaired = false; ;)
             {
                 try
                 {
                     await RunActionAsync(context, prepared, token).ConfigureAwait(false);
+                    break;
                 }
-                catch (ExecutionActionException ex) when (!ReferenceEquals(prepared, action))
+                catch (ExecutionActionException ex)
                 {
-                    Note($"{ex.Message} Nouvel essai avec l'action du plan.");
-                    prepared = action;
-                    await RunActionAsync(context, action, token).ConfigureAwait(false);
+                    if (!repaired && ex.ErrorCode is { } code && guard.RepairFor(code) is { } repair && _repairs.Add(repair))
+                    {
+                        repaired = await RepairAsync(context, repair, ex, token).ConfigureAwait(false);
+                        if (repaired)
+                        {
+                            continue;
+                        }
+                    }
+                    else if (!repaired && !ReferenceEquals(prepared, action))
+                    {
+                        Note($"{ex.Message} Nouvel essai avec l'action du plan.");
+                        prepared = action;
+                        continue;
+                    }
+
+                    guard.Failed(prepared, ex.Reason ?? ex.Message, hosted);
+                    throw;
                 }
-            }
-            catch (ExecutionActionException ex)
-            {
-                guard.Failed(prepared, ex.Reason ?? ex.Message, hosted);
-                throw;
             }
 
             guard.Succeeded(prepared, hosted);
+        }
+
+        /// <summary>Réparations déjà faites (<see cref="ActionGuard.RepairFor"/>).</summary>
+        private readonly HashSet<PlanAction> _repairs = [];
+
+        /// <summary>Répare la cause d'un échec ; faux si la réparation échoue elle aussi : l'échec d'origine reste alors celui de l'étape.</summary>
+        private async Task<bool> RepairAsync(StepContext context, PlanAction repair, ExecutionActionException failure, CancellationToken token)
+        {
+            Log(ExecutionLogLevel.Info, failure.Message);
+            AddWarning(context, $"{ActionText.Title(repair)}, puis nouvel essai : {failure.Reason ?? failure.Message}");
+            try
+            {
+                await RunActionAsync(context, repair, token).ConfigureAwait(false);
+                return true;
+            }
+            catch (ExecutionActionException ex)
+            {
+                AddWarning(context, ex.Message);
+                return false;
+            }
         }
 
         /// <summary>Un contrôle qui échoue n'empêche pas l'action.</summary>
@@ -274,7 +304,8 @@ public sealed partial class PlanExecutor
                     AddWarning(context, warning);
                 }
 
-                foreach (var entry in tracker.Report)
+                // Une action refaite après une réparation redit ce qu'elle avait déjà fait.
+                foreach (var entry in tracker.Report.Where(e => context.Report?.Contains(Complete(context.Step, e)) != true).ToList())
                 {
                     Contribute(context, entry);
                 }

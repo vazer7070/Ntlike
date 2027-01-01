@@ -215,9 +215,12 @@ public static class ComponentPlanner
 
     /// <summary>Des fonctionnalités viennent d'une source choisie par l'utilisateur : leurs fichiers ne sont pas ceux de l'image à jour.</summary>
     internal static bool EnablesFromSource(Preset preset) =>
+        HasOwnSource(preset) && CatalogMatcher.NormalizePatterns(preset.Features?.EnableFeatures).Count > 0;
+
+    /// <summary>L'utilisateur a choisi la source des fonctionnalités : ce n'est pas celle du support.</summary>
+    internal static bool HasOwnSource(Preset preset) =>
         !string.IsNullOrWhiteSpace(preset.Features?.FeatureSource)
-        && !preset.Features.FeatureSource.Trim().Equals(new FeatureOptions().FeatureSource, StringComparison.OrdinalIgnoreCase)
-        && CatalogMatcher.NormalizePatterns(preset.Features.EnableFeatures).Count > 0;
+        && !preset.Features.FeatureSource.Trim().Equals(new FeatureOptions().FeatureSource, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Capacités à ajouter (identités normalisées, sans doublon), telles que le preset les déclare.</summary>
     internal static IReadOnlyList<string> RequestedCapabilities(Preset preset) =>

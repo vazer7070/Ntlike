@@ -17,6 +17,7 @@ function Get-NtlUpdateMeaning {
         '0x80072F8F' { 'Certificat ou horloge refusés' }
         '0x80073701' { 'Magasin de composants endommagé' }
         '0x80073712' { 'Magasin de composants endommagé' }
+        '0x8007371B' { 'Magasin de composants endommagé' }
         '0x800F081F' { 'Fichiers source introuvables' }
         '0x800F0922' { 'Partition système trop petite ou mise à jour refusée' }
         '0x800F0988' { 'Magasin de composants endommagé' }
@@ -67,6 +68,19 @@ function Get-NtlHistory {
         })
 }
 
+function Repair-NtlStoreForUpdate {
+    # Une seule fois. 0x800F081F n'en est pas : il manque des fichiers source, le magasin n'est pas endommagé.
+    param([string]$Title, [long]$Code)
+    if ($script:NtlStoreRepaired -or (Format-NtlUpdateCode $Code) -notin @('0x80073712', '0x8007371B')) { return $false }
+    $script:NtlStoreRepaired = $true
+    [Console]::Out.WriteLine('Magasin de composants endommagé (' + (Format-NtlUpdateCode $Code) + ') : réparation, puis nouvel essai')
+    & (Join-Path $env:SystemRoot 'System32\Dism.exe') /English /Online /Cleanup-Image /RestoreHealth /NoRestart | ForEach-Object { [Console]::Out.WriteLine($_) }
+    $done = @(0, 3010) -contains $LASTEXITCODE
+    $text = if ($done) { 'Magasin de composants réparé' } else { 'Magasin de composants non réparé (' + (Format-NtlUpdateCode $LASTEXITCODE) + ')' }
+    Write-NtlUpdate $(if ($done) { 'changed' } else { 'failed' }) $text $Title 'repair'
+    return $done
+}
+
 function Install-NtlUpdates {
     # Une par une : l'échec de l'une n'empêche pas les autres. Rend le code de sortie.
     param([string[]]$Ids)
@@ -82,7 +96,7 @@ function Install-NtlUpdates {
     foreach ($update in $chosen) {
         $title = [string]$update.Title
         [Console]::Out.WriteLine($title)
-        try {
+        for ($try = 0; $try -lt 2; $try++) { try {
             if (-not $update.EulaAccepted) { $update.AcceptEula() }
             $one = New-Object -ComObject 'Microsoft.Update.UpdateColl'
             [void]$one.Add($update)
@@ -98,16 +112,19 @@ function Install-NtlUpdates {
             if ($result.RebootRequired) { $restart = $true }
             if (@(2, 3) -notcontains [int]$result.ResultCode) { throw (New-Object System.Runtime.InteropServices.COMException('Installation échouée', [int]$result.GetUpdateResult(0).HResult)) }
             Write-NtlUpdate 'added' $title $(if ($result.RebootRequired) { 'Redémarrage attendu' } else { '' })
+            break
         }
         catch {
-            $failed++
             $cause = $_.Exception.GetBaseException()
+            if ($try -eq 0 -and (Repair-NtlStoreForUpdate $title $cause.HResult)) { continue }
+            $failed++
             $code = Format-NtlUpdateCode $cause.HResult
             $meaning = Get-NtlUpdateMeaning $code
             $text = $title + ' : ' + $(if ($meaning) { $meaning } else { ($cause.Message -replace '\s+', ' ').Trim() }) + ' (' + $code + ')'
             Write-NtlUpdate 'failed' $title $text
             [Console]::Error.WriteLine($text)
-        }
+            break
+        } }
     }
     if ($failed -gt 0) { return 7 }
     if ($restart) { return 3010 }
@@ -115,6 +132,6 @@ function Install-NtlUpdates {
 }
 
 function Write-NtlUpdate {
-    param([string]$Status, [string]$Name, [string]$Detail = '')
-    [Console]::Out.WriteLine('##ntlike report ' + (ConvertTo-Json -Compress -InputObject ([ordered]@{ section = 'updates'; status = $Status; name = $Name; detail = $Detail })))
+    param([string]$Status, [string]$Name, [string]$Detail = '', [string]$Section = 'updates')
+    [Console]::Out.WriteLine('##ntlike report ' + (ConvertTo-Json -Compress -InputObject ([ordered]@{ section = $Section; status = $Status; name = $Name; detail = $Detail })))
 }

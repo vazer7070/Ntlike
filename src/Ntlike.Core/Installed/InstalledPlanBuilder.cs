@@ -142,7 +142,7 @@ public static class InstalledPlanBuilder
             steps.Add(SectionStep(context, options, "Langues", "languages", PlanPhase.EnableFeatures));
         }
 
-        var updates = Updates(context, windows, fromFiles, out var verification);
+        var updates = Updates(context, whole, windows, fromFiles, out var verification);
         steps.AddRange(updates);
         if (updates.Count > 0)
         {
@@ -466,10 +466,11 @@ public static class InstalledPlanBuilder
     /// redémarrage : le calendrier d'une image n'en sait rien. Un Windows éteint reçoit ses langues entre ces fichiers, comme une image.
     /// </summary>
     /// <param name="context">Plan en cours.</param>
+    /// <param name="whole">Preset complet, même quand seules ses mises à jour sont demandées.</param>
     /// <param name="windows">Windows à modifier.</param>
     /// <param name="addsFiles">Le script ajoute des langues prises dans un support, sans les derniers correctifs.</param>
     /// <param name="verification">Relecture des langues, à faire à la fin.</param>
-    private static List<PlanStep> Updates(PlanContext context, InstalledWindows windows, bool addsFiles, out List<PlanStep> verification)
+    private static List<PlanStep> Updates(PlanContext context, Preset whole, InstalledWindows windows, bool addsFiles, out List<PlanStep> verification)
     {
         var updates = context.Preset.Updates;
         var preset = new Preset { Name = context.Preset.Name, Updates = new UpdateOptions { Packages = updates.Packages, AutoOrder = updates.AutoOrder } };
@@ -503,12 +504,16 @@ public static class InstalledPlanBuilder
 
         steps.AddRange(UpdatePlanner.ReleaseCopies(copy));
         PlanningSupport.AddIssuesOnce(context, copy.Issues);
-        return [.. steps.Select(s => Reapplied(ToInstalled(s, windows), MarkerPath(context)))];
+        var repair = InstalledRepair.ForUpdates(context, whole, windows);
+        return [.. steps.Select(s => Guarded(ToInstalled(s, windows), MarkerPath(context), repair))];
     }
 
-    /// <summary>Les étapes d'un Windows démarré ajoutent de nouveau une mise à jour cumulative après une langue ou une capacité prise dans un support.</summary>
-    private static PlanStep Reapplied(PlanStep step, string marker) =>
-        With(step, [.. step.Actions.Select(a => a.Guard is UpdatePackageGuard guard ? a with { Guard = guard with { AddedMarker = marker } } : a)], step.Report);
+    /// <summary>
+    /// Les étapes d'un Windows démarré ajoutent de nouveau une mise à jour cumulative après une langue ou une capacité prise dans un support ; un magasin de
+    /// composants endommagé est réparé, puis la mise à jour est ajoutée de nouveau.
+    /// </summary>
+    private static PlanStep Guarded(PlanStep step, string marker, PlanAction? repair) =>
+        With(step, [.. step.Actions.Select(a => a.Guard is UpdatePackageGuard guard ? a with { Guard = guard with { AddedMarker = marker, StoreRepair = repair } } : a)], step.Report);
 
     /// <summary>
     /// Pilotes, choisis comme pour une image. DISM n'en ajoute pas à un Windows démarré : pnputil les installe sur les périphériques présents.
