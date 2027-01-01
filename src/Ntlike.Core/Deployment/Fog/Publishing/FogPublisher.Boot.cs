@@ -628,28 +628,78 @@ public sealed partial class FogPublisher
         }
 
         /// <summary>
-        /// L'inscription rapide règle tout le serveur : l'entrée par défaut en place, celle de FOG ou d'un autre preset, inscrit et
-        /// déploie alors les postes inconnus. L'entrée de ce preset est déjà signalée par <see cref="PresetValidator"/>.
+        /// Juge l'entrée par défaut en vigueur après la publication, celle de FOG ou d'un autre preset comprise : inscrit-elle et
+        /// déploie-t-elle sans question les postes inconnus ? L'entrée de ce preset est déjà signalée par <see cref="PresetValidator"/>
+        /// quand son inscription est activée.
         /// </summary>
         private async Task WarnDefaultRegistrationAsync(Draft draft)
         {
             var options = Fog.Registration;
-            if (draft.Skipped || !options.Enabled || !options.DeployImmediately || UsesProfile(options))
+            if (draft.Skipped || (!options.Enabled && string.IsNullOrWhiteSpace(Fog.Menu.DefaultEntry)))
             {
                 return;
             }
 
             // Même règle que FOG ; l'aperçu tient compte de ce qui n'est pas encore écrit.
-            var entries = await MenuEntriesAsync().ConfigureAwait(false);
-            var entry = _defaultEntry is { } chosen
-                ? entries.FirstOrDefault(e => Same(e.Name, chosen))
-                : entries.Where(e => e.Default == true && !_formerDefaults.Contains(e.Id ?? 0)).MaxBy(e => e.Id ?? 0) is { Parent: null or 0 } current ? current : null;
-            var arguments = entry?.Args?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
-            if (arguments.Contains("mode=autoreg", StringComparer.Ordinal) && !arguments.Any(a => a.StartsWith("regprofile=", StringComparison.Ordinal))
-                && !Same(entry!.Name, RegistrationEntryName(options)))
+            string? name = null;
+            try
             {
-                draft.Warnings.Add($"{WipesUnknownHosts} Entrée par défaut : « {entry.Name} ».");
+                var entries = await MenuEntriesAsync().ConfigureAwait(false);
+                var entry = _defaultEntry is { } chosen
+                    ? entries.FirstOrDefault(e => Same(e.Name, chosen))
+                    : entries.Where(e => e.Default == true && !_formerDefaults.Contains(e.Id ?? 0)).MaxBy(e => e.Id ?? 0) is { Parent: null or 0 } current ? current : null;
+                if (entry is not { RegMenu: null or FogPxeMenuVisibility.NotRegistered or FogPxeMenuVisibility.AllHosts }
+                    || (options.Enabled && Same(entry.Name, RegistrationEntryName(options))))
+                {
+                    return;
+                }
+
+                const string profile = "regprofile=";
+                var arguments = entry.Args?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
+                name = entry.Name;
+                if (arguments.Contains("mode=autoreg", StringComparer.Ordinal)
+                    && await DeploysUnknownHostsAsync(arguments.LastOrDefault(a => a.StartsWith(profile, StringComparison.Ordinal))?[profile.Length..]).ConfigureAwait(false))
+                {
+                    draft.Warnings.Add($"{WipesUnknownHosts} Entrée par défaut : « {name} ».");
+                }
             }
+            catch (FogApiException ex)
+            {
+                // Une lecture refusée ne change rien à ce qui est publié.
+                draft.Warnings.Add($"L'effet de l'entrée par défaut{(name is null ? string.Empty : $" « {name} »")} sur un poste inconnu n'a pas pu être vérifié. {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// L'inscription automatique de FOG déploie un poste inconnu : selon le profil nommé, sinon selon les réglages généraux. Un menu
+        /// masqué démarre le disque, pas l'entrée par défaut.
+        /// </summary>
+        private async Task<bool> DeploysUnknownHostsAsync(string? slug)
+        {
+            var settings = await SettingsAsync().ConfigureAwait(false);
+            if (!IsOn("FOG_REGISTRATION_ENABLED") || IsOn("FOG_PXE_MENU_HIDDEN"))
+            {
+                return false;
+            }
+
+            var options = Fog.Registration;
+            if (string.IsNullOrEmpty(slug))
+            {
+                return IsOn("FOG_QUICKREG_AUTOPOP") && IsOn("FOG_QUICKREG_IMG_WHEN_REG")
+                    && (IsOn("FOG_QUICKREG_IMG_ID") || (options.Enabled && !UsesProfile(options) && _imageExpected));
+            }
+
+            if (options.Enabled && Same(slug, options.Slug))
+            {
+                // Le profil que cette publication écrit, ou désactive avec l'ancien modèle de nom.
+                return UsesProfile(options) && options.DeployImmediately;
+            }
+
+            var profiles = await Client.ListRegistrationProfilesAsync(cancellationToken).ConfigureAwait(false);
+            return profiles.Any(p => Same(p.Slug, slug) && p is { Enabled: not false, Deploy: true, ImageId: > 0 });
+
+            // FOG tient une case pour décochée quand elle est vide ou à zéro.
+            bool IsOn(string key) => settings.GetValueOrDefault(key)?.Value?.Trim() is { Length: > 0 } value && value != "0";
         }
 
         private static string Text(int value) => value.ToString(CultureInfo.InvariantCulture);

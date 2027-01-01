@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Validation;
@@ -57,6 +58,11 @@ internal sealed class FogAutomationRuleCases : IRuleCaseSource
         ["FOG-043 compte de FOG"] = Info("NTL-FOG-043", Publish + "activeDirectoryDefaults", p => { Plugin(p); FogJoin(p); }),
         ["FOG-044 disque"] = Warning("NTL-FOG-044", Registration + "plugin.primaryDisk", p => Plugin(p).PrimaryDisk = "nvme0n1"),
         ["FOG-045 dock partagé"] = Info("NTL-FOG-045", Registration + "smbiosIdentity", p => { Register(p); p.Unattend.ComputerNameIgnoredAddresses.Add("00:50:B6"); }),
+        ["FOG-073 disque sans extension"] = Warning("NTL-FOG-073", Registration + "plugin.enabled", p =>
+        {
+            Register(p);
+            p.Deployment.Fog.Publish.TargetDisk = new() { Choice = TargetDiskChoice.Only };
+        }),
         ["DOM-140 inscription sans domaine"] = Warning("NTL-DOM-140", Registration + "plugin.enabled", p => { Register(p); FogJoin(p); }),
         ["DOM-140 extension sans domaine"] = Warning("NTL-DOM-140", Registration + "plugin.enabled", p => { Plugin(p).JoinDomain = false; FogJoin(p); }),
         ["DOM-141 sans déploiement"] = Warning("NTL-DOM-141", Registration + "deployImmediately", p => { Plugin(p); FogJoin(p); p.Deployment.Fog.Registration.DeployImmediately = false; }),

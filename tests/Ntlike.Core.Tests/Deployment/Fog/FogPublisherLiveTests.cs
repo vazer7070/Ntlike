@@ -290,6 +290,62 @@ public sealed class FogPublisherLiveTests(ITestOutputHelper output) : IDisposabl
         }
     }
 
+    /// <summary>
+    /// Un preset qui ne règle que le menu choisit l'entrée d'un autre, qui efface les postes inconnus : l'avertissement suit ce que FOG
+    /// propose vraiment à un poste inconnu, menu montré puis masqué.
+    /// </summary>
+    [LiveFogFact]
+    public async Task DefaultEntryOfAnotherPreset_IsToldWhenItWipesUnknownHosts()
+    {
+        var name = Unique();
+        var entry = "ntlike.reg." + name;
+        using var client = await FogApiClient.CreateAsync(Options);
+        var settings = await client.ListSettingsAsync();
+        var other = new Preset { Name = name };
+        other.Deployment.Fog.Registration.Enabled = true;
+        other.Deployment.Fog.Registration.Slug = name;
+        var preset = new Preset { Name = name + "-menu" };
+        preset.Deployment.Fog.Publish.CreateImage = false;
+        preset.Deployment.Fog.Menu.Enabled = true;
+        preset.Deployment.Fog.Menu.DefaultEntry = entry;
+        preset.Deployment.Fog.Menu.Hidden = false;
+        try
+        {
+            Assert.False((await RunAsync(client, other, apply: true)).HasFailures);
+            foreach (var apply in new[] { false, true, false })
+            {
+                var report = await RunAsync(client, preset, apply);
+                Assert.False(report.HasFailures);
+                Assert.Contains($"« {entry} »", Assert.Single(report.Items.SelectMany(i => i.Warnings)), StringComparison.Ordinal);
+            }
+
+            Assert.Contains($"choose --default {entry} ", await MenuAsync(), StringComparison.Ordinal);
+
+            preset.Deployment.Fog.Menu.Hidden = true;
+            foreach (var apply in new[] { false, true })
+            {
+                Assert.Empty((await RunAsync(client, preset, apply)).Items.SelectMany(i => i.Warnings));
+            }
+
+            Assert.DoesNotContain("choose ", await MenuAsync(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await CleanAsync(client, name, settings);
+        }
+
+        async Task<string> MenuAsync()
+        {
+            var mac = RandomMac();
+            using var http = new HttpClient();
+            using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["mac"] = mac, ["mac0"] = mac, ["arch"] = "x86_64", ["platform"] = "efi" });
+            using var answer = await http.PostAsync(new Uri(Variable("HTTP_URL").TrimEnd('/') + "/service/ipxe/boot.php"), form);
+            var script = await answer.Content.ReadAsStringAsync();
+            output.WriteLine(script);
+            return script;
+        }
+    }
+
     [LiveFogFact]
     public async Task Tasks_NowScheduledAndCancelled()
     {

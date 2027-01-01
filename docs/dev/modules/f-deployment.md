@@ -387,7 +387,7 @@ annulation arrête tout.
 | Active Directory | Réglages `FOG_AD_DEFAULT_*`. Le mot de passe est renvoyé à chaque fois : FOG ne le restitue pas. Il compte comme une différence (« mot de passe envoyé »). |
 | WinPE | Envoyé par l'interface web, fichier par fichier selon son SHA-256, puis désigné par l'entrée de menu. |
 | Inscription | Nom avec `*` : profil d'inscription, actif seulement une fois ses groupes donnés. Sinon (`{SYSSERIAL}`, `MAC`) : réglages `FOG_QUICKREG_*` et entrée `ntlike.reg.<identifiant>`. L'entrée du même identifiant dans l'autre mode est masquée et n'est plus par défaut ; le profil est désactivé, ou `FOG_QUICKREG_IMG_WHEN_REG` arrêté si aucune autre entrée `ntlike.reg.*` ne l'emploie. |
-| Entrée par défaut | FOG retient celle du plus grand numéro parmi les entrées marquées : les suivantes sont démarquées, et l'entrée passe au menu principal. |
+| Entrée par défaut | FOG retient celle du plus grand numéro parmi les entrées marquées : les suivantes sont démarquées, et l'entrée passe au menu principal. Celle qui est en vigueur est ensuite jugée (`WarnDefaultRegistrationAsync`) : `mode=autoreg` efface un poste inconnu si l'entrée lui est visible, le menu montré, `FOG_REGISTRATION_ENABLED` actif, et si les réglages `FOG_QUICKREG_*` ou le profil de `regprofile=` déploient une image. Un profil lié à un réseau de FOG n'est pas considéré. |
 | Menu | Réglages `FOG_PXE_MENU_*`, `FOG_NO_MENU` et méthodes de démarrage sur le disque. |
 
 `FogWebSession` ouvre l'interface web avec `Publish.UserName` et `Publish.Password`, pour ce que l'API de FOG 1.8.1 ne permet pas :
@@ -645,6 +645,7 @@ Secrets du module (`SecretValue`) : `ApiToken`, `UserToken`, `OAuthClientSecret`
 | `NTL-FOG-023` à `NTL-FOG-025`, `NTL-FOG-035`, `NTL-FOG-036` | Snapins : aucun logiciel utilisable, client non installé, fichier de l'image montée, phase sans effet, arguments secrets lisibles sur le serveur. Les autres réserves portent les codes `NTL-POST-*`. |
 | `NTL-FOG-026`, `NTL-FOG-027` | Jonction au domaine déléguée au client FOG. |
 | `NTL-FOG-040` à `NTL-FOG-045` | Extension d'inscription : accès SSH, modèle, accord avec le fichier de réponses, compte de FOG, disque, docks. |
+| `NTL-FOG-070` à `NTL-FOG-073` | Règle du disque : tailles, ce que FOG n'applique pas, aucun groupe, poste inconnu déployé sans elle. |
 | `NTL-FOG-201` à `NTL-FOG-222` | Publication, inscription et menu, contrôlés par `PresetValidator` ([presets.md](../../presets.md)). |
 | `NTL-WDS-001` à `NTL-WDS-019` | WDS : obsolescence et CVE (001, 012, 013), mode mains libres (002, 003), compte du client (004), fichier de réponses de l'image (005, 015, 016, 019), image de démarrage (006, 011), accès distant (007, 008), image ESD/SWM (009), noms (010), dossier de transit (014), fichier de réponses du client (017), édition importée (018). |
 | `NTL-NET-001` à `NTL-NET-029` | Kit réseau : partage et compte (001, 003 à 006, 023), disposition de disque (002, 007, 017, 019), image du partage (016, 020, 021), clavier (012), délai réseau (018), source du WinPE (008, 014, 015, 024), composants facultatifs et `/bootex` (009, 010, 022), fichier de réponses du partage (011, 013, 025), publication (026), oscdimg (027), choix du disque (028, 029). |

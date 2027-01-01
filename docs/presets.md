@@ -1917,7 +1917,8 @@ Ces codes ne viennent pas d'un preset, mais de `ntlike image convert`, `edit` et
 | `NTL-FOG-223` | Erreur | Plusieurs blocs d'étoiles ou jeton MAC de Windows dans le modèle de nom FOG. |
 | `NTL-FOG-070` | Erreur | Tailles de `publish.targetDisk` : minimum supérieur au maximum, ou valeur inférieure à 1 Go. |
 | `NTL-FOG-071` | Avertissement | FOG n'applique pas toute la règle de `publish.targetDisk`. |
-| `NTL-FOG-072` | Information | `publish.targetDisk` sans groupe : seul l'import des postes l'emploie. |
+| `NTL-FOG-072` | Information | `publish.targetDisk` sans groupe ni extension d'inscription : seul l'import des postes l'emploie. |
+| `NTL-FOG-073` | Avertissement | `publish.targetDisk` avec une inscription qui déploie aussitôt, sans `registration.plugin` : un poste inconnu est déployé sans la règle du disque. |
 
 ### Démarrage réseau (PXE)
 

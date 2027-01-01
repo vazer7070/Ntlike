@@ -1,3 +1,4 @@
+using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Presets;
@@ -124,6 +125,28 @@ public class PresetValidatorTests
 
         Assert.DoesNotContain(issues, i => i.Code is "NTL-FOG-105" or "NTL-FOG-106");
         Assert.NotNull(FogCredentials.FromPreset(fog));
+    }
+
+    /// <summary>La règle du disque n'atteint un poste inconnu que par l'extension : rien à signaler avec elle, ni sans déploiement ou sans règle.</summary>
+    [Theory]
+    [InlineData("sans extension", "NTL-FOG-072,NTL-FOG-073")]
+    [InlineData("extension", "")]
+    [InlineData("sans déploiement", "NTL-FOG-072")]
+    [InlineData("sans inscription", "NTL-FOG-072")]
+    [InlineData("numéro de Windows", "")]
+    public void Validate_DiskRuleOfUnknownHosts_IsReportedOnlyWhenItIsLost(string variant, string expected)
+    {
+        var preset = new Preset();
+        var fog = preset.Deployment.Fog;
+        fog.Enabled = fog.Publish.Enabled = true;
+        fog.Publish.TargetDisk = new() { Choice = variant == "numéro de Windows" ? TargetDiskChoice.Number : TargetDiskChoice.Only };
+        fog.Registration.Enabled = variant != "sans inscription";
+        fog.Registration.DeployImmediately = variant != "sans déploiement";
+        fog.Registration.Plugin.Enabled = variant == "extension";
+
+        var codes = PresetValidator.Validate(preset).Select(i => i.Code).Where(c => c is "NTL-FOG-072" or "NTL-FOG-073").Order();
+
+        Assert.Equal(expected, string.Join(',', codes));
     }
 
     /// <summary>Un jeton porteur rangé dans « userToken » n'est jamais utilisé : seul « apiToken » est envoyé en porteur.</summary>
