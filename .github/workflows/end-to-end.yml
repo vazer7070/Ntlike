@@ -91,7 +91,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Inconnues
+        if: inputs.releves == 'inconnues'
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          ./tests/EndToEnd/Show-Unknowns.ps1
       - name: Description
+        if: inputs.releves != 'inconnues'
         shell: pwsh
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
