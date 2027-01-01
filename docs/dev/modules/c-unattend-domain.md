@@ -437,7 +437,9 @@ Windows ne pose plus la question depuis Windows 10. `ComputerNamePrompt` s'en ch
 - **Ailleurs.** Rapport : nom attendu = réponse, sauf jonction par FOG ou `djoin`. Capture FOG : réponse retirée avant sysprep. FOG-042 si
   l'inscription donne aussi un nom. Essais : le premier démarrage attend quelqu'un, Windows Server compris.
 - **Imports.** La commande de la question redonne le mode `prompt` (le nom proposé, qui vit dans le script, est perdu) ; sans `ComputerName`, le nom
-  est aléatoire, comme pour Windows. NTLite : `[Prompt]` et `%SERIAL%`. MDT : `SkipComputerName=NO`, `OSDComputerName` devient le nom proposé.
+  est aléatoire, comme pour Windows. NTLite : `[Prompt]` et `%SERIAL%`. Jonction du même fichier : `postSetup`, sans fragment (ni
+  `UnattendedJoin` ni `DomainAccounts`) ; ce que le preset n'a pas pu en prendre est signalé (NTL-IMP-001).
+  MDT : `SkipComputerName=NO`, `OSDComputerName` devient le nom proposé.
 - **NTL-UNATT-013** ne reste que pour un fichier généré sans construire l'image : hors d'une image de ce preset, rien ne pose la question.
 
 ## 6. Catalogues
