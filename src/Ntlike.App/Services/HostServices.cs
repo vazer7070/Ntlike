@@ -133,6 +133,9 @@ public sealed class ShellService : IShellService
 /// </summary>
 public sealed class AppLifetime
 {
+    /// <summary>Temps laissé à une tâche quand une autre, comme le démontage d'une image, a déjà pris tout le délai.</summary>
+    private static readonly TimeSpan LastChance = TimeSpan.FromSeconds(20);
+
     private readonly List<Func<bool>> _guards = new();
     private readonly List<(string Name, Func<CancellationToken, Task> Task)> _shutdownTasks = new();
     private readonly ActivityLog? _log;
@@ -174,7 +177,10 @@ public sealed class AppLifetime
         return guards.All(guard => guard());
     }
 
-    /// <summary>Exécute les tâches de nettoyage, avec un délai global (les tâches restantes sont annulées).</summary>
+    /// <summary>
+    /// Exécute les tâches de nettoyage, avec un délai global. Une fois ce délai passé, chaque tâche restante garde un court moment : une longue
+    /// tâche n'empêche pas les suivantes.
+    /// </summary>
     /// <returns>Noms des tâches en échec ou annulées.</returns>
     public async Task<IReadOnlyList<string>> ShutdownAsync(TimeSpan timeout)
     {
@@ -184,10 +190,13 @@ public sealed class AppLifetime
             tasks = _shutdownTasks.ToList();
         }
 
-        using var cancellation = new CancellationTokenSource(timeout);
+        var least = timeout < LastChance ? timeout : LastChance;
+        var clock = Stopwatch.StartNew();
         var failed = new List<string>();
         foreach (var (name, task) in tasks)
         {
+            var left = timeout - clock.Elapsed;
+            using var cancellation = new CancellationTokenSource(left > least ? left : least);
             try
             {
                 await task(cancellation.Token).ConfigureAwait(false);

@@ -64,4 +64,23 @@ public class HostServicesTests
         Assert.Equal(["échec"], failed);
         Assert.Contains(host.Get<ActivityLog>().Entries, e => e.Message.Contains("verrouillé"));
     }
+
+    /// <summary>Le démontage d'une image ne s'interrompt pas et peut dépasser le délai : l'ISO s'éjecte quand même ensuite.</summary>
+    [Fact]
+    public async Task LifetimeGivesItsTurnToEachTaskAfterALongOne()
+    {
+        var lifetime = new AppLifetime();
+        var calls = new List<string>();
+        lifetime.AddShutdownTask("image", _ => Task.Delay(TimeSpan.FromSeconds(1.2), CancellationToken.None));
+        lifetime.AddShutdownTask("iso", ct =>
+        {
+            ct.ThrowIfCancellationRequested();
+            calls.Add("iso");
+            return Task.CompletedTask;
+        });
+        lifetime.AddShutdownTask("sans fin", ct => Task.Delay(Timeout.Infinite, ct));
+
+        Assert.Equal(["sans fin"], await lifetime.ShutdownAsync(TimeSpan.FromSeconds(1)));
+        Assert.Equal(["iso"], calls);
+    }
 }
