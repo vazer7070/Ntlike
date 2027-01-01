@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -135,13 +136,17 @@ public sealed partial class SecretMasker
                     break;
                 case JsonValue value when value.GetValueKind() == JsonValueKind.String:
                     var text = value.GetValue<string>();
-                    found.UnionWith(new[] { OptionValue(), KeyValue(), SecureStringLiteral() }.SelectMany(r => r.Matches(text)).Select(m => WithoutQuotes(m.Value).Trim()));
+                    found.UnionWith(new[] { OptionValue(), KeyValue(), SecureStringLiteral() }.SelectMany(r => r.Matches(text))
+                        .Where(m => HidesSomething(WithoutQuotes(m.Groups["value"].Value).Trim(' ', ')', ']', '}'))).Select(m => WithoutQuotes(m.Value).Trim()));
                     break;
             }
         }
+
+        // « $Password = '' » et « $Password = $null », habituels en tête d'un script, ne cachent rien.
+        static bool HidesSomething(string value) => value.Length > 0 && !value.Equals("$null", StringComparison.OrdinalIgnoreCase) && !PlainWord().IsMatch(value.TrimStart('$'));
     }
 
-    /// <summary>Le texte reprend un de ces passages (<see cref="GivenIn"/>), quels que soient les guillemets qu'un script ou un XML y a ajoutés.</summary>
+    /// <summary>Le texte reprend un de ces passages (<see cref="GivenIn"/>), quels que soient les guillemets qu'un script y a ajoutés, ou écrit en XML.</summary>
     internal static bool Repeats(string? text, IReadOnlyList<string> given)
     {
         if (given.Count == 0 || string.IsNullOrEmpty(text))
@@ -149,8 +154,10 @@ public sealed partial class SecretMasker
             return false;
         }
 
+        // En XML, « & » et « < » s'écrivent &amp; et &lt;.
         var bare = WithoutQuotes(text);
-        return given.Any(g => bare.Contains(g, StringComparison.Ordinal));
+        var decoded = text.Contains('&', StringComparison.Ordinal) ? WithoutQuotes(WebUtility.HtmlDecode(text)) : bare;
+        return given.Any(g => bare.Contains(g, StringComparison.Ordinal) || decoded.Contains(g, StringComparison.Ordinal));
     }
 
     private static string WithoutQuotes(string text) =>

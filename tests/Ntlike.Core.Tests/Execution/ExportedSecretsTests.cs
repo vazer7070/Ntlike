@@ -87,6 +87,29 @@ public class ExportedSecretsTests
         Assert.Single(announced);
     }
 
+    /// <summary>Un paramètre vide, habituel en tête d'un script, n'est pas un secret ; les scripts de NTLike ont le même.</summary>
+    [Theory]
+    [InlineData("param([string]$Password = '')")]
+    [InlineData("param([string]$Password = \"\", $Token = $null)")]
+    [InlineData("$savePassword = $true")]
+    public void An_empty_value_is_no_secret(string content) => Assert.Empty(Announced(Export(WithScript(content))));
+
+    /// <summary>« &amp; » et « &lt; » changent dans un fichier XML : tâche planifiée, fichier de réponses.</summary>
+    [Fact]
+    public void A_secret_written_in_XML_is_announced()
+    {
+        const string arguments = "/password:\"<a&b>\"";
+        var preset = Join();
+        preset.Additions.Tasks.Add(new ScheduledTaskAddition { Name = @"\Contoso\Inventaire", Program = @"C:\Outils\inventaire.exe", Arguments = arguments });
+        preset.Unattend.Enabled = true;
+        preset.Unattend.FirstLogonCommands.Add(new UnattendCommand { Order = 1, CommandLine = @"C:\Outils\agent.exe " + arguments });
+
+        var announced = Announced(Export(preset));
+
+        Assert.Contains(announced, l => l.Contains(@"Tasks\01.xml", StringComparison.Ordinal));
+        Assert.Contains(announced, l => l.Contains("unattend", StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void Command_of_the_build_is_recognized_by_its_shape()
     {
