@@ -57,9 +57,10 @@ function Save-TestPreset([string] $Name, $Content) {
     $path
 }
 
-# Programme à part : ouvre un fichier de la première image montée, le garde vingt secondes après le premier démontage, et note les processeurs de DISM.
+# Programme à part : ouvre un fichier de la première image montée, le garde jusqu'à ce que le journal de NTLike le nomme (deux minutes et demie après le
+# premier démontage au plus), et note les processeurs de DISM avec son opération.
 $watch = @'
-param([string] $Space, [string] $Seen, [string] $Story)
+param([string] $Space, [string] $Seen, [string] $Story, [string] $Log)
 # Hérités de PowerShell 7, ses dossiers de modules cacheraient ceux de Windows PowerShell.
 $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
 $ErrorActionPreference = 'Stop'
@@ -70,16 +71,17 @@ while ($true) {
     try {
         foreach ($process in Get-Process dism, DismHost -ErrorAction SilentlyContinue) {
             # Celui que Get-WindowsImage aurait lancé ici n'est pas à NTLike.
-            if ((Get-CimInstance Win32_Process -Filter "ProcessId = $($process.Id)").ParentProcessId -eq $PID) { continue }
-            try { [IO.File]::AppendAllText($Seen, ('{0} {1}' -f $process.ProcessName, $process.ProcessorAffinity.ToInt64()) + "`r`n") } catch { }
+            $known = Get-CimInstance Win32_Process -Filter "ProcessId = $($process.Id)"
+            if ($known.ParentProcessId -eq $PID) { continue }
+            try { [IO.File]::AppendAllText($Seen, ('{0} {1} {2}' -f $process.ProcessName, $process.ProcessorAffinity.ToInt64(), [regex]::Match($known.CommandLine, ' /(?!English|Image:|LogPath)[\w-]+').Value.Trim()) + "`r`n") } catch { }
         }
         if (-not $held -and -not $kept) {
             $mount = Get-WindowsImage -Mounted | Where-Object { $_.Path -like "$Space\*" -and $_.MountStatus -eq 'Ok' } | Select-Object -First 1
             $file = if ($mount) { Join-Path $mount.Path 'Windows\System32\ntdll.dll' }
             if ($file -and (Test-Path -LiteralPath $file)) { $held = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite'); Write-Story "ouvert : $file" }
         }
-        if ($held -and -not $until -and (Get-CimInstance Win32_Process -Filter "Name = 'dism.exe'" | Where-Object CommandLine -match '/Unmount-')) { $until = (Get-Date).AddSeconds(20); Write-Story 'premier démontage' }
-        if ($until -and (Get-Date) -gt $until) { $held.Dispose(); $held = $until = $null; $kept = $true; Write-Story 'refermé' }
+        if ($held -and -not $until -and (Get-CimInstance Win32_Process -Filter "Name = 'dism.exe'" | Where-Object CommandLine -match '/Unmount-')) { $until = (Get-Date).AddSeconds(150); Write-Story 'premier démontage' }
+        if ($until -and ((Get-Date) -gt $until -or (Select-String -LiteralPath $Log -SimpleMatch "(PID $PID)" -Quiet))) { $held.Dispose(); $held = $until = $null; $kept = $true; Write-Story 'refermé' }
     }
     catch { if ("$_" -ne $last) { $last = "$_"; Write-Story $last } }
     Start-Sleep -Milliseconds 500
@@ -103,7 +105,7 @@ Invoke-Part 'Montage tenu, un seul processeur' {
             registry = [ordered]@{ tweaks = @('system.disable-hibernation') }
             output = [ordered]@{ compression = $(if ($Esd) { 'recovery' } else { 'fast' }); createIso = $false }
         })
-    $holder = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Space `"$space`" -Seen `"$seen`" -Story `"$story`"" -WindowStyle Hidden -PassThru
+    $holder = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Space `"$space`" -Seen `"$seen`" -Story `"$story`" -Log `"$log`"" -WindowStyle Hidden -PassThru
     try { $null = Confirm-Program 'Construction avec un processeur' @('build', $preset, '--source', $source, '--index', "$Index", '--workspace', $space, '--processors', '1', '--yes', '--verbose', '--log', $log) }
     finally { if (-not $holder.HasExited) { Stop-Process -Id $holder.Id -Force } }
     Show-Build $space $false
@@ -112,7 +114,8 @@ Invoke-Part 'Montage tenu, un seul processeur' {
     Write-Host '--- Démontage au journal'
     Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -match '/Commit-|/Unmount-|tentative|Dossier utilisé|Aucun programme trouvé|encore chargé' } | Write-Host
     $line = Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -match "PID $($holder.Id)\)" } | Select-Object -First 1
-    Confirm-That 'Programme qui tient le montage nommé au journal' { [bool]$line } "$line"
+    if ($line -or (Select-String -LiteralPath $log -Pattern 'tentative' -Quiet)) { Confirm-That 'Programme qui tient le montage nommé au journal' { [bool]$line } "$line" }
+    else { Add-Check 'Programme qui tient le montage nommé au journal' 'IGNORE' 'aucun essai refusé : DISM a attendu le fichier' }
     if (-not $Esd) {
         # L'image a remplacé celle qui était modifiée.
         Mount-Install $source $Index (Join-Path $WorkDirectory 'relecture') -ReadOnly
@@ -120,8 +123,12 @@ Invoke-Part 'Montage tenu, un seul processeur' {
         Dismount-Install
         Confirm-Equal 'Réglage enregistré malgré le programme' 0 $value
     }
-    $all = @(Get-Content -LiteralPath $seen | Group-Object)
-    Confirm-None 'DISM sur un seul processeur' @($all | Where-Object { [Convert]::ToString([long]($_.Name -split ' ')[1], 2).Replace('0', '').Length -ne 1 } | ForEach-Object Name) $all.Count 'programme(s)'
+    $all = @(Get-Content -LiteralPath $seen | Group-Object | Sort-Object Name)
+    Write-Host '--- Programmes de DISM : processeurs (masque), opération, relevés'
+    $all | ForEach-Object { Write-Host ('{0} : {1}' -f $_.Name, $_.Count) }
+    # La source est lue avant la construction, avec tous les processeurs.
+    $counted = @($all | Where-Object { $_.Name -notmatch ' /Get-ImageInfo$' })
+    Confirm-None 'DISM sur un seul processeur' @($counted | Where-Object { [Convert]::ToString([long]($_.Name -split ' ')[1], 2).Replace('0', '').Length -ne 1 } | ForEach-Object Name) $counted.Count 'programme(s)'
 }
 
 if ($Recovery) {

@@ -1,6 +1,8 @@
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Tests.Dism;
 using static Ntlike.Core.Tests.Execution.ScriptRuntime;
 using static Ntlike.Core.Tests.Execution.TestPlans;
 
@@ -70,6 +72,41 @@ public sealed class RestartOnCrashTests
 
         public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken) =>
             context.Processes.RunAsync(new ProcessRequest(FileName, string.Empty) { Processors = Processors }, null, cancellationToken);
+    }
+
+    /// <summary>Lit une liste de DISM, comme un inventaire.</summary>
+    private sealed record Reads : HostedAction
+    {
+        public override string Summary => "Lecture";
+
+        public override IReadOnlyList<string> Details => [];
+
+        public override string? Command => null;
+
+        public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken) =>
+            context.GetService<IDismService>()!.GetMountedImagesAsync(cancellationToken);
+    }
+
+    /// <summary>Le service de l'ordinateur n'a ni le journal, ni le dossier temporaire, ni les processeurs de la construction.</summary>
+    [Fact]
+    public async Task Readings_of_dism_use_the_service_of_the_build()
+    {
+        var computer = new FakeDismRunner();
+        var services = new Services(new DismService(computer));
+        var build = new DismService(_runner, "dism.exe", new DismServiceOptions { LogPath = @"W:\Logs\dism.log" });
+
+        var result = await new PlanExecutor(_runner, new InMemoryFileSystem(), build, services: services).ExecuteAsync(Plan(Step("lecture", new Reads())), new ExecutionOptions { Processors = 2 });
+
+        Assert.True(result.Success, result.Error);
+        var request = Assert.Single(_runner.Requests);
+        Assert.Equal(2, request.Processors);
+        Assert.Contains(@"/LogPath:""W:\Logs\dism.log""", request.Arguments, StringComparison.Ordinal);
+        Assert.Empty(computer.Requests);
+    }
+
+    private sealed class Services(IDismService dism) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => serviceType == typeof(IDismService) ? dism : null;
     }
 
     [Fact]

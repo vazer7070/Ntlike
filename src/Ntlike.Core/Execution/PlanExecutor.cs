@@ -161,12 +161,16 @@ public sealed partial class PlanExecutor
         /// <summary>Processeurs laissés aux programmes ; null : tous.</summary>
         private int? _processors;
 
+        /// <summary>DISM de cette construction : son journal, son dossier temporaire et ses processeurs.</summary>
+        private readonly IDismService _dism;
+
         public Run(PlanExecutor owner, BuildPlan plan, ExecutionOptions options, IExecutionObserver observer, CancellationToken cancellation)
         {
             _owner = owner;
             _plan = plan;
             _options = options;
             _processors = options.Processors;
+            _dism = owner._dism.WithProcessors(options.Processors);
             _cancellation = cancellation;
             _masker = new SecretMasker(options.SensitiveValues).WithLocalPaths(plan);
             if (!options.WhatIf && options.LogFile is { } logFile)

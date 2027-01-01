@@ -42,6 +42,9 @@ public sealed record DismServiceOptions
     /// <summary>Dossier de travail de dism.exe ; null = dossier courant.</summary>
     public string? WorkingDirectory { get; init; }
 
+    /// <summary>Processeurs laissés à dism.exe ; null = tous.</summary>
+    public int? Processors { get; init; }
+
     /// <summary>Nomme ce qui empêche un démontage ; null = erreur de DISM seule.</summary>
     public IMountHolders? MountHolders { get; init; }
 
@@ -110,6 +113,9 @@ public sealed class DismService : IDismService
     internal Func<TimeSpan, Task> DelayAsync { get; init; } = Task.Delay;
 
     private CultureInfo DateCulture => _options.DateCulture ?? CultureInfo.CurrentCulture;
+
+    public IDismService WithProcessors(int? processors) =>
+        new DismService(_runner, _dismPath, _options with { Processors = processors }) { DelayAsync = DelayAsync };
 
     public async Task<IReadOnlyList<WimImageInfo>> GetImageInfoAsync(string imageFile, CancellationToken cancellationToken = default)
     {
@@ -279,6 +285,7 @@ public sealed class DismService : IDismService
         {
             WorkingDirectory = _options.WorkingDirectory,
             Timeout = IsUninterruptible(arguments) ? null : _options.Timeout,
+            Processors = _options.Processors,
         };
 
         var stream = new OutputStream(progress, output);

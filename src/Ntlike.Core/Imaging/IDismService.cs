@@ -6,6 +6,9 @@ namespace Ntlike.Core.Imaging;
 /// </summary>
 public interface IDismService
 {
+    /// <summary>Le même service, dont les programmes n'ont que ces processeurs ; null : tous.</summary>
+    IDismService WithProcessors(int? processors) => this;
+
     /// <summary>Résumé de toutes les éditions d'un fichier WIM/ESD/SWM.</summary>
     Task<IReadOnlyList<WimImageInfo>> GetImageInfoAsync(string imageFile, CancellationToken cancellationToken = default);
 

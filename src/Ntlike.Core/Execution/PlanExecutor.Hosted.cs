@@ -22,7 +22,7 @@ public sealed partial class PlanExecutor
             public T? GetService<T>()
                 where T : class
             {
-                var service = run._owner._services?.GetService(typeof(T)) as T ?? run._owner._dism as T;
+                var service = run._dism as T ?? run._owner._services?.GetService(typeof(T)) as T;
                 return lists is not null && service is IDismService dism ? lists.Over(dism) as T : service;
             }
 

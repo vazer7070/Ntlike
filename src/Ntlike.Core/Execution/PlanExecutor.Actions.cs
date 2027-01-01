@@ -877,7 +877,7 @@ public sealed partial class PlanExecutor
             DismPatternMatches matches;
             try
             {
-                var dism = _owner._dism;
+                var dism = _dism;
                 matches = action switch
                 {
                     RemoveProvisionedAppxAction appx => DismPatternMatcher.Match(appx, await dism.GetProvisionedAppxAsync(image, token).ConfigureAwait(false)),
@@ -1001,7 +1001,7 @@ public sealed partial class PlanExecutor
         {
             try
             {
-                var packages = await _owner._dism.GetPackagesAsync(DismImageRef.Offline(action.ImagePath), token).ConfigureAwait(false);
+                var packages = await _dism.GetPackagesAsync(DismImageRef.Offline(action.ImagePath), token).ConfigureAwait(false);
                 return DismPatternMatcher.Match(action with { Patterns = [identity] }, packages).Count == 0;
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)

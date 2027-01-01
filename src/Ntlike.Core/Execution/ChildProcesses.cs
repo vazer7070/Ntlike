@@ -69,7 +69,7 @@ internal sealed class ChildProcesses : IDisposable
 
     /// <summary>
     /// Masque des premiers processeurs que le programme peut utiliser ; 0 s'il les garde tous. Le programme le reçoit aussitôt et le transmet à ceux qu'il lance
-    /// ensuite. Sous Windows, son « job » le fixe aussi, pour qu'aucun ne reprenne les autres ; seul, il laissait tous les processeurs à dism.exe.
+    /// ensuite. Sous Windows, son « job » le fixe aussi, pour qu'aucun ne reprenne les autres.
     /// </summary>
     private static nint Affinity(Process process, int? processors)
     {

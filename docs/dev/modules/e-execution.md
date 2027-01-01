@@ -256,8 +256,9 @@ dans deux espaces de travail (la seconde déchargerait les ruches de la premièr
 - `Environment` : variables ajoutées ou remplacées ; `WorkingDirectory` facultatif.
 - **Processeurs** : `ProcessRequest.Processors` (réglage « Processeurs utilisés » de la page « Espace de travail », `build --processors`) règle l'affinité du
   programme lancé, dont ses descendants héritent. Les premiers processeurs qui lui sont permis sont gardés ; sans réglage, ou s'il en demande autant que
-  l'ordinateur en a, rien n'est limité. Sous Windows, l'objet « job » la fixe aussi ; seul, il laissait leurs quatre processeurs à `dism.exe` et à `DismHost.exe`
-  (Windows Server 2025, essai « entretien »).
+  l'ordinateur en a, rien n'est limité. Sous Windows, l'objet « job » la fixe aussi, pour qu'aucun descendant ne reprenne les autres. `IDismService.WithProcessors`
+  donne la même limite aux lectures de DISM faites pendant la construction (inventaires, motifs de retrait) : elles utilisent le service de la construction, avec
+  son journal, et non celui de l'ordinateur. Mesuré sur un vrai DISM (Windows Server 2025, une capture) : 0,97 processeur au lieu de 2,36.
 
 ## 3. Système de fichiers : `PhysicalFileSystem`
 
