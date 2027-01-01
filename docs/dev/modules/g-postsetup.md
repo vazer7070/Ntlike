@@ -47,7 +47,7 @@ PostSetupPlanner.Apply(context)                 Déclencheur choisi (SYSTEM, § 
 | `Windows\Setup\NTLike\Software\NN-nom\…` | Installateurs copiés (fichier seul ou dossier entier) ou récupérés à la construction (`embed`). | binaire |
 
 Chaque script `.ps1` est **autonome** : configuration générée, tables des logiciels et scripts, puis la bibliothèque
-(`Templates/PostSetup/Common.ps1`, `Launch.ps1`, `Restart.ps1`, `Conditions.ps1`, `Software.ps1`, `Maintenance.ps1`, concaténés) et enfin la section
+(`Templates/PostSetup/Common.ps1`, `Window.ps1`, `Launch.ps1`, `Restart.ps1`, `Conditions.ps1`, `Software.ps1`, `Maintenance.ps1`, concaténés) et enfin la section
 `# ----- Exécution -----`. Aucun module PowerShell n'est installé sur le poste.
 
 ### Sur le poste
@@ -57,7 +57,7 @@ Chaque script `.ps1` est **autonome** : configuration générée, tables des log
 | `LogDirectory` (défaut `C:\Windows\Logs\NTLike` ; `C:\Windows` et `C:\ProgramData` sont réécrits `%SystemRoot%` et `%ProgramData%`) | `SetupComplete.log`, `PostSetup.console.log` (SetupComplete.cmd) et `PostSetup.console-<déclencheur>.log` (Launch.cmd), `<Script>.log`, `<Script>.transcript-<horodatage>.log`, `<Script>.result.json`, `Launch.cmd.log` et `Launch.log` (attente de la tâche de lancement) |
 | `LogDirectory\Report.json`, `Report.log` | Rapport de l'ordinateur et son journal |
 | `%SystemRoot%\Setup\NTLike\Report\Report.state.json` | Ce que le dernier rapport a vu et où il a été déposé |
-| `%LOCALAPPDATA%\NTLike` | Journaux de UserFirstLogon.ps1 (et de FirstLogon.ps1 s'il ne peut pas écrire dans `LogDirectory`) |
+| `%LOCALAPPDATA%\NTLike` | Journaux de UserFirstLogon.ps1 (et de FirstLogon.ps1 s'il ne peut pas écrire dans `LogDirectory`), avancement et témoin de UserFirstLogon.ps1 |
 | `%SystemRoot%\Setup\NTLike\State\Deferred.json` | État du report (tentatives, éléments, suppression des fichiers de réponses) |
 | `%SystemRoot%\Setup\NTLike\State\PostSetup.done` | Phase système terminée, avec l'horodatage de la construction |
 | `%SystemRoot%\Setup\NTLike\State\PostSetup.restart-owed` | Redémarrage demandé avant l'OOBE, à faire après elle |
@@ -140,12 +140,21 @@ créé, `%SystemRoot%\Temp` est utilisé.
   les postes où RunOnce est seul : fichier absent ou personnalisé, ou écrit sur le support seulement alors que FOG, WDS ou le
   déploiement réseau applique l'image sans lui ;
 - **le script lancé par Windows ne fait pas le travail** : il arme la reprise, démarre sa tâche `\NTLike\FirstLogonResume`
-  (`Start-NtlikeResumeTask`), attend que celle-ci tienne le verrou (15 s, trois essais) et rend la main. Windows exécute les valeurs
+  (`Start-NtlikeResumeTask`), attend que celle-ci tienne le verrou (30 s, trois essais) et rend la main. Windows exécute les valeurs
   RunOnce l'une après l'autre, dans un ordre non garanti, et n'exécute plus les suivantes si l'ordinateur redémarre pendant
   l'une d'elles : lors de l'essai réel du 23 décembre 2026, la phase a ainsi fait perdre les commandes de première session du fichier de
-  réponses. Sans élévation, ou si la tâche ne démarre pas, la phase s'exécute dans ce premier script ;
+  réponses. Sans élévation, ou si la tâche ne démarre pas, il confie la phase à un processus sans fenêtre ; si Windows le refuse aussi,
+  elle s'exécute dans ce premier script ;
 - le verrou `NTLike-FirstLogon`, l'avancement et le témoin `FirstLogon.done` garantissent une seule exécution, quel que soit
   le nombre de lancements.
+
+**Sans fenêtre** (`Window.ps1`) : quand Windows Terminal est le terminal par défaut (Windows 11), `-WindowStyle Hidden` réduit la fenêtre au
+lieu de la masquer, et elle reste dans la barre des tâches aussi longtemps que le script (vu le 31 décembre 2026 avec les lecteurs réseau).
+Un script lancé par l'Explorateur ou par une tâche dans la session se relance donc avec `CreateNoWindow` et `-NoWindow`, puis s'arrête :
+`FirstLogon.ps1 -Resume`, `UserFirstLogon.ps1 -Resume` et `Network\Drives.ps1`. Si le processus est refusé, le travail se fait dans la
+fenêtre. La tâche est alors finie dès le relais : ce n'est plus son réglage « une seule instance » mais le verrou du script qui écarte un
+second lancement. Ne se relancent pas : les scripts de SYSTEM, qui n'ont pas de fenêtre ; Active Setup, qui attend la fin du sien avant
+d'ouvrir le bureau ; FirstLogon.ps1 tant que sa reprise n'est pas armée, car une coupure entre les deux processus perdrait la phase.
 
 **Active Setup** (`ActiveSetupRegistration`) : composant `HKLM\SOFTWARE\Microsoft\Active Setup\Installed Components\{GUID}`
 avec `(Default)`, `Version`, `StubPath` (REG_EXPAND_SZ) et `IsInstalled` = 1. Le GUID est un UUID version 5 (SHA-1) du nom
@@ -153,7 +162,7 @@ de preset normalisé (NFC, majuscules) dans l'espace `da8a2fee-407b-4e4d-8fe8-93
 construction à l'autre. `Version` = `yyyy,MMdd,HHmm,0` (UTC) de l'horodatage de construction : chaque construction est plus
 récente, et un profil qui a déjà exécuté une version précédente (profil itinérant, par exemple) l'exécute de nouveau.
 UserFirstLogon.ps1 écrit en plus son propre témoin
-`%LOCALAPPDATA%\NTLike\UserFirstLogon-<horodatage>.done`.
+`%LOCALAPPDATA%\NTLike\UserFirstLogon-<horodatage>.done`, à la fin de la phase : tant qu'il manque, elle reprend (§ 3).
 
 **Tâche planifiée de report** (`Maintenance.ps1`) : créée par PostSetup.ps1 seulement si nécessaire, en SYSTEM (nom du compte
 traduit depuis le SID `S-1-5-18`, niveau d'exécution le plus élevé), déclencheurs au démarrage (+2 min), à l'ouverture
@@ -241,7 +250,17 @@ FirstLogon :
   nombre, ou choisie entre-temps par un script pour un autre compte, n'est pas touchée. Limites : un utilisateur standard ne peut
   rien écrire dans cette clé (`NTL-POST-131`), une jonction faite plus tard par le client FOG n'est pas suivie, et une coupure de
   courant avant le premier passage de FirstLogon.ps1 consomme une ouverture.
-- La phase de chaque utilisateur ne redémarre pas : l'élément est exécuté, le redémarrage seulement journalisé.
+- La phase de chaque utilisateur ne redémarre pas : l'élément est exécuté, le redémarrage seulement journalisé. Elle reprend comme les
+  autres si la session se ferme avant la fin (premier poste d'essai, 31 décembre 2026 : la phase système a redémarré l'ordinateur pendant que ce
+  script l'attendait, et rien ne l'a relancé) :
+  - l'avancement est à côté du témoin, dans le profil : chaque compte a le sien ;
+  - la reprise est toujours la valeur `NTLikeUserFirstLogonResume` de la clé `Run` du compte, même élevé : une tâche demanderait des droits que
+    les autres comptes n'ont pas. Active Setup peut relancer le script de son côté : le premier qui prend le verrou travaille, l'autre quitte ;
+  - le témoin est écrit avant que l'avancement et la valeur `Run` soient effacés. Un lancement qui le trouve retire ce qui reste et quitte, sans
+    toucher au résultat, que lit le rapport de l'ordinateur ; une coupure juste après l'effacement de l'avancement laisse la phase finie mais
+    sans résultat ;
+  - une étape coupée recommence une fois dès que la fermeture de la session ne vient pas d'elle : aucun événement 1074 (déconnexion, coupure),
+    redémarrage de NTLike, ou demandé par un autre compte.
 
 ### Coupures
 
@@ -262,6 +281,7 @@ Moment de la coupure (courant, redémarrage forcé), et ce que fait le démarrag
 | Pendant la suppression des fichiers, après un échec bloquant | Les étapes ignorées ne sont pas exécutées ; ni leurs scripts, ni leurs secrets ne restent. | `PowerCut_AfterABlockingFailureStillIgnoresTheNextSteps`, `PowerCut_AtTheEndLeavesNoSecretOfTheIgnoredSteps` |
 | Avant l'OOBE, redémarrage dû | Un redémarrage de Windows en tient lieu, sinon la tâche le fait après l'OOBE. | `BeforeOobe_RestartWaitsForTheEndOfTheInstallation` |
 | Pendant la première session | Elle reprend à l'ouverture suivante, puis l'ouverture automatique se referme et son mot de passe est effacé. | `PowerCut_DuringTheFirstSessionResumesAndClosesTheAutomaticLogon` |
+| Pendant la phase d'un utilisateur, ou sa session fermée | Elle reprend à son ouverture de session suivante, que ce soit par la clé `Run`, par Active Setup ou par les deux ; rien ne reste dans `Run`. | `UserPhaseResumeTests` |
 | Entre deux étapes qui ont un secret | Seuls restent les secrets des étapes à faire ; plus aucun après la reprise. | `PostSetupSecretsTests.InterruptedPhase_LeavesNoSecretOnceResumed` |
 
 Chaque élément est une étape `Invoke-NtlikeStep` (try/catch propre, journal, état dans `result.json`). Un élément
@@ -646,6 +666,9 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
 - **Active Setup** s'exécute avant le bureau et bloque l'ouverture de session pendant UserFirstLogon.ps1 : garder ces
   scripts courts. Il attend donc la phase système cinq minutes au plus, et deux si elle ne s'exécute pas (`Wait-NtlikePostSetup`). Un
   utilisateur standard ne voit pas la tâche de lancement : l'attente se fie au verrou, au dossier `State` et au déclencheur choisi.
+- **Reprise de la phase d'un utilisateur** : une stratégie qui désactive la clé `Run` du compte (`DisableCurrentUserRun`) laisse Active Setup
+  seul la reprendre. Windows n'écrit pas quand il note dans `HKCU` la version d'un composant, avant ou après son exécution : la phase
+  aboutit dans les deux cas.
 - **Suppression des fichiers de réponses** : sans FirstLogonCommands ni AutoLogon, elle a lieu dans SetupComplete ; que
   les éléments de première ouverture de session fonctionnent encore n'a pas été vérifié sur chaque build. Avec eux, les
   copies, sans leurs mots de passe, restent sur le disque jusqu'à la fin de la phase FirstLogon (jusqu'à la première ouverture de session et une heure de plus
@@ -692,6 +715,8 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
 - `PostSetupExecutionTests` : scripts générés exécutés avec de faux installateurs : succès, échec, délai, redémarrages au milieu, limite,
   redémarrage brutal, conditions, détection, .reg, secrets absents de tous les fichiers restants.
 - `PostSetupLaunchTests` : ce que chaque choix écrit, attente de la fin de l'installation, exclusivité des déclencheurs, tableau des coupures.
+- `WithoutWindowTests` : scripts relancés une fois sans fenêtre, relais refusé, et, sous Windows, fenêtre vraiment absente.
+- `UserPhaseResumeTests` : phase de chaque utilisateur interrompue à chaque moment, puis relancée par la clé `Run`, par Active Setup ou par les deux.
 - `PostSetupSecretsTests` : extraits sans secret dans leur code, copies du fichier de réponses, mot de passe de l'ouverture automatique, contrôle
   final. `EndToEnd/FindSecretsTests` : l'outil de recherche sur un faux Windows.
 - `OemComputerTests` : jonction au domaine et agent FOG avec chaque déclencheur, NTL-POST-033 selon l'édition.
@@ -711,6 +736,8 @@ dossiers temporaires.
 - **SetupComplete.cmd minimal** (ASCII) qui délègue tout à PowerShell : la logique, le journal et les secrets sont gérés à un
   seul endroit.
 - **Script d'origine conservé** et exécuté dans un `cmd.exe` distinct, jamais par `call`.
+- **Relais sans fenêtre par PowerShell lui-même** : ni `conhost --headless` (option non documentée), ni VBScript ou mshta (retirés ou surveillés),
+  ni tâche « que l'utilisateur soit connecté ou non » (sans accès au réseau ni à la session), ni programme à signer.
 - **Report par tâche planifiée** plutôt qu'une boucle d'attente dans SetupComplete, qui retarderait l'écran de connexion.
 - **Suppression des fichiers de réponses** confiée à la tâche SYSTEM après la dernière commande de première ouverture de
   session, plutôt qu'à FirstLogon.ps1 (dont l'élévation n'est pas garantie).

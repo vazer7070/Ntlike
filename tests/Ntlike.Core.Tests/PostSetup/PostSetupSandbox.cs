@@ -95,9 +95,31 @@ internal sealed class PostSetupSandbox : IDisposable
             [System.IO.File]::Delete($path)
             return 0
         }
-        function Register-NtlikeResume { [System.IO.File]::WriteAllText((Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')), 'x') }
-        function Unregister-NtlikeResume { Remove-Item -LiteralPath (Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')) -ErrorAction SilentlyContinue }
+        # Phase de chaque utilisateur : vraies fonctions de reprise, seule la valeur Run du compte est un fichier du dossier Run de son profil.
+        if ($script:NtlikeContext -eq 'User') { $script:NtlikeRunMarker = $script:NtlikeRunMarker.Replace('\', [System.IO.Path]::DirectorySeparatorChar) }
+        $TestRegister = ${function:Register-NtlikeResume}
+        $TestUnregister = ${function:Unregister-NtlikeResume}
+        function Set-NtlikeRunValue {
+            param([string]$Value)
+            $path = Join-Path (Join-Path $env:LOCALAPPDATA 'Run') ('NTLike{0}Resume' -f $script:NtlikeScriptName)
+            if (-not $Value) { if ([System.IO.File]::Exists($path)) { [System.IO.File]::Delete($path) }; return }
+            $null = [System.IO.Directory]::CreateDirectory((Split-Path -Parent $path))
+            [System.IO.File]::WriteAllText($path, $Value)
+        }
+        function Register-NtlikeResume { if ($script:NtlikeContext -eq 'User') { & $TestRegister; return } [System.IO.File]::WriteAllText((Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')), 'x') }
+        function Unregister-NtlikeResume { if ($script:NtlikeContext -eq 'User') { & $TestUnregister; return } Remove-Item -LiteralPath (Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')) -ErrorAction SilentlyContinue }
         function Start-NtlikeResumeTask { return $false }
+        # Le travail reste dans le processus du test, sauf avec Enable-TestWindow.
+        $TestWithoutWindow = ${function:Start-NtlikeWithoutWindow}
+        function Start-NtlikeWithoutWindow { return $false }
+        function Enable-TestWindow {
+            # Vrai relais vers un processus sans fenêtre, dont chaque demande est notée dans relais.txt.
+            Set-Item -Path function:script:Start-NtlikeWithoutWindow -Value {
+                param([string]$Path, [string]$Arguments)
+                [System.IO.File]::AppendAllText((Join-Path $TestRoot 'relais.txt'), ('{0} {1}' -f (Split-Path -Leaf $Path), $Arguments) + "`n")
+                return (& $TestWithoutWindow -Path $Path -Arguments $Arguments)
+            }
+        }
         function Start-NtlikeDeferredTask { [System.IO.File]::AppendAllText((Join-Path $TestRoot 'deferred.txt'), [string](Test-NtlikeMutexInUse -Name 'NTLike-FirstLogon') + "`n") }
         """;
 
@@ -148,6 +170,16 @@ internal sealed class PostSetupSandbox : IDisposable
 
     /// <summary>Vrai si la reprise du script est enregistrée (tâche planifiée simulée).</summary>
     public bool ResumeRegistered(string script = "PostSetup") => File.Exists(Path.Combine(Root, script + ".resume"));
+
+    /// <summary>Valeurs Run du compte (<c>HKCU</c>) que la phase de chaque utilisateur a écrites.</summary>
+    public IReadOnlyList<string> RunValues(string user)
+    {
+        var folder = Path.Combine(Root, "localappdata-" + user, "Run");
+        return Directory.Exists(folder) ? [.. Directory.EnumerateFiles(folder).Select(f => Path.GetFileName(f))] : [];
+    }
+
+    public void AddRunValue(string user, string name) =>
+        File.WriteAllText(Path.Combine(Create(Path.Combine("localappdata-" + user, "Run")), name), "x");
 
     /// <summary>Démarrages de la tâche de report demandés par FirstLogon.ps1 ; vrai si son verrou était encore tenu.</summary>
     public IReadOnlyList<bool> DeferredStarts
@@ -268,7 +300,7 @@ internal sealed class PostSetupSandbox : IDisposable
         return path;
     }
 
-    public PowerShellRun Run(string script = PostSetupPaths.PostSetupScriptName, bool resume = false, string? trigger = null)
+    public PowerShellRun Run(string script = PostSetupPaths.PostSetupScriptName, bool resume = false, string? trigger = null, string? user = null)
     {
         var temp = Create("temp");
         var environment = new Dictionary<string, string>
@@ -276,8 +308,13 @@ internal sealed class PostSetupSandbox : IDisposable
             ["TEMP"] = temp,
             ["TMP"] = temp,
             ["ProgramData"] = Create("programdata"),
-            ["LOCALAPPDATA"] = Create("localappdata"),
+            ["LOCALAPPDATA"] = Create(user is null ? "localappdata" : "localappdata-" + user),
         };
+        if (user is not null)
+        {
+            environment["USERNAME"] = user;
+        }
+
         if (!OperatingSystem.IsWindows())
         {
             environment["SystemRoot"] = Create("windows");

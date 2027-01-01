@@ -1016,8 +1016,8 @@ public class PostSetupExecutionTests
 
     /// <summary>Sans relais possible (tâche refusée ou qui ne démarre pas, utilisateur standard), la phase s'exécute dans le script lancé par Windows.</summary>
     [Theory]
-    [InlineData("throw 'refus'", true, "Tâche planifiée non démarrée (refus) : la phase continue ici.")]
-    [InlineData("", true, "La tâche planifiée n'a pas démarré : la phase continue ici.")]
+    [InlineData("throw 'refus'", true, "Tâche planifiée non démarrée (refus) : la phase continue sans elle.")]
+    [InlineData("", true, "La tâche planifiée n'a pas démarré : la phase continue sans elle.")]
     [InlineData("", false, null)]
     public void FirstLogon_GoesOnWithoutItsScheduledTask(string start, bool elevated, string? warning)
     {

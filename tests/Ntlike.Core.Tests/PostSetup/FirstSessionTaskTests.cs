@@ -72,7 +72,7 @@ public class FirstSessionTaskTests(ITestOutputHelper output)
         var real = restart[restart.IndexOf("function Register-NtlikeResume", StringComparison.Ordinal)..restart.IndexOf("function Enable-NtlikeResume", StringComparison.Ordinal)];
         using var sandbox = new PostSetupSandbox(
             Context(preset),
-            Folders + real + "\r\nfunction Get-NtlikeResumeTaskName { return (Split-Path -Leaf $TestRoot) }" + (OperatingSystem.IsWindows() ? string.Empty : Scheduler));
+            Folders + real + "\r\nfunction Get-NtlikeResumeTaskName { return (Split-Path -Leaf $TestRoot) }\r\nEnable-TestWindow\r\n" + (OperatingSystem.IsWindows() ? string.Empty : Scheduler));
         sandbox.Write(@"Software\01-session\session.ps1", Record, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         var task = @"\NTLike\" + Path.GetFileName(sandbox.Root);
         try
@@ -85,6 +85,8 @@ public class FirstSessionTaskTests(ITestOutputHelper output)
             Assert.Contains("La tâche planifiée exécute la suite.", log);
             Assert.DoesNotContain("[AVERTISSEMENT]", log);
             Assert.All(sandbox.Steps("FirstLogon"), s => Assert.Equal("Succeeded", s.Status));
+            // La tâche a confié le travail à un processus sans fenêtre.
+            Assert.Contains("FirstLogon.ps1 -Resume", File.ReadAllLines(Path.Combine(sandbox.Root, "relais.txt")));
             var call = Assert.Single(File.ReadAllLines(Path.Combine(sandbox.Root, "programdata", "calls.txt"))).Split('|');
             using var process = Process.GetCurrentProcess();
             Assert.Equal(OperatingSystem.IsWindows() ? WindowsIdentity.GetCurrent().Name : Environment.UserName, call[0]);

@@ -22,6 +22,8 @@ if ($null -ne $Save) {
     return
 }
 
+if ((-not $NoWindow) -and (Start-NtlikeWithoutWindow -Path $PSCommandPath)) { return }
+
 $ntlLogDirectory = Join-Path $env:LOCALAPPDATA 'NTLike'
 function Write-NtlLog([string]$Message) {
     try {
