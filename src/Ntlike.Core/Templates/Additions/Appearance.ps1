@@ -32,7 +32,8 @@ function Save-NtlikePicture {
     # Image au format de l'extension de Path : entière, ou recadrée au centre à la taille demandée.
     param([string]$Source, [string]$Path, [int]$Width, [int]$Height)
     $extension = [System.IO.Path]::GetExtension($Path).ToLowerInvariant()
-    $image = [System.Drawing.Image]::FromFile($Source)
+    # GDI+ répond « mémoire insuffisante » quand le fichier n'est pas une image.
+    try { $image = [System.Drawing.Image]::FromFile($Source) } catch { throw "Image illisible : $Source" }
     try {
         $turned = Set-NtlikePictureUpright -Image $image
         if ($Width -le 0 -or $Height -le 0) {

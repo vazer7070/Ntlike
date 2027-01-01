@@ -714,7 +714,18 @@ public static partial class AdditionsPlanner
             string? Picture(string? file, string property)
             {
                 var path = "settings.appearance." + property;
-                return string.IsNullOrWhiteSpace(file) || issues.Any(i => i.Path == path) ? null : Source(file, path);
+                if (string.IsNullOrWhiteSpace(file) || issues.Any(i => i.Path == path) || Source(file, path) is not { } source)
+                {
+                    return null;
+                }
+
+                if (context.Inputs.TryReadBytes(source) is not { } content || AdditionChecks.IsPicture(content))
+                {
+                    return source;
+                }
+
+                Report(IssueSeverity.Error, AdditionPresetIssues.AppearanceImage, $"Image illisible : {ShortText.Path(source, 90)}", path);
+                return null;
             }
 
             var wallpaper = Picture(appearance.Wallpaper, "wallpaper");

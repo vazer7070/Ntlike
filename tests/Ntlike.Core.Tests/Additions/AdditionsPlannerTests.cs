@@ -341,7 +341,8 @@ public class AdditionsPlannerTests
     [Fact]
     public void Appearance_replaces_the_pictures_and_enforce_adds_policies()
     {
-        var inputs = new InMemoryPlanInputs().AddText(@"D:\fond.png", "x").AddText(@"D:\verrou.jpg", "x").AddText(@"D:\logo.bmp", "x");
+        // Le contenu compte, pas l'extension : GDI+ lit un GIF nommé .bmp.
+        var inputs = new InMemoryPlanInputs().AddBytes(@"D:\fond.png", [0x89, 0x50, 0x4E, 0x47]).AddBytes(@"D:\verrou.jpg", [0xFF, 0xD8, 0xFF]).AddText(@"D:\logo.bmp", "GIF89a");
         var appearance = new AppearanceOptions { Wallpaper = @"D:\fond.png", LockScreen = @"D:\verrou.jpg", UserPicture = @"D:\logo.bmp" };
 
         var context = Context(appearance: appearance, inputs: inputs);
@@ -357,6 +358,25 @@ public class AdditionsPlannerTests
         Assert.Equal("1", Data(actions, @"HKLM\NTLIKE_SOFTWARE\Policies\Microsoft\Windows\Personalization", "NoChangingLockScreen"));
         Assert.Equal("1", Data(actions, @"HKLM\NTLIKE_DEFAULTUSER\Software\Microsoft\Windows\CurrentVersion\Policies\ActiveDesktop", "NoChangingWallPaper"));
         Assert.Equal("1", Data(actions, @"HKLM\NTLIKE_SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer", "UseDefaultTile"));
+    }
+
+    /// <summary>WebP d'un navigateur ou HEIC d'un téléphone sous un nom en .jpg, fichier vide : dit avant la construction, qui s'arrêterait après le montage.</summary>
+    [Theory]
+    [InlineData("524946462A0000005745425056503820")]
+    [InlineData("000000186674797068656963")]
+    [InlineData("")]
+    public void A_file_that_is_no_picture_is_refused(string content)
+    {
+        var inputs = new InMemoryPlanInputs().AddBytes(@"D:\photo.jpg", Convert.FromHexString(content)).AddBytes(@"D:\fond.png", [0x89, 0x50, 0x4E, 0x47]);
+
+        var context = Context(appearance: new AppearanceOptions { Wallpaper = @"D:\fond.png", LockScreen = @"D:\photo.jpg" }, inputs: inputs);
+        var (_, actions) = Plan(context);
+
+        var issue = Assert.Single(context.Issues);
+        Assert.Equal(("NTL-ADD-220", "settings.appearance.lockScreen", @"Image illisible : D:\photo.jpg"), (issue.Code, issue.Path, issue.Message));
+        var script = Assert.Single(actions.OfType<PowerShellAction>()).Script;
+        Assert.Contains(@"$NtlWallpaper = 'D:\fond.png'", script);
+        Assert.DoesNotContain("photo.jpg", script);
     }
 
     [Fact]

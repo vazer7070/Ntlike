@@ -40,6 +40,18 @@ public sealed class AppearanceScriptTests
         Assert.Equal("fond : -214 0 4267 2400", run.StandardOutput.Trim());
     }
 
+    /// <summary>GDI+ dit « mémoire insuffisante » d'un fichier qui n'est pas une image : le fichier est nommé à la place.</summary>
+    [PowerShellFact]
+    public void An_unreadable_picture_is_named()
+    {
+        var script = ScriptChecks.Function(Template, "Save-NtlikePicture").Replace("[System.Drawing.Image]::FromFile($Source)", "(New-Picture $Source)", StringComparison.Ordinal)
+            + "\nfunction New-Picture { throw (New-Object OutOfMemoryException) }\ntry { Save-NtlikePicture -Source 'D:\\photo.jpg' -Path 'C:\\x.jpg' } catch { Write-Output $_.Exception.Message }";
+
+        var run = PowerShellRunner.Run(script);
+
+        Assert.Equal(@"Image illisible : D:\photo.jpg", run.StandardOutput.Trim());
+    }
+
     /// <summary>Le vrai script sur de vraies images, avec le Windows PowerShell 5.1 de l'ordinateur qui joue les essais.</summary>
     [WindowsFact]
     public void Real_pictures_are_replaced()

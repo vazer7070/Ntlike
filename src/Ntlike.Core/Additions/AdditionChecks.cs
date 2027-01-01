@@ -333,6 +333,14 @@ internal static partial class AdditionChecks
         }
     }
 
+    /// <summary>
+    /// Contenu que GDI+ sait lire, quelle que soit l'extension : JPEG, PNG, BMP, GIF ou TIFF. Un téléphone et un navigateur enregistrent parfois du
+    /// HEIC ou du WebP sous un nom en .jpg.
+    /// </summary>
+    public static bool IsPicture(ReadOnlySpan<byte> content) =>
+        content.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8]) || content.StartsWith((ReadOnlySpan<byte>)[0x89, (byte)'P', (byte)'N', (byte)'G'])
+        || content.StartsWith("BM"u8) || content.StartsWith("GIF8"u8) || content.StartsWith("II*\0"u8) || content.StartsWith("MM\0*"u8);
+
     public static bool HasError(IEnumerable<ValidationIssue> issues) => issues.Any(i => i.Severity == IssueSeverity.Error);
 
     private static IEnumerable<ValidationIssue> Each<T>(IReadOnlyList<T>? items, string path, Func<T, bool> enabled, Func<T, string, IEnumerable<ValidationIssue>> check)
