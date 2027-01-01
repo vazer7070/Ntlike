@@ -29,7 +29,8 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Rapport de chaque ordinateur | réussi à la fin d'une installation de Windows 11, avec un serveur FOG 1.8.1 et son agent sous Linux, et sur un vrai Windows Server 2025 avec un dossier partagé ; jamais avec l'ancien client FOG, sur un partage de domaine ni après un vrai déploiement |
 | Mises à jour déjà présentes, second passage, paquets imbriqués, WinRE, Defender, composants de Microsoft, `/ResetBase` au premier démarrage ou avant une capture | essayés avec un DISM, un sysprep et un catalogue simulés |
 | Windows installé : comparer, corriger (langues et édition comprises), réparer, mettre à jour, mettre à niveau | essayé avec des programmes simulés et des ruches de test, jamais sur un vrai Windows |
-| WinRE de l'ordinateur mis à jour, réparation du magasin pendant une mise à jour, limite des processeurs, programme nommé quand un montage est utilisé | essayés avec des programmes simulés seulement |
+| WinRE de l'ordinateur mis à jour, réparation du magasin pendant une mise à jour | essayés avec des programmes simulés seulement |
+| Limite des processeurs, programme nommé quand un montage est utilisé, modifications gardées malgré lui | réussis avec le vrai DISM sur un vrai Windows Server 2025 |
 | Langues : lecture d'une image, ISO des langues | réussies sur un vrai Windows Server 2025 : langues de `boot.wim`, `install.wim` et WinRE comme DISM les donne, ISO de Windows 11 24H2 téléchargée et ses signatures contrôlées |
 | Langues, capacités, `lang.ini`, .NET Framework 3.5 depuis Windows 11 26H1 : ajout à une image | essayé avec un DISM et un serveur simulés |
 | Secure Boot : signataire d'un fichier, PC qui le démarrent | réussi avec les fichiers publics de shim, d'iPXE, de GRUB, d'Ubuntu et de FOG : 15 démarrages dans QEMU, tous conformes à ce que NTLike annonce ; signataires, empreintes et SVN d'une ISO de Windows 11 25H2 comparés à ce que Windows y lit |
@@ -74,7 +75,6 @@ Ce qui a été essayé est dans [fog.md](fog.md#ce-qui-a-été-essayé). Restent
 
 - un ordinateur réel, UEFI ARM64 et UEFI 32 bits ;
 - le vrai WinPE signé par Microsoft avec Secure Boot, et en BIOS ;
-- le script du DHCP de Windows Server ;
 - la capture dans une machine Hyper-V ;
 - la capture par FOS d'un disque GPT ;
 - le démarrage d'un vrai Windows déployé depuis une image faite sans machine ;
@@ -90,12 +90,12 @@ Ce qui a été essayé est dans [fog.md](fog.md#ce-qui-a-été-essayé). Restent
 
 ### WDS et kit réseau
 
-L'import dans WDS, et `Set-NtlikeWdsBoot.ps1` avec IIS, son retrait compris, ont été essayés sur un vrai Windows Server 2025. Des machines virtuelles, BIOS
-et UEFI, ont démarré iPXE avec un serveur WDS simulé : jusqu'au noyau d'Ubuntu 20.04, et jusqu'à la demande du programme de démarrage de Windows.
-Restent à vérifier :
+L'import dans WDS a été essayé sur un vrai Windows Server 2025. Des machines Hyper-V, BIOS et UEFI, y ont démarré iPXE par WDS sans touche, puis Windows
+depuis le menu, avec les mêmes programmes et les mêmes lignes que `Set-NtlikeWdsBoot.ps1`, mis en place à la main. Ce script, son retrait et sa tâche planifiée
+ne sont essayés que sur un serveur simulé. Restent à vérifier :
 
-- de vrais postes démarrés par un vrai WDS ;
-- le retour à Windows jusqu'au bout : un défaut de `wdsmgfw.efi` lancé par iPXE 2.0.0 est signalé ;
+- `Set-NtlikeWdsBoot.ps1` de bout en bout sur un vrai serveur ;
+- WDS, FOG et Linux sur de vrais postes ;
 - Secure Boot activé, les postes ARM64 et UEFI 32 bits ;
 - le kit réseau et la gestion du serveur depuis la page **WDS**.
 

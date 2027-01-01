@@ -402,6 +402,7 @@ Serveur FOG 1.8.1 et machines virtuelles QEMU :
 |---|---|
 | Connexion, publication, postes, import, tâches, multicast, menu | fonctionne |
 | ISC dhcpd, Kea, dnsmasq en proxyDHCP | BIOS, UEFI x64, UEFI HTTP |
+| DHCP de Windows Server 2025 | BIOS et UEFI x64, avec deux machines Hyper-V ; `-Remove` ne laisse rien |
 | Secure Boot, clés de Microsoft | jusqu'au menu de FOG |
 | Capture puis déploiement | en BIOS, par NFS |
 | Image FOG d'un Ubuntu Server 26.04 faite par NTLike | déployée par FOS sur un disque plus grand, en UEFI et en BIOS ; démarre avec le nom de l'hôte |
