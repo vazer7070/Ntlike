@@ -31,7 +31,22 @@ internal static class PowerShellRunner
     /// <summary>
     /// Ligne à exécuter avant de remplacer <c>%SystemRoot%</c> : Windows y cherche ses fournisseurs réseau à la première connexion.
     /// </summary>
-    public static string Connect(string url) => $"try {{ [void][Net.WebRequest]::Create('{url}').GetResponse() }} catch {{ }}\n";
+    public static string Connect(string url) => $$"""
+        & {
+            try { [void][Net.WebRequest]::Create('{{url}}').GetResponse() } catch { }
+            $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
+            $listener.Start()
+            $request = [Net.WebRequest]::Create('http://127.0.0.1:' + $listener.LocalEndpoint.Port + '/')
+            $request.Method = 'POST'
+            $request.ContentLength = 2
+            $stream = $request.GetRequestStream()
+            $stream.Write([byte[]](123, 125), 0, 2)
+            $stream.Close()
+            $request.Abort()
+            $listener.Stop()
+        }
+
+        """;
 
     /// <summary>
     /// Écrit le script (UTF-8 avec BOM) dans un dossier temporaire et l'exécute. Sans <c>exit</c> explicite, le code de sortie
