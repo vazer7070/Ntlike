@@ -544,8 +544,7 @@ public static class MediaPlanner
             ],
             Finally =
             [
-                DismCommand.Create(context, DismArgs.UnmountImage(mount, commit: false), "Démontage de boot.wim (sans enregistrer)")
-                    with { AllowFailure = true },
+                DismCommand.Discard(context.Tools, context.Layout, mount, "Démontage de boot.wim (sans enregistrer)"),
             ],
         };
     }

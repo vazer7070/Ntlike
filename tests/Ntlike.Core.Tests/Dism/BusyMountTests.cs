@@ -94,6 +94,19 @@ public sealed class BusyMountTests
     }
 
     [Fact]
+    public async Task Rollback_TriesOnceWhenTheImageIsAlreadyUnmounted()
+    {
+        var runner = new FakeProcessRunner().On("/Discard", FakeProcessRunner.Exit(50, "Error: 50\r\n\r\nThe request is not supported.\r\n"));
+        var discard = DismCommand.Discard(new TestTools(), new WorkspaceLayout(@"C:\NTLike"), Mount, "Démontage sans enregistrer") with { Retries = 2, RetryDelaySeconds = 10 };
+
+        var result = await new PlanExecutor(runner, new InMemoryFileSystem(), new FakeDismService()) { DelayAsync = (_, _) => throw new InvalidOperationException("aucune attente") }
+            .ExecuteAsync(Plan(Step("discard", discard)));
+
+        Assert.Empty(result.Steps[0].Warnings);
+        Assert.Single(runner.Requests);
+    }
+
+    [Fact]
     public void Describe_SaysWhatToCloseOnlyWhenNobodyWasFound()
     {
         Assert.Equal("Aucun programme trouvé : fermez l'Explorateur et les consoles ouverts dans ce dossier, puis réessayez.", BusyMount.Describe([]));

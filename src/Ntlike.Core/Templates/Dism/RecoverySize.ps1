@@ -8,7 +8,10 @@ if ($NtlSizeFile) {
     # Un disque virtuel peut recevoir n'importe quelle édition : la plus grande compte.
     $known = 0
     if (Test-Path -LiteralPath $NtlSizeFile -PathType Leaf) { $known = [int][System.IO.File]::ReadAllText($NtlSizeFile) }
-    if ($need -gt $known) { [System.IO.File]::WriteAllText($NtlSizeFile, [string]$need) }
+    if ($need -gt $known) {
+        New-NtlikeDirectory -Path ([System.IO.Path]::GetDirectoryName($NtlSizeFile))
+        [System.IO.File]::WriteAllText($NtlSizeFile, [string]$need)
+    }
 }
 if ($NtlPartitionMb -gt 0 -and $need -gt $NtlPartitionMb) {
     Write-Warning ('Partition de récupération de ' + $NtlPartitionMb + ' Mo (' + $NtlPlaces + ') : indiquez ' + $need + ' Mo, WinRE en fait ' + $size + '.')

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
@@ -171,7 +172,7 @@ internal sealed partial class InterruptedWorld : IFileSystem, IProcessRunner
 
         if (mount is null || !Mounts.TryGetValue(mount, out var mounted))
         {
-            return 0x490;
+            return arguments.StartsWith("/Unmount-Image", StringComparison.Ordinal) ? DismErrors.NothingMounted : 0x490;
         }
 
         if (arguments.StartsWith("/Remount-Image", StringComparison.Ordinal))
