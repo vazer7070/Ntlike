@@ -96,6 +96,17 @@ public sealed partial class FeaturesViewModel : PageViewModel
             Label = "Programme .NET Framework 3.5",
             FileFilter = "Programmes (*.exe)|*.exe|Tous les fichiers (*.*)|*.*",
         };
+        SysmonConfiguration = new PathFieldViewModel(
+            () => session.Preset.Features.SysmonConfiguration,
+            value => session.Preset.Features.SysmonConfiguration = value,
+            session.MarkDirty,
+            dialogs,
+            () => IntegrationPaths.FromSession(session))
+        {
+            Label = "Configuration de Sysmon",
+            Placeholder = "Configuration d'origine",
+            FileFilter = "Fichiers XML (*.xml)|*.xml|Tous les fichiers (*.*)|*.*",
+        };
         EnableNames = new StringListEditorViewModel(() => session.Preset.Features.EnableFeatures, ListsEdited, ValidateName)
         {
             EmptyText = "Aucun nom",
@@ -176,6 +187,14 @@ public sealed partial class FeaturesViewModel : PageViewModel
     /// <summary>L'image demande ce programme, ou le preset le nomme.</summary>
     public bool ShowsNetFx3Installer => Build is >= NetFx3InstallerBuild || !string.IsNullOrWhiteSpace(Options.NetFx3Installer);
 
+    /// <summary>Fichier XML de Sysmon.</summary>
+    public PathFieldViewModel SysmonConfiguration { get; }
+
+    /// <summary>Le preset active Sysmon, ou le règle déjà.</summary>
+    public bool ShowsSysmon => Options.StartSysmon || !string.IsNullOrWhiteSpace(Options.SysmonConfiguration) || EnablesSysmon;
+
+    private bool EnablesSysmon => Options.EnableFeatures.Any(n => "Sysmon".Equals(n?.Trim(), StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Le dossier source est celui du support (<c>sources\sxs</c>).</summary>
     public bool UsesDefaultSource => WinPath.EqualsPath(IntegrationPaths.Clean(Source.Text), FeatureOptionsDefaults.FeatureSource);
 
@@ -206,6 +225,22 @@ public sealed partial class FeaturesViewModel : PageViewModel
                 Options.LimitAccess = value;
                 Session.MarkDirty();
                 OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>Lance <c>sysmon -i</c> au premier démarrage.</summary>
+    public bool StartSysmon
+    {
+        get => Options.StartSysmon;
+        set
+        {
+            if (Options.StartSysmon != value)
+            {
+                Options.StartSysmon = value;
+                Session.MarkDirty();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowsSysmon));
             }
         }
     }
@@ -261,6 +296,8 @@ public sealed partial class FeaturesViewModel : PageViewModel
     {
         Source.Reload();
         NetFx3Installer.Reload();
+        SysmonConfiguration.Reload();
+        OnPropertyChanged(nameof(StartSysmon));
         EnableNames.Reload();
         DisablePatterns.Reload();
         OnPropertyChanged(nameof(LimitAccess));
@@ -283,6 +320,7 @@ public sealed partial class FeaturesViewModel : PageViewModel
     private void BuildRows()
     {
         OnPropertyChanged(nameof(ShowsNetFx3Installer));
+        OnPropertyChanged(nameof(ShowsSysmon));
         var rows = _imageFeatures is { } features
             ? features.Select(f => CreateRow([f.Name], CatalogMatcher.FindEntry(f), f.State, StateLabel(f.State) ?? f.RawState ?? "Inconnu")).ToList()
             : FeatureCatalog.Default.ForBuild(Build).Select(e => CreateRow(e.NamePatterns, e, UsualState(e), StateLabel(UsualState(e)) ?? "Selon l'édition")).ToList();
@@ -381,6 +419,8 @@ public sealed partial class FeaturesViewModel : PageViewModel
         Session.MarkDirty();
         EnableNames.Reload();
         DisablePatterns.Reload();
+        ShowsOptions |= EnablesSysmon && !Options.StartSysmon && rows.Any(r => IsNamed(r, "Sysmon"));
+        OnPropertyChanged(nameof(ShowsSysmon));
         RefreshChoices();
         CheckSource(CheckDelay);
     }

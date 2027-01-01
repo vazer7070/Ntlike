@@ -116,6 +116,11 @@ public sealed class FeatureOptions
     /// </summary>
     public string? NetFx3Installer { get; set; }
 
+    /// <summary>Démarre la surveillance de Sysmon (<c>sysmon -i</c>) au premier démarrage : la fonctionnalité <c>Sysmon</c> seule n'enregistre rien.</summary>
+    public bool StartSysmon { get; set; }
+
+    /// <summary>Fichier de configuration XML de Sysmon ; null = configuration d'origine.</summary>
+    public string? SysmonConfiguration { get; set; }
     /// <summary>Applications Appx/MSIX à provisionner hors ligne.</summary>
     public List<AppxProvisioning> AddAppx { get; set; } = new();
 }

@@ -133,6 +133,7 @@ internal static partial class PresetSummary
         yield return List("Fonctionnalités activées", options.EnableFeatures.Select(p => WithName(ComponentKind.Feature, p)));
         yield return List("Capacités ajoutées", options.AddCapabilities.Select(p => WithName(ComponentKind.Capability, p)));
         yield return Statement(!string.IsNullOrWhiteSpace(options.NetFx3Installer), $".NET Framework 3.5 au premier démarrage : {options.NetFx3Installer}");
+        yield return Statement(options.StartSysmon, "Sysmon démarré" + (string.IsNullOrWhiteSpace(options.SysmonConfiguration) ? string.Empty : $" avec {options.SysmonConfiguration}"));
         yield return List("Applications provisionnées", options.AddAppx.Where(a => a.Enabled).Select(a => a.PackagePath));
     }
 

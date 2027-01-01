@@ -114,7 +114,8 @@ public static class PresetSummary
         Add(
             IssuePages.Features,
             Count(Filled(features.EnableFeatures), "fonctionnalité activée", "fonctionnalités activées"),
-            Count(Filled(components.DisableFeatures), "fonctionnalité désactivée", "fonctionnalités désactivées"));
+            Count(Filled(components.DisableFeatures), "fonctionnalité désactivée", "fonctionnalités désactivées"),
+            features.StartSysmon ? "Sysmon démarré" : null);
         var languages = preset.Languages;
         Add(
             IssuePages.Languages,

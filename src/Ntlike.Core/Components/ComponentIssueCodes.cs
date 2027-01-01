@@ -68,4 +68,7 @@ public static class ComponentIssueCodes
 
     /// <summary>Information : application provisionnée sans dépendances déclarées.</summary>
     public const string AppxWithoutDependencies = "NTL-COMP-020";
+
+    /// <summary>Erreur : fichier de configuration de Sysmon introuvable.</summary>
+    public const string SysmonConfigurationMissing = "NTL-COMP-021";
 }

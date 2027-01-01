@@ -158,6 +158,8 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | `addCapabilities` | `[]` | Capacités à ajouter (`OpenSSH.Server~~~~0.0.1.0`, `Language.Basic~~~fr-FR~0.0.1.0`). |
 | `capabilitySource` | — | Dossier ou ISO des capacités (support « Languages and Optional Features »), comme `languages.sources`. |
 | `netFx3Installer` | — | Programme d'installation de .NET Framework 3.5, lancé au premier démarrage : à partir de la build 28000, `NetFx3` n'est plus une fonctionnalité. |
+| `startSysmon` | `false` | Démarre la surveillance de Sysmon au premier démarrage (`sysmon -i`), avec la fonctionnalité `Sysmon` de Windows 11 et Windows Server 2025. |
+| `sysmonConfiguration` | — | Fichier XML de configuration de Sysmon, lu pendant la construction ; absent : configuration d'origine. |
 | `addAppx` | `[]` | Applications Appx/MSIX à provisionner : `packagePath`, `dependencyPackagePaths`, `licensePath` (absent : sans licence), `regions`, `enabled`. |
 
 ### `languages` : langues
@@ -1447,6 +1449,8 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-125` | Avertissement | Retraits qui dépassent la limite `level` : ils ne sont pas faits. |
 | `NTL-COMP-126` | Avertissement | Fonction inconnue dans `protect` : elle est ignorée. |
 | `NTL-COMP-127` | Avertissement | Service désactivé par `services.changes` alors qu'une fonction protégée en a besoin. |
+| `NTL-COMP-128` | Avertissement | Sysmon démarré (`features.startSysmon`) sans la fonctionnalité `Sysmon` dans `features.enableFeatures`. |
+| `NTL-COMP-129` | Avertissement | Sysmon de Sysinternals installé avec la fonctionnalité Sysmon de Windows : Microsoft ne permet pas les deux. |
 
 ### Langues
 

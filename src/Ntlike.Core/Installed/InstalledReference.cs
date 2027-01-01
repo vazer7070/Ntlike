@@ -29,6 +29,9 @@ public sealed record ReferenceService(string Name, int Start, bool Delayed);
 /// <param name="Editions">Éditions qui la reçoivent, si l'ordinateur n'est pas connu ; null = toutes.</param>
 public sealed record ReferenceUpdate(string Name, int? Kb, bool Cumulative, int? Revision = null, IReadOnlyList<string>? Editions = null);
 
+/// <summary>Surveillance de Sysmon à démarrer. <paramref name="Configuration"/> : son fichier XML en Base64, ou null.</summary>
+public sealed record ReferenceSysmon(string? Configuration);
+
 /// <summary>Valeur ou clé voulue, avec le réglage dont elle vient. La donnée d'un secret n'y est jamais (<see cref="Hidden"/>).</summary>
 public sealed record ReferenceOperation
 {
@@ -91,6 +94,8 @@ public sealed record InstalledReference
     public IReadOnlyList<string> EnableFeatures { get; init; } = [];
 
     public string? FeatureSource { get; init; }
+
+    public ReferenceSysmon? Sysmon { get; init; }
 
     public bool LimitAccess { get; init; }
 
@@ -156,6 +161,7 @@ public sealed record InstalledReference
             EnableFeatures = Names(features.EnableFeatures),
             FeatureSource = Source(context, features.FeatureSource),
             LimitAccess = features.LimitAccess,
+            Sysmon = features.StartSysmon ? new ReferenceSysmon(Components.Sysmon.Configuration(context) is { } file && context.Inputs.TryReadBytes(file) is { } xml ? Convert.ToBase64String(xml) : null) : null,
             Services = ServiceModes(preset),
             Registry = registry,
             Languages = InstalledLanguages.Reference(context),

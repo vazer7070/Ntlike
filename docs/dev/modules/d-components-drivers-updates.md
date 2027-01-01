@@ -31,7 +31,7 @@ par `PlanContext.Inputs`, et ne produisent que des étapes de plan. Toutes les c
 | `Components/System/**`, `Templates/Components/*.ps1` | Contenu système : planification (`SystemContentPlanner`), scripts, éléments dont Windows dépend (`CriticalContent`). |
 | `Components/ImagePathGuard.cs` | Contrôle des chemins à supprimer de l'image (`ImagePathCheck`, `ImagePathVerdict`). |
 | `Components/ComponentPlanner.cs` | `RemoveComponents`, `EnableFeatures` et `ProvisionApps`. |
-| `Components/ComponentIssueCodes.cs` | Codes `NTL-COMP-001` à `NTL-COMP-020`. |
+| `Components/ComponentIssueCodes.cs` | Codes `NTL-COMP-001` à `NTL-COMP-029`. |
 | `Components/PlanningSupport.cs` (interne) | Aides communes aux trois planificateurs (problèmes sans doublon, chemins, architecture et build connues, scripts CRLF). |
 | `src/Ntlike.Core/Updates/UpdateClassifier.cs` | `UpdateClassifier`, `UpdateFileInfo`, `UpdateKindSource`. |
 | `Updates/UpdateScheduler.cs` (interne) | Calcul pur du calendrier d'intégration d'une image. |
@@ -298,6 +298,10 @@ Pour ajouter un ensemble : noms relevés dans une image, motifs précis (aucun a
   (`NTL-COMP-011`) ou refusé (`NTL-COMP-010`). Sans source, l'ajout hors ligne échoue généralement (`NTL-COMP-013`).
   Quand une mise à jour cumulative est intégrée dans l'édition, les capacités sont ajoutées avant elle (comme les
   fonctionnalités à la demande), par `IntegrateUpdates`.
+- **Sysmon** (`startSysmon`, `Components/Sysmon.cs`) : la fonctionnalité `Sysmon` n'enregistre rien avant `sysmon -i [fichier]`, lancé au premier
+  démarrage, ou par la correction d'un Windows installé si aucun service `sysmon*` ne tourne. Sources : learn.microsoft.com,
+  `sysmon/overview` et `sysmon/how-to-enable-sysmon`. Elles ne disent ni le dossier de `sysmon.exe` (cherché dans `System32`, puis dans le
+  `PATH`), ni le numéro de la première mise à jour qui l'apporte.
 - **Applications** : `/Add-ProvisionedAppxPackage` avec dépendances, licence (sinon `/SkipLicense`) et régions ; fichiers
   vérifiés quand c'est possible (`NTL-COMP-014`), extension inattendue signalée (`NTL-COMP-015`), absence de dépendances
   signalée pour information (`NTL-COMP-020`).
@@ -592,6 +596,7 @@ La plage `0xx` est réservée à la planification ; la validation du preset (mod
 | `NTL-COMP-018` | Avertissement | Composant requis par winget supprimé alors que la post-installation utilise winget. |
 | `NTL-COMP-019` | Avertissement | Winre.wim supprimé après avoir été traité. |
 | `NTL-COMP-020` | Information | Application provisionnée sans dépendance déclarée. |
+| `NTL-COMP-021` | Erreur | Configuration de Sysmon introuvable. |
 | `NTL-UPD-001` / `002` | Erreur | Paquet sans chemin / introuvable (ou `{media}` sans support). |
 | `NTL-UPD-003` | Erreur (avertissement si non vérifiable) | Extension autre que .msu/.cab ; Setup DU qui n'est pas un .cab. |
 | `NTL-UPD-004` | Avertissement | Dossier sans .msu ni .cab. |

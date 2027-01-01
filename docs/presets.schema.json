@@ -191,6 +191,16 @@
             "null"
           ]
         },
+        "startSysmon": {
+          "type": "boolean",
+          "default": false
+        },
+        "sysmonConfiguration": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "addAppx": {
           "type": "array",
           "items": {

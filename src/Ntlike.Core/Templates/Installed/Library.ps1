@@ -341,6 +341,23 @@ function Sync-NtlCapabilities {
 }
 
 function Sync-NtlFeatures {
+    Sync-NtlFeatureList
+    if (-not $NtlReference.sysmon) { return }
+    if (-not $NtlHost.Online) { Add-NtlNote 'Sysmon : seulement sur un Windows démarré.'; return }
+    if (@(Get-Service -Name 'sysmon*' -ErrorAction SilentlyContinue | Where-Object { [string]$_.Status -eq 'Running' }).Count -gt 0) { return }
+    if (-not $script:NtlApply) { Add-NtlDifference -Section 'features' -Kind 'different' -Name 'Surveillance de Sysmon' -Expected 'en marche' -Actual 'arrêtée'; return }
+    Invoke-NtlChange -NtlArea 'features' -NtlStatus 'changed' -NtlName 'Surveillance de Sysmon' -NtlDetail 'en marche' -NtlChange {
+        if (-not $NtlReference.sysmon.configuration) { Invoke-NtlTool -File 'Sysmon.exe' -Arguments @('-i'); return }
+        $file = [System.IO.Path]::GetTempFileName()
+        try {
+            [System.IO.File]::WriteAllBytes($file, [Convert]::FromBase64String($NtlReference.sysmon.configuration))
+            Invoke-NtlTool -File 'Sysmon.exe' -Arguments @('-i', $file)
+        }
+        finally { [System.IO.File]::Delete($file) }
+    }
+}
+
+function Sync-NtlFeatureList {
     $added = @($NtlReference.enableFeatures | Where-Object { $_ })
     if (-not (Test-NtlList 'features') -and $added.Count -eq 0) { return }
     $set = New-NtlHostSet 'features'

@@ -128,7 +128,7 @@ internal static class PrivacyMap
             linux.identity.rootSshKeys linux.printers.location linux.printers.description
             """),
         (PrivacyKind.Path, """
-            features.featureSource features.capabilitySource features.netFx3Installer features.addAppx languages.sources updates.packages.path updates.online.folder updates.defender drivers.sources.path
+            features.featureSource features.capabilitySource features.netFx3Installer features.sysmonConfiguration features.addAppx languages.sources updates.packages.path updates.online.folder updates.defender drivers.sources.path
             drivers.hardware deployment.upgrade.media trial.update trial.capabilitySource
             registry.regFiles settings.defaultAppAssociations settings.startLayout settings.oem.logoPath settings.appearance settings.files.source settings.oemFolder
             additions.certificates.path additions.wifiProfiles.profileFile additions.networkDrives.path additions.tasks.xmlFile additions.fonts additions.printers.driverInf
