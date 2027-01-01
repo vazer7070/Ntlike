@@ -66,7 +66,7 @@ internal static class PrivacyMap
             components.removeSystemApps components.removeTasks components.disableTasks components.enableTasks components.protect features.enableFeatures
             features.addCapabilities features.addAppx.regions languages.add languages.remove languages.default languages.fallback updates.packages.editions updates.online.build drivers.packs.manufacturer drivers.packs.model
             drivers.packs.identifiers drivers.packs.osVersion drivers.packs.sha256 drivers.removeDrivers drivers.removeInboxDrivers registry.tweaks
-            services.changes.name services.remove settings.allIntl settings.inputLocale settings.systemLocale settings.userLocale settings.uiLanguage
+            services.changes.name services.remove services.removeDependencies.name services.removeDependencies.dependencies settings.allIntl settings.inputLocale settings.systemLocale settings.userLocale settings.uiLanguage
             settings.timeZone settings.edition additions.networkDrives.letter additions.firewallRules.localPorts additions.firewallRules.remotePorts
             additions.firewallRules.service additions.environmentVariables.name additions.tasks.time additions.printers.driverName unattend.uiLanguage
             unattend.inputLocale unattend.systemLocale unattend.userLocale unattend.timeZone unattend.editionName unattend.targetDisk.models

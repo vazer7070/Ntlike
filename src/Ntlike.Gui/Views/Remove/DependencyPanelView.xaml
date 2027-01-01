@@ -21,6 +21,8 @@
       <Button DockPanel.Dock="Right" Content="Garder" Margin="8,0,0,0" Command="{Binding KeepCommand}" ToolTip="Annule le retrait qui en est la cause" />
       <Button DockPanel.Dock="Right" Content="Les retirer aussi" Margin="8,0,0,0" Command="{Binding RemoveTooCommand}"
               Visibility="{Binding CanRemoveToo, Converter={StaticResource BoolToVisibility}}" />
+      <Button DockPanel.Dock="Right" Content="Retirer la dépendance" Margin="8,0,0,0" Command="{Binding CutCommand}"
+              Visibility="{Binding CanCut, Converter={StaticResource BoolToVisibility}}" />
       <TextBlock Text="{Binding Warning, Converter={StaticResource FrenchSpacing}}" ToolTip="{Binding WarningDetail}" VerticalAlignment="Center"
                  TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
     </DockPanel>

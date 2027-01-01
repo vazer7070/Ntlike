@@ -36,12 +36,25 @@ public sealed class ServiceChange
     public ServiceStartMode StartMode { get; set; } = ServiceStartMode.Disabled;
 }
 
+/// <summary>Dépendances retirées à un service : il démarre sans elles.</summary>
+public sealed class ServiceDependencyRemoval
+{
+    /// <summary>Nom court du service.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Noms courts des services dont il ne dépend plus (<c>DependOnService</c>).</summary>
+    public List<string> Dependencies { get; set; } = new();
+}
+
 public sealed class ServiceOptions
 {
     public List<ServiceChange> Changes { get; set; } = new();
 
     /// <summary>Services supprimés de l'image : motifs sur le nom court.</summary>
     public List<string> Remove { get; set; } = new();
+
+    /// <summary>Services qui démarrent sans une dépendance désactivée ou supprimée.</summary>
+    public List<ServiceDependencyRemoval> RemoveDependencies { get; set; } = new();
 }
 
 /// <summary>Paramètres système appliqués hors ligne.</summary>

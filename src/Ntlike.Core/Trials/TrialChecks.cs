@@ -330,7 +330,7 @@ internal static partial class TrialChecks
         Add(ReportSections.Components, reference.AddApps.Count);
         Add(ReportSections.Features, reference.AddCapabilities.Count + reference.EnableFeatures.Count + (reference.Sysmon is null ? 0 : 1));
         Add(ReportSections.Tasks, reference.EnableTasks.Count(p => !p.StartsWith('!')));
-        Add(ReportSections.Services, reference.Services.Count);
+        Add(ReportSections.Services, reference.Services.Count + reference.ServiceDependencies.Count);
         Add(ReportSections.Updates, reference.Updates.Count);
         foreach (var section in reference.Registry.GroupBy(o => o.Section, StringComparer.Ordinal))
         {

@@ -1,3 +1,4 @@
+using Ntlike.Core.Components.Dependencies;
 using Ntlike.Core.Components.Protections;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
@@ -52,7 +53,7 @@ public static class SystemContentPlanner
 
         AddTaskHooks(context, RemovalLists.Of(context.Preset, RemovalList.DisabledTasks), enable: false);
         AddTaskHooks(context, context.Preset.Components?.EnableTasks ?? [], enable: true);
-        return ComponentPlanner.RemovePaths(context).Concat(new[]
+        return new[] { ServiceDependenciesStep(context) }.OfType<PlanStep>().Concat(ComponentPlanner.RemovePaths(context)).Concat(new[]
         {
             HiveStep(context, RemovalList.SystemApps, "system-apps-remove", "applications système", "SystemApps.ps1", OfflineHiveKind.Software, "software"),
             HiveStep(context, RemovalList.Tasks, "tasks-remove", "tâches planifiées", "Tasks.ps1", OfflineHiveKind.Software, "software"),
@@ -192,6 +193,30 @@ public static class SystemContentPlanner
                 new PowerShellAction(SystemScripts.Build(context, template, ("patterns", patterns), SystemScripts.Protected(context, list), (variable, SystemScripts.HiveName(hive, null))))
                 {
                     Description = $"Supprime {label} : {PlanningSupport.FormatList(patterns, 10)}",
+                },
+            ],
+            scope: null);
+    }
+
+    /// <summary>Dépendances retirées, avant les fichiers et les services : ceux dont plus rien n'a besoin ne sont ni signalés ni conservés.</summary>
+    private static PlanStep? ServiceDependenciesStep(PlanContext context)
+    {
+        var removals = ServiceDependencies.Of(context.Preset);
+        return removals.Count == 0 ? null : RegistryPlanner.BuildHiveStep(
+            context,
+            context.RequireTarget(),
+            "services-dependencies",
+            "Dépendances de services retirées",
+            PlanPhase.RemoveComponents,
+            [OfflineHiveKind.System],
+            [
+                new PowerShellAction(SystemScripts.Build(
+                    context,
+                    "ServiceDependencies.ps1",
+                    ("dependencies", removals.SelectMany(r => r.Dependencies.Select(d => $"{r.Service}|{d}")).ToList()),
+                    ("system", SystemScripts.HiveName(OfflineHiveKind.System, null))))
+                {
+                    Description = $"Retire des dépendances à : {PlanningSupport.FormatList(removals.Select(r => r.Service).ToList(), 10)}",
                 },
             ],
             scope: null);

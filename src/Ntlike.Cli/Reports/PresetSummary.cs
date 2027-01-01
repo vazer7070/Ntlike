@@ -206,6 +206,7 @@ internal static partial class PresetSummary
             return $"{c.Name} : {CatalogShowCommand.StartModeLabel(c.StartMode)}{(name is null ? string.Empty : $" — {name}")}";
         }));
         yield return List("Services supprimés", options.Remove.Select(s => ServiceCatalog.Default.FindByServiceName(s)?.Name is { } name ? $"{s} — {name}" : s));
+        yield return List("Dépendances retirées", options.RemoveDependencies.Select(r => $"{r.Name} ne dépend plus de {string.Join(", ", r.Dependencies)}"));
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeSettings(SystemSettingsOptions options)

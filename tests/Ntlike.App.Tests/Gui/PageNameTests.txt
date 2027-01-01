@@ -95,6 +95,9 @@ services.changes
 services.changes[].name
 services.changes[].startMode
 services.remove
+services.removeDependencies
+services.removeDependencies[].name
+services.removeDependencies[].dependencies
 settings.files[].source
 settings.files[].targets
 settings.oem

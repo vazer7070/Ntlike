@@ -44,6 +44,23 @@ public class ServiceNeedsTests
         Assert.Equal(["RpcSs", "HTTP", "DcomLaunch", "Fax"], preset.Services.Remove);
     }
 
+    /// <summary>Une dépendance retirée n'est plus gardée pour la fonction protégée.</summary>
+    [Fact]
+    public void ARemovedDependency_IsNoLongerKept()
+    {
+        var preset = new Preset
+        {
+            Components = { Protect = ["printing"] },
+            Services = { Remove = ["Contoso"] },
+        };
+        var image = new ServiceNeeds([new ImageServiceInfo("Spooler") { Dependencies = ["Contoso"] }, new ImageServiceInfo("Contoso")]);
+        Assert.Empty(RemovalPatterns.Parse(EffectiveRemovals.Of(preset, services: image).Preset.Services.Remove).Remove);
+
+        preset.Services.RemoveDependencies = [new ServiceDependencyRemoval { Name = "spooler", Dependencies = ["contoso"] }];
+
+        Assert.Equal(["Contoso"], RemovalPatterns.Parse(EffectiveRemovals.Of(preset, services: image).Preset.Services.Remove).Remove);
+    }
+
     /// <summary>Le niveau garde la chaîne des services de Windows Update ; ce n'est pas une fonction protégée.</summary>
     [Fact]
     public void KeepUpdates_KeepsTheChain()

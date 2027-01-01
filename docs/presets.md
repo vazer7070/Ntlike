@@ -299,6 +299,7 @@ de déploiement réseau reçoit aussi les pilotes (pas les mises à jour) qui vi
 | `registry.operations` | `[]` | Opérations personnalisées (tableau suivant). |
 | `services.changes` | `[]` | Services à modifier : `name` (nom court, par exemple `DiagTrack`) et `startMode` (`disabled` par défaut, `manual`, `automatic`, `automaticDelayed`, `boot`, `system`). |
 | `services.remove` | `[]` | Services et pilotes à supprimer de l'image, par leur nom court ; motifs à jokers acceptés. |
+| `services.removeDependencies` | `[]` | Services qui démarrent sans un autre, désactivé ou supprimé : `name` (nom court) et `dependencies` (noms courts retirés de `DependOnService`, dans l'image et sur un Windows installé). |
 
 Une opération de registre (`registry.operations[]`) comprend :
 

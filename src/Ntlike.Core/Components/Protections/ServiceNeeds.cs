@@ -1,3 +1,4 @@
+using Ntlike.Core.Components.Dependencies;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
 
@@ -19,6 +20,13 @@ public sealed class ServiceNeeds
     {
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _byName = services.ToLookup(s => s.Name, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Les mêmes services, sans les dépendances que le preset leur retire.</summary>
+    public ServiceNeeds Without(Preset preset)
+    {
+        var services = ServiceDependencies.Apply(preset, _services);
+        return ReferenceEquals(services, _services) ? this : new ServiceNeeds(services);
     }
 
     /// <summary>Services de la fonction présents dans l'image, et ceux dont ils dépendent, de proche en proche.</summary>

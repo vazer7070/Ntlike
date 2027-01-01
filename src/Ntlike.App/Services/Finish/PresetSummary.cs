@@ -140,6 +140,7 @@ public static class PresetSummary
             IssuePages.Services,
             Count(preset.Services.Changes.Count(c => HasText(c?.Name)), "service modifié", "services modifiés"),
             Count(Filled(preset.Services.Remove), "service supprimé", "services supprimés"),
+            Count(preset.Services.RemoveDependencies.Where(r => HasText(r?.Name)).Sum(r => Math.Max(1, r.Dependencies.Count)), "dépendance retirée", "dépendances retirées"),
             Count(additions.Services.Count(s => s is { Enabled: true }), "service ajouté", "services ajoutés"));
         Add(
             IssuePages.Registry,

@@ -81,7 +81,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         _selectedTab = Tabs[0];
         _outcome = new RemovalOutcome(Session.Preset, _catalogs.Bundles);
         Protections = new ProtectionListViewModel(() => Session.Preset, Changed);
-        Links = new DependencyPanelViewModel(RemoveToo, KeepCauses);
+        Links = new DependencyPanelViewModel(RemoveToo, KeepCauses, Cut);
         ImageStatus = new ImageStatusViewModel(session, messenger);
         Patterns = new PatternListViewModel(
             ComponentGroups.All.Select(g => new PatternSource(
@@ -658,6 +658,14 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     private void RemoveToo(IReadOnlyList<DependencyItem> items)
     {
         if (DependencyEdits.Remove(Session.Preset, items, _outcome.IsRemoved))
+        {
+            Changed();
+        }
+    }
+
+    private void Cut(IReadOnlyList<DependencyLink> links)
+    {
+        if (DependencyEdits.Cut(Session.Preset, links))
         {
             Changed();
         }

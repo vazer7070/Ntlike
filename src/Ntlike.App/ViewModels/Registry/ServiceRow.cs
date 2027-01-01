@@ -116,11 +116,17 @@ public sealed partial class ServiceRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsKept), nameof(Choice))]
     private string? _keptReason;
 
-    /// <summary>« Conservé », ou l'ensemble qui décide du sort du service.</summary>
+    /// <summary>Services dont le preset retire la dépendance à celui-ci.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChosen), nameof(Choice), nameof(ToolTip))]
+    private IReadOnlyList<string> _removedDependencies = [];
+
+    /// <summary>« Conservé », l'ensemble qui décide du sort du service, ou les dépendances retirées.</summary>
     public string? Choice => (Removal.Reason ?? KeptReason) is { } reason ? reason
         : IsKept ? "Conservé"
         : IsRemoved && Removal.Bundle is { } remover ? "Supprimé : " + remover
         : DisablingBundle is { } disabler ? "Désactivé : " + disabler
+        : RemovedDependencies.Count > 0 && !IsRemoved ? "Sans dépendre de " + string.Join(", ", RemovedDependencies)
         : null;
 
     /// <summary>Protégé par un motif <c>!</c> ou par une fonction protégée.</summary>
@@ -143,7 +149,7 @@ public sealed partial class ServiceRow : ObservableObject
     public string? RemovalToolTip =>
         !IsRemoved || Removal.Pattern is not { } pattern || pattern.Equals(Name, StringComparison.OrdinalIgnoreCase) ? null : $"Motif : {pattern}";
 
-    public bool IsChosen => PlannedMode is not null || IsRemoved;
+    public bool IsChosen => PlannedMode is not null || IsRemoved || RemovedDependencies.Count > 0;
 
     /// <summary>Mise en garde du validateur, ou null.</summary>
     [ObservableProperty]
@@ -157,7 +163,7 @@ public sealed partial class ServiceRow : ObservableObject
             {
                 DisplayName == Name ? null : Name,
                 Dependents.Count == 0 ? null : "Requis par : " + ListOf(Dependents),
-                Image is not { Dependencies.Count: > 0 } ? null : "Dépend de : " + ListOf(Image.Dependencies),
+                Image?.Dependencies.Except(RemovedDependencies, StringComparer.OrdinalIgnoreCase).ToList() is not { Count: > 0 } needed ? null : "Dépend de : " + ListOf(needed),
                 Image?.IsPerUser == true || Entry?.IsUserServiceTemplate == true ? "Un exemplaire par utilisateur" : null,
                 DefaultMode is { } mode && Image is not null && mode != Image.StartMode ? "Mode d'origine : " + ModeLabel(mode) : null,
                 string.IsNullOrWhiteSpace(Image?.Account) ? null : "Compte : " + Image.Account,

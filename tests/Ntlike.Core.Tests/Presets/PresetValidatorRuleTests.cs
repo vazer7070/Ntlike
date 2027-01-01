@@ -186,6 +186,8 @@ public class PresetValidatorRuleTests
         ["REG-111 BypassNRO récent"] = new("NTL-REG-111", Warning, p => p.Registry.Tweaks.Add("oobe.bypass-nro"), "registry.tweaks[0]", Build26200),
         ["SVC-101 nom vide"] = new("NTL-SVC-101", Error, p => p.Services.Changes.Add(new ServiceChange { Name = "" }), "services.changes[0].name"),
         ["SVC-102 nom invalide"] = new("NTL-SVC-102", Error, p => p.Services.Changes.Add(new ServiceChange { Name = @"Services\DiagTrack" }), "services.changes[0].name"),
+        ["SVC-101 dépendance retirée sans service"] = new("NTL-SVC-101", Error, p => p.Services.RemoveDependencies.Add(new ServiceDependencyRemoval { Dependencies = ["Spooler"] }), "services.removeDependencies[0].name"),
+        ["SVC-102 dépendance invalide"] = new("NTL-SVC-102", Error, p => p.Services.RemoveDependencies.Add(new ServiceDependencyRemoval { Name = "Fax", Dependencies = [@"a\b"] }), "services.removeDependencies[0].dependencies[0]"),
         ["SVC-103 doublon"] = new("NTL-SVC-103", Warning, p => p.Services.Changes.AddRange([new ServiceChange { Name = "DiagTrack" }, new ServiceChange { Name = "diagtrack", StartMode = ServiceStartMode.Manual }]), "services.changes[1].name"),
         ["SVC-104 service critique"] = new("NTL-SVC-104", Warning, p => p.Services.Changes.Add(new ServiceChange { Name = "wuauserv" }), "services.changes[0].startMode"),
         ["SVC-105 démarrage pilote"] = new("NTL-SVC-105", Warning, p => p.Services.Changes.Add(new ServiceChange { Name = "DiagTrack", StartMode = ServiceStartMode.Boot }), "services.changes[0].startMode"),

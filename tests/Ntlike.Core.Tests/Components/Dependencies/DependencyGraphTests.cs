@@ -68,6 +68,13 @@ public sealed class DependencyGraphTests : IDisposable
         Assert.Equal(["Spooler-RpcSs"], Broken(p => p.Services = new ServiceOptions { Remove = ["Rpc*"] }, null).Where(b => b.StartsWith("Spooler", StringComparison.Ordinal)));
         Assert.Contains("Spooler-HTTP", Broken(p => p.Services.Changes = [new ServiceChange { Name = "http", StartMode = ServiceStartMode.Disabled }], null));
 
+        // Un service démarre sans une dépendance retirée ; une fonction du catalogue garde la sienne.
+        Assert.DoesNotContain("Spooler-HTTP", Broken(p => p.Services = new ServiceOptions
+        {
+            Remove = ["HTTP"],
+            RemoveDependencies = [new ServiceDependencyRemoval { Name = "spooler", Dependencies = ["http"] }],
+        }, null));
+
         // Fichiers : contenu entier d'un dossier protégé, dossier dont le contenu est libre, programme d'un service.
         Assert.Contains(@"print-Windows\System32\spool", Broken(p => p.Components.RemovePaths = [@"Windows\System32\spool\drivers"], null));
         Assert.Empty(Broken(p => p.Components.RemovePaths = [@"Windows\SysWOW64\autre.dll"], null));
@@ -79,7 +86,7 @@ public sealed class DependencyGraphTests : IDisposable
         {
             var preset = new Preset();
             arrange(preset);
-            return graph.Broken(DependencyGraph.RemovedBy(EffectiveRemovals.Of(preset, null, Functions)), among?.SelectMany(n => graph.Find(DependencyKind.Service, n)))
+            return graph.Broken(DependencyGraph.RemovedBy(EffectiveRemovals.Of(preset, null, Functions)), among?.SelectMany(n => graph.Find(DependencyKind.Service, n)), ServiceDependencies.CutBy(preset))
                 .Select(b => $"{b.Item.Name}-{b.Cause.Name}").ToList();
         }
     }

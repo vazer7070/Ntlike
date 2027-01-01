@@ -29,6 +29,20 @@ public static class DependencyEdits
         return changed;
     }
 
+    /// <summary>Retire ces dépendances entre services : chacun démarre sans elles.</summary>
+    /// <returns>Vrai si le preset a changé.</returns>
+    public static bool Cut(Preset preset, IEnumerable<DependencyLink> links)
+    {
+        ArgumentNullException.ThrowIfNull(links);
+        var changed = false;
+        foreach (var link in links)
+        {
+            changed |= ServiceDependencies.Add(preset, link.Item.Name, link.Needs[0].Name);
+        }
+
+        return changed;
+    }
+
     /// <summary>Conserve ces éléments : leur propre retrait est annulé, un motif plus large ne les prend plus.</summary>
     /// <param name="isRemoved">Sort d'un élément dans le preset donné, modifications comprises.</param>
     /// <returns>Vrai si le preset a changé.</returns>

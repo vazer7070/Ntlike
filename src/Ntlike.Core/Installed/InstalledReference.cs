@@ -21,6 +21,9 @@ public sealed record ReferenceApp(string Name, string? Match);
 /// <summary>Mode de démarrage voulu : <c>Start</c> du registre, et le différé.</summary>
 public sealed record ReferenceService(string Name, int Start, bool Delayed);
 
+/// <summary>Dépendances que le service n'a plus.</summary>
+public sealed record ReferenceServiceDependencies(string Name, IReadOnlyList<string> Dependencies);
+
 /// <summary>Mise à jour que le preset installe.</summary>
 /// <param name="Name">Numéro KB et type.</param>
 /// <param name="Kb">Numéro KB.</param>
@@ -103,6 +106,8 @@ public sealed record InstalledReference
 
     public IReadOnlyList<ReferenceService> Services { get; init; } = [];
 
+    public IReadOnlyList<ReferenceServiceDependencies> ServiceDependencies { get; init; } = [];
+
     public IReadOnlyList<ReferenceOperation> Registry { get; init; } = [];
 
     /// <summary>Écrit les réglages <c>HKCU\Software\Classes</c> à la première session d'un nouveau compte ; null s'il n'y en a pas.</summary>
@@ -166,6 +171,7 @@ public sealed record InstalledReference
             Sysmon = features.StartSysmon ? new ReferenceSysmon(Components.Sysmon.Configuration(context) is { } file && context.Inputs.TryReadBytes(file) is { } xml ? Convert.ToBase64String(xml) : null) : null,
             EnableTasks = RemovalPatterns.Parse(preset.Components?.EnableTasks).IsEmpty ? [] : RemovalPatterns.Normalize(preset.Components?.EnableTasks),
             Services = ServiceModes(preset),
+            ServiceDependencies = [.. Components.Dependencies.ServiceDependencies.Of(preset).Select(r => new ReferenceServiceDependencies(r.Service, r.Dependencies))],
             Registry = registry,
             Languages = InstalledLanguages.Reference(context),
             Edition = edition,

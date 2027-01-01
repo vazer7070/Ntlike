@@ -428,6 +428,7 @@ function Sync-NtlPackages {
 
 function Sync-NtlPaths {
     if (-not (Test-NtlList 'paths')) { return }
+    Sync-NtlServiceDependencies
     $NtlBefore = {
         param($label)
         $folder = (Join-Path $NtlHost.Mount $label)
@@ -436,7 +437,31 @@ function Sync-NtlPaths {
     Invoke-NtlPaths -patterns @(Get-NtlPatterns 'paths') -protected @(Get-NtlProtected 'paths') -services @(Get-NtlProtected 'services') -system $NtlHost.System -mount $NtlHost.Mount
 }
 
+function Sync-NtlServiceDependencies {
+    # Avant les retraits de fichiers et de services : un service qui n'a plus besoin d'un autre ne le garde pas.
+    foreach ($entry in @($NtlReference.serviceDependencies)) {
+        if (-not $entry) { continue }
+        $key = (Get-NtlKey 'HKLM\SYSTEM\CurrentControlSet\Services') + '\' + $entry.name
+        $current = @([Ntlike.Offline.Registry]::Read($key, 'DependOnService') | Where-Object { $_ })
+        $found = @($current | Where-Object { @($entry.dependencies) -contains $_ })
+        if ($found.Count -eq 0) { continue }
+        $detail = 'ne dépend plus de ' + ($found -join ', ')
+        if (-not $script:NtlApply) { Add-NtlDifference -Section 'services' -Kind 'different' -Name $entry.name -Expected $detail -Actual ('dépend de ' + ($current -join ', ')); continue }
+        Invoke-NtlChange -NtlArea 'services' -NtlStatus 'changed' -NtlName $entry.name -NtlDetail $detail -NtlChange {
+            $left = [string[]]@($current | Where-Object { $found -notcontains $_ })
+            if ($left.Count -eq 0) { [void][Ntlike.Offline.Registry]::DeleteValue($key, 'DependOnService') }
+            else { [Ntlike.Offline.Registry]::Write($key, 'DependOnService', $left) }
+            # Le gestionnaire garde l'ancienne liste en mémoire, sauf s'il l'apprend lui-même ; « + » y désigne un groupe.
+            if ($NtlHost.Online) {
+                $groups = @([Ntlike.Offline.Registry]::Read($key, 'DependOnGroup') | Where-Object { $_ } | ForEach-Object { '+' + $_ })
+                $null = & (Join-Path $env:SystemRoot 'System32\sc.exe') config $entry.name 'depend=' $(if ($left.Count + $groups.Count -eq 0) { '/' } else { @($left + $groups) -join '/' })
+            }
+        }
+    }
+}
+
 function Sync-NtlServices {
+    Sync-NtlServiceDependencies
     if (Test-NtlList 'services') {
         $NtlBefore = {
             param($label)

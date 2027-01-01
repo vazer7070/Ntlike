@@ -75,7 +75,7 @@ public sealed partial class ServicesViewModel : PageViewModel
         _validator = validator;
         _removals = removals;
         _outcome = new RemovalOutcome(Session.Preset, removals.Bundles);
-        Links = new DependencyPanelViewModel(RemoveToo, KeepCauses);
+        Links = new DependencyPanelViewModel(RemoveToo, KeepCauses, Cut);
         ImageStatus = new ImageStatusViewModel(session, messenger);
         Patterns = new StringListEditorViewModel(() => Session.Preset.Services.Remove, OnPatternsChanged) { EmptyText = "Aucun motif" };
         ReloadWithPreset(Reload);
@@ -249,6 +249,7 @@ public sealed partial class ServicesViewModel : PageViewModel
         foreach (var row in Selection)
         {
             WriteMode(row.Name, null);
+            ServiceDependencies.Restore(Session.Preset, row.Name);
         }
 
         EditRemovals(Selection, RemovalListEditor.Restore);
@@ -392,6 +393,7 @@ public sealed partial class ServicesViewModel : PageViewModel
             .Concat(_catalog.Entries.Select(e => e.ServiceName))
             .Concat(Changes.Where(c => c is not null).Select(c => (c.Name ?? string.Empty).Trim()))
             .Concat(Session.Preset.Services.Remove.Where(p => !string.IsNullOrWhiteSpace(p) && !RemovalPatterns.IsKeep(p) && !Wildcard.HasWildcards(p)).Select(RemovalPatterns.Bare))
+            .Concat(ServiceDependencies.Of(Session.Preset).Select(r => r.Service))
             .Concat(_added)
             .Concat(_image.Count == 0 ? _bundled : [])
             .Distinct(StringComparer.OrdinalIgnoreCase);
@@ -439,8 +441,10 @@ public sealed partial class ServicesViewModel : PageViewModel
         RemoveCommand.NotifyCanExecuteChanged();
         var own = new RemovalRules(Session.Preset.Services.Remove, []);
         var all = new RemovalRules(Session.Preset.Services.Remove, RemovalCatalogs.PatternsOf(active, b => b.RemoveServices));
+        var cut = ServiceDependencies.Of(Session.Preset).ToDictionary(r => r.Service, r => r.Dependencies, StringComparer.OrdinalIgnoreCase);
         foreach (var row in _all)
         {
+            row.RemovedDependencies = cut.GetValueOrDefault(row.Name.Trim()) ?? [];
             row.Mode = modes.TryGetValue(row.Name.Trim(), out var mode) ? mode : null;
 
             // Un ensemble ne touche ni un service que l'image n'a pas, ni un service dont le preset règle le démarrage.
@@ -477,7 +481,7 @@ public sealed partial class ServicesViewModel : PageViewModel
         }
 
         var names = row.Dependents.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var broken = _all.Where(r => names.Contains(r.Name) && !r.IsRemoved && (r.PlannedMode ?? r.CurrentMode) != ServiceStartMode.Disabled).Select(r => r.Name).ToList();
+        var broken = _all.Where(r => names.Contains(r.Name) && !r.IsRemoved && !r.RemovedDependencies.Contains(row.Name.Trim(), StringComparer.OrdinalIgnoreCase) && (r.PlannedMode ?? r.CurrentMode) != ServiceStartMode.Disabled).Select(r => r.Name).ToList();
         return broken.Count == 0 ? null
             : $"Ne démarreront plus : {string.Join(", ", broken.Take(4))}" + (broken.Count > 4 ? $"… ({broken.Count})" : string.Empty);
     }
@@ -496,6 +500,14 @@ public sealed partial class ServicesViewModel : PageViewModel
     private void RemoveToo(IReadOnlyList<DependencyItem> items)
     {
         if (DependencyEdits.Remove(Session.Preset, items, _outcome.IsRemoved))
+        {
+            AfterChange();
+        }
+    }
+
+    private void Cut(IReadOnlyList<DependencyLink> links)
+    {
+        if (DependencyEdits.Cut(Session.Preset, links))
         {
             AfterChange();
         }

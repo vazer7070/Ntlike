@@ -317,6 +317,66 @@ public class SystemContentPlannerTests
         Assert.Contains("Motifs sans correspondance : Absent.", result.Output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ADependencyLeavesEveryControlSetAndTheServiceIsNoLongerNamed()
+    {
+        if (!OfflineImageHarness.Available)
+        {
+            return;
+        }
+
+        using var image = new OfflineImageHarness();
+        foreach (var set in new[] { @"NTLIKE_SYSTEM\ControlSet001\Services\", @"NTLIKE_SYSTEM\ControlSet002\Services\" })
+        {
+            image.AddNumber(set + "Spooler", "Type", 272);
+            image.AddNumber(set + "Fax", "Type", 16);
+            image.AddList(set + "Fax", "DependOnService", "RpcSs", "spooler");
+            image.AddNumber(set + "Seul", "Type", 16);
+            image.AddList(set + "Seul", "DependOnService", "Spooler");
+        }
+
+        Action<Preset> arrange = p =>
+        {
+            p.Services.Remove = ["Spooler"];
+            p.Services.RemoveDependencies =
+            [
+                new ServiceDependencyRemoval { Name = "Fax", Dependencies = ["Spooler"] },
+                new ServiceDependencyRemoval { Name = "Seul", Dependencies = ["Spooler"] },
+                new ServiceDependencyRemoval { Name = "Absent", Dependencies = ["Spooler"] },
+            ];
+        };
+        var result = image.Run(Step(arrange, "services-dependencies"));
+        var values = result.Registry.Where(l => l.Contains("DependOnService", StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, values.Count);
+        Assert.All(values, l => Assert.Contains("Fax", l, StringComparison.Ordinal));
+        Assert.All(values, l => Assert.Contains("RpcSs", l, StringComparison.Ordinal));
+        Assert.All(values, l => Assert.DoesNotContain("spooler", l, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("Fax ne dépend plus de spooler.", result.Output, StringComparison.Ordinal);
+        Assert.Contains("Absent ne dépendait pas de Spooler.", result.Output, StringComparison.Ordinal);
+
+        var cut = Step(arrange, "services-dependencies");
+        var scripts = new[] { cut, Step(arrange, "services-remove") }.Select(s => Assert.Single(s.Actions.OfType<PowerShellAction>()).Script).ToList();
+        cut.Actions.Clear();
+        cut.Actions.Add(new PowerShellAction(string.Join("\n", scripts)));
+        result = image.Run(cut);
+        Assert.Contains("Retiré : Spooler", result.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("ne démarreront plus", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DependenciesAreRemovedBeforeTheFilesAndTheServices()
+    {
+        var preset = new Preset();
+        preset.Services.Remove = ["Spooler"];
+        preset.Components.RemovePaths = [@"Windows\System32\spoolsv.exe"];
+        preset.Services.RemoveDependencies = [new ServiceDependencyRemoval { Name = "Fax", Dependencies = ["Spooler"] }];
+        var context = TestContexts.Create(preset);
+        var steps = SystemContentPlanner.Remove(context).ToList();
+        PlanAssert.WellFormed(steps, context.Issues);
+        Assert.Equal(["services-dependencies", "paths-remove", "services-remove"], steps.Select(s => s.Id.Split(':')[1]));
+        ScriptChecks.AssertPowerShell51(Assert.Single(steps[0].Actions.OfType<PowerShellAction>()).Script);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -136,6 +136,9 @@ changes = Services | Service
 changes[].name = Nom court
 changes[].startMode = Démarrage
 remove = Services supprimés | Service supprimé | Retraits | Retrait
+removeDependencies = Dépendances retirées | Dépendance retirée
+removeDependencies[].name = Service
+removeDependencies[].dependencies = Dépendances retirées | Dépendance retirée
 
 [settings]
 files = Fichiers à copier | Fichier

@@ -17,6 +17,7 @@ public sealed class RemovalOutcome
     private readonly RemovalLevel _level;
     private readonly bool _isGuarded;
     private Func<DependencyItem, bool>? _isRemoved;
+    private Func<DependencyLink, bool>? _isCut;
 
     /// <param name="services">Services de l'image montée, ou null.</param>
     public RemovalOutcome(Preset preset, BundleCatalog bundles, ServiceNeeds? services = null)
@@ -44,6 +45,9 @@ public sealed class RemovalOutcome
 
         return removed;
     }
+
+    /// <summary>Vrai si le preset retire cette dépendance d'un service.</summary>
+    public bool IsCut(DependencyLink link) => (_isCut ??= ServiceDependencies.CutBy(Removals.Preset))(link);
 
     /// <summary>Vrai si rien n'empêche ce retrait : ni le niveau, ni une fonction protégée.</summary>
     public bool CanRemove(DependencyItem item)

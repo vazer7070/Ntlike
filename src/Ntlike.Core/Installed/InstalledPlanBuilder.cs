@@ -294,7 +294,7 @@ public static class InstalledPlanBuilder
         "capabilities" => reference.Remove.ContainsKey("capabilities") || reference.AddCapabilities.Count > 0,
         "features" => reference.Remove.ContainsKey("features") || reference.EnableFeatures.Count > 0 || reference.Sysmon is not null,
         "tasks" => reference.Remove.ContainsKey("tasks") || reference.Remove.ContainsKey("disabledTasks") || reference.EnableTasks.Count > 0,
-        "services" => reference.Remove.ContainsKey("services") || reference.Services.Count > 0,
+        "services" => reference.Remove.ContainsKey("services") || reference.Services.Count > 0 || reference.ServiceDependencies.Count > 0,
         _ => reference.Remove.ContainsKey(section),
     };
 
