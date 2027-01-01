@@ -217,6 +217,12 @@ public sealed class BuildPlan
     /// <summary>Problèmes de validation et avertissements de planification.</summary>
     public List<ValidationIssue> Issues { get; init; } = new();
 
+    /// <summary>
+    /// Passages écrits par l'auteur du preset qui ont la forme d'un secret (<see cref="Execution.SecretMasker.GivenIn"/>) ; null si le plan ne vient
+    /// pas d'un preset.
+    /// </summary>
+    internal IReadOnlyList<string>? GivenSecrets { get; init; }
+
     /// <summary>Rang de la première étape qui suit les images et l'ISO : kits, serveurs, publications.</summary>
     internal int PublicationIndex { get; set; }
 

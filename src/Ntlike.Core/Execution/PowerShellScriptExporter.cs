@@ -515,8 +515,8 @@ public sealed class PowerShellScriptExporter
         /// <summary>
         /// Données sensibles écrites sans chiffrement dans le script : contenus sensibles inclus à la demande, valeurs de
         /// registre non marquées sensibles dont le nom évoque un secret (<see cref="SecretMasker.IsSensitiveName"/>) ou dont la
-        /// donnée en contient un, fichiers non marqués sensibles, lignes de commande et scripts PowerShell dont le texte
-        /// contient un secret (valeur connue ou forme détectée par <see cref="SecretMasker"/>).
+        /// donnée en contient un, lignes de commande qui en contiennent un (valeur connue ou forme détectée par
+        /// <see cref="SecretMasker"/>), fichiers non marqués sensibles et scripts PowerShell (<see cref="HoldsSecret"/>).
         /// </summary>
         private List<string> ClearTextSecrets()
         {
@@ -531,7 +531,7 @@ public sealed class PowerShellScriptExporter
                         case WriteTextFileAction { Sensitive: true } file when _options.IncludeSensitiveContent:
                             items.Add("contenu du fichier " + file.Path);
                             break;
-                        case WriteTextFileAction { Sensitive: false } file when !string.Equals(Mask(file.Content), file.Content ?? string.Empty, StringComparison.Ordinal):
+                        case WriteTextFileAction { Sensitive: false } file when HoldsSecret(file.Content):
                             items.Add("contenu du fichier " + file.Path + " (non marqué sensible)");
                             break;
                         case ApplyRegistryAction registry when RegistryOperationCheck.FirstProblem(registry.Operations, _masker) is null:
@@ -540,7 +540,7 @@ public sealed class PowerShellScriptExporter
                         case RunProcessAction process when !string.Equals(Mask(ActionText.CommandLineText(process)), ActionText.CommandLineText(process), StringComparison.Ordinal):
                             items.Add($"ligne de commande de {ActionText.ProgramName(process.FileName)} (étape {step.Id})");
                             break;
-                        case PowerShellAction script when !string.Equals(Mask(script.Script), script.Script ?? string.Empty, StringComparison.Ordinal):
+                        case PowerShellAction script when HoldsSecret(script.Script):
                             items.Add($"script PowerShell de l'étape {step.Id}");
                             break;
                     }
@@ -549,6 +549,15 @@ public sealed class PowerShellScriptExporter
 
             return items.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
+
+        /// <summary>
+        /// Le texte contient un secret connu, ou ce que l'auteur du preset a écrit sous la forme d'un secret. Les scripts de NTLike ont des variables
+        /// et des paramètres de cette forme (<c>$password = …</c>) : elle ne dit rien d'eux.
+        /// </summary>
+        private bool HoldsSecret(string? text) =>
+            _plan.GivenSecrets is { } given
+                ? _masker.ContainsKnown(text) || SecretMasker.Repeats(text, given)
+                : text is not null && !string.Equals(Mask(text), text, StringComparison.Ordinal);
 
         /// <summary>
         /// Valeurs (<c>clé\nom</c>) écrites avec leur donnée dans le script alors qu'elle paraît secrète : nom évocateur
