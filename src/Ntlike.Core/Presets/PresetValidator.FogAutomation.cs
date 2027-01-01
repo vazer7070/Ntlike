@@ -134,9 +134,22 @@ public static partial class PresetValidator
                     "Réglages Active Directory de FOG demandés sans domaine.");
             }
 
-            if (!hasGroups && FogTargetDisk.From(publish.TargetDisk) is not null)
+            if (FogTargetDisk.From(publish.TargetDisk) is not null && !FogRegistrationPlugin.IsRequested(P))
             {
-                Info("NTL-FOG-072", "deployment.fog.publish.targetDisk", "Sans groupe, la règle du disque ne sert qu'à l'import des postes.");
+                if (!hasGroups)
+                {
+                    Info("NTL-FOG-072", "deployment.fog.publish.targetDisk", "Sans groupe, la règle du disque ne sert qu'à l'import des postes.");
+                }
+
+                // FOG déploie un poste inconnu dès son inscription, avant que NTLike puisse écrire la règle dans sa fiche.
+                if (f.Registration is { Enabled: true, DeployImmediately: true })
+                {
+                    FogWarning(
+                        "NTL-FOG-073",
+                        "deployment.fog.registration.plugin.enabled",
+                        "Un poste inconnu est déployé sans la règle du disque.",
+                        "Cochez « Finir l'inscription par l'extension NTLike du serveur ».");
+                }
             }
 
             if (!hasGroups && (publish.GroupActiveDirectory || Has(publish.GroupKernelArguments)))
