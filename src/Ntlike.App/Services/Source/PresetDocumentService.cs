@@ -406,12 +406,10 @@ public sealed class PresetDocumentService
 
     private void Remember(string path)
     {
-        var settings = _session.Settings;
-        settings.AddRecentPreset(path);
-        settings.LastPresetDirectory = Path.GetDirectoryName(path);
+        _session.Remember(path);
         try
         {
-            _settingsStore.Save(settings);
+            _settingsStore.Save(_session.Settings);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
