@@ -121,7 +121,6 @@ internal static partial class UnattendText
         ["NTL-DOM-015"] = "Nom de groupe de travail invalide.",
         ["NTL-DOM-016"] = "Cette unité est dans un autre domaine.",
         ["NTL-DOM-018"] = "Valeur ramenée dans les limites acceptées.",
-        ["NTL-DOM-020"] = "Le poste rejoint le domaine sous un nom aléatoire et le garde.",
         ["NTL-DOM-021"] = "Ignorée : elle se choisit à la création du fichier.",
         ["NTL-DOM-022"] = "Ignoré : FOG utilise les paramètres de l'hôte.",
         ["NTL-DOM-025"] = "Ignorés dans ce mode.",

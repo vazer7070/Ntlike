@@ -182,22 +182,24 @@ public static class DomainPlanner
     /// extrait SetupComplete renomme le poste hors domaine, avant les logiciels et les scripts, dont les conditions portent sur
     /// ce nom. L'extrait de jonction après l'installation reprend ce nom, demande lui-même le redémarrage et ne renomme le poste
     /// que si ce premier essai a échoué. Avec une jonction pendant l'installation (Unattend, hors ligne, FOG), le poste n'est
-    /// pas renommé (NTL-DOM-020, NTL-DOM-011, NTL-DOM-027).
+    /// pas renommé (NTL-DOM-020, NTL-DOM-011, NTL-DOM-027) ; un nom saisi est pourtant comparé à celui d'un compte créé d'avance.
     /// </summary>
     private static void PlanComputerNamePattern(PlanContext context, DomainJoinOptions domain)
     {
-        if (domain.Mode is not (DomainJoinMode.None or DomainJoinMode.Workgroup or DomainJoinMode.PostSetup))
+        // Une jonction par le fichier de réponses ne reste qu'avec un compte créé d'avance : le nom saisi y est comparé aussi.
+        var isAsked = ComputerNamePrompt.IsAsked(context.Preset.Unattend);
+        if (domain.Mode is not (DomainJoinMode.None or DomainJoinMode.Workgroup or DomainJoinMode.PostSetup) && !(isAsked && domain.Mode == DomainJoinMode.Unattend))
         {
             return;
         }
 
-        if (ComputerNamePrompt.IsAsked(context.Preset.Unattend))
+        if (isAsked)
         {
             // Le redémarrage n'est demandé que si Windows n'a pas pris le nom saisi.
             context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
             {
                 Label = ComputerNameLabel,
-                PowerShell = DomainJoinScripts.RenameFromAnswer(reboot: domain.Mode != DomainJoinMode.PostSetup),
+                PowerShell = DomainJoinScripts.RenameFromAnswer(reboot: domain.Mode != DomainJoinMode.PostSetup, joinsDuringSetup: domain.Mode == DomainJoinMode.Unattend),
                 Stage = PostSetupHookStage.Early,
                 Order = ComputerNameHookOrder,
             });

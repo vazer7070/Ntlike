@@ -223,18 +223,21 @@ public sealed class DomainPlannerTests
         domain.UnsecureJoin = true;
         context = TestContexts.Create(preset);
         _ = DomainPlanner.ApplyOffline(context).ToList();
-        Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-020" && i.Severity == IssueSeverity.Warning);
-        Assert.Empty(context.Contributions.SetupCompleteHooks);
+        var warning = Assert.Single(context.Issues, i => i.Code == "NTL-DOM-020");
+        Assert.Equal((IssueSeverity.Warning, "Le nom saisi doit être celui du compte créé d'avance."), (warning.Severity, warning.Message));
+        Assert.Equal(DomainPlanner.ComputerNameLabel, Assert.Single(context.Contributions.SetupCompleteHooks).Label);
     }
 
     [Theory]
     [InlineData(DomainJoinMode.None, true)]
     [InlineData(DomainJoinMode.Workgroup, true)]
+    [InlineData(DomainJoinMode.Unattend, true)]
     [InlineData(DomainJoinMode.PostSetup, false)]
     public void An_asked_name_is_checked_at_the_first_start(DomainJoinMode mode, bool restarts)
     {
         var domain = PostSetupJoin();
         domain.Mode = mode;
+        domain.UnsecureJoin = mode == DomainJoinMode.Unattend;
         domain.Workgroup = "COMPTA";
         domain.RebootAfterJoin = false;
         var context = TestContexts.Create(PresetWith(domain, u => u.ComputerNameMode = ComputerNameMode.Prompt));

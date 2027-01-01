@@ -371,7 +371,7 @@ Qui renomme :
 |---|---|
 | `None`, `Workgroup` | extrait `Early` « Nom de l'ordinateur » : `Rename-Computer -NewName … -Force` puis redémarrage ; un renommage déjà en attente est conservé ; un membre d'un domaine n'est pas renommé |
 | `PostSetup` | le même extrait `Early`, sans redémarrage : les conditions `computerNames` des logiciels et scripts portent ainsi sur le nom définitif ; l'extrait de jonction reprend ce nom, et renomme lui-même le poste si ce premier essai a échoué (§ 4.5) |
-| `Unattend`, `OfflineBlob`, `FogClient` | aucun (NTL-DOM-020 : renommer un membre du domaine exige des identifiants ; NTL-DOM-011 : nom du blob ; NTL-DOM-027 : FOG impose le nom) |
+| `Unattend`, `OfflineBlob`, `FogClient` | aucun (NTL-DOM-020 : renommer un membre du domaine exige des identifiants ; NTL-DOM-011 : nom du blob ; NTL-DOM-027 : FOG impose le nom) ; nom demandé avec `Unattend` et `unsecureJoin` : comparé seulement, § 5.1 |
 
 Un modèle invalide est une erreur (NTL-UNATT-010) et aucun extrait n'est ajouté ; un fichier personnalisé ou
 `Unattend.Enabled = false` désactive le renommage. Les mêmes règles valent pour l'extrait de jonction : un nom fixe ou un
@@ -430,8 +430,10 @@ Windows ne pose plus la question depuis Windows 10. `ComputerNamePrompt` s'en ch
   du sysprep) : un redémarrage dans la passe ne repose pas la question, une copie de l'ordinateur si.
 - **Filet.** L'étape « Nom de l'ordinateur » compare le nom en service à la réponse et ne demande un redémarrage que s'ils diffèrent. Question
   impossible : nom aléatoire gardé, étape en échec, raison au journal `ComputerName.log` et au rapport.
-- **Jonction.** Règles d'un modèle sans nom de repli : la jonction `unattend` est faite après l'installation (NTL-DOM-037), sauf `unsecureJoin`
-  (NTL-DOM-020). Sans réponse, elle se fait sous le nom du poste : personne ne répondra plus tard, attendre n'apporterait rien.
+- **Jonction.** Règles d'un modèle sans nom de repli : la jonction `unattend` est faite après l'installation (NTL-DOM-037), sauf `unsecureJoin` :
+  le nom saisi doit alors être celui du compte créé d'avance (NTL-DOM-020), et l'étape « Nom de l'ordinateur » échoue, sans renommer, si un
+  membre du domaine en porte un autre. Sans réponse, la jonction se fait sous le nom du poste : personne ne répondra plus tard, attendre
+  n'apporterait rien.
 - **Nom proposé** (`computerName`). Nom, début de nom ou modèle, calculé au moment de la question avec la carte de référence, les adresses
   ignorées et le nom de repli du preset ; sans jeton, ces trois réglages ne se montrent pas. Un texte refusé n'est qu'un avertissement
   (NTL-UNATT-119, NTL-UNATT-010) : la case est vide, rien n'est bloqué.
