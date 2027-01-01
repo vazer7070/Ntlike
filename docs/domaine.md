@@ -21,7 +21,7 @@ essayé.
 | Une image pour plusieurs postes | oui | oui | non : un fichier par poste | oui |
 | Nom d'après le numéro de série | oui | non : nom de l'hôte dans FOG | non : nom du fichier | non |
 | Nouvelles tentatives | oui | oui | sans objet | non |
-| Mot de passe dans l'image | jusqu'à la fin de la post-installation | jamais | aucun compte | en clair dans le fichier de réponses |
+| Mot de passe sur le poste | jusqu'à la jonction, trente jours au plus | jamais | aucun compte | en clair dans le fichier de réponses |
 | Administrateurs du poste | oui | non : par stratégie de groupe | oui | oui |
 
 ## Après l'installation
@@ -34,7 +34,8 @@ essayé.
 5. **Mot de passe** : demandé à la construction, ou lu dans une variable d'environnement.
 
 Le poste attend le réseau, cherche un contrôleur (DNS, puis ports 389 et 445), prend son nom définitif et joint le domaine : 10 tentatives à
-30 secondes d'intervalle par défaut. Il redémarre ensuite.
+30 secondes d'intervalle par défaut. Il redémarre ensuite. Sans réseau ou sans contrôleur, il réessaie à chaque démarrage et à chaque connexion à un
+réseau, pendant trente jours.
 
 **Refuser le compte d'un autre ordinateur** : avant de joindre, le poste cherche son nom dans l'annuaire. Le compte est repris s'il porte
 l'identifiant SMBIOS de ce poste ; s'il porte celui d'un autre, la jonction attend. Sans identifiant, le journal le dit et Windows décide. Après la
@@ -164,7 +165,7 @@ passe, ou domaine joint hors ligne ou par le fichier de réponses. Avec **Après
 
 | Mode | Secret | Jusqu'à |
 |---|---|---|
-| Après l'installation | Script réservé à SYSTEM et aux administrateurs, dans l'image | Fin de la post-installation |
+| Après l'installation | Script réservé à SYSTEM et aux administrateurs, dans l'image | Sur le poste : jonction, refus du domaine, ou trente jours |
 | Fichier de réponses | En clair dans l'image, l'ISO ou la clé | Sur le poste : fin de la post-installation. Sur le support : tant qu'il existe |
 | Hors ligne | Mot de passe du compte ordinateur, dans l'image ou le fichier de réponses | Idem |
 | Client FOG | Sur le serveur FOG | |
@@ -178,14 +179,14 @@ Sur le poste :
 | Fichier | Contenu |
 |---|---|
 | `C:\Windows\Logs\NTLike\PostSetup.log` | Chaque tentative, avec la cause en français |
-| `C:\Windows\Logs\NTLike\DomainJoin.log` | Jonction en attente : raison et essais à chaque démarrage |
+| `C:\Windows\Logs\NTLike\DomainJoin.log` | Jonction en attente : raison et essais suivants |
 | `C:\Windows\Logs\NTLike\LocalAdministrators.log` | Administrateurs ajoutés après le redémarrage |
 | `C:\Windows\debug\netsetup.log` | Détail de Windows, pour tous les modes |
 | `C:\Windows\Panther\setuperr.log`, `C:\Windows\Panther\UnattendGC\setupact.log` | Fichier de réponses |
 
 | Code | Cause | Remède |
 |---|---|---|
-| 1355 | Domaine introuvable | DNS du poste : il doit être celui du domaine. Vérifier le DHCP. |
+| 1355 | Domaine introuvable | DNS du poste : il doit être celui du domaine. Vérifier le DHCP. Le poste réessaie tout seul. |
 | 1326 | Compte ou mot de passe refusé | Corriger ; NTLike n'insiste pas, pour ne pas verrouiller le compte. |
 | 1330, 1907 | Mot de passe expiré ou à changer | Mot de passe sans expiration pour ce compte. |
 | 1331, 1909 | Compte désactivé ou verrouillé | Le rétablir dans l'annuaire. |

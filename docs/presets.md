@@ -1065,7 +1065,7 @@ Avec `none`, la jonction attend aussi si FOG nomme l'hôte autrement que le mod�
 | `workgroup` | Groupe de travail `domain.workgroup`. | 15 caractères au plus. |
 | `unattend` | Jonction pendant l'installation, par le fichier de réponses. | Le mot de passe de jonction est **en clair** dans le fichier de réponses ; un contrôleur de domaine doit être joignable pendant l'installation ; refusé avec le fichier associé à une image WDS. Avec un compte ordinateur créé à l'avance, `unsecureJoin` évite tout compte de jonction. |
 | `offlineBlob` | Jonction hors ligne avec le fichier produit par `djoin /provision /domain … /machine … /savefile …`, appliqué par le fichier de réponses (`blobMethod` `unattend`) ou directement dans l'image (`requestOdj`). | Aucun identifiant d'utilisateur dans l'image, mais un fichier ne vaut que pour **un** compte ordinateur : un preset (ou un fichier) par poste, avec le même nom d'ordinateur. |
-| `postSetup` | Jonction après l'installation, avec plusieurs tentatives (`retryCount`, `retryDelaySeconds`). | Le mot de passe est stocké dans l'image jusqu'à la fin de la post-installation ; le réseau doit être disponible. |
+| `postSetup` | Jonction après l'installation, avec plusieurs tentatives (`retryCount`, `retryDelaySeconds`). | Le mot de passe reste sur le poste jusqu'à la jonction ; sans réseau, le poste réessaie pendant trente jours. |
 | `fogClient` | Jonction par le client FOG, avec les paramètres Active Directory de l'hôte dans FOG. | Demande le client FOG, installé par NTLike (`deployment.fog`) ou déjà présent dans l'image ; les identifiants ne sont remis qu'à un hôte approuvé dans FOG. |
 
 Indiquez le compte de jonction (`domain.username`) seul (`svc-jonction`) ou sous forme d'UPN

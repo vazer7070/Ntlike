@@ -578,6 +578,15 @@ function Remove-NtlikeAskedName {
     if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force }
 }
 
+function Remove-NtlikeWaitingJoin {
+    # Jonction que cet ordinateur attend encore : les clones la feraient, et l'image garderait le mot de passe du compte.
+    $path = Join-Path $env:SystemRoot 'Setup\NTLike\State\Waiting\DomainJoin.ps1'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return }
+    Unregister-ScheduledTask -TaskPath '\NTLike\' -TaskName 'DomainJoin' -Confirm:$false -ErrorAction SilentlyContinue
+    foreach ($file in @(($path + '.secrets'), $path)) { if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file -Force } }
+    Write-NtlikeStep 'Jonction au domaine en attente : retirée, avec son mot de passe.'
+}
+
 function Reset-NtlikeComputerReport {
     # Le rapport de cet ordinateur ne part pas dans l'image : chaque clone fera le sien, sans prendre les étapes d'ici pour les siennes.
     $path = Join-Path $env:SystemRoot 'Setup\NTLike\Report\Report.ps1'
@@ -683,6 +692,7 @@ if ($SkipSysprep) {
 Complete-NtlikeResetBase
 Remove-NtlikeStaleAnswerFiles
 Remove-NtlikeAskedName
+Remove-NtlikeWaitingJoin
 Set-NtlikeDriverSearch
 Register-NtlikeCloneTask
 Write-NtlikeStep 'Lancement de sysprep : la machine s''arrêtera ; démarrez-la ensuite sur le réseau (PXE) pour la capture.'

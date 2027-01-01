@@ -287,6 +287,14 @@ function Read-NtlikeHookSecrets {
     return $values
 }
 
+function Copy-NtlikeHookSecrets {
+    # Secrets de l'étape en cours, dans le même format, à côté du script qui la rejouera ; écrits sans applet de commande.
+    param([Parameter(Mandatory = $true)][string]$ScriptFile)
+
+    $lines = @(foreach ($secret in $script:NtlikeHookSecrets) { [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes([string]$secret)) })
+    [System.IO.File]::WriteAllText($ScriptFile + '.secrets', [string]::Join("`n", $lines))
+}
+
 function Start-NtlikeErrorCapture {
     # Sortie d'erreur des programmes d'une étape : un fichier temporaire que Windows supprime à sa fermeture, ou NUL (-Discard).
     # $null si elle ne peut pas être changée.

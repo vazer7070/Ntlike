@@ -204,6 +204,21 @@ public sealed class TrialChecksTests
         Assert.Equal(TrialCheckState.Review, Of("Enterprise").State);
     }
 
+    /// <summary>Sans contrôleur, la jonction garde son mot de passe pour le démarrage suivant ; partout ailleurs, il est un défaut.</summary>
+    [Fact]
+    public void PasswordOfAWaitingJoin_IsNotLeftBehind()
+    {
+        const string Kept = @"C:\Windows\Setup\NTLike\State\Waiting\DomainJoin.ps1.secrets";
+        var plan = Plan(TrialRunnerTests.Preset());
+        IReadOnlyList<(TrialCheckState State, string Actual)> Secrets(params string[] places) =>
+            [.. TrialChecks.Windows(plan, TrialScenario.Normal, Facts() with { SecretsSearched = 1, Secrets = [.. places.Select(p => new TrialSecretFact("Jonction", p, "base64"))] })
+                .Where(c => c is { Section: "Secrets", Name: "Jonction" }).Select(c => (c.State, c.Actual))];
+
+        Assert.True(plan.Isolated);
+        Assert.Equal([(TrialCheckState.Skipped, "réseau isolé")], Secrets(Kept));
+        Assert.Equal([(TrialCheckState.Skipped, "réseau isolé"), (TrialCheckState.Failed, @"présent : C:\a.log")], Secrets(Kept, @"C:\a.log"));
+    }
+
     [Fact]
     public void AnswersOfTheTrial_AreNotSecretsOfTheImage()
     {

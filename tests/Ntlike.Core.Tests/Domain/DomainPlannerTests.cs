@@ -162,8 +162,8 @@ public sealed class DomainPlannerTests
         ScriptChecks.AssertPowerShell40(script);
         Assert.Contains("$ntlJoinUser = 'svc-join@corp.contoso.local'", script, StringComparison.Ordinal);
         Assert.DoesNotContain("$ntlJoinParameters['OUPath'] =", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("Add-NtlikeAdministrator", script, StringComparison.Ordinal);
-        Assert.DoesNotContain("Request-NtlikeReboot", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Add-NtlikeAdministrator -Member", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n    Request-NtlikeReboot", script, StringComparison.Ordinal);
         Assert.False(context.Contributions.RebootRequired);
         Assert.Contains(context.Issues, i => i.Code == "NTL-DOM-035" && i.Severity == IssueSeverity.Info);
     }

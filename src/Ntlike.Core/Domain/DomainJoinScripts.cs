@@ -39,8 +39,8 @@ internal sealed record PostSetupJoinSettings(
         ? null
         : NameRule ?? new ComputerNameRule(ComputerName, ComputerNameAddress.BuiltInWiredFirst, [], ComputerNameFallback.OtherIdentifier);
 
-    /// <summary>La jonction peut attendre le démarrage suivant : nom impossible à calculer, ou déjà pris par un autre poste.</summary>
-    public bool CanWait => CheckAccount || Pattern is { IsStrict: true };
+    /// <summary>Le nom peut faire attendre la jonction : impossible à calculer, ou déjà pris par un autre poste.</summary>
+    public bool ChecksName => CheckAccount || Pattern is { IsStrict: true };
 
     /// <summary>N'affiche jamais le mot de passe.</summary>
     public override string ToString() => $"Jonction de {Domain} avec {Username}";
@@ -171,12 +171,8 @@ internal static class DomainJoinScripts
         var namePattern = settings.Pattern;
         var fixedName = settings.NameMode == ComputerNameMode.Fixed ? settings.ComputerName : null;
         Line("# Jonction au domaine après l'installation (NTLike, module Unattend et domaine).");
-        if (settings.CanWait)
-        {
-            Line("$ntlSelf = [string]$MyInvocation.MyCommand.ScriptBlock");
-            Block(DomainJoinWait.Functions);
-        }
-
+        Line("$ntlSelf = [string]$MyInvocation.MyCommand.ScriptBlock");
+        Block(DomainJoinWait.Functions);
         if (namePattern is not null || settings.CheckAccount)
         {
             Block(ComputerNamePatternScript.Definition);
@@ -198,13 +194,10 @@ internal static class DomainJoinScripts
         Line($"$ntlRetryCount = {Int(settings.RetryCount)}");
         Line($"$ntlRetryDelay = {Int(settings.RetryDelaySeconds)}");
         Line("$ntlComputerSystem = Get-CimInstance -ClassName Win32_ComputerSystem");
-        Line("if ($ntlComputerSystem.PartOfDomain -and ($ntlComputerSystem.Domain -eq $ntlDomainName)) {");
-        Line("    Write-NtlikeLog -Message \"Le poste est déjà membre du domaine $ntlDomainName : jonction ignorée.\"");
-        if (settings.CanWait)
-        {
-            Line("    Complete-NtlikeWait");
-        }
-
+        Line("# Joint à la main pendant l'attente, même à un autre domaine : rien à reprendre.");
+        Line("if ($ntlComputerSystem.PartOfDomain -and ($NtlikeWaiting -or ($ntlComputerSystem.Domain -eq $ntlDomainName))) {");
+        Line("    Write-NtlikeLog -Message \"Le poste est déjà membre du domaine $($ntlComputerSystem.Domain) : jonction ignorée.\"");
+        Line("    Complete-NtlikeWait");
         Line("}");
         Line("else {");
         Line($"    if (-not (Wait-NtlikeNetwork -TimeoutSeconds {Int(settings.NetworkTimeoutSeconds)})) {{");
@@ -229,9 +222,10 @@ internal static class DomainJoinScripts
             }
             else
             {
-                // Déjà choisi au début de la post-installation (RenameFromPattern) : un modèle aléatoire donnerait un autre nom.
+                // Déjà choisi au début de la post-installation (RenameFromPattern) ou avant l'attente (JoinBlock) : un modèle aléatoire
+                // donnerait un autre nom.
                 Line($"    $ntlNamed = @($script:NtlikeSteps | Where-Object {{ ($_.Name -like {q("*" + DomainPlanner.ComputerNameLabel)}) -and ($_.Status -eq 'Succeeded') }}).Count -gt 0");
-                Line("    if ($ntlNamed -or ($ntlPendingName -ne $ntlActiveName)) {");
+                Line("    if ($ntlNameKept -or $ntlNamed -or ($ntlPendingName -ne $ntlActiveName)) {");
                 Line("        $ntlDesiredName = $ntlPendingName");
                 Line("    }");
                 Line("    else {");
@@ -239,7 +233,7 @@ internal static class DomainJoinScripts
                 Line("    }");
             }
 
-            if (settings.CanWait)
+            if (settings.ChecksName)
             {
                 Block(
                     namePattern switch
@@ -252,7 +246,7 @@ internal static class DomainJoinScripts
             }
         }
 
-        if (settings.CanWait)
+        if (settings.ChecksName)
         {
             if (settings.CheckAccount)
             {
@@ -297,11 +291,7 @@ internal static class DomainJoinScripts
             Block(DomainAccountGuard.MarkBlock, "    ");
         }
 
-        if (settings.CanWait)
-        {
-            Line("    Complete-NtlikeWait");
-        }
-
+        Line("    Complete-NtlikeWait");
         if (settings.LocalAdministrators.Count > 0)
         {
             Line();
@@ -324,6 +314,7 @@ internal static class DomainJoinScripts
     private const string DiscoveryBlock = """
         # Contrôleurs de domaine : enregistrements DNS SRV, puis ports TCP 389 (LDAP) et 445 (SMB).
         $ntlControllers = @()
+        $ntlReachable = ''
         for ($ntlTry = 1; ($ntlTry -le $ntlRetryCount) -and ($ntlControllers.Count -eq 0); $ntlTry++) {
             $ntlControllers = @(Get-NtlikeDomainController -DomainName $ntlDomainName)
             if (($ntlControllers.Count -eq 0) -and ($ntlTry -lt $ntlRetryCount)) {
@@ -367,7 +358,8 @@ internal static class DomainJoinScripts
 
     /// <summary>
     /// Jonction avec nouvelles tentatives : arrêt immédiat sur une erreur définitive ; compte existant (2224) : une tentative
-    /// supplémentaire sans création de compte ni unité d'organisation (le compte reste où il est), comme les clients FOG.
+    /// supplémentaire sans création de compte ni unité d'organisation (le compte reste où il est), comme les clients FOG. Une erreur qui
+    /// n'est ni un refus du domaine ni un accès refusé (5) laisse la jonction en attente (<see cref="DomainJoinWait"/>), sous le même nom.
     /// </summary>
     private const string JoinBlock = """
         $ntlAutoLogon = Get-NtlikeAutoLogon
@@ -385,7 +377,7 @@ internal static class DomainJoinScripts
             }
             catch {
                 $ntlLastError = $_.Exception.Message
-                $ntlLastCode = Get-NtlikeJoinErrorCode -Message $ntlLastError -KnownCodes (@($ntlFinalErrors.Keys) + 2224) -LogPath $ntlJoinLog -LogOffset $ntlJoinLogOffset
+                $ntlLastCode = Get-NtlikeJoinErrorCode -Message $ntlLastError -KnownCodes (@($ntlFinalErrors.Keys) + 2224 + 1355 + 5) -LogPath $ntlJoinLog -LogOffset $ntlJoinLogOffset
                 Write-NtlikeLog -Message "Échec de la jonction au domaine $ntlDomainName (tentative $ntlTry sur $ntlRetryCount, code $ntlLastCode) : $ntlLastError" -Level Warning
                 if ($ntlFinalErrors.ContainsKey($ntlLastCode)) {
                     Write-NtlikeLog -Message $ntlFinalErrors[$ntlLastCode] -Level Error
@@ -405,6 +397,18 @@ internal static class DomainJoinScripts
         $ntlJoinPassword = $null
         $ntlCredential = $null
         if (-not $ntlJoined) {
+            if ((-not $ntlStop) -and ($ntlLastCode -ne 5)) {
+                $ntlWait = 'aucun contrôleur de domaine joignable'
+                if ($ntlReachable) { $ntlWait = 'erreur de Windows' }
+                if ($ntlLastCode) { $ntlWait += " (code $ntlLastCode)" }
+                Write-NtlikeLog -Message "Jonction au domaine $ntlDomainName en attente : $ntlWait." -Level Error
+                Register-NtlikeWait -Name 'DomainJoin' -Body ('$ntlNameKept = $true' + "`r`n" + $ntlSelf)
+                if ($NtlikeWaiting -or (Test-Path -LiteralPath (Join-Path $NtlikeRoot 'State\Waiting\DomainJoin.ps1'))) {
+                    Set-NtlikeStepStatus -Status Deferred -Message $ntlWait
+                    return
+                }
+            }
+            Complete-NtlikeWait
             Write-NtlikeLog -Message "Le poste n'est pas joint au domaine $ntlDomainName ; détails de Windows : $ntlJoinLog." -Level Error
             throw "Jonction au domaine $ntlDomainName impossible : $ntlLastError"
         }

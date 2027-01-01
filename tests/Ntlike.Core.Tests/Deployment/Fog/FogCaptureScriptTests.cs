@@ -68,6 +68,7 @@ public sealed partial class FogCaptureScriptTests : IDisposable
             $script:NtlSleeps = 0
             Write-Host "SCHEDULED|start|$TaskPath$TaskName"
         }
+        function Unregister-ScheduledTask { param([string]$TaskPath, [string]$TaskName, [switch]$Confirm, $ErrorAction) Write-Host "ENDTASK|$TaskPath$TaskName" }
         function Start-Sleep { param([int]$Seconds) if ($script:NtlSleeps -ge 0) { $script:NtlSleeps++ }; Write-Host 'SLEEP' }
         function Remove-Item {
             param([string]$LiteralPath, [switch]$Recurse, [switch]$Force, $ErrorAction)
@@ -397,11 +398,16 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         // Le nom saisi pour cet ordinateur ne part pas non plus : la question se pose sur chaque clone.
         const string asked = "Setup/NTLike/State/ComputerName.txt";
         WriteWindowsFiles([asked]);
+
+        // Une jonction en attente garde son mot de passe : elle ne part pas dans l'image.
+        string[] joins = ["Setup/NTLike/State/Waiting/DomainJoin.ps1", "Setup/NTLike/State/Waiting/DomainJoin.ps1.secrets"];
+        WriteWindowsFiles(joins);
         _ = Run(arguments: "-SkipSysprep");
-        Assert.All([.. old, asked], f => Assert.True(File.Exists(Path.Combine(Windows, f)), f));
+        Assert.All([.. old, asked, .. joins], f => Assert.True(File.Exists(Path.Combine(Windows, f)), f));
         var lines = Run(arguments: "-AnswerFile (Join-Path $env:NTL_TEST_ROOT 'Windows/System32/Sysprep/unattend.xml')");
 
-        Assert.All([.. old, asked], f => Assert.False(File.Exists(Path.Combine(Windows, f)), f));
+        Assert.All([.. old, asked, .. joins], f => Assert.False(File.Exists(Path.Combine(Windows, f)), f));
+        Assert.Contains(@"ENDTASK|\NTLike\DomainJoin", lines);
         Assert.True(File.Exists(Path.Combine(Windows, "Panther", "setupact.log")));
         Assert.True(File.Exists(Path.Combine(Windows, "Panther", "autre.xml")));
         Assert.True(File.Exists(Path.Combine(Windows, "System32", "Sysprep", "unattend.xml")));

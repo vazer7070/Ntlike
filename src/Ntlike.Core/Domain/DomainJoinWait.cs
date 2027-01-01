@@ -1,10 +1,11 @@
 namespace Ntlike.Core.Domain;
 
 /// <summary>
-/// Étape de la post-installation qui attend le démarrage suivant quand le nom de l'ordinateur est impossible à calculer ou déjà
-/// pris : jonction au domaine, ou renommage seul. L'étape s'enregistre elle-même (<c>$ntlSelf</c>), avec les fonctions dont elle a
-/// besoin, dans un dossier réservé à SYSTEM et aux administrateurs ; la tâche <c>\NTLike\</c> la rejoue à chaque démarrage, puis la
-/// supprime avec son mot de passe, une fois réussie ou au bout de trente jours.
+/// Étape de la post-installation qui attend le démarrage suivant quand aucun contrôleur de domaine ne répond, ou quand le nom de
+/// l'ordinateur est impossible à calculer ou déjà pris : jonction au domaine, ou renommage seul. L'étape s'enregistre elle-même
+/// (<c>$ntlSelf</c>), avec les fonctions dont elle a besoin, dans un dossier réservé à SYSTEM et aux administrateurs ; la tâche
+/// <c>\NTLike\</c> la rejoue à chaque démarrage et à chaque connexion au réseau, puis la supprime avec son mot de passe, une fois
+/// réussie, refusée par le domaine ou au bout de trente jours.
 /// </summary>
 internal static class DomainJoinWait
 {
@@ -36,9 +37,8 @@ internal static class DomainJoinWait
                 $utf8 = New-Object System.Text.UTF8Encoding($true)
                 $hasSecrets = $Body -match 'NtlikeHookSecrets\[\d'
                 if ($hasSecrets) {
-                    # Secrets de l'étape : dans un fichier à côté d'elle, comme pendant la post-installation, écrit sans applet de commande.
-                    $secrets = @(foreach ($secret in $script:NtlikeHookSecrets) { [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes([string]$secret)) })
-                    [System.IO.File]::WriteAllText($path + '.secrets', [string]::Join("`n", $secrets))
+                    # Secrets de l'étape : dans un fichier à côté d'elle, comme pendant la post-installation.
+                    Copy-NtlikeHookSecrets -ScriptFile $path
                 }
                 $quote = { param([string]$Value) "'" + $Value.Replace("'", "''") + "'" }
                 $text = New-Object System.Text.StringBuilder
@@ -50,13 +50,14 @@ internal static class DomainJoinWait
                     '$script:NtlikeUtf8Bom = New-Object System.Text.UTF8Encoding($true)',
                     ('$script:NtlikeWinlogonKey = ' + (& $quote ([string]$script:NtlikeWinlogonKey))),
                     '$script:NtlikeNetworkMissing = $false',
+                    '$script:NtlikeMutexPrefixes = @(''Global\'', ''Local\'')',
                     '$script:ntlRestart = $false',
                     'function Write-NtlikeLog { param([string]$Message, [string]$Level = ''Info'') try { [System.IO.File]::AppendAllText((Join-Path $NtlikeLogDir ($NtlikeWaiting + ''.log'')), (''{0:yyyy-MM-dd HH:mm:ss} [{1}] {2}{3}'' -f (Get-Date), $Level, $Message, "`r`n"), $script:NtlikeUtf8Bom) } catch { } }',
                     'function Set-NtlikeStepStatus { param([string]$Status, [string]$Message) }',
                     'function Request-NtlikeReboot { param([string]$Reason) $script:ntlRestart = $true }')) {
                     $null = $text.AppendLine($line)
                 }
-                foreach ($function in @('Read-NtlikeHookSecrets', 'Test-NtlikeNetwork', 'Wait-NtlikeNetwork', 'Open-NtlikeRegistryKey', 'Get-NtlikeRegistryValue', 'Get-NtlikeLogonValue',
+                foreach ($function in @('Read-NtlikeHookSecrets', 'Test-NtlikeMutexInUse', 'Test-NtlikeNetwork', 'Wait-NtlikeNetwork', 'Open-NtlikeRegistryKey', 'Get-NtlikeRegistryValue', 'Get-NtlikeLogonValue',
                     'Set-NtlikeLogonValue', 'Get-NtlikeAutoLogon', 'Restore-NtlikeAutoLogon', 'Get-NtlikeSystemAccountName', 'ConvertTo-NtlikeQuoted', 'Add-NtlikeAdministrator',
                     'Register-NtlikeAdministratorRetry')) {
                     $command = Get-Command -Name $function -CommandType Function -ErrorAction SilentlyContinue
@@ -65,12 +66,14 @@ internal static class DomainJoinWait
                 if ($hasSecrets) { $null = $text.AppendLine('$script:NtlikeHookSecrets = @(Read-NtlikeHookSecrets -ScriptFile $PSCommandPath)') }
                 $null = $text.AppendLine('$ntlStep = {').AppendLine($Body).AppendLine('}')
                 $null = $text.AppendLine(@'
-        if ((Get-Date) -gt $ntlDeadline) {
-            Write-NtlikeLog -Message 'Abandon après trente jours.' -Level Error
-            Complete-NtlikeWait
-            exit 0
+        # Le réseau peut revenir pendant la post-installation : elle finit d'abord, redémarrage final compris.
+        if (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup') {
+            while (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup') { Start-Sleep -Seconds 10 }
+            Start-Sleep -Seconds 120
         }
-        Write-NtlikeLog -Message 'Nouvel essai au démarrage.'
+        # Sans réseau, l'horloge était peut-être fausse à l'enregistrement : le délai passé, un dernier essai a lieu.
+        $ntlLast = (Get-Date) -gt $ntlDeadline
+        Write-NtlikeLog -Message 'Nouvel essai.'
         # PowerShell ne redirige pas le flux d'erreur d'un programme vers une commande nommée Out-Default : sa première ligne n'arrête pas l'étape.
         function Out-Default { param([Parameter(ValueFromPipeline = $true)]$InputObject) process { } }
         # PowerShell 4.0 ne connaît pas le flux 6 et refuse tout un script où il est écrit.
@@ -78,20 +81,34 @@ internal static class DomainJoinWait
         if ($PSVersionTable.PSVersion.Major -ge 5) { $ntlCall += ' 6>&1' }
         try { . { $null = . ([scriptblock]::Create($ntlCall)) } 2>&1 | Out-Default }
         catch { Write-NtlikeLog -Message ('Échec : {0}' -f $_.Exception.Message) -Level Error }
+        if ($ntlLast -and (Test-Path -LiteralPath $PSCommandPath)) {
+            Write-NtlikeLog -Message 'Abandon après trente jours.' -Level Error
+            Complete-NtlikeWait
+        }
         if ($script:ntlRestart) {
+            # Une session à distance n'est pas dans UserName.
             $user = ''
             try { $user = [string](Get-CimInstance -ClassName Win32_ComputerSystem).UserName } catch { }
-            if ($user) { Write-NtlikeLog -Message ('Effectif au prochain redémarrage : la session de {0} est ouverte.' -f $user) }
+            if ($user -or (Get-Process -Name 'explorer' -ErrorAction SilentlyContinue)) { Write-NtlikeLog -Message 'Effectif au prochain redémarrage : une session est ouverte.' }
             else { & (Join-Path $env:SystemRoot 'System32\shutdown.exe') /r /t 5 }
         }
         '@.Replace('Complete-NtlikeWait', 'Unregister-ScheduledTask -TaskName $NtlikeWaiting -TaskPath ''\NTLike\'' -Confirm:$false; Remove-Item -LiteralPath ($PSCommandPath + ''.secrets'') -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $PSCommandPath -Force'))
                 [System.IO.File]::WriteAllText($path, $text.ToString(), $utf8)
                 $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-                $action = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $path)
+                $action = New-ScheduledTaskAction -Execute $powershell -Argument ('-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File "{0}"' -f $path)
                 $principal = New-ScheduledTaskPrincipal -UserId (Get-NtlikeSystemAccountName) -LogonType ServiceAccount -RunLevel Highest
                 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
-                $null = Register-ScheduledTask -TaskName $Name -TaskPath '\NTLike\' -Action $action -Trigger (New-ScheduledTaskTrigger -AtStartup) -Principal $principal -Settings $settings -Force
-                Write-NtlikeLog -Message ('Nouvel essai à chaque démarrage, pendant trente jours (journal {0}.log).' -f $Name)
+                $triggers = @(New-ScheduledTaskTrigger -AtStartup)
+                try {
+                    # Connexion à un réseau, sans attendre un démarrage : événement 10000 de NetworkProfile.
+                    $connected = New-CimInstance -CimClass (Get-CimClass -Namespace 'Root/Microsoft/Windows/TaskScheduler' -ClassName 'MSFT_TaskEventTrigger') -ClientOnly
+                    $connected.Enabled = $true
+                    $connected.Subscription = '<QueryList><Query Id="0" Path="Microsoft-Windows-NetworkProfile/Operational"><Select Path="Microsoft-Windows-NetworkProfile/Operational">*[System[EventID=10000]]</Select></Query></QueryList>'
+                    $triggers += $connected
+                }
+                catch { }
+                $null = Register-ScheduledTask -TaskName $Name -TaskPath '\NTLike\' -Action $action -Trigger $triggers -Principal $principal -Settings $settings -Force
+                Write-NtlikeLog -Message ('Nouvel essai à chaque démarrage ou connexion au réseau, pendant trente jours (journal {0}.log).' -f $Name)
             }
             catch {
                 if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }

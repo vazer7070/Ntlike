@@ -21,7 +21,7 @@ public sealed class ComputerNamePatternScriptTests
         {
             ["nom.ps1"] = ComputerNamePatternScript.Definition,
             ["attente.ps1"] = Ntlike.Core.Domain.DomainJoinWait.Functions,
-            ["secrets.ps1"] = ScriptChecks.Function("PostSetup/Common.ps1", "Read-NtlikeHookSecrets"),
+            ["secrets.ps1"] = string.Join('\n', new[] { "Read-NtlikeHookSecrets", "Copy-NtlikeHookSecrets", "Test-NtlikeMutexInUse" }.Select(f => ScriptChecks.Function("PostSetup/Common.ps1", f))),
         };
         Assert.All(scripts.Values, ScriptChecks.AssertPowerShell51);
         if (Environment.GetEnvironmentVariable("NTLIKE_WRITE_NAMING_SCRIPTS") is { Length: > 0 } folder)

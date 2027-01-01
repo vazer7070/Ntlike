@@ -26,6 +26,8 @@ public sealed class DomainJoinScriptTests
         $ErrorActionPreference = 'Stop'
         $env:SystemRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('ntl-join-' + [guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path (Join-Path $env:SystemRoot 'debug') -Force
+        $NtlikeRoot = Join-Path $env:SystemRoot 'NTLike'
+        $NtlikeLogDir = $env:SystemRoot
         $machine = @{ PartOfDomain = $false; Domain = 'WORKGROUP'; Active = 'DESKTOP-A1B2C3D'; Pending = 'DESKTOP-A1B2C3D' }
         $script:joins = 0
         function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') Write-Output "LOG|$Level|$Message" }
@@ -33,6 +35,7 @@ public sealed class DomainJoinScriptTests
         function Request-NtlikeReboot { Write-Output 'REBOOT' }
         function Get-NtlikeAutoLogon { return $null }
         function Restore-NtlikeAutoLogon { param($Previous) }
+        function Set-NtlikeStepStatus { param([string]$Status, [string]$Message) Write-Output "STEP|$Status|$Message" }
         function Start-Sleep { param([int]$Seconds) Write-Output "SLEEP|$Seconds" }
         function Get-CimInstance { param([string]$ClassName) [pscustomobject]@{ PartOfDomain = $machine.PartOfDomain; Domain = $machine.Domain } }
         function Get-ItemProperty {
@@ -258,7 +261,7 @@ public sealed class DomainJoinScriptTests
 
         var output = Run(Settings(), "0", "$machine.PartOfDomain = $true; $machine.Domain = 'CORP.contoso.local'");
 
-        Assert.Equal(["LOG|Info|Le poste est déjà membre du domaine corp.contoso.local : jonction ignorée.", "FIN"], output);
+        Assert.Equal(["LOG|Info|Le poste est déjà membre du domaine CORP.contoso.local : jonction ignorée.", "FIN"], output);
     }
 
     [Fact]
@@ -353,6 +356,9 @@ public sealed class DomainJoinScriptTests
         Assert.All(Joins(recovered), l => Assert.Contains("+AccountCreate|OU=Postes", l, StringComparison.Ordinal));
         Assert.Contains("REBOOT", recovered);
         Assert.Equal(3, Joins(failed).Count());
+        Assert.Contains("LOG|Error|Jonction au domaine corp.contoso.local en attente : aucun contrôleur de domaine joignable (code 1355).", failed);
+
+        // Ce Windows simulé n'a pas de planificateur de tâches : DomainJoinWaitTests essaie la suite.
         Assert.Contains(failed, l => l.StartsWith("THROW|", StringComparison.Ordinal));
 
         // Deux attentes entre les recherches de contrôleur, puis deux entre les trois jonctions.
