@@ -73,8 +73,8 @@ function Get-FileState([string] $File) {
     $stream = [IO.File]::Open($item.FullName, 'Open', 'Read', 'ReadWrite, Delete')
     $hash = [Security.Cryptography.SHA256]::Create()
     try {
-        $ends = foreach ($start in 0, [Math]::Max(0, $stream.Length - 1MB)) {
-            $bytes = New-Object byte[] ([int] [Math]::Min(1MB, $stream.Length))
+        $ends = foreach ($start in 0, [Math]::Max([long]0, $stream.Length - 1MB)) {
+            $bytes = New-Object byte[] ([int] [Math]::Min([long]1MB, $stream.Length))
             $null = $stream.Seek($start, 'Begin')
             $read = 0
             while ($read -lt $bytes.Length -and ($count = $stream.Read($bytes, $read, $bytes.Length - $read)) -gt 0) { $read += $count }

@@ -61,7 +61,7 @@ construire d'abord une image, et l'installer dans une machine virtuelle.
 | Pilotes d'un poste exportés, signatures contrôlées, pilotes ajoutés à une image | réussis avec les 12 pilotes d'un Windows Server 2025, comparés à DISM et à Windows |
 | Relevé du matériel d'un poste | en échec sous Windows PowerShell 5.1 ; corrigé depuis, correction non essayée |
 | Matériel sans pilote | calculé avec les règles publiées par Microsoft et les pilotes d'une vraie image de Windows 11 25H2 ; jamais comparé au choix d'un Windows en marche |
-| Clé USB | essai écrit (mode « cle »), jamais lancé : ni clé écrite avec une vraie ISO, ni démarrage |
+| Clé USB | une petite clé GPT écrite puis relue sur un disque virtuel par un vrai Windows ; aucune clé faite d'une vraie ISO, aucun démarrage |
 
 ### FOG et démarrage réseau
 

@@ -15,11 +15,16 @@ public sealed partial class PowerShellRoundingTests
     [InlineData("[int][Math]::Min(300, 15 * [Math]::Pow(2, $i - 1))", 1)]
     [InlineData("[System.Math]::Max(1, $free * 1.5)", 1)]
     [InlineData("[math]::Min($size, 4GB)", 1)]
+    [InlineData("[math]::Min($buffer.Length, $total - $done)", 1)]
+    [InlineData("[Math]::Max(0, $stream.Length - 1MB)", 1)]
+    [InlineData("[Math]::Min(1MB, $stream.Length)", 1)]
+    [InlineData("[Math]::Min([long]1MB, $stream.Length)", 0)]
+    [InlineData("[Math]::Min(100, $searcher.GetTotalHistoryCount())", 0)]
     [InlineData("[math]::Max(1, [math]::Min(4, $used / $all))", 2)]
     [InlineData("[math]::Max([double]$Width / $w, [double]$Height / $h)", 0)]
     [InlineData("[Math]::Min(100.0, $done / $total)", 0)]
     [InlineData("[Math]::Min([long]$free, 4GB)", 0)]
-    [InlineData("[Math]::Min(4GB, $free)", 0)]
+    [InlineData("[Math]::Min([long]4GB, $free)", 0)]
     [InlineData("[Math]::Max($least, [Math]::Min($wanted, [Math]::Floor(($free - $kept) / 128) * 128))", 0)]
     [InlineData("[Math]::Min([int]($a / 2), [int]($b / 2))", 0)]
     [InlineData("$text.Substring(0, [Math]::Min(200, (Get-Text '/)').Length))", 0)]
@@ -122,9 +127,10 @@ public sealed partial class PowerShellRoundingTests
     [GeneratedRegex(@"^(\[(double|decimal|single|float)\]|\d+\.\d)", RegexOptions.IgnoreCase)]
     private static partial Regex FractionFirst();
 
-    [GeneratedRegex(@"\d(GB|TB|PB)\b|\b\d{10,}\b", RegexOptions.IgnoreCase)]
+    /// <summary>Taille d'un fichier, d'un disque ou de ce qu'il en reste : elle peut dépasser 32 bits.</summary>
+    [GeneratedRegex(@"\d(KB|MB|GB|TB|PB)\b|\b\d{10,}\b|\$\w*(total|done|free|size|bytes|needed|room|left)\b", RegexOptions.IgnoreCase)]
     private static partial Regex Large();
 
-    [GeneratedRegex(@"^(\[(long|int64|uint64|double|decimal)\]|\d+(GB|TB|PB)\b|\d{10,})", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(\[(long|int64|uint64|double|decimal)\]|\d{10,}|\d+\.\d)", RegexOptions.IgnoreCase)]
     private static partial Regex LargeFirst();
 }

@@ -11,12 +11,13 @@ function Get-NtlikeUsbFreeLetters([int]$Count) {
 }
 
 $NtlStateData = Read-NtlikeUsbState
-Assert-NtlikeUsbErasable (Get-NtlikeUsbDisk) -Chosen
+$NtlDisk = Get-NtlikeUsbDisk
+Assert-NtlikeUsbErasable $NtlDisk -Chosen
 
 $NtlCount = 1
 if ($NtlTwoPartitions) { $NtlCount = 2 }
 $NtlLetters = @(Get-NtlikeUsbFreeLetters $NtlCount)
-$NtlLines = @("select disk $NtlNumber", 'attributes disk clear readonly noerr', 'online disk noerr', 'clean')
+$NtlLines = @((Get-NtlikeUsbOpening $NtlDisk) + 'clean')
 if ($NtlGpt) { $NtlLines += 'convert gpt' } else { $NtlLines += 'convert mbr noerr' }
 if ($NtlStateData.bootMb) { $NtlLines += 'create partition primary size={0}' -f $NtlStateData.bootMb }
 elseif ($NtlSize -gt ([long]$NtlFatMb + 64) * 1MB) { $NtlLines += 'create partition primary size={0}' -f $NtlFatMb }
