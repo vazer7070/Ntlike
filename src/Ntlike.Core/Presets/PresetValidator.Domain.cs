@@ -128,7 +128,7 @@ public static partial class PresetValidator
                 Warning(
                     "NTL-DOM-122",
                     "domain.password",
-                    "Le mot de passe du compte de jonction restera dans l'image jusqu'à la fin de la post-installation.",
+                    "Le mot de passe du compte de jonction restera dans l'image jusqu'à la jonction.",
                     "Utilisez un compte limité à la jonction.");
             }
 

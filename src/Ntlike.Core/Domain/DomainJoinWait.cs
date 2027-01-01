@@ -57,7 +57,7 @@ internal static class DomainJoinWait
                     'function Request-NtlikeReboot { param([string]$Reason) $script:ntlRestart = $true }')) {
                     $null = $text.AppendLine($line)
                 }
-                foreach ($function in @('Read-NtlikeHookSecrets', 'Test-NtlikeMutexInUse', 'Test-NtlikeNetwork', 'Wait-NtlikeNetwork', 'Open-NtlikeRegistryKey', 'Get-NtlikeRegistryValue', 'Get-NtlikeLogonValue',
+                foreach ($function in @('Read-NtlikeHookSecrets', 'Test-NtlikeMutexInUse', 'Get-NtlikeProgressPath', 'Test-NtlikeResumePending', 'Test-NtlikeNetwork', 'Wait-NtlikeNetwork', 'Open-NtlikeRegistryKey', 'Get-NtlikeRegistryValue', 'Get-NtlikeLogonValue',
                     'Set-NtlikeLogonValue', 'Get-NtlikeAutoLogon', 'Restore-NtlikeAutoLogon', 'Get-NtlikeSystemAccountName', 'ConvertTo-NtlikeQuoted', 'Add-NtlikeAdministrator',
                     'Register-NtlikeAdministratorRetry')) {
                     $command = Get-Command -Name $function -CommandType Function -ErrorAction SilentlyContinue
@@ -66,11 +66,16 @@ internal static class DomainJoinWait
                 if ($hasSecrets) { $null = $text.AppendLine('$script:NtlikeHookSecrets = @(Read-NtlikeHookSecrets -ScriptFile $PSCommandPath)') }
                 $null = $text.AppendLine('$ntlStep = {').AppendLine($Body).AppendLine('}')
                 $null = $text.AppendLine(@'
-        # Le réseau peut revenir pendant la post-installation : elle finit d'abord, redémarrage final compris.
-        if (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup') {
-            while (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup') { Start-Sleep -Seconds 10 }
-            Start-Sleep -Seconds 120
+        # Le réseau peut revenir pendant la post-installation, ou après une coupure, avant qu'elle reprenne : elle finit d'abord, redémarrage final
+        # compris. Une reprise qui ne vient pas est attendue un quart d'heure.
+        $ntlTurn = 0
+        $ntlIdle = 0
+        while ($ntlIdle -lt 90) {
+            if (Test-NtlikeMutexInUse -Name 'NTLike-PostSetup') { $ntlIdle = 0 } elseif (Test-NtlikeResumePending -Name 'PostSetup') { $ntlIdle++ } else { break }
+            $ntlTurn++
+            Start-Sleep -Seconds 10
         }
+        if ($ntlTurn -gt 0) { Start-Sleep -Seconds 120 }
         # Sans réseau, l'horloge était peut-être fausse à l'enregistrement : le délai passé, un dernier essai a lieu.
         $ntlLast = (Get-Date) -gt $ntlDeadline
         Write-NtlikeLog -Message 'Nouvel essai.'
@@ -86,10 +91,14 @@ internal static class DomainJoinWait
             Complete-NtlikeWait
         }
         if ($script:ntlRestart) {
+            # Un logiciel reporté attendait peut-être le même réseau : son installation n'est pas coupée.
+            $ntlTurn = 0
+            while (($ntlTurn -lt 360) -and (Test-NtlikeMutexInUse -Name 'NTLike-Deferred')) { $ntlTurn++; Start-Sleep -Seconds 10 }
             # Une session à distance n'est pas dans UserName.
             $user = ''
             try { $user = [string](Get-CimInstance -ClassName Win32_ComputerSystem).UserName } catch { }
-            if ($user -or (Get-Process -Name 'explorer' -ErrorAction SilentlyContinue)) { Write-NtlikeLog -Message 'Effectif au prochain redémarrage : une session est ouverte.' }
+            if ($ntlTurn -eq 360) { Write-NtlikeLog -Message 'Effectif au prochain redémarrage : un logiciel s''installe.' }
+            elseif ($user -or (Get-Process -Name 'explorer' -ErrorAction SilentlyContinue)) { Write-NtlikeLog -Message 'Effectif au prochain redémarrage : une session est ouverte.' }
             else { & (Join-Path $env:SystemRoot 'System32\shutdown.exe') /r /t 5 }
         }
         '@.Replace('Complete-NtlikeWait', 'Unregister-ScheduledTask -TaskName $NtlikeWaiting -TaskPath ''\NTLike\'' -Confirm:$false; Remove-Item -LiteralPath ($PSCommandPath + ''.secrets'') -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $PSCommandPath -Force'))

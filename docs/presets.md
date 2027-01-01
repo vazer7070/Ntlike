@@ -995,8 +995,8 @@ Où se retrouvent les secrets une fois la construction faite :
   ce qui les **masque sans les chiffrer** ; le mot de passe de jonction au domaine (mode `unattend`) y est toujours en
   clair. Laissez `postSetup.cleanupAnswerFiles` activé pour supprimer les copies laissées sur le poste.
 - **Image** : avec la jonction après installation (`postSetup`), le mot de passe de jonction est stocké dans l'image
-  jusqu'à la fin de la post-installation. Le jeton d'inscription de l'agent FOG l'est aussi : préférez un jeton à durée et à
-  nombre d'usages limités.
+  jusqu'à la jonction. Le jeton d'inscription de l'agent FOG l'est jusqu'à la fin de la post-installation : préférez un jeton à
+  durée et à nombre d'usages limités.
 - **WDS** : le partage REMINST, qui contient les images et leur fichier de réponses (`ImageUnattend.xml`), est lisible par
   tout utilisateur authentifié du domaine. NTLike n'associe pas à l'image un fichier de réponses qui contient un mot de
   passe, sauf avec `wds.attachUnattendSecrets` ; les secrets intégrés à l'image elle-même y sont lisibles dans tous les cas.
@@ -1724,7 +1724,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-DOM-119` | Avertissement | Administrateur local ignoré : `DOMAINE\groupe`, `groupe@domaine` ou, si `domain` est renseigné, nom seul attendu. |
 | `NTL-DOM-120` | Erreur | Entrée vide dans la liste des administrateurs locaux. |
 | `NTL-DOM-121` | Information | Paramètres de jonction ignorés par le mode choisi. |
-| `NTL-DOM-122` | Avertissement | Jonction après installation : le mot de passe de jonction est stocké dans l'image jusqu'à la fin de la post-installation. |
+| `NTL-DOM-122` | Avertissement | Jonction après installation : le mot de passe de jonction est stocké dans l'image jusqu'à la jonction. |
 | `NTL-DOM-123` | Avertissement | Jonction hors ligne avec un déploiement en série (WDS, FOG, kit réseau) : tous les postes réutiliseraient le même compte ordinateur. |
 | `NTL-DOM-124` | Information | Jonction hors ligne avec un nom d'ordinateur non fixe : donnez au poste le nom utilisé lors de `djoin /provision /machine`. |
 | `NTL-DOM-125` | Erreur | Domaine du compte de jonction (`credentialDomain`) invalide : nom NetBIOS ou DNS attendu. |

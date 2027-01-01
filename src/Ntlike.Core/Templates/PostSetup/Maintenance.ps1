@@ -486,8 +486,13 @@ function Write-NtlikeRemainingSecrets {
         if (($script:NtlikeContext -ne 'Deferred') -and (($state.Cleanup -eq 'Pending') -or ($state.LogonPassword -eq 'Pending') -or (@(Get-NtlikePendingDeferredKeys).Count -gt 0))) { return }
         $places = @(Get-NtlikeRemainingSecrets)
         if (Test-NtlikeCountedLogon) { Write-NtlikeLog -Message 'Le mot de passe de l''ouverture automatique sert encore ; il part après la dernière.' }
+        $other = ''
+        if (Test-Path -LiteralPath (Join-Path $NtlikeRoot 'State\Waiting\DomainJoin.ps1.secrets') -PathType Leaf) {
+            Write-NtlikeLog -Message 'Le mot de passe de jonction sert encore ; il part après la jonction.'
+            $other = 'autre '
+        }
         if ($places.Count -eq 0) {
-            Write-NtlikeLog -Message 'Contrôle des secrets : aucun ne reste aux emplacements connus.'
+            Write-NtlikeLog -Message ('Contrôle des secrets : aucun {0}ne reste aux emplacements connus.' -f $other)
             return
         }
 

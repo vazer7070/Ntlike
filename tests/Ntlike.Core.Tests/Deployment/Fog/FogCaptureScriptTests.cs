@@ -399,11 +399,13 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         const string asked = "Setup/NTLike/State/ComputerName.txt";
         WriteWindowsFiles([asked]);
 
-        // Une jonction en attente garde son mot de passe : elle ne part pas dans l'image.
+        // Une jonction en attente garde son mot de passe : elle ne part jamais dans l'image, avec ou sans sysprep.
         string[] joins = ["Setup/NTLike/State/Waiting/DomainJoin.ps1", "Setup/NTLike/State/Waiting/DomainJoin.ps1.secrets"];
         WriteWindowsFiles(joins);
-        _ = Run(arguments: "-SkipSysprep");
-        Assert.All([.. old, asked, .. joins], f => Assert.True(File.Exists(Path.Combine(Windows, f)), f));
+        Assert.Contains(@"ENDTASK|\NTLike\DomainJoin", Run(arguments: "-SkipSysprep"));
+        Assert.All([.. old, asked], f => Assert.True(File.Exists(Path.Combine(Windows, f)), f));
+        Assert.All(joins, f => Assert.False(File.Exists(Path.Combine(Windows, f)), f));
+        WriteWindowsFiles(joins);
         var lines = Run(arguments: "-AnswerFile (Join-Path $env:NTL_TEST_ROOT 'Windows/System32/Sysprep/unattend.xml')");
 
         Assert.All([.. old, asked, .. joins], f => Assert.False(File.Exists(Path.Combine(Windows, f)), f));

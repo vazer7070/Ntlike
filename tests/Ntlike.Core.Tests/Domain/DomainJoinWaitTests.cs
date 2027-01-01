@@ -31,10 +31,12 @@ public sealed class DomainJoinWaitTests
         function Get-NtlikeAutoLogon { return $null }
         function Restore-NtlikeAutoLogon { param($Previous) }
         function Get-NtlikeSystemAccountName { return 'SYSTEM' }
-        function Start-Sleep { param([int]$Seconds) }
+        $script:turns = 0
+        function Start-Sleep { param([int]$Seconds) if (-not $env:NTL_RESUME) { return }; Say "SLEEP|$Seconds"; $script:turns++; if ($script:turns -eq 3) { Remove-Item -Path $env:NTL_RESUME } }
         function Resolve-DnsName { throw 'introuvable' }
         $script:busy = 2
-        function Test-NtlikeMutexInUse { param([string]$Name) if (-not $env:NTL_BUSY) { return $false }; $script:busy--; Say "BUSY|$Name"; return ($script:busy -ge 0) }
+        if ($env:NTL_TURNS) { $script:busy = [int]$env:NTL_TURNS }
+        function Test-NtlikeMutexInUse { param([string]$Name) if (@('1', $Name) -notcontains $env:NTL_BUSY) { return $false }; $script:busy--; Say "BUSY|$Name"; return ($script:busy -ge 0) }
         function Get-CimInstance { param($Namespace, $ClassName, $Filter, $ErrorAction)
             if ($ClassName -eq 'Win32_ComputerSystem') { $domain = 'WORKGROUP'; if ($env:NTL_DOMAIN) { $domain = $env:NTL_DOMAIN }; return [pscustomobject]@{ PartOfDomain = [bool]$env:NTL_DOMAIN; Domain = $domain; UserName = $env:NTL_USER } }
             if ($ClassName -eq 'Win32_ComputerSystemProduct') { return [pscustomobject]@{ UUID = $env:NTL_UUID } }
@@ -99,6 +101,9 @@ public sealed class DomainJoinWaitTests
         return file;
     }
 
+    /// <summary>Partie de la bibliothèque qui dit si une post-installation interrompue doit reprendre.</summary>
+    private static string Resume => ScriptChecks.Function("PostSetup/Restart.ps1", "Get-NtlikeProgressPath") + ScriptChecks.Function("PostSetup/Restart.ps1", "Test-NtlikeResumePending");
+
     /// <summary>Premier démarrage : le script de jonction tel que la post-installation le lance.</summary>
     private static string[] First(TempDirectory root, PostSetupJoinSettings settings, params (string Name, string Value)[] state)
     {
@@ -120,7 +125,8 @@ public sealed class DomainJoinWaitTests
             function Request-NtlikeReboot { Say 'REBOOT' }
             function Set-NtlikeStepStatus { param([string]$Status, [string]$Message) Say "STEP|$Status" }
 
-            """ + ScriptChecks.Function("PostSetup/Common.ps1", "Read-NtlikeHookSecrets") + ScriptChecks.Function("PostSetup/Common.ps1", "Copy-NtlikeHookSecrets") + $"{HookSecrets.Variable} = @(Read-NtlikeHookSecrets -ScriptFile {PowerShellLiteral.Quote(file)})\n$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
+            """ + ScriptChecks.Function("PostSetup/Common.ps1", "Read-NtlikeHookSecrets") + ScriptChecks.Function("PostSetup/Common.ps1", "Copy-NtlikeHookSecrets")
+            + Resume + $"{HookSecrets.Variable} = @(Read-NtlikeHookSecrets -ScriptFile {PowerShellLiteral.Quote(file)})\n$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
             + $"$block = [scriptblock]::Create([System.IO.File]::ReadAllText({PowerShellLiteral.Quote(file)}))\n"
             + "if ($env:NTL_THROWS) { try { & $block } catch { Say \"THROW|$($_.Exception.Message)\" } } else { & $block }\n", state);
     }
@@ -147,7 +153,7 @@ public sealed class DomainJoinWaitTests
             }
         }
 
-        var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["NTL_UUID"] = ThisComputer, ["NTL_MAC"] = string.Empty, ["NTL_USER"] = string.Empty, ["NTL_JOIN"] = string.Empty, ["NTL_NAME"] = string.Empty, ["NTL_DOMAIN"] = string.Empty, ["NTL_BUSY"] = string.Empty, ["NTL_THROWS"] = string.Empty, ["NTL_NO_TASK"] = string.Empty, ["NTL_NO_EVENT"] = string.Empty, ["NTL_AD"] = string.Empty, ["NTL_AD_READONLY"] = string.Empty, ["NTL_PASSWORD"] = Password };
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["NTL_UUID"] = ThisComputer, ["NTL_MAC"] = string.Empty, ["NTL_USER"] = string.Empty, ["NTL_JOIN"] = string.Empty, ["NTL_NAME"] = string.Empty, ["NTL_DOMAIN"] = string.Empty, ["NTL_BUSY"] = string.Empty, ["NTL_TURNS"] = string.Empty, ["NTL_RESUME"] = string.Empty, ["NTL_THROWS"] = string.Empty, ["NTL_NO_TASK"] = string.Empty, ["NTL_NO_EVENT"] = string.Empty, ["NTL_AD"] = string.Empty, ["NTL_AD_READONLY"] = string.Empty, ["NTL_PASSWORD"] = Password };
         foreach (var (name, value) in state)
         {
             environment[name] = value;
@@ -332,6 +338,41 @@ public sealed class DomainJoinWaitTests
         Assert.Equal(["BUSY|NTLike-PostSetup", "BUSY|NTLike-PostSetup", "BUSY|NTLike-PostSetup", @"JOIN||CORP\svc-join"], output.Take(4));
     }
 
+    /// <summary>Coupée par une panne de courant, la post-installation reprend peu après le démarrage : elle finit d'abord. Une reprise qui ne vient pas n'empêche rien.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("PostSetup.resume.json", 3)]
+    [InlineData("autre.json", 90)]
+    public void The_waiting_step_lets_an_interrupted_post_installation_resume(string removed, int turns)
+    {
+        using var root = new TempDirectory();
+        First(root, Settings(fallback: ComputerNameFallback.OtherIdentifier), ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_JOIN", "1355"));
+        var state = Path.Combine(root.FullName, "NTLike", "State");
+        File.WriteAllText(Path.Combine(state, "PostSetup.resume.json"), "{}");
+        File.WriteAllText(Path.Combine(state, "autre.json"), "{}");
+
+        var output = Next(root, ("NTL_NAME", "UCA4BBCC010203"), ("NTL_RESUME", Path.Combine(state, removed)));
+
+        Assert.Equal([.. Enumerable.Repeat("SLEEP|10", turns), "SLEEP|120"], output.Take(turns + 1));
+        Assert.Equal(@"JOIN||CORP\svc-join", output.First(l => !l.StartsWith("SLEEP|", StringComparison.Ordinal)));
+    }
+
+    /// <summary>Les logiciels reportés attendent le même réseau : le redémarrage de la jonction couperait leur installation.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(2, true)]
+    [InlineData(1000, false)]
+    public void The_restart_lets_the_deferred_software_finish(int turns, bool restarts)
+    {
+        using var root = new TempDirectory();
+        First(root, Settings(fallback: ComputerNameFallback.OtherIdentifier), ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_JOIN", "1355"));
+
+        var output = Next(root, ("NTL_NAME", "UCA4BBCC010203"), ("NTL_BUSY", "NTLike-Deferred"), ("NTL_TURNS", turns.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+        Assert.Equal([@"JOIN||CORP\svc-join", @"END|\NTLike\DomainJoin"], output.Take(2));
+        Assert.Equal(restarts ? turns + 1 : 360, output.Count(l => l == "BUSY|NTLike-Deferred"));
+        Assert.Equal(restarts, output[^1] == "shutdown.exe|/r /t 5");
+        Assert.Equal(!restarts, File.ReadAllText(Path.Combine(root.FullName, "DomainJoin.log")).Contains("Effectif au prochain redémarrage : un logiciel s'installe.", StringComparison.Ordinal));
+    }
+
     [UnixPowerShellTheory]
     [InlineData(ComputerNameFallback.None, false)]
     [InlineData(ComputerNameFallback.OtherIdentifier, true)]
@@ -449,7 +490,7 @@ public sealed class DomainJoinWaitTests
 
         Execute(root, "function Write-NtlikeLog { param([string]$Message, [string]$Level = 'Info') Say \"LOG|$Level|$Message\" }\n"
             + $"$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
-            + DomainJoinWait.Functions + $"\nRegister-NtlikeWait -Name 'DomainJoin' -Body {PowerShellLiteral.Quote(body)}\n", []);
+            + Resume + DomainJoinWait.Functions + $"\nRegister-NtlikeWait -Name 'DomainJoin' -Body {PowerShellLiteral.Quote(body)}\n", []);
         var output = Next(root);
 
         Assert.True(File.Exists(probe), string.Join('\n', output));

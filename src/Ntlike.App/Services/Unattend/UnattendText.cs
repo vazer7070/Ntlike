@@ -148,7 +148,7 @@ internal static partial class UnattendText
         ["NTL-DOM-118"] = "Cette unité est dans un autre domaine.",
         ["NTL-DOM-119"] = "Forme attendue : DOMAINE\\Nom, nom@domaine ou Nom.",
         ["NTL-DOM-120"] = "Nom vide dans la liste.",
-        ["NTL-DOM-122"] = "Gardé dans l'image jusqu'à la fin de la post-installation.",
+        ["NTL-DOM-122"] = "Gardé dans l'image jusqu'à la jonction.",
         ["NTL-DOM-123"] = "Déploiement en série : tous les postes utiliseraient le même compte.",
         ["NTL-DOM-125"] = "Nom de domaine invalide.",
         ["NTL-PRESET-024"] = "En clair dans le preset.",

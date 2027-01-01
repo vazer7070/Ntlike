@@ -565,6 +565,28 @@ public class PostSetupSecretsTests
         Assert.Contains("Contrôle des secrets : aucun ne reste", sandbox.Log());
     }
 
+    /// <summary>La jonction qui attend le réseau garde son mot de passe : le journal ne dit pas que plus rien ne reste.</summary>
+    [Fact]
+    public void PasswordOfAWaitingJoin_IsSaid()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = WithAnswerFiles(AnswerFile(autoLogon: true));
+        sandbox.Computer(@"programdata\NTLike\State\FirstLogon.done", "x");
+        sandbox.Write(@"State\Waiting\DomainJoin.ps1.secrets", "x");
+
+        Assert.Equal(0, sandbox.Run(trigger: "Startup").ExitCode);
+
+        var log = sandbox.Log();
+        Assert.Contains("Le mot de passe de jonction sert encore ; il part après la jonction.", log);
+        Assert.Contains("Contrôle des secrets : aucun autre ne reste aux emplacements connus.", log);
+        Assert.DoesNotContain("aucun ne reste", log);
+        Assert.DoesNotContain("Secret encore présent", log);
+    }
+
     private const string OpenSession = "[System.IO.File]::WriteAllText((Join-Path $env:TEMP 'profile'), [DateTime]::UtcNow.Ticks.ToString())";
 
     private const string SessionDoubles = """

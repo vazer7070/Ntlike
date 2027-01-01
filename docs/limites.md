@@ -196,6 +196,7 @@ Essais du 22 au 29 décembre 2026.
 | Lecteurs réseau | Une fenêtre de PowerShell peut paraître un instant à l'ouverture de session. |
 | Nom donné par FOG d'après la carte intégrée | FOS ne voit que les cartes reliées : un portable branché par un dock seulement ne peut pas être nommé ainsi. |
 | Nom demandé pendant l'installation | Si la fenêtre ne peut pas s'afficher, le nom est aléatoire et l'étape est en échec. Un compte préparé (`unsecureJoin`) rejoint le domaine sous un nom aléatoire. |
+| Jonction par le fichier de réponses | Windows n'essaie qu'une fois : sans réseau pendant l'installation, le poste reste hors du domaine. |
 | Compte ordinateur existant | Contrôlé seulement avec une jonction **Après l'installation**, si le compte porte l'identifiant SMBIOS noté par NTLike ou par WDS, ou l'adresse que WDS note sur un compte préparé : elle est comparée aux cartes du poste. |
 | Hôte renommé dans FOG après le déploiement | Le poste garde la fiche du déploiement : le redéployer, ou supprimer `C:\Windows\Setup\ntlike-fog-host.txt`. |
 | BypassNRO | De moins en moins fiable : créer un compte local dans le fichier de réponses. |
@@ -258,7 +259,7 @@ Windows installé n'a pas été vérifié un par un.
 | Preset, « Chiffré » | Chiffré par Windows, lisible seulement sur cet ordinateur | Avec le preset |
 | Preset, « En clair » | Lisible | Avec le preset |
 | Fichier de réponses, dans l'image, l'ISO ou la clé | Base64, soit lisible ; en clair pour la jonction | Sur le poste, à la fin de la post-installation. Jamais sur l'ISO ni la clé |
-| Scripts de l'image | En clair, réservés à SYSTEM et aux administrateurs du poste | À la fin de la post-installation |
+| Scripts de l'image | En clair, réservés à SYSTEM et aux administrateurs du poste | À la fin de la post-installation ; mot de passe de jonction : une fois l'ordinateur joint, ou après trente jours sans réseau |
 | Script exporté | Demandés au lancement ; sinon encodés, ou dans un dossier à part | À la main |
 | WinPE du kit réseau, si l'option est cochée | En clair, servi par PXE | Jamais |
 | Snapins et mot de passe de jonction | Lisibles par les administrateurs de FOG | À la main |
