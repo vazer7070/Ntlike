@@ -70,6 +70,21 @@ public sealed class ComposerTests : IAsyncLifetime
         Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true })).State);
     }
 
+    /// <summary>Un support plus récent que l'image et que toutes les mises à jour du catalogue est une nouveauté, une seule fois.</summary>
+    [Fact]
+    public async Task A_media_ahead_of_the_catalog_is_taken_once()
+    {
+        AssertBuilt(await _world.BuildAsync(ComposeWorld.Sample()));
+        _world.PublishMedia(ComposeWorld.Third);
+
+        var outcome = await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true });
+
+        AssertBuilt(outcome);
+        Assert.StartsWith("Nouvelle image de départ : ", Assert.Single(outcome.Look!.Reasons), StringComparison.Ordinal);
+        Assert.Equal(8117, Assert.Single(WindowsImageReader.ReadEditions(_world.Kept)).ServicePackBuild);
+        Assert.Equal(CompositionOutcomeState.NothingToDo, (await _world.BuildAsync(ComposeWorld.Sample(), new ComposeOptions { IfNewer = true })).State);
+    }
+
     [Theory]
     [InlineData("changed")]
     [InlineData("deleted")]
