@@ -204,7 +204,14 @@ public class PostSetupAnalyzerTests
         info.EditionId = editionId;
         info.InstallationType = installationType;
 
-        var codes = Codes(NewPreset(p => p.PostSetup.Software.Add(Exe("7-Zip"))), info: info);
+        // Lancement automatique : jamais d'avertissement, quelle que soit l'édition. Il faut SetupComplete.cmd seul pour l'essayer.
+        var codes = Codes(
+            NewPreset(p =>
+            {
+                p.PostSetup.Launch = PostSetupLaunch.SetupComplete;
+                p.PostSetup.Software.Add(Exe("7-Zip"));
+            }),
+            info: info);
 
         Assert.DoesNotContain(PostSetupIssueCodes.OemKeySkipsSetupComplete, codes);
     }

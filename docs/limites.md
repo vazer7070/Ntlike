@@ -3,6 +3,7 @@
 ## État des essais
 
 Ce qui a fonctionné pour de vrai, et ce qui n'a été vérifié que par des tests automatiques ou des simulations.
+Constats de l'audit du 24 décembre 2026, avec leurs preuves : [recette.md](recette.md).
 
 ### Construction et installation
 

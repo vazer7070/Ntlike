@@ -404,6 +404,22 @@ public class UpdatePlanTests
         Assert.DoesNotContain("Microsoft.WindowsTerminal", firstStart);
     }
 
+    /// <summary>Le programme de l'application Sécurité Windows n'est pas un paquet de DISM : copié dans chaque édition voulue, lancé au premier démarrage.</summary>
+    [Fact]
+    public void TheWindowsSecurityInstaller_RunsAtTheFirstStart()
+    {
+        const string setup = @"D:\MAJ\securityhealthsetup_ee65.exe";
+        var plan = Build(
+            p => p.Updates.Packages = [new() { Path = setup, Editions = ["6"] }],
+            Files(setup),
+            images: [TestContexts.Windows11Pro(), TestContexts.Windows11Pro(7)]);
+
+        Assert.False(plan.HasErrors, string.Join('\n', plan.Issues.Select(i => i.Message)));
+        Assert.DoesNotContain(plan.Steps.DismArguments(), a => a.Contains("/Add-Package", StringComparison.Ordinal));
+        Assert.StartsWith("install#6:", Assert.Single(plan.Steps, s => s.Actions.OfType<CopyAction>().Any(a => a.Source == setup)).Id);
+        Assert.Contains(plan.Steps.SelectMany(s => s.Actions).OfType<WriteTextFileAction>(), a => a.Content.Contains("securityhealthsetup_ee65.exe", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void AnApplication_IsRefusedOnAnOldWindows_AndAMissingKitStopsTheBuild()
     {

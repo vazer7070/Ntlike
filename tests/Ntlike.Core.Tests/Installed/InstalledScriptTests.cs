@@ -284,6 +284,28 @@ public sealed class InstalledScriptTests
         Assert.EndsWith("retire la tâche\n", pc.Calls, StringComparison.Ordinal);
     }
 
+    /// <summary>La tâche ne refait que les retraits : ce que le preset ajoute ou règle, et qu'une personne a défait, n'est pas remis.</summary>
+    [UnixPowerShellFact]
+    public void Keep_NeitherAddsNorSetsAnythingAgain()
+    {
+        using var pc = new InstalledSandbox();
+        var preset = Fill(pc);
+        pc.Run(preset, "Apply");
+        Assert.Equal(0, pc.Run(preset, "Register").ExitCode);
+
+        var server = pc.State["capabilities"]!.AsArray().Single(c => c!["Name"]!.GetValue<string>().StartsWith("OpenSSH", StringComparison.Ordinal))!;
+        var telnet = pc.State["features"]!.AsArray().Single(f => f!["FeatureName"]!.GetValue<string>() == "TelnetClient")!;
+        Assert.Equal(("Installed", "Enabled"), (server["State"]!.GetValue<string>(), telnet["State"]!.GetValue<string>()));
+        (server["State"], telnet["State"]) = ("NotPresent", "Disabled");
+        pc.Number(@"SYSTEM\CurrentControlSet\Services\Spooler", "Start", 2);
+        pc.Number(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "UBR", 7000);
+        var run = pc.Run(preset, "Again", "-IfUpdated");
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Contains("à 26200.7000.", run.Output, StringComparison.Ordinal);
+        Assert.Equal(["OpenSSH.Server", "Spooler", "TelnetClient"], pc.Compare(preset).Differences.Select(d => d.Name.Split('~')[0]).Order(StringComparer.Ordinal));
+    }
+
     [UnixPowerShellFact]
     public void Keep_TriesAgainAfterAFailure_EvenWithoutAnUpdate()
     {

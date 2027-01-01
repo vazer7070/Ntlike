@@ -63,6 +63,7 @@ ntlike build poste.ntlike.json --source $source --index $index --iso C:\NTLike\O
 - [FOG et démarrage réseau](docs/fog.md)
 - [WDS et kit réseau](docs/wds.md)
 - [Limites, risques et secrets](docs/limites.md)
+- [Recette de l'audit](docs/recette.md) : chaque constat, son essai et sa preuve
 - [Ligne de commande](docs/cli.md)
 - [Format des presets](docs/presets.md), [images Linux](docs/presets-linux.md) et [schéma JSON](docs/presets.schema.json)
 - [Exemples](samples)

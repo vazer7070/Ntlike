@@ -742,6 +742,73 @@ public sealed class FogPublisherTests : IDisposable
         Assert.False((await PublishAsync()).HasChanges);
     }
 
+    /// <summary>
+    /// Une publication s'arrête après n'importe quelle écriture : coupée là, ou un refus isolé puis la suite. Un poste inconnu ne
+    /// reçoit jamais l'ancienne image, et l'inscription ne devient le choix par défaut qu'avec la nouvelle.
+    /// </summary>
+    [Theory]
+    [InlineData("MAC", "ntlike.reg.ntlike", true)]
+    [InlineData("MAC", "ntlike.reg.ntlike", false)]
+    [InlineData("PC-***", "fog.reg.ntlike", true)]
+    [InlineData("PC-***", "fog.reg.ntlike", false)]
+    public async Task InterruptedPublication_NeverDeploysThePreviousImage(string mask, string entry, bool cut)
+    {
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = mask;
+        Fog.Registration.DefaultForUnknownHosts = true;
+        Fog.Registration.Groups.Add("Salle 1");
+        SetAccount();
+        for (var allowed = 0; ; allowed++)
+        {
+            using var server = new FogServerModel();
+            server.Add("image", new JsonObject { ["name"] = "Ancienne", ["osID"] = 9 }, id: 43);
+            server.Named("setting", "FOG_QUICKREG_IMG_ID")["value"] = "43";
+            var stopped = false;
+            server.Intercept = request =>
+            {
+                if (cut && stopped)
+                {
+                    throw new HttpRequestException("Connexion coupée.");
+                }
+
+                if (stopped || request.Method == HttpMethod.Get || request.RequestUri!.Query.Contains("sub=login", StringComparison.Ordinal) || server.Writes.Count < allowed)
+                {
+                    return null;
+                }
+
+                stopped = true;
+                return cut ? throw new HttpRequestException("Connexion coupée.") : FakeFogServer.Problem(System.Net.HttpStatusCode.InternalServerError, "server.error", "Refusé");
+            };
+
+            using var client = server.Client();
+            using var publisher = new FogPublisher(client, _preset, new FogPublishInputs { Build = 26200 }, signIn: async _ => await server.SignInAsync());
+            var failed = false;
+            try
+            {
+                failed = (await publisher.PublishAsync()).HasFailures;
+            }
+            catch (Exception ex) when (ex is FogApiException or HttpRequestException)
+            {
+                failed = true;
+            }
+
+            Assert.Equal(stopped, failed);
+            var state = $"{allowed} écritures : {string.Join(", ", server.Writes)}";
+            var image = server.All("image").FirstOrDefault(i => i["name"]!.ToString() == "Poste standard")?["id"]?.ToString();
+            var assigned = server.Setting("FOG_QUICKREG_IMG_ID") == image;
+            Assert.True(assigned || (server.Setting("FOG_QUICKREG_IMG_WHEN_REG"), server.Setting("FOG_QUICKREG_AUTOPOP")) == ("0", "0"), state);
+            Assert.All(server.All("regprofile"), p => Assert.True(image is not null && p["imageID"]?.ToString() == image, state));
+            var chosen = server.All("pxemenuoptions").FirstOrDefault(e => e["name"]!.ToString() == entry)?["default"]?.ToString() is "true" or "1";
+            Assert.True(!chosen || assigned || server.All("regprofile").Count == 1, state);
+            if (!stopped)
+            {
+                Assert.True(chosen, state);
+                Assert.InRange(allowed, 3, 40);
+                return;
+            }
+        }
+    }
+
     [Theory]
     [InlineData("MAC", "ntlike.reg.ntlike")]
     [InlineData("PC-***", "fog.reg.ntlike")]
