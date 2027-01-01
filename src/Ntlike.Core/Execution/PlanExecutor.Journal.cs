@@ -103,7 +103,16 @@ public sealed partial class PlanExecutor
                 }
             }
 
-            journal.Sources = [.. journal.Sources.Select(Current)];
+            // Commencée plus loin malgré une source remplacée : le journal garde celle qui a servi.
+            if (journal.ModifiesSource || SourceUse.FirstKept(journal, _plan) < 0)
+            {
+                journal.Sources = [.. journal.Sources.Select(Current)];
+            }
+            else
+            {
+                journal.Sources = [.. journal.Sources.Select(s => s.Files > 0 ? s : Current(s))];
+            }
+
             SaveJournal();
         }
 
@@ -255,7 +264,7 @@ public sealed partial class PlanExecutor
             journal.Outputs = [.. await Task.WhenAll(outputs.Select(async o => new JournalOutput(o.Label, o.Path, o.Stamp!.Bytes, await HashAsync(o.Path).ConfigureAwait(false)))).ConfigureAwait(false)];
             if (!contents.ModifiesSource)
             {
-                journal.Sources = [.. await Task.WhenAll(journal.Sources.Select(async s => s with { Sha256 = s.Sha256 ?? await HashAsync(s.Path).ConfigureAwait(false) })).ConfigureAwait(false)];
+                journal.Sources = [.. await Task.WhenAll(journal.Sources.Select(async s => s with { Sha256 = s.Sha256 ?? (Files.GetStamp(s.Path) == s.Stamp ? await HashAsync(s.Path).ConfigureAwait(false) : null) })).ConfigureAwait(false)];
             }
 
             IEnumerable<(string Label, string Path)> Parts((string Label, string Path) output) =>

@@ -335,6 +335,41 @@ public sealed class BuildJournal
         return journal;
     }
 
+    /// <summary>
+    /// Fichiers remplacés depuis que les étapes d'avant <paramref name="stepId"/> les ont lus : commencer là donnerait une image qui n'est pas
+    /// celle du plan. Un fichier effacé depuis n'est pas un autre fichier.
+    /// </summary>
+    /// <param name="plan">Plan d'une construction.</param>
+    /// <param name="stepId">Première étape à faire.</param>
+    /// <param name="earlier">Construction dont les fichiers servent ; null si elle n'est pas connue.</param>
+    /// <param name="files">Fichiers de l'ordinateur.</param>
+    public static IReadOnlyList<ReplacedFile> ReplacedBefore(BuildPlan plan, string stepId, BuildJournal? earlier, IFileSystem files)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(files);
+        if (earlier is null || plan.Contents is not { Installed: false } contents)
+        {
+            return [];
+        }
+
+        var journal = StartingAt(plan, stepId, earlier);
+        var found = new List<ReplacedFile>();
+        if (SourceUse.FirstKept(journal, plan) is >= 0 and var first && files.GetStamp(contents.SourcePath) is not null && SourceUse.IsReplaced(earlier, plan, files))
+        {
+            found.Add(new ReplacedFile(contents.SourcePath, IsSource: true, first));
+        }
+
+        for (var i = 0; i < journal.Steps.Count; i++)
+        {
+            if (SourceUse.IsDone(journal.Steps[i]))
+            {
+                found.AddRange(journal.Steps[i].Inputs.Where(f => !WinPath.IsUnder(f.Path, contents.SourcePath) && files.GetStamp(f.Path) is { } now && now != f.Stamp).Select(f => new ReplacedFile(f.Path, IsSource: false, i)));
+            }
+        }
+
+        return [.. found.DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase)];
+    }
+
     /// <summary>Étapes avec un nom qui reste le même quand une autre s'ajoute au plan.</summary>
     internal static IEnumerable<(string Key, JournalStep Step)> Named(IEnumerable<JournalStep> steps) => steps
         .GroupBy(s => StepFingerprint.Name(s.Id), StringComparer.Ordinal)

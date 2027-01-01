@@ -201,6 +201,53 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         Assert.Contains("neuf", world.Files.ReadAllText(Root + @"\Media\sources\install.esd"));
     }
 
+    /// <summary>Le fichier que les étapes gardées ont lu a été remplacé : commencer plus loin livrerait une image de l'ancien.</summary>
+    [Theory]
+    [InlineData("réponses", true)]
+    [InlineData("iso", true)]
+    [InlineData("support", false)]
+    public async Task Starting_at_a_step_sees_a_source_replaced_since(string step, bool isSeen)
+    {
+        var world = Create();
+        var plan = Plan(new Choices());
+        await Run(world, plan, null);
+        var earlier = Journals(world).List(Root).Single();
+        var start = plan.Steps.Single(s => s.Id.Contains($":{step}:", StringComparison.Ordinal)).Id;
+        Assert.Empty(BuildJournal.ReplacedBefore(plan, start, earlier, world));
+        var used = earlier.Sources.Single();
+
+        world.Files.AddFile(Source + @"\sources\install.wim", Image("neuf"));
+
+        Assert.Equal(isSeen ? [new ReplacedFile(Source, IsSource: true, Step: 0)] : [], BuildJournal.ReplacedBefore(plan, start, earlier, world));
+
+        // Continuée quand même : le journal et le rapport nomment le fichier qui a servi.
+        var result = await new PlanExecutor(world, world, world.Dism).ExecuteAsync(plan, new ExecutionOptions { StartAtStepId = start, Journal = BuildJournal.StartingAt(plan, start, earlier) });
+        Assert.True(result.Success, result.Error);
+        var after = Journals(world).List(Root).Single().Sources.Single();
+        Assert.Equal(isSeen, after == used);
+        Assert.Equal(isSeen, !world.Files.ReadAllText(Root + @"\Media\sources\install.esd").Contains("neuf", StringComparison.Ordinal));
+    }
+
+    /// <summary>Un fichier lu par une étape gardée compte comme la source ; celui d'une étape à refaire, ou effacé depuis, non.</summary>
+    [Fact]
+    public async Task Starting_at_a_step_sees_an_input_replaced_since()
+    {
+        const string file = @"D:\p\fond.jpg";
+        var world = Create();
+        world.Files.AddFile(file, "ancien");
+        var plan = Plan(new Choices());
+        var index = plan.Steps.FindIndex(s => s.Id.Contains(":réponses:", StringComparison.Ordinal));
+        plan.Steps[index].Actions.Add(new CopyAction(file, Root + @"\Media\fond.jpg"));
+        await Run(world, plan, null);
+        var earlier = Journals(world).List(Root).Single();
+        world.Files.AddFile(file, "un autre");
+
+        Assert.Equal([new ReplacedFile(file, IsSource: false, Step: index)], BuildJournal.ReplacedBefore(plan, plan.Steps[index + 1].Id, earlier, world));
+        Assert.Empty(BuildJournal.ReplacedBefore(plan, plan.Steps[index].Id, earlier, world));
+        world.Files.Delete(file, recurse: false);
+        Assert.Empty(BuildJournal.ReplacedBefore(plan, plan.Steps[index + 1].Id, earlier, world));
+    }
+
     [Fact]
     public async Task An_optional_failure_before_the_cut_still_counts()
     {

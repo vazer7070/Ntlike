@@ -96,6 +96,9 @@ public sealed record BuildContents
     /// <summary>La source elle-même est modifiée : une construction reprise à son début n'en retrouve pas l'état d'origine.</summary>
     public bool ModifiesSource { get; init; }
 
+    /// <summary>L'édition est déjà montée (<see cref="BuildRequest.ExistingMountDirectory"/>) : le plan travaille dans son dossier et ne lit plus le fichier de la source.</summary>
+    public bool AlreadyMounted { get; init; }
+
     /// <summary>Le plan modifie un Windows installé, pas une image.</summary>
     public bool Installed { get; init; }
 

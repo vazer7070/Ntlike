@@ -575,7 +575,9 @@ inventaires, le point de reprise et le rapport.
 
 - **Étape choisie** (`BuildJournal.StartingAt`, pour `StartAtStepId`) : la même construction continue dans son journal. Les étapes d'avant
   gardent leur état, leurs lignes et leur empreinte ; une étape en échec qui n'est pas refaite laisse la construction « terminée avec des
-  erreurs ». Seules celles d'une image jamais enregistrée comptent comme non faites.
+  erreurs ». Seules celles d'une image jamais enregistrée comptent comme non faites. `BuildJournal.ReplacedBefore` nomme la source et les
+  fichiers que ces étapes ont lus et qui ont été remplacés depuis : la commande refuse, la fenêtre demande. Continuée quand même, la
+  construction garde au journal l'état du fichier qui a servi.
 
 Limites : une construction dont le preset n'était pas enregistré ne se reprend que si le même
 preset est ouvert.

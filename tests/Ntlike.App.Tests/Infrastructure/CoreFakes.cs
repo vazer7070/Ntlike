@@ -186,6 +186,11 @@ public sealed class FakeFileSystem : IFileSystem
 
     public bool IsLink(string path) => Links.Contains(Normalize(path));
 
+    /// <summary>État des fichiers et dossiers dont un test a besoin ; les autres n'en ont pas.</summary>
+    public Dictionary<string, FileStamp> Stamps { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public FileStamp? GetStamp(string path) => Stamps.TryGetValue(Normalize(path), out var stamp) ? stamp : null;
+
     public FakeFileSystem AddFile(string path, string content = "")
     {
         Files[Normalize(path)] = content;

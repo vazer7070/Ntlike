@@ -274,6 +274,50 @@ public class ApplyBuildsTests
         Assert.Single(after.Resumed);
     });
 
+    /// <summary>La source a été remplacée depuis : continuer quand même, ou revenir à la première étape qui l'a lue.</summary>
+    [Fact]
+    public void Starting_at_a_chosen_step_says_that_the_source_was_replaced() => UiThread.Run(async () =>
+    {
+        const string source = @"D:\ISO\Win11.iso";
+        using var host = Ready();
+        host.Files.Stamps[source] = new FileStamp(10, DateTimeOffset.UnixEpoch);
+        var page = await BuildAsync(host);
+        var run = page.Run!;
+        host.Files.Stamps[source] = new FileStamp(12, DateTimeOffset.UnixEpoch.AddDays(1));
+        var export = run.Steps.First(s => s.Step.Phase == PlanPhase.Export);
+        page.SelectedRunStep = export;
+        host.Runner.Commands.Clear();
+        host.Dialogs.Messages.Clear();
+        host.Dialogs.ConfirmAnswer = false;
+
+        await page.ResumeCommand.ExecuteAsync(null);
+
+        var (kind, _, message) = Assert.Single(host.Dialogs.Messages);
+        Assert.Equal("confirm", kind);
+        Assert.StartsWith($"Reprendre à l'étape {export.Number} sur {run.Steps.Count} : ", message, StringComparison.Ordinal);
+        Assert.Contains($"La source a changé : {source}", message, StringComparison.Ordinal);
+        Assert.Same(run, page.Run);
+        Assert.Empty(host.Runner.Commands);
+        Assert.NotSame(export, page.SelectedRunStep);
+        Assert.Contains($"Déjà lu à l'étape {page.SelectedRunStep!.Number} : ", message, StringComparison.Ordinal);
+
+        // Oui : la construction continue, et son journal garde le fichier qui a servi.
+        page.SelectedRunStep = export;
+        host.Dialogs.ConfirmAnswer = true;
+        await page.ResumeCommand.ExecuteAsync(null);
+        Assert.True(page.Run!.Result!.Success, page.Run.Error);
+        Assert.Equal(10, Source().Bytes);
+
+        // Refaite depuis la première étape qui l'a lue : aucune question.
+        host.Dialogs.Messages.Clear();
+        page.SelectedRunStep = page.Run.Steps.First(s => message.Contains($"Déjà lu à l'étape {s.Number} : ", StringComparison.Ordinal));
+        await page.ResumeCommand.ExecuteAsync(null);
+        Assert.Empty(host.Dialogs.Messages);
+        Assert.Equal(12, Source().Bytes);
+
+        JournalFile Source() => host.Get<BuildService>().Journals.Read(run.Plan.Layout.Root, run.Plan.Identity!.Id)!.Sources.Single();
+    });
+
     [Fact]
     public void Build_options_are_written_in_the_preset() => UiThread.Run(async () =>
     {

@@ -150,6 +150,7 @@ internal sealed class BuildCommand(
             return ExitCodes.ValidationFailed;
         }
 
+        RefuseReplacedFiles(prepared.Plan, settings.StartAt, earlier, masker);
         var resume = stopped is null ? null : await runner.AnalyzeAsync(stopped, prepared.Plan, masker, cancellationToken).ConfigureAwait(false);
         if (resume is not null)
         {
@@ -265,6 +266,20 @@ internal sealed class BuildCommand(
 
         var result = await runner.AbandonAsync(interrupted, new ConsoleExecutionObserver(console, settings.Verbose), cancellationToken).ConfigureAwait(false);
         return result.Success ? null : throw new CliException(ExecutionReport.ExitCode(result), result.Error ?? "La construction interrompue n'a pas pu être abandonnée.");
+    }
+
+    /// <summary>Les étapes d'avant <c>--start-at</c> ont lu un fichier remplacé depuis : l'image ne serait celle d'aucun des deux.</summary>
+    private void RefuseReplacedFiles(BuildPlan plan, string? startAt, BuildJournal? earlier, SecretMasker masker)
+    {
+        if (startAt is null || BuildJournal.ReplacedBefore(plan, startAt, earlier, files) is not { Count: > 0 } replaced)
+        {
+            return;
+        }
+
+        throw new CliException(
+            ExitCodes.InvalidArguments,
+            string.Join('\n', replaced.Select(f => $"{(f.IsSource ? "La source a changé" : "Fichier modifié")} : {masker.Apply(f.Path)}")),
+            runner.Journals.Resumable(plan.Layout.Root)?.Id == earlier!.Id ? "--resume refait ce qui doit l'être, --restart recommence tout." : "--restart recommence tout.");
     }
 
     /// <summary>Où la construction s'est arrêtée, ce qui a changé et ce qui est gardé.</summary>

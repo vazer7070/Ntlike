@@ -271,6 +271,36 @@ public sealed partial class ApplyViewModel
         }
     }
 
+    /// <summary>
+    /// Une question si un fichier que les étapes d'avant ont lu a été remplacé : continuer quand même, ou choisir la première étape qui s'en est
+    /// servie, que la liste montre alors.
+    /// </summary>
+    private async Task<bool> ConfirmStartAsync(string title, PlanRun run, RunStep step)
+    {
+        var replaced = await Task.Run(() => _build.ReplacedBefore(run.Plan, step.Step.Id));
+        if (replaced.Count == 0)
+        {
+            return true;
+        }
+
+        var masker = BuildService.GetMasker(run.Plan);
+        var id = PlanScopes.SafeResumeStepId(run.Plan, run.Plan.Steps[replaced.Min(f => f.Step)].Id);
+        var first = run.Steps.First(s => string.Equals(s.Step.Id, id, StringComparison.Ordinal));
+        string[] lines =
+        [
+            $"Reprendre à l'étape {step.Number} sur {run.Plan.Steps.Count} : {step.Title} ?",
+            .. replaced.Select(f => $"{(f.IsSource ? "La source a changé" : "Fichier modifié")} : {masker.Apply(f.Path)}"),
+            $"Déjà lu à l'étape {first.Number} : {first.Title}",
+        ];
+        if (_dialogs.Confirm(title, string.Join("\n", lines), isDanger: true))
+        {
+            return true;
+        }
+
+        SelectedRunStep = first;
+        return false;
+    }
+
     /// <summary>Une question seulement si des étapes finies sont à refaire, si le plan a changé ou s'il a des erreurs.</summary>
     private bool ConfirmResume(string title, BuildPlan plan, BuildResume resume)
     {
