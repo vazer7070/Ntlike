@@ -32,6 +32,9 @@ public sealed class UpdateAcceptanceTests : IDisposable
     /// <summary>Ajouts demandés à DISM : index monté, fichier.</summary>
     private readonly List<(int Index, string File)> _added = [];
 
+    /// <summary>Édition pour laquelle DISM refuse la mise à jour cumulative (0x800F0922).</summary>
+    private int _refusing;
+
     public void Dispose()
     {
         _site.Dispose();
@@ -76,6 +79,24 @@ public sealed class UpdateAcceptanceTests : IDisposable
         Assert.All(content, c => Assert.Contains(c.Key == 2 ? "KB5072099" : "KB5072033", c.Value));
     }
 
+    /// <summary>La deuxième édition refuse sa mise à jour : la construction s'arrête, et son rapport nomme l'étape, l'édition, la cause et le journal.</summary>
+    [Fact]
+    public async Task ARefusedUpdate_IsInTheReportWithItsEdition_ItsCauseAndTheLog()
+    {
+        Publish(1, "2025-12 Cumulative Update for Windows 11, version 25H2 for x64-based Systems (KB5072033) (26200.7462)", "windows11.0-kb5072033-x64_1.msu");
+        _refusing = 2;
+
+        var (_, report) = await BuildAsync(UpdateKind.Cumulative, Image(1), Image(2));
+
+        Assert.Equal(BuildState.Failed, report.State);
+        var step = Assert.Single(report.Steps, s => s.State == JournalStepState.Failed);
+        Assert.Contains("KB5072033", step.Title);
+        Assert.Contains("#2", step.Image);
+        Assert.Contains("0x800F0922", step.Error);
+        Assert.Contains("0x800F0922", report.Error);
+        Assert.Equal(["../../Logs/construction.log"], report.Logs);
+    }
+
     private static ImageCbsPackageInfo Package(string name, string version, int kb, string architecture = "amd64") =>
         new($"{name}~31bf3856ad364e35~{architecture}~~{version}") { State = 112, Kb = kb };
 
@@ -116,9 +137,9 @@ public sealed class UpdateAcceptanceTests : IDisposable
         var inventory = new PackagesOnly();
         var journal = BuildJournal.For(plan);
         var result = await new PlanExecutor(Dism(inventory, files), files, new FakeDismService(), registry: new InMemoryRegistryEditor(), services: new Inventory(inventory))
-            .ExecuteAsync(plan, new ExecutionOptions { Journal = journal });
+            .ExecuteAsync(plan, new ExecutionOptions { Journal = journal, LogFile = WinPath.Combine(plan.Layout.Root, "Logs", "construction.log") });
 
-        Assert.True(result.Success, result.Error + string.Concat(result.Steps.Select(s => "\n" + s.Error)));
+        Assert.True(result.Success == (_refusing == 0), result.Error + string.Concat(result.Steps.Select(s => "\n" + s.Error)));
         return (resolved.Issues, BuildReport.Parse(files.ReadAllText(WinPath.Combine(journal.Folder, BuildReportWriter.JsonName)))!);
     }
 
@@ -150,6 +171,11 @@ public sealed class UpdateAcceptanceTests : IDisposable
             })
             .OnAsync(r => r.Arguments.Contains("/Add-Package", StringComparison.Ordinal), (request, _, _) =>
             {
+                if (mounted == _refusing)
+                {
+                    return Task.FromResult(FakeProcessRunner.Exit(unchecked((int)0x800F0922)));
+                }
+
                 Add(Regex.Match(request.Arguments, "/PackagePath:\"([^\"]+)\"").Groups[1].Value);
                 return Task.FromResult(FakeProcessRunner.Ok());
             })
