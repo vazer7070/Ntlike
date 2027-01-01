@@ -55,7 +55,7 @@ public sealed class InstalledRepairTests : IDisposable
             Trace ($File + ' ' + ($Arguments -join ' '))
             $now = (Get-Date).AddSeconds(1).ToString('yyyy-MM-dd HH:mm:ss')
             $lines = @(('2020-01-01 00:00:00, Info CSI 00000001 [SR] Cannot repair member file [l:9]"ancien.dll" of Ancien, Version = 1'), ($now + ', Info CSI 00000002 [SR] Verify complete')) + @($env:NTL_AFTER -split '\|' | Where-Object { $_ } | ForEach-Object { $now + ', Info CSI 00000003 [SR] ' + $_ })
-            $path = Join-Path $script:NtlWindows 'Logs/CBS/CBS.log'
+            $path = if (($Arguments -join ' ') -match '/offlogfile="([^"]+)"') { $Matches[1] } else { Join-Path $script:NtlWindows 'Logs/CBS/CBS.log' }
             $null = New-Item -ItemType Directory -Force -Path (Split-Path $path)
             [System.IO.File]::WriteAllLines($path, [string[]]$lines)
             return @{ code = 0; lines = @(); last = '' } }
@@ -76,6 +76,17 @@ public sealed class InstalledRepairTests : IDisposable
         Assert.Equal("Non réparé : url.dll (Microsoft-Windows-IE-WinsockAutodialStub)", failed.Entry.Detail);
 
         Assert.Equal("sfc.exe /verifyonly", Assert.Single(Run("files", Sfc, fix: false).Trace));
+    }
+
+    /// <summary>Un Windows éteint est nommé à SFC, qui écrit son journal dans le dossier temporaire ; ce chemin peut contenir des espaces.</summary>
+    [UnixPowerShellFact]
+    public void Files_OfAWindowsThatIsOff_AreCheckedFromOutside()
+    {
+        var run = Run("files", Sfc, after: """Cannot repair member file [l:14{7}]"url.dll" of Microsoft-Windows-IE, Version = 6.0""", online: false);
+
+        var root = _ps.PathOf("disque");
+        Assert.Equal($"sfc.exe /scannow /offbootdir={root} /offwindir={root}/Windows /offlogfile=\"{_ps.PathOf("scratch", "sfc.log")}\"", Assert.Single(run.Trace));
+        Assert.Equal((7, "Non réparé : url.dll (Microsoft-Windows-IE)"), (run.Code, run.Entry.Detail));
     }
 
     /// <summary>Un fichier abîmé compte, quelle que soit la façon dont le journal écrit son nom.</summary>

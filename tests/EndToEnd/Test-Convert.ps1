@@ -411,7 +411,7 @@ function Clear-Trial {
         try { if ((Test-Path -LiteralPath $file) -and (Get-DiskImage -ImagePath $file).Attached) { Dismount-DiskImage -ImagePath $file | Out-Null } }
         catch { Write-Host "Détachement de $file : $($_.Exception.Message)" }
     }
-    $own = @($workspace, $mount, $small, $copy, $kept, $fast, $back, $single, $media, $first, $large, $disk, $captured, $archive, $restored | ForEach-Object { [regex]::Escape((Split-Path -Leaf $_)) }) + 'parties\d*\.swm', 'rien\.wim', 'texte\.wim'
+    $own = @($workspace, $mount, $small, $copy, $kept, $fast, $back, $single, $media, $first, $large, $disk, $captured, $archive, $restored | ForEach-Object { [regex]::Escape((Split-Path -Leaf $_)) }) + @('parties\d*\.swm', 'rien\.wim', 'texte\.wim')
     $pattern = '^(' + ($own -join '|') + ')(\.ntlike.*)?$|\.hiv(\.|$)'
     Clear-Work @(Get-ChildItem -LiteralPath $WorkDirectory -Force | Where-Object Name -match $pattern | ForEach-Object FullName)
 }

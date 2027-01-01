@@ -55,6 +55,21 @@ public class ScriptChecksTests
         Assert.Empty(ScriptChecks.PowerShell51Problems("param([string]$Folder)\nif (-not $Folder) { $Folder = Join-Path $PSScriptRoot 'ipxe' }\nfunction Get-Folder { param($Path = $PSScriptRoot) $Path }"));
     }
 
+    /// <summary>« 'a' + $x, $y » est un seul texte, sans erreur : l'image par défaut de WDS n'était ainsi jamais trouvée.</summary>
+    [Fact]
+    public void A_list_after_a_plus_has_parentheses()
+    {
+        if (!ScriptChecks.PowerShellAvailable && !ScriptChecks.WindowsPowerShellAvailable)
+        {
+            return;
+        }
+
+        Assert.Contains(
+            ScriptChecks.PowerShell51Problems("$x = 'x64'\n@($x + 'uefi', $x)"),
+            p => p.EndsWith("Ligne 2: liste sans parenthèses après un + : 'uefi', $x", StringComparison.Ordinal));
+        Assert.Empty(ScriptChecks.PowerShell51Problems("$x = 'x64'\n@(($x + 'uefi'), $x) + @('a', 'b')"));
+    }
+
     /// <summary>Windows Server 2012 R2 n'a que PowerShell 4.0 : un script qui s'en contente n'emploie rien de ce qui est venu après.</summary>
     [Fact]
     public void ScriptForPowerShell40_RefusesWhatCameAfter()

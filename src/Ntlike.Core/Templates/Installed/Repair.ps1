@@ -136,9 +136,8 @@ function Repair-NtlFiles {
     $start = (Get-Date).AddSeconds(-2)
     $offline = @()
     if (-not $NtlOnline) {
-        $offline = @('/offbootdir=' + $NtlRoot, '/offwindir=' + $script:NtlWindows)
         $log = Join-Path $NtlScratch 'sfc.log'
-        $offline += '/offlogfile=' + $log
+        $offline = @(('/offbootdir=' + $NtlRoot), ('/offwindir=' + $script:NtlWindows), ('/offlogfile="' + $log + '"'))
     }
     $run = Invoke-NtlProgram 'sfc.exe' (@($(if ($NtlFix) { '/scannow' } else { '/verifyonly' })) + $offline) -Unicode -Minutes 240
     # La phrase de SFC dépend de la langue ; ses lignes [SR] du journal, non.

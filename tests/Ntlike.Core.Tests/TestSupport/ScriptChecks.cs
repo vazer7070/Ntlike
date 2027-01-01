@@ -198,6 +198,10 @@ public static class ScriptChecks
         }
         $parallel = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandParameterAst] -and $n.ParameterName -eq 'Parallel' }, $true)
         foreach ($p in $parallel) { $problems.Add("Ligne $($p.Extent.StartLineNumber): -Parallel n'existe pas en PowerShell 5.1") }
+        # La virgule passe avant le plus : « 'a' + $x, $y » est un seul texte, pas une liste de deux.
+        foreach ($sum in $ast.FindAll({ param($n) ($n -is [System.Management.Automation.Language.BinaryExpressionAst]) -and ($n.Operator -eq 'Plus') -and ($n.Right -is [System.Management.Automation.Language.ArrayLiteralAst]) }, $true)) {
+            $problems.Add("Ligne $($sum.Extent.StartLineNumber): liste sans parenthèses après un + : $($sum.Right.Extent.Text)")
+        }
         # Lancé par « powershell.exe -File », 5.1 calcule les valeurs par défaut du script avant de connaître son dossier.
         if ($ast.ParamBlock) {
             foreach ($v in $ast.ParamBlock.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {

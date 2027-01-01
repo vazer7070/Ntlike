@@ -247,7 +247,7 @@ function Get-FileText([string] $Folder, [int] $Depth) {
 
 # « 1.2.3 » et « 1.2.3.0 » sont la même version.
 function Format-Driver([string] $Name, [string] $Class, [string] $Version) {
-    '{0} ({1}) {2}' -f $Name, $Class, ((@($Version -split '\.') + '0', '0', '0' | Select-Object -First 4 | ForEach-Object { [int]$_ }) -join '.')
+    '{0} ({1}) {2}' -f $Name, $Class, ((@($Version -split '\.') + @('0', '0', '0') | Select-Object -First 4 | ForEach-Object { [int]$_ }) -join '.')
 }
 
 # Pilotes exportés, du plus petit au plus gros, sans le pilote abîmé.

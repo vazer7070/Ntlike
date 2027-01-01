@@ -209,7 +209,7 @@ function Get-BootAnswer([int] $Architecture) {
         [Net.IPAddress]::Parse($route.Source).GetAddressBytes().CopyTo($packet, 12)
         ([byte[]](0x02, 0x4E, 0x54, 0x4C, 0x4B, $Architecture)).CopyTo($packet, 28)
         ([byte[]](0x63, 0x82, 0x53, 0x63)).CopyTo($packet, 236)
-        $request = [byte[]](@($packet) + 53, 1, 3 + 60, $class.Length + $class + 93, 2, 0, $Architecture + 94, 3, 1, 3, 16 + 97, 17, 0 + @([Guid]::NewGuid().ToByteArray()) + 55, 6, 43, 60, 66, 67, 250, 252, 255)
+        $request = [byte[]](@($packet) + @(53, 1, 3) + @(60, $class.Length) + $class + @(93, 2, 0, $Architecture) + @(94, 3, 1, 3, 16) + @(97, 17, 0) + @([Guid]::NewGuid().ToByteArray()) + @(55, 6, 43, 60, 66, 67, 250, 252, 255))
         $client = New-Object System.Net.Sockets.UdpClient ([Net.Sockets.AddressFamily]::InterNetwork)
         try {
             $client.Client.SetSocketOption('Socket', 'ReuseAddress', $true)
