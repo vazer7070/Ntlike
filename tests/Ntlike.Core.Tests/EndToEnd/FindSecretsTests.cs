@@ -196,16 +196,21 @@ public sealed class FindSecretsTests : IDisposable
         Assert.DoesNotContain(Convert.ToBase64String(Encoding.Unicode.GetBytes(Secret))[..12], output);
     }
 
-    private (string Output, List<Hit> Hits) Find(string secret = Secret, string arguments = "")
+    private (string Output, List<Hit> Hits) Find(string secret = Secret, string arguments = "") => Find(_windows.FullName, secret, arguments);
+
+    /// <summary>Lieux d'un dossier où le secret se trouve encore, sous n'importe quelle forme, avec des barres obliques.</summary>
+    internal static IReadOnlyList<string> Search(string root, string secret) => [.. Find(root, secret, string.Empty).Hits.Select(h => h.Place).Distinct()];
+
+    private static (string Output, List<Hit> Hits) Find(string root, string secret, string arguments)
     {
         var run = PowerShellRunner.Run(
-            $"$found = @(& '{ScriptPath()}' -Variables NTL_TEST_SECRET -Root '{_windows.FullName}' {arguments})\nWrite-Host ('#' + (ConvertTo-Json -InputObject $found -Compress))",
+            $"$found = @(& '{ScriptPath()}' -Variables NTL_TEST_SECRET -Root '{root}' {arguments})\nWrite-Host ('#' + (ConvertTo-Json -InputObject $found -Compress))",
             new Dictionary<string, string> { ["NTL_TEST_SECRET"] = secret });
         Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
         var json = run.StandardOutput.Split('\n').Single(l => l.StartsWith('#'))[1..];
         return (run.StandardOutput, JsonDocument.Parse(json).RootElement.EnumerateArray()
             .Select(e => new Hit(
-                e.GetProperty("Lieu").GetString()!.Replace(_windows.FullName, string.Empty, StringComparison.Ordinal).TrimStart('/', '\\').Replace(OperatingSystem.IsWindows() ? '\\' : '/', '/'),
+                e.GetProperty("Lieu").GetString()!.Replace(root, string.Empty, StringComparison.Ordinal).TrimStart('/', '\\').Replace(OperatingSystem.IsWindows() ? '\\' : '/', '/'),
                 e.GetProperty("Forme").GetString()!,
                 e.GetProperty("Nombre").GetInt32()))
             .ToList());
