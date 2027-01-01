@@ -271,10 +271,13 @@ internal sealed partial class SortAudit
         }
 
         var elements = LayoutAudit.VisibleElements(cell).ToList();
-        return elements.OfType<ToggleButton>().FirstOrDefault(t => t.TemplatedParent is not Control) is { } box ? box.IsChecked?.ToString() ?? "?"
+        var text = string.Join(' ', elements.OfType<TextBlock>().Select(t => t.Text).Where(t => !t.All(IsIcon))).Trim();
+
+        // Le chevron qui déplie une ligne n'est pas ce que la colonne montre : le nom écrit à côté compte.
+        return elements.OfType<ToggleButton>().FirstOrDefault(t => t.TemplatedParent is not Control && (t is CheckBox or RadioButton || text.Length == 0)) is { } box ? box.IsChecked?.ToString() ?? "?"
             : elements.OfType<TextBox>().FirstOrDefault() is { } field ? field.Text
             : elements.OfType<ComboBox>().FirstOrDefault() is { } choice ? choice.Text
-            : string.Join(' ', elements.OfType<TextBlock>().Select(t => t.Text).Where(t => !t.All(IsIcon))).Trim();
+            : text;
 
         // Les icônes sont des caractères de la zone privée.
         static bool IsIcon(char character) => character is >= '\uE000' and <= '\uF8FF';

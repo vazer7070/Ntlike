@@ -46,9 +46,8 @@ internal sealed class WindowWalk
     /// <summary>Scénarios de plus au passage ordinaire, pour la saisie, les choix et les listes seulement : ils montrent des champs que les autres n'ont pas.</summary>
     private static readonly string[] Brief =
     [
-        "guide-linux", "guide", "linux-peripheriques-erreurs", "linux-support", "fog-tache", "linux-hote-programmes", "linux-noyau", "finition", "linux-reseau",
-        "integration-manuel", "fog-identite", "linux-navigateurs", "essai-reglages", "linux-sortie", "linux-paquets", "modele-kit-deploiement-reseau-winpe",
-        "linux-installation-raid", "linux-scripts", "recherche-ouverte",
+        "guide-linux", "guide", "linux-peripheriques-erreurs", "fog-tache", "linux-hote-programmes", "linux-noyau", "finition", "linux-reseau",
+        "integration-manuel", "fog-identite", "essai-reglages", "modele-kit-deploiement-reseau-winpe",
     ];
 
     /// <summary>Scénario des raccourcis de la fenêtre.</summary>

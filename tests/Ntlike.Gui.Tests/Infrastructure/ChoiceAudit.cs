@@ -101,7 +101,7 @@ internal sealed class ChoiceAudit
             _depth++;
             try
             {
-                foreach (var section in LayoutAudit.VisibleElements(root).OfType<Expander>().Where(e => !e.IsExpanded && !before.Contains(e)).ToList())
+                foreach (var section in LayoutAudit.VisibleElements(root).OfType<Expander>().Where(e => !e.IsExpanded).ToList())
                 {
                     section.IsExpanded = true;
                 }

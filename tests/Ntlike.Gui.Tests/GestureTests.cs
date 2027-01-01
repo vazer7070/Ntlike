@@ -56,6 +56,7 @@ public partial class GestureTests
         ("DraftCommand", "Donnez un install.wim", "aucune image n'est désignée"),
         ("NetworkKitMenuPane", "Choisissez un fichier de", "le fichier choisi n'est pas dans le partage"),
         ("ActionCommand", "Lecture impossible", "le programme de l'exemple n'existe pas"),
+        ("ShowActivityCommand", "aucun pilote (.inf)", "le téléchargement que la ligne montre finit pendant le clic : son paquet simulé est vide"),
         ("", "choix.", "le parcours a choisi un fichier vide : NTLike le nomme et dit pourquoi il ne le lit pas"),
     ];
 
@@ -163,6 +164,7 @@ public partial class GestureTests
         ["LinuxHostView | RestartCommand"] = "redémarre l'ordinateur",
         ["LinuxServicesView | DisableStartersCommand"] = "les services de l'exemple n'ont pas de déclencheur",
         ["PresetImportView | ReadWifiKeysCommand"] = "l'import de l'exemple a déjà ses clés",
+        ["MainWindow | ShowActivityCommand"] = "la ligne ne dure que le temps d'un téléchargement ; MainWindowTests essaie la commande",
         ["SoftwareItemView | CopyProductCodeCommand"] = "il faut un vrai .msi",
         ["SoftwareItemView | DetectProductCommand"] = "il faut un vrai .msi",
         ["ChecklistView | CheckVisibleCommand"] = Unused,
