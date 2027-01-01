@@ -275,6 +275,36 @@ public class FilesViewModelTests
     });
 
     [Fact]
+    public void Annuler_arrete_l_extraction() => UiThread.Run(async () =>
+    {
+        const string root = RemoveTestImage.MountDirectory;
+        using var reached = new ManualResetEventSlim();
+        using var held = new ManualResetEventSlim();
+        var files = new FakeFileSystem().AddFile(root + @"\" + Wallpaper + @"\img0.jpg", "image");
+        files.OnEnumerate = (_, _) =>
+        {
+            reached.Set();
+            held.Wait(TimeSpan.FromSeconds(30));
+        };
+        using var image = CreateImage(files);
+        var page = await OpenAsync(image, "Windows", @"Windows\Web");
+        Select(page, Wallpaper);
+        Assert.False(page.Explorer.ExtractCancelCommand.CanExecute(null));
+        image.Host.Dialogs.FoldersToOpen.Enqueue(@"D:\Sortie");
+        var extraction = page.Explorer.ExtractCommand.ExecuteAsync(null);
+        await Task.Run(() => reached.Wait(TimeSpan.FromSeconds(30)));
+
+        Assert.True(page.Explorer.ExtractCancelCommand.CanExecute(null));
+        page.Explorer.ExtractCancelCommand.Execute(null);
+        held.Set();
+        await extraction;
+
+        Assert.DoesNotContain(files.Files.Keys, f => f.StartsWith(@"D:\", StringComparison.Ordinal));
+        Assert.Empty(image.Host.Dialogs.Messages);
+        Assert.True(page.Explorer.ExtractCommand.CanExecute(null));
+    });
+
+    [Fact]
     public void Un_lien_n_apporte_pas_les_fichiers_de_l_ordinateur() => UiThread.Run(async () =>
     {
         const string root = RemoveTestImage.MountDirectory;
