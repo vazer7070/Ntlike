@@ -33,7 +33,9 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 - **ISO de Linux** : `UsbKeyRequest.Linux` (`LinuxImageProbe`) ; la copie brute est proposée d'abord.
   - D'un fichier qui n'est pas une ISO (disque brut), seule la copie brute est possible : elle est proposée.
   - `Raw` : étapes `usb:disk` (`RawErase.ps1`, diskpart `clean`), `usb:write` (`RawWrite.ps1`), `usb:verify` (`RawVerify.ps1`, SHA-256 de ce qui a été écrit).
-    Le premier Mo, qui porte la table des partitions, s'écrit en dernier. Aucun montage ; reprise depuis n'importe quelle étape.
+    Le premier Mo, qui porte la table des partitions, attend dans `debut.bin` et s'écrit après la comparaison : dès qu'il voit la table GPT d'une image plus
+    petite que la clé, Windows l'adapte (en-tête, MBR, copie de secours), et la clé ne serait plus égale à l'image. Aucun montage ; reprise depuis
+    n'importe quelle étape.
   - FAT32 : `usb:menu` (`LinuxMenu.ps1`) remplace dans les menus l'étiquette de l'ISO par celle de la clé et remet `md5sum.txt` à jour.
   - `Persistent` (casper) : « persistent » dans les menus et place libre derrière la partition ; casper y crée `writable` au premier démarrage. En copie brute, le
     paramètre doit être dans l'image (`linux.media.kernelParameters`).

@@ -1,12 +1,12 @@
 # --- Clé USB : copie de l'image telle quelle ---
 # Variables : $NtlSource, $NtlProtected (chemins à ne pas effacer).
-# Le premier Mo, qui porte la table des partitions, est écrit en dernier : une copie interrompue ne laisse pas une clé qui semble bonne.
+# Le premier Mo, qui porte la table des partitions, reste à zéro et va dans un fichier : il est écrit après la relecture. Une copie interrompue
+# ne laisse pas une clé qui semble bonne, et Windows ne répare pas la table d'une image plus petite que la clé avant la comparaison.
 
 $NtlInput = $null
 $NtlDevice = $null
 $NtlHash = [System.Security.Cryptography.SHA256]::Create()
 $NtlBuffer = New-Object byte[] (4MB)
-$NtlHead = New-Object byte[] (1MB)
 $NtlShown = -1
 try {
     $NtlInput = New-Object System.IO.FileStream($NtlSource, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
@@ -22,9 +22,9 @@ try {
         $NtlBlock = [int](Get-NtlikeUsbRound $NtlCount)
         [array]::Clear($NtlBuffer, $NtlCount, $NtlBlock - $NtlCount)
         if ($NtlDone -eq 0) {
-            $NtlHeadCount = [int][math]::Min($NtlHead.Length, $NtlBlock)
-            [array]::Copy($NtlBuffer, $NtlHead, $NtlHeadCount)
-            [array]::Clear($NtlBuffer, 0, $NtlHeadCount)
+            $NtlHead = New-Object byte[] ([int][math]::Min([long]1MB, $NtlBlock))
+            [array]::Copy($NtlBuffer, $NtlHead, $NtlHead.Length)
+            [array]::Clear($NtlBuffer, 0, $NtlHead.Length)
         }
         $NtlDevice.Write($NtlBuffer, 0, $NtlBlock)
         $NtlDone += $NtlCount
@@ -35,10 +35,7 @@ try {
         }
     }
     $NtlDevice.Flush($true)
-    [void]$NtlDevice.Seek(0, [System.IO.SeekOrigin]::Begin)
-    $NtlDevice.Write($NtlHead, 0, $NtlHeadCount)
-    $NtlDevice.Flush($true)
-    [void]$NtlHash.TransformFinalBlock($NtlHead, 0, 0)
+    [void]$NtlHash.TransformFinalBlock($NtlBuffer, 0, 0)
     $NtlSum = [System.BitConverter]::ToString($NtlHash.Hash).Replace('-', '').ToLowerInvariant()
 }
 finally {
@@ -46,7 +43,7 @@ finally {
     if ($NtlInput) { $NtlInput.Dispose() }
     $NtlHash.Dispose()
 }
-Write-NtlikeUsbState ([pscustomobject]@{ source = $NtlSource; image = ''; staging = ''; letter = ''; length = $NtlTotal; sha256 = $NtlSum })
-Update-Disk -Number $NtlNumber -ErrorAction SilentlyContinue
-Set-NtlikeUsbMark
+$NtlHeadFile = Join-Path (Split-Path -Parent $NtlState) 'debut.bin'
+[System.IO.File]::WriteAllBytes($NtlHeadFile, $NtlHead)
+Write-NtlikeUsbState ([pscustomobject]@{ source = $NtlSource; image = ''; staging = ''; letter = ''; length = $NtlTotal; sha256 = $NtlSum; head = $NtlHeadFile })
 Write-Host ('SHA-256 : {0}' -f $NtlSum)

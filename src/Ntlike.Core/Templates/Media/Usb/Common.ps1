@@ -16,7 +16,10 @@ function ConvertTo-NtlikeUsbText($Value) {
     return ([string]$Value -replace '\p{Cc}', '').Trim()
 }
 
-function Format-NtlikeUsbSize([long]$Bytes) { return '{0:N1} Go' -f ($Bytes / 1GB) }
+function Format-NtlikeUsbSize([long]$Bytes) {
+    if ($Bytes -lt 1GB) { return '{0:N0} Mo' -f [math]::Ceiling($Bytes / 1MB) }
+    return '{0:N1} Go' -f ($Bytes / 1GB)
+}
 
 function Read-NtlikeUsbState {
     if (-not [System.IO.File]::Exists($NtlState)) { throw 'La création de la clé doit reprendre depuis le début.' }

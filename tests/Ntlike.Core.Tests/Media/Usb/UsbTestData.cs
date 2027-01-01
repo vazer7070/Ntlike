@@ -1,5 +1,8 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Ntlike.Core.Linux.Images.Compression;
 using Ntlike.Core.Media.Usb;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
@@ -35,6 +38,50 @@ internal static class UsbTestData
         Layout = layout,
         Timestamp = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero),
     };
+
+    /// <summary>Image d'un disque avec une table GPT et une partition, comme une ISO hybride de Linux : la copie de secours est à la fin de l'image.</summary>
+    /// <param name="length">Multiple de 512, au moins 2 Mo.</param>
+    /// <param name="id">Identifiant du disque.</param>
+    public static byte[] GptImage(int length, Guid id)
+    {
+        const int Sector = 512, Entries = 32;
+        var image = RandomNumberGenerator.GetBytes(length);
+        long last = (length / Sector) - 1;
+        Array.Clear(image, 440, (34 * Sector) - 440);
+        Array.Clear(image, (int)(last - Entries) * Sector, (Entries + 1) * Sector);
+
+        // MBR protecteur, puis 128 entrées, dont une partition de données.
+        new byte[] { 0, 0, 2, 0, 0xEE, 0xFF, 0xFF, 0xFF, 1, 0, 0, 0 }.CopyTo(image, 446);
+        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(458), (uint)last);
+        new byte[] { 0x55, 0xAA }.CopyTo(image, 510);
+        var entry = image.AsSpan(2 * Sector, 128);
+        new Guid("ebd0a0a2-b9e5-4433-87c0-68b6b72699c7").TryWriteBytes(entry);
+        Guid.NewGuid().TryWriteBytes(entry[16..]);
+        BinaryPrimitives.WriteInt64LittleEndian(entry[32..], 2048);
+        BinaryPrimitives.WriteInt64LittleEndian(entry[40..], last - Entries - 1);
+        image.AsSpan(2 * Sector, Entries * Sector).CopyTo(image.AsSpan((int)(last - Entries) * Sector));
+        WriteHeader(1, last, 2);
+        WriteHeader(last, 1, last - Entries);
+        return image;
+
+        void WriteHeader(long sector, long other, long entries)
+        {
+            var header = image.AsSpan((int)sector * Sector, 92);
+            "EFI PART"u8.CopyTo(header);
+            BinaryPrimitives.WriteUInt32LittleEndian(header[8..], 0x00010000);
+            BinaryPrimitives.WriteUInt32LittleEndian(header[12..], 92);
+            BinaryPrimitives.WriteInt64LittleEndian(header[24..], sector);
+            BinaryPrimitives.WriteInt64LittleEndian(header[32..], other);
+            BinaryPrimitives.WriteInt64LittleEndian(header[40..], 34);
+            BinaryPrimitives.WriteInt64LittleEndian(header[48..], last - Entries - 1);
+            id.TryWriteBytes(header[56..]);
+            BinaryPrimitives.WriteInt64LittleEndian(header[72..], entries);
+            BinaryPrimitives.WriteUInt32LittleEndian(header[80..], 128);
+            BinaryPrimitives.WriteUInt32LittleEndian(header[84..], 128);
+            BinaryPrimitives.WriteUInt32LittleEndian(header[88..], Crc32.Compute(image.AsSpan(2 * Sector, Entries * Sector)));
+            BinaryPrimitives.WriteUInt32LittleEndian(header[16..], Crc32.Compute(header));
+        }
+    }
 
     /// <summary>Support d'installation dont install.wim a la taille indiquée.</summary>
     public static SizedFiles Media(long installSize, string install = "install.wim", string root = @"C:\NTLike\Media") => new SizedFiles()

@@ -409,7 +409,10 @@ public static class UsbKeyPlanner
             Title = "Relecture de la clé",
             Phase = PlanPhase.Media,
             IsLongRunning = true,
-            Actions = [script("Comparer la clé à l'image", "RawVerify.ps1", [("NtlSource", source)]) with { OutputKind = ProcessOutputKind.Dism }],
+            Actions =
+            [
+                script("Comparer la clé à l'image", "RawVerify.ps1", [("NtlProtected", new[] { source, layout.Root })]) with { OutputKind = ProcessOutputKind.Dism },
+            ],
         };
     }
 

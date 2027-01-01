@@ -69,7 +69,10 @@ public sealed class UsbKeyPlannerTests
         }
 
         ScriptChecks.AssertPowerShell51(new PowerShellScriptExporter().Export(plan));
-        Assert.Contains(@"$NtlProtected = @('D:\ubuntu.iso', 'C:\NTLike')", Script(plan, "disk"));
+        foreach (var step in new[] { "disk", "write", "verify" })
+        {
+            Assert.Contains(@"$NtlProtected = @('D:\ubuntu.iso', 'C:\NTLike')", Script(plan, step));
+        }
     }
 
     [Fact]

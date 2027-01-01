@@ -90,6 +90,18 @@ public sealed class UsbKeyRunTests
                 Assert.NotEqual(disk.DiskId, done.DiskId);
             }
 
+            // Copie brute d'une image avec une table GPT, comme l'ISO d'Ubuntu : Windows l'adapte à la clé dès qu'il la voit.
+            var hybrid = Path.Combine(root.FullName, "hybride.iso");
+            var identifier = Guid.NewGuid();
+            File.WriteAllBytes(hybrid, UsbTestData.GptImage(64 * 1024 * 1024, identifier));
+            var target = Assert.Single(UsbDiskReader.Parse(Run(UsbDiskReader.Script))!, d => d.BusName == "File Backed Virtual" && d.SizeBytes == 6144L * 1024 * 1024);
+            foreach (var script in UsbKeyPlanner.BuildPlan(new UsbKeyRequest { Source = hybrid, Disk = target, Layout = UsbKeyLayout.Raw, WorkspaceRoot = Path.Combine(root.FullName, "travail") }).AllActions.OfType<PowerShellAction>())
+            {
+                Run(script.Script);
+            }
+
+            Assert.Equal(identifier, Guid.Parse(Assert.Single(UsbDiskReader.Parse(Run(UsbDiskReader.Script))!, d => d.Number == target.Number).DiskId!));
+
             // Copie brute d'une image de plus de 2 Go : le disque prend sa table des partitions et sa signature, relues par le plan.
             var image = RandomNumberGenerator.GetBytes(9_000_001);
             Array.Clear(image, 446, 64);

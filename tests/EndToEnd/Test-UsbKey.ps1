@@ -134,13 +134,13 @@ public static class NtlikeRawDisk
             return buffer;
         }
     }
-    public static string Hash(int disk, long length)
+    public static string Hash(int disk, long offset, long length)
     {
-        using (var file = Open(disk, 0))
+        using (var file = Open(disk, offset))
         using (var sha = System.Security.Cryptography.SHA256.Create())
         {
             var buffer = new byte[4194304];
-            for (long left = length; left > 0;)
+            for (long left = length - offset; left > 0;)
             {
                 int wanted = (int)Math.Min(buffer.Length, (left + 4095) / 4096 * 4096), read;
                 if (!ReadFile(file, buffer, wanted, out read, IntPtr.Zero)) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -170,9 +170,9 @@ function Get-BootCode([int] $DiskNumber) {
 
 # --- Contenu ---
 
-function Get-Hash([string] $File) {
+function Get-Hash([string] $File, [long] $Offset = 0) {
     $stream = New-Object System.IO.FileStream($File, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read, 1048576)
-    try { (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
+    try { $null = $stream.Seek($Offset, 'Begin'); (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
 }
 
 # Fichiers sous une racine : chemin relatif, puis taille, date et empreinte. Windows tient lui-même « System Volume Information ».
@@ -903,9 +903,17 @@ try {
                 $made = Invoke-Create 'Clé Linux' $linux $number @('--layout', 'raw')
                 if ($made.Code -ne 0) { return }
                 Confirm-That 'Clé Linux : copie identique à l''ISO' {
-                    $null = Read-Raw $number 0 0
-                    $written = [NtlikeRawDisk]::Hash($number, (Get-Item -LiteralPath $linux).Length)
-                    if ($written -eq (Get-Hash $linux)) { $true } else { "empreinte $written" }
+                    # Dès qu'il la voit, Windows adapte à la clé la table GPT de l'image : octets 440 à 17407.
+                    $table = 17408
+                    $onKey = Read-Raw $number 0 1024
+                    $inImage = New-Object byte[] 1024
+                    $stream = [IO.File]::OpenRead($linux)
+                    try { $null = $stream.Read($inImage, 0, 1024) } finally { $stream.Dispose() }
+                    Write-Host "Copie de secours de la table GPT : secteur $([BitConverter]::ToInt64($onKey, 544)) sur la clé, $([BitConverter]::ToInt64($inImage, 544)) dans l'ISO"
+                    $written = [NtlikeRawDisk]::Hash($number, $table, (Get-Item -LiteralPath $linux).Length)
+                    if ([BitConverter]::ToString($onKey, 0, 440) -ne [BitConverter]::ToString($inImage, 0, 440)) { 'code de démarrage différent' }
+                    elseif ($written -ne (Get-Hash $linux $table)) { "empreinte $written" }
+                    else { $true }
                 }
             }
             finally { Disconnect-Disk $file }

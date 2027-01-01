@@ -529,19 +529,107 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Assert.Contains(Convert.ToHexStringLower(SHA256.HashData(image)), write.Output);
         var written = File.ReadAllBytes(PathOf("disque"));
         Assert.Equal(0, written.Length % 4096);
-        Assert.Equal(image, written[..length]);
-        Assert.All(written[length..], b => Assert.Equal(0, b));
+
+        // Le premier Mo n'est pas encore là : la clé ne semble pas bonne avant d'avoir été relue.
+        var head = Math.Min(1024 * 1024, written.Length);
+        Assert.Equal(-1, written.AsSpan(0, head).IndexOfAnyExcept((byte)0));
+        Assert.Equal(image.Length > head ? image[head..] : [], written.AsSpan(head, Math.Max(0, length - head)).ToArray());
 
         // Une clé abîmée se voit à la relecture ; la bonne finit la création.
-        written[length / 2] ^= 1;
-        File.WriteAllBytes(PathOf("disque"), written);
-        var broken = Run("verify", UsbKeyLayout.Raw, Device, iso: true, linux: Casper);
-        Assert.False(broken.Succeeded);
-        Assert.Contains("abîmée", broken.Output);
-        written[length / 2] ^= 1;
-        File.WriteAllBytes(PathOf("disque"), written);
-        Succeeds(Run("verify", UsbKeyLayout.Raw, Device, iso: true, linux: Casper));
-        Assert.False(File.Exists(State));
+        if (length > head)
+        {
+            written[length - 1] ^= 1;
+            File.WriteAllBytes(PathOf("disque"), written);
+            var broken = Run("verify", UsbKeyLayout.Raw, Device, iso: true, linux: Casper);
+            Assert.False(broken.Succeeded);
+            Assert.Contains("abîmée", broken.Output);
+            written[length - 1] ^= 1;
+            File.WriteAllBytes(PathOf("disque"), written);
+        }
+
+        var verify = Run("verify", UsbKeyLayout.Raw, Device, iso: true, linux: Casper);
+        Succeeds(verify);
+        Assert.Contains("Clé prête", verify.Output);
+        var key = File.ReadAllBytes(PathOf("disque"));
+        Assert.Equal(written.Length, key.Length);
+        Assert.Equal(image, key[..length]);
+        Assert.Equal(-1, key.AsSpan(length).IndexOfAnyExcept((byte)0));
+        Assert.Equal(["cle.txt"], Directory.GetFiles(PathOf("temp")).Select(f => Path.GetFileName(f)!));
+    }
+
+    /// <summary>
+    /// Windows porte à la fin de la clé la copie de secours d'une table GPT faite pour une image plus petite, dès qu'il la voit : la clé reste bonne.
+    /// </summary>
+    [UnixPowerShellFact]
+    public void Windows_may_repair_the_partition_table_of_the_image()
+    {
+        var image = UsbTestData.GptImage(6 * 1024 * 1024, Guid.NewGuid());
+        File.WriteAllBytes(PathOf("Win11.iso"), image);
+        var windows = $$"""
+            function Repair {
+                $key = [System.IO.File]::Open('{{PathOf("disque")}}', 'Open', 'ReadWrite', 'ReadWrite')
+                try {
+                    $header = New-Object byte[] 8
+                    [void]$key.Seek(512, 'Begin'); [void]$key.Read($header, 0, 8)
+                    if ([System.Text.Encoding]::ASCII.GetString($header) -cne 'EFI PART') { return }
+                    foreach ($place in 451, 528, 544, 560) { [void]$key.Seek($place, 'Begin'); $key.Write([byte[]](1, 2, 3, 4), 0, 4) }
+                }
+                finally { $key.Dispose() }
+            }
+            function Update-Disk { param($Number, $ErrorAction) Repair }
+            function Open-NtlikeUsbDevice([bool]$Write) {
+                $device = [System.IO.File]::Open('{{PathOf("disque")}}', 'OpenOrCreate', 'ReadWrite', 'ReadWrite')
+                Add-Member -InputObject $device ScriptMethod Flush { param($toDisk) $this.PSBase.Flush($true); Repair } -Force
+                return $device
+            }
+            """;
+
+        foreach (var step in new[] { "disk", "write", "verify" })
+        {
+            Succeeds(Run(step, UsbKeyLayout.Raw, windows, iso: true, linux: Casper));
+        }
+
+        var key = File.ReadAllBytes(PathOf("disque"));
+        Assert.NotEqual(image[512..1024], key[512..1024]);
+        Assert.Equal(image[..440], key[..440]);
+        Assert.Equal(image[1024..], key[1024..]);
+    }
+
+    /// <summary>Une clé qui perd le premier Mo sans le dire ne démarrerait pas.</summary>
+    [UnixPowerShellFact]
+    public void A_key_that_loses_its_beginning_is_not_ready()
+    {
+        File.WriteAllBytes(PathOf("Win11.iso"), UsbTestData.GptImage(6 * 1024 * 1024, Guid.NewGuid()));
+        Succeeds(Run("disk", UsbKeyLayout.Raw, Device, iso: true, linux: Casper));
+        Succeeds(Run("write", UsbKeyLayout.Raw, Device, iso: true, linux: Casper));
+        var deaf = $$"""
+            function Update-Disk { param($Number, $ErrorAction) }
+            function Open-NtlikeUsbDevice([bool]$Write) {
+                $device = [System.IO.File]::Open('{{PathOf("disque")}}', 'OpenOrCreate', 'ReadWrite', 'ReadWrite')
+                if ($Write) { Add-Member -InputObject $device ScriptMethod Write { param($buffer, $start, $count) $this.PSBase.Seek($count, 'Current') } -Force }
+                return $device
+            }
+            """;
+
+        var result = Run("verify", UsbKeyLayout.Raw, deaf, iso: true, linux: Casper);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("abîmée", result.Output);
+        Assert.True(File.Exists(State));
+    }
+
+    [UnixPowerShellFact]
+    public void Raw_copy_without_its_beginning_starts_again()
+    {
+        File.WriteAllBytes(PathOf("Win11.iso"), new byte[4096]);
+        Succeeds(Run("disk", UsbKeyLayout.Raw, Device, iso: true, linux: Casper));
+        Succeeds(Run("write", UsbKeyLayout.Raw, Device, iso: true, linux: Casper));
+        File.Delete(PathOf("temp", "debut.bin"));
+
+        var result = Run("verify", UsbKeyLayout.Raw, Device, iso: true, linux: Casper);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("doit reprendre depuis le début", result.Output);
     }
 
     /// <summary>Une image de plus de 2 Go ne tient pas dans un entier de 32 bits. La clé s'arrête au deuxième bloc : le reste est pareil.</summary>
@@ -566,7 +654,8 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Succeeds(Run("disk", UsbKeyLayout.Raw, key, iso: true, linux: Casper));
         Assert.Contains("clé pleine après 4194304", Run("write", UsbKeyLayout.Raw, key, iso: true, linux: Casper).Output);
 
-        File.WriteAllText(State, """{"length":6000000000,"sha256":"0"}""");
+        File.WriteAllBytes(PathOf("temp", "debut.bin"), new byte[4096]);
+        File.WriteAllText(State, $$"""{"length":6000000000,"sha256":"0","head":"{{PathOf("temp", "debut.bin")}}"}""");
         Assert.Contains("clé muette après 4194304", Run("verify", UsbKeyLayout.Raw, key, iso: true, linux: Casper).Output);
     }
 
