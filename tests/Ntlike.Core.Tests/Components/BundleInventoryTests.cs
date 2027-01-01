@@ -62,6 +62,22 @@ public class BundleInventoryTests
         Assert.DoesNotContain(BundleCatalog.Default.Entries, b => Matches(b, RemovalList.Services, "wesp") || b.DisableServices.Contains("wesp", StringComparer.OrdinalIgnoreCase));
     }
 
+    /// <summary>Petits ensembles : des fichiers exacts, et rien qui serve à un autre ensemble.</summary>
+    [Theory]
+    [InlineData("netplwiz", "netplwiz.exe netplwiz.dll netplwiz.exe netplwiz.dll")]
+    [InlineData("ctl3d32", "ctl3d32.dll")]
+    [InlineData("tar", "tar.exe tar.exe")]
+    [InlineData("perception-simulation", "PerceptionSimulation")]
+    public void SmallBundles_NameExactFiles(string id, string files)
+    {
+        var bundle = BundleCatalog.Default.Find(id)!;
+
+        Assert.Equal(files.Split(' '), bundle.RemovePaths.Select(p => p[(p.LastIndexOf('\\') + 1)..]));
+        Assert.All(bundle.RemoveServices, s => Assert.Contains(s, Image[RemovalList.Services]));
+        Assert.False(string.IsNullOrWhiteSpace(bundle.Source));
+        Assert.DoesNotContain(BundleCatalog.Default.Entries, b => b != bundle && b.RemovePaths.Intersect(bundle.RemovePaths, StringComparer.OrdinalIgnoreCase).Any());
+    }
+
     private static bool Matches(RemovalBundle bundle, RemovalList list, string name) =>
         RemovalPatterns.Parse(RemovalLists.Of(bundle, list)).Match(list == RemovalList.Packages ? [name, name + "~31bf3856ad364e35~amd64~~10.0.26100.1"] : [name]) is not null;
 }

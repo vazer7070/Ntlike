@@ -897,6 +897,10 @@ l'ordinateur.
 | `backup` | Sauvegarde Windows et historique des fichiers | Plus de sauvegarde intégrée, locale ou dans le cloud. |
 | `system-restore` | Restauration du système | Plus de points de restauration. |
 | `windows-re` | Environnement de récupération (WinRE) | Plus de réparation du démarrage ni de réinitialisation du PC. |
+| `netplwiz` | Comptes d'utilisateurs avancés (netplwiz) | La fenêtre netplwiz ne s'ouvre plus. |
+| `ctl3d32` | Contrôles 3D (ctl3d32) | Certains logiciels des années 1990 ne démarrent plus. |
+| `tar` | Commande tar | Les scripts qui utilisent tar.exe échouent. |
+| `perception-simulation` | Simulation de réalité mixte | Plus de casque simulé pour les développeurs de réalité mixte. |
 | `help` | Aide et astuces | Plus d'application d'aide ni de présentation de Windows. |
 | `wallpapers` | Fonds d'écran et thèmes | Seul le fond d'écran par défaut reste proposé. |
 | `demo-content` | Contenu de démonstration | Plus de mode magasin, de vidéos de test ni d'écrans de veille 3D. |

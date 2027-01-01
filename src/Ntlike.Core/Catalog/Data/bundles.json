@@ -762,6 +762,49 @@
     "removeTasks": ["\\Microsoft\\Windows\\RecoveryEnvironment\\*"]
   },
   {
+    "id": "netplwiz",
+    "name": "Comptes d'utilisateurs avancés (netplwiz)",
+    "category": "Composants anciens",
+    "risk": "caution",
+    "description": "La fenêtre netplwiz ne s'ouvre plus.",
+    "source": "Image Windows 11 25H2 (26200.6584) : composants microsoft-windows-netplwiz et microsoft-windows-netplwiz-exe, amd64 et wow64",
+    "removePaths": [
+      "Windows\\System32\\netplwiz.exe",
+      "Windows\\System32\\netplwiz.dll",
+      "Windows\\SysWOW64\\netplwiz.exe",
+      "Windows\\SysWOW64\\netplwiz.dll"
+    ]
+  },
+  {
+    "id": "ctl3d32",
+    "name": "Contrôles 3D (ctl3d32)",
+    "category": "Composants anciens",
+    "risk": "caution",
+    "description": "Certains logiciels des années 1990 ne démarrent plus.",
+    "source": "Image Windows 11 25H2 (26200.6584) : composant x86_microsoft-windows-ctl3d32",
+    "removePaths": ["Windows\\SysWOW64\\ctl3d32.dll"]
+  },
+  {
+    "id": "tar",
+    "name": "Commande tar",
+    "category": "Composants anciens",
+    "risk": "caution",
+    "description": "Les scripts qui utilisent tar.exe échouent.",
+    "source": "Image Windows 11 25H2 (26200.6584) : composant bsdtar, amd64 et wow64",
+    "minBuild": 17134,
+    "removePaths": ["Windows\\System32\\tar.exe", "Windows\\SysWOW64\\tar.exe"]
+  },
+  {
+    "id": "perception-simulation",
+    "name": "Simulation de réalité mixte",
+    "category": "Matériel et localisation",
+    "risk": "safe",
+    "description": "Plus de casque simulé pour les développeurs de réalité mixte.",
+    "source": "Image Windows 11 25H2 (26200.6584) : dossier System32\\PerceptionSimulation et service perceptionsimulation",
+    "removePaths": ["Windows\\System32\\PerceptionSimulation"],
+    "removeServices": ["perceptionsimulation"]
+  },
+  {
     "id": "help",
     "name": "Aide et astuces",
     "category": "Personnalisation",
