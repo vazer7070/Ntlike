@@ -144,7 +144,7 @@ internal static class PrivacyMap
             linux.output.archive.path linux.output.archive.wsl.icon linux.output.content.path linux.desktop.shortcuts.icon
             """),
         (PrivacyKind.Address, """
-            drivers.packs.address settings.oem.supportUrl additions.networkAdapters.addresses additions.networkAdapters.gateways additions.networkAdapters.dnsServers
+            drivers.packs.address settings.oem.supportUrl settings.oem.supportAppUrl additions.networkAdapters.addresses additions.networkAdapters.gateways additions.networkAdapters.dnsServers
             additions.proxy additions.hosts additions.firewallRules.remoteAddresses additions.printers.host postSetup.chocolateyBootstrapUrl deployment.fog.serverUrl
             deployment.fog.clientDownloadUrl deployment.fog.clientServerAddress deployment.fog.ipxeFilesBaseUrl deployment.fog.capture.ssh.host
             deployment.fog.modelDrivers.models.pack.address deployment.fog.ssh.host deployment.wds.server deployment.pxe linux.repositories.add.url linux.repositories.mirror
@@ -172,7 +172,7 @@ internal static class PrivacyMap
             linux.network.interfaces.searchDomains linux.network.searchDomains linux.domain.domain linux.domain.netbiosDomain linux.domain.realm
             """),
         (PrivacyKind.Unit, "domain.organizationalUnit linux.domain.organizationalUnit linux.domain.ldap.searchBase"),
-        (PrivacyKind.Organization, "settings.oem.manufacturer unattend.registeredOrganization linux.media.whitelabel"),
+        (PrivacyKind.Organization, "settings.oem.manufacturer settings.oem.supportProvider unattend.registeredOrganization linux.media.whitelabel"),
         (PrivacyKind.Person, "unattend.registeredOwner unattend.localAccounts.displayName linux.identity.accounts.fullName"),
         (PrivacyKind.Group, """
             deployment.fog.publish.groups deployment.fog.registration.groups deployment.fog.registration.plugin.groups deployment.wds.imageGroup linux.identity.accounts.groups

@@ -343,6 +343,8 @@ public static class RegistryPlanner
         Add("SupportURL", oem.SupportUrl);
         Add("SupportPhone", oem.SupportPhone);
         Add("SupportHours", oem.SupportHours);
+        Add("SupportProvider", oem.SupportProvider);
+        Add("SupportAppURL", oem.SupportAppUrl);
         if (!string.IsNullOrWhiteSpace(oem.LogoPath))
         {
             Add("Logo", OemLogoRuntimePath);

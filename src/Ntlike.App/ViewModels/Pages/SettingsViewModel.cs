@@ -286,6 +286,12 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
     private string _supportHours = string.Empty;
 
     [ObservableProperty]
+    private string _supportProvider = string.Empty;
+
+    [ObservableProperty]
+    private string _supportAppUrl = string.Empty;
+
+    [ObservableProperty]
     private string _supportUrl = string.Empty;
 
     /// <summary>Problème de l'adresse du support, ou null.</summary>
@@ -610,6 +616,10 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
     partial void OnSupportHoursChanged(string value) => WriteOem(o => o.SupportHours = Clean(value));
 
+    partial void OnSupportProviderChanged(string value) => WriteOem(o => o.SupportProvider = Clean(value));
+
+    partial void OnSupportAppUrlChanged(string value) => WriteOem(o => o.SupportAppUrl = Clean(value));
+
     partial void OnSupportUrlChanged(string value) => WriteOem(o => o.SupportUrl = Clean(value));
 
     /// <summary>Écrit une information du fabricant ; la section disparaît du preset quand elle est vide.</summary>
@@ -622,7 +632,7 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
 
         var oem = Settings.Oem ?? new OemInformation();
         write(oem);
-        var isEmpty = new[] { oem.Manufacturer, oem.Model, oem.SupportPhone, oem.SupportHours, oem.SupportUrl, oem.LogoPath }.All(string.IsNullOrWhiteSpace);
+        var isEmpty = new[] { oem.Manufacturer, oem.Model, oem.SupportPhone, oem.SupportHours, oem.SupportUrl, oem.SupportProvider, oem.SupportAppUrl, oem.LogoPath }.All(string.IsNullOrWhiteSpace);
         Settings.Oem = isEmpty ? null : oem;
         AfterEdit();
     }
@@ -657,6 +667,8 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
         Model = oem?.Model ?? string.Empty;
         SupportPhone = oem?.SupportPhone ?? string.Empty;
         SupportHours = oem?.SupportHours ?? string.Empty;
+        SupportProvider = oem?.SupportProvider ?? string.Empty;
+        SupportAppUrl = oem?.SupportAppUrl ?? string.Empty;
         SupportUrl = oem?.SupportUrl ?? string.Empty;
         OemLogo.Load(oem?.LogoPath);
     }

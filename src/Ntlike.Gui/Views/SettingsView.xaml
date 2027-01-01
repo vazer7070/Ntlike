@@ -213,6 +213,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
               <TextBlock Text="Nom" Style="{StaticResource FieldLabel}" />
               <TextBox Grid.Column="1" Margin="0,3" Text="{Binding Manufacturer, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Fabricant" />
@@ -228,6 +229,10 @@
                 <TextBlock Text="{Binding SupportUrlProblem, Converter={StaticResource FrenchSpacing}}" Style="{StaticResource WarningText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"
                            Visibility="{Binding SupportUrlProblem, Converter={StaticResource NullToVisibility}}" />
               </StackPanel>
+              <TextBlock Grid.Row="3" Text="Support assuré par" Style="{StaticResource FieldLabel}" />
+              <TextBox Grid.Row="3" Grid.Column="1" Margin="0,3" Text="{Binding SupportProvider, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Support assuré par" />
+              <TextBlock Grid.Row="3" Grid.Column="2" Text="Application" Style="{StaticResource FieldLabel}" Margin="16,0,12,0" />
+              <TextBox Grid.Row="3" Grid.Column="3" Margin="0,3" Text="{Binding SupportAppUrl, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Application de support" />
             </Grid>
             <ContentControl Content="{Binding OemLogo}" ContentTemplate="{StaticResource PathTemplate}" Focusable="False" ToolTip="BMP, 120 × 120 pixels" />
           </StackPanel>

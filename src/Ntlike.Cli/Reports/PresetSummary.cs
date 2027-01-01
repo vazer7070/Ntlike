@@ -223,7 +223,7 @@ internal static partial class PresetSummary
         yield return Value("Disposition du menu Démarrer", options.StartLayout);
         if (options.Oem is { } oem)
         {
-            var values = new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.LogoPath }.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+            var values = new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.SupportProvider, oem.SupportAppUrl, oem.LogoPath }.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
             yield return Statement(values.Count > 0, "Informations OEM : " + string.Join(", ", values));
         }
 

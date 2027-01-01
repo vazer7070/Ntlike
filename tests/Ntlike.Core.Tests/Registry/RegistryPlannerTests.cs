@@ -685,6 +685,8 @@ public class RegistryPlannerTests
             SupportUrl = "https://support.contoso.example",
             SupportPhone = "  ",
             SupportHours = "9h-18h",
+            SupportProvider = "Contoso Services",
+            SupportAppUrl = " ",
             LogoPath = @"D:\Oem\logo.bmp",
         });
 
@@ -694,6 +696,7 @@ public class RegistryPlannerTests
             ("Model", "Station 42"),
             ("SupportURL", "https://support.contoso.example"),
             ("SupportHours", "9h-18h"),
+            ("SupportProvider", "Contoso Services"),
             ("Logo", RegistryPlanner.OemLogoRuntimePath),
         ],
         operations.Select(o => (o.Name!, o.Data!)));
@@ -703,6 +706,7 @@ public class RegistryPlannerTests
             Assert.Equal(RegistryValueType.String, o.Type);
         });
         Assert.Empty(RegistryPlanner.BuildOemOperations(new OemInformation()));
+        Assert.Equal("SupportAppURL", Assert.Single(RegistryPlanner.BuildOemOperations(new OemInformation { SupportAppUrl = "contoso-support:" })).Name);
     }
 
     [Fact]

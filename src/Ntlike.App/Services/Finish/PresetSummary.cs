@@ -224,7 +224,7 @@ public static class PresetSummary
             HasText(settings.TimeZone) ? "fuseau horaire" : null,
             HasText(settings.DefaultAppAssociations) ? "applications par défaut" : null,
             HasText(settings.StartLayout) ? "menu Démarrer" : null,
-            settings.Oem is { } oem && new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.LogoPath }.Any(HasText)
+            settings.Oem is { } oem && new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.SupportProvider, oem.SupportAppUrl, oem.LogoPath }.Any(HasText)
                 ? "informations du fabricant"
                 : null,
             HasText(settings.Edition) ? $"conversion en {settings.Edition}" : null,

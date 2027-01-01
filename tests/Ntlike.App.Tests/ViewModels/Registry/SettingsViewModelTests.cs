@@ -524,6 +524,11 @@ public class SettingsViewModelTests
         Assert.NotNull(Settings(host).Oem);
         page.SupportUrl = string.Empty;
         Assert.Null(Settings(host).Oem);
+        page.SupportProvider = "Contoso Services ";
+        page.SupportAppUrl = "contoso-support:";
+        Assert.Equal(("Contoso Services", "contoso-support:"), (Settings(host).Oem?.SupportProvider, Settings(host).Oem?.SupportAppUrl));
+        page.SupportProvider = page.SupportAppUrl = string.Empty;
+        Assert.Null(Settings(host).Oem);
     });
 
     [Theory]

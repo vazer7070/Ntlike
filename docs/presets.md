@@ -326,7 +326,7 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `productKey` | Clé de produit écrite dans l'image ou installée sur un Windows démarré ; utilisée aussi pour convertir une évaluation (à défaut, clé KMS publique de l'édition). Sur un Windows démarré, une clé publique d'une autre édition la change. |
 | `defaultAppAssociations` | Fichier .xml exporté par `dism /Export-DefaultAppAssociations`. |
 | `startLayout` | Disposition du menu Démarrer : `LayoutModification.json` (Windows 11) ou `.xml` (Windows 10). |
-| `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `logoPath` (image .bmp de 120 × 120 pixels). |
+| `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `supportProvider` (qui assure le support), `supportAppUrl` (adresse de son application), `logoPath` (image .bmp de 120 × 120 pixels). |
 | `appearance` | Apparence : `wallpaper` (fond d'écran), `lockScreen` (écran de verrouillage), `userPicture` (image de compte), `enforce` (l'utilisateur ne peut pas les changer ; sans lui, une mise à jour de Windows peut remettre sa propre image). |
 | `files` | Fichiers ou dossiers à copier : `source` (ordinateur de construction), `destination` (relative à la racine de l'image ; un dossier se termine par `\`), `targets` (`install`, `winRE`, `bootWinPE`, `bootSetup`), `overwrite` (faux : un fichier déjà présent est gardé), `enabled`. |
 | `oemFolder` | Dossier `$OEM$` à fusionner (`$$` : dossier Windows, `$1` : racine du lecteur système). |

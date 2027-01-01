@@ -115,6 +115,12 @@ public sealed class OemInformation
 
     public string? SupportHours { get; set; }
 
+    /// <summary>Nom de qui assure le support, s'il n'est pas le fabricant.</summary>
+    public string? SupportProvider { get; set; }
+
+    /// <summary>Adresse de l'application de support, ouverte depuis les informations du PC.</summary>
+    public string? SupportAppUrl { get; set; }
+
     /// <summary>Logo BMP 120×120 (copié dans <c>Windows\System32\oemlogo.bmp</c>).</summary>
     public string? LogoPath { get; set; }
 }

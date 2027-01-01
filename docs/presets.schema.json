@@ -911,6 +911,18 @@
                 "null"
               ]
             },
+            "supportProvider": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "supportAppUrl": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "logoPath": {
               "type": [
                 "string",
