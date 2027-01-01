@@ -302,12 +302,13 @@ function Start-NtlikeResumeTask {
     .DESCRIPTION
         Windows lance l'une après l'autre les commandes RunOnce de l'ordinateur, celles du fichier de réponses comprises
         (FirstLogonCommands) : une phase exécutée dans l'une d'elles retiendrait les suivantes, que son redémarrage ferait
-        perdre. Le verrou de la phase doit être libre.
+        perdre. Le verrou de la phase doit être libre. La tâche se relance sans fenêtre (Window.ps1) : deux démarrages de PowerShell
+        se suivent avant que le verrou soit pris, et une seconde demande ne trouve plus la première ; le verrou les départage.
     #>
     try {
         for ($try = 1; $try -le 3; $try++) {
             Start-ScheduledTask -TaskName (Get-NtlikeResumeTaskName) -TaskPath '\NTLike\' -ErrorAction Stop
-            for ($i = 0; $i -le 60; $i++) {
+            for ($i = 0; $i -le 120; $i++) {
                 if ($i -gt 0) { Start-Sleep -Milliseconds 250 }
                 # Une phase courte peut libérer son verrou entre deux contrôles. Son témoin reste en place.
                 if ((Test-NtlikeMutexInUse -Name ('NTLike-' + $script:NtlikeScriptName)) -or
@@ -315,12 +316,12 @@ function Start-NtlikeResumeTask {
             }
         }
 
-        Write-NtlikeLog -Message 'La tâche planifiée n''a pas démarré : la phase continue ici.' -Level Warning
+        Write-NtlikeLog -Message 'La tâche planifiée n''a pas démarré : la phase continue sans elle.' -Level Warning
     }
     catch {
         # La tâche peut aussi avoir terminé et s'être supprimée juste avant une nouvelle tentative.
         if ([System.IO.File]::Exists($script:NtlikeRunMarker)) { return $true }
-        Write-NtlikeLog -Message ('Tâche planifiée non démarrée ({0}) : la phase continue ici.' -f $_.Exception.Message) -Level Warning
+        Write-NtlikeLog -Message ('Tâche planifiée non démarrée ({0}) : la phase continue sans elle.' -f $_.Exception.Message) -Level Warning
     }
 
     return $false

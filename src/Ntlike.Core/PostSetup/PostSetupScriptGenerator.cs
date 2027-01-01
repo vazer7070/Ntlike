@@ -277,7 +277,7 @@ internal static partial class PostSetupScriptGenerator
     internal static string FirstLogonScript(PostSetupModel model)
     {
         var sb = new StringBuilder();
-        AppendHeader(sb, model, "Post-installation NTLike, phase FirstLogon : exécuté une fois, à la première ouverture de session (droits du premier utilisateur), puis repris après chaque redémarrage intermédiaire.", "param([switch]$Resume)");
+        AppendHeader(sb, model, "Post-installation NTLike, phase FirstLogon : exécuté une fois, à la première ouverture de session (droits du premier utilisateur), puis repris après chaque redémarrage intermédiaire.", "param([switch]$Resume, [switch]$NoWindow)");
         AppendConfiguration(sb, model, "FirstLogon", "FirstLogon", PostSetupPaths.FirstLogonMarkerOnTarget);
         var software = model.SoftwareFor(PostSetupPhase.FirstLogon).ToList();
         var scripts = model.ScriptsFor(PostSetupPhase.FirstLogon).ToList();
@@ -288,6 +288,7 @@ internal static partial class PostSetupScriptGenerator
 
         sb.Append("# ----- Exécution -----").Append(NewLine);
         sb.Append("$script:NtlikeExitCode = 3").Append(NewLine);
+        AppendWithoutWindow(sb);
         sb.Append("Start-NtlikeSession -Name 'FirstLogon' -FallbackLogDirectories @((Join-Path $env:LOCALAPPDATA 'NTLike'), (Join-Path $env:TEMP 'NTLike'))").Append(NewLine);
         sb.Append("$mutex = $null").Append(NewLine);
         sb.Append("try {").Append(NewLine);
@@ -363,7 +364,7 @@ internal static partial class PostSetupScriptGenerator
     internal static string UserFirstLogonScript(PostSetupModel model)
     {
         var sb = new StringBuilder();
-        AppendHeader(sb, model, "Post-installation NTLike, phase EveryUserFirstLogon : exécuté par Active Setup, sans élévation, à la première ouverture de session de chaque utilisateur (avant le bureau), puis repris à l'ouverture suivante si sa session se ferme avant la fin.", "param([switch]$Resume)");
+        AppendHeader(sb, model, "Post-installation NTLike, phase EveryUserFirstLogon : exécuté par Active Setup, sans élévation, à la première ouverture de session de chaque utilisateur (avant le bureau), puis repris à l'ouverture suivante si sa session se ferme avant la fin.", "param([switch]$Resume, [switch]$NoWindow)");
         AppendConfiguration(sb, model, "User", "UserFirstLogon", @"%LOCALAPPDATA%\NTLike\UserFirstLogon-" + model.BuildStamp + ".done");
         var software = model.SoftwareFor(PostSetupPhase.EveryUserFirstLogon).ToList();
         var scripts = model.ScriptsFor(PostSetupPhase.EveryUserFirstLogon).ToList();
@@ -373,6 +374,7 @@ internal static partial class PostSetupScriptGenerator
 
         sb.Append("# ----- Exécution -----").Append(NewLine);
         sb.Append("$script:NtlikeExitCode = 3").Append(NewLine);
+        AppendWithoutWindow(sb);
         sb.Append("Start-NtlikeSession -Name 'UserFirstLogon' -FallbackLogDirectories @((Join-Path $env:TEMP 'NTLike'))").Append(NewLine);
         sb.Append("$mutex = $null").Append(NewLine);
         sb.Append("try {").Append(NewLine);
@@ -933,18 +935,29 @@ internal static partial class PostSetupScriptGenerator
     }
 
     /// <summary>
-    /// Premier passage de FirstLogon.ps1 : la phase est confiée à sa tâche de reprise, et Windows peut lancer aussitôt les autres
-    /// commandes de la première session. Sans tâche (utilisateur standard, tâche refusée), la phase continue dans ce script.
+    /// Reprise lancée dans la session par la tâche planifiée ou par la valeur Run du compte : le travail passe à un processus sans fenêtre.
+    /// Le premier lancement n'est pas concerné : tant que la reprise n'est pas armée, une coupure entre les deux processus perdrait la phase,
+    /// et Active Setup doit attendre la fin de son script avant d'ouvrir le bureau.
+    /// </summary>
+    private static void AppendWithoutWindow(StringBuilder sb) =>
+        sb.Append("if ($Resume -and (-not $NoWindow) -and (Start-NtlikeWithoutWindow -Path $PSCommandPath -Arguments '-Resume')) { exit 0 }").Append(NewLine);
+
+    /// <summary>
+    /// Premier passage de FirstLogon.ps1 : la phase est confiée à sa tâche de reprise ou, sans elle (utilisateur standard, tâche refusée),
+    /// à un processus sans fenêtre, et Windows peut lancer aussitôt les autres commandes de la première session. Si Windows refuse
+    /// aussi ce processus, la phase continue dans ce script.
     /// </summary>
     private static void AppendHandOver(StringBuilder sb)
     {
         const string level = Indent + Indent;
         const string inner = level + Indent;
-        sb.Append(level).Append("if ((-not $Resume) -and $mutex -and $script:NtlikeResumeArmed -and (Test-NtlikeElevated)) {").Append(NewLine);
+        sb.Append(level).Append("if ((-not $Resume) -and $mutex -and $script:NtlikeResumeArmed) {").Append(NewLine);
         sb.Append(inner).Append("Exit-NtlikeMutex -Mutex $mutex").Append(NewLine);
         sb.Append(inner).Append("$mutex = $null").Append(NewLine);
-        sb.Append(inner).Append("if (Start-NtlikeResumeTask) {").Append(NewLine);
+        sb.Append(inner).Append("if ((Test-NtlikeElevated) -and (Start-NtlikeResumeTask)) {").Append(NewLine);
         AppendLeave(sb, "La tâche planifiée exécute la suite.", inner);
+        sb.Append(inner).Append("if (Start-NtlikeWithoutWindow -Path $PSCommandPath -Arguments '-Resume') {").Append(NewLine);
+        AppendLeave(sb, "La suite s'exécute sans fenêtre.", inner);
         AppendLock(sb, FirstLogonMutex, PostSetupPaths.FirstLogonScriptName, inner);
         sb.Append(level).Append('}').Append(NewLine).Append(NewLine);
     }
@@ -1022,7 +1035,7 @@ internal static partial class PostSetupScriptGenerator
     }
 
     private static string LoadLibrary() =>
-        string.Concat(new[] { "Common", "Launch", "Restart", "Conditions", "Software", "Maintenance" }.Select(LoadTemplate));
+        string.Concat(new[] { "Common", "Window", "Launch", "Restart", "Conditions", "Software", "Maintenance" }.Select(LoadTemplate));
 
     private static string LoadTemplate(string name) =>
         PowerShellLiteral.NormalizeNewLines(EmbeddedTemplates.ReadText($"PostSetup/{name}.ps1").TrimStart('\uFEFF')).TrimEnd('\r', '\n') + NewLine + NewLine;

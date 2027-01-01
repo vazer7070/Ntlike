@@ -109,6 +109,17 @@ internal sealed class PostSetupSandbox : IDisposable
         function Register-NtlikeResume { if ($script:NtlikeContext -eq 'User') { & $TestRegister; return } [System.IO.File]::WriteAllText((Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')), 'x') }
         function Unregister-NtlikeResume { if ($script:NtlikeContext -eq 'User') { & $TestUnregister; return } Remove-Item -LiteralPath (Join-Path $TestRoot ($script:NtlikeScriptName + '.resume')) -ErrorAction SilentlyContinue }
         function Start-NtlikeResumeTask { return $false }
+        # Le travail reste dans le processus du test, sauf avec Enable-TestWindow.
+        $TestWithoutWindow = ${function:Start-NtlikeWithoutWindow}
+        function Start-NtlikeWithoutWindow { return $false }
+        function Enable-TestWindow {
+            # Vrai relais vers un processus sans fenêtre, dont chaque demande est notée dans relais.txt.
+            Set-Item -Path function:script:Start-NtlikeWithoutWindow -Value {
+                param([string]$Path, [string]$Arguments)
+                [System.IO.File]::AppendAllText((Join-Path $TestRoot 'relais.txt'), ('{0} {1}' -f (Split-Path -Leaf $Path), $Arguments) + "`n")
+                return (& $TestWithoutWindow -Path $Path -Arguments $Arguments)
+            }
+        }
         function Start-NtlikeDeferredTask { [System.IO.File]::AppendAllText((Join-Path $TestRoot 'deferred.txt'), [string](Test-NtlikeMutexInUse -Name 'NTLike-FirstLogon') + "`n") }
         """;
 

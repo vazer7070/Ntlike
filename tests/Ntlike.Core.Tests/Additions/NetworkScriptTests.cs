@@ -353,7 +353,7 @@ public sealed class NetworkScriptTests : IDisposable
 
         """;
 
-    private const string RunDrives = "& (Join-Path $NtlikeRoot 'Network/Drives.ps1')\nWrite-Host \"essais $global:Tries, $(($global:Clock - [datetime]'2026-01-01').TotalSeconds) s\"";
+    private const string RunDrives = "& (Join-Path $NtlikeRoot 'Network/Drives.ps1') -NoWindow\nWrite-Host \"essais $global:Tries, $(($global:Clock - [datetime]'2026-01-01').TotalSeconds) s\"";
 
     private void WriteDrives(int port, params (string Letter, string Path, string? Label, string? Account, bool Once)[] drives)
     {

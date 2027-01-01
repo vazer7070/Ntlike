@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Media;
 
 namespace Ntlike.Core.Additions;
@@ -34,9 +35,13 @@ internal static partial class NetworkDrives
             : IsPath(value) && !FromVariable().IsMatch(value) ? new Uri(value).Host : null;
     }
 
-    /// <summary>Script <c>Network\Drives.ps1</c> : lecteurs du preset, sans mot de passe, puis traitement.</summary>
+    /// <summary>
+    /// Script <c>Network\Drives.ps1</c> : lecteurs du preset, sans mot de passe, puis traitement, que le script lancé par la tâche confie à
+    /// un processus sans fenêtre (<c>Templates/PostSetup/Window.ps1</c>).
+    /// </summary>
     public static string Script(List<object?> drives, string template) => MediaScripts.ToCrLf(
-        $"param([object[]]$Save)\n$NtlDrives = {MediaScripts.Value(drives)}\n" + template.ReplaceLineEndings("\n").TrimEnd() + "\n");
+        $"param([object[]]$Save, [switch]$NoWindow)\n$NtlDrives = {MediaScripts.Value(drives)}\n"
+        + EmbeddedTemplates.ReadText("PostSetup/Window.ps1").TrimStart('\uFEFF').ReplaceLineEndings("\n") + "\n" + template.ReplaceLineEndings("\n").TrimEnd() + "\n");
 
     [GeneratedRegex(@"^\\\\([^\\/:*?""<>|]+)\\[^\\/:*?""<>|]+(\\[^\\/:*?""<>|]+)*\\?$", RegexOptions.CultureInvariant)]
     private static partial Regex Share();
