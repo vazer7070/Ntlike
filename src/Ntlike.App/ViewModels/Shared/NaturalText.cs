@@ -5,7 +5,7 @@ namespace Ntlike.App.ViewModels.Shared;
 
 /// <summary>
 /// Ordre d'une colonne de versions ou de noms numérotés (<c>SortMemberPath</c>) : les nombres se comparent comme des nombres (10.0.26100.900
-/// avant 10.0.26100.1742, <c>oem2.inf</c> avant <c>oem10.inf</c>), le reste comme un texte français.
+/// avant 10.0.26100.1742, <c>oem2.inf</c> avant <c>oem10.inf</c>), le reste comme un texte français, les nombres avant les lettres et les signes.
 /// </summary>
 public sealed class NaturalText : IComparable, IComparable<NaturalText>
 {
@@ -30,7 +30,7 @@ public sealed class NaturalText : IComparable, IComparable<NaturalText>
             var isNumber = char.IsAsciiDigit(left[0]);
             if (isNumber != char.IsAsciiDigit(right[0]))
             {
-                return string.Compare(left.ToString(), right.ToString(), FrenchFormat.Culture, CompareOptions.IgnoreCase);
+                return isNumber ? -1 : 1;
             }
 
             var a = Run(ref left, isNumber);

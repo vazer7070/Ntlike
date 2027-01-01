@@ -13,6 +13,8 @@ public class NaturalTextTests
     [InlineData("2/12", "10/12")]
     [InlineData("1:2.36.1-8", "1:2.36.1-10")]
     [InlineData("éclair", "zèbre")]
+    [InlineData("12", "(inconnu)")]
+    [InlineData("1.2", "1.-")]
     [InlineData("2026-12-09T08:00:00", "2026-12-10T07:00:00")]
     public void NumbersCompareAsNumbers(string first, string second)
     {
