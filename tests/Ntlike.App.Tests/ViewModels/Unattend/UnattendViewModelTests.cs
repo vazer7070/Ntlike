@@ -1,3 +1,4 @@
+using System.Security;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Unattend;
 using Ntlike.App.Tests.Infrastructure;
@@ -689,6 +690,35 @@ public class UnattendViewModelTests
             await page.Preview.Completion;
             Assert.StartsWith("<?xml", page.Preview.Text);
             Assert.Null(page.Preview.Error);
+        }
+    }
+
+    /// <summary>
+    /// Une construction confie ces commandes à FirstLogon.ps1 ; le fichier enregistré depuis la page peut servir sans l'image construite : il
+    /// les garde.
+    /// </summary>
+    [Fact]
+    public async Task Le_fichier_affiche_et_enregistre_garde_les_commandes_de_premiere_session()
+    {
+        const string Line = @"cmd.exe /c echo session> C:\Essai\session.txt";
+        var preset = new Preset();
+        preset.Unattend.Enabled = true;
+        preset.Unattend.EmbedInImage = true;
+        preset.Unattend.FirstLogonCommands.Add(new UnattendCommand { Order = 1, CommandLine = Line, Description = "Témoin" });
+        using var host = new UnattendHost(preset);
+        var page = await host.OpenUnattendAsync();
+        page.SelectedTab = UnattendViewModel.PreviewTab;
+
+        foreach (var kind in Enum.GetValues<AnswerFileKind>())
+        {
+            page.Preview.Kind = kind;
+            await page.Preview.Completion;
+            Assert.Null(page.Preview.Error);
+            Assert.Contains(SecurityElement.Escape(Line), page.Preview.Text);
+
+            host.Dialogs.FilesToSave.Enqueue($@"D:\Sortie\{kind}.xml");
+            await page.Preview.SaveCommand.ExecuteAsync(null);
+            Assert.Contains(SecurityElement.Escape(Line), host.Files.Files[$@"D:\Sortie\{kind}.xml"]);
         }
     }
 

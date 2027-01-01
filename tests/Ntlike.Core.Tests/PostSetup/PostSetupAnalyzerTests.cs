@@ -481,6 +481,7 @@ public class PostSetupAnalyzerTests
         var preset = NewPreset();
         var options = preset.PostSetup;
         InMemoryPlanInputs? inputs = null;
+        BuildRequest? request = null;
         int? build = 26200;
         WimImageInfo? info = null;
         Action<PlanContext>? configure = null;
@@ -632,6 +633,7 @@ public class PostSetupAnalyzerTests
                 Add(Exe("7-Zip"));
                 break;
             case "commandes-session":
+                request = TestContexts.WimRequest(indexes: 1);
                 preset.Unattend.Enabled = true;
                 preset.Unattend.FirstLogonCommands.Add(new UnattendCommand { CommandLine = "cmd.exe /c echo x" });
                 preset.PostSetup.RebootWhenDone = true;
@@ -759,7 +761,7 @@ public class PostSetupAnalyzerTests
                 throw new ArgumentOutOfRangeException(nameof(name), name, "Scénario inconnu.");
         }
 
-        var context = Context(preset, info: info, inputs: inputs, build: build);
+        var context = Context(preset, request, info, inputs, build);
         configure?.Invoke(context);
         return (preset, context);
     }

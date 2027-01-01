@@ -86,7 +86,9 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
   script PowerShell exécuté par SetupComplete en tant que SYSTEM) et des commandes unattend (`WinPECommands`,
   `SpecializeCommands`, `FirstLogonCommands`) et des scripts par utilisateur (`UserFirstLogonHooks`, première
   ouverture de session de chaque utilisateur, sans élévation). L'ordre du `PlanBuilder` garantit que Domain et Deployment contribuent
-  **avant** PostSetup et Unattend. `LastEditionContributions` sert au fichier de réponses du support.
+  **avant** PostSetup et Unattend. `LastEditionContributions` sert au fichier de réponses du support. `RunsFirstLogonCommands`, posé par
+  PostSetup, dit que FirstLogon.ps1 lance les commandes de première session du preset : les fichiers de réponses de la construction ne les
+  contiennent alors pas.
 - **Charge utile et extraits** (`Planning/PayloadConventions.cs`) : tout fichier copié dans l'image pour la
   post-installation va sous `Windows\Setup\NTLike\<Scripts|Software|Deploy|Domain>` ; les extraits PowerShell disposent
   de `$NtlikeRoot`, `$NtlikeLogDir`, `Write-NtlikeLog`, `Wait-NtlikeNetwork`, `Invoke-NtlikeProcess`, `Request-NtlikeReboot`

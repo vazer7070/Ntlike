@@ -10,6 +10,7 @@ using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Validation;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
 
@@ -149,24 +150,76 @@ public partial class PostSetupIntegrationTests
         }
     }
 
+    /// <summary>
+    /// Les commandes de première session du preset sont dans l'image, pas dans ses fichiers de réponses : un redémarrage de la phase système pendant
+    /// cette session ne les fait plus perdre.
+    /// </summary>
     [Fact]
-    public void FirstLogon_NtlikeCommandIsTheLastOneOfBothAnswerFiles()
+    public void FirstLogon_TheScriptRunsTheCommandsOfThePresetAndBothAnswerFilesRunTheScript()
     {
         var plan = new PlanBuilder().Build(Combined(), TestContexts.IsoRequest(6));
 
         foreach (var path in new[] { EmbeddedAnswerFile, MediaAnswerFile })
         {
-            var commands = FirstLogonCommands(plan.Steps.WrittenFile(path).Content);
-            Assert.Equal(
-                ["cmd.exe /c echo première commande", "cmd.exe /c echo commande tardive", PostSetupPlanner.FirstLogonCommandLine],
-                commands);
+            Assert.Equal([PostSetupPlanner.FirstLogonCommandLine], FirstLogonCommands(plan.Steps.WrittenFile(path).Content));
         }
+
+        Assert.Equal("cmd.exe /c echo première commande\r\ncmd.exe /c echo commande tardive\r\n", plan.Steps.WrittenFile(Scripts + @"\FirstLogonCommands.txt").Content);
+        Assert.Equal(
+            ["Attente de la fin de l'installation", "Commande 01", "Commande 02"],
+            StepNames(plan.Steps.WrittenFile(Scripts + @"\FirstLogon.ps1").Content).Take(3));
+        Assert.DoesNotContain(plan.Issues, i => i.Code == PostSetupIssueCodes.FirstLogonCommandsCut);
 
         // FirstLogon.ps1 est dans l'image ; la valeur RunOnce le lance aussi.
         Assert.Contains("Logiciel 03 : Outil de session", StepNames(plan.Steps.WrittenFile(Scripts + @"\FirstLogon.ps1").Content));
         Assert.Single(
             plan.Steps.ActionsOf<ApplyRegistryAction>().SelectMany(a => a.Operations),
             o => string.Equals(o.Name, PostSetupPaths.RunOnceValueName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Chaque édition reçoit les mêmes commandes ; le fichier de réponses du support, commun à toutes, ne les contient pas.</summary>
+    [Fact]
+    public void FirstLogon_EveryEditionRunsTheCommandsOfThePreset()
+    {
+        var plan = new PlanBuilder().Build(Combined(), TwoEditions());
+
+        var files = plan.Steps.ActionsOf<WriteTextFileAction>().ToList();
+        Assert.Equal(2, files.Count(f => f.Path == Scripts + @"\FirstLogonCommands.txt"));
+        var answers = files.Where(f => f.Path is EmbeddedAnswerFile or MediaAnswerFile).ToList();
+        Assert.Equal(3, answers.Count);
+        Assert.All(answers, f => Assert.Equal([PostSetupPlanner.FirstLogonCommandLine], FirstLogonCommands(f.Content)));
+    }
+
+    /// <summary>Le fichier de réponses demandé à part, sans l'image construite, garde les commandes : rien d'autre ne les lancerait.</summary>
+    [Fact]
+    public void FirstLogon_AStandaloneAnswerFileKeepsTheCommandsOfThePreset()
+    {
+        var request = TestContexts.IsoRequest(6);
+        request.StandaloneAnswerFiles = true;
+        var plan = new PlanBuilder().Build(Combined(), request);
+
+        foreach (var path in new[] { EmbeddedAnswerFile, MediaAnswerFile })
+        {
+            Assert.Equal(
+                ["cmd.exe /c echo première commande", "cmd.exe /c echo commande tardive", PostSetupPlanner.FirstLogonCommandLine],
+                FirstLogonCommands(plan.Steps.WrittenFile(path).Content));
+        }
+
+        Assert.DoesNotContain(plan.Steps.ActionsOf<WriteTextFileAction>(), f => f.Path.EndsWith("FirstLogonCommands.txt", StringComparison.Ordinal));
+        Assert.Contains(plan.Issues, i => i.Code == PostSetupIssueCodes.FirstLogonCommandsCut);
+    }
+
+    /// <summary>Une commande vide ou invalide est signalée une fois, comme avant, même si le fichier de réponses n'en contient plus aucune.</summary>
+    [Fact]
+    public void FirstLogon_InvalidCommandsAreStillReported()
+    {
+        var plan = new PlanBuilder().Build(
+            Combined(p => p.Unattend.FirstLogonCommands.AddRange([new UnattendCommand { Order = 2, CommandLine = " " }, new UnattendCommand { Order = 3, CommandLine = "cmd.exe /c\u0001" }])),
+            TestContexts.IsoRequest(6));
+
+        Assert.Single(plan.PlanningIssues, i => i.Code == UnattendIssueCodes.CommandEmpty);
+        Assert.Single(plan.PlanningIssues, i => i.Code == UnattendIssueCodes.CommandInvalid);
+        Assert.Equal("cmd.exe /c echo première commande\r\ncmd.exe /c echo commande tardive\r\n", plan.Steps.WrittenFile(Scripts + @"\FirstLogonCommands.txt").Content);
     }
 
     public static TheoryData<DomainJoinMode, FogClientKind, bool> Contributors()

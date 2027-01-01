@@ -383,6 +383,8 @@ $readFacts = {
             }
         }
         DeroulementWindows = { Select-String -LiteralPath 'C:\Windows\Panther\UnattendGC\setupact.log' -Pattern 'FirstBoot', 'PreOobe', 'PostOobe', 'SetupComplete', 'FirstLogon', 'SynchronousCommand', 'RunOnce', 'AutoLogon', 'reboot' -ErrorAction SilentlyContinue | Select-Object -Last 80 | ForEach-Object Line }
+        # Commandes des clés Run et RunOnce, lues et lancées à chaque ouverture de session.
+        CommandesExplorateur = { Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Shell-Core/Operational'; Id = 9705, 9706, 9707, 9708 } -MaxEvents 80 -ErrorAction SilentlyContinue | Sort-Object TimeCreated | ForEach-Object { '{0:HH:mm:ss} {1} {2}' -f $_.TimeCreated, $_.Id, ("$($_.Message)" -split "`n")[0].Trim() } }
         ErreursInstallation = { foreach ($file in 'C:\Windows\Panther\setuperr.log', 'C:\Windows\Panther\UnattendGC\setuperr.log') { Get-Content -LiteralPath $file -Tail 25 -ErrorAction SilentlyContinue | Where-Object { $_ } } }
         Journaux = {
             Get-ChildItem -Path 'C:\Windows\Logs\NTLike\*', 'C:\Windows\debug\netsetup.log', "$profileFolder\AppData\Local\NTLike\*", "$profileFolder\AppData\Local\Temp\NTLike\*" -File -ErrorAction SilentlyContinue | Where-Object Name -notlike '*transcript*' | ForEach-Object {
@@ -863,7 +865,7 @@ try {
             $script:Facts = $json | ConvertFrom-Json
             foreach ($property in $script:Facts.PSObject.Properties) {
                 if ($property.Name -in 'Journaux', 'ToutesTaches', 'TousServices', 'ApplicationsSysteme', 'PilotesOrigine', 'CertificatsRacine', 'Illisibles') { continue }
-                $separator = if ($property.Name -in 'Taches', 'Redemarrages', 'Horloge', 'DeroulementWindows', 'ErreursInstallation') { "`n    " } else { ' | ' }
+                $separator = if ($property.Name -in 'Taches', 'Redemarrages', 'Horloge', 'DeroulementWindows', 'CommandesExplorateur', 'ErreursInstallation') { "`n    " } else { ' | ' }
                 Write-Host ('  {0} : {1}' -f $property.Name, ((@($property.Value) | ForEach-Object { "$_".Trim() }) -join $separator))
             }
             foreach ($log in @($script:Facts.Journaux)) { Write-Host ''; Write-Host "--- $($log.Nom)"; Write-Host $log.Texte }

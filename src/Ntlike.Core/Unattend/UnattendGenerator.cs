@@ -91,6 +91,12 @@ public sealed class UnattendRequest
     public IReadOnlyList<UnattendCommand> ExtraFirstLogonCommands { get; init; } = [];
 
     /// <summary>
+    /// Un script de l'image lance les commandes de première session du preset (<see cref="Planning.PlanContributions.RunsFirstLogonCommands"/>) :
+    /// le fichier ne les contient pas, mais signale encore celles qui sont invalides.
+    /// </summary>
+    public bool FirstLogonCommandsInImage { get; init; }
+
+    /// <summary>
     /// Édition cible, si connue (<c>dism /Get-ImageInfo</c>) : build, type d'installation (serveur), <c>EditionID</c> (clé
     /// générique, cohérence de la clé fournie) et langues installées. Sa build est prioritaire sur <see cref="Build"/>.
     /// </summary>

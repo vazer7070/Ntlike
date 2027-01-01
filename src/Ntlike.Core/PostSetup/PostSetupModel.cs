@@ -118,6 +118,12 @@ internal sealed class PlannedScript
     public bool RemoveAfterRun => Item.ContainsSecret && Item.Phase != PostSetupPhase.EveryUserFirstLogon;
 }
 
+/// <summary>Commande de première session du preset, lancée par FirstLogon.ps1.</summary>
+/// <param name="Number">Ligne de la commande dans <see cref="PostSetupPaths.FirstLogonCommandsFileName"/>, à partir de 1.</param>
+/// <param name="CommandLine">Ligne de commande.</param>
+/// <param name="DisplayName">Nom dans les journaux, sans la ligne de commande, qui peut contenir un mot de passe.</param>
+internal sealed record PlannedCommand(int Number, string CommandLine, string DisplayName);
+
 /// <summary>Extrait contribué retenu.</summary>
 internal sealed class PlannedHook
 {
@@ -152,6 +158,9 @@ internal sealed class PostSetupModel
     public List<PlannedSoftware> Software { get; } = new();
 
     public List<PlannedScript> Scripts { get; } = new();
+
+    /// <summary>Commandes de première session que FirstLogon.ps1 lance ; vide quand le fichier de réponses les garde.</summary>
+    public List<PlannedCommand> Commands { get; } = new();
 
     public List<PlannedHook> SystemHooks { get; } = new();
 
@@ -232,7 +241,7 @@ internal sealed class PostSetupModel
 
     public bool HasPhase(PostSetupPhase phase) => SoftwareFor(phase).Any() || ScriptsFor(phase).Any();
 
-    public bool NeedsFirstLogon => HasPhase(PostSetupPhase.FirstLogon);
+    public bool NeedsFirstLogon => HasPhase(PostSetupPhase.FirstLogon) || Commands.Count > 0;
 
     public bool NeedsUserFirstLogon => HasPhase(PostSetupPhase.EveryUserFirstLogon) || UserHooks.Count > 0;
 

@@ -26,7 +26,14 @@ internal sealed record NormalizedCommand(int Order, string CommandLine, string? 
 /// </summary>
 internal static class UnattendCommandList
 {
+    /// <summary>Commandes de première session dans le preset.</summary>
+    public const string FirstLogonPath = "unattend.firstLogonCommands";
+
     private static readonly string[] WillRebootValues = ["Always", "Never", "OnRequest"];
+
+    /// <summary>Commandes de première session retenues, dans leur ordre ; celles qui sont invalides sont signalées par le fichier de réponses.</summary>
+    public static IReadOnlyList<UnattendCommand> FirstLogon(UnattendOptions options) =>
+        [.. Filter(new IssueSink(), CommandListKind.FirstLogon, options.FirstLogonCommands ?? [], FirstLogonPath)];
 
     public static IReadOnlyList<NormalizedCommand> Merge(
         IssueSink issues,
@@ -65,7 +72,8 @@ internal static class UnattendCommandList
         return result;
     }
 
-    private static IEnumerable<UnattendCommand> Filter(IssueSink issues, CommandListKind kind, IReadOnlyList<UnattendCommand> commands, string path)
+    /// <summary>Commandes activées et valides, dans leur ordre ; les commandes invalides sont signalées dès l'appel.</summary>
+    public static IEnumerable<UnattendCommand> Filter(IssueSink issues, CommandListKind kind, IReadOnlyList<UnattendCommand> commands, string path)
     {
         var valid = new List<(int Position, UnattendCommand Command)>();
         for (var i = 0; i < commands.Count; i++)

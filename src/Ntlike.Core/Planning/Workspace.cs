@@ -95,6 +95,12 @@ public sealed class BuildRequest
     /// </summary>
     public bool ServiceWinREPerEdition { get; set; }
 
+    /// <summary>
+    /// Le fichier de réponses de ce plan peut servir sans l'image construite (fichier enregistré depuis sa page) : il garde les commandes de
+    /// première session du preset, que le script de l'image lancerait sinon.
+    /// </summary>
+    public bool StandaloneAnswerFiles { get; set; }
+
     /// <summary>Même demande, avec d'autres éditions.</summary>
     internal BuildRequest With(List<int> indexes, List<WimImageInfo> images)
     {

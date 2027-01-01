@@ -18,7 +18,8 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Installation sans réseau et sans personne, session rouverte après chaque redémarrage | réussie, 21 min jusqu'à la fin de la première session |
 | Jonction au domaine (contrôleur Samba) : nom définitif, unité d'organisation, administrateurs locaux, session d'un compte du domaine | réussie |
 | winget et Chocolatey pendant l'installation, winget récupéré à la construction | réussi |
-| Commandes de première session, puis suppression du fichier de réponses | réussies |
+| Commandes de première session du fichier de réponses | perdues dans trois installations sur quatre, quand la post-installation redémarrait pendant cette session ; NTLike les lance depuis lui-même, après ses redémarrages : correction non essayée sur un vrai Windows |
+| Suppression du fichier de réponses après la première session | réussie |
 | Lancement après l'OOBE, comme avec une clé du constructeur ; courant coupé au milieu d'une étape | réussis : l'étape a repris, aucune n'a été faite deux fois |
 | Carte réseau choisie par son adresse MAC, DNS, IPv6 et NetBIOS, proxy, lecteurs réseau | réussis ; l'adresse fixe d'une carte sans câble n'a pas été revue avec le câble |
 | Fond d'écran, écran de verrouillage | fond d'écran avec une bande noire en haut et en bas ; corrigé depuis, correction non essayée |
