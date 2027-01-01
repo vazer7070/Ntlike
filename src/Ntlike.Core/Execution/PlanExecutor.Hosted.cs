@@ -13,7 +13,7 @@ public sealed partial class PlanExecutor
         /// <param name="lists">Listes de DISM que d'autres opérations ont lues ; null : DISM les relit.</param>
         private sealed class HostedActionContext(Run run, StepContext context, Action<string>? fail = null, DismListCache? lists = null) : IHostedActionContext
         {
-            public IProcessRunner Processes => run._owner._runner;
+            public IProcessRunner Processes { get; } = new LimitedProcesses(run);
 
             public IFileSystem Files => run._owner._fileSystem;
 
@@ -43,6 +43,13 @@ public sealed partial class PlanExecutor
 
                 fail(message);
             }
+        }
+
+        /// <summary>Programmes lancés par une opération de NTLike : comme ceux du plan, ils n'ont que les processeurs laissés à l'étape.</summary>
+        private sealed class LimitedProcesses(Run run) : IProcessRunner
+        {
+            public Task<ProcessResult> RunAsync(ProcessRequest request, Action<string>? outputLine = null, CancellationToken cancellationToken = default) =>
+                run._owner._runner.RunAsync(request.Processors is null ? request with { Processors = run._processors } : request, outputLine, cancellationToken);
         }
     }
 }

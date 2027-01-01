@@ -3,7 +3,9 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Installed;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Tests.Dism.Planning;
 using Ntlike.Core.Tests.Execution;
+using Ntlike.Core.Tests.Media.Usb;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Updates;
 using Ntlike.Core.Utilities;
@@ -46,7 +48,7 @@ public sealed class UpdateStoreRepairTests
     {
         var online = Repair(Plan(Updates()))!;
         Assert.Equal("Répare le magasin de composants (Windows Update)", online.Description);
-        Assert.Contains("[string]$Repair = 'store', [switch]$Fix = $true", online.Script, StringComparison.Ordinal);
+        Assert.Contains("$Repair, $Fix, $IfNeeded = 'store', $true, $false\r\n", online.Script, StringComparison.Ordinal);
         Assert.Contains("$NtlSource = $null\r\n$NtlLimit = $false", online.Script, StringComparison.Ordinal);
         Assert.Contains("$NtlDamaged = $true\r\n", online.Script, StringComparison.Ordinal);
         ScriptChecks.AssertPowerShell51(online.Script);
@@ -59,6 +61,38 @@ public sealed class UpdateStoreRepairTests
         // Un dossier de fonctionnalités n'est pas une image de Windows.
         Assert.Null(Repair(Plan(Updates(new FeatureOptions { FeatureSource = @"D:\sxs" }))));
         Assert.Contains("(Windows Update)", Repair(Plan(Updates(new FeatureOptions { FeatureSource = @"D:\sxs", LimitAccess = false })))!.Description, StringComparison.Ordinal);
+    }
+
+    /// <summary>La réparation part telle que l'exécution l'écrit : dans un bloc, sans argument.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(0, "Healthy", 0)]
+    [InlineData(0x0F, "Repairable", 7)]
+    public void Repair_RunsAsTheBuildPlaysIt(int dismCode, string healthAfter, int expected)
+    {
+        using var ps = new PowerShellHarness();
+        var dism = ps.CreateFile("#!/bin/sh\necho \"$*\" >> \"$NTL_FAKE_DIR/dism.txt\"\nexit $NTL_FAKE_EXIT\n", "Windows", "System32", "Dism.exe");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(dism, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        // PowerShell ne connaît pas de lecteur « C: » hors de Windows.
+        const string Root = @"$NtlRoot = 'C:\'";
+        var script = Repair(Plan(Updates()))!.Script;
+        Assert.Contains(Root, script, StringComparison.Ordinal);
+
+        var run = ps.RunScript(
+            $$"""
+            $env:SystemRoot = '{{ps.PathOf("Windows")}}'
+            function Repair-WindowsImage { param([switch]$Online, [string]$Path, [switch]$ScanHealth, [switch]$CheckHealth) [pscustomobject]@{ ImageHealthState = '{{healthAfter}}' } }
+            {{ScriptWarnings.Wrap(script.Replace(Root, $"$NtlRoot = '{ps.Root}'", StringComparison.Ordinal))}}
+            """,
+            dismCode);
+
+        Assert.True(run.ExitCode == expected, $"{run.ExitCode}\n{run.Output}\n{run.Error}");
+        Assert.Equal("/English /Online /Cleanup-Image /RestoreHealth /NoRestart", File.ReadAllText(ps.PathOf("dism.txt")).Trim());
+        Assert.Contains(expected == 0 ? "Magasin de composants réparé" : "Magasin non réparé (code 0x0000000F)", run.Output, StringComparison.Ordinal);
+        Assert.Contains("##ntlike report ", run.Output, StringComparison.Ordinal);
     }
 
     [Fact]

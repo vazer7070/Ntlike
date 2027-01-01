@@ -47,6 +47,31 @@ public sealed class RestartOnCrashTests
         Assert.StartsWith($"Étape recommencée avec {half} processeur", Assert.Single(result.Steps[0].Warnings), StringComparison.Ordinal);
     }
 
+    /// <summary>Un programme lancé par une opération de NTLike (capture FOG, extraction d'une mise à jour) a les mêmes processeurs que l'étape.</summary>
+    [Fact]
+    public async Task Programs_of_an_operation_get_the_processors_of_the_step()
+    {
+        await new PlanExecutor(_runner, new InMemoryFileSystem(), new FakeDismService()).ExecuteAsync(
+            Plan(Step("capture", new Launches("un.exe"), new Launches("deux.exe", 1))),
+            new ExecutionOptions { Processors = 3 },
+            _observer);
+
+        Assert.Equal(["un.exe", "deux.exe"], _runner.Requests.Select(r => r.FileName));
+        Assert.Equal([3, 1], _runner.Requests.Select(r => r.Processors));
+    }
+
+    private sealed record Launches(string FileName, int? Processors = null) : HostedAction
+    {
+        public override string Summary => FileName;
+
+        public override IReadOnlyList<string> Details => [FileName];
+
+        public override string? Command => null;
+
+        public override Task RunAsync(IHostedActionContext context, CancellationToken cancellationToken) =>
+            context.Processes.RunAsync(new ProcessRequest(FileName, string.Empty) { Processors = Processors }, null, cancellationToken);
+    }
+
     [Fact]
     public async Task Second_crash_is_a_failure()
     {

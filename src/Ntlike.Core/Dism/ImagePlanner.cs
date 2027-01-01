@@ -510,8 +510,7 @@ public static partial class ImagePlanner
             return [];
         }
 
-        var size = places.Count == 0 ? 0 : context.Preset.Unattend?.RecoveryPartitionSizeMb ?? 0;
-        var requested = size.ToString(CultureInfo.InvariantCulture);
+        var size = places.Count == 0 ? 0 : context.Preset.Unattend.RecoveryPartitionSizeMb;
         return
         [
             Script(

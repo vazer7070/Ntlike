@@ -198,7 +198,7 @@ public static class InstalledRepair
     /// <param name="windows">Windows à réparer.</param>
     /// <param name="options">Options.</param>
     /// <param name="scratch">Dossier temporaire.</param>
-    /// <param name="fixes">Réparation faite sans argument ; null : tout est seulement vérifié.</param>
+    /// <param name="fixes">Réparation à faire, pour une action du plan ; null : script à arguments, qui vérifie tout s'il n'en reçoit pas.</param>
     private static string Script(InstalledWindows windows, RepairOptions options, string scratch, RepairKind? fixes)
     {
         ArgumentNullException.ThrowIfNull(windows);
@@ -207,8 +207,17 @@ public static class InstalledRepair
         void Line(string text = "") => s.Append(text).Append("\r\n");
         Line(PowerShellLiteral.Requirement);
         Line("# " + PowerShellLiteral.SingleLine(Catalog.EmbeddedTemplates.ReadText("Common/GeneratedHeader.txt"), 300));
-        Line("# Réparations de Windows. Sans argument : vérifie tout, sans rien modifier ; -Fix répare. Codes : 0, 3010 redémarrage, 7 échec, 10 à réparer.");
-        Line("param([string]$Repair = '" + (fixes is { } only ? Id(only) : string.Join(',', All.Select(Id))) + "', [switch]$Fix" + (fixes is null ? string.Empty : " = $true") + ", [switch]$IfNeeded)");
+        if (fixes is { } only)
+        {
+            // Une action est jouée dans un bloc, où PowerShell refuse un param qui suit une autre instruction.
+            Line($"$Repair, $Fix, $IfNeeded = '{Id(only)}', $true, $false");
+        }
+        else
+        {
+            Line("# Réparations de Windows. Sans argument : vérifie tout, sans rien modifier ; -Fix répare. Codes : 0, 3010 redémarrage, 7 échec, 10 à réparer.");
+            Line("param([string]$Repair = '" + string.Join(',', All.Select(Id)) + "', [switch]$Fix, [switch]$IfNeeded)");
+        }
+
         Line("$ErrorActionPreference = 'Stop'");
         Line("$ProgressPreference = 'SilentlyContinue'");
         Line("try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { $null = $_ }");

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -24,8 +25,8 @@ public static class PlanAssert
 
     /// <summary>
     /// Vérifie les invariants communs : identifiants uniques et non vides, titres non vides, portées équilibrées, ruches
-    /// chargées avant d'être modifiées puis déchargées (voir <see cref="HivesAreBalanced"/>), messages courts
-    /// (voir <see cref="ShortMessages"/>).
+    /// chargées avant d'être modifiées puis déchargées (voir <see cref="HivesAreBalanced"/>), scripts sans paramètres
+    /// (voir <see cref="ScriptsTakeNoParameters"/>), messages courts (voir <see cref="ShortMessages"/>).
     /// </summary>
     public static void WellFormed(IReadOnlyCollection<PlanStep> steps, IEnumerable<ValidationIssue>? issues = null)
     {
@@ -53,6 +54,24 @@ public static class PlanAssert
         }
 
         HivesAreBalanced(steps);
+        ScriptsTakeNoParameters(steps);
+    }
+
+    private static readonly Regex HereString = new(@"@(['""])\r?\n.*?\n\1@", RegexOptions.Singleline);
+
+    private static readonly Regex RootParameters = new(@"^param\s*\(", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// L'exécution joue le script d'une action dans un bloc, après une autre instruction (<c>ScriptWarnings.Wrap</c>) : PowerShell y refuse des
+    /// paramètres à la racine. La réparation du magasin que propose le contrôle d'une mise à jour est comprise.
+    /// </summary>
+    public static void ScriptsTakeNoParameters(IReadOnlyCollection<PlanStep> steps)
+    {
+        var repairs = steps.Actions().Select(a => a.Guard?.RepairFor(0x80073712)).OfType<PowerShellAction>();
+        foreach (var action in steps.ActionsOf<PowerShellAction>().Concat(repairs).DistinctBy(a => a.Script, StringComparer.Ordinal))
+        {
+            Assert.False(RootParameters.IsMatch(HereString.Replace(action.Script, string.Empty)), "Script d'une action avec des paramètres : " + action.Description);
+        }
     }
 
     private static readonly string[] WindowsNames = ["CopyProfile", "SkipRearm", "AutoLogon", "FirstLogonCommands", "ResetBase", "WillReboot"];
@@ -77,7 +96,7 @@ public static class PlanAssert
     {
         var refused = issues
             .Where(i => i.Message.Length is 0 or > 120 || i.Message.Contains('\n')
-                || System.Text.RegularExpressions.Regex.Matches(i.Message, @"(?<![\w\\.-])\w+(?![\w\\-])").Any(m => PropertyNames.Value.Contains(m.Value)))
+                || Regex.Matches(i.Message, @"(?<![\w\\.-])\w+(?![\w\\-])").Any(m => PropertyNames.Value.Contains(m.Value)))
             .Select(i => $"{i.Code} ({i.Message.Length}) : {i.Message}")
             .Distinct(StringComparer.Ordinal)
             .ToList();

@@ -1,3 +1,4 @@
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Components;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Drivers;
@@ -20,7 +21,7 @@ namespace Ntlike.Core.Installed;
 /// <remarks>
 /// Suite de commandes de Microsoft (« Add an update package to Windows RE ») : <c>reagentc /mountre</c>, DISM, <c>reagentc /unmountre
 /// /commit</c>, puis <c>/disable</c> et <c>/enable</c> si le disque est chiffré. Tout est dans une étape : son échec ou son annulation
-/// abandonne le montage, et WinRE reste celui d'avant.
+/// abandonne le montage, et WinRE reste celui d'avant. Il le reste aussi quand il avait déjà tout.
 /// </remarks>
 internal static class InstalledRecovery
 {
@@ -90,22 +91,36 @@ internal static class InstalledRecovery
                 Phase = PlanPhase.Updates,
                 OnFailure = FailurePolicy.Continue,
                 IsLongRunning = true,
-                Report = [.. content.SelectMany(s => s.Report), new ReportEntry(ReportSections.Updates, ReportStatus.Changed, "WinRE de l'ordinateur")],
+                Report = [.. content.SelectMany(s => s.Report)],
                 Actions =
                 [
                     new CreateDirectoryAction(mount) { Description = "Dossier de montage" },
                     Script("open", mount, "Vérifie la place de la partition de récupération, puis monte WinRE (reagentc /mountre)"),
                     .. content.SelectMany(s => s.Actions),
-                    DismCommand.Create(
-                        context,
-                        DismArgs.CleanupImage(DismImageRef.Offline(mount), resetBase: true),
-                        "Nettoie le magasin de composants de WinRE (/StartComponentCleanup /ResetBase)",
-                        servicing: true) with { AllowFailure = true },
-                    Script("close", mount, "Enregistre WinRE (reagentc /unmountre /commit), puis le réactive si le disque est chiffré"),
+                    Close(context.Tools, context.Layout, mount),
                 ],
                 Finally = [Script("leave", mount, "Abandonne WinRE s'il est resté monté (reagentc /unmountre /discard)")],
             },
         ];
+    }
+
+    /// <summary>Enregistre WinRE si quelque chose y a été ajouté, et le dit au rapport ; sinon l'abandonne.</summary>
+    internal static PowerShellAction Close(IToolLocator tools, WorkspaceLayout layout, string mount)
+    {
+        (string Name, string Value)[] variables =
+        [
+            ("NtlDism", tools.DismPath),
+            ("NtlDismLog", layout.DismLogFile),
+            ("NtlCleanup", DismArgs.CleanupImage(DismImageRef.Offline(mount), resetBase: true) + " " + CommandLine.Option("ScratchDir", layout.ScratchDirectory)),
+            ("NtlChanged", new ReportEntry(ReportSections.Updates, ReportStatus.Changed, "WinRE de l'ordinateur").ToLine()),
+        ];
+        var script = Script("close", mount, "Nettoie et enregistre WinRE s'il a changé (reagentc /unmountre /commit), puis le réactive si le disque est chiffré");
+        return script with
+        {
+            Script = string.Concat(variables.Select(v => $"${v.Name} = {PowerShellLiteral.Quote(v.Value)}\r\n"))
+                + PowerShellLiteral.NormalizeNewLines(EmbeddedTemplates.ReadText("Dism/Common.ps1").TrimStart('\uFEFF')) + "\r\n" + script.Script,
+            OutputKind = ProcessOutputKind.Dism,
+        };
     }
 
     internal static PowerShellAction Script(string stage, string mount, string description) => new(
