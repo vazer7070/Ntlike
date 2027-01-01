@@ -39,6 +39,13 @@ internal static class SourceUse
             return false;
         }
 
+        // Windows peut n'écrire la date d'une image montée qu'à sa fermeture, après le dernier relevé : la taille fait foi.
+        if (now is not null && (now.Bytes, now.Files) == (then.Bytes, then.Files)
+            && journal.OpenScopes.Exists(s => s.ImageFile is { } image && WinPath.IsUnder(image, contents.SourcePath)))
+        {
+            return false;
+        }
+
         // En échec ou annulée, l'état d'après le retour arrière est au journal.
         if (journal.State != BuildState.Running || journal.CutStep is not (>= 0 and var cut))
         {

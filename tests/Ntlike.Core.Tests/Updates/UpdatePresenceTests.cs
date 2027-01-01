@@ -383,6 +383,26 @@ public sealed class UpdatePresenceTests : IDisposable
         Assert.Equal(isMissing, context.Entries.Any(e => e.Status == ReportStatus.NotFound));
     }
 
+    /// <summary>Le nom d'une pile de maintenance ou d'un correctif isolé ne dit pas ce qu'il est : son numéro suffit à le retrouver dans l'image.</summary>
+    [Theory]
+    [InlineData("Package_for_KB5005112", true)]
+    [InlineData("Package_for_KB5005112", false)]
+    [InlineData("Package_for_ServicingStack_2170", true)]
+    public async Task AnotherUpdateGivenByHand_IsFoundByItsNumber(string package, bool hasCumulative)
+    {
+        var file = Save("windows10.0-kb5005112-x64.msu", "MSWIM"u8.ToArray());
+        var action = new VerifyUpdatesAction("install.wim #1", _directory.FullName, [Info(file)]) { RevisionBefore = 1817 };
+        ImageCbsPackageInfo[] packages = [
+            new($"{package}{Token}17763.2170.1.0") { State = 112, Kb = 5005112 },
+            .. hasCumulative ? [new ImageCbsPackageInfo($"Package_for_RollupFix{Token}17763.1817.1.5") { State = 112, Kb = 5000822 }] : Array.Empty<ImageCbsPackageInfo>()];
+        var context = new RealContext(new PackagesOnly(packages), Cache());
+
+        await action.RunAsync(context, default);
+
+        Assert.Empty(context.Warnings);
+        Assert.DoesNotContain(context.Entries, e => e.Status == ReportStatus.NotFound);
+    }
+
     [Fact]
     public async Task AnUpdateThatTheFirstStartFinishes_IsNotMissing()
     {

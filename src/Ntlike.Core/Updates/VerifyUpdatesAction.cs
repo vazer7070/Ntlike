@@ -110,8 +110,10 @@ public sealed record VerifyUpdatesAction(string Image, string MountDirectory, IR
         return file.Kind switch
         {
             UpdateKind.ServicingStack or UpdateKind.DotNet or UpdateKind.SafeOS => same.Count == 0,
+            // Un fichier dont le nom ne dit rien est tenu pour une mise à jour cumulative : un paquet d'une autre sorte se reconnaît à son numéro.
+            UpdateKind.Cumulative when file.KbNumber is { } kb && installed.Exists(u => u.Kb == kb) => false,
             UpdateKind.Cumulative => same.Count == 0
-                || (file.KbNumber is { } kb && same.TrueForAll(u => u.Kb is not null) && !same.Exists(u => u.Kb == kb)
+                || (file.KbNumber is { } kb && same.TrueForAll(u => u.Kb is not null)
                     && (UpdateStore.RevisionOf(file.Path) is { } revision ? image.Revision < revision : HasNotRisen(image, same, kb))),
             UpdateKind.Enablement => file.KbNumber is { } number && !installed.Exists(u => u.Kb == number),
             _ => false,

@@ -29,6 +29,9 @@ internal sealed partial class InterruptedWorld : IFileSystem, IProcessRunner
     /// <summary>Commandes reçues.</summary>
     public List<string> Commands { get; } = [];
 
+    /// <summary>Fichier ou dossier dont la date a changé, et elle seule.</summary>
+    public string? Touched { get; set; }
+
     /// <summary>Commandes qui échouent toujours.</summary>
     public HashSet<string> Failing { get; } = [];
 
@@ -83,7 +86,9 @@ internal sealed partial class InterruptedWorld : IFileSystem, IProcessRunner
     /// <summary>Tout ou rien, comme le vrai.</summary>
     public void WriteDurable(string path, string content) => Write(() => _files.AddFile(path, content));
 
-    public FileStamp? GetStamp(string path) => Alive(() => _files.FileExists(path) ? new FileStamp(_files.ReadAllText(path).Length, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddSeconds(Math.Abs(_files.ReadAllText(path).Sum(c => c))))
+    public FileStamp? GetStamp(string path) => Stamp(path) is { } stamp ? stamp with { Modified = stamp.Modified.AddSeconds(path.Equals(Touched, StringComparison.OrdinalIgnoreCase) ? 30 : 0) } : null;
+
+    private FileStamp? Stamp(string path) => Alive(() => _files.FileExists(path) ? new FileStamp(_files.ReadAllText(path).Length, new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddSeconds(Math.Abs(_files.ReadAllText(path).Sum(c => c))))
         : _files.DirectoryExists(path) ? new FileStamp(_files.EnumerateFiles(path, "*", true).Sum(f => (long)_files.ReadAllText(f).Length), DateTimeOffset.UnixEpoch, _files.EnumerateFiles(path, "*", true).Count()) : null);
 
     public Task<ProcessResult> RunAsync(ProcessRequest request, Action<string>? outputLine = null, CancellationToken cancellationToken = default)

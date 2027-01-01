@@ -275,6 +275,24 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>Windows n'écrit la date d'une image montée qu'à sa fermeture : changée après la coupure, elle ne dit pas que la source est une autre.</summary>
+    [Theory]
+    [InlineData("install#1:fichiers")]
+    [InlineData("install#2:fichiers")]
+    public async Task A_date_written_when_the_mounted_image_is_closed_is_no_change(string step)
+    {
+        var choices = new Choices { InPlace = true, Commits = true };
+        var (world, before) = await Stop(choices, step);
+        Assert.True(before.KeptSteps > 5, step);
+
+        world.Touched = Source;
+        var resume = await Analyze(world, Plan(choices));
+
+        Assert.Empty(resume!.Changes);
+        Assert.Equal((before.KeptSteps, before.Reason, before.KeepsModifiedSource), (resume.KeptSteps, resume.Reason, resume.KeepsModifiedSource));
+        Assert.True((await Run(world, Plan(choices), resume)).Success);
+    }
+
     /// <summary>Coupée à n'importe quelle écriture, pendant l'enregistrement d'une image comprise, la source modifiée par la construction n'est pas dite remplacée.</summary>
     [Theory]
     [InlineData(false, false)]
