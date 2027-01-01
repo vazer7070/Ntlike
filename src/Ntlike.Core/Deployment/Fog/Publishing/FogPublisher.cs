@@ -1031,7 +1031,7 @@ public sealed partial class FogPublisher : IDisposable
         private async Task<IReadOnlyDictionary<string, FogSetting>> SettingsAsync() =>
             _settings ??= await Client.ListSettingsAsync(cancellationToken).ConfigureAwait(false);
 
-        /// <summary>Compare un réglage et l'écrit s'il diffère.</summary>
+        /// <summary>Compare un réglage et l'écrit s'il diffère. L'aperçu retient aussi la valeur, pour la suite de la comparaison.</summary>
         private async Task SettingAsync(Draft draft, string name, string label, string value, string? shownBefore = null, string? shownAfter = null)
         {
             var settings = await SettingsAsync().ConfigureAwait(false);
@@ -1053,8 +1053,9 @@ public sealed partial class FogPublisher : IDisposable
             if (apply)
             {
                 await Client.UpdateSettingAsync(id, value, cancellationToken).ConfigureAwait(false);
-                setting.Value = value;
             }
+
+            setting.Value = value;
         }
 
         private Task SwitchAsync(Draft draft, string name, string label, bool value) =>

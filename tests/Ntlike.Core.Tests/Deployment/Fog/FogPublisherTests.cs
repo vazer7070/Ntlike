@@ -999,6 +999,202 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Empty((await PublishAsync()).Items.SelectMany(i => i.Warnings));
     }
 
+    /// <summary>Le serveur déploie déjà tout poste qui s'inscrit : le choix de l'entrée par défaut suffit à effacer les postes inconnus.</summary>
+    [Theory]
+    [InlineData("menu seul", "fog.reg")]
+    [InlineData("entrée d'un autre preset", "ntlike.reg.autre")]
+    [InlineData("entrée de ce preset, inscription désactivée", "ntlike.reg.ntlike")]
+    [InlineData("entrée visible de tous", "fog.reg")]
+    [InlineData("profil du preset, entrée de FOG", "fog.reg")]
+    [InlineData("profil du preset, entrée de FOG déjà par défaut", "fog.reg")]
+    [InlineData("profil d'un autre preset", "fog.reg.salle12")]
+    [InlineData("profil d'un autre preset déjà par défaut", "fog.reg.salle12")]
+    [InlineData("profil du preset, autre entrée", "salle")]
+    [InlineData("inscription ouverte par le preset", "fog.reg")]
+    [InlineData("menu montré par le preset", "fog.reg")]
+    public async Task DefaultEntryThatWipesUnknownHosts_IsToldWhateverThePresetRegisters(string reason, string name)
+    {
+        var entry = DeployingServer(name);
+        Fog.Menu.Enabled = true;
+        Fog.Menu.DefaultEntry = name;
+        switch (reason)
+        {
+            case "entrée visible de tous":
+                entry["regMenu"] = FogPxeMenuVisibility.AllHosts;
+                break;
+            case "profil du preset, entrée de FOG":
+                Fog.Registration.Enabled = true;
+                Fog.Registration.NameMask = "PC-***";
+                break;
+            case "profil du preset, entrée de FOG déjà par défaut":
+                Fog.Registration.Enabled = true;
+                Fog.Registration.NameMask = "PC-***";
+                Fog.Menu.Enabled = false;
+                entry["default"] = true;
+                break;
+            case "profil d'un autre preset déjà par défaut":
+                Fog.Registration.Enabled = true;
+                Fog.Registration.DeployImmediately = false;
+                Fog.Menu.Enabled = false;
+                entry["default"] = true;
+                break;
+            case "profil du preset, autre entrée":
+                Fog.Registration.Enabled = true;
+                Fog.Registration.NameMask = "PC-***";
+                entry["args"] = "mode=autoreg regprofile=ntlike";
+                break;
+            case "inscription ouverte par le preset":
+                Fog.Registration.Enabled = true;
+                Fog.Registration.NameMask = "PC-***";
+                _server.Named("setting", "FOG_REGISTRATION_ENABLED")["value"] = "0";
+                break;
+            case "menu montré par le preset":
+                Fog.Menu.Hidden = false;
+                _server.Named("setting", "FOG_PXE_MENU_HIDDEN")["value"] = "1";
+                break;
+        }
+
+        var checks = await CheckAsync();
+        Assert.Empty(checks.Problems);
+        Assert.Empty(_server.Writes);
+        var checkedWarning = Assert.Single(checks.Warnings);
+        foreach (var report in new[] { await PreviewAsync(), await PublishAsync(), await PublishAsync() })
+        {
+            Assert.False(report.HasFailures);
+            var warning = Assert.Single(report.Items.SelectMany(i => i.Warnings));
+            Assert.Equal($"Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question. Entrée par défaut : « {name} ».", warning);
+            Assert.Equal($"{report.Items[^1].Title} : {warning}", checkedWarning);
+        }
+    }
+
+    [Theory]
+    [InlineData("inscription sans déploiement", "fog.reg")]
+    [InlineData("déploiement arrêté par le preset", "fog.reg")]
+    [InlineData("inscription avec questions", "fog.reg")]
+    [InlineData("aucune image", "fog.reg")]
+    [InlineData("inscription fermée", "fog.reg")]
+    [InlineData("menu masqué", "fog.reg")]
+    [InlineData("menu masqué par le preset", "fog.reg")]
+    [InlineData("postes inscrits seulement", "fog.reg")]
+    [InlineData("entrée masquée", "fog.reg")]
+    [InlineData("ni inscription ni entrée par défaut", "fog.reg")]
+    [InlineData("profil désactivé", "fog.reg.salle12")]
+    [InlineData("profil sans déploiement", "fog.reg.salle12")]
+    [InlineData("profil sans image", "fog.reg.salle12")]
+    [InlineData("profil absent", "fog.reg.salle13")]
+    [InlineData("profil du preset sans déploiement", "salle")]
+    public async Task DefaultEntryThatWipesNothing_IsNotTold(string reason, string name)
+    {
+        var entry = DeployingServer(name);
+        var profile = _server.Named("regprofile", "Salle 12");
+        Fog.Menu.Enabled = true;
+        Fog.Menu.DefaultEntry = name;
+        switch (reason)
+        {
+            case "inscription sans déploiement":
+                Set("FOG_QUICKREG_IMG_WHEN_REG", "0");
+                break;
+            case "déploiement arrêté par le preset":
+                Fog.Registration.Enabled = true;
+                Fog.Registration.DeployImmediately = false;
+                break;
+            case "inscription avec questions":
+                Set("FOG_QUICKREG_AUTOPOP", "0");
+                break;
+            case "aucune image":
+                Set("FOG_QUICKREG_IMG_ID", "0");
+                break;
+            case "inscription fermée":
+                Set("FOG_REGISTRATION_ENABLED", "");
+                break;
+            case "menu masqué":
+                Set("FOG_PXE_MENU_HIDDEN", "1");
+                break;
+            case "menu masqué par le preset":
+                Fog.Menu.Hidden = true;
+                break;
+            case "postes inscrits seulement":
+                entry["regMenu"] = FogPxeMenuVisibility.Registered;
+                break;
+            case "entrée masquée":
+                entry["regMenu"] = FogPxeMenuVisibility.DoNotList;
+                break;
+            case "ni inscription ni entrée par défaut":
+                entry["default"] = true;
+                Fog.Menu.DefaultEntry = null;
+                Fog.Menu.TimeoutSeconds = 7;
+                break;
+            case "profil désactivé":
+                profile["enabled"] = false;
+                break;
+            case "profil sans déploiement":
+                profile["deploy"] = false;
+                break;
+            case "profil sans image":
+                profile["imageID"] = 0;
+                break;
+            case "profil du preset sans déploiement":
+                entry["args"] = "mode=autoreg regprofile=ntlike";
+                profile["slug"] = "ntlike";
+                Fog.Registration.Enabled = true;
+                Fog.Registration.NameMask = "PC-***";
+                Fog.Registration.DeployImmediately = false;
+                break;
+        }
+
+        Assert.Empty((await CheckAsync()).Warnings);
+        foreach (var report in new[] { await PreviewAsync(), await PublishAsync(), await PreviewAsync() })
+        {
+            Assert.False(report.HasFailures);
+            Assert.Empty(report.Items.SelectMany(i => i.Warnings));
+        }
+
+        void Set(string key, string value) => _server.Named("setting", key)["value"] = value;
+    }
+
+    /// <summary>Un droit de lecture refusé n'arrête pas la publication ; elle dit ce qu'elle n'a pas pu vérifier.</summary>
+    [Theory]
+    [InlineData("GET setting", "fog.reg")]
+    [InlineData("GET regprofile", "fog.reg.salle12")]
+    public async Task DefaultEntry_RefusedReadingIsToldAndStopsNothing(string denied, string name)
+    {
+        DeployingServer(name);
+        _server.Denied.Add(denied);
+        Fog.Menu.Enabled = true;
+        Fog.Menu.DefaultEntry = name;
+
+        var (problems, warnings) = await CheckAsync();
+        Assert.Empty(problems);
+        Assert.Contains("n'a pas pu être vérifié", Assert.Single(warnings), StringComparison.Ordinal);
+        var report = await PublishAsync();
+
+        Assert.False(report.HasFailures);
+        Assert.Contains($"« {name} »", Assert.Single(report.Items.SelectMany(i => i.Warnings)), StringComparison.Ordinal);
+        Assert.True((bool)_server.Named("pxemenuoptions", name)["default"]!);
+    }
+
+    /// <summary>Serveur qui inscrit et déploie sans question, par ses réglages généraux et par le profil « salle12 » ; rend l'entrée ajoutée.</summary>
+    private JsonObject DeployingServer(string name)
+    {
+        foreach (var (key, value) in new[] { ("FOG_QUICKREG_AUTOPOP", "1"), ("FOG_QUICKREG_IMG_WHEN_REG", "1"), ("FOG_QUICKREG_IMG_ID", "43") })
+        {
+            _server.Named("setting", key)["value"] = value;
+        }
+
+        _server.Add("image", new JsonObject { ["name"] = "Ancienne" }, id: 43);
+        _server.Add("regprofile", new JsonObject { ["name"] = "Salle 12", ["slug"] = "salle12", ["enabled"] = true, ["deploy"] = true, ["imageID"] = 43 });
+        var entry = new JsonObject
+        {
+            ["name"] = name,
+            ["args"] = "mode=autoreg" + (name.StartsWith("fog.reg.", StringComparison.Ordinal) ? " regprofile=" + name[8..] : string.Empty),
+            ["regMenu"] = FogPxeMenuVisibility.NotRegistered,
+            ["default"] = false,
+            ["parent"] = 0,
+        };
+        _server.Add("pxemenuoptions", entry);
+        return entry;
+    }
+
     [Fact]
     public async Task ProfileGroups_RefusedAccountLeavesNoProfile()
     {
