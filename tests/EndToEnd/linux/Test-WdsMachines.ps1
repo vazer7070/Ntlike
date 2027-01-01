@@ -2,10 +2,9 @@
 .SYNOPSIS
   Démarre par le réseau de vraies machines Hyper-V, une BIOS et une UEFI, sur un vrai serveur Windows : une ligne par contrôle.
 .DESCRIPTION
-  DHCP, WDS et IIS sont sur cet ordinateur, et les machines sur un commutateur interne. WDS donne d'abord seul son image de démarrage.
-  Il sert ensuite iPXE (Set-NtlikeWdsBoot.ps1), avec le réglage d'origine puis sans touche à presser ; l'entrée « Windows (WDS) » lui
-  rend la machine ; enfin le script de NTLike pour le DHCP de Windows Server le remplace. Ce que chaque machine demande vient du journal
-  de WDS et d'un témoin web que le script iPXE appelle. Vingt minutes.
+  DHCP et WDS sont sur cet ordinateur, et les machines sur un commutateur interne. iPXE prend la place des deux premiers programmes que
+  WDS annonce, sans toucher à son registre ; puis il rend la machine à Windows, par ces programmes et par wimboot. Ce que chaque machine
+  demande vient du journal de WDS et d'un témoin web, qui sert aussi des fichiers. Quinze minutes.
   Code de sortie : 0, ou 1 après un échec.
 .PARAMETER Program
   ntlike.exe à essayer.
@@ -18,7 +17,6 @@ param(
     [string] $WorkDirectory = (Join-Path $env:SystemDrive '\ntlike-postes'),
     [string] $ReportDirectory,
     [string] $Image,
-    [int] $Port = 8099,
     [int] $WitnessPort = 8098
 )
 $tests = Split-Path -Parent $PSScriptRoot
@@ -29,12 +27,12 @@ $Program = (Resolve-Path -LiteralPath $Program).ProviderPath
 
 $wdsUtil = Join-Path $env:SystemRoot 'System32\wdsutil.exe'
 $windowsShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-$bootPrograms = 'HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers\WDSPXE\Providers\BINLSVC\BootPrograms'
+$providers = 'HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers'
+$bootPrograms = $providers + '\WDSPXE\Providers\BINLSVC\BootPrograms'
 $address = $script:NetworkGateway
 $scope = '192.168.77.0'
 $alias = "vEthernet ($script:NetworkName)"
 $pxe = Join-Path $WorkDirectory 'PXE'
-$web = Join-Path $pxe 'Essai-Postes'
 $capture = Join-Path $WorkDirectory 'dhcp.etl'
 # La touche est celle que WDS attend : F12, ou Entrée en UEFI.
 $bios = [pscustomobject]@{ Name = 'ntlike-bios'; Title = 'BIOS'; Generation = 1; Mac = '024E544C1001'; Key = 123; Id = '' }
@@ -47,9 +45,9 @@ $script:journals = @()
 $script:screens = @{}
 $script:seen = New-Object 'System.Collections.Concurrent.ConcurrentQueue[string]'
 $script:listener = $null
+$script:served = [hashtable]::Synchronized(@{})
+$script:missing = @()
 $script:ready = $false
-$script:bootImage = $false
-$script:alone = @{}
 
 # --- Serveur ---
 
@@ -64,32 +62,103 @@ function Set-Wds([string[]] $Arguments) {
     if ($code -ne 0) { throw "wdsutil $($Arguments -join ' ') : code $code" }
 }
 
-# Un script de NTLike, lancé comme par une tâche planifiée : Windows PowerShell 5.1, avec ses propres modules.
-function Invoke-ServerScript([string] $Name, [string[]] $Arguments = @()) {
-    $modules = $env:PSModulePath
-    $env:PSModulePath = $null
-    try { Invoke-Logged $windowsShell (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $pxe $Name)) + $Arguments) }
-    finally { $env:PSModulePath = $modules }
+# Programmes iPXE que NTLike réunit pour WDS.
+function Get-IpxePrograms {
+    $preset = Join-Path $WorkDirectory 'essai.ntlike.json'
+    $options = @{ enabled = $true; serverAddress = $address; dhcpServers = 'wds'; wds = @{ menuSeconds = 3 }; linux = @{ enabled = $true; url = "http://${address}/essai" } }
+    [IO.File]::WriteAllText($preset, (ConvertTo-Json @{ schemaVersion = 1; name = 'Essai-Postes'; system = 'linux'; deployment = @{ pxe = $options } } -Depth 6), $script:Utf8)
+    $code = Invoke-Logged $Program @('pxe', 'files', $preset, '-o', (Join-Path $pxe 'ipxe'), '--yes')
+    if ($code -ne 0) { throw "ntlike pxe files : code $code" }
 }
 
-# Écrit un preset de démarrage réseau et les fichiers que NTLike en tire.
-function Write-Files([hashtable] $Options) {
-    $preset = Join-Path $WorkDirectory 'essai.ntlike.json'
-    $all = @{ enabled = $true; serverAddress = $address } + $Options
-    [IO.File]::WriteAllText($preset, (ConvertTo-Json @{ schemaVersion = 1; name = 'Essai-Postes'; system = 'linux'; deployment = @{ pxe = $all } } -Depth 6), $script:Utf8)
-    $code = Invoke-Logged $Program @('pxe', 'config', $preset, '-o', $pxe)
-    if ($code -ne 0) { throw "ntlike pxe config : code $code" }
-    if (-not (Test-Path -LiteralPath (Join-Path $pxe 'ipxe'))) {
-        $code = Invoke-Logged $Program @('pxe', 'files', $preset, '-o', (Join-Path $pxe 'ipxe'), '--yes')
-        if ($code -ne 0) { throw "ntlike pxe files : code $code" }
+# iPXE prend le nom des deux programmes que WDS annonce d'abord ; les originaux restent lisibles à côté. Le shim d'iPXE, sous un autre nom
+# que le sien, cherche ipxe.efi dans son dossier.
+$script:places = @(
+    @{ Name = 'x86\wdsnbp.com'; File = 'undionly.kkpxe' }
+    @{ Name = 'x64\wdsmgfw.efi'; File = 'secureboot\snponly-shimx64.efi' }
+    @{ Name = 'x64\ipxe.efi'; File = 'secureboot\snponly.efi' }
+)
+function Set-FirstPrograms {
+    foreach ($place in $script:places) {
+        $target = Join-Path $script:remoteInstall "Boot\$($place.Name)"
+        $kept = Join-Path $script:remoteInstall "Boot\NTLike\wds\$($place.Name)"
+        $own = Join-Path $pxe "ipxe\$($place.File)"
+        if ((Test-Path -LiteralPath $target) -and (Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $own).Hash) {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $kept) | Out-Null
+            Copy-Item -LiteralPath $target -Destination $kept -Force
+        }
+        try { Copy-Item -LiteralPath $own -Destination $target -Force }
+        catch {
+            Write-Host "  $target n'est remplacé qu'après l'arrêt de WDS : $($_.Exception.Message)"
+            Stop-Service -Name WDSServer -Force
+            Copy-Item -LiteralPath $own -Destination $target -Force
+            Start-Service -Name WDSServer
+        }
     }
 }
 
-# Menu de NTLike servi par WDS, avec l'entrée démarrée sans choix.
-function Publish-Menu([string] $Entry) {
-    Write-Files @{ dhcpServers = 'wds'; wds = @{ iis = $true; menuSeconds = 3; defaultEntry = $Entry }; linux = @{ enabled = $true; url = "http://${address}:$Port/linux/essai" } }
-    $code = Invoke-ServerScript 'Set-NtlikeWdsBoot.ps1'
-    if ($code -ne 0) { throw "Set-NtlikeWdsBoot.ps1 : code $code" }
+# Dit, pour chaque place, si iPXE y est encore.
+function Show-FirstPrograms([string] $When) {
+    foreach ($place in $script:places) {
+        $target = Join-Path $script:remoteInstall "Boot\$($place.Name)"
+        $own = Join-Path $pxe "ipxe\$($place.File)"
+        $there = (Test-Path -LiteralPath $target) -and (Get-FileHash -LiteralPath $target).Hash -eq (Get-FileHash -LiteralPath $own).Hash
+        Add-Check "$When, $($place.Name)" $(if ($there) { 'OK' } else { 'IGNORE' }) $(if ($there) { 'iPXE y est encore' } elseif (Test-Path -LiteralPath $target) { 'remplacé : {0:N0} octets' -f (Get-Item -LiteralPath $target).Length } else { 'disparu' })
+    }
+}
+
+# Événements écrits par WDS depuis un instant : lequel peut lancer une tâche planifiée.
+function Show-WdsEvents([datetime] $Since) {
+    foreach ($entry in @(Get-WinEvent -FilterHashtable @{ LogName = 'Application', 'System'; StartTime = $Since } -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'WDS|BINL|Deployment' } | Sort-Object TimeCreated, RecordId)) {
+        Write-Host ('  {0:HH:mm:ss} {1} {2} {3} : {4}' -f $entry.TimeCreated, $entry.LogName, $entry.ProviderName, $entry.Id, (("$($entry.Message)" -replace '\s+', ' ')))
+    }
+}
+
+# Script qu'iPXE lit à la racine : il appelle le témoin, puis fait ce que l'essai demande.
+function Publish-Script([string] $Task) {
+    $lines = @(
+        '#!ipxe'
+        'ifconf -c dhcp netX || ifconf -c dhcp || goto perdu'
+        'set wds ${next-server}'
+        'isset ${proxydhcp/next-server} && set wds ${proxydhcp/next-server} ||'
+        'isset ${pxebs/next-server} && set wds ${pxebs/next-server} ||'
+        "set web http://${address}:$WitnessPort"
+        'set qui mac=${netX/mac:hexraw}'
+        'set vu platform=${platform}&arch=${buildarch}&version=${version:uristring}&serveur=${next-server}&proxy=${proxydhcp/next-server}&pxebs=${pxebs/next-server}'
+        'set vu ${vu}&bcd=${proxydhcp/252:uristring}&programme=${filename:uristring}&ici=${cwduri:uristring}'
+        'imgfetch --name temoin ${web}/vu?${vu}&${qui} || echo temoin absent'
+        'imgfree temoin ||'
+        "goto $Task"
+        ':mesure'
+        'imgfetch --name petit tftp://${wds}/Boot/NTLike/petit.txt && imgfetch --name temoin ${web}/barre?lu=oui&${qui} || imgfetch --name temoin ${web}/barre?lu=non&erreur=${errno}&${qui} ||'
+        'imgfetch --name mesure tftp://${wds}/Boot\NTLike\mesure.bin && imgfetch --name temoin ${web}/mesure?par=tftp&${qui} || imgfetch --name temoin ${web}/mesure?par=tftp&erreur=${errno}&${qui} ||'
+        'imgfree mesure ||'
+        'imgfetch --name mesure ${web}/fichiers/mesure.bin?${qui} && imgfetch --name temoin ${web}/mesure?par=http&${qui} || imgfetch --name temoin ${web}/mesure?par=http&erreur=${errno}&${qui} ||'
+        'goto attente'
+        ':originaux'
+        'iseq ${platform} pcbios && set nom x86\wdsnbp.com || set nom x64\wdsmgfw.efi'
+        'set netX/next-server ${wds}'
+        'set netX/filename boot\${nom}'
+        'isset ${proxydhcp/next-server} && set proxydhcp/filename boot\${nom} ||'
+        'isset ${pxebs/next-server} && set pxebs/filename boot\${nom} ||'
+        'chain tftp://${wds}/Boot\NTLike\wds\${nom} || imgfetch --name temoin ${web}/retour?erreur=${errno}&${qui} ||'
+        'goto attente'
+        ':wimboot'
+        'kernel ${web}/fichiers/wimboot?${qui} || goto rate'
+        'initrd --name winpeshl.ini ${web}/fichiers/winpeshl.ini?${qui} winpeshl.ini || goto rate'
+        'initrd --name essai.cmd ${web}/fichiers/essai.cmd?${qui} essai.cmd || goto rate'
+        'initrd --name boot.wim ${web}/fichiers/boot.wim?${qui} boot.wim || goto rate'
+        $(foreach ($name in $script:missing) { "initrd --name $name `${web}/fichiers/${name}?`${qui} $name || goto rate" })
+        'boot || goto rate'
+        ':rate'
+        'imgfetch --name temoin ${web}/retour?erreur=${errno}&${qui} ||'
+        ':attente'
+        'prompt --timeout 600000 ||'
+        ':perdu'
+        'prompt --timeout 600000 ||'
+        ''
+    )
+    foreach ($name in 'autoexec.ipxe', 'default.ipxe') { [IO.File]::WriteAllText((Join-Path $script:remoteInstall $name), ($lines -join "`n"), $script:Utf8) }
 }
 
 function Get-BootStore([string] $Filter) { @(Get-ChildItem -LiteralPath (Join-Path $script:remoteInstall 'Tmp') -Filter $Filter | Sort-Object LastWriteTime -Descending) }
@@ -116,7 +185,6 @@ function Show-BootStores {
 function Get-BootImage {
     $copy = Join-Path $WorkDirectory 'demarrage.wim'
     $state = (& reagentc.exe /info 2>&1) -join "`n"
-    Write-Host $state
     $places = @(Join-Path $env:SystemRoot 'System32\Recovery\Winre.wim')
     if ($state -match '(?i)\\\\\?\\GLOBALROOT\\device\\harddisk\d+\\partition\d+\\Recovery\\WindowsRE') { $places = @($Matches[0] + '\winre.wim') + $places }
     foreach ($place in $places) {
@@ -136,20 +204,31 @@ function Get-BootImage {
 
 # --- Témoin web ---
 
-# Répond à tout et garde qui a demandé quoi ; dans un fil, pour répondre pendant que l'essai attend.
+# Répond à tout, sert les fichiers de « $served » et garde qui a demandé quoi ; dans des fils, pour répondre pendant que l'essai attend et aux deux machines à la fois.
 function Start-Witness {
     $script:listener = New-Object System.Net.HttpListener
     $script:listener.Prefixes.Add("http://+:$WitnessPort/")
     $script:listener.Start()
     New-NetFirewallRule -Name 'essai-temoin' -DisplayName 'Essai : témoin' -Direction Inbound -Protocol TCP -LocalPort $WitnessPort -Action Allow | Out-Null
-    $null = Start-ThreadJob -ArgumentList $script:listener, $script:seen -ScriptBlock {
-        param($listener, $seen)
+    $answer = {
+        param($listener, $seen, $served)
         while ($listener.IsListening) {
             try { $context = $listener.GetContext() } catch { break }
-            $seen.Enqueue([Uri]::UnescapeDataString($context.Request.RawUrl))
-            try { $context.Response.Close([Text.Encoding]::ASCII.GetBytes("vu`n"), $true) } catch { }
+            $url = [Uri]::UnescapeDataString($context.Request.RawUrl)
+            $seen.Enqueue($url)
+            try {
+                $file = $served[$context.Request.Url.AbsolutePath -replace '^/fichiers/']
+                if (-not $file) { $context.Response.Close([Text.Encoding]::ASCII.GetBytes("vu`n"), $true); continue }
+                $stream = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite, Delete')
+                try { $context.Response.ContentLength64 = $stream.Length; $stream.CopyTo($context.Response.OutputStream, 1MB) }
+                finally { $stream.Dispose() }
+                $context.Response.Close()
+                $seen.Enqueue("$url&fini=oui")
+            }
+            catch { $seen.Enqueue("$url&coupe=$($_.Exception.Message)") }
         }
     }
+    foreach ($thread in 1..4) { $null = Start-ThreadJob -ThrottleLimit 8 -ArgumentList $script:listener, $script:seen, $script:served -ScriptBlock $answer }
 }
 
 # --- Machines ---
@@ -166,7 +245,7 @@ function Remove-Machines {
 function New-Machines {
     Remove-Machines
     foreach ($machine in $both) {
-        New-VM -Name $machine.Name -Generation $machine.Generation -MemoryStartupBytes 2GB -NoVHD -Path $WorkDirectory | Out-Null
+        New-VM -Name $machine.Name -Generation $machine.Generation -MemoryStartupBytes 4GB -NoVHD -Path $WorkDirectory | Out-Null
         Set-VM -Name $machine.Name -ProcessorCount 2 -StaticMemory -AutomaticCheckpointsEnabled $false -CheckpointType Disabled
         Get-VMNetworkAdapter -VMName $machine.Name | Remove-VMNetworkAdapter
         Add-VMNetworkAdapter -VMName $machine.Name -Name 'Reseau' -SwitchName $script:NetworkName -StaticMacAddress $machine.Mac -IsLegacy ($machine.Generation -eq 1)
@@ -252,7 +331,7 @@ function Start-Round([string] $Label, [object[]] $Machines, [int] $Seconds, [scr
     $keys = [hashtable]::Synchronized(@{})
     foreach ($machine in $Machines) {
         $round[$machine.Name] = [pscustomobject]@{
-            Seconds = $null
+            Seconds = $null; Machine = $machine
             Lines = [Collections.Generic.List[string]]::new(); Asked = [Collections.Generic.List[string]]::new()
             Received = [Collections.Generic.List[string]]::new(); Web = [Collections.Generic.List[string]]::new()
         }
@@ -268,8 +347,6 @@ function Start-Round([string] $Label, [object[]] $Machines, [int] $Seconds, [scr
         Read-Requests $round $started $watch
         foreach ($machine in $Machines) {
             $state = $round[$machine.Name]
-            # iPXE arrête son compte à rebours à la première touche reçue : Entrée choisit alors l'entrée par défaut.
-            if ($Press -and $keys.ContainsKey($machine.Id) -and @($state.Asked | Where-Object { $_ -like '*NTLike*' }).Count -gt 0) { $keys[$machine.Id] = 13 }
             if ($null -eq $state.Seconds -and (& $Until $state)) { $state.Seconds = [int]$watch.Elapsed.TotalSeconds; $keys.Remove($machine.Id) }
         }
         $waiting = @($Machines | Where-Object { $null -eq $round[$_.Name].Seconds })
@@ -287,6 +364,7 @@ function Start-Round([string] $Label, [object[]] $Machines, [int] $Seconds, [scr
     }
     Start-Sleep -Seconds $Settle
     Read-Requests $round $started $watch
+    foreach ($lease in @(Get-DhcpServerv4Lease -ScopeId $scope -ErrorAction SilentlyContinue)) { Write-Host "  bail $($lease.IPAddress) $($lease.ClientId) $($lease.HostName)" }
     foreach ($machine in $Machines) {
         Show-Screen $machine "$Label-$($machine.Title)-fin"
         Stop-VM -Name $machine.Name -TurnOff -Force
@@ -298,25 +376,25 @@ function Start-Round([string] $Label, [object[]] $Machines, [int] $Seconds, [scr
 
 # Le script iPXE que le menu enchaîne a tourné sur la machine : il a appelé le témoin.
 $script:onScript = { param($state) $state.Web.Count -gt 0 }
-# Le chargeur de Windows a trouvé son BCD et demande l'image de démarrage ; elle est ensuite arrivée en entier.
+# Le chargeur de Windows a trouvé son BCD et demande l'image de démarrage.
 $script:onWindows = { param($state) @($state.Asked | Where-Object { $_ -like '*.wim' }).Count -gt 0 }
-$script:onImage = { param($state) @($state.Received | Where-Object { $_ -like '*.wim' }).Count -gt 0 }
+# L'image est arrivée en entier par le web ; Windows PE a ensuite demandé une adresse sous son propre nom.
+$script:onSent = { param($state) @($state.Web | Where-Object { $_ -like '*boot.wim*fini=oui' }).Count -gt 0 }
+$script:onWinPe = { param($state) @(Get-DhcpServerv4Lease -ScopeId $scope -ErrorAction SilentlyContinue | Where-Object { ("$($_.ClientId)" -replace '-') -eq $state.Machine.Mac -and $_.HostName }).Count -gt 0 }
+$script:onMeasure = { param($state) @($state.Web | Where-Object { $_ -like '/mesure*' }).Count -ge 2 }
 
-# Une machine que WDS seul n'a pas su démarrer ne dit rien de NTLike.
-function Confirm-Round([string] $Title, [hashtable] $Round, [string] $Otherwise = 'ECHEC', [switch] $Windows) {
+function Confirm-Round([string] $Title, [hashtable] $Round, [string] $Otherwise = 'ECHEC') {
     foreach ($machine in $both | Where-Object { $Round.ContainsKey($_.Name) }) {
         $state = $Round[$machine.Name]
-        $last = 'dernier fichier demandé : {0}' -f $(if ($state.Asked.Count) { $state.Asked[$state.Asked.Count - 1] } else { 'aucun' })
-        if ($null -ne $state.Seconds) { Add-Check "$Title, $($machine.Title)" 'OK' ("$($state.Seconds) s" + $(if ($Windows -and -not (& $script:onImage $state)) { ', image demandée mais pas encore reçue' })) }
-        elseif ($Windows -and (-not $script:alone.ContainsKey($machine.Name) -or $null -eq $script:alone[$machine.Name].Seconds)) { Add-Check "$Title, $($machine.Title)" 'IGNORE' "WDS seul ne l'a pas démarrée non plus ; $last" }
-        else { Add-Check "$Title, $($machine.Title)" $Otherwise $last }
+        if ($null -ne $state.Seconds) { Add-Check "$Title, $($machine.Title)" 'OK' "$($state.Seconds) s" }
+        else { Add-Check "$Title, $($machine.Title)" $Otherwise ('dernier fichier demandé : {0}' -f $(if ($state.Asked.Count) { $state.Asked[$state.Asked.Count - 1] } else { 'aucun' })) }
     }
 }
 
 # --- Déroulement ---
 
 try {
-    New-Item -ItemType Directory -Force -Path $WorkDirectory, $pxe, $web, $ReportDirectory | Out-Null
+    New-Item -ItemType Directory -Force -Path $WorkDirectory, $pxe, $ReportDirectory | Out-Null
 
     Invoke-Part 'Serveurs et machines' {
         if (-not (Get-WindowsFeature WDS).Installed) {
@@ -341,97 +419,104 @@ try {
         catch { Write-Host "Capture impossible : $($_.Exception.Message)" }
     }
 
-    Invoke-Part 'WDS seul' {
-        # Le premier programme d'un poste UEFI, wdsmgfw.efi : où Windows le garde, et s'il est dans WDS avant toute image de démarrage.
-        foreach ($folder in "$env:SystemRoot\Boot\PXE", "$env:SystemRoot\Boot\PXE_EX", "$env:SystemRoot\System32\RemInst\boot\x64", (Join-Path $script:remoteInstall 'Boot\x64')) {
-            Write-Host "  $folder : $(@(Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ')"
+    Invoke-Part 'Image de démarrage' {
+        foreach ($name in 'x86', 'x64', 'arm64') {
+            foreach ($folder in "$env:SystemRoot\System32\RemInst\boot\$name", (Join-Path $script:remoteInstall "Boot\$name")) {
+                Write-Host "  $folder : $(@(Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ')"
+            }
         }
-        $file = Get-BootImage
-        if (-not $file) { Add-Check 'Image de démarrage importée' 'IGNORE' 'aucun Windows RE, et aucune ISO donnée'; return }
-        $script:bootImage = (Invoke-Logged $wdsUtil @('/Add-Image', "/ImageFile:$file", '/ImageType:Boot')) -eq 0
-        Add-Check 'Image de démarrage importée' $(if ($script:bootImage) { 'OK' } else { 'ECHEC' }) ('{0:N0} Mo' -f ((Get-Item -LiteralPath $file).Length / 1MB))
-        Show-BootStores
-        Set-Wds @('/PxePromptPolicy', '/Known:NoPrompt', '/New:NoPrompt')
-        $script:alone = Start-Round 'seul' $both 90 $script:onWindows -Then $script:onImage -Settle 20
-        Confirm-Round 'Windows démarré par WDS seul' $script:alone 'IGNORE'
-        Set-Wds @('/PxePromptPolicy', '/Known:OptIn', '/New:OptIn')
-    } $script:ready
-
-    Invoke-Part 'Fichiers de NTLike et réglage de WDS' {
         $script:ready = $false
-        $lines = '#!ipxe', 'echo ESSAI NTLIKE ${platform} ${buildarch}', 'set vu platform=${platform}&arch=${buildarch}&version=${version:uristring}&serveur=${next-server}&proxy=${proxydhcp/next-server}&pxebs=${pxebs/next-server}',
-            'set vu ${vu}&bcd=${proxydhcp/252:uristring}&programme=${filename:uristring}&mac=${netX/mac:hexraw}', "imgfetch --name temoin http://${address}:$WitnessPort/vu?`${vu} || echo temoin absent", 'prompt --timeout 600000 ||', ''
-        [IO.File]::WriteAllText((Join-Path $web 'boot.ipxe'), ($lines -join "`n"), $script:Utf8)
-        # Comme un serveur sans image de démarrage : le script de NTLike donne le premier programme des postes UEFI.
-        $loader = Join-Path $script:remoteInstall 'Boot\x64\wdsmgfw.efi'
-        $kept = Join-Path $WorkDirectory 'wdsmgfw.efi'
-        if (Test-Path -LiteralPath $loader) { Move-Item -LiteralPath $loader -Destination $kept -Force }
-        Publish-Menu 'script'
-        if (Test-Path -LiteralPath $loader) { Add-Check 'wdsmgfw.efi donné à WDS' 'OK' ('{0:N0} octets' -f (Get-Item -LiteralPath $loader).Length) }
-        else {
-            Add-Check 'wdsmgfw.efi donné à WDS' 'IGNORE' "absent de $env:SystemRoot\Boot\PXE"
-            if (Test-Path -LiteralPath $kept) { Copy-Item -LiteralPath $kept -Destination $loader }
+        $file = Get-BootImage
+        if (-not $file) { throw 'aucun Windows RE, et aucune ISO donnée' }
+        $code = Invoke-Logged $wdsUtil @('/Add-Image', "/ImageFile:$file", '/ImageType:Boot')
+        Confirm-Equal 'Image de démarrage importée' 0 $code
+        $images = @(Get-WdsBootImage)
+        Write-Host (($images | Format-List * | Out-String -Width 220).Trim())
+        $stored = (Get-ChildItem -LiteralPath (Join-Path $script:remoteInstall 'Boot\x64\Images') -Filter '*.wim')[0].FullName
+        $inside = @(Get-WindowsImageContent -ImagePath $stored -Index 1 | Where-Object { $_ -match '(?i)^\\Windows\\Boot\\(DVD|PXE|EFI|EFI_EX)\\|\\System32\\(wpe[a-z]+|winpeshl|curl|startnet)\.|^\\sources\\' } | Where-Object { $_ -notmatch '\.mui$|\\$' })
+        Write-Host "  $stored contient :"
+        foreach ($name in $inside) { Write-Host "    $name" }
+        $script:served['boot.wim'] = $stored
+        # wimboot prend ces fichiers dans l'image ; ceux qui y manquent viennent du serveur.
+        $own = @{ 'BCD' = "$env:SystemRoot\Boot\DVD\PCAT\BCD"; 'boot.sdi' = "$env:SystemRoot\Boot\DVD\PCAT\boot.sdi"; 'bootmgr.exe' = (Join-Path $script:remoteInstall 'Boot\x64\bootmgr.exe'); 'bootmgfw.efi' = (Join-Path $script:remoteInstall 'Boot\x64\bootmgfw.efi') }
+        $wanted = @{ 'BCD' = '\Windows\Boot\DVD\EFI\BCD', '\Windows\Boot\DVD\PCAT\BCD'; 'boot.sdi' = '\Windows\Boot\DVD\EFI\boot.sdi', '\Windows\Boot\DVD\PCAT\boot.sdi'; 'bootmgr.exe' = '\Windows\Boot\PXE\bootmgr.exe'; 'bootmgfw.efi' = '\Windows\Boot\EFI\bootmgfw.efi' }
+        foreach ($name in $wanted.Keys) {
+            Write-Host "  ${name} : $($own[$name]) $(if (Test-Path -LiteralPath $own[$name]) { 'présent sur le serveur' } else { 'absent du serveur' })"
+            if (@($wanted[$name] | Where-Object { $inside -notcontains $_ }).Count -eq 0) { continue }
+            if (Test-Path -LiteralPath $own[$name]) { $script:missing += $name; $script:served[$name] = $own[$name] }
         }
-        foreach ($key in Get-ChildItem -LiteralPath $bootPrograms) { Write-Host ('  {0,-8} Default = {1}, N12 = {2}' -f $key.PSChildName, $key.GetValue('Default'), $key.GetValue('N12')) }
+        Write-Host "  donnés à wimboot par le serveur : $($script:missing -join ', ')"
         $script:ready = $true
     } $script:ready
 
-    Invoke-Part 'Menu de NTLike' {
-        # Réglage d'origine : WDS demande une touche, avant ou après son premier programme.
-        $first = Start-Round 'origine' $both 75 $script:onScript
-        Confirm-Round 'Menu démarré sans rien presser, réglage d''origine' $first 'IGNORE'
-        $late = @($both | Where-Object { $null -eq $first[$_.Name].Seconds })
-        if ($late) { Confirm-Round 'Menu démarré en pressant la touche' (Start-Round 'touche' $late 90 $script:onScript -Press) }
-        Set-Wds @('/PxePromptPolicy', '/Known:NoPrompt', '/New:NoPrompt')
-        if ($late) { Confirm-Round 'Menu démarré sans touche, réglage « sans demander »' (Start-Round 'direct' $both 75 $script:onScript) }
-    } $script:ready
-
-    Invoke-Part 'Retour à Windows' {
-        if (-not $script:bootImage) { Add-Check 'Windows démarré depuis le menu' 'IGNORE' 'aucune image de démarrage dans WDS'; return }
-        Publish-Menu 'windows'
-        $back = Start-Round 'windows' $both 120 $script:onWindows -Then $script:onImage -Settle 20
-        Confirm-Round 'Windows démarré depuis le menu' $back -Windows
-        if ($null -ne $back[$bios.Name].Seconds) { return }
-
-        # WDS annonce à iPXE le BCD d'un poste x86. Essai avec celui du poste x64 reconnu, donné à iPXE par l'option 252 : copié sous un nom fixe, puis à sa place.
-        $store = (Get-BootStore 'x86x64*.bcd')[0]
-        Copy-Item -LiteralPath $store.FullName -Destination (Join-Path $script:remoteInstall 'Boot\NTLike\windows.bcd')
-        $chain = 'chain tftp://${ntl-wds}/${ntl-program} || goto failed'
-        $menu = [IO.File]::ReadAllText((Join-Path $script:remoteInstall 'default.ipxe'))
-        if (-not $menu.Contains($chain)) { throw "le menu ne contient plus « $chain »" }
-        foreach ($bcd in '\Boot\NTLike\windows.bcd', "\Tmp\$($store.Name)") {
-            $options = foreach ($settings in 'proxydhcp', 'pxebs') { "isset `${$settings/next-server} && set $settings/252:string $bcd ||" }
-            [IO.File]::WriteAllText((Join-Path $script:remoteInstall 'default.ipxe'), $menu.Replace($chain, (@($options) + $chain) -join "`n"), $script:Utf8)
-            $try = Start-Round ('bcd-' + $bcd.Split('\')[1]) $bios 90 $script:onWindows -Then $script:onImage -Settle 20
-            Confirm-Round "Windows démarré avec $bcd" $try 'IGNORE' -Windows
-            if ($null -ne $try[$bios.Name].Seconds) { break }
-        }
-    } $script:ready
-
-    Invoke-Part 'DHCP de Windows Server' {
-        # WDS ne répond plus : il sert seulement les fichiers par TFTP, et le DHCP annonce le programme de chaque type de poste.
-        $null = Invoke-Logged $wdsUtil @('/Set-Server', '/AnswerClients:None', '/DhcpOption60:No')
-        Publish-Menu 'script'
+    Invoke-Part 'iPXE à la place des programmes de WDS' {
+        $script:ready = $false
+        Get-IpxePrograms
+        $wimboot = Join-Path $WorkDirectory 'wimboot'
+        Save-Download 'https://github.com/ipxe/wimboot/releases/latest/download/wimboot' $wimboot
+        Write-Host ('  wimboot : {0:N0} octets, {1}' -f (Get-Item -LiteralPath $wimboot).Length, (Get-FileHash -LiteralPath $wimboot).Hash)
+        $script:served['wimboot'] = $wimboot
+        # Windows PE prend une adresse et montre ce qu'il sait de son démarrage.
+        $start = Join-Path $WorkDirectory 'winpeshl.ini'
+        [IO.File]::WriteAllText($start, "[LaunchApps]`r`n%SYSTEMROOT%\System32\cmd.exe, `"/k %SYSTEMROOT%\System32\essai.cmd`"`r`n", [Text.Encoding]::ASCII)
+        $batch = Join-Path $WorkDirectory 'essai.cmd'
+        [IO.File]::WriteAllText($batch, (@('@echo off', 'echo ESSAI NTLIKE', 'wpeinit', 'wpeutil InitializeNetwork', 'ipconfig | find "IPv4"', 'reg query HKLM\SYSTEM\CurrentControlSet\Control /v PEFirmwareType', 'reg query HKLM\SYSTEM\CurrentControlSet\Control /v SystemStartOptions', 'reg query HKLM\SYSTEM\CurrentControlSet\Control\PXE', 'echo FIN', '') -join "`r`n"), [Text.Encoding]::ASCII)
+        $script:served['winpeshl.ini'] = $start
+        $script:served['essai.cmd'] = $batch
+        Set-FirstPrograms
+        # Plus de 65 535 blocs d'iPXE : le compteur de TFTP repasse par zéro.
+        $measure = Join-Path $script:remoteInstall 'Boot\NTLike\mesure.bin'
+        $bytes = [byte[]]::new(100MB)
+        [Random]::new(1).NextBytes($bytes)
+        [IO.File]::WriteAllBytes($measure, $bytes)
+        $script:served['mesure.bin'] = $measure
+        [IO.File]::WriteAllText((Join-Path $script:remoteInstall 'Boot\NTLike\petit.txt'), 'petit')
+        $key = $providers + '\WDSTFTP'
+        $filter = @((Get-ItemProperty -LiteralPath $key).ReadFilter) + @('boot/*', '/boot/*') + @(foreach ($name in 'autoexec.ipxe', 'default.ipxe') { $name; "\$name"; "/$name" })
+        Set-ItemProperty -LiteralPath $key -Name ReadFilter -Value ([string[]]$filter)
+        Publish-Script 'mesure'
         Restart-Wds
-        # L'iPXE de FOG a son script en BIOS. En UEFI, sans autoexec.ipxe, il suit le script que le DHCP annonce à iPXE.
-        Get-ChildItem -LiteralPath $script:remoteInstall -Filter 'autoexec.ipxe' -Recurse | Remove-Item -Force
-        $files = foreach ($kind in 'x64', 'x64uefi') { (Get-Item -LiteralPath (Join-Path $bootPrograms $kind)).GetValue('Default') }
-        Write-Files @{ dhcpServers = 'windows'; subnet = $scope; biosBootFile = $files[0]; uefiX64BootFile = $files[1]; ipxeBootFile = "http://${address}:$Port/linux/essai/boot.ipxe" }
-        $name = 'Set-NtlikePxeDhcp.ps1'
-        Confirm-Equal "$name, premier passage" 0 (Invoke-ServerScript $name)
-        $policies = @(Get-DhcpServerv4Policy -ScopeId $scope | Sort-Object Name | ForEach-Object Name) -join ', '
-        Confirm-Equal "$name, second passage" 0 (Invoke-ServerScript $name)
-        Confirm-Equal 'Stratégies du second passage' $policies (@(Get-DhcpServerv4Policy -ScopeId $scope | Sort-Object Name | ForEach-Object Name) -join ', ')
-        Confirm-Round 'Script iPXE démarré par le DHCP de Windows Server' (Start-Round 'dhcp' $both 75 $script:onScript)
-        Confirm-Equal "$name -Remove" 0 (Invoke-ServerScript $name @('-Remove'))
-        Confirm-Equal 'Stratégies après le retrait' 0 @(Get-DhcpServerv4Policy -ScopeId $scope -ErrorAction SilentlyContinue).Count
+        foreach ($name in Get-ChildItem -LiteralPath $bootPrograms) { Write-Host ('  {0,-8} Default = {1}, N12 = {2}' -f $name.PSChildName, $name.GetValue('Default'), $name.GetValue('N12')) }
+        Show-FirstPrograms 'Après un redémarrage de WDS'
+        $script:ready = $true
     } $script:ready
 
-    Invoke-Part 'Retrait' {
-        Confirm-Equal 'Set-NtlikeWdsBoot.ps1 -Remove' 0 (Invoke-ServerScript 'Set-NtlikeWdsBoot.ps1' @('-Remove'))
-        $values = @(foreach ($key in Get-ChildItem -LiteralPath $bootPrograms) { foreach ($value in 'Default', 'N12') { "$($key.PSChildName) $value = $($key.GetValue($value))" } })
-        Confirm-None 'Programmes de Windows remis dans WDS' @($values | Where-Object { $_ -like '*NTLike*' }) $values.Count 'valeurs'
-    } (Test-Path -LiteralPath (Join-Path $env:ProgramData 'NTLike\wds-boot.json'))
+    Invoke-Part 'Menu sans touche' {
+        # WDS demande une touche, comme à l'origine : son premier programme le fait, et iPXE a pris sa place.
+        Confirm-Round 'iPXE démarré sans rien presser' (Start-Round 'places' $both 75 $script:onScript -Then $script:onMeasure -After 120)
+    } $script:ready
+
+    Invoke-Part 'Retour par les programmes de WDS' {
+        Publish-Script 'originaux'
+        Confirm-Round 'Image de Windows demandée' (Start-Round 'originaux' $both 100 $script:onWindows -Settle 12 -Press) 'IGNORE'
+    } $script:ready
+
+    Invoke-Part 'Retour par wimboot' {
+        Publish-Script 'wimboot'
+        $round = Start-Round 'wimboot' $both 240 $script:onSent -Then $script:onWinPe -After 150 -Settle 15
+        Confirm-Round 'Image de Windows reçue' $round 'IGNORE'
+        foreach ($machine in $both) { Add-Check "Windows PE démarré, $($machine.Title)" $(if (& $script:onWinPe $round[$machine.Name]) { 'OK' } else { 'IGNORE' }) }
+    } $script:ready
+
+    Invoke-Part 'Ce que WDS refait' {
+        $since = Get-Date
+        $null = Invoke-Logged $wdsUtil @('/Add-Image', "/ImageFile:$(Join-Path $WorkDirectory 'demarrage.wim')", '/ImageType:Boot', '/Name:Seconde', '/Filename:seconde.wim')
+        Show-FirstPrograms 'Après une seconde image'
+        Show-WdsEvents $since
+        Set-FirstPrograms
+        $since = Get-Date
+        $null = Invoke-Logged $wdsUtil @('/Update-ServerFiles')
+        Show-FirstPrograms 'Après /Update-ServerFiles'
+        Show-WdsEvents $since
+        Set-FirstPrograms
+        $since = Get-Date
+        $null = Invoke-Logged $wdsUtil @('/Set-Server', '/PxePromptPolicy', '/Known:NoPrompt', '/New:NoPrompt')
+        Restart-Wds
+        Start-Sleep -Seconds 10
+        Show-FirstPrograms 'Après un réglage et un redémarrage'
+        Show-WdsEvents $since
+        Write-Host ((@(Get-WdsBootImage) | Format-List * | Out-String -Width 220).Trim())
+    } $script:ready
 }
 catch { Add-Check 'Essai mené au bout' 'ECHEC' $_.Exception.Message; Write-Host $_.ScriptStackTrace }
 finally {
@@ -458,7 +543,6 @@ finally {
         Remove-Machines
         if ($script:listener) { $script:listener.Stop() }
         Remove-NetFirewallRule -Name 'essai-temoin' -ErrorAction SilentlyContinue
-        if (Test-Path -LiteralPath (Join-Path $env:ProgramData 'NTLike\wds-boot.json')) { $null = Invoke-ServerScript 'Set-NtlikeWdsBoot.ps1' @('-Remove') }
     }
     catch { Write-Host "Remise en état interrompue : $($_.Exception.Message)" }
 }
