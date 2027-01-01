@@ -679,10 +679,11 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
 - **winget.exe en SYSTEM** n'est pas pris en charge par Microsoft ; la méthode par `WindowsApps` (choix par défaut) peut
   cesser de fonctionner. Le module `Microsoft.WinGet.Client` (`WingetUseClientModule`) demande l'accès à PSGallery.
   App Installer n'est enregistré qu'à la première ouverture de session sur certaines images : d'où le report.
-- **Déclencheurs de la phase système** : `FirstBoot\PostOobe`, le service et la tâche n'ont pas encore été vus sur un vrai Windows, ni après
-  `sysprep /generalize` ; seule l'attente et l'exclusivité sont essayées, avec des doublures. ConfigMgr interdit un
-  SetupComplete.cmd personnalisé ; une mise à niveau sur place utilise `/PostOOBE`, que ce module ne gère pas. Que
-  SetupComplete.cmd s'exécute avant l'écran de connexion n'est établi que pour Windows 10.
+- **Déclencheurs de la phase système** : avec `afterOobe`, le service temporaire attend, puis `FirstBoot\PostOobe` lance la phase, une seule
+  fois (deux installations de Windows 11 25H2, 1er janvier 2027). La tâche qui lance elle-même la phase et un poste déployé après
+  `sysprep /generalize` n'ont jamais été vus : essayés avec des doublures. ConfigMgr interdit un SetupComplete.cmd personnalisé ;
+  une mise à niveau sur place utilise `/PostOOBE`, que ce module ne gère pas. Que SetupComplete.cmd s'exécute
+  avant l'écran de connexion n'est établi que pour Windows 10.
 - **FirstLogonCommands** : Windows ne garantit ni leur ordre par rapport à la valeur RunOnce, ni leur exécution si l'ordinateur
   redémarre aussitôt (mise à jour, client FOG) ; un élément de la phase FirstLogon, lui, est repris, et les commandes du preset aussi quand
   FirstLogon.ps1 les lance (§ 2). Ce lancement n'a pas encore été vu sur un vrai Windows. **RunOnce HKLM** ne s'exécute qu'à
@@ -717,9 +718,10 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   les programmes lancés par SetupComplete n'ont pas d'interface visible.
 - **Reprise après redémarrage** : tâches planifiées, valeur RunOnce et `shutdown.exe` sont remplacés par des doublures dans les tests.
   L'enchaînement complet (redémarrages des deux phases, redémarrage final, reprises, session rouverte toute seule) a été observé sur un
-  poste réel le 23 décembre 2026 ; le relais de FirstLogon.ps1 vers sa tâche et la reprise d'une étape coupée par Windows, ajoutés
-  depuis, ne l'ont pas été. L'événement 1074 relevé le 1er janvier 2027 sur Windows 11 25H2 porte, dans cet ordre : programme
-  (avec l'ordinateur), ordinateur, motif, code, type, commentaire, compte.
+  vrai Windows, dans Hyper-V, le 23 décembre 2026 ; le relais de FirstLogon.ps1 vers sa tâche et la reprise d'une étape après une coupure
+  de courant, le 1er janvier 2027. La reprise d'une étape coupée par un redémarrage de Windows ne l'a jamais été. L'événement 1074
+  relevé le 1er janvier 2027 sur Windows 11 25H2 porte, dans cet ordre : programme (avec l'ordinateur),
+  ordinateur, motif, code, type, commentaire, compte.
 - **`winget download`** : la disposition des fichiers (dépendances dans un sous-dossier) et les codes d'erreur ne sont pas vérifiés avec un
   vrai winget ; tous les sous-dossiers sont donc parcourus. Les arguments par défaut des familles Burn, Inno Setup et NSIS ne servent que si
   le manifeste n'en donne pas.
