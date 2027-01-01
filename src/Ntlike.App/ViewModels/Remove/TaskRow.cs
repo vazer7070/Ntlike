@@ -22,6 +22,7 @@ public sealed partial class TaskRow : ObservableObject
     private readonly string _searchKey;
     private RemovalVerdict _removal;
     private RemovalVerdict _disabling;
+    private RemovalVerdict _enabling;
 
     /// <param name="path">Chemin complet (<c>\Dossier\Tâche</c>), sans <c>\</c> final pour un dossier.</param>
     internal TaskRow(ITaskOwner owner, string path, string name, int level, ImageTaskInfo? task, IReadOnlyList<TaskRow> children)
@@ -74,11 +75,15 @@ public sealed partial class TaskRow : ObservableObject
 
     public RemovalState Removal => _removal.State;
 
-    public RemovalState Disabling => _disabling.State;
+    /// <summary>Sort d'après <c>disableTasks</c> ; une tâche aussi activée le reste.</summary>
+    public RemovalState Disabling => IsEnabling ? RemovalState.None : _disabling.State;
+
+    /// <summary>Le preset active la tâche.</summary>
+    public bool IsEnabling => _enabling.State == RemovalState.Removed && _removal.State != RemovalState.Removed;
 
     internal bool IsRemovalAsked => _removal.IsAsked;
 
-    internal bool IsDisablingAsked => _disabling.IsAsked;
+    internal bool IsDisablingAsked => !IsEnabling && _disabling.IsAsked;
 
     /// <summary>Case « Retirer » ; une écriture inverse le choix.</summary>
     public bool? IsRemoved
@@ -94,7 +99,7 @@ public sealed partial class TaskRow : ObservableObject
     /// <summary>Case « Désactiver » ; une écriture inverse le choix.</summary>
     public bool? IsDisabled
     {
-        get => ToCheck(_disabling.State);
+        get => ToCheck(Disabling);
         set
         {
             _owner.ToggleDisabled(this);
@@ -102,21 +107,22 @@ public sealed partial class TaskRow : ObservableObject
         }
     }
 
-    public bool IsKept => _removal.State == RemovalState.Kept || (_removal.State == RemovalState.None && _disabling.State == RemovalState.Kept);
+    public bool IsKept => !IsEnabling && (_removal.State == RemovalState.Kept || (_removal.State == RemovalState.None && _disabling.State == RemovalState.Kept));
 
-    /// <summary>« Conservée », ou l'ensemble ou le motif qui décide du sort de la tâche.</summary>
-    public string? Choice => (_removal.Reason ?? _disabling.Reason) is { } reason ? reason.Replace("Conservé ", "Conservée ", StringComparison.Ordinal)
+    /// <summary>« Activée », « Conservée », ou l'ensemble ou le motif qui décide du sort de la tâche.</summary>
+    public string? Choice => IsEnabling ? "Activée" : (_removal.Reason ?? _disabling.Reason) is { } reason ? reason.Replace("Conservé ", "Conservée ", StringComparison.Ordinal)
         : IsKept ? "Conservée"
         : _removal.State != RemovalState.None ? ComponentRow.ChoiceText(_removal, Target) : ComponentRow.ChoiceText(_disabling, Target);
 
     internal bool MatchesSearch(IEnumerable<string> terms) => terms.All(t => _searchKey.Contains(t, StringComparison.Ordinal));
 
-    internal void SetVerdicts(RemovalVerdict removal, RemovalVerdict disabling)
+    internal void SetVerdicts(RemovalVerdict removal, RemovalVerdict disabling, RemovalVerdict enabling)
     {
-        if (removal != _removal || disabling != _disabling)
+        if (removal != _removal || disabling != _disabling || enabling != _enabling)
         {
             _removal = removal;
             _disabling = disabling;
+            _enabling = enabling;
             OnPropertyChanged(string.Empty);
         }
     }

@@ -61,6 +61,7 @@ components.removeCapabilities
 components.removePackages
 components.removeTasks
 components.disableTasks
+components.enableTasks
 components.removePaths
 components.removeSystemApps
 features.addCapabilities

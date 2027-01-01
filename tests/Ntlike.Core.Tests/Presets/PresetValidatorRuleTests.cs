@@ -125,6 +125,11 @@ public class PresetValidatorRuleTests
             p.Features.EnableFeatures.Add("Sysmon");
             p.PostSetup.Software.Add(new SoftwareItem { Name = "Sysmon", Kind = SoftwareKind.Winget, PackageId = "Microsoft.Sysinternals.Sysmon" });
         }, "postSetup.software[0]"),
+        ["COMP-130 tâche activée et supprimée"] = new("NTL-COMP-130", Warning, p =>
+        {
+            p.Components.RemoveTasks.Add(@"\Microsoft\Windows\Maps\*");
+            p.Components.EnableTasks.Add(@"\Microsoft\Windows\Maps\MapsUpdateTask");
+        }, "components.enableTasks[0]"),
         ["COMP-114 WebView2"] = new("NTL-COMP-114", Warning, p => p.Components.RemovePackages.Add("*WebView2*"), "components.removePackages[0]"),
         ["COMP-115 lien de compatibilité"] = new("NTL-COMP-115", Error, p => p.Components.RemovePaths.Add(@"Documents and Settings\Contoso"), "components.removePaths[0]"),
         ["COMP-116 ensemble inconnu"] = new("NTL-COMP-116", Warning, p => p.Components.RemoveBundles.Add("tout"), "components.removeBundles[0]"),

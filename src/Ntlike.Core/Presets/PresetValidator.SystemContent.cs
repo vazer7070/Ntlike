@@ -24,6 +24,7 @@ public static partial class PresetValidator
                 CheckContentList(RemovalList.SystemApps, components.RemoveSystemApps, "des applications système à supprimer", "NTL-COMP-120");
                 CheckContentList(RemovalList.Tasks, components.RemoveTasks, "des tâches à supprimer", null);
                 CheckContentList(RemovalList.DisabledTasks, components.DisableTasks, "des tâches à désactiver", null);
+                CheckEnabledTasks(components);
                 if (Removals.Components.TrimComponentStore)
                 {
                     Report(
@@ -51,6 +52,40 @@ public static partial class PresetValidator
 
             CheckContentList(RemovalList.Services, P.Services?.Remove, "des services à supprimer", "NTL-COMP-121");
             CheckContentList(RemovalList.InboxDrivers, P.Drivers?.RemoveInboxDrivers, "des pilotes de Windows à supprimer", "NTL-DRV-106");
+        }
+
+        /// <summary>Tâches à activer : mêmes formes que les autres listes de tâches, et aucune qui soit aussi supprimée ou désactivée.</summary>
+        private void CheckEnabledTasks(ComponentOptions components)
+        {
+            const string List = "components.enableTasks";
+            CheckStringList(components.EnableTasks, List, "NTL-COMP-101", "NTL-COMP-103", "des tâches à activer");
+            var removed = RemovalPatterns.Parse(RemovalLists.Of(Removals, RemovalList.Tasks));
+            var disabled = RemovalPatterns.Parse(components.DisableTasks);
+            foreach (var (i, pattern) in Items(components.EnableTasks))
+            {
+                if (!Has(pattern))
+                {
+                    continue;
+                }
+
+                if (RemovalLists.NameProblem(RemovalList.Tasks, pattern) is { } problem)
+                {
+                    Report(IssueSeverity.Error, "NTL-COMP-118", Index(List, i), $"{Brief(pattern)} : {problem}.");
+                }
+                else if (!RemovalPatterns.IsKeep(pattern))
+                {
+                    var name = RemovalPatterns.Bare(pattern);
+                    var names = CriticalContent.NamesOf(RemovalList.Tasks, name);
+                    if (removed.Match(names) is not null)
+                    {
+                        Report(IssueSeverity.Warning, "NTL-COMP-130", Index(List, i), $"{Brief(name)} est aussi supprimée : elle ne sera pas activée.");
+                    }
+                    else if (disabled.Match(names) is not null)
+                    {
+                        Report(IssueSeverity.Warning, "NTL-COMP-130", Index(List, i), $"{Brief(name)} est aussi désactivée : elle restera activée.");
+                    }
+                }
+            }
         }
 
         private void CheckBundles(ComponentOptions components)

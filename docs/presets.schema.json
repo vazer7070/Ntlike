@@ -123,6 +123,12 @@
             "type": "string"
           }
         },
+        "enableTasks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "trimComponentStore": {
           "type": "boolean",
           "default": false

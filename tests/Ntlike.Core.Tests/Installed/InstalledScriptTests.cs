@@ -596,6 +596,24 @@ public sealed class InstalledScriptTests
         Assert.Contains("oem1.inf", InstalledScript.Generate(preset), StringComparison.Ordinal);
     }
 
+    [UnixPowerShellFact]
+    public void TasksAreSwitched_AndATaskOfBothListsIsEnabled()
+    {
+        using var pc = new InstalledSandbox();
+        pc.Add("tasks", new JsonObject { ["Path"] = @"\Dossier\Autre", ["Enabled"] = true });
+        pc.Add("tasks", new JsonObject { ["Path"] = @"\Dossier\Voulue", ["Enabled"] = false });
+        pc.Add("tasks", new JsonObject { ["Path"] = @"\Libre", ["Enabled"] = false });
+        var preset = new Preset { Name = "Poste", Components = new ComponentOptions { EnableTasks = [@"\Dossier\Voulue"] } };
+
+        var difference = Assert.Single(pc.Compare(preset).Differences);
+        Assert.Equal((@"\Dossier\Voulue", "activée", "désactivée"), (difference.Name, difference.Expected, difference.Actual));
+
+        preset.Components.DisableTasks = [@"\Dossier\*"];
+        Assert.Equal([@"\Dossier\Autre", @"\Dossier\Voulue"], pc.Compare(preset).Differences.Select(d => d.Name));
+        Assert.Equal(0, pc.Run(preset, "Apply").ExitCode);
+        Assert.True(pc.Compare(preset).IsCompliant);
+    }
+
     [Fact]
     public void Generate_IsPowerShell51_AndHoldsNoSecret()
     {

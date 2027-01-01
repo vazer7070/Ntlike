@@ -139,6 +139,7 @@ Les tableaux ci-dessous les décrivent.
 | `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers possibles à chaque niveau (`Windows\Web\*\img*.jpg`). `!Windows\Web\Screen` garde ce dossier quand `Windows\Web` est supprimé. |
 | `removeTasks` | `[]` | Tâches planifiées à supprimer, par leur chemin (`\Microsoft\Windows\Application Experience\*`). |
 | `disableTasks` | `[]` | Tâches planifiées à désactiver pendant la post-installation ; mêmes motifs. |
+| `enableTasks` | `[]` | Tâches planifiées à activer pendant la post-installation ; mêmes motifs. Une tâche aussi dans `disableTasks` est activée. |
 | `trimComponentStore` | `false` | Réduit le magasin de composants (`WinSxS`) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni fonctionnalité, ni langue. |
 | `protect` | `[]` | Fonctions protégées : un retrait qui leur prendrait quelque chose le laisse en place, le reste est retiré ; liste dans [Fonctions protégées](#fonctions-protégées). |
 | `level` | `unlimited` | Limite des retraits : `unlimited` (tout), `keepUpdates` (rien de ce que demandent Windows Update et l'ajout d'une mise à jour ou d'une fonctionnalité) ou `native` (seulement ce que DISM sait retirer). Un ensemble dont `native` laisse des fichiers, applications système, tâches, services ou paquets n'écrit pas non plus ses valeurs de registre et ne désactive pas ses services. |
@@ -819,7 +820,7 @@ un preset ne dépend donc pas des numéros de version (`Microsoft.BingWeather*` 
 | `components.removePackages` | Identité du paquet | `Microsoft-Windows-Hello-Face-Package*` |
 | `components.removeSystemApps` | Dossier, famille ou nom complet | `Microsoft.BioEnrollment*`, `ImmersiveControlPanel` |
 | `components.removePaths` | Chemin dans l'image | `Windows\Web\Screen\*`, `Windows\System32\OneDriveSetup.exe` |
-| `components.removeTasks`, `disableTasks` | Chemin de la tâche | `\Microsoft\Windows\Maps\*` |
+| `components.removeTasks`, `disableTasks`, `enableTasks` | Chemin de la tâche | `\Microsoft\Windows\Maps\*` |
 | `services.remove` | Nom du service ou du pilote | `DiagTrack`, `Xbl*` |
 | `drivers.removeDrivers` | Nom publié ou nom du fichier d'origine | `oem12.inf`, `prnms*.inf` |
 | `drivers.removeInboxDrivers` | Nom du .inf fourni avec Windows | `prnms*.inf`, `netwtw*.inf` |
@@ -1451,6 +1452,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-127` | Avertissement | Service désactivé par `services.changes` alors qu'une fonction protégée en a besoin. |
 | `NTL-COMP-128` | Avertissement | Sysmon démarré (`features.startSysmon`) sans la fonctionnalité `Sysmon` dans `features.enableFeatures`. |
 | `NTL-COMP-129` | Avertissement | Sysmon de Sysinternals installé avec la fonctionnalité Sysmon de Windows : Microsoft ne permet pas les deux. |
+| `NTL-COMP-130` | Avertissement | Tâche de `enableTasks` aussi dans `disableTasks` (elle reste activée) ou supprimée (elle n'est pas activée). |
 
 ### Langues
 

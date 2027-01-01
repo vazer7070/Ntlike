@@ -26,6 +26,7 @@ unhidePackages = Rendre supprimables les paquets masqués
 trimComponentStore = Réduire le magasin de composants
 removeTasks = Tâches retirées | Tâche retirée | Retraits | Retrait
 disableTasks = Tâches désactivées | Tâche désactivée
+enableTasks = Tâches activées | Tâche activée
 removePaths = Fichiers retirés | Fichier retiré | Retraits | Retrait
 removeSystemApps = Applications système retirées | Application système retirée | Retraits | Retrait
 

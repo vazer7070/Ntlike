@@ -49,6 +49,11 @@ public sealed class ComponentOptions
     public List<string> DisableTasks { get; set; } = new();
 
     /// <summary>
+    /// Tâches planifiées à activer pendant la post-installation ; mêmes motifs que <see cref="RemoveTasks"/>. Une tâche aussi dans
+    /// <see cref="DisableTasks"/> est activée.
+    /// </summary>
+    public List<string> EnableTasks { get; set; } = new();
+    /// <summary>
     /// Réduit le magasin de composants (<c>WinSxS</c>) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni
     /// fonctionnalité, ni langue.
     /// </summary>
@@ -121,6 +126,7 @@ public sealed class FeatureOptions
 
     /// <summary>Fichier de configuration XML de Sysmon ; null = configuration d'origine.</summary>
     public string? SysmonConfiguration { get; set; }
+
     /// <summary>Applications Appx/MSIX à provisionner hors ligne.</summary>
     public List<AppxProvisioning> AddAppx { get; set; } = new();
 }

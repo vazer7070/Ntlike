@@ -187,7 +187,7 @@ correspondance. Un élément qui résiste donne une ligne `AVERTISSEMENT : …`,
 |---|---|
 | `components.removeSystemApps` | Clé `InboxApplications` (et `Applications`) d'`AppxAllUserStore`, dossier de l'application ; clé `Deprovisioned` créée pour qu'une mise à niveau ne la remette pas. Motif comparé au dossier, à la famille, au nom complet et à l'identité. |
 | `components.removeTasks` | Fichier de `System32\Tasks`, dossiers devenus vides, clés `Tree`, `Tasks`, `Boot`, `Logon`, `Plain` et `Maintenance` de `TaskCache`. |
-| `components.disableTasks` | Rien dans l'image : les tâches sont désactivées au début et à la fin de la post-installation (`DisableTasks.ps1`), car modifier leur XML hors ligne rendrait fausse l'empreinte gardée par `TaskCache`. |
+| `components.disableTasks`, `components.enableTasks` | Rien dans l'image : les tâches sont désactivées, puis activées, au début et à la fin de la post-installation (`SwitchTasks.ps1`), car modifier leur XML hors ligne rendrait fausse l'empreinte gardée par `TaskCache`. |
 | `services.remove` | Clé du service dans chaque `ControlSet`. Les services qui en dépendent sont signalés. |
 | `drivers.removeInboxDrivers` | Dossier de `DriverStore\FileRepository`, .inf, .pnf et .inf_loc de `Windows\INF`, références de `DriverDatabase` (ruches SYSTEM et DRIVERS). Images de `removeDriverTargets`. |
 | `components.trimComponentStore` | `WinSxS`, sauf les catalogues, les manifestes, la pile de maintenance et les assemblys que les programmes chargent (contrôles communs, GdiPlus, bibliothèques Visual C++…). |

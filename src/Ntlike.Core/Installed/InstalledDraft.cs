@@ -13,7 +13,7 @@ namespace Ntlike.Core.Installed;
 public sealed record DraftResult(Preset Preset, IReadOnlyList<string> Notes)
 {
     /// <summary>Le Windows installé est resté comme l'image d'origine.</summary>
-    public bool IsEmpty => Preset is { Components: { RemoveAppx.Count: 0, RemoveCapabilities.Count: 0, DisableFeatures.Count: 0, RemoveSystemApps.Count: 0, RemoveTasks.Count: 0, DisableTasks.Count: 0 }, Features: { EnableFeatures.Count: 0, AddCapabilities.Count: 0 }, Services: { Changes.Count: 0, Remove.Count: 0 }, Registry.Tweaks.Count: 0 };
+    public bool IsEmpty => Preset is { Components: { RemoveAppx.Count: 0, RemoveCapabilities.Count: 0, DisableFeatures.Count: 0, RemoveSystemApps.Count: 0, RemoveTasks.Count: 0, DisableTasks.Count: 0, EnableTasks.Count: 0 }, Features: { EnableFeatures.Count: 0, AddCapabilities.Count: 0 }, Services: { Changes.Count: 0, Remove.Count: 0 }, Registry.Tweaks.Count: 0 };
 }
 
 /// <summary>
@@ -111,6 +111,7 @@ public sealed class InstalledDraft(IDismService dism, IImageInventory inventory,
         // Windows supprime lui-même ses tâches d'installation.
         preset.Components.RemoveTasks.AddRange(Missing(before.Tasks.Keys, now.Tasks.Keys).Where(t => !t.StartsWith(@"\Microsoft\Windows\Setup\", StringComparison.OrdinalIgnoreCase)));
         preset.Components.DisableTasks.AddRange(before.Tasks.Where(t => t.Value && now.Tasks.TryGetValue(t.Key, out var on) && !on).Select(t => t.Key).Order(StringComparer.OrdinalIgnoreCase));
+        preset.Components.EnableTasks.AddRange(before.Tasks.Where(t => !t.Value && now.Tasks.TryGetValue(t.Key, out var on) && on).Select(t => t.Key).Order(StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>Réglages du catalogue que Windows a et que l'image n'avait pas.</summary>

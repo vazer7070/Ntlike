@@ -12,7 +12,7 @@ namespace Ntlike.Core.Components.System;
 /// </summary>
 public static class SystemContentPlanner
 {
-    /// <summary>Ordre des extraits de post-installation qui désactivent les tâches planifiées.</summary>
+    /// <summary>Ordre des extraits de post-installation qui désactivent les tâches planifiées ; ceux qui en activent suivent.</summary>
     public const int DisableTasksHookOrder = 50;
 
     /// <summary>
@@ -50,7 +50,8 @@ public static class SystemContentPlanner
             return [];
         }
 
-        AddDisableTasksHooks(context);
+        AddTaskHooks(context, RemovalLists.Of(context.Preset, RemovalList.DisabledTasks), enable: false);
+        AddTaskHooks(context, context.Preset.Components?.EnableTasks ?? [], enable: true);
         return ComponentPlanner.RemovePaths(context).Concat(new[]
         {
             HiveStep(context, RemovalList.SystemApps, "system-apps-remove", "applications système", "SystemApps.ps1", OfflineHiveKind.Software, "software"),
@@ -197,12 +198,12 @@ public static class SystemContentPlanner
     }
 
     /// <summary>
-    /// Le XML d'une tâche ne peut pas être modifié hors ligne (son empreinte est vérifiée) : les tâches sont désactivées au début
-    /// de la post-installation, puis de nouveau à la fin pour celles que Windows ou un logiciel a créées entre-temps.
+    /// Le XML d'une tâche ne peut pas être modifié hors ligne (son empreinte est vérifiée) : les tâches sont désactivées ou activées au
+    /// début de la post-installation, puis de nouveau à la fin pour celles que Windows ou un logiciel a créées entre-temps.
     /// </summary>
-    private static void AddDisableTasksHooks(PlanContext context)
+    private static void AddTaskHooks(PlanContext context, IReadOnlyList<string> list, bool enable)
     {
-        var patterns = RemovalPatterns.Normalize(RemovalLists.Of(context.Preset, RemovalList.DisabledTasks));
+        var patterns = RemovalPatterns.Normalize(list);
         if (RemovalPatterns.Parse(patterns).IsEmpty)
         {
             return;
@@ -211,13 +212,14 @@ public static class SystemContentPlanner
         var script = PlanningSupport.Script(
         [
             "$patterns = " + SystemScripts.Literal(patterns),
+            "$enable = " + (enable ? "$true" : "$false"),
             .. RemovalPatterns.PowerShellFunctions.Split('\n'),
-            .. SystemScripts.Template("DisableTasks.ps1").Split('\n'),
+            .. SystemScripts.Template("SwitchTasks.ps1").Split('\n'),
         ]);
         foreach (var (stage, label) in new[]
         {
-            (PostSetupHookStage.Early, "Tâches planifiées désactivées"),
-            (PostSetupHookStage.Final, "Tâches planifiées désactivées (tâches récentes)"),
+            (PostSetupHookStage.Early, enable ? "Tâches planifiées activées" : "Tâches planifiées désactivées"),
+            (PostSetupHookStage.Final, enable ? "Tâches planifiées activées (tâches récentes)" : "Tâches planifiées désactivées (tâches récentes)"),
         })
         {
             context.Contributions.SetupCompleteHooks.Add(new PostSetupHook
@@ -225,7 +227,7 @@ public static class SystemContentPlanner
                 Label = label,
                 PowerShell = script,
                 Stage = stage,
-                Order = DisableTasksHookOrder,
+                Order = DisableTasksHookOrder + (enable ? 1 : 0),
             });
         }
     }

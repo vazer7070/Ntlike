@@ -10,7 +10,9 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
 using Ntlike.Core.Tests.Dism.Planning;
+using Ntlike.Core.Tests.Media;
 using Ntlike.Core.Tests.Platform;
+using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Platform.Windows;
 
@@ -133,6 +135,55 @@ public class SystemContentPlannerTests
             Assert.Contains(@"$patterns = @('\Microsoft\Windows\Defrag\*', '!\Microsoft\Windows\Defrag\Scheduled*')", h.PowerShell, StringComparison.Ordinal);
             ScriptChecks.AssertPowerShell40(h.PowerShell);
         });
+    }
+
+    [Fact]
+    public void EnabledTasks_ComeAfterTheDisabledOnes()
+    {
+        var preset = new Preset();
+        preset.Components.DisableTasks = ["*"];
+        preset.Components.EnableTasks = [@"\Microsoft\Windows\Maps\MapsUpdateTask"];
+        var context = TestContexts.Create(preset);
+
+        Assert.Empty(SystemContentPlanner.Remove(context));
+
+        var hooks = context.Contributions.SetupCompleteHooks.OrderBy(h => h.Stage).ThenBy(h => h.Order).ToList();
+        Assert.Equal([false, true, false, true], hooks.Select(h => h.PowerShell.Contains("$enable = $true", StringComparison.Ordinal)));
+        Assert.All(hooks, h => ScriptChecks.AssertPowerShell40(h.PowerShell));
+    }
+
+    [UnixPowerShellFact]
+    public void TasksAreSwitched_OnlyWhenTheyAreNotAsAsked()
+    {
+        var preset = new Preset { Name = "Essai" };
+        preset.Components.DisableTasks = [@"\Dossier\*"];
+        preset.Components.EnableTasks = [@"\Dossier\Voulue", @"\Déjà"];
+        var context = PostSetupTestHelpers.Context(preset);
+        _ = SystemContentPlanner.Remove(context).ToList();
+        using var sandbox = new PostSetupSandbox(context, """
+            $TestTasks = @(foreach ($t in @('\Dossier\Autre|1', '\Dossier\Voulue|0', '\Déjà|1', '\Libre|0')) { $p, $s = $t -split '\|'; [pscustomobject]@{ Path = $p; Enabled = ($s -eq '1') } })
+            function New-Object {
+                if ($args[0] -ne '-ComObject') { return , (Microsoft.PowerShell.Utility\New-Object @args) }
+                $scheduler = [pscustomobject]@{}
+                $scheduler | Add-Member -MemberType ScriptMethod -Name Connect -Value { }
+                $scheduler | Add-Member -MemberType ScriptMethod -Name GetFolder -Value { param($p) return $this }
+                $scheduler | Add-Member -MemberType ScriptMethod -Name GetFolders -Value { param($z) }
+                $scheduler | Add-Member -MemberType ScriptMethod -Name GetTasks -Value { param($z) return $TestTasks }
+                return $scheduler
+            }
+            """);
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        var log = sandbox.Log();
+        foreach (var line in new[] { @"Tâche désactivée : \Dossier\Autre", @"Tâche activée : \Dossier\Voulue", "Tâches activées : 1." })
+        {
+            Assert.Contains(line, log, StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(@"\Déjà", log, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"\Libre", log, StringComparison.Ordinal);
     }
 
     [Fact]

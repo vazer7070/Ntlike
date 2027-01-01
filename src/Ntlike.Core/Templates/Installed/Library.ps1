@@ -500,14 +500,20 @@ function Sync-NtlTasks {
         }
         Invoke-NtlTasks -patterns @(Get-NtlPatterns 'tasks') -protected @(Get-NtlProtected 'tasks') -software $NtlHost.Software -mount $NtlHost.Mount
     }
-    if (-not (Test-NtlList 'disabledTasks')) { return }
-    if (-not $NtlHost.Online) { Add-NtlNote 'Tâches désactivées : seulement sur un Windows démarré.'; return }
-    $set = New-NtlHostSet 'disabledTasks'
+    $enabled = @($NtlReference.enableTasks | Where-Object { $_ })
+    if (-not (Test-NtlList 'disabledTasks') -and $enabled.Count -eq 0) { return }
+    if (-not $NtlHost.Online) { Add-NtlNote 'Tâches activées ou désactivées : seulement sur un Windows démarré.'; return }
+    $disable = New-NtlHostSet 'disabledTasks'
+    $enable = New-NtlPatternSet -Patterns $enabled
     foreach ($task in @(Get-NtlScheduledTasks)) {
         $path = [string]$task.Path
-        if (-not $task.Enabled -or $null -eq (Find-NtlPattern -Set $set -Names @($path, $path.TrimStart('\')))) { continue }
-        if (-not $script:NtlApply) { Add-NtlDifference -Section 'tasks' -Kind 'different' -Name $path -Expected 'désactivée' -Actual 'activée'; continue }
-        Invoke-NtlChange -NtlArea 'tasks' -NtlStatus 'changed' -NtlName $path -NtlDetail 'désactivée' -NtlChange { $task.Enabled = $false }
+        $names = @($path, $path.TrimStart('\'))
+        # Une tâche demandée dans les deux listes est activée.
+        $on = $null -ne (Find-NtlPattern -Set $enable -Names $names)
+        if ([bool]$task.Enabled -eq $on -or (-not $on -and $null -eq (Find-NtlPattern -Set $disable -Names $names))) { continue }
+        $wanted = $(if ($on) { 'activée' } else { 'désactivée' })
+        if (-not $script:NtlApply) { Add-NtlDifference -Section 'tasks' -Kind 'different' -Name $path -Expected $wanted -Actual $(if ($on) { 'désactivée' } else { 'activée' }); continue }
+        Invoke-NtlChange -NtlArea 'tasks' -NtlStatus 'changed' -NtlName $path -NtlDetail $wanted -NtlChange { $task.Enabled = $on }
     }
 }
 

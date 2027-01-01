@@ -120,6 +120,7 @@ internal static partial class PresetSummary
         yield return List("Applications système supprimées", options.RemoveSystemApps);
         yield return List("Tâches planifiées supprimées", options.RemoveTasks);
         yield return List("Tâches planifiées désactivées", options.DisableTasks);
+        yield return List("Tâches planifiées activées", options.EnableTasks);
         yield return List("Fichiers et dossiers supprimés", options.RemovePaths);
         yield return Statement(options.TrimComponentStore, "Magasin de composants réduit : plus aucune mise à jour ni fonctionnalité ajoutable");
         yield return Statement(options.CleanApps, "Anciennes versions d'applications supprimées");

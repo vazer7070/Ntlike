@@ -97,6 +97,8 @@ public sealed record InstalledReference
 
     public ReferenceSysmon? Sysmon { get; init; }
 
+    public IReadOnlyList<string> EnableTasks { get; init; } = [];
+
     public bool LimitAccess { get; init; }
 
     public IReadOnlyList<ReferenceService> Services { get; init; } = [];
@@ -162,6 +164,7 @@ public sealed record InstalledReference
             FeatureSource = Source(context, features.FeatureSource),
             LimitAccess = features.LimitAccess,
             Sysmon = features.StartSysmon ? new ReferenceSysmon(Components.Sysmon.Configuration(context) is { } file && context.Inputs.TryReadBytes(file) is { } xml ? Convert.ToBase64String(xml) : null) : null,
+            EnableTasks = RemovalPatterns.Parse(preset.Components?.EnableTasks).IsEmpty ? [] : RemovalPatterns.Normalize(preset.Components?.EnableTasks),
             Services = ServiceModes(preset),
             Registry = registry,
             Languages = InstalledLanguages.Reference(context),

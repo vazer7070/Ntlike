@@ -83,6 +83,7 @@ public static class PresetSummary
             IssuePages.Tasks,
             Count(Filled(components.RemoveTasks), "tâche supprimée", "tâches supprimées"),
             Count(Filled(components.DisableTasks), "tâche désactivée", "tâches désactivées"),
+            Count(Filled(components.EnableTasks), "tâche activée", "tâches activées"),
             Count(additions.Tasks.Count(t => t is { Enabled: true }), "tâche ajoutée", "tâches ajoutées"));
         Add(
             IssuePages.Files,

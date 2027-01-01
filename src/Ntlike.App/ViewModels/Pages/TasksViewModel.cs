@@ -31,7 +31,7 @@ public enum TaskFilter
     Different,
 }
 
-/// <summary>Tâches planifiées : retirer, désactiver ou conserver celles de l'image, en créer.</summary>
+/// <summary>Tâches planifiées : retirer, désactiver, activer ou conserver celles de l'image, en créer.</summary>
 public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
 {
     private const string TasksPath = "additions.tasks";
@@ -66,6 +66,7 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
         [
             Source("Retirer", "components.removeTasks", () => Session.Preset.Components.RemoveTasks),
             Source("Désactiver", "components.disableTasks", () => Session.Preset.Components.DisableTasks),
+            Source("Activer", "components.enableTasks", () => Session.Preset.Components.EnableTasks),
         ], validator, OnPatternsChanged);
         ReloadWithPreset(Refresh);
         session.PropertyChanged += (_, e) =>
@@ -121,6 +122,7 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RemoveCommand))]
     [NotifyCanExecuteChangedFor(nameof(DisableCommand))]
+    [NotifyCanExecuteChangedFor(nameof(EnableCommand))]
     [NotifyCanExecuteChangedFor(nameof(KeepCommand))]
     [NotifyCanExecuteChangedFor(nameof(RestoreCommand))]
     [NotifyCanExecuteChangedFor(nameof(ToggleSelectionCommand))]
@@ -173,10 +175,14 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
     private bool HasSelection() => Selection.Count > 0;
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Remove() => Edit(Selection, RemovalListEditor.Remove, null);
+    private void Remove() => Edit(Selection, RemovalListEditor.Remove, null, RemovalListEditor.Restore);
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Disable() => Edit(Selection, null, RemovalListEditor.Remove);
+    private void Disable() => Edit(Selection, null, RemovalListEditor.Remove, RemovalListEditor.Restore);
+
+    /// <summary>Active les tâches ; ce qui les retire ou les désactive est levé.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void Enable() => Edit(Selection, RemovalListEditor.Restore, RemovalListEditor.Restore, RemovalListEditor.Remove);
 
     /// <summary>Protège les tâches du retrait, et de la désactivation si un motif ou un ensemble les désactive.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
@@ -187,7 +193,7 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
     }
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private void Restore() => Edit(Selection, RemovalListEditor.Restore, RemovalListEditor.Restore);
+    private void Restore() => Edit(Selection, RemovalListEditor.Restore, RemovalListEditor.Restore, RemovalListEditor.Restore);
 
     /// <summary>Espace : retire la sélection, ou la rétablit si elle l'est déjà.</summary>
     [RelayCommand(CanExecute = nameof(HasSelection))]
@@ -248,10 +254,10 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
     }
 
     void ITaskOwner.ToggleRemoved(TaskRow row) =>
-        Edit(Selection.Contains(row) ? Selection : [row], row.IsRemovalAsked ? RemovalListEditor.Restore : RemovalListEditor.Remove, null);
+        Edit(Selection.Contains(row) ? Selection : [row], row.IsRemovalAsked ? RemovalListEditor.Restore : RemovalListEditor.Remove, null, row.IsRemovalAsked ? null : RemovalListEditor.Restore);
 
     void ITaskOwner.ToggleDisabled(TaskRow row) =>
-        Edit(Selection.Contains(row) ? Selection : [row], null, row.IsDisablingAsked ? RemovalListEditor.Restore : RemovalListEditor.Remove);
+        Edit(Selection.Contains(row) ? Selection : [row], null, row.IsDisablingAsked ? RemovalListEditor.Restore : RemovalListEditor.Remove, row.IsDisablingAsked ? null : RemovalListEditor.Restore);
 
     void ITaskOwner.OnExpandedChanged()
     {
@@ -275,10 +281,12 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
 
     /// <param name="removal">Modification de <c>removeTasks</c>, ou null.</param>
     /// <param name="disabling">Modification de <c>disableTasks</c>, ou null.</param>
+    /// <param name="enabling">Modification de <c>enableTasks</c>, ou null.</param>
     private bool Edit(
         IReadOnlyList<TaskRow> rows,
         Func<List<string>, IReadOnlyList<RemovalTarget>, IReadOnlyList<RemovalUnit>, IReadOnlyList<BundlePatterns>, bool>? removal,
         Func<List<string>, IReadOnlyList<RemovalTarget>, IReadOnlyList<RemovalUnit>, IReadOnlyList<BundlePatterns>, bool>? disabling,
+        Func<List<string>, IReadOnlyList<RemovalTarget>, IReadOnlyList<RemovalUnit>, IReadOnlyList<BundlePatterns>, bool>? enabling = null,
         bool notify = true,
         bool changed = false)
     {
@@ -289,6 +297,7 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
         var components = Session.Preset.Components;
         changed |= removal?.Invoke(components.RemoveTasks, targets, universe, RemovalCatalogs.PatternsOf(active, b => b.RemoveTasks)) == true;
         changed |= disabling?.Invoke(components.DisableTasks, targets, universe, RemovalCatalogs.PatternsOf(active, b => b.DisableTasks)) == true;
+        changed |= enabling?.Invoke(components.EnableTasks, targets, universe, []) == true;
         if (changed && notify)
         {
             OnPatternsChanged();
@@ -384,6 +393,7 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
             .Concat(_catalogs.Bundles.Entries.SelectMany(b => b.RemoveTasks.Concat(b.DisableTasks)))
             .Concat(components.RemoveTasks)
             .Concat(components.DisableTasks)
+            .Concat(components.EnableTasks)
             .Where(p => !string.IsNullOrWhiteSpace(p))
             .Select(RemovalPatterns.Bare)
             .Where(p => p.StartsWith('\\') && !Wildcard.HasWildcards(p));
@@ -409,18 +419,22 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
         var components = Session.Preset.Components;
         var removal = new RemovalRules(components.RemoveTasks, RemovalCatalogs.PatternsOf(active, b => b.RemoveTasks));
         var disabling = new RemovalRules(components.DisableTasks, RemovalCatalogs.PatternsOf(active, b => b.DisableTasks));
+        var enabling = new RemovalRules(components.EnableTasks, []);
         var outcome = new RemovalOutcome(Session.Preset, _catalogs.Bundles);
         foreach (var row in _all)
         {
             row.SetVerdicts(
                 outcome.Apply(RemovalListEditor.Evaluate(row.Target, removal), row.Target, RemovalList.Tasks),
-                outcome.Apply(RemovalListEditor.Evaluate(row.Target, disabling), row.Target, RemovalList.DisabledTasks));
+                outcome.Apply(RemovalListEditor.Evaluate(row.Target, disabling), row.Target, RemovalList.DisabledTasks),
+                RemovalListEditor.Evaluate(row.Target, enabling));
         }
 
         var tasks = _all.Where(r => !r.IsFolder).ToList();
         var removed = tasks.Count(r => r.Removal == RemovalState.Removed);
         var disabled = tasks.Count(r => r.Disabling == RemovalState.Removed && r.Removal != RemovalState.Removed);
-        Summary = $"{RemoveText.Count(removed, "tâche retirée", "tâches retirées")}, {RemoveText.Count(disabled, "désactivée", "désactivées")}";
+        var enabled = tasks.Count(r => r.IsEnabling);
+        Summary = $"{RemoveText.Count(removed, "tâche retirée", "tâches retirées")}, {RemoveText.Count(disabled, "désactivée", "désactivées")}"
+            + (enabled == 0 ? string.Empty : $", {RemoveText.Count(enabled, "activée", "activées")}");
         Patterns.Refresh();
     }
 
@@ -464,9 +478,9 @@ public sealed partial class TasksViewModel : PageViewModel, ITaskOwner
         TaskFilter.Removed => row.Removal == RemovalState.Removed,
         TaskFilter.Disabled => row.Disabling == RemovalState.Removed,
         TaskFilter.Kept => row.IsKept,
-        TaskFilter.Modified => row.Removal != RemovalState.None || row.Disabling != RemovalState.None,
+        TaskFilter.Modified => row.Removal != RemovalState.None || row.Disabling != RemovalState.None || row.IsEnabling,
         TaskFilter.Favorites => Favorites.Contains(row.Path),
-        TaskFilter.Different => _hasImageTasks && (row.Removal == RemovalState.Removed || (row.Disabling == RemovalState.Removed && row.Task!.Enabled)),
+        TaskFilter.Different => _hasImageTasks && (row.Removal == RemovalState.Removed || (row.Disabling == RemovalState.Removed && row.Task!.Enabled) || (row.IsEnabling && !row.Task!.Enabled)),
         _ => true,
     };
 
