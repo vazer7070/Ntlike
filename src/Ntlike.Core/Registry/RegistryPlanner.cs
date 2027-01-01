@@ -832,7 +832,18 @@ public static class RegistryPlanner
         }
 
         var target = context.RequireTarget();
-        if (!AppsReturnPolicy.AppliesTo(target.Build ?? target.Info?.Build, target.Info))
+        var build = target.Build ?? target.Info?.Build;
+        if (AppsReturnPolicy.NeedsUpdate(context.Preset, build, target.Info))
+        {
+            context.AddOnce(
+                IssueSeverity.Warning,
+                ComponentIssueCodes.AppsReturnUnsupported,
+                "Windows 11 24H2 ne bloque le retour des applications qu'après sa mise à jour d'avril 2026.",
+                Path,
+                $"{target.Label} : {build}.{target.Info!.ServicePackBuild} ; il faut {AppsReturnPolicy.FirstBuild}.{AppsReturnPolicy.FirstRevision} ou plus récent.");
+        }
+
+        if (!AppsReturnPolicy.AppliesTo(build, target.Info))
         {
             context.AddOnce(
                 IssueSeverity.Warning,

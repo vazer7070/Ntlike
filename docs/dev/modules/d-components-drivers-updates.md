@@ -597,7 +597,7 @@ La plage `0xx` est réservée à la planification ; la validation du preset (mod
 | `NTL-COMP-019` | Avertissement | Winre.wim supprimé après avoir été traité. |
 | `NTL-COMP-020` | Information | Application provisionnée sans dépendance déclarée. |
 | `NTL-COMP-021` | Erreur | Configuration de Sysmon introuvable. |
-| `NTL-COMP-022` | Avertissement | Version ou édition de Windows qui ignore la stratégie de `blockAppsReturn` (`AppsReturnPolicy`) : rien n'est écrit. |
+| `NTL-COMP-022` | Avertissement | Version ou édition de Windows qui ignore la stratégie de `blockAppsReturn` (`AppsReturnPolicy`) : rien n'est écrit, sauf sur une 24H2 d'avant avril 2026, qui la lira une fois à jour. |
 | `NTL-UPD-001` / `002` | Erreur | Paquet sans chemin / introuvable (ou `{media}` sans support). |
 | `NTL-UPD-003` | Erreur (avertissement si non vérifiable) | Extension autre que .msu/.cab ; Setup DU qui n'est pas un .cab. |
 | `NTL-UPD-004` | Avertissement | Dossier sans .msu ni .cab. |

@@ -20,6 +20,9 @@ public static class AppsReturnPolicy
     /// <summary>Première build qui lit la stratégie : Windows 11 24H2.</summary>
     public const int FirstBuild = 26100;
 
+    /// <summary>Révision de Windows 11 24H2 qui lit la stratégie (KB5083631, avril 2026) ; 25H2 la lit depuis sa sortie.</summary>
+    public const int FirstRevision = 8328;
+
     private const string MicrosoftPublisher = "8wekyb3d8bbwe";
 
     /// <summary>Éditions qui appliquent la stratégie.</summary>
@@ -84,6 +87,11 @@ public static class AppsReturnPolicy
     /// <summary>Faux si cette version ou cette édition de Windows ignore la stratégie ; vrai dans le doute.</summary>
     internal static bool AppliesTo(int? build, WimImageInfo? info) =>
         build is not < FirstBuild && WindowsEditions.MatchesAny(Editions, info) != false;
+
+    /// <summary>Vrai si l'image est une 24H2 connue pour être antérieure à <see cref="FirstRevision"/>, sans mise à jour à intégrer.</summary>
+    internal static bool NeedsUpdate(Preset preset, int? build, WimImageInfo? info) =>
+        (info?.InstalledBuild ?? build) == FirstBuild && info?.ServicePackBuild is < FirstRevision
+            && preset.Updates is not ({ Online.Enabled: true } or { Packages.Count: > 0 });
 
     // Nom complet d'une application provisionnée, auquel un motif comme « Microsoft.BingNews_* » peut être comparé.
     private static string PackageName(string name, string family) => $"{name}_0.0.0.0_neutral_~_{family[(family.LastIndexOf('_') + 1)..]}";

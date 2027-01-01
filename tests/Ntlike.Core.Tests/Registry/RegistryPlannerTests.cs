@@ -763,6 +763,20 @@ public class RegistryPlannerTests
     }
 
     [Theory]
+    [InlineData(26100, 4484, false, true)]
+    [InlineData(26100, 4484, true, false)]
+    [InlineData(26100, 8328, false, false)]
+    [InlineData(26200, 6584, false, false)]
+    public void An_old_24H2_needs_its_update_to_block_the_return_of_apps(int build, int revision, bool updates, bool warned)
+    {
+        var preset = new Preset { Name = "Test", Components = { BlockAppsReturn = true, RemoveAppx = ["Microsoft.BingNews*"] }, Updates = { Online = { Enabled = updates } } };
+        var context = Install(preset, new WimImageInfo { Index = 1, EditionId = "Enterprise", ServicePackBuild = revision }, build: build);
+
+        Assert.Single(RegistryPlanner.ApplyRegistry(context));
+        Assert.Equal(warned, context.HasCode(ComponentIssueCodes.AppsReturnUnsupported));
+    }
+
+    [Theory]
     [InlineData(22631, "Enterprise", false)]
     [InlineData(26100, "Professional", false)]
     [InlineData(26100, "EducationN", true)]
