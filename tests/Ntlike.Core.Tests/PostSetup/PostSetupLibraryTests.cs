@@ -1155,6 +1155,58 @@ public class PostSetupLibraryTests
         Assert.DoesNotContain("secret", console, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Un paquet qui ne fixe pas <c>ALLUSERS</c> ne s'installe que pour le compte qui appelle <c>msiexec</c> : SYSTEM le demande donc pour tous,
+    /// sauf si les arguments en décident.
+    /// </summary>
+    [Fact]
+    public void Msi_IsInstalledForEveryUserUnlessItsArgumentsDecide()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            if (-not $env:SystemRoot) { $env:SystemRoot = $TestRoot }
+            function Test-NtlikeElevated { return $script:TestElevated }
+            function Get-NtlikeWorkingDirectory { return $null }
+            function Get-NtlikeItemArguments { param($Item) return $Item.Arguments }
+            function Invoke-NtlikeProcess { param($FilePath, $ArgumentList, $SuccessExitCodes, $TimeoutMinutes, $WorkingDirectory, [switch]$SensitiveArguments) $script:TestLine = $ArgumentList; return 0 }
+            function Get-TestProperties {
+                param([string]$Context, [bool]$Elevated, [string]$Arguments, [string]$File = 'C:\app.msi')
+                $script:NtlikeContext = $Context
+                $script:TestElevated = $Elevated
+                Install-NtlikeMsi -Path $File -Item @{ Key = 'app'; SecretFile = 'secret'; Arguments = $Arguments; SuccessExitCodes = @(0); TimeoutMinutes = 1 }
+                return ($script:TestLine -replace '^/. "[^"]+" /qn /norestart ?', '')
+            }
+            $script:Results.System = Get-TestProperties 'System' $true ''
+            $script:Results.Deferred = Get-TestProperties 'Deferred' $true 'SERVER=srv'
+            $script:Results.Administrator = Get-TestProperties 'FirstLogon' $true 'INSTALLALLUSERS=1'
+            $script:Results.Standard = Get-TestProperties 'FirstLogon' $false 'SERVER=srv'
+            $script:Results.EachUser = Get-TestProperties 'User' $true ''
+            $script:Results.PerUser = Get-TestProperties 'System' $true 'SERVER=srv ALLUSERS=""'
+            $script:Results.Choice = Get-TestProperties 'System' $true 'ALLUSERS=2 MSIINSTALLPERUSER=1'
+            $script:Results.Context = Get-TestProperties 'System' $true 'MSIINSTALLPERUSER=1'
+            $script:Results.Patch = Get-TestProperties 'System' $true 'REINSTALL=ALL' 'C:\app.msp'
+            """);
+
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["System"] = "ALLUSERS=1",
+                ["Deferred"] = "ALLUSERS=1 SERVER=srv",
+                ["Administrator"] = "ALLUSERS=1 INSTALLALLUSERS=1",
+                ["Standard"] = "SERVER=srv",
+                ["EachUser"] = string.Empty,
+                ["PerUser"] = "SERVER=srv ALLUSERS=\"\"",
+                ["Choice"] = "ALLUSERS=2 MSIINSTALLPERUSER=1",
+                ["Context"] = "MSIINSTALLPERUSER=1",
+                ["Patch"] = "REINSTALL=ALL",
+            },
+            result.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? string.Empty));
+    }
+
     private static JsonElement RunLibrary(string testCode) => RunLibrary(testCode, out _);
 
     /// <summary>

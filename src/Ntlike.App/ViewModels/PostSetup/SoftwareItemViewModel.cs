@@ -292,7 +292,7 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel, IExecut
         Arguments.IsVisible = _model.Kind is not (SoftwareKind.Msix or SoftwareKind.Registry) || !string.IsNullOrWhiteSpace(_model.Arguments);
         Arguments.Placeholder = _model.Kind switch
         {
-            SoftwareKind.Msi => "Propriétés (ALLUSERS=1)",
+            SoftwareKind.Msi => "Propriétés (INSTALLDIR=C:\\Outils)",
             SoftwareKind.Command when string.IsNullOrWhiteSpace(_model.Source) => "Ligne de commande",
             _ => null,
         };

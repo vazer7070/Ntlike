@@ -326,7 +326,7 @@ stade `Early`, donc avant l'attente du réseau ; imprimantes au stade `BeforeSof
 
 | `SoftwareKind` | Exécution sur le poste |
 |---|---|
-| `Msi` | `msiexec.exe /i "<fichier>" /qn /norestart /l*v "<LogDirectory>\msi-<clé>.log" <Arguments>` (`/p` pour un `.msp`) |
+| `Msi` | `msiexec.exe /i "<fichier>" /qn /norestart /l*v "<LogDirectory>\msi-<clé>.log" ALLUSERS=1 <Arguments>` (`/p` pour un `.msp`, sans `ALLUSERS`). Un paquet qui ne fixe pas `ALLUSERS` ne s'installerait que pour le compte qui appelle `msiexec`, donc SYSTEM ; `ALLUSERS` ou `MSIINSTALLPERUSER` dans les arguments, ou une session sans élévation : rien n'est ajouté |
 | `Exe` | `<fichier> <Arguments>`, lancé depuis son dossier (arguments silencieux attendus : `NTL-POST-007` sinon) |
 | `Msix` | `Add-AppxProvisionedPackage -Online` en SYSTEM ou par un administrateur élevé (enregistré pour chaque utilisateur), sinon `Add-AppxPackage` pour l'utilisateur courant ; dépendances : autres paquets du dossier et sous-dossier `Dependencies` ; licence `*license*.xml` du dossier, sinon `-SkipLicense` |
 | `Winget` | winget (voir ci-dessous) |

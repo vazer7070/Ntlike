@@ -535,10 +535,15 @@ function Install-NtlikeChocolateyPackage {
     $null = Invoke-NtlikeProcess -FilePath $choco -ArgumentList $arguments -SuccessExitCodes $Item.SuccessExitCodes -RetryExitCodes @() -TimeoutMinutes $Item.TimeoutMinutes -WorkingDirectory (Get-NtlikeWorkingDirectory -Item $Item) -SensitiveArguments:([bool]$Item.SecretFile)
 }
 
+function Test-NtlikeMachineScope {
+    # SYSTEM ou administrateur élevé : installé pour tous les utilisateurs. Sinon : pour l'utilisateur courant.
+    if (($script:NtlikeContext -eq 'System') -or ($script:NtlikeContext -eq 'Deferred')) { return $true }
+    return (($script:NtlikeContext -eq 'FirstLogon') -and (Test-NtlikeElevated))
+}
+
 function Get-NtlikeDownloadRoot {
     # Les téléchargements vont sous $NtlikeRoot en SYSTEM, sous %LOCALAPPDATA%\NTLike sinon.
-    if (($script:NtlikeContext -eq 'System') -or ($script:NtlikeContext -eq 'Deferred')) { return $NtlikeRoot }
-    if (($script:NtlikeContext -eq 'FirstLogon') -and (Test-NtlikeElevated)) { return $NtlikeRoot }
+    if (Test-NtlikeMachineScope) { return $NtlikeRoot }
     if ($env:LOCALAPPDATA) { return (Join-Path $env:LOCALAPPDATA 'NTLike') }
     return (Join-Path $env:TEMP 'NTLike')
 }
@@ -589,13 +594,15 @@ function Install-NtlikeMsi {
     }
 
     $extra = Get-NtlikeItemArguments -Item $Item
+    # Sans ALLUSERS, Windows Installer n'installe que pour le compte qui l'appelle : ici SYSTEM, que personne n'ouvre.
+    if (($verb -eq '/i') -and (Test-NtlikeMachineScope) -and ($extra -notmatch '(^|\s)(ALLUSERS|MSIINSTALLPERUSER)\s*=')) { $arguments += ' ALLUSERS=1' }
     if ($extra) { $arguments += (' ' + $extra) }
     $null = Invoke-NtlikeProcess -FilePath $msiexec -ArgumentList $arguments -SuccessExitCodes $Item.SuccessExitCodes -TimeoutMinutes $Item.TimeoutMinutes -WorkingDirectory (Get-NtlikeWorkingDirectory -Item $Item) -SensitiveArguments:([bool]$Item.SecretFile)
 }
 
 function Install-NtlikeMsix {
-    # SYSTEM ou administrateur élevé : provisionnement (enregistré pour chaque utilisateur à sa prochaine ouverture
-    # de session). Sinon : installation pour l'utilisateur courant. Dépendances : autres paquets du dossier et du
+    # Pour tous : provisionnement (enregistré pour chaque utilisateur à sa prochaine ouverture de session). Sinon :
+    # installation pour l'utilisateur courant. Dépendances : autres paquets du dossier et du
     # sous-dossier Dependencies ; licence : fichier *license*.xml du dossier (sinon -SkipLicense).
     param(
         [Parameter(Mandatory = $true)][hashtable]$Item,
@@ -617,8 +624,7 @@ function Install-NtlikeMsix {
     }
 
     $license = @(Get-ChildItem -LiteralPath $folder -File -Filter '*.xml' -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '*license*' }) | Select-Object -First 1
-    $provision = ($script:NtlikeContext -eq 'System') -or ($script:NtlikeContext -eq 'Deferred') -or (($script:NtlikeContext -eq 'FirstLogon') -and (Test-NtlikeElevated))
-    if ($provision) {
+    if (Test-NtlikeMachineScope) {
         $parameters = @{ Online = $true; PackagePath = $Path }
         if ($dependencies.Count -gt 0) { $parameters.DependencyPackagePath = $dependencies }
         if ($license) { $parameters.LicensePath = $license.FullName } else { $parameters.SkipLicense = $true }

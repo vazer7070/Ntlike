@@ -310,8 +310,8 @@ public class PostSetupExecutionTests
         var calls = sandbox.Log().Split("\r\n").Where(l => l.Contains("PROCESSUS", StringComparison.Ordinal)).Select(l => l[(l.IndexOf("PROCESSUS", StringComparison.Ordinal) + 10)..]).ToList();
         Assert.Equal(
             [
-                "masqué=True secret=True msiexec.exe /i \"R/payload/Software/01-secret/app.msi\" /qn /norestart SERVER=srv ***",
-                "masqué=False secret=False msiexec.exe /i \"R/payload/Software/02-clair/app.msi\" /qn /norestart /l*v \"R/logs/msi-02-clair.log\" SERVER=srv",
+                "masqué=True secret=True msiexec.exe /i \"R/payload/Software/01-secret/app.msi\" /qn /norestart ALLUSERS=1 SERVER=srv ***",
+                "masqué=False secret=False msiexec.exe /i \"R/payload/Software/02-clair/app.msi\" /qn /norestart /l*v \"R/logs/msi-02-clair.log\" ALLUSERS=1 SERVER=srv",
                 "masqué=False secret=False reg.exe import \"R/payload/Software/03-reglages/r.reg\" /reg:32",
                 "masqué=False secret=False reg.exe import \"R/payload/Scripts/Custom/01-cles.reg\" /reg:64",
             ],
@@ -356,7 +356,7 @@ public class PostSetupExecutionTests
 
         Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
         var log = sandbox.Log();
-        Assert.Contains("PROCESSUS msiexec.exe /i \"R/payload/Software/01-app/Dependencies/vc.msi\" /qn /norestart /l*v \"R/logs/msi-01-app-vc.log\" A=1 [0,3010,1641] masqué=False", log);
+        Assert.Contains("PROCESSUS msiexec.exe /i \"R/payload/Software/01-app/Dependencies/vc.msi\" /qn /norestart /l*v \"R/logs/msi-01-app-vc.log\" ALLUSERS=1 A=1 [0,3010,1641] masqué=False", log);
         Assert.Contains("PROCESSUS app.exe /S *** [0,3010,1641,12,77] masqué=True", log);
         Assert.Contains("Redémarrage demandé : App a renvoyé 77", log);
         Assert.Contains("WINGET Contoso.Absent", log);

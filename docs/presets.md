@@ -530,7 +530,7 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `kind` | `exe` | `msi`, `exe`, `msix`, `winget`, `chocolatey`, `powerShell`, `command` ou `registry` (fichier .reg). |
 | `source` | — | Fichier local (copié dans l'image) ou adresse https (téléchargée sur le poste). |
 | `copyWholeFolder` | `false` | Copie tout le dossier du fichier source (installateurs en plusieurs fichiers). |
-| `arguments` | — | Arguments silencieux (pour `msi`, ajoutés après `/qn /norestart`). Ils sont écrits **en clair** dans le journal : un mot de passe ou une clé va dans `secretArguments`. |
+| `arguments` | — | Arguments silencieux (pour `msi`, ajoutés après `/qn /norestart ALLUSERS=1` ; `ALLUSERS` ou `MSIINSTALLPERUSER` donné ici remplace cet `ALLUSERS=1`). Ils sont écrits **en clair** dans le journal : un mot de passe ou une clé va dans `secretArguments`. |
 | `secretArguments` | — | Arguments secrets ([secret](#secrets)) : remplacent `{secret}` dans `arguments`, ou s'ajoutent à la fin. Absents des journaux de NTLike et de Windows Installer (aucun n'est alors produit), et de la ligne de commande d'un script PowerShell. Pour les autres types, Windows peut enregistrer la ligne de commande (audit des processus, commande qui appelle `powershell.exe`) : le contrôle final de `PostSetup.log` nomme alors son journal. Lus dans un fichier réservé aux administrateurs, supprimé après usage ; en phase `everyUserFirstLogon`, le fichier reste et chaque utilisateur peut le lire. |
 | `workingDirectory` | dossier du fichier | Dossier de travail sur le poste (`%ProgramFiles%\Outil`), ou sous-dossier du dossier du fichier. |
 | `conditions` | — | Conditions évaluées sur le poste (tableau suivant) ; non remplies, l'élément est ignoré et le journal dit pourquoi. |
