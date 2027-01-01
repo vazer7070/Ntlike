@@ -69,7 +69,7 @@ public static class PxePlanner
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(settings);
-        var files = IpxePrograms.Files(settings.BootFiles);
+        var files = IpxePrograms.Files(settings.BootFiles, settings.Wds is { HasWindows: true });
         if ((folder is null && !context.Preset.Deployment.Pxe.DhcpServers.HasFlag(DhcpServerKinds.Wds)) || files.Count == 0)
         {
             return [];

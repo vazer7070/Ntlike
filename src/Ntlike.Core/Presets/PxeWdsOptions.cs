@@ -6,7 +6,7 @@ public enum PxeWdsEntry
     /// <summary>Script iPXE : menu de FOG, ou installation de l'image Linux.</summary>
     Script,
 
-    /// <summary>Programme de démarrage d'origine de WDS.</summary>
+    /// <summary>Images de démarrage de WDS.</summary>
     Windows,
 
     /// <summary>Disque du poste.</summary>
@@ -28,13 +28,13 @@ public sealed class PxeWdsOptions
     /// <summary>Entrée démarrée sans choix.</summary>
     public PxeWdsEntry DefaultEntry { get; set; }
 
-    /// <summary>Entrée du menu qui rend le poste à WDS.</summary>
+    /// <summary>Entrée du menu qui démarre les images de WDS.</summary>
     public bool WindowsEntry { get; set; } = true;
 
     /// <summary>Entrée du menu qui démarre le disque du poste.</summary>
     public bool DiskEntry { get; set; } = true;
 
-    /// <summary>Publie par IIS, sur le serveur WDS, le dossier de l'adresse web du script iPXE.</summary>
+    /// <summary>Publie par IIS, sur le serveur WDS, ses images de démarrage et le dossier de l'adresse web du script iPXE.</summary>
     public bool Iis { get; set; }
 
     /// <summary>Dossier publié par IIS, sur le serveur ; null = celui de l'image, à côté du script.</summary>

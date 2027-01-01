@@ -11,7 +11,14 @@ namespace Ntlike.Core.Deployment.Pxe;
 /// <summary>Fichier d'un programme de démarrage.</summary>
 /// <param name="Path">Chemin sous la racine TFTP, avec des <c>/</c>.</param>
 /// <param name="IsOptional">Le programme démarre sans lui.</param>
-public sealed record IpxeFile(string Path, bool IsOptional = false);
+public sealed record IpxeFile(string Path, bool IsOptional = false)
+{
+    /// <summary>Adresse chez son éditeur, employée si l'origine n'a pas ce fichier ; null = aucune.</summary>
+    public string? Address { get; init; }
+
+    /// <summary>Empreinte SHA-256 du fichier publié à <see cref="Address"/>.</summary>
+    public string? Sha256 { get; init; }
+}
 
 /// <summary>Programmes iPXE à copier d'un serveur, d'un dossier ou d'une archive.</summary>
 public static partial class IpxePrograms
@@ -22,18 +29,35 @@ public static partial class IpxePrograms
     private const string Releases = "https://github.com/FOGProject/fog-ipxe/releases/download/";
 
     /// <summary>Archives publiées par FOG : programmes, puis chaîne signée pour Secure Boot. Chacune a son empreinte <c>.sha256</c>.</summary>
-    public static IReadOnlyList<string> Published { get; } = [$"{Releases}{Version}/fog-ipxe-{Version}.tar.gz", $"{Releases}{Version}/fog-ipxe-secureboot-{Version}.tar.gz"];
+    public static IReadOnlyList<string> Archives { get; } = [$"{Releases}{Version}/fog-ipxe-{Version}.tar.gz", $"{Releases}{Version}/fog-ipxe-secureboot-{Version}.tar.gz"];
+
+    /// <summary>Version de wimboot, qui démarre une image Windows depuis iPXE.</summary>
+    public const string WimbootVersion = "v2.9.0";
+
+    /// <summary>wimboot de chaque type de poste UEFI ; en BIOS, WDS démarre lui-même ses images.</summary>
+    private static readonly IReadOnlyDictionary<PxeClientKind, IpxeFile> Wimboot = new Dictionary<PxeClientKind, IpxeFile>
+    {
+        [PxeClientKind.UefiX86] = Published("wimboot.i386", "b770ad4fa6111d688c062478de3849806b9c3e94a6b770453ef56c94fec254d9"),
+        [PxeClientKind.UefiX64] = Published("wimboot", "5f067ccdc4d084d5bf77b6c853bd0f8402dfc2b4cd1b103d358993ae97fae8e3"),
+        [PxeClientKind.UefiArm64] = Published("wimboot.arm64", "b1440c6386981fb447b2f341294ec7a59546d496dff0f075b0f698c853f1c949"),
+    };
 
     /// <summary>Fichiers des programmes choisis, avec ce que chacun lit ensuite.</summary>
-    public static IReadOnlyList<IpxeFile> Files(PxeBootFiles bootFiles)
+    /// <param name="bootFiles">Programme de chaque type de poste.</param>
+    /// <param name="windows">Ajoute de quoi démarrer les images de WDS.</param>
+    public static IReadOnlyList<IpxeFile> Files(PxeBootFiles bootFiles, bool windows = false)
     {
         ArgumentNullException.ThrowIfNull(bootFiles);
-        return PxeClientType.All.Select(t => Clean(bootFiles.For(t.Kind))).OfType<string>()
-            .SelectMany(f => Next(f).Prepend(new IpxeFile(f)))
+        var chosen = PxeClientType.All.Where(t => Clean(bootFiles.For(t.Kind)) is not null).ToList();
+        return chosen.SelectMany(t => Next(Clean(bootFiles.For(t.Kind))!).Prepend(new IpxeFile(Clean(bootFiles.For(t.Kind))!)))
+            .Concat(windows ? chosen.Where(t => Wimboot.ContainsKey(t.Kind)).Select(t => Wimboot[t.Kind]) : [])
             .GroupBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderBy(f => f.IsOptional).First())
             .ToList();
     }
+
+    private static IpxeFile Published(string name, string sha256) =>
+        new(name, IsOptional: true) { Address = $"https://github.com/ipxe/wimboot/releases/download/{WimbootVersion}/{name}", Sha256 = sha256 };
 
     /// <summary>
     /// Fichiers qu'un chargeur signé (shim) cherche à côté de lui : l'iPXE du même nom, ou <c>grubx64.efi</c>, et le gestionnaire de clés.
@@ -87,9 +111,9 @@ public sealed record CollectIpxeProgramsAction(IReadOnlyList<IpxeFile> Files, st
 
     public override string Summary => "Programmes iPXE";
 
-    public override IReadOnlyList<string> Details => [Source ?? "FOG " + IpxePrograms.Version, .. Files.Where(f => !f.IsOptional).Select(f => f.Path)];
+    public override IReadOnlyList<string> Details => [Source ?? "FOG " + IpxePrograms.Version, .. Files.Where(f => !f.IsOptional || f.Address is not null).Select(f => f.Path)];
 
-    public override IEnumerable<string?> Definition => [.. base.Definition, .. Files.Where(f => f.IsOptional).Select(f => f.Path)];
+    public override IEnumerable<string?> Definition => [.. base.Definition, .. Files.Where(f => f.IsOptional).SelectMany(f => new[] { f.Path, f.Sha256 })];
 
     public override IEnumerable<string> Reads => Source is null ? [] : [Source.Trim()];
 
@@ -108,7 +132,7 @@ public sealed record CollectIpxeProgramsAction(IReadOnlyList<IpxeFile> Files, st
         var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (source is null)
         {
-            foreach (var address in IpxePrograms.Published)
+            foreach (var address in IpxePrograms.Archives)
             {
                 var sums = await DownloadAsync(downloader, address + ".sha256", work, null, cancellationToken).ConfigureAwait(false);
                 var sum = (await File.ReadAllTextAsync(sums, cancellationToken).ConfigureAwait(false)).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
@@ -169,6 +193,19 @@ public sealed record CollectIpxeProgramsAction(IReadOnlyList<IpxeFile> Files, st
         if (Files.Where(f => !f.IsOptional && !found.Contains(f.Path)).Select(f => f.Path).ToList() is { Count: > 0 } missing)
         {
             throw new FileNotFoundException($"Absent de {source ?? "FOG " + IpxePrograms.Version} : {string.Join(", ", missing)}.");
+        }
+
+        foreach (var file in Files.Where(f => f.Address is not null && !found.Contains(f.Path)))
+        {
+            try
+            {
+                Place(await DownloadAsync(downloader, file.Address!, work, file.Sha256, cancellationToken).ConfigureAwait(false), Target(root, file.Path));
+                found.Add(file.Path);
+            }
+            catch (DownloadException ex)
+            {
+                context.Warn($"{file.Path} non téléchargé : {ex.Message}");
+            }
         }
 
         context.Report($"{found.Count} fichiers dans {root}");

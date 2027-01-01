@@ -268,6 +268,7 @@ public sealed partial class PxeViewModel : PageViewModel
 
         var servers = Pxe.DhcpServers;
         IReadOnlyList<PxeFile> written = [];
+        IReadOnlyList<string> notes = [];
         var (unresolved, complete) = (false, false);
         var programs = Wds.ProgramSteps(settings, WinPath.Combine(folder, DeploymentLayout.PxeProgramsFolder));
         var done = await Generate.RunAsync("Configurations PXE", async (progress, token) => await Task.Run(
@@ -289,7 +290,7 @@ public sealed partial class PxeViewModel : PageViewModel
                 }
 
                 complete = true;
-                await Wds.RunAsync(programs, progress, token).ConfigureAwait(false);
+                notes = await Wds.RunAsync(programs, progress, token).ConfigureAwait(false);
             },
             token));
         if (!complete)
@@ -306,6 +307,11 @@ public sealed partial class PxeViewModel : PageViewModel
         }
 
         _log.Success($"PXE : {FinishText.Count(written.Count, "configuration")} dans {folder}");
+        if (notes.Count > 0)
+        {
+            Generate.Fail("PXE", new FogError(notes[0], notes.Count > 1 ? string.Join(Environment.NewLine, notes.Skip(1)) : null));
+        }
+
         if (unresolved)
         {
             Generate.Fail("PXE", new FogError(

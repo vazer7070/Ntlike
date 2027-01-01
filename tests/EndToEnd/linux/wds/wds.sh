@@ -61,19 +61,21 @@ boot() {
     wds=$(wc -l < "$run/wds.log")
     web=$(wc -l < "$run/web.log")
     seen() { cat "$serial"; tail -n "+$((wds + 1))" "$run/wds.log"; tail -n "+$((web + 1))" "$run/web.log"; }
+    # « grep -q » s'arrêterait au premier texte trouvé, et le tuyau coupé passerait pour un échec.
+    shows() { [ "$(seen | grep -acE "$1" || true)" != 0 ]; }
     monitor() { printf '%s\n' "$@" | timeout 20 socat - "unix-connect:$run/monitor" > /dev/null 2>&1 || true; }
     inside nice -n 10 qemu-system-x86_64 "${machine[@]}" -accel tcg,tb-size=256 -name "$name" -cpu Nehalem -smp 1 -m "${MEMORY:-1024}" -display none -vga std \
         -netdev tap,id=lan,ifname=tap0,script=no,downscript=no -device virtio-rng-pci \
         -serial "file:$serial" -monitor "unix:$run/monitor,server,nowait" -no-reboot &
     local client=$! clock=$SECONDS
     while [ $((SECONDS - clock)) -lt "$limit" ] && kill -0 "$client" 2> /dev/null; do
-        if [ -n "$keys" ] && seen | grep -aq 'Windows (WDS)'; then
+        if [ -n "$keys" ] && shows 'Windows \(WDS\)'; then
             sleep 1
             monitor "screendump $work/screens/$name-menu.png -f png"
             for key in $keys; do monitor "sendkey $key"; sleep 1; done
             keys=
         fi
-        if seen | grep -aqE "$expected"; then code=0; break; fi
+        if shows "$expected"; then code=0; break; fi
         sleep 1
     done
     monitor "screendump $work/screens/$name.png -f png" quit

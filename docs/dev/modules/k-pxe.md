@@ -19,29 +19,39 @@ et reçoit `ipxeBootFile` au lieu du premier fichier, ce qui évite la boucle. `
 ### 1.1 iPXE servi par WDS (`dhcpServers: wds`, `deployment.pxe.wds`)
 
 `PxeWds` écrit le script du serveur et `autoexec.ipxe` ; `CollectIpxeProgramsAction` (`ntlike pxe files`, étape « PXE : programmes iPXE », bouton
-**Générer…**) réunit les programmes de `IpxePrograms.Files`, avec ce qu'un chargeur signé lit ensuite.
+**Générer…**) réunit les programmes de `IpxePrograms.Files`, avec ce qu'un chargeur signé lit ensuite et wimboot.
 
-- WDS donne le même programme à toutes les demandes, iPXE compris. La boucle est évitée par le script qu'iPXE lit avant d'obéir au DHCP :
-  `autoexec.ipxe` en UEFI, `default.ipxe` pour les programmes BIOS de FOG, qui ont un script intégré. `undionly` d'origine, sans script
-  intégré, boucle.
+Mesuré sur un vrai Windows Server 2025 avec des machines Hyper-V :
+
+- WDS annonce toujours en premier `boot\x86\wdsnbp.com` (BIOS), `boot\x64\wdsmgfw.efi` (UEFI x64), `boot\x86\wdsmgfw.efi` ou `boot\arm64\wdsmgfw.efi`, à toutes les
+  demandes, iPXE compris. Les programmes du registre (`BootPrograms`, `wdsutil /BootProgram`) ne sont demandés qu'ensuite, et pas sans touche avec ses réglages
+  d'origine. Le script met donc iPXE à la place de ces premiers fichiers, sans toucher au registre ni à la politique d'invite ;
+- WDS ne remet pas les siens après un redémarrage, une image ajoutée, `/Update-ServerFiles` ou un réglage. Il n'apporte `Boot\x64\wdsmgfw.efi` qu'avec sa première image x64 ;
+- `%SystemRoot%\System32\RemInst\Boot` garde les originaux ; `%SystemRoot%\Boot\PXE` est vide ;
+- 100 Mo lus par iPXE en UEFI : 13 à 15 s par TFTP, moins d'une seconde par HTTP.
+
+Le script (`Pxe-WdsBoot.ps1`) :
+
+- La boucle est évitée par le script qu'iPXE lit avant d'obéir au DHCP, à la racine de RemoteInstall : `autoexec.ipxe` en UEFI, `default.ipxe` pour les
+  programmes BIOS de FOG, qui ont un script intégré. `undionly` d'origine, sans script intégré, boucle.
+- Sous le nom `wdsmgfw.efi`, le shim d'iPXE lit `ipxe.efi` à côté de lui (`automatic_next_path`). Celui d'une distribution garde les noms de sa suite (`grubx64.efi`,
+  `mmx64.efi`), et la cherche à la racine s'il ne sépare les dossiers que sur « / ».
 - `autoexec.ipxe` écrit `ifconf -c dhcp`, pas `dhcp` : depuis iPXE 2, ce dernier attend aussi IPv6 et s'en contente. `next-server` ne prend
   qu'une adresse : un serveur donné par son nom est résolu à l'écriture (`SERVEUR_PXE` s'il est introuvable).
 - WDS seul n'a pas besoin de `serverAddress` si le script est à une adresse web : `PxeSettings.ServerOf(Preset)` en prend l'hôte.
-- iPXE et shim ne séparent les dossiers que sur « / ». Le script essaie donc `Boot/NTLike/…`, puis `Boot\NTLike\…` si `wdsutil` le refuse ou le
-  réécrit ; dans ce cas, le script et la suite de shim sont aussi à la racine de RemoteInstall.
-- `ReadFilter` est complété, jamais réduit. Valeurs, fichiers déplacés, rôles et droits d'origine sont dans `%ProgramData%\NTLike\wds-boot.json`,
-  écrit avant chaque changement ; `-Remove` les remet, sauf ce que l'administrateur a changé depuis, même après la désinstallation de WDS. Un
-  original noté mais pas encore déplacé l'est au passage suivant.
-- `/BootProgram` et `/N12BootProgram` sont demandés séparément : si `wdsutil` refuse le second, la valeur du registre est écrite.
-- L'entrée Windows enchaîne le programme que WDS donnait avant, lu dans ce même état : `N12` en BIOS, qui ne redemande rien au serveur ; en UEFI, `bootmgfw.efi`
-  à la place de `wdsmgfw.efi`, qui redemanderait le sien à WDS et recevrait encore iPXE.
-- Sur un vrai Windows Server 2025, les valeurs du registre s'appellent `Default` et `N12`, pour `x86`, `x64`, `arm` et `arm64` ; `x86uefi` et `x64uefi` n'existent pas tant
-  que personne n'a choisi leur programme. WDS donne d'abord `boot\x86\wdsnbp.com` (BIOS) ou `boot\x64\wdsmgfw.efi` (UEFI), qui redemande ensuite le programme du registre ; il
-  prépare un BCD par architecture (`\Tmp\x86{…}.bcd`, `x64`, `x86x64`, `x86uefi`, `x64uefi`…), refait à chaque démarrage. `Serveur-Simule.ps1` en reprend le registre et les
-  fichiers.
-- Le premier `wdsutil /BootProgram` crée `x86uefi` et `x64uefi` : ce qui existait est lu avant lui, et `-Remove` les supprime.
-- `Boot\x64\wdsmgfw.efi` n'est dans WDS qu'avec une image de démarrage, alors que WDS l'annonce à tout poste UEFI : le script copie celui de
-  `%SystemRoot%\Boot\PXE`, ou avertit s'il n'y est pas. `-Remove` le laisse si une image de démarrage a été ajoutée depuis.
+- Entrée Windows en BIOS : le `wdsnbp.com` d'origine, copié dans `Boot\NTLike\wds\x86`, reprend le poste avec les réponses DHCP qu'iPXE lui rend.
+- Entrée Windows en UEFI : iPXE 2 décrit la carte réseau par son adresse (`Uri()`), que `wdsmgfw.efi` et `bootmgfw.efi` ne reconnaissent pas (écran noir, 0xc00000bb). Le script écrit donc
+  `Boot\NTLike\windows.ipxe`, le menu des images de WDS : wimboot en démarre une, lue par IIS, sinon par TFTP. wimboot prend `bootmgfw.efi`, `BCD` et `boot.sdi` dans l'image ; ce qui
+  y manque vient du serveur. `Setup.exe` ne trouve plus WDS dans la réponse PXE : `winpeshl.ini` le lui donne (`/wds /wdsdiscover /wdsserver:`), un fichier par adresse du serveur.
+  Pas de wimboot en BIOS : une image de 784 Mo n'y était pas arrivée en 230 s.
+- L'ordre des images est celui de WDS (`DisplayOrder`, puis le nom). Une image sans accent dans son nom de fichier passe par TFTP ; les autres demandent IIS.
+- La tâche `NTLike-WDS` relance la copie du script (`-Refresh`, compte SYSTEM) 15 s après l'événement BINLSVC 1305, que WDS écrit quand il refait ses données de démarrage, et
+  toutes les heures. Elle ne redémarre jamais WDS, et s'arrête sans bruit quand son rôle est parti.
+- État, copies et script de la tâche sont dans `%ProgramFiles%\NTLike\WDS`, où seuls les administrateurs écrivent. `state.json` est échangé d'un coup, avant chaque changement. Un
+  fichier que personne d'autre n'a touché est reconnu à son empreinte ; un programme de Windows remis par WDS est remplacé et devient la copie à rendre ; ce qu'un administrateur a
+  changé est gardé par la tâche, et copié en `.old` par un nouveau lancement.
+- L'état de la première version (`%ProgramData%\NTLike\wds-boot.json`, valeurs de `BootPrograms`) est repris et défait, si son propriétaire est un administrateur.
+- `ReadFilter` est complété, jamais réduit.
 - Aucune valeur par défaut de `param()` n'emploie `$PSScriptRoot` : lancé par `powershell.exe -File`, Windows PowerShell 5.1 ne la connaît pas encore
   (`ScriptChecks`).
 - IIS : `Microsoft.Web.Administration`, une seule validation. Répertoire virtuel dans le site qui écoute déjà à l'adresse, sinon site « NTLike » ; types MIME des
@@ -150,13 +160,13 @@ il monte la racine d'un Linux et y écrit `/etc/hostname` et `/etc/hosts`, avec 
 - Capture : client FOG simulé, et `[LiveFogFact]` contre un serveur réel.
 - `tests/EndToEnd/fog/pxe/essai.sh` : tout ce qui suit, dans un réseau isolé, avec un serveur FOG 1.8.1 et des postes QEMU (hors CI).
 
-- WDS : `PxeWdsTests` lance le script deux fois puis `-Remove` sur `tests/EndToEnd/linux/wds/Serveur-Simule.ps1` ; `tests/EndToEnd/linux/wds/essai.sh`
-  fait démarrer des postes QEMU jusqu'à l'installeur Debian ; `tests/EndToEnd/linux/Test-Wds.ps1` lance le script sur un vrai Windows Server, et `Test-WdsMachines.ps1` y
-  démarre une machine Hyper-V BIOS et une UEFI.
+- WDS : `PxeWdsTests` lance le script, sa tâche et `-Remove` sur `tests/EndToEnd/linux/wds/Serveur-Simule.ps1`, qui part des fichiers et du registre d'un Windows Server 2025
+  neuf ; `tests/EndToEnd/linux/wds/essai.sh` fait démarrer des postes QEMU jusqu'au noyau de Linux, puis Windows par le menu ; `tests/EndToEnd/linux/Test-Wds.ps1` lance le script sur un vrai Windows
+  Server, et `Test-WdsMachines.ps1` y démarre une machine Hyper-V BIOS et une UEFI.
 
 | Point | Prouvé par |
 |---|---|
-| iPXE par WDS, avec « / » ou « \ » | BIOS, UEFI et UEFI par le shim d'Ubuntu (Secure Boot coupé) : programme, script, `boot.ipxe`, noyau, initrd ; entrée Windows : `pxeboot.n12` ou `bootmgfw.efi` demandé à WDS, et le serveur, le fichier et l'option 252 de WDS relus par le programme lancé (`temoin.sh`, iPXE 2.0.0) |
+| iPXE par WDS | BIOS, UEFI et UEFI par le shim d'Ubuntu (Secure Boot coupé) : programme, script, `boot.ipxe`, noyau, initrd. Entrée Windows, images par TFTP puis par le web : en BIOS, le programme de WDS relit le serveur, le fichier et l'option 252 (`temoin.sh`, iPXE 2.0.0) ; en UEFI, wimboot lance le `bootmgfw.efi` de l'image |
 | iPXE par WDS vers un serveur FOG | BIOS et UEFI, sans menu : `default.ipxe` lu en TFTP sur une autre machine, `next-server` à son adresse (serveur simulé) |
 | Publication du WinPE | `FogPublisher` : fichiers identiques une fois relus par HTTP, seconde publication sans écriture, un seul fichier modifié renvoyé |
 | `dhcpd.conf`, `kea-dhcp4.conf`, `dnsmasq-proxy.conf` (à côté d'un autre DHCP) | BIOS (iPXE de QEMU), UEFI x64 (OVMF, PXE puis « UEFI HTTPv4 ») : fichier de démarrage, `default.ipxe`, `boot.php`, menu de FOG avec l'entrée de NTLike |
@@ -184,9 +194,8 @@ mot de passe que si cette clé est approuvée : première connexion dans les 24 
 
 Reste à essayer :
 
-- de vraies machines démarrées par WDS (`Test-WdsMachines.ps1`), et les vrais programmes de Windows une fois enchaînés par iPXE : un défaut de
-  `wdsmgfw.efi` lancé par iPXE 2.0.0 est signalé ailleurs (« Server IP : 0.0.0.0 ») et n'a pas été reproduit dans les réponses qu'iPXE lui rend ;
-- le script du DHCP de Windows, la création du disque et la machine Hyper-V, sur un vrai Windows ;
-- un vrai WinPE (l'essai emploie un chargeur factice, non signé) et un vrai ordinateur, dont l'UEFI ARM64 et 32 bits ;
+- `Set-NtlikeWdsBoot.ps1` de bout en bout sur un vrai serveur : des machines Hyper-V ont suivi le même chemin, mis en place à la main (`Test-WdsMachines.ps1`) ;
+- la création du disque et la machine Hyper-V de la capture, sur un vrai Windows ;
+- le WinPE du kit par le menu de FOG (l'essai emploie un chargeur factice, non signé) et un vrai ordinateur, dont l'UEFI ARM64 et 32 bits ;
 - un disque GPT avec ses partitions EFI et de récupération : l'essai emploie un disque MBR d'une partition NTFS ;
 - l'installation des pilotes déposés, par Windows, et la jonction par le client FOG.

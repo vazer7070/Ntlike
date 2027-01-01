@@ -14,5 +14,5 @@ echo TEMOIN reponse ${${scope}/next-server} ${${scope}/filename} ${${scope}/252:
 sleep 30
 SCRIPT
 make -C "$sources/src" -j"$(nproc)" NO_WERROR=1 "EMBED=$output/temoin.ipxe" bin/undionly.kkpxe bin-x86_64-efi/snponly.efi
-cp "$sources/src/bin/undionly.kkpxe" "$output/pxeboot.n12"
+cp "$sources/src/bin/undionly.kkpxe" "$output/wdsnbp.com"
 cp "$sources/src/bin-x86_64-efi/snponly.efi" "$output/bootmgfw.efi"

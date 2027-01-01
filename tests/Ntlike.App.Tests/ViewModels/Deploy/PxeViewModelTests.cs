@@ -210,7 +210,10 @@ public class PxeViewModelTests
         Assert.Equal("Nom introuvable : inconnu.exemple.fr.", page.Generate.Error);
     }
 
-    /// <summary>« Générer… » réunit aussi les programmes iPXE que le script de WDS copie, et garde les scripts s'il en manque.</summary>
+    /// <summary>
+    /// « Générer… » réunit aussi les programmes que le script de WDS copie, et garde les scripts s'il en manque. wimboot, absent du dossier et chez son
+    /// éditeur, est seulement signalé.
+    /// </summary>
     [Fact]
     public async Task WdsScript_ComesWithTheIpxePrograms()
     {
@@ -245,6 +248,14 @@ public class PxeViewModelTests
             await page.GenerateCommand.ExecuteAsync(null);
             Assert.Null(page.Generate.Error);
             Assert.Equal("ipxe", await File.ReadAllTextAsync(Path.Combine(target, "ipxe", "undionly.kkpxe")));
+
+            (page.BootFiles[1].IsOffered, page.BootFiles[1].File) = (true, "snponly.efi");
+            await File.WriteAllTextAsync(Path.Combine(programs, "snponly.efi"), "ipxe");
+            host.Dialogs.FoldersToOpen.Enqueue(target);
+            await page.GenerateCommand.ExecuteAsync(null);
+            Assert.StartsWith("wimboot non téléchargé : ", page.Generate.Error, StringComparison.Ordinal);
+            Assert.NotNull(page.Generate.Result);
+            Assert.True(File.Exists(Path.Combine(target, "ipxe", "snponly.efi")));
         }
         finally
         {
@@ -259,7 +270,9 @@ public class PxeViewModelTests
         var page = host.Pxe;
         (page.Enabled, page.WdsServer, page.ServerAddress) = (true, true, "192.168.1.10");
         page.Wds.Iis = true;
+        Assert.Empty(page.Wds.Issues);
 
+        page.Wds.WindowsEntry = false;
         Assert.Equal(["NTL-PXE-135"], page.Wds.Issues.Select(i => i.Code));
         Assert.DoesNotContain(page.Issues, i => i.Code == "NTL-PXE-135");
         Assert.Equal("Ceux que FOG publie sur GitHub", page.Wds.BootFilesPlaceholder);

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Serveur d'essai qui répond aux postes comme le rôle WDS : proxyDHCP (ports 67 et 4011) et TFTP.
 
-Même programme de démarrage à chaque demande, iPXE compris ; TFTP limité par ReadFilter, sans tenir compte de la casse, avec les
-deux barres. L'état (registre) est celui que laisse Serveur-Simule.ps1. Les adresses viennent d'un autre serveur DHCP.
+Comme un vrai Windows Server 2025, il annonce toujours son premier programme, à iPXE aussi, quels que soient ceux du registre ; TFTP limité par
+ReadFilter, sans tenir compte de la casse, avec les deux barres. L'état (registre) est celui que laisse Serveur-Simule.ps1. Les adresses viennent
+d'un autre serveur DHCP.
 
 Usage : serveur-wds.py <carte> <adresse> <état.json>
 """
@@ -19,7 +20,7 @@ CARD, ADDRESS, STATE = sys.argv[1:4]
 WDS = r"HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers"
 MAGIC = b"\x63\x82\x53\x63"
 # Option 93 : tous les BIOS s'annoncent x86 (0).
-ARCHITECTURES = {0: "x86", 6: "x86uefi", 7: "x64uefi", 9: "x64uefi", 11: "arm64"}
+PROGRAMS = {0: rb"boot\x86\wdsnbp.com", 6: rb"boot\x86\wdsmgfw.efi", 11: rb"boot\arm64\wdsmgfw.efi"}
 
 
 def log(text):
@@ -61,14 +62,13 @@ def dhcp(port):
         kind = options.get(53, b"\0")[0]
         if not options.get(60, b"").startswith(b"PXEClient") or (port == 67 and kind != 1):
             continue
-        architecture = ARCHITECTURES.get(struct.unpack(">H", options.get(93, b"\0\0")[:2])[0], "x64uefi")
-        program = value(registry(), rf"WDSPXE\Providers\BINLSVC\BootPrograms\{architecture}", "Default") or ""
+        program = PROGRAMS.get(struct.unpack(">H", options.get(93, b"\0\0")[:2])[0], rb"boot\x64\wdsmgfw.efi")
         ipxe = b"iPXE" in options.get(77, b"")
         answer = {53: bytes([2 if port == 67 else 5]), 54: socket.inet_aton(ADDRESS), 60: b"PXEClient"}
         if 97 in options:
             answer[97] = options[97]
         # L'offre dit seulement « serveur PXE » ; le fichier est demandé ensuite sur le port 4011.
-        name = program.encode() if port == 4011 else b""
+        name = program if port == 4011 else b""
         if name:
             # Fichier BCD du poste, que bootmgr lit dans la réponse gardée en mémoire.
             answer[252] = rb"\Tmp\x64{0123}.bcd" + b"\0"
@@ -77,7 +77,7 @@ def dhcp(port):
         for tag, data in answer.items():
             reply += bytes([tag, len(data)]) + data
         reply += b"\xff"
-        log(f"DHCP {port} {architecture}{' iPXE' if ipxe else ''} -> {name.decode() or 'PXEClient'}")
+        log(f"DHCP {port}{' iPXE' if ipxe else ''} -> {name.decode() or 'PXEClient'}")
         target = (sender[0], sender[1] if port == 4011 else 68) if sender[0] != "0.0.0.0" else ("255.255.255.255", 68)
         server.sendto(reply, target)
 

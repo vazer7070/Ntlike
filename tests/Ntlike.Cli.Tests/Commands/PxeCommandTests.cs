@@ -90,9 +90,11 @@ public sealed class PxeCommandTests : IDisposable
         Assert.Contains("snponly.efi", missing.All);
 
         File.WriteAllText(Path.Combine(source, "snponly.efi"), "uefi");
+        File.WriteAllText(Path.Combine(source, "wimboot"), "windows");
         var files = _host.Run("pxe", "files", file, "-o", programs, "--from", source, "--yes");
         Assert.True(files.ExitCode == ExitCodes.Success, files.All);
         Assert.Equal("uefi", File.ReadAllText(Path.Combine(programs, "snponly.efi")));
+        Assert.Equal("windows", File.ReadAllText(Path.Combine(programs, "wimboot")));
         Assert.Equal(ExitCodes.InvalidArguments, _host.Run("pxe", "files", file, "--from", "ftp://serveur/ipxe").ExitCode);
     }
 

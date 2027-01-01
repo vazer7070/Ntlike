@@ -1,16 +1,10 @@
-﻿# Serveur Windows simulé pour Set-NtlikeWdsBoot.ps1 : registre, services, wdsutil, fonctionnalités, IIS, droits et pare-feu.
+﻿# Serveur Windows simulé pour Set-NtlikeWdsBoot.ps1 : registre, services, images de démarrage, tâches planifiées, fonctionnalités, IIS, droits et pare-feu.
 # À charger (. Serveur-Simule.ps1) avant de lancer le script, avec Windows PowerShell 5.1 ou PowerShell 7. L'état se lit et s'écrit dans le
-# fichier -State ; RemoteInstall et ProgramData sont de vrais dossiers, sous -Root. Le départ est celui d'un vrai Windows Server 2025.
+# fichier -State ; RemoteInstall, Windows, Program Files et ProgramData sont de vrais dossiers, sous -Root. Le départ est celui d'un vrai Windows Server 2025.
 param(
     [Parameter(Mandatory = $true)][string]$State,
     [Parameter(Mandatory = $true)][string]$Root,
-    # Ce que wdsutil fait d'un chemin écrit avec « / » : le garder, le refuser, ou le réécrire avec « \ ».
-    [ValidateSet('Garder', 'Refuser', 'Convertir')][string]$Slash = 'Garder',
-    # Architectures que ce wdsutil connaît.
-    [string[]]$Architectures = @('x86', 'x64', 'x86uefi', 'x64uefi', 'arm64'),
     [switch]$WithIis,
-    # wdsutil refuse /N12BootProgram pour les postes UEFI.
-    [switch]$WithoutUefiN12,
     # IIS sans sa bibliothèque de configuration, tant que Web-Scripting-Tools n'est pas installé.
     [switch]$WithoutLibrary
 )
@@ -181,12 +175,23 @@ namespace Microsoft.Web.Administration
 [Microsoft.Web.Administration.ServerManager]::File = $State + '.iis'
 
 $global:FakePath = $State
-$global:FakeSlash = $Slash
-$global:FakeArchitectures = $Architectures
 $global:FakeLibrary = -not $WithoutLibrary
-$global:FakeUefiN12 = -not $WithoutUefiN12
+# Fichiers que WDS tient ouverts tant qu'il tourne, et refus voulus du planificateur, des services et du serveur web.
+$global:FakeLocked = @()
+$global:FakeTaskRefusal = $null
+$global:FakeStop = $null
+$global:FakeWeb = $null
+$global:FakeOwner = 'S-1-5-32-544'
+$global:FakeListing = $true
+
+# Windows PowerShell 5.1 charge ceci dans le vrai dossier de Windows : avant d'en changer.
+$null = ConvertTo-Json @{ a = 1 } | ConvertFrom-Json
+$null = [System.Net.Dns]::GetHostAddresses([System.Net.Dns]::GetHostName())
+$null = [System.Security.Cryptography.SHA256]::Create().ComputeHash([byte[]](1, 2))
 $env:ProgramData = Join-Path $Root 'ProgramData'
-if (-not $env:SystemRoot) { $env:SystemRoot = Join-Path $Root 'Windows' }
+$env:ProgramFiles = Join-Path $Root 'Program Files'
+$env:ProgramW6432 = $env:ProgramFiles
+$env:SystemRoot = Join-Path $Root 'Windows'
 $env:SystemDrive = $Root
 
 # ConvertFrom-Json rend des objets ; tout le reste emploie des tables.
@@ -200,21 +205,28 @@ function ConvertTo-FakeTable($Value) {
     return $Value
 }
 
+function Set-FakeFile([string]$Path, [string]$Text) {
+    $null = New-Item -ItemType Directory -Force (Split-Path $Path -Parent)
+    [System.IO.File]::WriteAllText($Path, $Text)
+}
+
 $wds = 'HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers'
 $remote = Join-Path $Root 'RemoteInstall'
 if (Test-Path $State) {
     $global:Fake = ConvertTo-FakeTable ([System.IO.File]::ReadAllText($State) | ConvertFrom-Json)
 }
 else {
-    foreach ($architecture in 'x86', 'x64', 'arm', 'arm64') {
-        $folder = Join-Path $remote ('Boot/' + $architecture)
-        $null = New-Item -ItemType Directory -Force $folder
-        foreach ($name in @(if ($architecture -like 'x*') { 'wdsnbp.com', 'pxeboot.com', 'pxeboot.n12' }) + 'wdsmgfw.efi', 'bootmgfw.efi') {
-            [System.IO.File]::WriteAllText((Join-Path $folder $name), "Windows $architecture $name")
-        }
+    # Programmes que Windows Server garde, et ceux qu'il met dans RemoteInstall : aucun pour les postes UEFI tant qu'aucune image n'est ajoutée.
+    $bios = 'abortpxe.com', 'bootmgr.exe', 'pxeboot.com', 'pxeboot.n12', 'wdsnbp.com'
+    $kept = @{ x86 = $bios + 'bootmgfw.efi'; x64 = $bios + 'bootmgfw.efi', 'wdsmgfw.efi'; arm64 = @() }
+    $served = @{ x86 = $bios + 'default.bcd'; x64 = $bios + 'bootmgfw.efi', 'default.bcd'; arm64 = @('default.bcd') }
+    foreach ($architecture in 'x86', 'x64', 'arm64') {
+        foreach ($name in $kept[$architecture]) { Set-FakeFile (Join-Path $env:SystemRoot "System32/RemInst/Boot/$architecture/$name") "Windows $architecture $name" }
+        foreach ($name in $served[$architecture]) { Set-FakeFile (Join-Path $remote "Boot/$architecture/$name") "Windows $architecture $name" }
     }
+    foreach ($name in 'BCD', 'boot.sdi') { Set-FakeFile (Join-Path $env:SystemRoot "Boot/DVD/PCAT/$name") "Windows $name" }
+    $null = New-Item -ItemType Directory -Force $env:ProgramData, $env:ProgramFiles, (Join-Path $env:SystemRoot 'System32/Tasks')
 
-    $null = New-Item -ItemType Directory -Force $env:ProgramData
     $bootPrograms = $wds + '\WDSPXE\Providers\BINLSVC\BootPrograms\'
     $global:Fake = @{
         Registry = @{
@@ -228,6 +240,8 @@ else {
         }
         Services = @{ WDSServer = 'Running'; W3SVC = 'Stopped'; WAS = 'Stopped' }
         Features = @('WDS', 'WDS-Deployment')
+        Images = @()
+        Tasks = @{}
         Grants = @()
         Firewall = @()
     }
@@ -266,62 +280,87 @@ function Remove-ItemProperty {
     $global:Fake.Registry[(Find-FakeKey $LiteralPath)].Remove($Name)
     Save-FakeServer
 }
+
+# --- Fichiers : WDS tient ouvert celui qu'un poste est en train de lire ---
+function Assert-FakeFree([string]$Path) {
+    if ($global:Fake.Services['WDSServer'] -eq 'Running' -and $global:FakeLocked -contains $Path) { throw (New-Object System.IO.IOException "Le fichier est utilisé par un autre processus : $Path") }
+}
 function Remove-Item {
     [CmdletBinding()]param([Parameter(Position = 0)][string]$Path, [string]$LiteralPath, [switch]$Recurse, [switch]$Force)
     $p = $LiteralPath + $Path
     if ($p -like 'HKLM:*') { $global:Fake.Registry.Remove((Find-FakeKey $p)); Save-FakeServer; return }
+    Assert-FakeFree $p
     Microsoft.PowerShell.Management\Remove-Item -LiteralPath $p -Recurse:$Recurse -Force:$Force
 }
+function Move-Item {
+    [CmdletBinding()]param([string]$LiteralPath, [string]$Destination, [switch]$Force)
+    Assert-FakeFree $Destination
+    Microsoft.PowerShell.Management\Move-Item -LiteralPath $LiteralPath -Destination $Destination -Force:$Force
+}
+function Start-Sleep { param([int]$Milliseconds, [int]$Seconds) }
 
-# --- Services et wdsutil ---
+# --- Services ---
 function Get-Service {
     [CmdletBinding()]param([string]$Name)
     if ($global:Fake.Services.ContainsKey($Name)) { [pscustomobject]@{ Name = $Name; Status = $global:Fake.Services[$Name] } }
 }
-function Start-Service { param([string]$Name) $global:Fake.Services[$Name] = 'Running'; Save-FakeServer }
-function Stop-Service { param([string]$Name, [switch]$Force) $global:Fake.Services[$Name] = 'Stopped'; Save-FakeServer }
+function Start-Service { param([string]$Name) $global:Calls.Add("démarrage $Name"); $global:Fake.Services[$Name] = 'Running'; Save-FakeServer }
+function Stop-Service { param([string]$Name, [switch]$Force) if ($global:FakeStop) { throw $global:FakeStop } $global:Calls.Add("arrêt $Name"); $global:Fake.Services[$Name] = 'Stopped'; Save-FakeServer }
 function Restart-Service { param([string]$Name, [switch]$Force) $global:Calls.Add("redémarrage $Name") }
-function Stop-FakeUtil([int]$Code, [string]$Text) {
-    # Le vrai wdsutil écrit en UTF-16 dans un tube, et PowerShell 7 le lit octet par octet.
-    $global:LASTEXITCODE = $Code
-    [string][char]0xFFFD * 2
-    foreach ($line in '', 'Windows Deployment Services Management Utility [Version 10.0.26100.1150]', '', $Text) { [char]0 + -join ($line.ToCharArray() | ForEach-Object { [string]$_ + [char]0 }) }
+
+# --- Images de démarrage ---
+# Une image réduite à son en-tête, qui dit laquelle démarre, et à la liste de ses fichiers. Comme WDS, son .bcd à côté, et le premier programme des postes UEFI avec
+# la première image.
+function Add-FakeImage {
+    param(
+        [string]$File, [string]$Name = 'Windows PE', [string]$Architecture = 'x64', [int]$Order = 500000, [int]$Index = 1, [switch]$Disabled,
+        [string[]]$Content = @('\Windows\Boot\DVD\EFI\BCD', '\Windows\Boot\DVD\EFI\boot.sdi', '\Windows\Boot\EFI\bootmgfw.efi', '\Windows\System32\winpeshl.exe')
+    )
+    $path = Join-Path $remote "Boot/$Architecture/Images/$File"
+    $header = New-Object byte[] 208
+    [System.BitConverter]::GetBytes($Index).CopyTo($header, 120)
+    Set-FakeFile ($path + '.bcd') "Windows $File.bcd"
+    [System.IO.File]::WriteAllBytes($path, [byte[]]($header + [System.Text.Encoding]::UTF8.GetBytes($Content -join "`n")))
+    $loader = "Boot/$Architecture/wdsmgfw.efi"
+    if (Test-Path (Join-Path $env:SystemRoot "System32/RemInst/$loader")) { Copy-Item (Join-Path $env:SystemRoot "System32/RemInst/$loader") (Join-Path $remote $loader) -Force }
+    $global:Fake.Images = @($global:Fake.Images; @{ ImageName = $Name; FileName = $File; Architecture = $Architecture; DisplayOrder = $Order; Enabled = -not $Disabled })
+    Save-FakeServer
 }
-# Comme Windows, sans tenir compte de la casse : le registre dit « boot\x64 », le dossier s'appelle « Boot ».
-function Test-FakeProgram([string]$Program) {
-    $found = $global:Fake.Registry['HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers\WDSTFTP'].RootFolder
-    foreach ($part in $Program -split '[\\/]') {
-        $entry = @(Get-ChildItem -LiteralPath $found -Force | Where-Object { $_.Name -eq $part })[0]
-        if ($null -eq $entry) { return $false }
-        $found = $entry.FullName
-    }
-    return $true
+function Get-WdsBootImage {
+    [CmdletBinding()]param([string]$Architecture)
+    if (-not $global:FakeListing) { throw "Le terme « Get-WdsBootImage » n'est pas reconnu." }
+    foreach ($image in $global:Fake.Images) { if ($image.Architecture -eq $Architecture) { [pscustomobject]$image } }
 }
-Set-Item -Path 'function:global:wdsutil.exe' -Value {
-    $global:Calls.Add('wdsutil ' + ($args -join ' '))
-    $options = @{}
-    foreach ($a in $args) { $name, $value = ([string]$a) -split ':', 2; $options[$name] = $value }
-    if (-not $options.ContainsKey('/Set-Server')) { return Stop-FakeUtil 87 'Paramètre incorrect.' }
-    $architecture = $options['/Architecture']
-    if ($global:FakeArchitectures -notcontains $architecture) { return Stop-FakeUtil 87 "Architecture non valide : $architecture" }
-    if ($options.ContainsKey('/N12BootProgram') -and -not $global:FakeUefiN12 -and $architecture -in 'x86uefi', 'x64uefi', 'arm64') { return Stop-FakeUtil 87 'Paramètre incorrect : /N12BootProgram' }
-    $key = "HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers\WDSPXE\Providers\BINLSVC\BootPrograms\$architecture"
-    foreach ($pair in @('/BootProgram', 'Default'), @('/N12BootProgram', 'N12')) {
-        if (-not $options.ContainsKey($pair[0])) { continue }
-        $program = $options[$pair[0]]
-        if ($program.Contains('/') -and $global:FakeSlash -eq 'Refuser') { return Stop-FakeUtil 123 'Syntaxe du nom de fichier incorrecte.' }
-        if (-not (Test-FakeProgram $program)) { return Stop-FakeUtil 2 "Fichier introuvable : $program" }
-        if ($global:FakeSlash -eq 'Convertir') { $program = $program.Replace('/', '\') }
-        if (-not (Test-Path $key)) { $global:Fake.Registry[$key] = @{} }
-        $global:Fake.Registry[$key][$pair[1]] = $program
+Set-Item -Path 'function:global:dism.exe' -Value {
+    $global:Calls.Add('dism ' + ($args -join ' '))
+    $file = (@($args -like '/ImageFile:*')[0] -split ':', 2)[1]
+    $global:LASTEXITCODE = 0
+    '', 'Deployment Image Servicing and Management tool', 'Version: 10.0.26100.1150', '', '\'
+    $bytes = [System.IO.File]::ReadAllBytes($file)
+    [System.Text.Encoding]::UTF8.GetString($bytes, 208, $bytes.Length - 208) -split "`n"
+    '', 'The operation completed successfully.'
+}
+
+# --- Tâches planifiées ---
+Set-Item -Path 'function:global:schtasks.exe' -Value {
+    $name = $args[[array]::IndexOf($args, '/TN') + 1]
+    $file = Join-Path $env:SystemRoot "System32/Tasks/$name"
+    $global:LASTEXITCODE = 0
+    if ($args -contains '/Create') {
+        if ($global:FakeTaskRefusal) { $global:LASTEXITCODE = 1; return 'ERREUR : ' + $global:FakeTaskRefusal }
+        $source = $args[[array]::IndexOf($args, '/XML') + 1]
+        $bytes = [System.IO.File]::ReadAllBytes($source)
+        $text = [System.IO.File]::ReadAllText($source)
+        if ($bytes[0] -ne 0xFF -or $bytes[1] -ne 0xFE -or ([xml]$text).Task.Actions.Exec.Arguments -eq '') { $global:LASTEXITCODE = 1; return 'ERREUR : XML refusé' }
+        $global:Fake.Tasks[$name] = $text
+        [System.IO.File]::WriteAllText($file, $text)
     }
-    # Le premier choix crée aussi les clés des postes UEFI, avec les programmes de Windows.
-    foreach ($other in @('x86uefi', 'x86'), @('x64uefi', 'x64') | Where-Object { $global:FakeArchitectures -contains $_[0] }) {
-        $otherKey = "HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers\WDSPXE\Providers\BINLSVC\BootPrograms\$($other[0])"
-        if (-not (Test-Path $otherKey)) { $global:Fake.Registry[$otherKey] = @{ 'Default' = "Boot\$($other[1])\bootmgfw.efi"; 'N12' = "Boot\$($other[1])\bootmgfw.efi" } }
+    elseif (-not $global:Fake.Tasks.ContainsKey($name)) { $global:LASTEXITCODE = 1; return 'ERREUR : tâche absente' }
+    elseif ($args -contains '/Delete') {
+        $global:Fake.Tasks.Remove($name)
+        [System.IO.File]::Delete($file)
     }
     Save-FakeServer
-    Stop-FakeUtil 0 'La commande a réussi.'
 }
 
 # --- Fonctionnalités, droits, pare-feu ---
@@ -333,8 +372,7 @@ function Get-WindowsFeature {
 function Install-WindowsFeature {
     param([string[]]$Name)
     $global:Fake.Features = @($global:Fake.Features; 'Web-Server'; 'Web-WebServer'; 'Web-Common-Http'; $Name | Select-Object -Unique)
-    $null = New-Item -ItemType Directory -Force (Join-Path $env:SystemDrive 'inetpub/wwwroot')
-    [System.IO.File]::WriteAllText((Join-Path $env:SystemDrive 'inetpub/wwwroot/iisstart.htm'), 'IIS')
+    Set-FakeFile (Join-Path $env:SystemDrive 'inetpub/wwwroot/iisstart.htm') 'IIS'
     if (-not (Test-Path ($global:FakePath + '.iis'))) { [Microsoft.Web.Administration.ServerManager]::Reset() }
     Save-FakeServer
     [pscustomobject]@{ Success = $true; RestartNeeded = 'No' }
@@ -350,7 +388,9 @@ function Uninstall-WindowsFeature {
 function Get-Acl {
     param([string]$LiteralPath)
     $rules = @($global:Fake.Grants | Where-Object { $_.StartsWith($LiteralPath + '|') } | ForEach-Object { [pscustomobject]@{ IdentityReference = [pscustomobject]@{ Value = $_.Split('|')[1] } } })
-    [pscustomobject]@{ Rules = $rules } | Add-Member -PassThru -MemberType ScriptMethod -Name GetAccessRules -Value { param($a, $b, $c) $this.Rules }
+    [pscustomobject]@{ Rules = $rules } |
+        Add-Member -PassThru -MemberType ScriptMethod -Name GetAccessRules -Value { param($a, $b, $c) $this.Rules } |
+        Add-Member -PassThru -MemberType ScriptMethod -Name GetOwner -Value { param($a) [pscustomobject]@{ Value = $global:FakeOwner } }
 }
 Set-Item -Path 'function:global:icacls.exe' -Value {
     $folder, $verb, $who = $args
@@ -361,7 +401,6 @@ Set-Item -Path 'function:global:icacls.exe' -Value {
 }
 function New-NetFirewallRule { param($Name, $DisplayName, $Direction, $Protocol, $LocalPort, $Action) $global:Fake.Firewall = @($global:Fake.Firewall; "$Name $LocalPort"); Save-FakeServer }
 function Invoke-WebRequest { param([string]$Uri, [string]$Method, [switch]$UseBasicParsing, [int]$TimeoutSec) $global:Calls.Add("web $Uri"); if ($global:FakeWeb) { throw $global:FakeWeb } }
-$global:FakeWeb = $null
 function Remove-NetFirewallRule { [CmdletBinding()]param($Name) $global:Fake.Firewall = @($global:Fake.Firewall | Where-Object { $_ -notlike "$Name *" }); Save-FakeServer }
 
 if ($WithIis -and -not (Test-Path ($State + '.iis'))) { [Microsoft.Web.Administration.ServerManager]::Reset() }
@@ -370,11 +409,12 @@ function Add-Type { param([string]$Path) if (-not $Path.EndsWith('Microsoft.Web.
 # Empreinte de tout ce que le script peut changer, pour comparer avant et après.
 function Get-FakeServer {
     $hash = [System.Security.Cryptography.SHA256]::Create()
-    $files = @(Get-ChildItem -Recurse -Force -File $remote, $env:ProgramData, (Join-Path $env:SystemDrive 'inetpub') -ErrorAction SilentlyContinue |
+    $places = $remote, $env:ProgramData, $env:ProgramFiles, $env:SystemRoot, (Join-Path $env:SystemDrive 'inetpub')
+    $files = @(Get-ChildItem -Recurse -Force -File $places -ErrorAction SilentlyContinue |
         Sort-Object FullName | ForEach-Object { $_.FullName.Substring($env:SystemDrive.Length) + '=' + [System.Convert]::ToBase64String($hash.ComputeHash([System.IO.File]::ReadAllBytes($_.FullName))) })
-    $folders = @(Get-ChildItem -Recurse -Force -Directory $remote, $env:ProgramData | Sort-Object FullName | ForEach-Object { $_.FullName })
+    $folders = @(Get-ChildItem -Recurse -Force -Directory $places -ErrorAction SilentlyContinue | Sort-Object FullName | ForEach-Object { $_.FullName })
     $registry = foreach ($key in ($global:Fake.Registry.Keys | Sort-Object)) { foreach ($name in ($global:Fake.Registry[$key].Keys | Sort-Object)) { "$key $name=" + ($global:Fake.Registry[$key][$name] -join ';') } }
     $iis = $(if (Test-Path ($global:FakePath + '.iis')) { [System.IO.File]::ReadAllText($global:FakePath + '.iis') })
-    @($files; $folders; $registry; ($global:Fake.Features | Sort-Object); ($global:Fake.Services.Keys | Sort-Object | ForEach-Object { $_ + '=' + $global:Fake.Services[$_] }); $global:Fake.Grants; $global:Fake.Firewall; $iis) -join "`n"
+    @($files; $folders; $registry; ($global:Fake.Features | Sort-Object); ($global:Fake.Services.Keys | Sort-Object | ForEach-Object { $_ + '=' + $global:Fake.Services[$_] }); ($global:Fake.Tasks.Keys | Sort-Object); $global:Fake.Grants; $global:Fake.Firewall; $iis) -join "`n"
 }
 Save-FakeServer

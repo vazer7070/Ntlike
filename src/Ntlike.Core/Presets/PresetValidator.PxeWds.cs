@@ -52,8 +52,16 @@ public static partial class PresetValidator
                 return;
             }
 
-            if (wds.WebUrl is null)
+            if (wds.WebUrl is not null)
             {
+                if (wds.WebUrl.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
+                {
+                    Warning("NTL-PXE-138", root + ".iis", "Adresse https : le site d'IIS et son certificat doivent déjà exister.");
+                }
+            }
+            else if (!IpxePrograms.Files(PxeBootFiles.FromPreset(pxe), wds.HasWindows).Any(f => f.Address is not null))
+            {
+                // Sans programme UEFI ni entrée Windows, aucune image de WDS ne passe par le web.
                 if (LinuxNetworkSettings.IsRequested(P))
                 {
                     Warning("NTL-PXE-136", root + ".iis", "Fichiers envoyés au serveur FOG : IIS n'a rien à publier.");
@@ -62,10 +70,6 @@ public static partial class PresetValidator
                 {
                     Warning("NTL-PXE-135", root + ".iis", "Aucune adresse web dans ce preset : IIS n'a rien à publier.");
                 }
-            }
-            else if (wds.WebUrl.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
-            {
-                Warning("NTL-PXE-138", root + ".iis", "Adresse https : le site d'IIS et son certificat doivent déjà exister.");
             }
         }
     }

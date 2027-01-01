@@ -712,10 +712,10 @@ Lu par `ntlike trial` et par la page Essai. Rien de ceci ne change l'image.
 | `pxe.rangeStart`, `pxe.rangeEnd`, `pxe.gateway`, `pxe.dnsServers` | —, —, —, `[]` | Plage distribuée, passerelle et DNS : avec `subnet`, ISC dhcpd et Kea reçoivent une configuration complète au lieu d'un extrait. |
 | `pxe.biosBootFile`, `pxe.uefiX64BootFile`, `pxe.uefiX86BootFile`, `pxe.uefiArm64BootFile` | `undionly.kkpxe`, —, —, — | Fichier de démarrage par type de poste (absent : celui du serveur FOG) ; un texte vide retire ce type. |
 | `pxe.ipxeBootFile`, `pxe.httpBootUrl` | `default.ipxe`, — | Script donné à iPXE une fois chargé ; adresse web des mêmes fichiers pour le démarrage HTTP des postes UEFI. |
-| `pxe.wds.bootFiles` | — | Programmes iPXE pour WDS : dossier, archive (.zip, .tar.gz) ou adresse http, https, tftp (absent : ceux du serveur FOG du preset, sinon ceux que FOG publie sur GitHub). |
+| `pxe.wds.bootFiles` | — | Programmes iPXE pour WDS : dossier, archive (.zip, .tar.gz) ou adresse http, https, tftp (absent : ceux du serveur FOG du preset, sinon ceux que FOG publie sur GitHub). wimboot, s'il y manque, vient de son éditeur. |
 | `pxe.wds.menuSeconds`, `pxe.wds.defaultEntry` | `10`, `script` | Durée du menu qu'iPXE montre (`0` : sans fin, `null` : aucun menu) ; entrée démarrée sans choix : `script` (`ipxeBootFile`, ou l'image Linux), `windows` ou `disk`. |
-| `pxe.wds.windowsEntry`, `pxe.wds.diskEntry` | `true` | Entrées du menu qui rendent le poste à WDS et à son disque. |
-| `pxe.wds.iis`, `pxe.wds.webFolder` | `false`, — | Publie par IIS, sur le serveur WDS, le dossier de l'adresse web (absent : celui de l'image, à côté du script). |
+| `pxe.wds.windowsEntry`, `pxe.wds.diskEntry` | `true` | Entrées du menu qui démarrent les images de WDS et le disque du poste. |
+| `pxe.wds.iis`, `pxe.wds.webFolder` | `false`, — | Publie par IIS, sur le serveur WDS, ses images de démarrage et le dossier de l'adresse web (absent : celui de l'image, à côté du script). |
 | `pxe.linux.enabled`, `pxe.linux.source` | `false`, `http` | Linux : prépare l'installation par le réseau de l'ISO produite, script `boot.ipxe` compris. Système lu par `http` (une image Ubuntu entière tient alors dans la mémoire du poste) ou `nfs`. Implicite avec `fog.generateIpxeMenu`, dont l'entrée charge ce script. |
 | `pxe.linux.url`, `pxe.linux.nfsPath` | — | Adresse web du dossier servi (absente : `http://SERVEUR/ntlike/NOM`) ; partage NFS (absent : `SERVEUR:/images/ntlike/NOM`). |
 | `pxe.linux.publish`, `pxe.linux.serverFolder`, `pxe.linux.folder` | `true`, —, — | Envoi au serveur par `fog.ssh` ; dossier du serveur (absent : `ntlike/NOM` sous la racine web de FOG) ; dossier de l'ordinateur ou partage (sans envoi : `{output}\PXE\NOM`). |
@@ -1965,8 +1965,8 @@ Ces codes ne viennent pas d'un preset, mais de `ntlike image convert`, `edit` et
 | `NTL-PXE-132` | Avertissement | WDS : aucun script iPXE (`ipxeBootFile` vide), les postes n'ont que l'entrée Windows et leur disque. |
 | `NTL-PXE-133` | Erreur | Origine des programmes iPXE : dossier, archive, http, https ou tftp attendu. |
 | `NTL-PXE-134` | Erreur | Durée du menu servi par WDS négative. |
-| `NTL-PXE-135` | Avertissement | IIS demandé, mais aucune adresse web dans le preset : rien à publier. |
-| `NTL-PXE-136` | Avertissement | IIS demandé, mais les fichiers partent vers le serveur FOG par SSH : rien à publier. |
+| `NTL-PXE-135` | Avertissement | IIS demandé sans adresse web, et sans entrée Windows pour un poste UEFI : rien à publier. |
+| `NTL-PXE-136` | Avertissement | IIS demandé, mais les fichiers partent vers le serveur FOG par SSH, sans entrée Windows pour un poste UEFI : rien à publier. |
 | `NTL-PXE-137` | Erreur | Dossier publié par IIS impossible (caractère interdit). |
 | `NTL-PXE-138` | Avertissement | IIS avec une adresse https : le site et son certificat doivent déjà exister. |
 | `NTL-PXE-139` | Avertissement | Aucun programme iPXE choisi : WDS garde les siens. |

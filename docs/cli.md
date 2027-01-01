@@ -2874,7 +2874,8 @@ ntlike pxe config serveur.ntlike.json -o pxe --dhcp wds
 ### `ntlike pxe files`
 
 Réunit les programmes iPXE que `Set-NtlikeWdsBoot.ps1` copie sur le serveur WDS : ceux du serveur FOG du preset, sinon ceux que FOG publie sur
-GitHub, dont l'empreinte est vérifiée. Avec les [options communes](#preset-source-et-espace-de-travail) :
+GitHub, dont l'empreinte est vérifiée. wimboot, qui démarre les images de WDS en UEFI, est téléchargé chez son éditeur s'il manque à l'origine. Avec les
+[options communes](#preset-source-et-espace-de-travail) :
 
 | Option | Description |
 |---|---|

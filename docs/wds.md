@@ -83,7 +83,8 @@ Pour installer Linux ou ouvrir le menu de FOG depuis un serveur WDS, sans perdre
    - **Programmes iPXE** : vide, ceux que FOG publie ; sinon un dossier ou une archive ;
    - **Démarrage** : l'entrée choisie d'office ;
    - **Montrer un menu** : sa durée, avec **Windows (WDS)** et **Disque local** ;
-   - **Publier par IIS** et **Dossier du serveur** : pour servir les fichiers de Linux depuis ce serveur.
+   - **Publier par IIS** : sert par le web les images de WDS, à cocher pour des postes UEFI (100 Mo en moins d'une seconde, contre 14 par TFTP), et les fichiers
+     de Linux du **Dossier du serveur**.
 3. **Générer…**, ou la construction, puis copier le dossier sur le serveur WDS et y lancer, en administrateur :
 
 ```powershell
@@ -91,9 +92,18 @@ Pour installer Linux ou ouvrir le menu de FOG depuis un serveur WDS, sans perdre
 .\Set-NtlikeWdsBoot.ps1 -Remove
 ```
 
-Le script se relance sans risque. `-Remove` remet les programmes de démarrage, les fichiers et IIS comme avant, sauf ce qui a été changé depuis, même si WDS a été désinstallé.
+| Poste | **Windows (WDS)** |
+|---|---|
+| BIOS | WDS reprend le poste, avec ses réglages et ses images. |
+| UEFI | Menu des images de démarrage activées dans WDS, sans ses postes prédéfinis ni son approbation des postes inconnus. Dans une séquence MDT, `%WDSServer%` est vide. |
 
-Un serveur donné par son nom est remplacé par son adresse à l'écriture des fichiers : les générer de nouveau si l'adresse change.
+- iPXE démarre sans touche. En BIOS, WDS demande ensuite F12 s'il est réglé ainsi ; pour l'éviter :
+  `wdsutil /Set-Server /PxePromptPolicy /Known:NoPrompt /New:NoPrompt`.
+- La tâche planifiée `NTLike-WDS` suit les images : ajoutées, aussitôt ; renommées, désactivées ou retirées, dans l'heure. Elle remet iPXE si WDS a remis
+  ses programmes. Son dernier passage est dans `%ProgramFiles%\NTLike\WDS\journal.txt`.
+- Un fichier changé à la main reste tel quel. Le script, relancé, le remplace et en garde une copie (`.old`).
+- `-Remove` remet les programmes, les fichiers et IIS comme avant, sauf ce qui a été changé depuis, même si WDS a été désinstallé.
+- Un serveur donné par son nom est remplacé par son adresse à l'écriture des fichiers : les générer de nouveau si l'adresse change.
 
 ## Kit réseau
 

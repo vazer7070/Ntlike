@@ -11,10 +11,10 @@ internal sealed class PxeWdsRuleCases : IRuleCaseSource
         ["PXE-132 aucun script"] = Case("NTL-PXE-132", Warning, "ipxeBootFile", (p, _) => p.Deployment.Pxe.IpxeBootFile = string.Empty),
         ["PXE-133 origine"] = Case("NTL-PXE-133", Error, "wds.bootFiles", (_, o) => o.BootFiles = "ftp://srv/ipxe"),
         ["PXE-134 durée"] = Case("NTL-PXE-134", Error, "wds.menuSeconds", (_, o) => o.MenuSeconds = -1),
-        ["PXE-135 rien à publier"] = Case("NTL-PXE-135", Warning, "wds.iis", (_, o) => o.Iis = true),
+        ["PXE-135 rien à publier"] = Case("NTL-PXE-135", Warning, "wds.iis", (_, o) => (o.Iis, o.WindowsEntry) = (true, false)),
         ["PXE-136 fichiers envoyés"] = Case("NTL-PXE-136", Warning, "wds.iis", (p, o) =>
         {
-            o.Iis = true;
+            (o.Iis, o.WindowsEntry) = (true, false);
             p.System = PresetSystem.Linux;
             p.Deployment.Pxe.Linux.Enabled = true;
             p.Deployment.Fog.Ssh = new() { Enabled = true, UserName = "ntlike", KeyFile = "cle", HostKeyFingerprint = "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU" };

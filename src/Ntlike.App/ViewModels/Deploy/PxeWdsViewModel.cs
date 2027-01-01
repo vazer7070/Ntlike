@@ -110,13 +110,15 @@ public sealed partial class PxeWdsViewModel(FogContext context) : FogSectionView
     internal IReadOnlyList<PlanStep> ProgramSteps(PxeSettings settings, string folder) =>
         IsChosen ? PxePlanner.ProgramSteps(CreatePlan(Copy()), settings, null, folder) : [];
 
-    /// <summary>Lance ces étapes.</summary>
-    internal async Task RunAsync(IReadOnlyList<PlanStep> steps, IProgress<FogProgress> progress, CancellationToken cancellationToken)
+    /// <summary>Lance ces étapes et rend leurs avertissements.</summary>
+    internal async Task<IReadOnlyList<string>> RunAsync(IReadOnlyList<PlanStep> steps, IProgress<FogProgress> progress, CancellationToken cancellationToken)
     {
         var hosted = new FogHostedContext(Context.Processes, Context.Files, Context.Tools, Context.Services, progress);
         foreach (var action in steps.SelectMany(s => s.Actions).OfType<HostedAction>())
         {
             await action.RunAsync(hosted, cancellationToken).ConfigureAwait(false);
         }
+
+        return hosted.Warnings;
     }
 }
