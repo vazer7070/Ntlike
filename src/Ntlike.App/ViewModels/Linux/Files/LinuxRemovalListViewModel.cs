@@ -23,8 +23,22 @@ public sealed partial class LinuxRemovalRow(LinuxRemovalListViewModel owner, str
 
 /// <summary>Chemins et motifs retirés, dans l'ordre : la dernière ligne qui désigne un élément l'emporte.</summary>
 /// <remarks>Vue : <c>Ntlike.Gui.Views.Linux.Files.LinuxRemovalListView</c>.</remarks>
-public sealed partial class LinuxRemovalListViewModel(ProjectSession session, Action changed) : ObservableObject
+public sealed partial class LinuxRemovalListViewModel : ObservableObject
 {
+    private readonly ProjectSession _session;
+    private readonly Action _changed;
+
+    public LinuxRemovalListViewModel(ProjectSession session, Action changed)
+    {
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+        _changed = changed ?? throw new ArgumentNullException(nameof(changed));
+        Rows.CollectionChanged += (_, _) =>
+        {
+            MoveUpCommand.NotifyCanExecuteChanged();
+            MoveDownCommand.NotifyCanExecuteChanged();
+        };
+    }
+
     public ObservableCollection<LinuxRemovalRow> Rows { get; } = [];
 
     /// <summary>Lignes sélectionnées, fournies par la vue.</summary>
@@ -38,7 +52,7 @@ public sealed partial class LinuxRemovalListViewModel(ProjectSession session, Ac
 
     public string Header => Rows.Count == 0 ? "À retirer" : $"À retirer ({Rows.Count})";
 
-    private List<string> Lines => session.Preset.Linux.Files.Remove;
+    private List<string> Lines => _session.Preset.Linux.Files.Remove;
 
     /// <summary>Relit le preset et ses remarques.</summary>
     public void Refresh()
@@ -114,8 +128,6 @@ public sealed partial class LinuxRemovalListViewModel(ProjectSession session, Ac
         var index = Rows.IndexOf(Selection[0]);
         Rows.Move(index, index + delta);
         Store();
-        MoveUpCommand.NotifyCanExecuteChanged();
-        MoveDownCommand.NotifyCanExecuteChanged();
     }
 
     private void Store()
@@ -123,6 +135,6 @@ public sealed partial class LinuxRemovalListViewModel(ProjectSession session, Ac
         Lines.Clear();
         Lines.AddRange(Rows.Select(r => r.Pattern));
         OnPropertyChanged(nameof(Header));
-        changed();
+        _changed();
     }
 }
