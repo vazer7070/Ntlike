@@ -196,7 +196,8 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
   champ qui n'accepte qu'un autre texte se déclare dans `OtherTexts`.
 - Dans le même passage, `ChoiceAudit` actionne chaque case, bouton radio, liste, section repliée et mot de passe **par le contrôle**,
   comme un clic, puis compare ce qu'il montre avec ce que le programme a reçu. Un test qui écrit la propriété du ViewModel ne voit pas
-  une liaison muette. Un refus voulu se déclare dans `IsRefusal`.
+  une liaison muette. Un refus voulu se déclare dans `IsRefusal`. Chaque choix d'une liste courte est fait tour à tour, et ce qu'il
+  montre alors (champs, cases, sections) est essayé avant le suivant.
 - `GestureTests` lit le résultat du même passage (`WindowWalk`), qui fait aussi chaque **geste** :
   - boutons, liens et entrées de menu (`ButtonAudit`) : ni erreur, ni travail sans fin, un effet visible. Un bouton gris alors que sa
     commande est possible échoue (`NotifyCanExecuteChanged` oublié), comme un bouton qu'aucun scénario ne rend utilisable. Les raisons
@@ -204,11 +205,18 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
   - en-têtes de colonne (`SortAudit`) : l'ordre suit ce que la colonne montre. Une version, un nom numéroté ou un compte écrit en
     toutes lettres se trie par `NaturalText` ou par sa valeur, avec `SortMemberPath`.
   - raccourcis et Tab (`KeyAudit`), dépôts de fichiers (`DropAudit`), fenêtres secondaires (`DialogAudit`).
+  - gestes propres aux listes (`ListAudit`) : case d'un tableau ouverte par F2 (les raccourcis de la liste ne touchent alors que le texte,
+    Échap rend la case, Entrée l'écrit), lignes choisies cochées ensemble, liste qui sert de menu, arborescence, date, onglet intérieur,
+    Entrée dans un champ.
+  - `EveryControlIsReached` compare les contrôles liés écrits dans les vues avec ceux que le passage complet a essayés : un champ
+    qu'aucun scénario ne montre échoue. Il faut un scénario, ou une raison dans `KnownUnreached`.
   - Un nouveau service qui touche l'ordinateur ou le réseau se remplace dans `GestureDoubles` : tous les boutons sont actionnés.
   - Le passage ordinaire ne joue que les scénarios de `WindowWalk.Usual`, qui montrent la plupart des contrôles en quelques minutes.
-    `NTLIKE_GUI_WALK=tout` les joue tous, avec chaque état des fenêtres secondaires (36 minutes sur quatre processeurs) : lui seul
-    dit qu'un bouton n'est jamais utilisable. À lancer après l'ajout d'une page, d'un bouton ou d'un scénario. Le programme y garde moins
-    de 1 Go, mais Wine ne rend pas la mémoire de ses polices : jusqu'à 10 Go, donc un seul passage complet à la fois.
+    Ceux de `Brief` y ajoutent la saisie, les choix et les listes des champs que les premiers n'ont pas.
+    `NTLIKE_GUI_WALK=tout` les joue tous, avec chaque état des fenêtres secondaires (40 minutes sur quatre processeurs) : lui seul
+    dit qu'un bouton n'est jamais utilisable. À lancer après l'ajout d'une page, d'un bouton ou d'un scénario. Le programme y garde
+    moins de 1 Go, mais Wine ne rend pas la mémoire de ses polices : jusqu'à 10 Go, donc un seul passage complet à la fois.
+  - `NTLIKE_GUI_WALK=saisie` joue tous les scénarios, sans les boutons ni les touches : 20 minutes, après l'ajout d'un champ ou d'une liste.
   - `NTLIKE_GUI_WALK=image,vide` limite le passage à ces scénarios, pour mettre au point un essai ; « dialogues » désigne les fenêtres
     secondaires. `NTLIKE_GUI_WALK_LOG=FICHIER` suit le passage et finit par les scénarios où chaque geste est possible (lignes « OU ») :
     de quoi refaire `Usual`.

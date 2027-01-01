@@ -84,6 +84,44 @@ internal sealed class DropAudit
         }
     }
 
+    /// <summary>Une fenêtre secondaire qui attend un dépôt : elle prend une image, ou son curseur l'interdit ; un texte ne change rien.</summary>
+    public void DropOn(Window window, string state)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        if (!window.AllowDrop)
+        {
+            return;
+        }
+
+        var place = $"{window.GetType().Name} | {state}";
+        var accepted = Targets[place] = [];
+
+        // L'image en dernier : la fenêtre la lit encore un instant après le dépôt.
+        foreach (var (kind, data) in Loads.Where(l => l.Name is "une image" or "un texte").OrderBy(l => l.Name == "une image"))
+        {
+            var before = ButtonAudit.Picture(string.Empty);
+            var load = data is string text ? new DataObject(DataFormats.UnicodeText, text) : new DataObject(DataFormats.FileDrop, data);
+            var over = Raise(window, load, DragDrop.PreviewDragOverEvent, DragDrop.DragOverEvent);
+            var isPromised = over is { Handled: true, Effects: not DragDropEffects.None };
+            if (over.Handled && !isPromised)
+            {
+                continue;
+            }
+
+            Raise(window, load, DragDrop.PreviewDropEvent, DragDrop.DropEvent);
+            var hasEffect = WpfHost.PumpWhile(() => ButtonAudit.Picture(string.Empty) == before, TimeSpan.FromMilliseconds(isPromised ? 2000 : 30));
+            if (hasEffect != isPromised)
+            {
+                Problems.Add($"{place}, {kind} : {(hasEffect ? "le dépôt change la fenêtre" : "le dépôt n'a pas d'effet")}");
+            }
+
+            if (hasEffect)
+            {
+                accepted.Add(kind);
+            }
+        }
+    }
+
     private bool Drop(GuiSession session, UIElement element, object data, string place, GestureDoubles doubles)
     {
         session.TakeProblems();

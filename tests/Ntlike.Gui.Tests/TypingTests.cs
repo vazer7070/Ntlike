@@ -25,7 +25,7 @@ public class TypingTests
     {
         var (fields, problems) = (WindowWalk.Everywhere.Fields, WindowWalk.Everywhere.TypingProblems);
 
-        Assert.True(fields.Count > 200, $"{fields.Count} champs seulement.");
+        Assert.True(WindowWalk.IsPartial || fields.Count > 200, $"{fields.Count} champs seulement.");
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
@@ -37,7 +37,7 @@ public class TypingTests
         var tried = string.Join(", ", choices.Kinds.Select(k => $"{k.Value} {k.Key}"));
 
         Assert.True(choices.Problems.Count == 0, string.Join(Environment.NewLine, choices.Problems));
-        Assert.True(new[] { nameof(CheckBox), nameof(ComboBox), nameof(ListBox), nameof(RadioButton), nameof(PasswordBox), nameof(Expander) }.All(choices.Kinds.ContainsKey) && choices.Kinds.Values.Sum() > 400, tried);
+        Assert.True(WindowWalk.IsPartial || new[] { nameof(CheckBox), nameof(ComboBox), nameof(ListBox), nameof(RadioButton), nameof(PasswordBox), nameof(Expander) }.All(choices.Kinds.ContainsKey) && choices.Kinds.Values.Sum() > 400, tried);
     }
 
     /// <summary>Un raccourci, un bouton et la fermeture laissent le focus dans le champ : sa saisie est écrite d'abord.</summary>

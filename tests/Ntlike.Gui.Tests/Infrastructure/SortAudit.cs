@@ -119,6 +119,14 @@ internal sealed partial class SortAudit
         {
             if (ticks.TryGetValue(item, out var before) && before != state)
             {
+                if (!isAgain)
+                {
+                    // Le calcul du preset a pu finir entre-temps : la même colonne, triée une seconde fois, ne doit plus rien changer.
+                    column.SortDirection = null;
+                    Sort(grid, header, key, scenario, isAgain: true);
+                    return;
+                }
+
                 Problems.Add($"{key} [{scenario}] : une case ne suit pas sa ligne ({before} devient {state})");
                 break;
             }

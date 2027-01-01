@@ -43,6 +43,14 @@ internal sealed class WindowWalk
         "linux-systeme-erreurs", "linux-installation", DialogsName,
     ];
 
+    /// <summary>Scénarios de plus au passage ordinaire, pour la saisie, les choix et les listes seulement : ils montrent des champs que les autres n'ont pas.</summary>
+    private static readonly string[] Brief =
+    [
+        "guide-linux", "guide", "linux-peripheriques-erreurs", "linux-support", "fog-tache", "linux-hote-programmes", "linux-noyau", "finition", "linux-reseau",
+        "integration-manuel", "fog-identite", "linux-navigateurs", "essai-reglages", "linux-sortie", "linux-paquets", "modele-kit-deploiement-reseau-winpe",
+        "linux-installation-raid", "linux-scripts", "recherche-ouverte",
+    ];
+
     /// <summary>Scénario des raccourcis de la fenêtre.</summary>
     private const string WindowKeys = "boutons";
 
@@ -55,12 +63,20 @@ internal sealed class WindowWalk
     /// <summary>Scénarios choisis un par un : les seuils ne valent plus.</summary>
     public static bool IsPartial { get; } = Asked.Length > 0 && !IsComplete;
 
+    /// <summary>« saisie » : tous les scénarios, sans les boutons, les touches ni les dépôts.</summary>
+    public static bool IsTyping { get; } = Asked is ["saisie"];
+
     public static bool IsUsual => !IsComplete && !IsPartial;
 
-    private static bool Includes(string scenario) => IsComplete || (IsPartial ? Asked : Usual).Contains(scenario);
+    private static bool Includes(string scenario) => IsComplete || IsTyping || (IsPartial ? Asked : Usual).Contains(scenario) || IsBrief(scenario);
+
+    private static bool IsBrief(string scenario) => IsTyping || (IsUsual && Brief.Contains(scenario));
 
     /// <summary>Scénarios où chaque geste est possible, notés avec le suivi du parcours : ils servent à choisir <see cref="Usual"/>.</summary>
     private static readonly SortedDictionary<string, SortedSet<string>> Places = new(StringComparer.Ordinal);
+
+    /// <summary>Contrôles liés que le parcours a essayés : vue, type et propriété, comme dans le XAML.</summary>
+    public static HashSet<string> Reached { get; } = new(StringComparer.Ordinal);
 
     private static readonly Lazy<WindowWalk> Done = new(() =>
     {
@@ -68,6 +84,12 @@ internal sealed class WindowWalk
         foreach (var scenario in GuiScenario.All.Where(s => Includes(s.Name)))
         {
             WpfHost.Run(() => walk.Visit(scenario));
+            if (IsBrief(scenario.Name))
+            {
+                walk.TraceProblems();
+                continue;
+            }
+
             for (var i = 0; i < (IsComplete ? 3 : 1) && WpfHost.Run(() => walk.Retry(scenario)); i++)
             {
             }
@@ -85,6 +107,11 @@ internal sealed class WindowWalk
         foreach (var (what, where) in Places)
         {
             Trace($"OU {what} => {string.Join(',', where)}");
+        }
+
+        foreach (var control in Reached.Order(StringComparer.Ordinal))
+        {
+            Trace("VU " + control);
         }
 
         return walk;
@@ -115,9 +142,21 @@ internal sealed class WindowWalk
         where.Add(scenario);
     }
 
+    public static void Reach(DependencyObject element, string kind, Binding? binding)
+    {
+        if (binding?.Path?.Path is { } path)
+        {
+            Reached.Add($"{ButtonAudit.ViewOf(element)} | {kind} | {path[(path.LastIndexOf('.') + 1)..]}");
+        }
+    }
+
     private static bool IsTraced { get; } = Environment.GetEnvironmentVariable("NTLIKE_GUI_WALK_LOG") is { Length: > 0 };
 
-    private WindowWalk() => Dialogs = new DialogAudit(this);
+    private WindowWalk()
+    {
+        Dialogs = new DialogAudit(this);
+        Lists = new ListAudit(Keys);
+    }
 
     public static WindowWalk Everywhere => Done.Value;
 
@@ -135,6 +174,8 @@ internal sealed class WindowWalk
 
     public DropAudit Drops { get; } = new();
 
+    public ListAudit Lists { get; }
+
     public DialogAudit Dialogs { get; }
 
     /// <summary>Durée de chaque sorte de geste, pour juger ce que coûte le parcours.</summary>
@@ -142,7 +183,7 @@ internal sealed class WindowWalk
 
     /// <summary>Ce que le parcours a essayé, et ce que chaque sorte de geste a coûté.</summary>
     private string Summary() =>
-        $"Parcours : {Fields.Count} champs, {Choices.Kinds.Values.Sum()} choix, {Buttons.Pressed} boutons, {Sorts.Sorted.Count} colonnes, {Keys.Shortcuts.Count} raccourcis, {Keys.DoubleClicks.Count} doubles clics, {Keys.Stops} arrêts de Tab, {Drops.Targets.Count} zones de dépôt, {Dialogs.Opened} fenêtres. "
+        $"Parcours : {Fields.Count} champs, {Choices.Kinds.Values.Sum()} choix, {Buttons.Pressed} boutons, {Sorts.Sorted.Count} colonnes, {Keys.Shortcuts.Count} raccourcis, {Keys.DoubleClicks.Count} doubles clics, {Lists.Kinds.Values.Sum()} gestes de liste, {Keys.Stops} arrêts de Tab, {Drops.Targets.Count} zones de dépôt, {Dialogs.Opened} fenêtres. "
         + $"Processeur {Cpu.TotalSeconds:0} s, mémoire {GC.GetTotalMemory(false) / 1_000_000} Mo au plus {_peak} Mo, {Environment.WorkingSet / 1_000_000} Mo avec le système. "
         + string.Join(", ", Times.OrderByDescending(t => t.Value).Select(t => $"{t.Key} {t.Value.TotalSeconds:0} s ({Processor.GetValueOrDefault(t.Key).TotalSeconds:0} s)"));
 
@@ -158,7 +199,7 @@ internal sealed class WindowWalk
     /// <summary>Ce que le dernier scénario a relevé : le journal le garde si le parcours est coupé.</summary>
     private void TraceProblems()
     {
-        var problems = new[] { TypingProblems, Choices.Problems, Buttons.Problems, Sorts.Problems, Keys.Problems, Drops.Problems }.SelectMany(p => p).ToList();
+        var problems = new[] { TypingProblems, Choices.Problems, Buttons.Problems, Sorts.Problems, Keys.Problems, Drops.Problems, Lists.Problems }.SelectMany(p => p).ToList();
         foreach (var problem in problems.Count > _shown ? problems.Where(_traced.Add) : [])
         {
             Trace("PROBLEME " + problem.ReplaceLineEndings(" // "));
@@ -187,6 +228,7 @@ internal sealed class WindowWalk
         using var session = new GuiSession(doubles.Protect(scenario), Tall);
         var pages = session.Host.Main.VisiblePages.Where(scenario.Concerns).ToList();
         var waiting = new List<(PageViewModel Page, int Tab)>();
+        var isBrief = IsBrief(scenario.Name);
         foreach (var page in pages)
         {
             var name = GuiSession.ShortName(page);
@@ -197,21 +239,45 @@ internal sealed class WindowWalk
                 Times["affichage"] = Times.GetValueOrDefault("affichage") + watch.Elapsed;
                 Processor["affichage"] = Processor.GetValueOrDefault("affichage") + Cpu - cpu;
 
+                if (isBrief)
+                {
+                    TypeAndChoose(session, scenario, report, name);
+                    if (!scenario.StaysBusy)
+                    {
+                        Time("listes", () => Lists.TryAll(session, page, report.Tab, scenario.Name, doubles, () => TypeAndChoose(session, scenario, report, name)));
+                    }
+
+                    session.Return(page, report.Tab);
+                    TypingProblems.AddRange(session.TakeExceptions().Select(e => $"{report.Name} ({scenario.Name}) : {e}"));
+                    watch.Restart();
+                    cpu = Cpu;
+                    continue;
+                }
+
                 // La saisie peut griser un bouton, comme « Importer » : il sera actionné dans une fenêtre neuve.
                 Time("boutons", () => Buttons.Look(session.Window, name, scenario.Name));
+
+                // Une touche peut fermer le panneau que le scénario montre : ses champs passent avant, et ce qu'elle ouvre après.
+                TypeAndChoose(session, scenario, report, name);
+                session.Return(page, report.Tab);
+                TypingProblems.AddRange(session.TakeExceptions().Select(e => $"{report.Name} ({scenario.Name}) : {e}"));
+
+                // Un nombre refuse les lettres : WPF l'écrit, et ce n'est pas un problème de la suite.
+                session.TakeProblems();
                 if (!scenario.StaysBusy)
                 {
                     Time("tris", () => Sorts.SortAll(session, name, scenario.Name));
                     Time("tabulation", () => Keys.WalkTabs(session, session.FindView(page)!, name, scenario.Name));
 
-                    // Avant les touches : Entrée ouvre un détail à la place de la liste.
+                    // Avant les touches : Entrée ouvre un détail à la place de la liste, et Échap ferme un panneau.
+                    Time("listes", () => Lists.TryAll(session, page, report.Tab, scenario.Name, doubles, () => TypeAndChoose(session, scenario, report, name)));
+                    session.Return(page, report.Tab);
                     Time("doubles clics", () => Keys.DoubleClickAll(session, name, scenario.Name, doubles));
                     Time("touches", () => Keys.PressAll(session, page, report.Tab, scenario.Name));
                 }
 
                 session.Return(page, report.Tab);
-                Time("saisie", () => TypeAll(session, scenario, report));
-                Time("choix", () => Choices.TryAll(session.Window, name, scenario.Name));
+                TypeAndChoose(session, scenario, report, name);
                 session.Return(page, report.Tab);
                 TypingProblems.AddRange(session.TakeExceptions().Select(e => $"{report.Name} ({scenario.Name}) : {e}"));
                 if ((Buttons.Look(session.Window, name, scenario.Name) | Drops.Look(session, name, scenario.Name)) && !waiting.Contains((page, report.Tab)))
@@ -279,6 +345,14 @@ internal sealed class WindowWalk
         return Buttons.Missed.Count() < before && Buttons.MissedPages(scenario.Name).Count > 0;
     }
 
+    private void TypeAndChoose(GuiSession session, GuiScenario scenario, PageReport report, string page)
+    {
+        Time("saisie", TypeAll);
+        Time("choix", () => Choices.TryAll(session.Window, page, scenario.Name, TypeAll));
+
+        void TypeAll() => this.TypeAll(session.Window, report.Name, scenario.Name);
+    }
+
     private void Time(string kind, Action action)
     {
         var (watch, cpu) = (System.Diagnostics.Stopwatch.StartNew(), Cpu);
@@ -300,16 +374,18 @@ internal sealed class WindowWalk
         }
     }
 
-    private void TypeAll(GuiSession session, GuiScenario scenario, PageReport report)
+    /// <summary>Tape dans chaque champ de la fenêtre qui ne l'a pas encore été.</summary>
+    public void TypeAll(Window window, string place, string scenario)
     {
-        foreach (var box in FieldsOf(session.Window).ToList())
+        foreach (var box in FieldsOf(window).ToList())
         {
             if (Describe(box) is not { } field)
             {
                 continue;
             }
 
-            Note("champ " + field.Key, scenario.Name);
+            Note("champ " + field.Key, scenario);
+            Reach((DependencyObject?)(box.TemplatedParent as ComboBox) ?? box, box.TemplatedParent is ComboBox ? nameof(ComboBox) : nameof(TextBox), field.Binding);
             if (!Fields.Add(field.Key) || !box.IsVisible)
             {
                 continue;
@@ -322,7 +398,7 @@ internal sealed class WindowWalk
             // Une liste modifiable complète la saisie avec la casse de ses éléments.
             if (!string.Equals(box.Text, text, box.TemplatedParent is ComboBox ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             {
-                TypingProblems.Add($"{report.Name} ({scenario.Name}), « {field.Label} », {field.Property} : « {text} » devient « {box.Text} »");
+                TypingProblems.Add($"{place} ({scenario}), « {field.Label} », {field.Property} : « {text} » devient « {box.Text} »");
             }
 
             box.Text = before;
@@ -334,7 +410,7 @@ internal sealed class WindowWalk
         LayoutAudit.VisibleElements(window).OfType<TextBox>().Where(b => b is { IsEnabled: true, IsReadOnly: false });
 
     /// <summary>Propriété liée et libellé, ou null si le champ n'est pas lié.</summary>
-    private static (string Key, string Property, string Label)? Describe(TextBox box)
+    private static (string Key, string Property, string Label, Binding Binding)? Describe(TextBox box)
     {
         var owner = box.TemplatedParent as ComboBox;
         var binding = owner is null
@@ -347,7 +423,7 @@ internal sealed class WindowWalk
 
         var property = $"{source.GetType().Name}.{binding.ResolvedSourcePropertyName}";
         var label = AutomationProperties.GetName((DependencyObject?)owner ?? box);
-        return ($"{property}|{label}", property, label);
+        return ($"{property}|{label}", property, label, binding.ParentBinding);
     }
 
     /// <summary>

@@ -150,7 +150,7 @@ internal sealed partial class ButtonAudit
         }
     }
 
-    /// <summary>« Ajouter » attend un texte : le champ voisin est rempli, puis le bouton actionné.</summary>
+    /// <summary>« Ajouter » attend un texte ou une ligne cochée : le champ voisin est rempli, ou une ligne cochée, puis le bouton actionné.</summary>
     private void PressFilled(GuiSession session, PageViewModel page, int tab, string scenario, GestureDoubles doubles)
     {
         var name = GuiSession.ShortName(page);
@@ -165,7 +165,7 @@ internal sealed partial class ButtonAudit
             }
 
             next.Known.CountFill(scenario);
-            if (FieldBeside(next.Button) is { } box && Fill(box, () => next.Button.IsEnabled))
+            if ((FieldBeside(next.Button) is { } box && Fill(box, () => next.Button.IsEnabled)) || TickBeside(next.Button))
             {
                 Remember(next.Button, name, scenario);
                 next.Known.Count(scenario);
@@ -411,6 +411,31 @@ internal sealed partial class ButtonAudit
         return null;
     }
 
+    /// <summary>Coche la première ligne libre des listes de la même vue ; faux, et la case reprend son état, si le bouton reste gris.</summary>
+    private static bool TickBeside(FrameworkElement button)
+    {
+        DependencyObject? view = button;
+        while (view is not null and not UserControl and not Window)
+        {
+            view = Parent(view);
+        }
+
+        foreach (var box in view is UserControl ? LayoutAudit.VisibleElements(view).OfType<CheckBox>().Where(b => b is { IsEnabled: true, IsChecked: false } && IsInRow(b)).Take(1).ToList() : [])
+        {
+            box.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+            Settle();
+            if (button.IsEnabled)
+            {
+                return true;
+            }
+
+            box.SetCurrentValue(ToggleButton.IsCheckedProperty, false);
+            Settle();
+        }
+
+        return false;
+    }
+
     /// <summary>Écrit un exemple après l'autre jusqu'à ce que la commande soit possible ; sinon, le champ reprend son texte.</summary>
     internal static bool Fill(TextBox box, Func<bool> isPossible)
     {
@@ -433,7 +458,9 @@ internal sealed partial class ButtonAudit
             return true;
         }
 
+        // Une recherche remontre alors ses lignes.
         box.Text = before;
+        WpfHost.Pump(TimeSpan.FromMilliseconds(binding is { Delay: > 0 and var wait } ? wait + 30 : 1));
         return false;
     }
 
@@ -581,7 +608,8 @@ internal sealed partial class ButtonAudit
             host.Processes.Requests.Count, host.Main.Log.Entries.Count, FocusManager.GetFocusedElement(session.Window)?.GetHashCode()));
     }
 
-    private static string Picture(string outside)
+    /// <param name="outside">Ce que la fenêtre a demandé au reste du programme.</param>
+    public static string Picture(string outside)
     {
         var text = new StringBuilder(outside).AppendLine();
         foreach (var source in PresentationSource.CurrentSources.OfType<PresentationSource>().ToList())

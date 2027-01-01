@@ -40,6 +40,7 @@ public partial class GestureTests
         ("SendCommand", "dossier de pilotes introuvable", "dossier d'exemple, absent du disque"),
         ("ComputeHashCommand", "Fichier introuvable", "programme d'exemple, absent du disque"),
         ("AddCommand", "Le paquet ne contient aucun pilote", "fichier simulé"),
+        ("DriverPacksView", "Archive .zip illisible", "fichier simulé"),
         ("", "Le fichier a changé sur le serveur", "serveur simulé, d'une autre taille"),
         ("PxeView", "Nom introuvable", "le réseau simulé n'a aucun serveur"),
         ("ResumeCommand", "Ce plan est un aperçu", "plan d'exemple, sans secret"),
@@ -72,8 +73,8 @@ public partial class GestureTests
     private const string AlreadySo = "la ligne choisie est déjà dans cet état";
     private const string AlreadyShown = "la page demandée est déjà affichée";
     private const string Instant = "le travail des doublures est fini aussitôt : rien à arrêter";
-    private const string NoneChecked = "il faut cocher une ligne ; le choix des lignes est annulé avant les boutons";
     private const string Unused = "aucune page ne montre cette vue";
+    private const string SeveralLines = "PostSetupListTests les actionne : ils demandent plusieurs lignes choisies, et le parcours n'en choisit qu'une";
     private const string FakeWork = "le travail de l'exemple est une doublure";
 
     /// <summary>Boutons dont l'effet ne se voit pas ici : vue et commande, puis raison.</summary>
@@ -83,6 +84,7 @@ public partial class GestureTests
         ["DriverPackSearchView | AddCommand"] = "le pack choisi est déjà dans la liste",
         ["InstalledUpgradeView | CheckCommand"] = SameAnswer,
         ["AdditionsView | RefreshCommand"] = SameAnswer,
+        ["ApplyView | RefreshCommand"] = "seule la place libre du disque change, quand un autre programme écrit",
         ["CapabilityAdditionsView | RefreshCommand"] = SameAnswer,
         ["ComposeView | CheckAllCommand"] = SameAnswer,
         ["FogHostSyncView | CheckCommand"] = SameAnswer,
@@ -153,10 +155,6 @@ public partial class GestureTests
         ["OfflineJoinView | StopCommand"] = Instant,
         ["SoftwareView | CancelHashCommand"] = Instant,
         ["SoftwareView | CancelScanCommand"] = Instant,
-        ["DriverPacksView | AddCheckedCommand"] = NoneChecked,
-        ["LinuxPackageSearchView | AddCommand"] = NoneChecked,
-        ["LinuxSoftwareCatalogView | AddCommand"] = NoneChecked,
-        ["SoftwareCatalogView | AddCommand"] = NoneChecked,
         ["ApplyView | ForgetPromptedSecretsCommand"] = "aucune doublure ne demande de mot de passe pendant une construction",
         ["ApplyView | ShowArtifactCommand"] = "aucun fichier n'est construit",
         ["FogReportDetailView | OpenImageReportCommand"] = "le rapport de l'exemple n'a pas celui de son image",
@@ -170,6 +168,22 @@ public partial class GestureTests
         ["ChecklistView | CheckVisibleCommand"] = Unused,
         ["ChecklistView | ClearFiltersCommand"] = Unused,
         ["ChecklistView | UncheckVisibleCommand"] = Unused,
+    };
+
+    /// <summary>Contrôles qu'aucun scénario ne montre : vue, type et propriété, puis raison.</summary>
+    private static readonly Dictionary<string, string> KnownUnreached = new(StringComparer.Ordinal)
+    {
+        ["BatchEditView | CheckBox | ContinueOnError"] = SeveralLines,
+        ["BatchEditView | CheckBox | Enabled"] = SeveralLines,
+        ["BatchEditView | ComboBox | StageIndex"] = SeveralLines,
+        ["ChecklistView | CheckBox | HideUnavailable"] = Unused,
+        ["ChecklistView | CheckBox | IsChecked"] = Unused,
+        ["ChecklistView | CheckBox | ShowCheckedOnly"] = Unused,
+        ["ChecklistView | ComboBox | SelectedCategory"] = Unused,
+        ["ChecklistView | DataGrid | SelectedItem"] = Unused,
+        ["ChecklistView | TextBox | SearchText"] = Unused,
+        ["FogHostSyncView | CheckBox | IsChecked"] = "« Renommer », essayé avant, vide la liste des écarts",
+        ["FogReportsView | KeyBinding | RefreshCommand"] = "Entrée fait ce que fait « Actualiser », et son champ ne se montre que pour les rapports d'un dossier",
     };
 
     [Fact]
@@ -209,6 +223,23 @@ public partial class GestureTests
 
         Assert.True(!WindowWalk.IsComplete || unused.Count + lost.Count == 0, string.Join(Environment.NewLine, unused.Concat(lost)) + Environment.NewLine + "Toujours gris : " + string.Join(Environment.NewLine, buttons.NeverEnabled));
         Assert.True(WindowWalk.IsPartial || buttons.Pressed > (WindowWalk.IsComplete ? 800 : 400), $"{buttons.Pressed} boutons seulement.");
+    }
+
+    /// <summary>
+    /// Champs, cases, listes et raccourcis écrits dans les vues : le passage complet les atteint tous, ou dit pourquoi. Sans cela, un contrôle
+    /// qu'aucun scénario ne montre ne serait jamais essayé, et rien ne le dirait.
+    /// </summary>
+    [Fact]
+    public void EveryControlIsReached()
+    {
+        var walk = WindowWalk.Everywhere;
+        var written = WrittenControls();
+        var unreached = written.Where(c => !WindowWalk.Reached.Any(r => c.IsShared ? r[r.IndexOf(" | ", StringComparison.Ordinal)..] == c.Name[c.Name.IndexOf(" | ", StringComparison.Ordinal)..] : r == c.Name))
+            .Select(c => c.Name).ToList();
+
+        Assert.True(written.Count > 700, $"{written.Count} contrôles lus.");
+        Assert.True(!WindowWalk.IsComplete || unreached.All(KnownUnreached.ContainsKey), string.Join(Environment.NewLine, unreached.Where(u => !KnownUnreached.ContainsKey(u))));
+        Assert.NotNull(walk);
     }
 
     [Fact]
@@ -257,6 +288,17 @@ public partial class GestureTests
         Assert.True(WindowWalk.IsPartial || dialogs.Opened > 40, $"{dialogs.Opened} ouvertures seulement.");
     }
 
+    /// <summary>Cases de tableau, lignes cochées ensemble, listes qui servent de menu, arborescences, dates, onglets intérieurs, Entrée dans un champ.</summary>
+    [Fact]
+    public void EveryListGestureWorks()
+    {
+        var lists = WindowWalk.Everywhere.Lists;
+        var tried = string.Join(", ", lists.Kinds.Select(k => $"{k.Value} {k.Key}"));
+
+        Assert.True(lists.Problems.Count == 0, string.Join(Environment.NewLine, lists.Problems));
+        Assert.True(WindowWalk.IsPartial || lists.Kinds.Count == ListAudit.KindCount, tried);
+    }
+
     [Fact]
     public void EveryDropReachesThePage()
     {
@@ -286,6 +328,44 @@ public partial class GestureTests
         }
 
         return buttons.Distinct().ToList();
+    }
+
+    /// <summary>Contrôles à saisir ou à choisir et raccourcis écrits dans les vues, nommés comme <see cref="WindowWalk.Reached"/>.</summary>
+    private static List<(string Name, bool IsShared)> WrittenControls()
+    {
+        var assembly = typeof(GestureTests).Assembly;
+        var controls = new List<(string, bool)>();
+        foreach (var name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("vue/", StringComparison.Ordinal)))
+        {
+            using var stream = assembly.GetManifestResourceStream(name)!;
+            var root = XDocument.Load(stream).Root!;
+            foreach (var element in root.Descendants().Where(e => e.Name.NamespaceName == Presentation))
+            {
+                var bindings = (element.Name.LocalName switch
+                {
+                    "TextBox" when (string?)element.Attribute("IsReadOnly") != "True" => ["Text"],
+                    "ComboBox" => ["SelectedItem", "SelectedValue", "SelectedIndex", "Text"],
+                    "ListBox" or "DataGrid" or "TabControl" => ["SelectedItem", "SelectedValue", "SelectedIndex"],
+                    "CheckBox" or "RadioButton" or "ToggleButton" => ["IsChecked"],
+                    "PasswordBox" => ["PasswordBoxAssistant.BoundPassword"],
+                    "Expander" => ["IsExpanded"],
+                    "DatePicker" => ["SelectedDate"],
+                    "KeyBinding" when element.Parent?.Parent != root => ["Command"],
+                    _ => Array.Empty<string>(),
+                }).Select(p => element.Attributes().FirstOrDefault(a => a.Name.LocalName == p)?.Value).OfType<string>().ToList();
+                if (bindings.Count == 0 && element.Name.LocalName == "ComboBox" && (string?)element.Attribute("ItemsSource") is { } items)
+                {
+                    bindings.Add(items);
+                }
+
+                foreach (var path in bindings.Where(b => !b.Contains("ElementName", StringComparison.Ordinal) && !b.Contains("Mode=OneWay", StringComparison.Ordinal)).Select(b => BindingPath().Match(b)).Where(m => m.Success).Select(m => m.Groups[1].Value))
+                {
+                    controls.Add(($"{Path.GetFileNameWithoutExtension(name[4..])} | {element.Name.LocalName} | {path[(path.LastIndexOf('.') + 1)..]}", root.Name.LocalName == "ResourceDictionary"));
+                }
+            }
+        }
+
+        return controls.Distinct().ToList();
     }
 
     [GeneratedRegex(@"\{Binding\s+(?:Path=)?([\w.]+)")]

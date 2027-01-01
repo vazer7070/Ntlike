@@ -117,6 +117,7 @@ public class ConversionDialogTests
                     viewModel.Target = viewModel.Targets.First(t => t.Value.Format == InstallImageFormat.Swm).Value;
                     break;
                 case "iso":
+                case "reunion":
                     viewModel.Target = viewModel.Targets.First(t => t.Value.Result == ConversionResult.Iso).Value;
                     break;
                 case "disque":

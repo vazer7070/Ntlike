@@ -52,6 +52,7 @@ internal sealed class KeyAudit
             foreach (var binding in bindings)
             {
                 WindowWalk.Note($"touche {name} | {Gesture(binding)}", scenario);
+                WindowWalk.Reach(owner, nameof(KeyBinding), BindingOperations.GetBinding(binding, InputBinding.CommandProperty));
                 var key = $"{name} | {Gesture(binding)}";
                 foreach (var state in StatesOf(owner).Where(s => !_tried.Contains($"{key} {s} True") && _attempts.GetValueOrDefault(key + s) < MaximumAttempts))
                 {
@@ -142,7 +143,7 @@ internal sealed class KeyAudit
     private static bool AnswersToDoubleClick(Selector list) =>
         list.InputBindings.OfType<MouseBinding>().Any(b => b.MouseAction == MouseAction.LeftDoubleClick) || HasHandler(list, Control.MouseDoubleClickEvent);
 
-    private static bool HasHandler(UIElement element, RoutedEvent routed)
+    internal static bool HasHandler(UIElement element, RoutedEvent routed)
     {
         var store = typeof(UIElement).GetProperty("EventHandlersStore", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(element);
         return store?.GetType().GetMethod("GetRoutedEventHandlers", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.Invoke(store, [routed]) is Array { Length: > 0 };
@@ -309,6 +310,13 @@ internal sealed class KeyAudit
 
         session.TakeProblems();
         var preset = session.Json();
+
+        // Un calcul fini entre-temps a pu refaire les lignes, et la touche irait à une case qui n'est plus là.
+        for (var i = 0; i < 5 && owner is Selector and not ComboBox && PresentationSource.FromVisual(target) is null; i++)
+        {
+            target = Choose((Selector)owner, state) ?? target;
+        }
+
         var (ran, handled) = Watch(binding, runs: true, () => Play(target, binding.Key, binding.Modifiers));
         if (ran != isPossible)
         {
@@ -324,7 +332,7 @@ internal sealed class KeyAudit
     }
 
     /// <summary>Les touches d'une liste, tapées dans un champ de cette liste, ne concernent que le texte.</summary>
-    private void TypeInField(GuiSession session, TextBoxBase box, List<KeyBinding> bindings, string name, string scenario)
+    internal void TypeInField(GuiSession session, TextBoxBase box, List<KeyBinding> bindings, string name, string scenario)
     {
         var property = BindingOperations.GetBindingExpression(box, TextBox.TextProperty)?.ResolvedSourcePropertyName;
         var field = $"{name} | {(property is null ? Describe(box) : property)}{(box.IsReadOnly ? " (lecture seule)" : string.Empty)}";

@@ -26,7 +26,7 @@ internal sealed class DialogAudit(WindowWalk walk)
     [
         .. new[] { "import", "import-non-repris", "import-remarques", "comparer", "modifications", "versions", "copie", "copie-relire" }
             .Select(s => (s, new Action<Action<Window, TestHost>>(act => ExchangeWindowTests.Show(s, new Size(1060, 680), act)))),
-        .. new[] { "vide", "iso", "swm", "disque", "en-cours", "terminee", "echec" }
+        .. new[] { "vide", "iso", "reunion", "renommer", "linux", "swm", "disque", "en-cours", "terminee", "echec" }
             .Select(s => (s, new Action<Action<Window, TestHost>>(act => ConversionDialogTests.Show(s, new Size(860, 680), act)))),
         .. new[] { "cles", "tous", "creation", "prete", "echec", "linux" }
             .Select(s => (s, new Action<Action<Window, TestHost>>(act => UsbKeyDialogTests.Show(s, new Size(740, 560), act)))),
@@ -34,7 +34,7 @@ internal sealed class DialogAudit(WindowWalk walk)
             .Select(s => (s, new Action<Action<Window, TestHost>>(act => DriverPackPickerDialogTests.Show(s, new Size(940, 600), inspect: act)))),
     ];
 
-    /// <summary>États du passage ordinaire : un par fenêtre.</summary>
+    /// <summary>États dont le passage ordinaire actionne aussi les boutons : un par fenêtre.</summary>
     private static readonly string[] Usual = ["import", "modifications", "versions", "copie", "iso", "cles", "modele"];
 
     public List<string> Problems { get; } = [];
@@ -54,9 +54,9 @@ internal sealed class DialogAudit(WindowWalk walk)
         Application.Current.DispatcherUnhandledException += OnException;
         try
         {
-            foreach (var (state, open) in Windows.Where(w => !WindowWalk.IsUsual || Usual.Contains(w.State)))
+            foreach (var (state, open) in Windows)
             {
-                Visit(state, open, exceptions);
+                Visit(state, open, exceptions, !WindowWalk.IsTyping && (!WindowWalk.IsUsual || Usual.Contains(state)));
             }
 
             VisitSmallDialogs();
@@ -69,7 +69,8 @@ internal sealed class DialogAudit(WindowWalk walk)
         Problems.AddRange(exceptions);
     }
 
-    private void Visit(string state, Action<Action<Window, TestHost>> open, List<string> exceptions)
+    /// <param name="presses">Faux : ses champs et ses choix seulement, sans ses boutons, déjà essayés dans un autre état.</param>
+    private void Visit(string state, Action<Action<Window, TestHost>> open, List<string> exceptions, bool presses)
     {
         var again = true;
         var hasDefault = false;
@@ -82,9 +83,13 @@ internal sealed class DialogAudit(WindowWalk walk)
                 WindowWalk.Trace($"{window.GetType().Name} {state}");
                 if (isFirst)
                 {
-                    walk.Choices.TryAll(window, window.GetType().Name + "-" + state, state);
+                    again = presses;
+                    void TypeAll() => walk.TypeAll(window, window.GetType().Name, state);
+                    TypeAll();
+                    walk.Choices.TryAll(window, window.GetType().Name + "-" + state, state, TypeAll);
                     walk.Sorts.SortAll(window, window.GetType().Name, state);
-                    hasDefault = CheckDefault(window, state);
+                    walk.Drops.DropOn(window, state);
+                    hasDefault = CheckDefault(window, state) && presses;
                     CheckCancel(window, state, host);
                     return;
                 }
