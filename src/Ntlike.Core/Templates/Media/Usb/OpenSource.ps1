@@ -54,7 +54,7 @@ elseif (-not [System.IO.Directory]::Exists($NtlSource)) { throw "Dossier introuv
 $NtlFiles = @(Get-NtlikeUsbFiles $NtlStateData.source)
 if ($NtlFiles.Count -eq 0) { throw "Aucun fichier à copier : $NtlSource" }
 $NtlBootFiles = $NtlFiles
-if ($NtlTwoPartitions) { $NtlBootFiles = @($NtlFiles | Where-Object { Test-NtlikeUsbBootFile $_.Relative }) }
+if ($NtlTwoPartitions) { $NtlBootFiles = @($NtlFiles | Where-Object { Test-NtlikeUsbBootFile $_ }) }
 foreach ($NtlFile in $NtlBootFiles) {
     if ($NtlFile.Length -gt 4294967295 -and ($NtlTwoPartitions -or -not (Test-NtlikeUsbSplit $NtlFile))) {
         if ($NtlTwoPartitions) { throw ('{0} dépasse 4 Go : FAT32 ne peut pas le contenir.' -f $NtlFile.Relative) }

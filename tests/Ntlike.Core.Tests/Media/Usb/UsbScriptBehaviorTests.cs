@@ -177,6 +177,75 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Assert.Equal([$"label {letters[1]} Été", $"label {letters[0]} Été"], File.ReadAllLines(PathOf("appels.txt")));
     }
 
+    /// <summary>FAT32 refuse une date d'avant 1980 (ISO aux dates effacées) : le fichier est copié, à la date du jour.</summary>
+    [UnixPowerShellFact]
+    public void Date_refused_by_the_key_does_not_stop_the_copy()
+    {
+        Media();
+        Succeeds(Run("source"));
+        Succeeds(Run("disk"));
+
+        var result = Run("copy", extra: """
+            $script:list = ${function:Get-NtlikeUsbFiles}
+            function Get-NtlikeUsbFiles { param([string]$Root) foreach ($file in @(& $script:list -Root $Root)) { if ($file.Relative -eq 'setup.exe') { $file.Date = 'refusée' }; $file } }
+            """);
+
+        Succeeds(result);
+        Assert.Contains("7 fichiers copiés.", result.Output);
+        Assert.Contains("sources/install.wim", Files(Letters()[0]));
+    }
+
+    /// <summary>32 000 Mo ne tiennent pas sur un disque à peine plus grand : la table des partitions et la partition réservée de GPT prennent leur place.</summary>
+    [UnixPowerShellTheory]
+    [InlineData(32_010, "create partition primary")]
+    [InlineData(32_768, "create partition primary size=32000")]
+    public void Partition_of_a_32_GB_key_fits(int megabytes, string expected)
+    {
+        Media();
+        var disk = UsbTestData.Key(size: megabytes * 1024L * 1024) with { DevicePath = DevicePath };
+        Succeeds(Run("source", UsbKeyLayout.GptFat32, disk: disk));
+        Succeeds(Run("disk", UsbKeyLayout.GptFat32, disk: disk));
+
+        Assert.Contains(expected, File.ReadAllLines(PathOf("diskpart.txt")));
+    }
+
+    /// <summary>Un gros fichier étranger au démarrage n'est que sur la partition NTFS.</summary>
+    [UnixPowerShellFact]
+    public void Big_file_outside_sources_goes_to_the_ntfs_partition_only()
+    {
+        Media();
+        Source("Logiciels/suite.iso", size: 5 * UsbTestData.Gigabyte);
+        Succeeds(Run("source", UsbKeyLayout.Fat32Ntfs));
+        Assert.Contains("\"bootMb\":2048", File.ReadAllText(State));
+
+        Source("boot/boot.sdi", size: 5 * UsbTestData.Gigabyte);
+        var refused = Run("source", UsbKeyLayout.Fat32Ntfs);
+        Assert.False(refused.Succeeded);
+        Assert.Contains("boot.sdi dépasse 4 Go", refused.Output);
+    }
+
+    /// <summary>L'installation de Windows ne cherche autounattend.xml que sur un support amovible ; un SSD USB est un disque fixe.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("Fixed", true, true)]
+    [InlineData("Removable", true, false)]
+    [InlineData("Fixed", false, false)]
+    public void Answer_file_on_a_fixed_disk_is_a_warning(string type, bool answer, bool warned)
+    {
+        Media();
+        if (!answer)
+        {
+            File.Delete(PathOf("source", "autounattend.xml"));
+        }
+
+        Succeeds(Run("source"));
+        Succeeds(Run("disk"));
+        Succeeds(Run("copy"));
+        var result = Run("finish", extra: $"function Get-Volume {{ param($DriveLetter, $FilePath, $ErrorAction) [pscustomobject]@{{ DriveType = '{type}' }} }}");
+
+        Succeeds(result);
+        Assert.Equal(warned, result.Output.Contains("AVERTISSEMENT", StringComparison.Ordinal));
+    }
+
     [UnixPowerShellFact]
     public void Install_wim_above_4_GB_is_split_on_the_key()
     {

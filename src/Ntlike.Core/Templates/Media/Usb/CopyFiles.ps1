@@ -9,7 +9,7 @@ $NtlBootRoot = Get-NtlikeUsbRoot $NtlStateData.boot
 if ($NtlTwoPartitions) {
     $NtlDataRoot = Get-NtlikeUsbRoot $NtlStateData.data
     foreach ($NtlFile in $NtlFiles) {
-        if (Test-NtlikeUsbBootFile $NtlFile.Relative) { $NtlJobs.Add([pscustomobject]@{ File = $NtlFile; Target = (Join-Path $NtlBootRoot $NtlFile.Relative) }) }
+        if (Test-NtlikeUsbBootFile $NtlFile) { $NtlJobs.Add([pscustomobject]@{ File = $NtlFile; Target = (Join-Path $NtlBootRoot $NtlFile.Relative) }) }
     }
     foreach ($NtlFile in $NtlFiles) { $NtlJobs.Add([pscustomobject]@{ File = $NtlFile; Target = (Join-Path $NtlDataRoot $NtlFile.Relative) }) }
 }
@@ -46,6 +46,7 @@ foreach ($NtlJob in $NtlJobs) {
         if ($NtlOutput) { $NtlOutput.Dispose() }
         if ($NtlInput) { $NtlInput.Dispose() }
     }
-    [System.IO.File]::SetLastWriteTimeUtc($NtlJob.Target, $NtlJob.File.Date)
+    # FAT32 refuse une date d'avant 1980 : le fichier garde alors celle de sa copie.
+    try { [System.IO.File]::SetLastWriteTimeUtc($NtlJob.Target, $NtlJob.File.Date) } catch { Write-Verbose $_.Exception.Message }
 }
 Write-Host ('{0} fichiers copiés.' -f $NtlJobs.Count)

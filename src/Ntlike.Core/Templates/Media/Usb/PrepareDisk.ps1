@@ -19,7 +19,7 @@ $NtlLetters = @(Get-NtlikeUsbFreeLetters $NtlCount)
 $NtlLines = @("select disk $NtlNumber", 'attributes disk clear readonly noerr', 'online disk noerr', 'clean')
 if ($NtlGpt) { $NtlLines += 'convert gpt' } else { $NtlLines += 'convert mbr noerr' }
 if ($NtlStateData.bootMb) { $NtlLines += 'create partition primary size={0}' -f $NtlStateData.bootMb }
-elseif ($NtlSize -gt [long]$NtlFatMb * 1MB) { $NtlLines += 'create partition primary size={0}' -f $NtlFatMb }
+elseif ($NtlSize -gt ([long]$NtlFatMb + 64) * 1MB) { $NtlLines += 'create partition primary size={0}' -f $NtlFatMb }
 else { $NtlLines += 'create partition primary' }
 $NtlLines += 'format quick fs=fat32 label="{0}"' -f $NtlUnfinished
 if (-not $NtlGpt) { $NtlLines += 'active' }

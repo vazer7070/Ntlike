@@ -21,7 +21,7 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 | `usb:copy` | `CopyFiles.ps1` | Copie avec avancement, sans les fichiers à découper |
 | `usb:split` | `SplitImage.ps1` | `dism /Split-Image` de `install.wim` directement vers la clé ; absente si elle est inutile |
 | `usb:boot` | `WriteBoot.ps1` | `bootsect /nt60 X: /force /mbr`, contrôle des fichiers de démarrage |
-| `usb:finish` | `Finish.ps1` | Vide les caches, pose l'étiquette, démonte l'ISO |
+| `usb:finish` | `Finish.ps1` | Vide les caches, pose l'étiquette, démonte l'ISO ; avertit si `autounattend.xml` est sur un disque que Windows voit comme fixe (SSD USB) |
 
 - **Rien n'est effacé avant `usb:disk`** : une image illisible ou trop grande s'arrête à `usb:source`.
 - **Annulation ou échec** : la portée lance `CloseSource.ps1`, qui démonte l'ISO et supprime sa copie locale. La clé garde `INACHEVEE`.
@@ -45,7 +45,7 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 |---|---|---|
 | `MbrFat32` | `mbr` | MBR, FAT32 active, 32 000 Mo au plus |
 | `GptFat32` | `gpt` | GPT, FAT32, 32 000 Mo au plus |
-| `Fat32Ntfs` | `ntfs` | MBR ; FAT32 active avec le démarrage et `sources\boot.wim`, puis NTFS avec tous les fichiers, sans découpage |
+| `Fat32Ntfs` | `ntfs` | MBR ; FAT32 active avec le démarrage et `sources\boot.wim`, puis NTFS avec tous les fichiers, sans découpage. Un fichier de plus de 4 Go hors de `boot` et `efi` n'est que sur NTFS |
 | `Raw` | `raw` | celles de l'image |
 
 ## Codes
@@ -77,4 +77,10 @@ Une clé amorçable à partir d'un ISO ou d'un dossier de support (`Media`, imag
 - Une clé Linux en FAT32 ne démarre qu'en UEFI : la copie brute démarre aussi en BIOS.
 - Au-delà de 32 000 Mo, le reste d'une clé FAT32 n'est pas partitionné.
 - La disposition FAT32 et NTFS fait trouver à l'installation ses fichiers sur la seconde partition : usage répandu, pas essayé ici sur un vrai PC.
+  Un utilisateur a vu le nouveau programme d'installation de 24H2 échouer ainsi, et réussir avec `install.swm` sur une seule partition FAT32
+  ([récit](https://www.elevenforum.com/t/unable-to-clean-install-windows-24h2-preview-26100-560-using-install-media-with-2-partitions.25853/)). Le script
+  d'installation de NTLike (règle du disque) n'en dépend pas : il cherche l'image sur tous les lecteurs.
+- L'installation de Windows cherche `autounattend.xml` à la racine des supports amovibles, pas à celle d'un disque fixe
+  ([ordre de Microsoft](https://learn.microsoft.com/windows-hardware/manufacture/desktop/windows-setup-automation-overview)).
+- `tests/EndToEnd/Test-UsbKey.ps1` (mode `cle` de l'essai complet) écrit les trois sortes de clés, les compare à l'ISO et les démarre dans Hyper-V.
 - `Real_disk_becomes_a_key_on_windows_ci` efface et remplit un vrai VHDX ; il ne s'exécute que sous Windows, élevé, avec `CI=true`.

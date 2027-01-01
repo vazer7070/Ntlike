@@ -452,8 +452,11 @@ public static class UsbKeyPlanner
 
     private static bool IsInstallWim(string name) => name.Equals(@"sources\install.wim", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Fichier dont le démarrage a besoin : un autre, trop grand pour FAT32, n'est que sur la partition NTFS.</summary>
     private static bool IsBootFile(string name) =>
-        !name.StartsWith(@"sources\", StringComparison.OrdinalIgnoreCase) || name.Equals(@"sources\boot.wim", StringComparison.OrdinalIgnoreCase);
+        BootFiles.Any(f => name.StartsWith(f, StringComparison.OrdinalIgnoreCase)) || name.Equals(@"sources\boot.wim", StringComparison.OrdinalIgnoreCase);
+
+    private static readonly string[] BootFiles = [@"boot\", @"efi\", "bootmgr"];
 
     /// <summary>Place utilisable ; celle d'un disque de taille inconnue est vérifiée à l'exécution.</summary>
     private static long Capacity(UsbKeyRequest request) =>
