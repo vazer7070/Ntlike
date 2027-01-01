@@ -4,7 +4,7 @@
 .DESCRIPTION
   Installe le rôle WDS s'il manque, lance deux fois le script, relit la configuration, demande son programme à WDS comme un poste, lit iPXE
   et son script par TFTP et les fichiers de l'image par IIS, puis retire tout et compare avec le départ. Dix minutes, dont quatre pour le
-  rôle. Code de sortie : 0, ou 1 après un échec.
+  rôle. Code de sortie : 0, ou 1 après un échec. Test-WdsMachines.ps1 démarre ensuite de vraies machines sur ce serveur.
 .PARAMETER Program
   ntlike.exe à essayer.
 .PARAMETER Address
@@ -45,17 +45,18 @@ $script:disabled = @()
 $script:ready = $false
 $script:remoteInstall = ''
 $script:routes = $null
+$script:answered = $false
 $script:attempts = 4
 $script:shown = 0
 
 # --- État du serveur ---
 
-# Programmes de démarrage de chaque architecture : « Default | .n12 ».
+# Programmes de démarrage de chaque architecture : « Default | N12 ».
 function Read-BootPrograms {
     $list = [ordered]@{}
     foreach ($key in @(Get-ChildItem -LiteralPath $bootPrograms | Sort-Object PSChildName)) {
         $values = Get-ItemProperty -LiteralPath "$bootPrograms\$($key.PSChildName)"
-        $list[$key.PSChildName] = ('Default', '.n12' | ForEach-Object { if ($values -and $values.PSObject.Properties[$_]) { $values.$_ } else { '(absent)' } }) -join ' | '
+        $list[$key.PSChildName] = ('Default', 'N12' | ForEach-Object { if ($values -and $values.PSObject.Properties[$_]) { $values.$_ } else { '(absent)' } }) -join ' | '
     }
     $list
 }
@@ -78,8 +79,8 @@ function Get-ServerState {
     Read-Part 'ReadFilter' { "ReadFilter : $((Get-ItemProperty -LiteralPath "$providers\WDSTFTP").ReadFilter -join ' ')" }
     foreach ($file in @(Get-ChildItem -LiteralPath $script:remoteInstall -Recurse -File -Force -ErrorAction SilentlyContinue | Sort-Object FullName)) {
         $path = $file.FullName.Substring($script:remoteInstall.Length)
-        # WDS réécrit lui-même ses fichiers BCD, Mgmt et Tmp.
-        if ($path -match '^[\\/](Mgmt|Tmp)[\\/]|\.bcd') { continue }
+        # WDS réécrit lui-même ses fichiers BCD, Mgmt et Tmp, et ses bases de données.
+        if ($path -match '^[\\/](Mgmt|Tmp|Stores[\\/](Drivers[\\/])?Metadata)[\\/]|\.bcd') { continue }
         Read-Part "fichier $path" { "fichier $path : $((Get-FileHash -LiteralPath $file.FullName).Hash)" }
     }
     # Une fonctionnalité retirée qui attend un redémarrage n'est plus installée.
@@ -177,14 +178,17 @@ function Test-Refused([string] $Path) {
     catch { if ($_.Exception.Message -like 'refus*') { $true } else { $_.Exception.Message } }
 }
 
-# Demande à WDS son programme, comme un poste (RFC 4578, port 4011). Rend le fichier et le BCD annoncés, ou rien sans réponse.
+# Demande à WDS son programme, comme un poste (RFC 4578, port 4011). Rend le fichier, le BCD et l'option 250 annoncés, ou rien sans réponse.
+# -Done : option 250 d'un programme de WDS, qui dit en hexadécimal ce qu'il a déjà fait (poste x64 reconnu, touche pressée).
 # Une demande qui part du serveur lui-même n'est pas celle d'un vrai poste : elle est essayée depuis chacune de ses adresses.
-function Get-BootAnswer([int] $Architecture) {
+function Get-BootAnswer([int] $Architecture, [string] $Done) {
     if ($null -eq $script:routes) {
         $sources = @($Address) + @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object AddressFamily -eq 'InterNetwork' | ForEach-Object IPAddressToString) | Select-Object -Unique
         $script:routes = @(foreach ($source in $sources) { foreach ($port in 0, 68) { [pscustomobject]@{ Source = $source; Port = $port } } })
     }
     $class = [Text.Encoding]::ASCII.GetBytes(('PXEClient:Arch:{0:D5}:UNDI:003016' -f $Architecture))
+    $state = @(for ($i = 0; $i -lt $Done.Length; $i += 2) { [Convert]::ToByte($Done.Substring($i, 2), 16) })
+    if ($state.Count) { $state = @(250, $state.Count) + $state }
     foreach ($route in $script:routes) {
         $packet = New-Object byte[] 240
         $packet[0] = 1; $packet[1] = 1; $packet[2] = 6
@@ -192,7 +196,7 @@ function Get-BootAnswer([int] $Architecture) {
         [Net.IPAddress]::Parse($route.Source).GetAddressBytes().CopyTo($packet, 12)
         ([byte[]](0x02, 0x4E, 0x54, 0x4C, 0x4B, $Architecture)).CopyTo($packet, 28)
         ([byte[]](0x63, 0x82, 0x53, 0x63)).CopyTo($packet, 236)
-        $request = [byte[]](@($packet) + 53, 1, 3 + 60, $class.Length + $class + 93, 2, 0, $Architecture + 94, 3, 1, 3, 16 + 97, 17, 0 + @([Guid]::NewGuid().ToByteArray()) + 55, 5, 43, 60, 66, 67, 252 + 255)
+        $request = [byte[]](@($packet) + 53, 1, 3 + 60, $class.Length + $class + 93, 2, 0, $Architecture + 94, 3, 1, 3, 16 + 97, 17, 0 + @([Guid]::NewGuid().ToByteArray()) + 55, 6, 43, 60, 66, 67, 250, 252 + $state + 255)
         $client = New-Object System.Net.Sockets.UdpClient ([Net.Sockets.AddressFamily]::InterNetwork)
         try {
             $client.Client.SetSocketOption('Socket', 'ReuseAddress', $true)
@@ -203,21 +207,33 @@ function Get-BootAnswer([int] $Architecture) {
                 $peer = New-Object System.Net.IPEndPoint ([Net.IPAddress]::Any), 0
                 $reply = $client.Receive([ref] $peer)
                 if ($reply.Length -lt 241 -or $reply[0] -ne 2 -or $reply[4] -ne 0x4E) { continue }
-                $answer = @{ File = [Text.Encoding]::ASCII.GetString($reply, 108, 128).Trim([char]0); Bcd = '' }
+                $answer = @{ File = [Text.Encoding]::ASCII.GetString($reply, 108, 128).Trim([char]0); Bcd = ''; State = '' }
                 for ($i = 240; $i -lt $reply.Length - 1 -and $reply[$i] -ne 255; $i += 2 + $reply[$i + 1]) {
                     if ($reply[$i] -eq 0) { $i--; continue }
                     $text = [Text.Encoding]::ASCII.GetString($reply, $i + 2, $reply[$i + 1]).Trim([char]0)
                     if ($reply[$i] -eq 67 -and $text) { $answer.File = $text }
                     if ($reply[$i] -eq 252) { $answer.Bcd = $text }
+                    if ($reply[$i] -eq 250) { $answer.State = [BitConverter]::ToString($reply, $i + 2, $reply[$i + 1]).Replace('-', '').ToLowerInvariant() }
                 }
                 $script:routes = @($route)
+                $script:answered = $true
                 return $answer
             }
         }
         catch [System.Net.Sockets.SocketException] { }
         finally { $client.Close() }
     }
-    $script:routes = @()
+    if (-not $script:answered) { $script:routes = @() }
+}
+
+# Ce que WDS répond à chaque sorte de poste : à sa carte réseau, puis au programme de WDS qu'il a reçu.
+function Show-BootAnswers([string] $Title) {
+    Write-Host "Réponses de WDS, $Title"
+    foreach ($client in @('BIOS', 0, ''), @('BIOS, x64 reconnu', 0, '0d0208000e010001020006ff'), @('BIOS, x64, touche pressée', 0, '0c01010d0208000e010001020006ff'),
+        @('UEFI x64', 7, ''), @('UEFI x64, touche pressée', 7, '0c01010d0208000e010001020007ff'), @('UEFI x86', 6, ''), @('UEFI ARM64', 11, '')) {
+        $answer = Get-BootAnswer $client[1] $client[2]
+        Write-Host $(if ($answer) { '  {0,-26} {1,-40} {2,-52} {3}' -f $client[0], $answer.File, $answer.Bcd, $answer.State } else { '  {0,-26} pas de réponse' -f $client[0] })
+    }
 }
 
 # Lit une adresse web. Le titre de la page d'erreur d'IIS porte son code complet : 404.3, 500.19…
@@ -258,11 +274,13 @@ function Restart-Wds {
     Restart-Service -Name WDSServer -Force
 }
 
-# Lance le script comme un administrateur : Windows PowerShell 5.1, avec ses propres modules.
-function Invoke-ServerScript([string[]] $Arguments) {
+# Lance le script comme un administrateur : Windows PowerShell 5.1, avec ses propres modules ; par « -File », ou -Typed : tapé dans une console.
+function Invoke-ServerScript([string[]] $Arguments, [switch] $Typed) {
+    $file = Join-Path $pxe 'Set-NtlikeWdsBoot.ps1'
+    $how = if ($Typed) { @('-Command', "Set-Location -LiteralPath '$pxe'; .\Set-NtlikeWdsBoot.ps1 $($Arguments -join ' '); exit `$LASTEXITCODE") } else { @('-File', $file) + $Arguments }
     $modules = $env:PSModulePath
     $env:PSModulePath = $null
-    try { Invoke-Logged 'powershell.exe' (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $pxe 'Set-NtlikeWdsBoot.ps1')) + $Arguments) }
+    try { Invoke-Logged 'powershell.exe' (@('-NoProfile', '-ExecutionPolicy', 'Bypass') + $how) }
     finally { $env:PSModulePath = $modules }
 }
 
@@ -332,7 +350,9 @@ try {
             [IO.File]::WriteAllText($path, "contenu de $file", $utf8)
         }
         [IO.File]::WriteAllText((Join-Path $script:remoteInstall $closed), 'fermé', $utf8)
+        foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $script:remoteInstall 'Boot') -Recurse -File -Force | Sort-Object FullName)) { Write-Host ('  {0,9:N0}  {1}' -f $file.Length, $file.FullName.Substring($script:remoteInstall.Length)) }
         Show-Registry
+        Show-BootAnswers 'au départ'
         $script:programsBefore = Read-BootPrograms
         $script:before = @(Get-ServerState)
         Save-State $script:before 'wds-avant.txt'
@@ -348,7 +368,7 @@ try {
         Confirm-Equal 'Premier passage' 0 $code
         $first = @(Get-ServerState)
         Save-State $first 'wds-apres.txt'
-        Confirm-Equal 'Second passage' 0 (Invoke-ServerScript @())
+        Confirm-Equal 'Second passage, tapé dans une console' 0 (Invoke-ServerScript @() -Typed)
         Confirm-That 'Le second passage ne change rien' { Compare-State $first @(Get-ServerState) }
         # Arrêté en chemin, le script n'a pas redémarré WDS : ce qu'il a réglé avant s'essaie quand même.
         if ($code -ne 0) { Restart-Wds }
@@ -365,11 +385,25 @@ try {
     } $script:ready
 
     Invoke-Part 'Réponse aux postes' {
-        foreach ($client in @{ Name = 'x64uefi'; Number = 7 }, @{ Name = 'x86'; Number = 0 }) {
+        Show-BootAnswers 'iPXE en place'
+        # WDS donne d'abord son propre programme, qui reconnaît le poste ou demande une touche, puis redemande la suite (option 250) : celle du registre.
+        foreach ($client in @{ Name = 'x64uefi'; Number = 7; First = 'wdsmgfw.efi'; Program = 'x64uefi'; Done = '0c01010d0208000e010001020007ff' },
+            @{ Name = 'x86'; Number = 0; First = 'wdsnbp.com'; Program = 'x64'; Done = '0c01010d0208000e010001020006ff' }) {
+            $title = "Programme donné à un poste $($client.Name)"
+            $values = @([string] $script:programsNow[$client.Name] -split ' \| ') + @([string] $script:programsNow[$client.Program] -split ' \| ')
             $answer = Get-BootAnswer $client.Number
-            if (-not $answer) { Add-Check "Programme donné à un poste $($client.Name)" 'IGNORE' 'WDS ne répond pas à une demande venue de son propre serveur'; continue }
-            Write-Host "  demande de $($script:routes[0].Source), port $($script:routes[0].Port) ; BCD annoncé : $($answer.Bcd)"
-            Confirm-Equal "Programme donné à un poste $($client.Name)" ([string] $script:programsNow[$client.Name] -split ' \| ')[0] $answer.File
+            if (-not $answer) { Add-Check $title 'IGNORE' 'WDS ne répond pas à une demande venue de son propre serveur'; continue }
+            if ($answer.File -like "*$($client.First)") { $answer = Get-BootAnswer $client.Number $client.Done }
+            if ($answer -and $values -contains $answer.File) { Add-Check $title 'OK' $answer.File }
+            elseif ($answer -and $answer.File -notlike "*$($client.First)") { Add-Check $title 'ECHEC' "$($answer.File) au lieu de $($values[0])" }
+            # La suite de ce dialogue n'est pas documentée : une vraie machine le dira.
+            else { Add-Check $title 'IGNORE' "WDS répond toujours par $($client.First)" }
+        }
+        # Sur le serveur d'essai seulement : ces réglages sont ceux de l'administrateur.
+        foreach ($setting in @(if ($script:installed) { '/PxePromptPolicy|/Known:NoPrompt|/New:NoPrompt', '/ArchitectureDiscovery:No', '/ArchitectureDiscovery:Yes', '/PxePromptPolicy|/Known:OptIn|/New:OptIn' })) {
+            $null = Invoke-Logged $wdsUtil (@('/Set-Server') + $setting.Split('|'))
+            Restart-Wds
+            Show-BootAnswers "après $($setting.Replace('|', ' '))"
         }
     } $script:ready
 
@@ -383,9 +417,14 @@ try {
         Confirm-Tftp 'Suite du chargeur signé reçue entière' $(if ($shim.Contains('\')) { 'snponly.efi' } else { "${folder}snponly.efi" }) (Join-Path $ipxe 'secureboot/snponly.efi')
         # iPXE lit son script à côté de lui ou à la racine ; il y trouve l'adresse du menu et les programmes de Windows de ce serveur.
         $expected = @("set ntl-script http://${Address}:$Port/linux/essai/boot.ipxe")
-        foreach ($entry in @('bios', 'x64', 1), @('i386', 'x86uefi', 0), @('x86_64', 'x64uefi', 0), @('arm64', 'arm64', 0)) {
-            $value = ([string] $script:programsBefore[$entry[1]] -split ' \| ')[$entry[2]]
-            if ($value -and $value -ne '(absent)') { $expected += "set ntl-wds-$($entry[0]) $value" }
+        foreach ($entry in @('bios', 'x64', 1, 'Boot\x64\pxeboot.n12'), @('i386', 'x86uefi', 0, 'Boot\x86\bootmgfw.efi'), @('x86_64', 'x64uefi', 0, 'Boot\x64\bootmgfw.efi'), @('arm64', 'arm64', 0, 'Boot\arm64\bootmgfw.efi')) {
+            $value = [string] @([string] $script:programsBefore[$entry[1]] -split ' \| ')[$entry[2]]
+            # Sans valeur dans le registre, celle que NTLike connaît ; wdsmgfw.efi redemanderait son programme à WDS, qui rendrait iPXE.
+            if (-not $value -or $value -eq '(absent)') { $value = $entry[3] }
+            $value = $value -replace 'wdsmgfw\.efi$', 'bootmgfw.efi'
+            $expected += "set ntl-wds-$($entry[0]) $value"
+            $there = Test-Path -LiteralPath (Join-Path $script:remoteInstall $value)
+            Add-Check "Programme de Windows du menu, $($entry[0])" $(if ($there) { 'OK' } else { 'IGNORE' }) $(if ($there) { $value } else { "$value : absent de ce serveur" })
         }
         foreach ($file in 'autoexec.ipxe', 'default.ipxe', ($folder.Replace('\', '/') + 'autoexec.ipxe')) {
             Confirm-That "$file lu par TFTP" {

@@ -33,6 +33,28 @@ public class ScriptChecksTests
         Assert.NotEmpty(ScriptChecks.PowerShell51Problems(script));
     }
 
+    /// <summary>
+    /// Lancé par « powershell.exe -File », Windows PowerShell 5.1 calcule les valeurs par défaut d'un script avant de connaître son dossier :
+    /// « Set-NtlikeWdsBoot.ps1 » s'arrêtait ainsi sur un vrai serveur.
+    /// </summary>
+    [Fact]
+    public void Defaults_of_a_script_do_not_use_its_folder()
+    {
+        var templates = EmbeddedTemplates.ListFiles().Where(n => n.EndsWith(".ps1", StringComparison.Ordinal)).ToList();
+        Assert.True(templates.Count > 100, $"{templates.Count} modèle(s)");
+        Assert.DoesNotContain(templates, n => Regex.Matches(EmbeddedTemplates.ReadText(EmbeddedTemplates.NormalizeResourceName(n)).ReplaceLineEndings("\n"), @"(?ms)^param\s*\(.*?^\)")
+            .Any(m => Regex.IsMatch(m.Value, @"\$(PSScriptRoot|PSCommandPath|MyInvocation)\b", RegexOptions.IgnoreCase)));
+        if (!ScriptChecks.PowerShellAvailable && !ScriptChecks.WindowsPowerShellAvailable)
+        {
+            return;
+        }
+
+        Assert.Contains(
+            ScriptChecks.PowerShell51Problems("param(\n    [string]$Folder = (Join-Path $PSScriptRoot 'ipxe')\n)\n$Folder"),
+            p => p.EndsWith("Ligne 2: $PSScriptRoot est vide dans une valeur par défaut du script", StringComparison.Ordinal));
+        Assert.Empty(ScriptChecks.PowerShell51Problems("param([string]$Folder)\nif (-not $Folder) { $Folder = Join-Path $PSScriptRoot 'ipxe' }\nfunction Get-Folder { param($Path = $PSScriptRoot) $Path }"));
+    }
+
     /// <summary>Windows Server 2012 R2 n'a que PowerShell 4.0 : un script qui s'en contente n'emploie rien de ce qui est venu après.</summary>
     [Fact]
     public void ScriptForPowerShell40_RefusesWhatCameAfter()

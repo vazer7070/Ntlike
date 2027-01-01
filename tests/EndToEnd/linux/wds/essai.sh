@@ -36,13 +36,13 @@ trap 'network stop' EXIT
 for slash in Garder Refuser; do
     step "Serveur WDS, wdsutil qui $([ $slash = Garder ] && echo 'garde « / »' || echo 'exige « \ »')"
     server $slash
-    if [ -n "$witness" ]; then cp "$witness"/{pxeboot.n12,wdsmgfw.efi} "$work/serveur/RemoteInstall/Boot/x64/"; fi
+    if [ -n "$witness" ]; then cp "$witness"/{pxeboot.n12,bootmgfw.efi} "$work/serveur/RemoteInstall/Boot/x64/"; fi
     network start
     for firmware in bios uefi; do
         check network boot "$slash-$firmware" $firmware 'Linux version|Select a language' 240
         # Le témoin affiche ce qu'un programme de Windows lit dans les réponses DHCP qu'iPXE lui rend.
-        expected='TFTP Boot.x64.(pxeboot\.n12|wdsmgfw\.efi) ->'
-        if [ -n "$witness" ]; then expected='TEMOIN (dhcp|reponse) 10\.78\.0\.1 Boot.x64.(pxeboot\.n12|wdsmgfw\.efi) .Tmp.x64\{0123\}\.bcd'; fi
+        expected='TFTP [Bb]oot.x64.(pxeboot\.n12|bootmgfw\.efi) ->'
+        if [ -n "$witness" ]; then expected='TEMOIN (dhcp|reponse) 10\.78\.0\.1 [Bb]oot.x64.(pxeboot\.n12|bootmgfw\.efi) .Tmp.x64\{0123\}\.bcd'; fi
         check network boot "$slash-$firmware-windows" $firmware "$expected" 120 "down ret"
     done
     network stop

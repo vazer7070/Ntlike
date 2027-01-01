@@ -190,6 +190,12 @@ public static class ScriptChecks
         }
         $parallel = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandParameterAst] -and $n.ParameterName -eq 'Parallel' }, $true)
         foreach ($p in $parallel) { $problems.Add("Ligne $($p.Extent.StartLineNumber): -Parallel n'existe pas en PowerShell 5.1") }
+        # Lancé par « powershell.exe -File », 5.1 calcule les valeurs par défaut du script avant de connaître son dossier.
+        if ($ast.ParamBlock) {
+            foreach ($v in $ast.ParamBlock.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {
+                if (@('PSScriptRoot', 'PSCommandPath', 'MyInvocation') -contains $v.VariablePath.UserPath) { $problems.Add("Ligne $($v.Extent.StartLineNumber): $($v.Extent.Text) est vide dans une valeur par défaut du script") }
+            }
+        }
         # Script d'un Windows installé : rien de ce qui est venu après PowerShell 4.0, .NET Framework 4.5.1 et Windows Server 2012 R2.
         if ($ast.ScriptRequirements -and $ast.ScriptRequirements.RequiredPSVersion -and $ast.ScriptRequirements.RequiredPSVersion.Major -eq 4) {
             # D'après les assemblys de référence de Microsoft (Microsoft.PowerShell.4 et .5.ReferenceAssemblies) et la documentation de 5.1.

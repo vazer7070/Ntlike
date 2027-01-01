@@ -164,9 +164,10 @@ public sealed class PxeWdsTests : IDisposable
             'SAME|' + ($first -eq (Get-FakeServer))
             foreach ($a in 'x86', 'x64uefi', 'arm64') {
                 $key = $wds + '\WDSPXE\Providers\BINLSVC\BootPrograms\' + $a
-                if (Test-Path $key) { $v = Get-ItemProperty -LiteralPath $key; 'BOOT|' + $a + '|' + $v.Default + '|' + $v.'.n12' }
+                if (Test-Path $key) { $v = Get-ItemProperty -LiteralPath $key; 'BOOT|' + $a + '|' + $v.Default + '|' + $v.N12 }
             }
-            'ROOT|' + ((Get-ChildItem -File $remote).Name -join ',')
+            'WINDOWS|' + (@([System.IO.File]::ReadAllText((Join-Path $remote 'default.ipxe')) -split '\n' | Where-Object { $_ -like 'set ntl-wds-*' }) -join ',')
+            'ROOT|' + ((Get-ChildItem -File $remote | Sort-Object Name).Name -join ',')
             'IIS|' + [System.IO.File]::ReadAllText([Microsoft.Web.Administration.ServerManager]::File)
             Install -Remove
             'BACK|' + ($before -eq (Get-FakeServer))
@@ -178,6 +179,9 @@ public sealed class PxeWdsTests : IDisposable
         var separator = slash == "Garder" ? '/' : '\\';
         Assert.Contains($"BOOT|x86|Boot{separator}NTLike{separator}undionly.kkpxe|Boot{separator}NTLike{separator}undionly.kkpxe", result);
         Assert.Contains(result, l => l.StartsWith("BOOT|x64uefi|Boot" + separator + "NTLike", StringComparison.Ordinal));
+        Assert.Contains(
+            @"WINDOWS|set ntl-wds-bios boot\x64\pxeboot.n12,set ntl-wds-i386 Boot\x86\bootmgfw.efi,set ntl-wds-x86_64 Boot\x64\bootmgfw.efi,set ntl-wds-arm64 boot\arm64\bootmgfw.efi",
+            result);
 
         // iPXE et shim ne séparent les dossiers que sur « / » : avec « \ », la suite est cherchée à la racine.
         Assert.Equal(slash == "Garder" ? "ROOT|autoexec.ipxe,default.ipxe" : "ROOT|autoexec.ipxe,default.ipxe,mmx64.efi,snponly.efi", result.Single(l => l.StartsWith("ROOT|", StringComparison.Ordinal)));
@@ -186,6 +190,58 @@ public sealed class PxeWdsTests : IDisposable
         Assert.Contains("\".squashfs\"", iis, StringComparison.Ordinal);
         Assert.Contains("\".0-31-generic\"", iis, StringComparison.Ordinal);
         Assert.Contains("allowDoubleEscaping=True", iis, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// wdsmgfw.efi redemande son programme à WDS, qui rendrait iPXE : l'entrée « Windows » démarre celui que WDS donne ensuite. Le registre,
+    /// lui, retrouve le choix d'origine.
+    /// </summary>
+    [Fact]
+    public void Windows_entry_never_asks_wds_again()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer("Garder", withIis: true, "x86 x64 x86uefi x64uefi arm64", """
+            wdsutil.exe /Set-Server '/BootProgram:Boot\x64\wdsmgfw.efi' '/N12BootProgram:Boot\x64\wdsmgfw.efi' /Architecture:x64uefi > $null
+            $before = Get-FakeServer
+            Install
+            Install
+            'WINDOWS|' + (@([System.IO.File]::ReadAllText((Join-Path $remote 'Boot/NTLike/secureboot/autoexec.ipxe')) -split '\n') -contains 'set ntl-wds-x86_64 Boot\x64\bootmgfw.efi')
+            Install -Remove
+            'BACK|' + ($before -eq (Get-FakeServer))
+            """);
+
+        Assert.Contains("WINDOWS|True", result);
+        Assert.Contains("BACK|True", result);
+    }
+
+    /// <summary>Une première version du script ne trouvait pas le programme sans F12 : son état ne le dit pas, et il revient quand même.</summary>
+    [Fact]
+    public void State_of_the_first_version_gives_the_program_back()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer("Garder", withIis: true, "x86 x64 x86uefi x64uefi arm64", """
+            $before = Get-FakeServer
+            Install
+            $file = Join-Path $env:ProgramData 'NTLike/wds-boot.json'
+            $saved = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json
+            'KNOWN|' + (@($saved.Boot | ForEach-Object { [string]$_.N12 }) -join ',')
+            foreach ($entry in $saved.Boot) { $entry.N12 = $null }
+            [System.IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject $saved -Depth 6))
+            Install -Remove
+            'BACK|' + ($before -eq (Get-FakeServer))
+            Compare-Object ($before -split "`n") ((Get-FakeServer) -split "`n") | Out-String -Width 300
+            """);
+
+        Assert.Contains(@"KNOWN|boot\x86\pxeboot.n12,boot\x64\pxeboot.n12,,,boot\arm64\bootmgfw.efi", result);
+        Assert.True(result.Contains("BACK|True"), string.Join('\n', result));
     }
 
     /// <summary>Ce que l'administrateur a changé entre-temps est gardé, et le site d'un autre port est créé puis retiré.</summary>
@@ -258,7 +314,7 @@ public sealed class PxeWdsTests : IDisposable
             $before = Get-FakeServer
             Install
             $v = Get-ItemProperty -LiteralPath ($wds + '\WDSPXE\Providers\BINLSVC\BootPrograms\x64uefi')
-            'BOOT|' + $v.Default + '|' + $v.'.n12'
+            'BOOT|' + $v.Default + '|' + $v.N12
             Install -Remove
             'BACK|' + ($before -eq (Get-FakeServer))
             """);
@@ -335,10 +391,13 @@ public sealed class PxeWdsTests : IDisposable
         Assert.Contains(result, l => l.StartsWith("WARN|Architecture arm64", StringComparison.Ordinal) && l.EndsWith("Architecture non valide : arm64", StringComparison.Ordinal));
     }
 
-    /// <summary>L'essai sur un vrai serveur Windows ne se lance qu'à la demande : sa syntaxe est contrôlée ici.</summary>
-    [Fact]
-    public void Script_of_the_real_test_is_valid_in_powershell_51() =>
-        ScriptChecks.AssertPowerShell51(File.ReadAllText(Path.Combine(PresetTestFiles.Root, "tests", "EndToEnd", "linux", "Test-Wds.ps1")));
+    /// <summary>L'essai sur un vrai serveur Windows ne se lance qu'à la demande : sa syntaxe est contrôlée ici, comme celle du serveur simulé.</summary>
+    [Theory]
+    [InlineData("Test-Wds.ps1")]
+    [InlineData("Test-WdsMachines.ps1")]
+    [InlineData("wds", "Serveur-Simule.ps1")]
+    public void Scripts_of_the_trials_are_valid_in_powershell_51(params string[] file) =>
+        ScriptChecks.AssertPowerShell51(File.ReadAllText(Path.Combine([PresetTestFiles.Root, "tests", "EndToEnd", "linux", .. file])));
 
     [Fact]
     public async Task Programs_come_from_a_folder_or_an_archive()

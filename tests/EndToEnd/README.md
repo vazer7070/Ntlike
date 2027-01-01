@@ -33,6 +33,7 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `domain/Start-DomainController.ps1` | Démarre un contrôleur de domaine jetable (Samba AD, machine virtuelle Ubuntu) que le poste installé rejoint. |
 | `linux/Test-Wsl.ps1` | Installe WSL 2 et la distribution « NTLike » avec `ntlike.exe`, construit des images Linux, dont une par le script PowerShell exporté, en coupe une, exporte, réinstalle sans Internet, puis retire tout. |
 | `linux/Test-Wds.ps1` | Fait de WDS un serveur iPXE avec le script de NTLike, relit programmes, TFTP et IIS, puis retire tout et compare avec le départ. |
+| `linux/Test-WdsMachines.ps1` | Une machine Hyper-V BIOS et une UEFI démarrent par le réseau sur cet ordinateur, serveur DHCP et WDS : menu de NTLike, retour à l'image de démarrage de WDS, puis script du DHCP de Windows Server. |
 | `src/Ntlike.Core/Templates/Trials/Find-Secrets.ps1` | Cherche des mots de passe d'essai dans tout un Windows (fichiers, registre, journaux, tâches, secret LSA), sous toutes leurs formes, et dit où ils sont, jamais leur valeur. |
 | `Get-VmScreen.ps1` | Photographie l'écran de la machine virtuelle. |
 | `Show-Machine.ps1` | Décrit la machine d'essai (place, virtualisation, pilotes). |
@@ -150,14 +151,19 @@ options, seul le dossier de travail est modifié.
 Une ligne par contrôle ; le code de sortie est le nombre d'échecs, ou 3010 si Windows doit redémarrer pour finir d'installer WSL : relancez alors le
 script. Sans `-Image`, l'image est téléchargée (3 Go). La distribution « NTLike » de l'ordinateur n'est refaite qu'avec `-Force`.
 
-Dans GitHub Actions, c'est le mode **linux** de l'essai complet ; la variante **leger** correspond à `-Quick`. Il lance ensuite :
+Dans GitHub Actions, c'est le mode **linux** de l'essai complet ; la variante **leger** correspond à `-Quick`.
+
+## Démarrage réseau avec Windows Server
 
 ```powershell
-.\tests\EndToEnd\linux\Test-Wds.ps1 -Program D:\NTLike\ntlike.exe
+.\tests\EndToEnd\linux\Test-Wds.ps1 -Program D:\NTLike\ntlike.exe -Keep
+.\tests\EndToEnd\linux\Test-WdsMachines.ps1 -Program D:\NTLike\ntlike.exe
 ```
 
-Windows Server en administrateur ; dix minutes, dont quatre pour installer le rôle WDS. Il n'est retiré que si l'essai l'a installé, jamais avec
-`-Keep` ; les programmes iPXE viennent des versions que FOG publie.
+Windows Server jetable, en administrateur. Le premier dure dix minutes, dont quatre pour installer le rôle WDS, qu'il retire ensuite s'il l'a installé, sauf
+avec `-Keep` ; les programmes iPXE viennent des versions que FOG publie. Le second, vingt minutes, demande Hyper-V : il installe le serveur DHCP, importe
+dans WDS le Windows RE de l'ordinateur, ou le `boot.wim` de `-Image`, et lit dans le journal de WDS ce que chaque machine demande. Dans GitHub Actions, c'est le
+mode **pxe**.
 
 `linux/wds/essai.sh` fait démarrer des postes virtuels sur un serveur WDS simulé : voir [linux/wds/README.md](linux/wds/README.md).
 

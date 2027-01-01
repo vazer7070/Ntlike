@@ -4,19 +4,24 @@
 # iPXE comme programme de démarrage de WDS, à lancer sur le serveur WDS. Relançable ; -Remove remet ce qui était là.
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-    # Dossier des programmes iPXE.
-    [string]$BootFiles = (Join-Path $PSScriptRoot 'ipxe'),
-    # Script lu par iPXE.
-    [string]$Script = (Join-Path $PSScriptRoot 'autoexec.ipxe'),
+    # Dossier des programmes iPXE ; « ipxe » à côté de ce script par défaut.
+    [string]$BootFiles,
+    # Script lu par iPXE ; « autoexec.ipxe » à côté de ce script par défaut.
+    [string]$Script,
     # Publie WebFolder par IIS à l'adresse WebUrl.
     [switch]$Iis = @@IIS@@,
     [string]$WebUrl = @@WEBURL@@,
-    [string]$WebFolder = @@WEBFOLDER@@,
+    [string]$WebFolder,
     [switch]$Remove
 )
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
+
+# Pas dans param() : lancé par « powershell.exe -File », Windows PowerShell 5.1 y laisse $PSScriptRoot vide.
+if ($BootFiles -eq '') { $BootFiles = Join-Path $PSScriptRoot 'ipxe' }
+if ($Script -eq '') { $Script = Join-Path $PSScriptRoot 'autoexec.ipxe' }
+if ($WebFolder -eq '') { $WebFolder = @@WEBFOLDER@@ }
 
 # Architecture de WDS, programme, fichiers que ce programme lit ensuite (Optional : s'ils existent).
 $programs = @(
@@ -178,7 +183,7 @@ function Set-NtlikeBootProgram {
             Architecture = $Architecture
             Existed = [bool](Test-Path -LiteralPath $key)
             Default = Get-NtlikeValue -Key $key -Name 'Default'
-            N12 = Get-NtlikeValue -Key $key -Name '.n12'
+            N12 = Get-NtlikeValue -Key $key -Name 'N12'
             Program = $null
         }
         $state.Boot = @($state.Boot) + $entry
@@ -204,7 +209,7 @@ function Set-NtlikeBootProgram {
         }
         catch {
             # Refusé pour cette architecture : la valeur que WDS lit est écrite telle quelle.
-            $null = New-ItemProperty -LiteralPath $key -Name '.n12' -Value $written -PropertyType String -Force
+            $null = New-ItemProperty -LiteralPath $key -Name 'N12' -Value $written -PropertyType String -Force
         }
 
         if (Test-NtlikeSame $written $path) {
@@ -232,10 +237,15 @@ function Restore-NtlikeBootProgram {
         return
     }
 
-    $options = @{ Default = '/BootProgram:'; '.n12' = '/N12BootProgram:' }
+    if ($Entry.Existed -and $null -eq $Entry.N12 -and $null -ne $Entry.Default) {
+        # Jamais absente d'un vrai serveur : une première version de ce script la cherchait sous un autre nom.
+        $Entry.N12 = $Entry.Default -replace '\.com$', '.n12'
+    }
+
+    $options = @{ Default = '/BootProgram:'; N12 = '/N12BootProgram:' }
     $kept = $false
-    foreach ($name in 'Default', '.n12') {
-        $previous = $(if ($name -eq 'Default') { $Entry.Default } else { $Entry.N12 })
+    foreach ($name in 'Default', 'N12') {
+        $previous = $Entry.$name
         $current = Get-NtlikeValue -Key $key -Name $name
         if ($current -ceq $previous) {
             continue
@@ -710,17 +720,17 @@ if (-not $PSCmdlet.ShouldProcess($root, 'Faire démarrer iPXE par WDS')) {
     return
 }
 
-# Programmes de Windows, rendus par l'entrée « Windows » du menu. Celui de BIOS est la variante qui ne redemande rien au serveur.
+# Programmes de Windows, rendus par l'entrée « Windows » du menu : ceux qui ne redemandent rien à WDS, qui donnerait encore iPXE.
 $text = [System.IO.File]::ReadAllText($Script)
 foreach ($windows in @(
-        @{ Setting = 'bios'; Architecture = 'x64'; Name = '.n12'; Saved = 'N12' }
-        @{ Setting = 'i386'; Architecture = 'x86uefi'; Name = 'Default'; Saved = 'Default' }
-        @{ Setting = 'x86_64'; Architecture = 'x64uefi'; Name = 'Default'; Saved = 'Default' }
-        @{ Setting = 'arm64'; Architecture = 'arm64'; Name = 'Default'; Saved = 'Default' })) {
+        @{ Setting = 'bios'; Architecture = 'x64'; Name = 'N12' }
+        @{ Setting = 'i386'; Architecture = 'x86uefi'; Name = 'Default' }
+        @{ Setting = 'x86_64'; Architecture = 'x64uefi'; Name = 'Default' }
+        @{ Setting = 'arm64'; Architecture = 'arm64'; Name = 'Default' })) {
     $entry = @($state.Boot | Where-Object { $_.Architecture -eq $windows.Architecture }) | Select-Object -First 1
-    $previous = $(if ($null -ne $entry) { [string]$entry.($windows.Saved) } else { [string](Get-NtlikeValue -Key ($bootKey + '\' + $windows.Architecture) -Name $windows.Name) })
+    $previous = $(if ($null -ne $entry) { [string]$entry.($windows.Name) } else { [string](Get-NtlikeValue -Key ($bootKey + '\' + $windows.Architecture) -Name $windows.Name) })
     if ($previous -ne '') {
-        $line = 'set ntl-wds-' + $windows.Setting + ' ' + $previous
+        $line = 'set ntl-wds-' + $windows.Setting + ' ' + ($previous -replace 'wdsmgfw\.efi$', 'bootmgfw.efi')
         $text = [regex]::Replace($text, '(?m)^set ntl-wds-' + $windows.Setting + ' [^\r\n]*', $line.Replace('$', '$$'))
     }
 }

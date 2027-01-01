@@ -33,7 +33,14 @@ et reçoit `ipxeBootFile` au lieu du premier fichier, ce qui évite la boucle. `
   écrit avant chaque changement ; `-Remove` les remet, sauf ce que l'administrateur a changé depuis, même après la désinstallation de WDS. Un
   original noté mais pas encore déplacé l'est au passage suivant.
 - `/BootProgram` et `/N12BootProgram` sont demandés séparément : si `wdsutil` refuse le second, la valeur du registre est écrite.
-- L'entrée Windows enchaîne le programme que WDS donnait avant, lu dans ce même état : `.n12` en BIOS, qui ne redemande rien au serveur.
+- L'entrée Windows enchaîne le programme que WDS donnait avant, lu dans ce même état : `N12` en BIOS, qui ne redemande rien au serveur ; en UEFI, `bootmgfw.efi`
+  à la place de `wdsmgfw.efi`, qui redemanderait le sien à WDS et recevrait encore iPXE.
+- Sur un vrai Windows Server 2025, les valeurs du registre s'appellent `Default` et `N12`, pour `x86`, `x64`, `arm` et `arm64` ; `x86uefi` et `x64uefi` n'existent pas tant
+  que personne n'a choisi leur programme. WDS donne d'abord `boot\x86\wdsnbp.com` (BIOS) ou `boot\x64\wdsmgfw.efi` (UEFI), qui redemande ensuite le programme du registre ; il
+  prépare un BCD par architecture (`\Tmp\x86{…}.bcd`, `x64`, `x86x64`, `x86uefi`, `x64uefi`…), refait à chaque démarrage. `Serveur-Simule.ps1` en reprend le registre et les
+  fichiers.
+- Aucune valeur par défaut de `param()` n'emploie `$PSScriptRoot` : lancé par `powershell.exe -File`, Windows PowerShell 5.1 ne la connaît pas encore
+  (`ScriptChecks`).
 - IIS : `Microsoft.Web.Administration`, une seule validation. Répertoire virtuel dans le site qui écoute déjà à l'adresse, sinon site « NTLike » ; types MIME des
   extensions présentes, `allowDoubleEscaping`, segments et extensions cachés d'IIS (`bin`, `.config`…) vidés pour ce seul dossier, lecture pour IUSR
   et IIS_IUSRS. Un fichier est ensuite relu à l'adresse publiée ; un échec ou un dossier vide est un avertissement. Un rôle qu'il a installé est désinstallé par `-Remove`, sauf si
@@ -141,11 +148,12 @@ il monte la racine d'un Linux et y écrit `/etc/hostname` et `/etc/hosts`, avec 
 - `tests/EndToEnd/fog/pxe/essai.sh` : tout ce qui suit, dans un réseau isolé, avec un serveur FOG 1.8.1 et des postes QEMU (hors CI).
 
 - WDS : `PxeWdsTests` lance le script deux fois puis `-Remove` sur `tests/EndToEnd/linux/wds/Serveur-Simule.ps1` ; `tests/EndToEnd/linux/wds/essai.sh`
-  fait démarrer des postes QEMU jusqu'à l'installeur Debian ; `tests/EndToEnd/linux/Test-Wds.ps1` fait de même sur un vrai Windows Server, sans poste.
+  fait démarrer des postes QEMU jusqu'à l'installeur Debian ; `tests/EndToEnd/linux/Test-Wds.ps1` lance le script sur un vrai Windows Server, et `Test-WdsMachines.ps1` y
+  démarre une machine Hyper-V BIOS et une UEFI.
 
 | Point | Prouvé par |
 |---|---|
-| iPXE par WDS, avec « / » ou « \ » | BIOS, UEFI et UEFI par le shim d'Ubuntu (Secure Boot coupé) : programme, script, `boot.ipxe`, noyau, initrd ; entrée Windows : `pxeboot.n12` ou `wdsmgfw.efi` demandé à WDS, et le serveur, le fichier et l'option 252 de WDS relus par le programme lancé (`temoin.sh`, iPXE 2.0.0) |
+| iPXE par WDS, avec « / » ou « \ » | BIOS, UEFI et UEFI par le shim d'Ubuntu (Secure Boot coupé) : programme, script, `boot.ipxe`, noyau, initrd ; entrée Windows : `pxeboot.n12` ou `bootmgfw.efi` demandé à WDS, et le serveur, le fichier et l'option 252 de WDS relus par le programme lancé (`temoin.sh`, iPXE 2.0.0) |
 | iPXE par WDS vers un serveur FOG | BIOS et UEFI, sans menu : `default.ipxe` lu en TFTP sur une autre machine, `next-server` à son adresse (serveur simulé) |
 | Publication du WinPE | `FogPublisher` : fichiers identiques une fois relus par HTTP, seconde publication sans écriture, un seul fichier modifié renvoyé |
 | `dhcpd.conf`, `kea-dhcp4.conf`, `dnsmasq-proxy.conf` (à côté d'un autre DHCP) | BIOS (iPXE de QEMU), UEFI x64 (OVMF, PXE puis « UEFI HTTPv4 ») : fichier de démarrage, `default.ipxe`, `boot.php`, menu de FOG avec l'entrée de NTLike |
