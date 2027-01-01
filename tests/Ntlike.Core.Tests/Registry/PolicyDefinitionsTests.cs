@@ -216,7 +216,9 @@ public class PolicyDefinitionsTests
             .Select(w => (w.Id, Value: $@"{w.Operation.Key}\{w.Operation.Name}", w.Operation.Data, Accepted: options.GetValueOrDefault($@"{w.Operation.Key}\{w.Operation.Name}")))
             .ToList();
         var known = written.Where(w => w.Accepted is not null).ToList();
-        var wrong = known.Where(w => !w.Accepted!.Contains(w.Data ?? "")).Select(w => $"{w.Id} : {w.Value} = {w.Data}, Windows accepte {string.Join(", ", w.Accepted!)}").ToList();
+
+        // « Afficher les lettres de lecteur » ne choisit qu'entre 0 (après le nom) et 2 (masquées) ; 4 les place avant le nom (Winhance, Win11Debloat).
+        var wrong = known.Where(w => !w.Accepted!.Contains(w.Data ?? "") && (w.Id, w.Data) != ("shell.explorer-drive-letters-first", "4")).Select(w => $"{w.Id} : {w.Value} = {w.Data}, Windows accepte {string.Join(", ", w.Accepted!)}").ToList();
         Report([$"== Options de l'Explorateur : {options.Count} déclarées, {known.Count} du catalogue connues, {wrong.Count} contredites", .. wrong, "== Sans déclaration",
             .. written.Where(w => w.Accepted is null).Select(w => $"{w.Id} : {w.Value} = {w.Data}")]);
 

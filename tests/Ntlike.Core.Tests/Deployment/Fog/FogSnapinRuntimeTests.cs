@@ -10,6 +10,7 @@ using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Deployment.Fog;
 
@@ -176,8 +177,7 @@ public sealed class FogSnapinRuntimeTests : IDisposable
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
-        Assert.True(process.WaitForExit(120_000), "Exécution trop longue.");
-        process.WaitForExit();
+        TestProgram.End(process, 120, output, errors);
         return (process.ExitCode, output.Result + errors.Result);
     }
 

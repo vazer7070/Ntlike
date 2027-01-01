@@ -28,8 +28,32 @@ internal static class PowerShellEngine
         return OperatingSystem.IsWindows() && File.Exists(path) ? path : null;
     });
 
-    /// <summary>À placer au début d'un lanceur : rétablit les variables mises de côté par <see cref="Apply"/>.</summary>
-    public const string RestoreVariables =
+    /// <summary>
+    /// À placer au début d'un lanceur : prépare Windows PowerShell 5.1 à un faux dossier Windows, puis rétablit les variables mises de côté par
+    /// <see cref="Apply"/>. Avec un faux <c>%SystemRoot%</c>, .NET Framework ne charge plus ce qu'il n'a pas encore servi (console, écriture XML, modules),
+    /// et le compilateur C# comme les empreintes de fichiers demandent chaque fois le vrai dossier.
+    /// </summary>
+    public const string Prepare = """
+        if ($PSVersionTable.PSEdition -eq 'Desktop') {
+            $global:NtlTrueRoot = $env:SystemRoot
+            & {
+                $null = [Console]::Out
+                $null = [Console]::Error
+                $xml = New-Object System.Xml.XmlDocument
+                $xml.LoadXml('<a/>')
+                $writer = [System.Xml.XmlWriter]::Create((New-Object System.IO.MemoryStream), (New-Object System.Xml.XmlWriterSettings))
+                $xml.Save($writer)
+                $writer.Close()
+                $null = Get-FileHash -LiteralPath $PSCommandPath
+            }
+            function global:Add-Type { $fake = $env:SystemRoot; $env:SystemRoot = $global:NtlTrueRoot; try { Microsoft.PowerShell.Utility\Add-Type @args } finally { $env:SystemRoot = $fake } }
+            function global:Get-FileHash { $fake = $env:SystemRoot; $env:SystemRoot = $global:NtlTrueRoot; try { Microsoft.PowerShell.Utility\Get-FileHash @args } finally { $env:SystemRoot = $fake } }
+        }
+
+        """ + RestoreVariables;
+
+    /// <summary>Rétablit les variables mises de côté par <see cref="Apply"/>.</summary>
+    private const string RestoreVariables =
         "foreach ($ntlLate in @([Environment]::GetEnvironmentVariables().Keys | Where-Object { $_ -like '" + Late + "*' })) { "
         + "[Environment]::SetEnvironmentVariable($ntlLate.Substring(9), [Environment]::GetEnvironmentVariable($ntlLate)); [Environment]::SetEnvironmentVariable($ntlLate, $null) }";
 
@@ -43,8 +67,7 @@ internal static class PowerShellEngine
     public static string? Product => Seven is null ? null : Desktop ?? Seven;
 
     /// <summary>
-    /// Variables d'un script lancé par <paramref name="executable"/>. Vrai si le script doit passer par un lanceur qui commence par
-    /// <see cref="RestoreVariables"/>.
+    /// Variables d'un script lancé par <paramref name="executable"/>. Vrai si le script doit passer par un lanceur qui commence par <see cref="Prepare"/>.
     /// </summary>
     public static bool Apply(ProcessStartInfo start, string executable, IReadOnlyDictionary<string, string>? variables)
     {
@@ -55,12 +78,11 @@ internal static class PowerShellEngine
             start.Environment.Remove("PSModulePath");
         }
 
-        var late = false;
+        var late = desktop;
         foreach (var (name, value) in variables ?? new Dictionary<string, string>())
         {
             var wait = desktop && NeededToStart.Contains(name, StringComparer.OrdinalIgnoreCase);
             start.Environment[wait ? Late + name : name] = value;
-            late |= wait;
         }
 
         return late;

@@ -326,6 +326,7 @@ public sealed class ComputerNamePromptTests : IDisposable
         File.SetAttributes(files[0], FileAttributes.ReadOnly);
         Run(Asked(), $"$global:UnattendFile = '{files[3]}'\n" + Pass("'PC-01'"));
 
+        Assert.DoesNotContain("[WARNING]", Log, StringComparison.Ordinal);
         Assert.All(files, file =>
         {
             Assert.Equal(text.Replace("*", "PC-01", StringComparison.Ordinal), File.ReadAllText(file, bytes), ignoreCase: true);
@@ -370,6 +371,7 @@ public sealed class ComputerNamePromptTests : IDisposable
 
         Run(Asked(), Pass("'PC-01'") + $"[System.IO.File]::WriteAllText('{panther}', '{AnswerFile.Replace("'", "''", StringComparison.Ordinal)}')\n" + Pass("'PC-02'"));
 
+        Assert.DoesNotContain("[WARNING]", Log, StringComparison.Ordinal);
         Assert.Contains("<ComputerName>PC-01</ComputerName>", File.ReadAllText(panther), StringComparison.Ordinal);
     }
 

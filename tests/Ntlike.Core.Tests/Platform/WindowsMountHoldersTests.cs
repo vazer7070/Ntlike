@@ -44,7 +44,7 @@ public sealed class WindowsMountHoldersTests : IDisposable
         using var console = Process.Start(new ProcessStartInfo("cmd.exe", "/k") { WorkingDirectory = inside, UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true })!;
         try
         {
-            await console.StandardOutput.ReadLineAsync();
+            await console.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(30));
 
             var found = await new WindowsMountHolders().FindAsync(_folder, TimeSpan.FromSeconds(30));
 
@@ -54,7 +54,7 @@ public sealed class WindowsMountHoldersTests : IDisposable
         finally
         {
             console.Kill();
-            await console.WaitForExitAsync();
+            await console.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
         }
     }
 }

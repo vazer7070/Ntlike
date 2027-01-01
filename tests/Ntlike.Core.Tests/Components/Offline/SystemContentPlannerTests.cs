@@ -15,6 +15,7 @@ using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Platform.Windows;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Components.Offline;
 
@@ -890,19 +891,11 @@ public class SystemContentPlannerTests
                 'R:' + (Test-Path -LiteralPath (Join-Path $outside 'b.txt'))
                 """,
                 new UTF8Encoding(true));
-            var start = new ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script])
-            {
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-            };
+            var start = new ProcessStartInfo("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]);
             start.Environment.Remove("PSModulePath");
-            using var process = Process.Start(start)!;
-            var error = process.StandardError.ReadToEndAsync();
-            var output = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
+            var (code, output, error) = TestProgram.Run(start);
 
-            Assert.True(process.ExitCode == 0, output + error.Result);
+            Assert.True(code == 0, output + error);
             Assert.Equal(
                 ["R:7", "R:x+y", "R:B", "R:True", "R:False", "R:True", "R:False", "R:True"],
                 output.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("R:", StringComparison.Ordinal)));

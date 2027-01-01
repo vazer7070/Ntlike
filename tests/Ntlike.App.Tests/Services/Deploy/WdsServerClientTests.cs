@@ -218,18 +218,15 @@ public sealed class WdsServerClientTests
             return null;
         }
 
-        var start = new ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var start = new ProcessStartInfo(program);
         foreach (var argument in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script })
         {
             start.ArgumentList.Add(argument);
         }
 
         PowerShellEngine.Apply(start, program, null);
-        using var process = Process.Start(start)!;
-        var errors = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        Assert.True(output.Contains(WdsServerClient.Marker, StringComparison.Ordinal), output + errors.Result);
+        var (_, output, error) = TestProgram.Run(start);
+        Assert.True(output.Contains(WdsServerClient.Marker, StringComparison.Ordinal), output + error);
         return output;
     }
 

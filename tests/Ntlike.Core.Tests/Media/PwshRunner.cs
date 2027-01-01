@@ -20,7 +20,7 @@ public static class PwshRunner
     private const string Launcher = """
         param([Parameter(Mandatory = $true)][string]$Path)
 
-        """ + PowerShellEngine.RestoreVariables + """
+        """ + PowerShellEngine.Prepare + """
 
         $global:LASTEXITCODE = 0
         & $Path
@@ -72,12 +72,7 @@ public static class PwshRunner
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Impossible de lancer PowerShell.");
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(120_000))
-            {
-                process.Kill(entireProcessTree: true);
-                throw new TimeoutException("Script PowerShell trop long.");
-            }
-
+            TestProgram.End(process, 120, stdout, stderr);
             return new PwshResult(process.ExitCode, stdout.Result + stderr.Result);
         }
         finally

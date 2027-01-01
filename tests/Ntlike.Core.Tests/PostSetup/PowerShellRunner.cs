@@ -22,7 +22,7 @@ internal static class PowerShellRunner
         param([Parameter(Mandatory = $true)][string]$Path, [switch]$Resume, [string]$Trigger)
         [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 
-        """ + PowerShellEngine.RestoreVariables + """
+        """ + PowerShellEngine.Prepare + """
 
         if ($Resume) { & $Path -Resume } elseif ($Trigger) { & $Path -Trigger $Trigger } else { & $Path }
         exit $LASTEXITCODE
@@ -97,13 +97,7 @@ internal static class PowerShellRunner
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Impossible de lancer PowerShell.");
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(120_000))
-        {
-            process.Kill(entireProcessTree: true);
-            throw new TimeoutException("Exécution PowerShell trop longue.");
-        }
-
-        process.WaitForExit();
+        TestProgram.End(process, 120, stdout, stderr);
         return new PowerShellRun(process.ExitCode, stdout.Result, stderr.Result);
     }
 }

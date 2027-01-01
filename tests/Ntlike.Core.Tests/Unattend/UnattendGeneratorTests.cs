@@ -4,6 +4,7 @@ using Ntlike.Core.Security;
 using Ntlike.Core.Tests.TestSupport;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Validation;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Unattend;
 
@@ -807,13 +808,7 @@ public sealed class UnattendGeneratorTests
             Run($"/d /c reg delete \"{key}\" /f");
         }
 
-        static string Run(string arguments)
-        {
-            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", arguments) { RedirectStandardOutput = true })!;
-            var output = process.StandardOutput.ReadToEnd();
-            process.WaitForExit();
-            return output;
-        }
+        static string Run(string arguments) => TestProgram.Run(new System.Diagnostics.ProcessStartInfo("cmd.exe", arguments)).Output;
     }
 
     [Fact]

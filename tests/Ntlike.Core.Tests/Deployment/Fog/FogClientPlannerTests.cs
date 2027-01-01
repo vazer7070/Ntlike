@@ -264,8 +264,8 @@ public class FogClientPlannerTests
             new Dictionary<string, string> { ["NO_PROXY"] = "localhost", ["no_proxy"] = "localhost" });
 
         Assert.True(run.ExitCode == 0, run.StandardError);
-        Assert.Equal(genuine, run.StandardOutput.Contains("MSI|contenu du paquet", StringComparison.Ordinal));
-        Assert.Equal(!genuine, run.StandardOutput.Contains("THROW|", StringComparison.Ordinal));
+        Assert.True(genuine == run.StandardOutput.Contains("MSI|contenu du paquet", StringComparison.Ordinal), run.StandardOutput + run.StandardError);
+        Assert.True(genuine != run.StandardOutput.Contains("THROW|", StringComparison.Ordinal), run.StandardOutput + run.StandardError);
         Assert.DoesNotContain("NTL-FOG-013", context.Codes());
     }
 

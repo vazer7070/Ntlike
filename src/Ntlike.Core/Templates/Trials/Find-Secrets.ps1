@@ -393,7 +393,10 @@ function Get-Forms([string] $Value) {
     [pscustomobject]@{ Name = 'JSON'; Text = $json }
     [pscustomobject]@{ Name = 'JSON'; Text = -join ($json.ToCharArray() | ForEach-Object { if ([int]$_ -gt 126 -or "$_" -in '<', '>', '&', "'", '+') { '\u{0:x4}' -f [int]$_ } else { $_ } }) }
     [pscustomobject]@{ Name = 'JSON'; Text = -join ($json.ToCharArray() | ForEach-Object { if ([int]$_ -gt 126 -or "$_" -in '<', '>', '&', "'", '+') { '\u{0:X4}' -f [int]$_ } else { $_ } }) }
-    [pscustomobject]@{ Name = 'URL'; Text = [Uri]::EscapeDataString($Value) }
+    # Selon le programme, !'()* sont codés dans une adresse ou laissés tels quels.
+    $url = [regex]::Replace([Uri]::EscapeDataString($Value), '[!''()*]', { '%{0:X2}' -f [int][char]$args[0].Value })
+    [pscustomobject]@{ Name = 'URL'; Text = $url }
+    [pscustomobject]@{ Name = 'URL'; Text = $url.Replace('%21', '!').Replace('%27', "'").Replace('%28', '(').Replace('%29', ')').Replace('%2A', '*') }
     [pscustomobject]@{ Name = 'PowerShell'; Text = $Value.Replace("'", "''") }
     foreach ($core in Get-Base64Core ([Text.Encoding]::Unicode.GetBytes($Value))) { [pscustomobject]@{ Name = "Base64 d'un texte UTF-16"; Text = $core } }
     foreach ($core in Get-Base64Core ([Text.Encoding]::UTF8.GetBytes($Value))) { [pscustomobject]@{ Name = "Base64 d'un texte UTF-8"; Text = $core } }

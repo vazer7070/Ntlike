@@ -50,6 +50,7 @@ public sealed class FindSecretsTests : IDisposable
             { "XML", $"<Password><Value>{SecurityElement.Escape(Secret)}</Value></Password>" },
             { "JSON", JsonSerializer.Serialize(new { secret = Secret }) },
             { "URL", "https://exemple.invalid/?p=" + Uri.EscapeDataString(Secret) },
+            { "URL", "https://exemple.invalid/?p=" + Uri.EscapeDataString(Secret).Replace("%27", "'", StringComparison.Ordinal) },
             { "PowerShell", $"$p = '{Secret.Replace("'", "''", StringComparison.Ordinal)}'" },
             { "Base64 d'un texte UTF-16", Base64(Secret) },
             { "Base64 d'un texte UTF-16", $"<Value>{Base64(Secret + "Password")}</Value>" },
@@ -174,7 +175,7 @@ public sealed class FindSecretsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("court", "-Variables NTL_TEST_SECRET", "moins de 8 caractères")]
+    [InlineData("Zq7!x", "-Variables NTL_TEST_SECRET", "moins de 8 caractères")]
     [InlineData("assez-long", "", "Aucun secret")]
     [InlineData("assez-long", "-Variables NTL_TEST_ABSENTE", "NTL_TEST_ABSENTE")]
     public void Refusals_AreExplained(string value, string arguments, string message)

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Ntlike.Core.Deployment.Disks;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Deployment.Disks;
 
@@ -22,18 +23,14 @@ internal static class WindowsPrograms
 
     public static (int Code, string Output) Run(string program, IEnumerable<string> arguments)
     {
-        var info = new ProcessStartInfo(program) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        var info = new ProcessStartInfo(program);
         foreach (var argument in arguments)
         {
             info.ArgumentList.Add(argument);
         }
 
-        using var process = Process.Start(info)!;
-        var errors = process.StandardError.ReadToEndAsync();
-        process.StandardInput.Close();
-        var output = process.StandardOutput.ReadToEnd();
-        Assert.True(process.WaitForExit(120_000));
-        return (process.ExitCode, output + errors.Result);
+        var (code, output, error) = TestProgram.Run(info, string.Empty);
+        return (code, output + error);
     }
 
     private static string? Find(string variable, string program, string library)

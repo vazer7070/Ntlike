@@ -6,6 +6,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Utilities;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Execution;
 
@@ -273,17 +274,11 @@ public sealed class WorkspaceRightsTests : IDisposable
         File.WriteAllText(file, new PowerShellScriptExporter().Export(plan, new ScriptExportOptions { RequireAdministrator = false }), new System.Text.UTF8Encoding(true));
 
         // Réserver le verrou du script à cet essai, même si le test DISM s'exécute en parallèle.
-        var start = new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{file}\"")
-        {
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-        };
+        var start = new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{file}\"");
         start.Environment["ProgramData"] = _directory.Combine("ProgramData");
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
+        var (code, output, error) = TestProgram.Run(start);
 
-        Assert.True(process.ExitCode == 0, output);
+        Assert.True(code == 0, output + error);
         AssertExistingWorkspaceIsRestricted();
         Assert.DoesNotContain("AVERT", File.ReadAllText(Path.Combine(Root, "Logs", "ntlike-script.log")), StringComparison.Ordinal);
     }

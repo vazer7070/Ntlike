@@ -6,6 +6,7 @@ using Ntlike.Core.Tests.Deployment.Disks;
 using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.PostSetup;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Deployment.Network;
 
@@ -343,15 +344,7 @@ public class NetworkKitScriptsTests
         var file = Path.Combine(share, "menu-test.cmd");
         File.WriteAllText(file, script);
 
-        using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c \"{file}\"") { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false })!;
-        foreach (var answer in answers.Split(' '))
-        {
-            process.StandardInput.WriteLine(answer);
-        }
-
-        process.StandardInput.Close();
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
+        var (_, output, _) = TestProgram.Run(new ProcessStartInfo("cmd.exe", $"/d /c \"{file}\""), string.Concat(answers.Split(' ').Select(a => a + Environment.NewLine)), 60);
 
         var parts = Assert.Single(output.Split("\r\n"), l => l.StartsWith("RESULT=", StringComparison.Ordinal))["RESULT=".Length..].Split('#');
         Assert.Contains("  1. Windows 11 Pro", output, StringComparison.Ordinal);

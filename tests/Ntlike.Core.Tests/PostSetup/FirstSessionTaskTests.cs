@@ -6,6 +6,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Platform.Windows;
+using Ntlike.Tests.Shared;
 using Xunit.Abstractions;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
 
@@ -131,29 +132,13 @@ public class FirstSessionTaskTests(ITestOutputHelper output)
             return PowerShellRunner.RunFile(script);
         }
 
-        var start = new ProcessStartInfo("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script])
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
+        var start = new ProcessStartInfo("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script]);
         start.Environment.Remove("PSModulePath");
-        using var process = Process.Start(start)!;
-        var error = process.StandardError.ReadToEndAsync();
-        var text = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return new PowerShellRun(process.ExitCode, text, error.Result);
+        var (code, output, error) = TestProgram.Run(start);
+        return new PowerShellRun(code, output, error);
     }
 
     /// <summary>Vrai si la commande réussit.</summary>
-    private static bool Schtasks(string command, string task, params string[] options)
-    {
-        using var process = Process.Start(new ProcessStartInfo("schtasks.exe", [command, "/TN", task, .. options]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!;
-        process.OutputDataReceived += (_, _) => { };
-        process.ErrorDataReceived += (_, _) => { };
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-        process.WaitForExit();
-        return process.ExitCode == 0;
-    }
+    private static bool Schtasks(string command, string task, params string[] options) =>
+        TestProgram.Run(new ProcessStartInfo("schtasks.exe", [command, "/TN", task, .. options])).Code == 0;
 }

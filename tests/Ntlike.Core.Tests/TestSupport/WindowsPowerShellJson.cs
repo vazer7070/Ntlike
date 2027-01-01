@@ -89,7 +89,7 @@ internal static class WindowsPowerShellJson
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Impossible de lancer pwsh.");
         var output = process.StandardOutput.ReadToEndAsync();
         var error = process.StandardError.ReadToEndAsync();
-        process.WaitForExit();
+        TestProgram.End(process, 120, output, error);
         if (process.ExitCode != 0 || !File.Exists(library))
         {
             throw new InvalidOperationException("JsonCommands.cs : " + output.Result + error.Result);
