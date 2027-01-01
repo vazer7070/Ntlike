@@ -175,7 +175,7 @@ jobs:
     name: Machines démarrées par WDS et par le DHCP de Windows
     if: inputs.mode == 'pxe'
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -185,7 +185,7 @@ jobs:
         run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
       - name: Machines démarrées par le réseau
         shell: pwsh
-        timeout-minutes: 30
+        timeout-minutes: 40
         env:
           LANGUE: ${{ inputs.langue }}
           IMAGE: ${{ inputs.image }}

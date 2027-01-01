@@ -33,8 +33,8 @@ puis contrôle le résultat **sans NTLike**, avec DISM, le registre et une insta
 | `Test-OtherImages.ps1` | Une image que NTLike télécharge lui-même (`-System`) : Windows 11 ou 10, Windows Server 2025, 2022, 2019 ou 2016. Pour Windows 11, les commandes de la « Première image » du README, lues dans ce fichier. Pour les autres, les mêmes avec un preset fait de ce que l'image contient : retraits de chaque sorte, service, réglage, valeur du registre, pilote de l'ordinateur, nom, compte. Éditions et inventaire sont comparés à DISM et au registre, sur Server Core aussi ; l'ISO est relue : ce qui est demandé est absent ou ajouté, le reste n'a pas bougé, et le rapport de construction dit la même chose. `trial run` l'installe ensuite, et la machine est relue sans NTLike. `-Core` construit et installe Server Core. Une heure ; une heure et demie pour Windows 11 et 10, dont l'image .esd est d'abord convertie. 60 Go libres, 80 pour ces deux-là. |
 | `domain/Start-DomainController.ps1` | Démarre un contrôleur de domaine jetable (Samba AD, machine virtuelle Ubuntu) que le poste installé rejoint. |
 | `linux/Test-Wsl.ps1` | Installe WSL 2 et la distribution « NTLike » avec `ntlike.exe`, construit des images Linux, dont une par le script PowerShell exporté, en coupe une, exporte, réinstalle sans Internet, puis retire tout. |
-| `linux/Test-Wds.ps1` | Fait de WDS un serveur iPXE avec le script de NTLike, relit programmes, TFTP et IIS, puis retire tout et compare avec le départ. |
-| `linux/Test-WdsMachines.ps1` | Une machine Hyper-V BIOS et une UEFI démarrent par le réseau sur cet ordinateur, serveur DHCP et WDS : menu de NTLike, retour à l'image de démarrage de WDS, puis script du DHCP de Windows Server. |
+| `linux/Test-Wds.ps1` | Fait de WDS un serveur iPXE avec le script de NTLike, lit par TFTP et par IIS ce que les postes liront, puis retire tout et compare avec le départ. |
+| `linux/Test-WdsMachines.ps1` | Une machine Hyper-V BIOS et une UEFI démarrent par le réseau sur cet ordinateur, serveur DHCP et WDS : menu de NTLike, avec Secure Boot aussi, puis Windows PE par ce menu. Les images de WDS changent entre-temps. Puis le script du DHCP de Windows Server, et les retraits. |
 | `src/Ntlike.Core/Templates/Trials/Find-Secrets.ps1` | Cherche des mots de passe d'essai dans tout un Windows (fichiers, registre, journaux, tâches, secret LSA), sous toutes leurs formes, et dit où ils sont, jamais leur valeur. |
 | `Get-VmScreen.ps1` | Photographie l'écran de la machine virtuelle. |
 | `Show-Machine.ps1` | Décrit la machine d'essai (place, virtualisation, pilotes). |
@@ -164,8 +164,9 @@ Dans GitHub Actions, c'est le mode **linux** de l'essai complet ; la variante **
 ```
 
 Windows Server jetable, en administrateur. Le premier dure dix minutes, dont quatre pour installer le rôle WDS, qu'il retire ensuite s'il l'a installé, sauf
-avec `-Keep` ; les programmes iPXE viennent des versions que FOG publie. Le second, vingt minutes, demande Hyper-V : il installe le serveur DHCP, importe
-dans WDS le Windows RE de l'ordinateur, ou le `boot.wim` de `-Image`, et lit dans le journal de WDS ce que chaque machine demande. Redémarrer entre les deux :
+avec `-Keep` ; les programmes iPXE viennent des versions que FOG publie, et wimboot de son auteur. Le second, vingt minutes, demande Hyper-V : il installe le
+serveur DHCP et fait ses images de démarrage du Windows RE de l'ordinateur, ou du `boot.wim` de `-Image`. Windows PE, une fois démarré, appelle un témoin web ;
+le journal de WDS dit ce que chaque machine demande. Redémarrer entre les deux :
 IIS, retiré par le premier, attend ce redémarrage, et le rôle DHCP s'installerait sans ses outils. Dans GitHub Actions, c'est le mode **pxe**, un ordinateur pour
 chacun ; la variante **leger** ne joue que le second.
 
