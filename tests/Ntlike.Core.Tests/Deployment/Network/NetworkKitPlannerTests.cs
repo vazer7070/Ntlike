@@ -55,7 +55,7 @@ public class NetworkKitPlannerTests
         var steps = Plan(context);
 
         Assert.Equal(
-            new[] { "net-share", "net-stage-image", "net-winpe-files", "net-kit-media", "net-kit-mount", "net-kit-startnet", "net-kit-unmount", "net-kit-secureboot", "net-kit-iso", "net-readme" },
+            new[] { "net-share", "net-stage-image", "net-winpe-files", "net-kit-media", "net-kit-mount", "net-kit-startnet", "net-kit-commit", "net-kit-unmount", "net-kit-secureboot", "net-kit-iso", "net-readme" },
             steps.Names().Where(n => n.StartsWith("net-", StringComparison.Ordinal)).ToArray());
         PlanAssert.WellFormed(steps, context.Issues);
 
@@ -68,9 +68,10 @@ public class NetworkKitPlannerTests
         var mount = Assert.Single(steps.Named("net-kit-mount"));
         Assert.Equal("kit#1", mount.OpensScope?.ScopeId);
         Assert.Contains(steps.CommandLines(), c => c.Contains("/Mount-Image /ImageFile:\"" + KitBootWim + "\" /Index:1 /MountDir:\"C:\\NTLike\\Mount\\Kit\"", StringComparison.Ordinal));
-        var unmount = Assert.Single(steps.Named("net-kit-unmount"));
-        Assert.Equal("kit#1", unmount.ClosesScope?.ScopeId);
-        Assert.Contains(unmount.Actions.OfType<RunProcessAction>(), a => a.Arguments.Contains("/Unmount-Image /MountDir:\"C:\\NTLike\\Mount\\Kit\" /Commit", StringComparison.Ordinal));
+        var (commit, unmount) = (Assert.Single(steps.Named("net-kit-commit")), Assert.Single(steps.Named("net-kit-unmount")));
+        Assert.Equal(("kit#1", "kit#1"), (commit.Commits?.ScopeId, unmount.ClosesScope?.ScopeId));
+        Assert.StartsWith("/Commit-Image /MountDir:\"C:\\NTLike\\Mount\\Kit\"", Assert.IsType<RunProcessAction>(Assert.Single(commit.Actions)).Arguments, StringComparison.Ordinal);
+        Assert.StartsWith("/Unmount-Image /MountDir:\"C:\\NTLike\\Mount\\Kit\" /Discard", Assert.IsType<RunProcessAction>(Assert.Single(unmount.Actions)).Arguments, StringComparison.Ordinal);
 
         var startnet = steps.WrittenFile(KitStartnet);
         Assert.Equal(TextFileEncoding.Ascii, startnet.Encoding);
@@ -190,7 +191,7 @@ public class NetworkKitPlannerTests
 
         Assert.All(components.Actions.OfType<RunProcessAction>().Where((_, i) => i % 2 == 1), a => Assert.True(a.AllowFailure));
         Assert.Equal(
-            new[] { "net-kit-media", "net-kit-mount", "net-kit-components", "net-kit-startnet", "net-kit-unmount", "net-kit-secureboot", "net-kit-iso" },
+            new[] { "net-kit-media", "net-kit-mount", "net-kit-components", "net-kit-startnet", "net-kit-commit", "net-kit-unmount", "net-kit-secureboot", "net-kit-iso" },
             steps.Names().Where(n => n.StartsWith("net-kit-", StringComparison.Ordinal)).ToArray());
         Assert.Contains("- `WinPE-PowerShell`", steps.OutputFile(@"NetworkKit\README.md").Content, StringComparison.Ordinal);
     }

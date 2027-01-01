@@ -43,7 +43,7 @@ problème de gravité Erreur au lieu d'une exception.
 Ordre des étapes de `CreateArtifacts` :
 
 1. kit réseau : `net-share`, `net-stage-image`, `net-winpe-files`, construction du WinPE (`net-kit-media`,
-   `net-kit-mount`, `net-kit-components`, pilotes, `net-kit-startnet`, `net-kit-unmount`, `net-kit-iso`), `net-readme` ;
+   `net-kit-mount`, `net-kit-components`, pilotes, `net-kit-startnet`, `net-kit-commit`, `net-kit-unmount`, `net-kit-iso`), `net-readme` ;
 2. FOG : `fog-capture-kit`, `fog-ipxe`, une étape `fog-snapin` par logiciel, `fog-snapins-manifest` ;
 3. WDS : `wds-scripts` ;
 4. `net-publish` (copie du partage préparé vers `Deployment.Network.SharePath`) ;
@@ -58,7 +58,7 @@ Le kit n'est pas une cible fournie par `PlanBuilder` : `NetworkKitPlanner` crée
 (`Kind = Kit`, portée `kit#1`, image `{output}\NetworkKit\Media\sources\boot.wim`, montage `{workspace}\Mount\Kit`) et
 l'affecte à `context.Target` le temps de planifier le kit (restaurée dans un `finally`). Une étape sans portée vérifie
 d'abord ce dossier de montage (local, NTFS, vide) : le retour arrière ne démonte donc jamais l'image d'un autre, restée
-dans `Mount\Kit`. `net-kit-mount` ouvre ensuite la portée (retour arrière : `/Unmount-Image /Discard`), `net-kit-unmount` la ferme (`/Commit`). Les pilotes destinés aux
+dans `Mount\Kit`. `net-kit-mount` ouvre ensuite la portée (retour arrière : `/Unmount-Image /Discard`), `net-kit-commit` enregistre l'image et `net-kit-unmount` ferme la portée. Les pilotes destinés aux
 images de démarrage sont ajoutés par `DriverPlanner.AddDrivers` (module des pilotes) quand le kit vient de l'ADK, ou
 quand l'index 1 du boot.wim du support n'a pas été traité par le plan.
 

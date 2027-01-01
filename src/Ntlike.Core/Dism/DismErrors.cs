@@ -57,6 +57,9 @@ public static class DismErrors
     /// <summary>Codes de réussite d'une commande <c>/Online</c> : 0, 3010 et 1641 (redémarrage lancé).</summary>
     public static IReadOnlyList<int> OnlineSuccessExitCodes { get; } = [0, 3010, 1641];
 
+    /// <summary>Enregistrement refusé : un démontage précédent, arrêté par un fichier resté ouvert, n'a fait que la moitié du travail.</summary>
+    internal const uint HalfUnmounted = 0xC142011D;
+
     private static readonly DismErrorEntry[] Entries =
     [
         // ----- Réussite -----
@@ -191,6 +194,9 @@ public static class DismErrors
         new(0xC1420117, null,
             "Démontage incomplet : des fichiers du dossier de montage sont encore ouverts.",
             "Fermez les programmes ouverts dans ce dossier ; à défaut, /Unmount-Image /Discard puis /Cleanup-Mountpoints."),
+        new(HalfUnmounted, null,
+            "Image à moitié démontée : elle ne peut plus être enregistrée.",
+            "Si le démontage précédent l'enregistrait, c'est sans doute fait : démontez-la sans enregistrer."),
         new(0xC1420115, null,
             "Échec d'une opération de montage.",
             "Vérifiez les montages (/Get-MountedImageInfo), exécutez /Cleanup-Mountpoints, puis réessayez."),

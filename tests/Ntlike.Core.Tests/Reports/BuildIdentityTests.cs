@@ -36,14 +36,14 @@ public sealed class BuildIdentityTests
         Assert.Equal(isSame, BuildIdentity.For("Poste", Date, new WorkspaceLayout(a).Root).Id == BuildIdentity.For("Poste", Date, new WorkspaceLayout(b).Root).Id);
 
     [Fact]
-    public void Every_edition_receives_the_identity_just_before_its_unmount()
+    public void Every_edition_receives_the_identity_just_before_it_is_saved()
     {
         var plan = new PlanBuilder().Build(new Preset { Name = "Poste", Build = { Inventory = false } }, TestContexts.IsoRequest(1, 6));
 
         PlanAssert.WellFormed(plan.Steps);
         var steps = plan.Steps.Where(s => s.Id.Contains(":identity:", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, steps.Count);
-        Assert.All(steps, s => Assert.NotNull(plan.Steps[plan.Steps.IndexOf(s) + 1].ClosesScope));
+        Assert.All(steps, s => Assert.NotNull(plan.Steps[plan.Steps.IndexOf(s) + 1].Commits));
         var values = steps[0].Actions.OfType<ApplyRegistryAction>().Single().Operations;
         Assert.All(values, v => Assert.Equal(@"HKLM\NTLIKE_SOFTWARE\NTLike\Build", v.Key));
         Assert.Equal(["Id", "Preset", "Date", "Version"], values.Select(v => v.Name));

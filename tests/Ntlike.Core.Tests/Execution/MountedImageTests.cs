@@ -4,6 +4,7 @@ using System.Text;
 using Ntlike.Core.Components.System;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
@@ -43,6 +44,7 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
 {
     private static readonly string System32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
     private static readonly string Dism = Path.Combine(System32, "dism.exe");
+    private static readonly TimeSpan Limit = TimeSpan.FromMinutes(5);
     private static readonly string[] Content = [@"a.txt", @"sous\b.txt", @"sous\profond\c.txt"];
 
     private readonly TempDirectory _directory = new("ntlike-image-");
@@ -61,7 +63,7 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
     {
         if (_mounted)
         {
-            _runner.RunAsync(new ProcessRequest(Dism, $"/English /Unmount-Image /MountDir:\"{Mount}\" /Discard")).GetAwaiter().GetResult();
+            _runner.RunAsync(new ProcessRequest(Dism, $"/English /Unmount-Image /MountDir:\"{Mount}\" /Discard") { Timeout = Limit }).GetAwaiter().GetResult();
         }
 
         _directory.Dispose();
@@ -109,28 +111,64 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
         string Folder(string name) => Path.Combine(Mount, "Windows", name);
     }
 
-    /// <summary>Fichier de l'image resté ouvert : le démontage échoue et l'erreur nomme le programme ; une fois le fichier fermé, il réussit.</summary>
+    /// <summary>
+    /// Fichier de l'image resté ouvert : elle est enregistrée, le démontage échoue et l'erreur nomme le programme ; une fois le fichier fermé, il réussit
+    /// sans rien perdre.
+    /// </summary>
     [MountedImageFact]
-    public async Task Busy_mount_names_the_program_that_keeps_a_file_open()
+    public Task Image_kept_open_is_saved_then_dismounted_at_the_next_try_of_a_build() => CloseWithAnOpenFileAsync(byTheService: false);
+
+    /// <inheritdoc cref="Image_kept_open_is_saved_then_dismounted_at_the_next_try_of_a_build"/>
+    [MountedImageFact]
+    public Task Image_kept_open_is_saved_then_dismounted_at_the_next_try_of_the_window() => CloseWithAnOpenFileAsync(byTheService: true);
+
+    private async Task CloseWithAnOpenFileAsync(bool byTheService)
     {
+        var isSaved = false;
         await CaptureAsync("Moteur");
         await RunAsync(Dism, "/English " + DismArgs.MountImage(ImageFile, 1, Mount));
         _mounted = true;
-        var unmount = DismCommand.Create(SystemTools, Plan().Layout, DismArgs.UnmountImage(Mount, commit: true), "Démontage");
         Directory.CreateDirectory(Plan().Layout.LogDirectory);
+        var service = new DismService(_runner, Dism, new DismServiceOptions { MountHolders = new WindowsMountHolders() });
+        await File.WriteAllTextAsync(Path.Combine(Mount, "Windows", "Moteur", "ajouté.txt"), "ajout");
 
         using (File.Open(Path.Combine(Mount, "Windows", "Moteur", "a.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
             var clock = Stopwatch.StartNew();
-            var busy = await ExecuteAsync(unmount);
-            output.WriteLine($"{clock.Elapsed.TotalSeconds:0.0} s : {busy.Steps[0].Error}");
-            Assert.False(busy.Success);
-            Assert.Contains($"(PID {Environment.ProcessId})", busy.Steps[0].Error, StringComparison.Ordinal);
+            var busy = await CloseAsync();
+            output.WriteLine($"{clock.Elapsed.TotalSeconds:0.0} s : {busy}");
+            Assert.Contains($"(PID {Environment.ProcessId})", busy, StringComparison.Ordinal);
         }
 
-        var free = await ExecuteAsync(unmount);
-        Assert.True(free.Success, free.Error);
+        Assert.Null(await CloseAsync());
         _mounted = false;
+        var list = await RunAsync(Dism, $"/English /List-Image /ImageFile:\"{ImageFile}\" /Index:1");
+        Assert.Contains("ajout", list, StringComparison.Ordinal);
+
+        // L'échec du démontage, ou null. Par le plan, l'enregistrement n'est pas refait : il est inscrit au journal.
+        async Task<string?> CloseAsync()
+        {
+            if (byTheService)
+            {
+                try
+                {
+                    await service.UnmountAsync(Mount, commit: true);
+                    return null;
+                }
+                catch (DismException failure)
+                {
+                    return failure.Explanation;
+                }
+            }
+
+            if (!isSaved)
+            {
+                var saved = await ExecuteAsync(DismCommand.Create(SystemTools, Plan().Layout, DismArgs.CommitImage(Mount), "Enregistrement"));
+                Assert.True(isSaved = saved.Success, saved.Error);
+            }
+
+            return (await ExecuteAsync(DismCommand.Create(SystemTools, Plan().Layout, DismArgs.UnmountImage(Mount, commit: false), "Démontage"))).Steps[0].Error;
+        }
     }
 
     /// <summary>
@@ -222,7 +260,7 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
 
     private async Task<string> RunAsync(string program, string arguments, IReadOnlyDictionary<string, string>? environment = null)
     {
-        var result = await _runner.RunAsync(new ProcessRequest(program, arguments) { Environment = environment });
+        var result = await _runner.RunAsync(new ProcessRequest(program, arguments) { Environment = environment, Timeout = Limit });
         Assert.True(result.ExitCode == 0, $"{program} {arguments} : code {result.ExitCode}{Environment.NewLine}{result.StandardOutput}{result.StandardError}");
         return result.StandardOutput;
     }

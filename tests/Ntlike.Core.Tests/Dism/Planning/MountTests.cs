@@ -23,7 +23,7 @@ public class MountTests
         var steps = ImagePlanner.Mount(context).Concat(ImagePlanner.Unmount(context)).ToList();
 
         PlanAssert.WellFormed(steps, context.Issues);
-        Assert.Equal(["mount.verify", "mount", "unmount"], steps.Select(s => s.Id.Split(':')[1]));
+        Assert.Equal(["mount.verify", "mount", "commit", "unmount"], steps.Select(s => s.Id.Split(':')[1]));
         var verify = steps[0];
         Assert.Equal("Vérifications avant le montage de " + context.RequireTarget().Label, verify.Title);
         Assert.Null(verify.OpensScope);
@@ -75,21 +75,26 @@ public class MountTests
     }
 
     [Fact]
-    public void Install_UnmountCommitsWithRetriesAndClosesScope()
+    public void Install_IsSavedThenUnmountedWithRetriesAndClosesScope()
     {
+        // Jamais « /Unmount-Image /Commit » : arrêtée par un fichier resté ouvert, DISM la refuse aux essais suivants.
         var context = TestContexts.Create(kind: ImageTargetKind.Install, index: 6);
 
-        var step = Assert.Single(ImagePlanner.Unmount(context));
+        var steps = ImagePlanner.Unmount(context).ToList();
 
-        Assert.StartsWith("install#6:unmount:", step.Id, StringComparison.Ordinal);
-        Assert.Equal(PlanPhase.Unmount, step.Phase);
-        Assert.True(step.IsLongRunning);
-        Assert.Equal("install#6", step.ClosesScope?.ScopeId);
-        var unmount = Assert.IsType<RunProcessAction>(Assert.Single(step.Actions));
-        Assert.Equal($@"/Unmount-Image /MountDir:""C:\NTLike\Mount\Install"" /Commit {Log}", unmount.Arguments);
-        Assert.Equal(2, unmount.Retries);
-        Assert.Equal(15, unmount.RetryDelaySeconds);
-        Assert.False(unmount.AllowFailure);
+        Assert.Equal(["install#6:commit", "install#6:unmount"], steps.Select(s => s.Id[..s.Id.LastIndexOf(':')]));
+        Assert.Equal(["Enregistrement de install.wim #6 — Windows 11 Pro", "Démontage de install.wim #6 — Windows 11 Pro"], steps.Select(s => s.Title));
+        Assert.All(steps, s => Assert.Equal((PlanPhase.Unmount, true, FailurePolicy.Abort), (s.Phase, s.IsLongRunning, s.OnFailure)));
+        Assert.Equal([new ScopeCommit("install#6"), null], steps.Select(s => s.Commits));
+        Assert.Equal([null, "install#6"], steps.Select(s => s.ClosesScope?.ScopeId));
+        var actions = steps.Select(s => Assert.IsType<RunProcessAction>(Assert.Single(s.Actions))).ToList();
+        Assert.Equal(
+            [
+                $@"/Commit-Image /MountDir:""C:\NTLike\Mount\Install"" {Log}",
+                $@"/Unmount-Image /MountDir:""C:\NTLike\Mount\Install"" /Discard {Log}",
+            ],
+            actions.Select(a => a.Arguments));
+        Assert.Equal([(2, 15, false), (4, 15, false)], actions.Select(a => (a.Retries, a.RetryDelaySeconds, a.AllowFailure)));
     }
 
     [Theory]
@@ -106,11 +111,13 @@ public class MountTests
         Assert.Equal(
             [
                 $@"/Mount-Image /ImageFile:""{image}"" /Index:{index} /MountDir:""{mountDir}"" {Log}",
-                $@"/Unmount-Image /MountDir:""{mountDir}"" /Commit {Log}",
+                $@"/Commit-Image /MountDir:""{mountDir}"" {Log}",
+                $@"/Unmount-Image /MountDir:""{mountDir}"" /Discard {Log}",
             ],
             steps.DismArguments());
-        Assert.Equal([null, scope, null], steps.Select(s => s.OpensScope?.ScopeId));
-        Assert.Equal([null, null, scope], steps.Select(s => s.ClosesScope?.ScopeId));
+        Assert.Equal([null, scope, null, null], steps.Select(s => s.OpensScope?.ScopeId));
+        Assert.Equal([null, null, scope, null], steps.Select(s => s.Commits?.ScopeId));
+        Assert.Equal([null, null, null, scope], steps.Select(s => s.ClosesScope?.ScopeId));
     }
 
     [Fact]
@@ -119,8 +126,12 @@ public class MountTests
         var context = TestContexts.Create(kind: ImageTargetKind.WinRE);
 
         var mount = MountOf(context);
-        var unmount = Assert.Single(ImagePlanner.Unmount(context));
+        var closing = ImagePlanner.Unmount(context).ToList();
+        var unmount = closing[1];
 
+        // La copie de travail est refaite par une reprise : l'enregistrer n'est pas un point de reprise.
+        Assert.Equal(["commit", "unmount"], closing.Select(s => s.Id.Split(':')[1]));
+        Assert.Null(closing[0].Commits);
         const string original = @"C:\NTLike\Mount\Install\Windows\System32\Recovery\Winre.wim";
         const string work = @"C:\NTLike\Temp\winre_1\winre";
         var copyOut = Assert.IsType<PowerShellAction>(mount.Actions[0]);
@@ -138,10 +149,11 @@ public class MountTests
 
         Assert.Equal(
             [
-                $@"/Unmount-Image /MountDir:""C:\NTLike\Mount\WinRE"" /Commit {Log}",
+                $@"/Commit-Image /MountDir:""C:\NTLike\Mount\WinRE"" {Log}",
+                $@"/Unmount-Image /MountDir:""C:\NTLike\Mount\WinRE"" /Discard {Log}",
                 $@"/Export-Image /SourceImageFile:""{work}\winre.wim"" /SourceIndex:1 /DestinationImageFile:""{work}\winre-export.wim"" /Compress:max /CheckIntegrity {Log}",
             ],
-            new[] { unmount }.DismArguments());
+            closing.DismArguments());
         Assert.Equal($@"{work}\winre-export.wim", Assert.IsType<DeletePathAction>(unmount.Actions[1]).Path);
         var copyBack = Assert.IsType<PowerShellAction>(unmount.Actions[3]);
         Assert.Equal($@"'{work}\winre-export.wim'", copyBack.Variable("NtlExport"));
@@ -239,7 +251,7 @@ public class MountTests
         Assert.Empty(check.Actions.OfType<RunProcessAction>());
 
         Assert.StartsWith("install#6:commit:", commit.Id, StringComparison.Ordinal);
-        Assert.Null(commit.ClosesScope);
+        Assert.Equal((null, null), (commit.ClosesScope, commit.Commits));
         Assert.Equal($@"/Commit-Image /MountDir:""D:\Mount"" {Log}", Assert.IsType<RunProcessAction>(Assert.Single(commit.Actions)).Arguments);
         PlanAssert.WellFormed([check, commit]);
     }

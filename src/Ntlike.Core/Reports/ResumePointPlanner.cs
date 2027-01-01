@@ -20,7 +20,7 @@ internal static class ResumePointPlanner
         }
 
         var copy = kind == ResumePointKind.Copy ? CopyFile(context, target) : null;
-        List<PlanAction> actions = [DismCommand.Create(context, DismArgs.CommitImage(target.MountDirectory), $"Enregistrement de {target.Label}")];
+        List<PlanAction> actions = [ImagePlanner.Save(context, target)];
         if (copy is not null)
         {
             actions.Add(new CopyAction(target.ImageFile, copy) { Recurse = false, Description = $"Copie de {WinPath.GetFileName(target.ImageFile)}" });

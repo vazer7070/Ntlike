@@ -334,11 +334,14 @@ public static partial class ImagePlanner
     }
 
     /// <summary>
-    /// Démonte <see cref="PlanContext.Target"/> en enregistrant (ferme la portée). WinRE : enregistrement, export
+    /// Enregistre <see cref="PlanContext.Target"/>, puis la démonte (ferme la portée). WinRE : au démontage, export
     /// (réduction de taille) puis remise en place de Winre.wim avec ses attributs, et conservation du fichier traité pour
-    /// les autres éditions (<see cref="ImageTarget.SharedImageFile"/>). Image déjà montée : enregistrement
-    /// (<c>/Commit-Image</c>) sans démontage.
+    /// les autres éditions (<see cref="ImageTarget.SharedImageFile"/>). Image déjà montée : enregistrement seul.
     /// </summary>
+    /// <remarks>
+    /// Deux étapes, et non <c>/Unmount-Image /Commit</c> : si un programme garde ouvert un fichier de l'image, cette commande l'enregistre, ne la
+    /// démonte qu'à moitié, puis DISM la refuse à chaque nouvel essai (0xC142011D).
+    /// </remarks>
     public static IEnumerable<PlanStep> Unmount(PlanContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -348,12 +351,9 @@ public static partial class ImagePlanner
             return [];
         }
 
-        if (target.AlreadyMounted)
-        {
-            return [CommitStep(context, target)];
-        }
-
-        return [target.Kind == ImageTargetKind.WinRE ? UnmountWinReStep(context, target) : UnmountStep(context, target)];
+        return target.AlreadyMounted
+            ? [CommitStep(context, target)]
+            : [CommitStep(context, target), target.Kind == ImageTargetKind.WinRE ? UnmountWinReStep(context, target) : UnmountStep(context, target)];
     }
 
     /// <summary>
@@ -436,11 +436,11 @@ public static partial class ImagePlanner
     private static PlanStep UnmountStep(PlanContext context, ImageTarget target) => new()
     {
         Id = context.StepId("unmount"),
-        Title = $"Enregistrement et démontage de {target.Label}",
+        Title = $"Démontage de {target.Label}",
         Phase = PlanPhase.Unmount,
         TargetLabel = target.Label,
         IsLongRunning = true,
-        Actions = [CommitUnmount(context, target)],
+        Actions = [Release(context, target)],
         ClosesScope = new ScopeClose(target.ScopeId),
     };
 
@@ -452,13 +452,13 @@ public static partial class ImagePlanner
         return new PlanStep
         {
             Id = context.StepId("unmount"),
-            Title = $"Enregistrement, réduction et remise en place de {target.Label}",
+            Title = $"Démontage, réduction et remise en place de {target.Label}",
             Phase = PlanPhase.Unmount,
             TargetLabel = target.Label,
             IsLongRunning = true,
             Actions =
             [
-                CommitUnmount(context, target),
+                Release(context, target),
                 new DeletePathAction(export) { Description = "Suppression d'un export précédent", Recurse = false },
                 DismCommand.Create(
                     context,
@@ -590,16 +590,25 @@ public static partial class ImagePlanner
     private static PlanStep CommitStep(PlanContext context, ImageTarget target) => new()
     {
         Id = context.StepId("commit"),
-        Title = $"Enregistrement de {target.Label} (l'image reste montée)",
+        Title = $"Enregistrement de {target.Label}" + (target.AlreadyMounted ? " (l'image reste montée)" : string.Empty),
         Phase = PlanPhase.Unmount,
         TargetLabel = target.Label,
         IsLongRunning = true,
-        Actions = [DismCommand.Create(context, DismArgs.CommitImage(target.MountDirectory), $"Enregistrement de {target.Label}")],
+        Actions = [Save(context, target)],
+
+        // Winre.wim est monté dans une copie de travail, qu'une reprise refait depuis l'édition : ce qui y est enregistré ne compte qu'une fois remis en place.
+        Commits = target.AlreadyMounted || target.Kind == ImageTargetKind.WinRE ? null : new ScopeCommit(target.ScopeId),
     };
 
-    private static RunProcessAction CommitUnmount(PlanContext context, ImageTarget target) =>
-        DismCommand.Create(context, DismArgs.UnmountImage(target.MountDirectory, commit: true), $"Enregistrement et démontage de {target.Label}")
+    /// <summary>Enregistre l'image sans la démonter.</summary>
+    internal static RunProcessAction Save(PlanContext context, ImageTarget target) =>
+        DismCommand.Create(context, DismArgs.CommitImage(target.MountDirectory), $"Enregistrement de {target.Label}")
             with { Retries = 2, RetryDelaySeconds = 15 };
+
+    /// <summary>Démonte l'image, déjà enregistrée ; recommencé tant qu'un programme y garde un fichier ouvert, une minute au plus.</summary>
+    internal static RunProcessAction Release(PlanContext context, ImageTarget target) =>
+        DismCommand.Create(context, DismArgs.UnmountImage(target.MountDirectory, commit: false), $"Démontage de {target.Label} (déjà enregistré)")
+            with { Retries = 4, RetryDelaySeconds = 15 };
 
     /// <summary>Retour arrière d'un montage : démontage sans enregistrer, nettoyage des points de montage (échecs tolérés).</summary>
     private static List<PlanAction> Rollback(PlanContext context, ImageTarget target, string? workDirectory)

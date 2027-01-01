@@ -24,7 +24,7 @@ public static class PlanAssert
         steps.ActionsOf<WriteTextFileAction>().Single(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// Vérifie les invariants communs : identifiants uniques et non vides, titres non vides, portées équilibrées, ruches
+    /// Vérifie les invariants communs : identifiants uniques et non vides, titres non vides, portées équilibrées, images enregistrées, ruches
     /// chargées avant d'être modifiées puis déchargées (voir <see cref="HivesAreBalanced"/>), scripts sans paramètres
     /// (voir <see cref="ScriptsTakeNoParameters"/>), messages courts (voir <see cref="ShortMessages"/>).
     /// </summary>
@@ -38,20 +38,30 @@ public static class PlanAssert
         });
         Assert.Equal(steps.Count, steps.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count());
 
-        var open = new Stack<string>();
+        var open = new Stack<PlanStep>();
         foreach (var step in steps)
         {
-            if (step.OpensScope is { } opened)
+            if (step.OpensScope is not null)
             {
-                open.Push(opened.ScopeId);
+                open.Push(step);
+            }
+
+            if (step.Commits is { } saved)
+            {
+                // Une reprise refait l'étape d'ouverture et garde ce qui a été enregistré : elle ne doit pas remplacer l'image.
+                Assert.True(open.Count > 0 && open.Peek().OpensScope!.ScopeId == saved.ScopeId, $"Image enregistrée hors de sa portée : {saved.ScopeId}");
+                Assert.All(open.Peek().Actions, a => Assert.True(a is CreateDirectoryAction || (a is RunProcessAction { Arguments: var text } && text.StartsWith("/Mount-Image ", StringComparison.Ordinal)), $"{open.Peek().Id} ne fait pas que monter l'image"));
             }
 
             if (step.ClosesScope is { } closed)
             {
-                Assert.True(open.Count > 0 && open.Peek() == closed.ScopeId, $"Portée fermée hors ordre : {closed.ScopeId}");
+                Assert.True(open.Count > 0 && open.Peek().OpensScope!.ScopeId == closed.ScopeId, $"Portée fermée hors ordre : {closed.ScopeId}");
                 open.Pop();
             }
         }
+
+        // Une image est enregistrée, puis démontée : en une seule commande, un fichier resté ouvert ne laisserait aucun second essai.
+        Assert.DoesNotContain(steps.CommandLines(), c => c.Contains("/Unmount-Image", StringComparison.OrdinalIgnoreCase) && c.Contains("/Commit", StringComparison.OrdinalIgnoreCase));
 
         HivesAreBalanced(steps);
         ScriptsTakeNoParameters(steps);

@@ -239,7 +239,8 @@ public sealed partial class BuildReportTests
         var plan = new PlanBuilder(inputs: new InMemoryPlanInputs().AddText(@"D:\maj\a.msu", "x")).Build(preset, TestContexts.IsoRequest(6));
         var ids = plan.Steps.Select(s => StepFingerprint.Name(s.Id)).ToList();
 
-        var points = plan.Steps.Where(s => s.Commits is not null).ToList();
+        Assert.NotNull(plan.Steps[ids.IndexOf("install#6:commit")].Commits);
+        var points = plan.Steps.Where(s => s.Commits is not null && !s.Id.StartsWith("install#6:commit:", StringComparison.Ordinal)).ToList();
         if (kind == ResumePointKind.None)
         {
             Assert.Empty(points);

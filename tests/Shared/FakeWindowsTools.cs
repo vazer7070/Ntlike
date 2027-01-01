@@ -163,6 +163,10 @@ internal sealed partial class FakeWindowsTools : IProcessRunner, IDismService, I
             Directory.Delete(Local(mount!), recursive: true);
             Directory.CreateDirectory(Local(mount!));
         }
+        else if (arguments.StartsWith("/Commit-Image", StringComparison.Ordinal))
+        {
+            Commit(Local(mount!), _mounts[mount!].Image, _mounts[mount!].Index);
+        }
         else if (arguments.StartsWith("/Export-Image", StringComparison.Ordinal))
         {
             Export(Local(Option(arguments, "SourceImageFile")!), int.Parse(Option(arguments, "SourceIndex")!, CultureInfo.InvariantCulture), Local(Option(arguments, "DestinationImageFile")!));

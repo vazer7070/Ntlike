@@ -35,6 +35,11 @@ internal sealed partial class InterruptedWorld : IFileSystem, IProcessRunner
     /// <summary>Commandes qui échouent toujours.</summary>
     public HashSet<string> Failing { get; } = [];
 
+    /// <summary>Dossiers de montage dont un programme garde un fichier ouvert : un démontage s'y arrête à moitié, et plus rien ne peut y être enregistré.</summary>
+    public HashSet<string> Held { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly HashSet<string> _halfUnmounted = new(StringComparer.OrdinalIgnoreCase);
+
     public IDismService Dism => new WorldDism(this);
 
     /// <summary>Le programme disparaît à la <paramref name="write"/>-ième écriture (à partir de 1).</summary>
@@ -181,11 +186,22 @@ internal sealed partial class InterruptedWorld : IFileSystem, IProcessRunner
             return 2;
         }
 
+        if (arguments.Contains("/Commit", StringComparison.Ordinal) && _halfUnmounted.Contains(mount))
+        {
+            return unchecked((int)0xC142011D);
+        }
+
         if (arguments.StartsWith("/Unmount-Image", StringComparison.Ordinal))
         {
             if (!isDiscard)
             {
                 Write(() => Save(mounted));
+            }
+
+            if (Held.Contains(mount))
+            {
+                _halfUnmounted.Add(mount);
+                return unchecked((int)0xC1420117);
             }
 
             Write(() => Empty(mount));
@@ -215,6 +231,7 @@ internal sealed partial class InterruptedWorld : IFileSystem, IProcessRunner
     private void Empty(string mount)
     {
         Mounts.Remove(mount);
+        _halfUnmounted.Remove(mount);
         _files.Delete(mount, recurse: true);
         _files.AddDirectory(mount);
     }

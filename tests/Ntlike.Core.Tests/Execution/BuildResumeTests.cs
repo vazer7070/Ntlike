@@ -146,14 +146,68 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         Assert.Contains("abîmée", resume.Reason);
     }
 
+    /// <summary>Abîmée une fois l'édition finie et enregistrée : la copie, plus ancienne, sert, et ce qui la suit est refait.</summary>
+    [Fact]
+    public async Task An_image_damaged_after_its_last_save_is_taken_from_the_older_copy()
+    {
+        var choices = new Choices { Commits = true, Copies = true };
+        var (world, _) = await Stop(choices, "install#1:unmount");
+        world.Mounts[Root + @"\Mount\Install"].Status = "Invalid";
+        world.Files.AddFile(Wim, "abîmé");
+
+        var resume = await Analyze(world, Plan(choices));
+        Assert.Contains(resume!.Recovery, a => a is CopyAction);
+        world.Commands.Clear();
+        Assert.True((await Run(world, Plan(choices), resume)).Success);
+
+        Assert.Equal((1, 2), (world.Commands.Count(c => c.Contains("maj.msu", StringComparison.Ordinal)), world.Commands.Count(c => c.Contains("suite.msu", StringComparison.Ordinal))));
+        var whole = Create();
+        await Run(whole, Plan(choices), null);
+        Assert.Equal(Results(whole), Results(world));
+    }
+
+    /// <summary>Un programme garde un fichier de l'image ouvert : elle est enregistrée mais pas démontée. Ce qui y est fait n'est pas refait.</summary>
+    [Theory]
+    [InlineData(@"\Mount\Install", 1)]
+    [InlineData(@"\Mount\WinRE", 2)]
+    public async Task An_image_saved_but_still_in_use_is_not_modified_twice(string mount, int packages)
+    {
+        var world = Create();
+        world.Held.Add(Root + mount);
+        var plan = Plan(new Choices());
+        var stopped = await Run(world, plan, null);
+        Assert.Contains(":unmount:", stopped.FailedStepId, StringComparison.Ordinal);
+
+        world.Held.Clear();
+        world.Commands.Clear();
+        var result = await Run(world, plan, await Analyze(world, plan));
+
+        Assert.True(result.Success, result.Error);
+        Assert.Empty(world.Mounts);
+        Assert.Equal(packages, world.Commands.Count(c => c.Contains("maj.msu", StringComparison.Ordinal)));
+        var whole = Create();
+        await Run(whole, plan, null);
+        Assert.Equal(Results(whole), Results(world));
+    }
+
     [Fact]
     public async Task An_image_lost_while_it_was_saved_is_not_trusted()
     {
-        var (world, _) = await Stop(new Choices(), "install#1:unmount");
+        var (world, _) = await Stop(new Choices(), "install#1:commit");
         world.Mounts[Root + @"\Mount\Install"].Status = "Invalid";
         var resume = await Analyze(world, Plan(new Choices()));
         Assert.Equal(0, resume!.KeptSteps);
         Assert.Contains("pendant son enregistrement", resume.Reason);
+
+        // Enregistrée, elle est remontée puis démontée : rien n'est à refaire.
+        (world, _) = await Stop(new Choices(), "install#1:unmount");
+        world.Mounts[Root + @"\Mount\Install"].Status = "Invalid";
+        resume = await Analyze(world, Plan(new Choices()));
+        Assert.Equal(("mount.verify", true), (Name(resume!), resume!.Journal.Steps.Single(s => s.Id.StartsWith("install#1:commit:", StringComparison.Ordinal)).IsFinished));
+        Assert.True((await Run(world, Plan(new Choices()), resume)).Success);
+        var whole = Create();
+        await Run(whole, Plan(new Choices()), null);
+        Assert.Equal(Results(whole), Results(world));
     }
 
     [Fact]
@@ -842,12 +896,14 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
                     opens: new ScopeOpen("winre#1", [.. Rollback(re), new DeletePathAction(Root + @"\Temp\re")]) { MountDirectory = re, ImageFile = work, RequiredFile = mount + @"\Winre.wim" }, phase: PlanPhase.Mount, policy: choices.IsWinReOptional ? FailurePolicy.Continue : FailurePolicy.Abort);
                 Add("winre#1", "winre-paquets", [Dism($"/Image:\"{re}\" /Add-Package /PackagePath:re.msu")]);
                 Add("winre#1", "winre-fichier", [new WriteTextFileAction(re + @"\note.txt", "re")]);
-                Add("winre#1", "unmount", [Dism($"/Unmount-Image /MountDir:\"{re}\" /Commit"), new RunProcessAction("outil.exe", $"copier {work} {mount}\\Winre.wim")], closes: new ScopeClose("winre#1"), phase: PlanPhase.Unmount);
+                Add("winre#1", "commit", [Dism($"/Commit-Image /MountDir:\"{re}\"")], phase: PlanPhase.Unmount);
+                Add("winre#1", "unmount", [Dism($"/Unmount-Image /MountDir:\"{re}\" /Discard"), new RunProcessAction("outil.exe", $"copier {work} {mount}\\Winre.wim")], closes: new ScopeClose("winre#1"), phase: PlanPhase.Unmount);
             }
 
             Add(scope, "pilotes", [Dism($"/Image:\"{mount}\" /Add-Driver /PackagePath:pilote.inf")], policy: FailurePolicy.Continue);
             Add(scope, "fichiers", [new WriteTextFileAction(mount + @"\bonjour.txt", choices.Late), new WriteTextFileAction(mount + @"\deux.txt", "2")]);
-            Add(scope, "unmount", [Dism($"/Unmount-Image /MountDir:\"{mount}\" /Commit")], closes: new ScopeClose(scope), phase: PlanPhase.Unmount);
+            Add(scope, "commit", [Dism($"/Commit-Image /MountDir:\"{mount}\"")], commits: new ScopeCommit(scope), phase: PlanPhase.Unmount);
+            Add(scope, "unmount", [Dism($"/Unmount-Image /MountDir:\"{mount}\" /Discard")], closes: new ScopeClose(scope), phase: PlanPhase.Unmount);
         }
 
         Add("global", "export", [new DeletePathAction(Root + @"\Temp\export.wim"), new RunProcessAction("outil.exe", $"copier {wim} {Root}\\Temp\\export.wim"), new RunProcessAction("outil.exe", $"copier {Root}\\Temp\\export.wim {media}\\sources\\install.esd"), new DeletePathAction(wim)],

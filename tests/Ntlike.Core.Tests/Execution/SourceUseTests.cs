@@ -21,9 +21,9 @@ public sealed class SourceUseTests
         Assert.Equal(
             [
                 "global:media.verify", "global:install.prepare",
-                "install#1:resume-point", "install#1:unmount", "install#2:resume-point", "install#2:unmount",
+                "install#1:resume-point", "install#1:commit", "install#1:unmount", "install#2:resume-point", "install#2:commit", "install#2:unmount",
                 "global:install.rename", "global:install.export", "global:install.split",
-                "boot#1:unmount", "boot#2:unmount", "global:boot.rebuild",
+                "boot#1:commit", "boot#1:unmount", "boot#2:commit", "boot#2:unmount", "global:boot.rebuild",
                 "global:unattend.media", "global:media-content", "global:command", "global:iso.bootfiles",
             ],
             Writing(plan));
@@ -36,7 +36,7 @@ public sealed class SourceUseTests
 
         Assert.Equal(
             [
-                "install#1:resume-point", "install#1:unmount", "install#2:resume-point", "install#2:unmount",
+                "install#1:resume-point", "install#1:commit", "install#1:unmount", "install#2:resume-point", "install#2:commit", "install#2:unmount",
                 "global:install.rename", "global:install.export", "global:install.split",
                 "global:command",
             ],

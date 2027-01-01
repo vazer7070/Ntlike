@@ -134,9 +134,10 @@ public sealed class ImageTurnTests
 
         await (operation == "save" ? Service().CommitAsync(Mount) : Service().UnmountAsync(Mount, commit: operation == "commit"));
 
-        Assert.Equal(2, _runner.CommandLines.Count);
+        string[] commands = operation switch { "save" => ["/Commit-Image"], "commit" => ["/Commit-Image", "/Unmount-Image"], _ => ["/Unmount-Image"] };
         Assert.Equal($"reg.exe unload \"{DismHive}\"", _runner.CommandLines[0]);
-        Assert.StartsWith(operation == "save" ? "dism.exe /Commit-Image" : "dism.exe /Unmount-Image", _runner.CommandLines[1], StringComparison.Ordinal);
+        Assert.Equal(commands, _runner.CommandLines.Where(l => l.StartsWith("dism.exe", StringComparison.Ordinal)).Select(l => l.Split(' ')[1]));
+        Assert.Equal("dism.exe " + commands[0], string.Join(' ', _runner.CommandLines[1].Split(' ')[..2]));
     }
 
     [Fact]

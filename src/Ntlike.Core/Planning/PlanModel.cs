@@ -188,7 +188,8 @@ public sealed class PlanStep
     public StepProof? Proof { get; init; }
 
     /// <summary>
-    /// Point de reprise : l'étape enregistre l'image montée sans la démonter. Une construction coupée plus loin reprend après elle.
+    /// Point de reprise : l'étape enregistre l'image montée sans la démonter. Une construction coupée plus loin reprend après elle : l'étape qui ouvre
+    /// la portée est refaite, elle ne doit donc que monter l'image, sans en remplacer le fichier.
     /// </summary>
     public ScopeCommit? Commits { get; init; }
 

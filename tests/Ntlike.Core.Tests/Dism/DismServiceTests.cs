@@ -468,7 +468,8 @@ public class DismServiceTests
             [
                 @"/Mount-Image /ImageFile:""C:\W\install.wim"" /Index:6 /MountDir:""C:\M"" /English",
                 @"/Mount-Image /ImageFile:""C:\W\install.wim"" /Index:2 /MountDir:""C:\R"" /ReadOnly /English",
-                @"/Unmount-Image /MountDir:""C:\M"" /Commit /English",
+                @"/Commit-Image /MountDir:""C:\M"" /English",
+                @"/Unmount-Image /MountDir:""C:\M"" /Discard /English",
                 @"/Unmount-Image /MountDir:""C:\M"" /Discard /English",
                 @"/Commit-Image /MountDir:""C:\M"" /English",
                 @"/Remount-Image /MountDir:""C:\M"" /English",
@@ -476,6 +477,57 @@ public class DismServiceTests
             ],
             runner.Requests.Select(r => r.Arguments));
         Assert.Equal([50.0, 100.0], progress.Values);
+    }
+
+    /// <summary>L'image est enregistrée, puis démontée : chaque commande compte pour la moitié.</summary>
+    [Fact]
+    public async Task Saving_dismount_reports_one_progress()
+    {
+        var (service, runner) = Create();
+        var progress = new RecordingProgress<double>();
+        runner.Returns(0, "[==== 40.0% ]\r[=====100.0%=====]\r\n" + Ok).Returns(0, "[==== 50.0% ]\r[=====100.0%=====]\r\n" + Ok);
+
+        await service.UnmountAsync(@"C:\NTLike\Mount\Progression", commit: true, progress);
+
+        Assert.Equal([20.0, 50.0, 75.0, 100.0], progress.Values);
+    }
+
+    private const string Busy = "Error: 0xc1420117\r\n\r\nThe directory could not be completely unmounted.\r\n";
+    private const string HalfUnmounted = "Error: 0xc142011d\r\n\r\nThe specified mounted image cannot be committed back into the WIM.\r\n";
+
+    /// <summary>Un programme garde un fichier de l'image ouvert : elle est enregistrée, et le second essai la démonte sans la perdre.</summary>
+    [Fact]
+    public async Task Saving_dismount_stopped_by_an_open_file_can_be_tried_again()
+    {
+        const string mount = @"C:\NTLike\Mount\Occupé";
+        var (service, runner) = Create();
+        runner.Returns(0, Ok).Returns(unchecked((int)0xC1420117), Busy);
+        var error = await Assert.ThrowsAsync<DismException>(() => service.UnmountAsync(mount, commit: true));
+        Assert.Equal("0xc1420117", error.ErrorCode);
+
+        // Un autre programme de NTLike, ou un autre service, la retrouve à moitié démontée.
+        runner.Returns(unchecked((int)0xC142011D), HalfUnmounted).Returns(0, Ok);
+        await service.UnmountAsync(mount + "\\", commit: true);
+
+        Assert.Equal(["/Commit-Image", "/Unmount-Image", "/Commit-Image", "/Unmount-Image"], runner.Requests.Select(r => r.Arguments.Split(' ')[0]));
+
+        // Montée de nouveau, elle n'est plus réputée enregistrée.
+        runner.Returns(unchecked((int)0xC142011D), HalfUnmounted);
+        error = await Assert.ThrowsAsync<DismException>(() => service.UnmountAsync(mount, commit: true));
+        Assert.Equal(("0xc142011d", 5), (error.ErrorCode, runner.Requests.Count));
+        Assert.Contains("démontez-la sans enregistrer", error.Explanation);
+    }
+
+    /// <summary>Un autre programme l'a à moitié démontée : rien ne dit qu'elle est enregistrée, et rien n'est perdu.</summary>
+    [Fact]
+    public async Task Image_that_cannot_be_saved_is_not_dismounted()
+    {
+        var (service, runner) = Create();
+        runner.Returns(unchecked((int)0xC142011D), HalfUnmounted);
+
+        await Assert.ThrowsAsync<DismException>(() => service.UnmountAsync(@"C:\NTLike\Mount\Inconnu", commit: true));
+
+        Assert.StartsWith("/Commit-Image", Assert.Single(runner.Requests).Arguments, StringComparison.Ordinal);
     }
 
     [Fact]
