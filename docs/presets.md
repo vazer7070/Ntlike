@@ -566,7 +566,7 @@ Détection (`detection`) :
 | `kind` | `msi`, `file`, `registry` ou `script`. |
 | `productCode` | Code de produit MSI (`{GUID}`), cherché parmi les programmes installés, 64 et 32 bits. |
 | `path` | Fichier ou dossier (`%ProgramFiles%\Outil\outil.exe`). |
-| `registryKey`, `valueName`, `valueData`, `registryView` | Clé (`HKLM\…`, `HKCU\…`), valeur (absente : la clé suffit) et donnée attendue (absente : n'importe laquelle), vue `bits64` ou `bits32`. |
+| `registryKey`, `valueName`, `valueData`, `registryView` | Clé (`HKLM\…`, `HKCU\…`), valeur (absente : la clé suffit) et donnée attendue (absente : n'importe laquelle ; un nombre s'écrit aussi en hexadécimal : `0x80000000`), vue `bits64` ou `bits32`. |
 | `minimumVersion` | Version minimale du produit MSI, du fichier ou de la valeur ; sans objet pour un script. |
 | `script` | Script PowerShell : le logiciel est présent s'il renvoie 0 et écrit autre chose que « False ». |
 
@@ -1584,7 +1584,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-ADD-191` | Erreur | Imprimante réseau sans adresse ou sans pilote. |
 | `NTL-ADD-200` | Erreur | Chemin de stratégie vide. |
 | `NTL-ADD-210` | Erreur | Durée d'alimentation négative ou trop grande. |
-| `NTL-ADD-220` | Erreur | Apparence : image .jpg, .png ou .bmp attendue. |
+| `NTL-ADD-220` | Erreur | Apparence : image .jpg, .png ou .bmp attendue, ou contenu illisible (WebP ou HEIC renommé, fichier vide). |
 | `NTL-ADD-230` | Erreur | Carte réseau : adresse MAC invalide. |
 | `NTL-ADD-231` | Erreur | Adresse fixe invalide ou sans préfixe (`192.168.1.10/24`). |
 | `NTL-ADD-232` | Erreur | Passerelle ou serveur DNS : adresse IP attendue. |

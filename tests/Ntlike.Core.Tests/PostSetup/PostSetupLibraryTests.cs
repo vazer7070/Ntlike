@@ -1207,6 +1207,59 @@ public class PostSetupLibraryTests
             result.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? string.Empty));
     }
 
+    /// <summary>.NET rend un REG_DWORD à partir de 0x80000000 en négatif ; le preset l'écrit comme l'éditeur du Registre, ou en hexadécimal.</summary>
+    [Fact]
+    public void RegistryDetection_ReadsLargeNumbers()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        var result = RunLibrary("""
+            function Open-NtlikeRegistryKey {
+                param([string]$Key, [int]$View = 64, [switch]$Writable)
+                $opened = New-Object psobject
+                $opened | Add-Member ScriptMethod GetValue {
+                    param($name, $default)
+                    switch ($name) {
+                        'Petit' { return [int]5 }
+                        'Grand' { return [int]-1979708137 }
+                        'Long' { return [long]-1 }
+                        'Texte' { return '0x0005' }
+                        'Octets' { return , [byte[]](0, 255) }
+                        'Liste' { return , [string[]]('a', 'b') }
+                    }
+                }
+                $opened | Add-Member ScriptMethod Close { }
+                return $opened
+            }
+            foreach ($case in @(
+                    @('Petit', '5'), @('Petit', '0x5'), @('Petit', '0x00000005'), @('Petit', '6'),
+                    @('Grand', '2315259159'), @('Grand', '-1979708137'), @('Grand', '0x8A000D17'), @('Grand', '0x8a000d18'),
+                    @('Long', '18446744073709551615'), @('Long', '-1'), @('Long', '0xffffffffffffffff'),
+                    @('Texte', '0x0005'), @('Texte', '5'), @('Octets', '00FF'), @('Liste', 'a;b'), @('Absent', $null), @('Petit', $null))) {
+                $detection = @{ Kind = 'Registry'; Key = 'HKLM\SOFTWARE\Essai'; Name = $case[0]; View = 64 }
+                if ($null -ne $case[1]) { $detection.Data = $case[1] }
+                $script:Results[($case -join ' ')] = (Test-NtlikeDetection -Detection $detection)
+            }
+            foreach ($minimum in '2315259159', '2315259160', '5') {
+                $script:Results['version ' + $minimum] = (Test-NtlikeDetection -Detection @{ Kind = 'Registry'; Key = 'HKLM\SOFTWARE\Essai'; Name = 'Grand'; View = 64; MinimumVersion = $minimum })
+            }
+            """);
+
+        Assert.Equal(
+            new Dictionary<string, bool>
+            {
+                ["Petit 5"] = true, ["Petit 0x5"] = true, ["Petit 0x00000005"] = true, ["Petit 6"] = false,
+                ["Grand 2315259159"] = true, ["Grand -1979708137"] = true, ["Grand 0x8A000D17"] = true, ["Grand 0x8a000d18"] = false,
+                ["Long 18446744073709551615"] = true, ["Long -1"] = true, ["Long 0xffffffffffffffff"] = true,
+                ["Texte 0x0005"] = true, ["Texte 5"] = false, ["Octets 00FF"] = true, ["Liste a;b"] = true, ["Absent "] = false, ["Petit "] = true,
+                ["version 2315259159"] = true, ["version 2315259160"] = false, ["version 5"] = true,
+            },
+            result.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetBoolean()));
+    }
+
     private static JsonElement RunLibrary(string testCode) => RunLibrary(testCode, out _);
 
     /// <summary>

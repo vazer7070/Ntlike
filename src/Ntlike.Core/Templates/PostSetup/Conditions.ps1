@@ -58,7 +58,7 @@ function Get-NtlikeRegistryValue {
     <#
     .SYNOPSIS
         Lit une clé dans la vue 32 ou 64 bits. Renvoie $null si la clé est absente, sinon une table : Exists (valeur
-        présente ; $true sans nom de valeur) et Data (texte).
+        présente ; $true sans nom de valeur), Data (texte) et, pour un nombre, Number (le même, sans signe).
     #>
     param(
         [Parameter(Mandatory = $true)][string]$Key,
@@ -72,8 +72,12 @@ function Get-NtlikeRegistryValue {
         if ($null -eq $Name) { return @{ Exists = $true; Data = $null } }
         $value = $opened.GetValue([string]$Name, $null)
         if ($null -eq $value) { return @{ Exists = $false; Data = $null } }
-        if ($value -is [byte[]]) { $value = [BitConverter]::ToString($value).Replace('-', '') }
-        return @{ Exists = $true; Data = (@($value) -join ';') }
+        # .NET rend en négatif un REG_DWORD à partir de 0x80000000.
+        $number = $null
+        if ($value -is [int]) { $number = [string][BitConverter]::ToUInt32([BitConverter]::GetBytes($value), 0) }
+        elseif ($value -is [long]) { $number = [string][BitConverter]::ToUInt64([BitConverter]::GetBytes($value), 0) }
+        elseif ($value -is [byte[]]) { $value = [BitConverter]::ToString($value).Replace('-', '') }
+        return @{ Exists = $true; Data = (@($value) -join ';'); Number = $number }
     }
     finally {
         $opened.Close()
@@ -239,8 +243,11 @@ function Test-NtlikeDetection {
         'Registry' {
             $found = Get-NtlikeRegistryValue -Key $Detection.Key -Name $Detection.Name -View $Detection.View
             if ((-not $found) -or (-not $found.Exists)) { return $false }
-            if (($null -ne $Detection.Data) -and ($found.Data -ne $Detection.Data)) { return $false }
-            return (Test-NtlikeMinimumVersion -Actual $found.Data -Minimum $Detection.MinimumVersion)
+            $actual = $(if ($found.Number) { $found.Number } else { $found.Data })
+            $expected = $Detection.Data
+            if ($found.Number -and ($expected -match '^0x[0-9a-f]{1,16}$')) { $expected = [string][Convert]::ToUInt64($expected, 16) }
+            if (($null -ne $expected) -and (@($found.Data, $actual) -notcontains $expected)) { return $false }
+            return (Test-NtlikeMinimumVersion -Actual $actual -Minimum $Detection.MinimumVersion)
         }
         'Script' {
             return (Invoke-NtlikeDetectionScript -Text $Detection.Script)
