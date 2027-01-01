@@ -98,13 +98,13 @@ function Get-NtlikeSecureBoot {
     try {
         $filter = @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-TPM-WMI'; Id = @(1032, 1033, 1034, 1036, 1037, 1042, 1043, 1044, 1045) + @(1795..1803) + 1808 }
         $events = @(Get-WinEvent -FilterHashtable $filter -MaxEvents 200 -ErrorAction Stop | Group-Object -Property Id | ForEach-Object { $_.Group | Sort-Object -Property TimeCreated -Descending | Select-Object -First 1 } |
-                Sort-Object -Property TimeCreated -Descending | ForEach-Object { [ordered]@{ id = [int]$_.Id; date = $_.TimeCreated.ToString('yyyy-MM-ddTHH:mm:sszzz') } })
+                Sort-Object -Property TimeCreated -Descending | ForEach-Object { [ordered]@{ id = [int]$_.Id; date = $_.TimeCreated.ToString('yyyy-MM-ddTHH:mm:sszzz', [System.Globalization.CultureInfo]::InvariantCulture) } })
     }
     catch { $null = $_ }
     $firmware = ''
     try {
         $bios = Get-CimInstance -ClassName 'Win32_BIOS' -OperationTimeoutSec 15 -ErrorAction Stop | Select-Object -First 1
-        $firmware = ('{0} {1}' -f $bios.SMBIOSBIOSVersion, $(if ($bios.ReleaseDate) { $bios.ReleaseDate.ToString('yyyy-MM-dd') })).Trim()
+        $firmware = ('{0} {1}' -f $bios.SMBIOSBIOSVersion, $(if ($bios.ReleaseDate) { $bios.ReleaseDate.ToString('yyyy-MM-dd', [System.Globalization.CultureInfo]::InvariantCulture) })).Trim()
     }
     catch { $null = $_ }
     $task = ''

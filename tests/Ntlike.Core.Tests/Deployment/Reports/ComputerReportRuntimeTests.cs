@@ -43,6 +43,33 @@ public class ComputerReportRuntimeTests
         Assert.Null(report.Fog);
     }
 
+    /// <summary>L'heure s'écrit avec un point en finnois, et l'année d'un calendrier bouddhiste est 2570 : le rapport reste celui de tous.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("fi-FI")]
+    [InlineData("th-TH")]
+    [InlineData("fa-IR")]
+    [InlineData("ar-SA")]
+    [InlineData("tr-TR")]
+    public void Report_IsTheSameInEveryRegion(string culture)
+    {
+        static ComputerReport Report(string culture)
+        {
+            var region = "[System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::GetCultureInfo('" + culture + "')";
+            using var computer = new ReportSandbox(NewPreset(), region).Done();
+            computer.Phase("PostSetup", 0, ("Logiciel 01 : 7-Zip", "Failed", "code 1", 12));
+            computer.Cim["Win32_LogicalDisk"] = [new { Size = 64L << 30, FreeSpace = 2L << 30 }];
+            return computer.Report();
+        }
+
+        var (expected, report) = (Report("fr-FR"), Report(culture));
+
+        Assert.InRange(report.Written, DateTimeOffset.Now.AddMinutes(-5), DateTimeOffset.Now.AddMinutes(1));
+        Assert.InRange(Assert.Single(report.Phases).Started!.Value, DateTimeOffset.Now.AddMinutes(-15), DateTimeOffset.Now);
+        Assert.Equal((expected.Verdict, expected.Image, expected.Disk, expected.Start, expected.Name), (report.Verdict, report.Image, report.Disk, report.Start, report.Name));
+        Assert.Equal(expected.Reasons, report.Reasons);
+        Assert.Equal(expected.Software, report.Software);
+    }
+
     [UnixPowerShellFact]
     public void MissingDriver_SecretAndLittleSpace_AreToCheck()
     {
@@ -380,6 +407,23 @@ public class ComputerReportRuntimeTests
         steps = [.. steps, "Sortie d'erreur (fin) :", "    | pilote introuvable"];
         computer.Log("PostSetup", [.. steps.Select(s => "2026-12-28 10:05:00 [INFO] " + s), "2026-12-28 10:05:01 [ERREUR] Échec de « Imprimante » : code 5"]);
         Assert.Equal(["2026-12-28 10:05:01 PostSetup : pilote introuvable", "2026-12-28 10:05:01 PostSetup : Échec de « Imprimante » : code 5"], computer.Report().Journal);
+    }
+
+    [UnixPowerShellTheory]
+    [InlineData(5_000, true)]
+    [InlineData(900_000, false)]
+    public void FinalRestart_IsKnownWhateverTheTimeSinceTheStart(int elapsed, bool isWaiting)
+    {
+        using var computer = new ReportSandbox(NewPreset()).Done();
+        computer.Phase("PostSetup", 0);
+
+        // Après 24,9 jours, le compteur de Windows est négatif : le Registre le rend sans signe, au-delà de 2 147 483 647.
+        computer.Registry["NTLikeFinalRestart|Uptime"] = 4_294_960_000u;
+        computer.Write("compteur.txt", unchecked((int)4_294_960_000u + elapsed).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        computer.Edit("[Environment]::TickCount", "[int][System.IO.File]::ReadAllText((Join-Path $TestRoot 'compteur.txt'))");
+
+        Assert.Equal(isWaiting, computer.Run("Snapin").ExitCode != 0);
+        Assert.DoesNotContain("Rapport impossible", computer.JournalText, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -104,6 +104,14 @@ internal sealed class ReportSandbox : IDisposable
         File.WriteAllText(ScriptPath, Redirect(ComputerReportScript.Generate(preset), Payload, Logs, Root, Doubles + "\n" + _doubles), new UTF8Encoding(true));
     }
 
+    /// <summary>Remplace un passage du script installé.</summary>
+    public void Edit(string old, string replacement)
+    {
+        var text = File.ReadAllText(ScriptPath);
+        Assert.Contains(old, text, StringComparison.Ordinal);
+        File.WriteAllText(ScriptPath, text.Replace(old, replacement, StringComparison.Ordinal), new UTF8Encoding(true));
+    }
+
     public ReportSandbox Done()
     {
         State("PostSetup.done", "x");

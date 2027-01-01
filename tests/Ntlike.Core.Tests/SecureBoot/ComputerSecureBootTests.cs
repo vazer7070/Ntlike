@@ -3,6 +3,7 @@ using Ntlike.Core.Presets;
 using Ntlike.Core.SecureBoot;
 using Ntlike.Core.Tests.Deployment.Reports;
 using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Media.Usb;
 using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.SecureBoot;
@@ -30,6 +31,25 @@ public sealed class ComputerSecureBootTests
         }
         function Get-ScheduledTask { [CmdletBinding()] param($TaskPath, $TaskName) return [pscustomobject]@{ State = 'Ready' } }
         """;
+
+    /// <summary>La date d'un événement et celle du micrologiciel ne dépendent ni du séparateur de l'heure, ni du calendrier de la région.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("fr-FR")]
+    [InlineData("fi-FI")]
+    [InlineData("th-TH")]
+    public void Dates_are_the_same_in_every_region(string culture)
+    {
+        var region = "\n[System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::GetCultureInfo('" + culture + "')";
+        var bios = "\nfunction Get-CimInstance { [CmdletBinding()] param($ClassName, $OperationTimeoutSec) [pscustomobject]@{ SMBIOSBIOSVersion = 'N2XET42W'; ReleaseDate = [datetime]'2026-03-09' } }";
+        using var computer = new ReportSandbox(new Preset { Name = "Postes" }, Doubles + bios + region).Done();
+        Variable(computer, "db", Microsoft(BootAuthority.WindowsPca2011));
+
+        var state = computer.Report().SecureBoot;
+
+        Assert.NotNull(state);
+        Assert.Equal(["2026-12-01", "2026-12-04", "2026-12-03"], state.Events.OrderBy(e => e.Id).Select(e => e.Date!.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Equal("N2XET42W 2026-03-09", state.Firmware);
+    }
 
     [UnixPowerShellFact]
     public void Report_reads_the_databases_like_the_core()

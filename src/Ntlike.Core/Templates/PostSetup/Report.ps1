@@ -429,7 +429,10 @@ function New-Report {
     $restarting = $restart -and ($restart.LastWriteTime -gt (Get-ReportBoot)) -and ([Math]::Abs(((Get-Date).ToUniversalTime() - $restart.LastWriteTimeUtc).TotalMinutes) -lt 10)
     # Clé volatile de PostSetup.ps1 : tant qu'elle existe, Windows n'a pas redémarré, quelle que soit l'horloge.
     $since = Get-ReportValue -Key 'HKLM\SOFTWARE\NTLikeFinalRestart' -Name 'Uptime'
-    if ($null -ne $since) { $running = [Environment]::TickCount - [int]$since; $restarting = ($running -ge 0) -and ($running -lt 600000) }
+    if ($null -ne $since) {
+        # Compteur de 32 bits : négatif après 24,9 jours sans redémarrage, il repart de zéro après 49,7 jours.
+        $restarting = (((([long][Environment]::TickCount - [long]$since) % 4294967296) + 4294967296) % 4294967296) -lt 600000
+    }
     if ($restarting -or (Test-Path -LiteralPath (Join-Path $stateFolder 'PostSetup.restart-owed') -PathType Leaf)) { $script:ReportRunning = $true }
     $script:ReportUnfinished = $script:ReportRunning
 
@@ -579,7 +582,7 @@ function New-Report {
     return [ordered]@{
         format = 1
         kind = 'ntlike-computer'
-        written = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz')
+        written = (Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz', [System.Globalization.CultureInfo]::InvariantCulture)
         trigger = $Trigger
         key = $key
         verdict = $verdict
@@ -611,7 +614,7 @@ function New-Report {
         software = @($software)
         phases = @(foreach ($phase in $phases) {
                 if ($phase.Name -like 'Snapin-*') { continue }
-                [ordered]@{ name = $phase.Name; started = $phase.Started.ToString('yyyy-MM-ddTHH:mm:sszzz'); seconds = [int]($phase.Ended - $phase.Started).TotalSeconds; exitCode = $phase.ExitCode; restarts = $phase.Restarts; reference = $phase.Reference }
+                [ordered]@{ name = $phase.Name; started = $phase.Started.ToString('yyyy-MM-ddTHH:mm:sszzz', [System.Globalization.CultureInfo]::InvariantCulture); seconds = [int]($phase.Ended - $phase.Started).TotalSeconds; exitCode = $phase.ExitCode; restarts = $phase.Restarts; reference = $phase.Reference }
             })
         start = Get-ReportSecurity
         secureBoot = $(try { Get-NtlikeSecureBoot } catch { $null })
