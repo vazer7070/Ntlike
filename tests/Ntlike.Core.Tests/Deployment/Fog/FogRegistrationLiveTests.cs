@@ -252,6 +252,42 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
         }
     }
 
+    /// <summary>Poste inconnu, règle « seulement s'il n'y en a qu'un » : la première ligne de démarrage qui l'installe fait déjà demander le disque.</summary>
+    [LiveFogFact(NeedsLocalServer = true)]
+    public async Task An_unknown_computer_with_several_disks_is_asked()
+    {
+        var name = "nr-" + Guid.NewGuid().ToString("N")[..8];
+        using var client = await FogApiClient.CreateAsync(Options);
+        var settings = await client.ListSettingsAsync();
+        var preset = Preset(name);
+        preset.Deployment.Fog.Publish.TargetDisk = new() { Choice = TargetDiskChoice.Only };
+        try
+        {
+            Assert.False((await RunAsync(client, preset, apply: true)).HasFailures);
+            var mac = RandomMac();
+            output.WriteLine(await RegisterAsync(mac, "SN" + name[3..]));
+            var host = await FindAsync(client, mac);
+            Assert.Equal("ntlike=inscrit diskselect=multi", host.KernelArgs);
+            Assert.Contains(await client.ListActiveTasksAsync(), t => t.HostId == host.Id);
+
+            using var http = new HttpClient(new HttpClientHandler { UseProxy = false });
+            using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["mac"] = mac, ["mac0"] = mac, ["arch"] = "x86_64", ["platform"] = "efi" });
+            using var answer = await http.PostAsync(new Uri(Variable("HTTP_URL") + "/service/ipxe/boot.php"), form);
+            var line = (await answer.Content.ReadAsStringAsync()).Split('\n').Single(l => l.Contains("type=down", StringComparison.Ordinal));
+            Assert.Contains("diskselect=multi", line, StringComparison.Ordinal);
+            Assert.DoesNotContain("fdrive=", line, StringComparison.Ordinal);
+        }
+        finally
+        {
+            foreach (var host in _hosts)
+            {
+                await client.CancelTasksAsync(FogTaskTarget.Host(host));
+            }
+
+            await CleanAsync(client, name, settings);
+        }
+    }
+
     internal static string NameOf(string mac) => "UC" + mac.Replace(":", string.Empty, StringComparison.Ordinal).ToUpperInvariant();
 
     private static string RandomMac()
