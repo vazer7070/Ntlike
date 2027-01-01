@@ -202,9 +202,13 @@ internal sealed class ListAudit(KeyAudit keys)
         CheckBox? BoxOf(object item) => (item as Control ?? list.ItemContainerGenerator.ContainerFromItem(item)) is Control { IsVisible: true } row
             ? LayoutAudit.VisibleElements(row).OfType<CheckBox>().FirstOrDefault() : null;
 
-        // Un dossier garde ses lignes protégées : il est alors à demi coché.
-        bool IsTicked(object item, bool wanted) => BoxOf(item) is { } box && (box.IsChecked is null || box.IsChecked == wanted);
+        // Un dossier garde ses lignes protégées : il est alors à demi coché. Une ligne qu'une fonction protégée garde reste décochée et le dit.
+        bool IsTicked(object item, bool wanted) => (wanted && IsKeptFor(item)) || (BoxOf(item) is { } box && (box.IsChecked is null || box.IsChecked == wanted));
     }
+
+    /// <summary>« Conservé pour … » : le retrait est demandé, mais une fonction protégée l'écarte.</summary>
+    private static bool IsKeptFor(object row) =>
+        new[] { "Choice", "ChoiceText" }.Any(p => row.GetType().GetProperty(p)?.GetValue(row) is string text && (text.StartsWith("Conservé pour ", StringComparison.Ordinal) || text.StartsWith("Conservée pour ", StringComparison.Ordinal)));
 
     /// <summary>Une ligne protégée ou « Conservée » ne se coche pas.</summary>
     private static bool IsGuarded(object row) => row.GetType().GetProperty("IsKept")?.GetValue(row) is true || row.GetType().GetProperty("IsProtected")?.GetValue(row) is true;

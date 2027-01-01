@@ -49,7 +49,9 @@ internal sealed class GuiSession : IDisposable
     private readonly List<string> _logErrors = [];
     private readonly MainWindow _window;
     private readonly bool _staysBusy;
-    private FrameworkElement? _view;
+
+    /// <summary>Vue trouvée en dernier. Elle n'est pas retenue : une page quittée doit pouvoir quitter la mémoire.</summary>
+    private readonly WeakReference<FrameworkElement?> _view = new(null);
 
     public GuiSession(GuiScenario scenario, Size size)
     {
@@ -385,13 +387,15 @@ internal sealed class GuiSession : IDisposable
     public FrameworkElement? FindView(PageViewModel page)
     {
         ArgumentNullException.ThrowIfNull(page);
-        if (_view is { IsVisible: true } && _view.DataContext == page)
+        if (_view.TryGetTarget(out var last) && last.IsVisible && last.DataContext == page)
         {
-            return _view;
+            return last;
         }
 
         var type = ViewLocator.FindViewType(page.GetType());
-        return _view = type is null ? null : LayoutAudit.VisibleElements(_window).FirstOrDefault(type.IsInstanceOfType);
+        var view = type is null ? null : LayoutAudit.VisibleElements(_window).FirstOrDefault(type.IsInstanceOfType);
+        _view.SetTarget(view);
+        return view;
     }
 
     /// <summary>Hauteur masquée du premier défilement vertical de la page affichée (les listes, qui défilent par ligne, sont ignorées).</summary>
