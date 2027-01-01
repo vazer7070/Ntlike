@@ -1436,7 +1436,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-114` | Avertissement | Le motif retire WebView2, utilisé par Windows et de nombreuses applications. |
 | `NTL-COMP-115` | Erreur | Chemin à supprimer incorrect : lecteur, chemin réseau, `..`, caractère interdit, nom court 8.3 ou lien de compatibilité (`Documents and Settings`). |
 | `NTL-COMP-116` | Avertissement | Ensemble inconnu dans `removeBundles` : il est ignoré. |
-| `NTL-COMP-117` | Avertissement | Ensemble à risque élevé : conséquence de son retrait. |
+| `NTL-COMP-117` | Avertissement | Ensemble à risque élevé : conséquence de son retrait, sauf si `protect` garde cette fonction. |
 | `NTL-COMP-118` | Erreur | Nom ou motif impossible (caractère interdit) dans une liste d'applications système, de tâches, de services ou de pilotes de Windows. |
 | `NTL-COMP-119` | Avertissement | `trimComponentStore` : Windows n'acceptera plus ni mise à jour, ni fonctionnalité, ni langue. |
 | `NTL-COMP-120` | Avertissement | Application système à supprimer dont Windows dépend. |

@@ -139,6 +139,28 @@ public sealed class DriverCommandTests : IDisposable
     }
 
     [Fact]
+    public void Coverage_NamesARefusedDriver_OnlyForTheImagesThatReceiveIt()
+    {
+        Hardware(Computer(ids: [NetworkId]));
+        Drivers();
+        var preset = Preset(p =>
+        {
+            p.Drivers.Hardware.Add("parc.materiel.json");
+            p.Drivers.Sources.Add(new DriverSource { Path = "pilotes" });
+        });
+
+        var result = _host.Run("drivers", "coverage", preset);
+
+        Assert.True(result.ExitCode is ExitCodes.Success or ExitCodes.ChecksFailed, result.All);
+        var rows = result.Output.Split('\n').Where(l => l.Contains(NetworkId, StringComparison.Ordinal)).ToList();
+        Assert.Equal(2, rows.Count);
+        var refused = Assert.Single(rows, l => l.Contains("signature refusée", StringComparison.Ordinal));
+        Assert.Contains("Windows installé", refused);
+        Assert.DoesNotContain("boot.wim", refused);
+        Assert.Contains("boot.wim", Assert.Single(rows, l => l != refused));
+    }
+
+    [Fact]
     public void Coverage_OfAPreset_UsesItsSourcesAndHardware()
     {
         Hardware(Computer(ids: [NetworkId]));
