@@ -379,7 +379,12 @@ public sealed class BuildService
     /// <summary>À une étape choisie, la construction de ce plan continue dans son journal.</summary>
     private BuildJournal CreateJournal(BuildPlan plan, string? startAt) => string.IsNullOrWhiteSpace(startAt)
         ? BuildJournal.For(plan, GetMasker(plan))
-        : BuildJournal.StartingAt(plan, startAt, plan.Identity is { } identity ? Journals.Read(plan.Layout.Root, identity.Id) : null, GetMasker(plan));
+        : BuildJournal.StartingAt(plan, startAt, JournalOf(plan), GetMasker(plan));
+
+    private BuildJournal? JournalOf(BuildPlan plan) => plan.Identity is { } identity ? Journals.Read(plan.Layout.Root, identity.Id) : null;
+
+    /// <summary>Fichiers remplacés depuis que les étapes d'avant <paramref name="startAt"/> les ont lus.</summary>
+    public IReadOnlyList<ReplacedFile> ReplacedBefore(BuildPlan plan, string startAt) => BuildJournal.ReplacedBefore(plan, startAt, JournalOf(plan), _fileSystem);
 
     /// <summary>Constructions de l'espace de travail.</summary>
     public BuildJournals Journals { get; }

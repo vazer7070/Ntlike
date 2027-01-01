@@ -693,6 +693,8 @@ construction sont dans le dossier `Constructions` de l'espace de travail. La con
 est reprise par elle, avec ses mises à jour, son contrôle et son essai.
 
 `--start-at` continue la dernière construction de ce preset et de cette source : son rapport garde les étapes d'avant, avec leurs échecs.
+Si la source ou un fichier que ces étapes ont lu a été remplacé depuis, la commande le nomme et s'arrête (code 2) : `--resume` refait ce qui
+doit l'être, `--restart` recommence tout.
 
 ### `ntlike queue add`
 

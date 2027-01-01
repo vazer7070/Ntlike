@@ -252,6 +252,7 @@ public sealed class PlanBuilder
             ImageNames = editions.Any(e => e.Info?.ImageName is not null) ? [.. editions.Select(e => e.Info?.ImageName ?? e.Info?.Name ?? string.Empty)] : [],
             ModifiesSource = request.ExistingMountDirectory is not null
                 || (WinPath.IsUnder(ImagePlanner.WorkingInstallImage(context), WinPath.Normalize(request.SourcePath)) && context.SourceKind is not SourceKind.Iso),
+            AlreadyMounted = request.ExistingMountDirectory is not null,
             WinREPerEdition = request.ServiceWinREPerEdition,
             Outputs = BuildOutputs.Of(context),
             WritesReport = preset.Build.Report,

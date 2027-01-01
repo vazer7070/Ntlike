@@ -11,6 +11,11 @@ internal sealed class MemoryFileSystem : IFileSystem
 
     public HashSet<string> Directories { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>État des fichiers et dossiers dont un test a besoin ; les autres n'en ont pas.</summary>
+    public Dictionary<string, FileStamp> Stamps { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public FileStamp? GetStamp(string path) => Stamps.TryGetValue(Key(path), out var stamp) ? stamp : null;
+
     /// <summary>Une autre exécution est en cours.</summary>
     public bool Locked { get; set; }
 

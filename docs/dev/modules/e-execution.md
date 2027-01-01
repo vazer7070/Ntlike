@@ -565,6 +565,10 @@ inventaires, le point de reprise et le rapport.
   enregistrer et refaite depuis le montage, ou depuis le point de reprise. Une image perdue pendant son enregistrement n'est pas crue :
   copie du point de reprise, ou tout depuis la source. L'étape qui a échoué est toujours refaite, et la vérification du dossier de
   montage précède toujours un montage, même avec `StartAtStepId`.
+- **Source modifiée sur place** (`SourceUse`) : l'état de la source est relu après chaque étape finie, réussie ou non. À la reprise, un autre état
+  veut dire qu'un autre fichier a pris sa place, et tout est refait, sauf si l'étape coupée écrivait dans la source : d'après le plan, elle y
+  enregistre une image (`Commits`, `ClosesScope`), y copie, ou la nomme dans une commande. Un script qui ne fait que lire la source le dit dans
+  `PowerShellAction.Reads`. Un montage coupé ne compte que si la taille ou le nombre de fichiers diffère : il peut changer la date du fichier.
 - **Démontage impossible** : après un échec, `OpenScopes` garde les portées dont DISM montre encore l'image montée ; la construction compte
   alors comme interrompue (`BuildJournals.IsInterrupted`). Une image montée au même endroit depuis un autre fichier n'est jamais touchée.
 - **Linux** : la session (boucles, montages) meurt avec le programme ; ses étapes sont refaites depuis la source.
@@ -579,7 +583,9 @@ inventaires, le point de reprise et le rapport.
 
 - **Étape choisie** (`BuildJournal.StartingAt`, pour `StartAtStepId`) : la même construction continue dans son journal. Les étapes d'avant
   gardent leur état, leurs lignes et leur empreinte ; une étape en échec qui n'est pas refaite laisse la construction « terminée avec des
-  erreurs ». Seules celles d'une image jamais enregistrée comptent comme non faites.
+  erreurs ». Seules celles d'une image jamais enregistrée comptent comme non faites. `BuildJournal.ReplacedBefore` nomme la source et les
+  fichiers que ces étapes ont lus et qui ont été remplacés depuis : la commande refuse, la fenêtre demande. Continuée quand même, la
+  construction garde au journal l'état du fichier qui a servi.
 
 Limites : une construction dont le preset n'était pas enregistré ne se reprend que si le même
 preset est ouvert.

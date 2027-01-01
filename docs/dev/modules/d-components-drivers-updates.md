@@ -438,7 +438,11 @@ dit « Déjà présent ». Une construction reprise n'ajoute donc rien deux fois
 - Fichiers du programme d'installation : ceux du .cab sont extraits à part, puis seuls ceux dont la version est supérieure sont copiés. Un
   fichier sans version est comparé par sa date.
 
-`updates-verify` relit l'image en fin d'édition, donne au rapport tout ce qu'elle contient et signale ce qui manque.
+`updates-verify` relit l'image en fin d'édition, donne au rapport tout ce qu'elle contient et signale ce qui manque. Une mise à jour cumulative
+dont le fichier ne dit ni l'identité ni la révision (donnée à la main, différentielle) manque si son numéro n'est pas dans l'image et si la
+révision est restée celle que le plan avait lue (`RevisionBefore`). Rien n'est dit quand on ne peut pas savoir : révision d'avant inconnue (image
+montée par un autre, WinRE, boot.wim), paquet installé sans numéro, révision montée par une autre mise à jour, ou image qui en a déjà une dont le
+numéro est plus grand.
 
 ### Après une langue ou une fonctionnalité
 

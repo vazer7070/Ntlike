@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Presets;
 
@@ -119,6 +120,35 @@ public sealed class ReportCommandTests : IDisposable
         Assert.Equal(2, List().Count);
 
         JsonNode Report() => JsonNode.Parse(_host.Run("report", "show", "--json").Output)!;
+    }
+
+    /// <summary>Le support a été remplacé depuis : rien n'est fait, et la commande dit ce qui reste possible.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Starting_at_a_step_refuses_a_source_replaced_since(bool canResume)
+    {
+        var (old, other) = (new FileStamp(10, DateTimeOffset.UnixEpoch, 3), new FileStamp(12, DateTimeOffset.UnixEpoch.AddDays(1), 3));
+        _host.Files.Stamps[Media] = old;
+        _host.Runner.Handler = r => canResume && r.Arguments.Contains("/Unmount-Image", StringComparison.Ordinal) ? new ProcessResult(5, "Error: 5", string.Empty, TimeSpan.Zero) : FakeProcessRunner.Ok();
+        Assert.Equal(canResume ? ExitCodes.ExecutionFailed : ExitCodes.Success, Build("Poste").ExitCode);
+        _host.Runner.Handler = _ => FakeProcessRunner.Ok();
+        var steps = Journal()["steps"]!.AsArray().Select(s => (string)s!["id"]!).ToList();
+        var mount = steps.First(s => s.Contains(":mount:", StringComparison.Ordinal));
+        _host.Files.Stamps[Media] = other;
+        _host.Runner.Requests.Clear();
+
+        var refused = Build("Poste", "--start-at", mount);
+
+        Assert.Equal(ExitCodes.InvalidArguments, refused.ExitCode);
+        Assert.Contains($"La source a changé : {Media}", refused.Errors);
+        Assert.Contains("--restart", refused.Errors);
+        Assert.Equal(canResume, refused.Errors.Contains("--resume", StringComparison.Ordinal));
+        Assert.Empty(_host.Runner.Requests);
+
+        // Depuis la première étape, ou avec le même fichier, rien ne change.
+        Assert.Equal(ExitCodes.Success, Build("Poste", "--start-at", steps[0]).ExitCode);
+        Assert.Equal(ExitCodes.Success, Build("Poste", "--start-at", mount).ExitCode);
     }
 
     [Fact]

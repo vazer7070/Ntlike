@@ -76,7 +76,7 @@ public static partial class UpdatePlanner
                     Phase = target.Kind == ImageTargetKind.Install ? PlanPhase.Unmount : PlanPhase.Updates,
                     TargetLabel = target.Label,
                     OnFailure = FailurePolicy.Continue,
-                    Actions = [new VerifyUpdatesAction(target.Label, target.MountDirectory, expected)],
+                    Actions = [new VerifyUpdatesAction(target.Label, target.MountDirectory, expected) { RevisionBefore = target.Info?.ServicePackBuild }],
                 },
             ];
     }

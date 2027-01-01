@@ -538,7 +538,10 @@ public sealed partial class ApplyViewModel : PageViewModel
                     return;
                 }
 
-                await _runs.RunAsync(run.Plan, run.Options with { Resume = null, StartAtStepId = step.Step.Id, ContinueOnError = ContinueOnError });
+                if (await ConfirmStartAsync(title, run, step))
+                {
+                    await _runs.RunAsync(run.Plan, run.Options with { Resume = null, StartAtStepId = step.Step.Id, ContinueOnError = ContinueOnError });
+                }
             }
         });
     }
