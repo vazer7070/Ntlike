@@ -26,7 +26,7 @@ public class PagesTests
     [MemberData(nameof(Scenarios))]
     public void EveryPageLoadsWithoutError(string scenario)
     {
-        var problems = WpfHost.Run(() => ShowAll(scenario, Normal, r => r.Errors));
+        var problems = WpfHost.Run(() => ShowAll(scenario, Normal, layout: false));
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
@@ -36,7 +36,7 @@ public class PagesTests
     [InlineData(GuiScenario.Image)]
     public void NothingIsCutOffAtTheMinimumSize(string scenario)
     {
-        var problems = WpfHost.Run(() => ShowAll(scenario, Minimum, r => r.LayoutProblems));
+        var problems = WpfHost.Run(() => ShowAll(scenario, Minimum, layout: true));
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
@@ -128,14 +128,14 @@ public class PagesTests
         static Border Spacer() => new() { Height = 120 };
     }
 
-    private static List<string> ShowAll(string scenarioName, Size size, Func<PageReport, IReadOnlyList<string>> select)
+    private static List<string> ShowAll(string scenarioName, Size size, bool layout)
     {
         var problems = new List<string>();
         var scenario = GuiScenario.Get(scenarioName);
         using var session = new GuiSession(scenario, size);
-        foreach (var report in session.Host.Main.VisiblePages.Where(scenario.Concerns).ToList().SelectMany(p => session.Show(p)))
+        foreach (var report in session.Host.Main.VisiblePages.Where(scenario.Concerns).ToList().SelectMany(p => session.Show(p, layout: layout)))
         {
-            problems.AddRange(select(report).Select(p => $"{report.Name} ({scenarioName}, {size.Width:0}x{size.Height:0}) : {p}"));
+            problems.AddRange((layout ? report.LayoutProblems : report.Errors).Select(p => $"{report.Name} ({scenarioName}, {size.Width:0}x{size.Height:0}) : {p}"));
             if (SnapshotFolder is { } folder)
             {
                 session.Capture(Path.Combine(folder, $"{report.Name}-{scenarioName}-{size.Width:0}x{size.Height:0}.png"));

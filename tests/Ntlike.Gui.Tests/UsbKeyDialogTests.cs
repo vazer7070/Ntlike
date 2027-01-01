@@ -46,14 +46,14 @@ public class UsbKeyDialogTests
         var enabled = WpfHost.Run(() =>
         {
             List<bool> result = [];
-            Show("tous", Normal, dialog => result.AddRange(LayoutAudit.VisibleElements(dialog).OfType<ListBoxItem>().Select(i => i.IsEnabled)));
+            Show("tous", Normal, (dialog, _) => result.AddRange(LayoutAudit.VisibleElements(dialog).OfType<ListBoxItem>().Select(i => i.IsEnabled)));
             return result;
         });
 
         Assert.Equal([false, true, true, true], enabled);
     }
 
-    private static List<string> Show(string state, Size size, Action<Window>? inspect = null)
+    internal static List<string> Show(string state, Size size, Action<Window, TestHost>? inspect = null)
     {
         using var listener = BindingErrorListener.Attach();
         using var host = new TestHost(services =>
@@ -123,7 +123,7 @@ public class UsbKeyDialogTests
 
             // Le contrôle attend la fin de la frappe.
             WpfHost.Pump(TimeSpan.FromMilliseconds(500));
-            inspect?.Invoke(dialog);
+            inspect?.Invoke(dialog, host);
             if (Environment.GetEnvironmentVariable("NTLIKE_GUI_SNAPSHOTS") is { Length: > 0 } folder && inspect is null)
             {
                 Capture(dialog, Path.Combine(folder, $"UsbKey-{state}-{size.Width:0}x{size.Height:0}.png"));

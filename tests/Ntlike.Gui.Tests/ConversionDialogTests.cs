@@ -71,7 +71,8 @@ public class ConversionDialogTests
         Assert.All(items.Take(4), i => Assert.True(i.Item3));
     }
 
-    private static List<string> Show(string state, Size size)
+    /// <param name="inspect">Gestes à faire dans la fenêtre ouverte.</param>
+    internal static List<string> Show(string state, Size size, Action<Window, TestHost>? inspect = null)
     {
         using var listener = BindingErrorListener.Attach();
         using var host = new TestHost(services =>
@@ -132,6 +133,12 @@ public class ConversionDialogTests
 
             // Le contrôle attend la fin de la frappe.
             WpfHost.Pump(TimeSpan.FromMilliseconds(600));
+            if (inspect is not null)
+            {
+                inspect(dialog, host);
+                return [.. listener.TakeErrors()];
+            }
+
             if (Environment.GetEnvironmentVariable("NTLIKE_GUI_SNAPSHOTS") is { Length: > 0 } folder)
             {
                 Capture(dialog, Path.Combine(folder, $"Convertir-{state}-{size.Width:0}x{size.Height:0}.png"));

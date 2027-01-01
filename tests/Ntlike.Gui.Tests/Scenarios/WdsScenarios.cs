@@ -72,6 +72,8 @@ internal sealed class WdsScenarios : IGuiScenarioSource
         StartType = "Automatic",
         RootFolder = @"D:\RemoteInstall",
         ModuleAvailable = true,
+        HasDhcpServer = true,
+        ListensOnDhcpPort = true,
         Groups = ["Postes de travail", "Serveurs"],
         InstallImages =
         [

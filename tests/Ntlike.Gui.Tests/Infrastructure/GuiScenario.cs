@@ -60,7 +60,7 @@ internal sealed record GuiScenario(string Name, Action<TestHost, FakeDismService
             .Where(t => t is { IsAbstract: false } && t.IsAssignableTo(typeof(IGuiScenarioSource)))
             .OrderBy(t => t.FullName, StringComparer.Ordinal)
             .Select(t => (IGuiScenarioSource)Activator.CreateInstance(t)!)
-            .SelectMany(source => source.Scenarios.Select(s => s with { Pages = source.Pages })),
+            .SelectMany(source => source.Scenarios.Select(s => s.Pages.Count > 0 ? s : s with { Pages = source.Pages })),
     ];
 
     public static GuiScenario Get(string name) =>

@@ -26,6 +26,10 @@ internal sealed class LanguagesScenarios : IGuiScenarioSource
             var preset = CreatePreset();
             preset.Languages.Sources.Add(@"{preset}\LanguagesAndOptionalFeatures");
             preset.Languages.Layout = LanguageLayout.ImagePerLanguage;
+
+            // La racine du support au lieu du dossier des paquets : la page propose le bon.
+            preset.Features.AddCapabilities.Add("OpenSSH.Server~~~~0.0.1.0");
+            preset.Features.CapabilitySource = "{preset}";
             host.Session.LoadPreset(preset, Path.Combine(CreateFiles(), "langues.ntlike.json"));
             SampleImage.Mount(host, dism);
             host.Main.Pages.OfType<LanguagesViewModel>().Single().ShowsOptions = true;

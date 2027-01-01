@@ -71,7 +71,7 @@ internal sealed class DesktopScenarios : IGuiScenarioSource
     /// <summary>Écrit les fichiers du preset dans le dossier temporaire et renvoie le chemin du preset.</summary>
     private static string WriteFiles()
     {
-        var root = Path.Combine(Path.GetTempPath(), "ntlike-gui-bureau");
+        var root = Path.Combine(Path.GetTempPath(), $"ntlike-gui-bureau-{Environment.ProcessId}");
         var policy = DesktopSamples.Policy(
             (@"Software\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoUpdate", 4, 1),
             (@"Software\Policies\Microsoft\Windows\WindowsUpdate", "WUServer", 1, "http://wsus.contoso.com:8530"),

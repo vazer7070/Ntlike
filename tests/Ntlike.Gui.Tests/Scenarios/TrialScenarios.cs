@@ -102,7 +102,7 @@ internal sealed class TrialScenarios : IGuiScenarioSource
     }
 
     /// <summary>Écran bleu uni, en PNG, à la place de celui d'une machine.</summary>
-    private static byte[] Picture(int width, int height)
+    internal static byte[] Picture(int width, int height)
     {
         using var pixels = new MemoryStream();
         using (var zlib = new ZLibStream(pixels, CompressionLevel.Fastest, leaveOpen: true))

@@ -9,6 +9,7 @@ using System.Windows.Data;
 using System.Windows.Threading;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.App.ViewModels.Registry;
 using Ntlike.App.ViewModels.Remove;
 using Ntlike.Gui.Infrastructure;
 
@@ -41,12 +42,22 @@ internal sealed class ChoiceAudit
 
     /// <summary>Essaie ce que <paramref name="root"/> montre et qui ne l'a pas encore été ; un choix peut faire apparaître d'autres contrôles.</summary>
     /// <param name="root">Fenêtre ou page.</param>
-    /// <param name="page">Nom de la page et de son état.</param>
+    /// <param name="page">Nom de la page : un contrôle présent dans plusieurs de ses états n'est essayé qu'une fois.</param>
     /// <param name="scenario">Scénario affiché, pour les problèmes.</param>
     public void TryAll(DependencyObject root, string page, string scenario)
     {
         ArgumentNullException.ThrowIfNull(root);
-        while (LayoutAudit.VisibleElements(root).Select(e => Find(e, page)).FirstOrDefault(c => c is not null) is { } choice)
+        for (var found = true; found;)
+        {
+            found = false;
+            foreach (var choice in LayoutAudit.VisibleElements(root).ToList().Select(e => e.IsVisible ? Find(e, page, scenario) : null).OfType<Choice>())
+            {
+                found = true;
+                Report(choice);
+            }
+        }
+
+        void Report(Choice choice)
         {
             string? problem;
             try
@@ -65,7 +76,7 @@ internal sealed class ChoiceAudit
         }
     }
 
-    private Choice? Find(FrameworkElement element, string page)
+    private Choice? Find(FrameworkElement element, string page, string scenario)
     {
         if (!element.IsEnabled)
         {
@@ -90,10 +101,13 @@ internal sealed class ChoiceAudit
             return null;
         }
 
+        // Le journal et la barre de titre sont les mêmes sur toutes les pages.
+        page = ButtonAudit.ViewOf(element) == nameof(MainWindow) ? nameof(MainWindow) : page;
         var bound = $"{source.GetType().Name}.{sourceProperty.Name}";
         var name = AutomationProperties.GetName(element) is { Length: > 0 } label ? label : (element as ContentControl)?.Content as string ?? string.Empty;
         var kind = element.GetType().Name;
         var key = $"{page}|{kind}|{bound}";
+        WindowWalk.Note("choix " + key, scenario);
         if (_names.Contains($"{key}|{name}") || _tried.GetValueOrDefault(key) >= PerProperty)
         {
             return null;
@@ -174,7 +188,12 @@ internal sealed class ChoiceAudit
             return problem;
         }
 
-        if (!Waits(() => read() != before))
+        if (IsElsewhere(choice))
+        {
+            return null;
+        }
+
+        if (refused ? read() == before : !Waits(() => read() != before))
         {
             return refused || IsRefusal(choice.Source) ? null : "le clic ne change rien";
         }
@@ -233,18 +252,22 @@ internal sealed class ChoiceAudit
 
         // La ligne dit « Conservé pour … » ; un second clic retire la demande.
         ComponentRow row => row.IsKept,
+        ServiceRow row => row.IsKept,
         FogHostsViewModel hosts => hosts.Hosts.Count == 0,
         FogReportsViewModel reports => reports.Rows.Count == 0,
         _ => false,
     };
 
+    /// <summary>La page a retiré la ligne, ou la liste s'est rangée et ce contrôle en montre une autre.</summary>
+    private static bool IsElsewhere(Choice choice) =>
+        choice.Expression.Status != BindingStatus.Active || !ReferenceEquals(choice.Expression.ResolvedSource, choice.Source) || !choice.Element.IsVisible;
+
     /// <summary>Écart entre le contrôle et le programme après le geste.</summary>
     private static string? Compare(Choice choice, Func<object?> read)
     {
         Settle(choice.Expression.ParentBinding.Delay);
-        if (choice.Expression.Status != BindingStatus.Active)
+        if (IsElsewhere(choice))
         {
-            // La page a remplacé la ligne.
             return null;
         }
 
