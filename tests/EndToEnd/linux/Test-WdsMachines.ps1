@@ -342,6 +342,10 @@ try {
     }
 
     Invoke-Part 'WDS seul' {
+        # Le premier programme d'un poste UEFI, wdsmgfw.efi : où Windows le garde, et s'il est dans WDS avant toute image de démarrage.
+        foreach ($folder in "$env:SystemRoot\Boot\PXE", "$env:SystemRoot\Boot\PXE_EX", "$env:SystemRoot\System32\RemInst\boot\x64", (Join-Path $script:remoteInstall 'Boot\x64')) {
+            Write-Host "  $folder : $(@(Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue | ForEach-Object Name) -join ', ')"
+        }
         $file = Get-BootImage
         if (-not $file) { Add-Check 'Image de démarrage importée' 'IGNORE' 'aucun Windows RE, et aucune ISO donnée'; return }
         $script:bootImage = (Invoke-Logged $wdsUtil @('/Add-Image', "/ImageFile:$file", '/ImageType:Boot')) -eq 0
@@ -358,7 +362,16 @@ try {
         $lines = '#!ipxe', 'echo ESSAI NTLIKE ${platform} ${buildarch}', 'set vu platform=${platform}&arch=${buildarch}&version=${version:uristring}&serveur=${next-server}&proxy=${proxydhcp/next-server}&pxebs=${pxebs/next-server}',
             'set vu ${vu}&bcd=${proxydhcp/252:uristring}&programme=${filename:uristring}&mac=${netX/mac:hexraw}', "imgfetch --name temoin http://${address}:$WitnessPort/vu?`${vu} || echo temoin absent", 'prompt --timeout 600000 ||', ''
         [IO.File]::WriteAllText((Join-Path $web 'boot.ipxe'), ($lines -join "`n"), $script:Utf8)
+        # Comme un serveur sans image de démarrage : le script de NTLike donne le premier programme des postes UEFI.
+        $loader = Join-Path $script:remoteInstall 'Boot\x64\wdsmgfw.efi'
+        $kept = Join-Path $WorkDirectory 'wdsmgfw.efi'
+        if (Test-Path -LiteralPath $loader) { Move-Item -LiteralPath $loader -Destination $kept -Force }
         Publish-Menu 'script'
+        if (Test-Path -LiteralPath $loader) { Add-Check 'wdsmgfw.efi donné à WDS' 'OK' ('{0:N0} octets' -f (Get-Item -LiteralPath $loader).Length) }
+        else {
+            Add-Check 'wdsmgfw.efi donné à WDS' 'IGNORE' "absent de $env:SystemRoot\Boot\PXE"
+            if (Test-Path -LiteralPath $kept) { Copy-Item -LiteralPath $kept -Destination $loader }
+        }
         foreach ($key in Get-ChildItem -LiteralPath $bootPrograms) { Write-Host ('  {0,-8} Default = {1}, N12 = {2}' -f $key.PSChildName, $key.GetValue('Default'), $key.GetValue('N12')) }
         $script:ready = $true
     } $script:ready

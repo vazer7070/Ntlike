@@ -98,7 +98,10 @@ function Initialize-TestNetwork([string[]] $DnsServer = @('1.1.1.1', '8.8.8.8'))
         New-NetIPAddress -InterfaceIndex $adapter.ifIndex -IPAddress $script:NetworkGateway -PrefixLength 24 | Out-Null
     }
     if (-not (Get-NetNat -Name $script:NetworkName -ErrorAction SilentlyContinue)) { New-NetNat -Name $script:NetworkName -InternalIPInterfaceAddressPrefix 192.168.77.0/24 | Out-Null }
-    Install-WindowsFeature DHCP -IncludeManagementTools | Out-Null
+    $role = Install-WindowsFeature DHCP -IncludeManagementTools
+    if (-not (Get-Command Get-DhcpServerv4Scope -ErrorAction SilentlyContinue)) {
+        throw "Le rôle DHCP est incomplet ($($role.ExitCode)) : un rôle retiré avant lui attend un redémarrage de cet ordinateur."
+    }
     if (-not (Get-DhcpServerv4Scope -ScopeId 192.168.77.0 -ErrorAction SilentlyContinue)) {
         Add-DhcpServerv4Scope -Name $script:NetworkName -StartRange 192.168.77.50 -EndRange 192.168.77.99 -SubnetMask 255.255.255.0
     }

@@ -164,8 +164,9 @@ Dans GitHub Actions, c'est le mode **linux** de l'essai complet ; la variante **
 
 Windows Server jetable, en administrateur. Le premier dure dix minutes, dont quatre pour installer le rôle WDS, qu'il retire ensuite s'il l'a installé, sauf
 avec `-Keep` ; les programmes iPXE viennent des versions que FOG publie. Le second, vingt minutes, demande Hyper-V : il installe le serveur DHCP, importe
-dans WDS le Windows RE de l'ordinateur, ou le `boot.wim` de `-Image`, et lit dans le journal de WDS ce que chaque machine demande. Dans GitHub Actions, c'est le
-mode **pxe**.
+dans WDS le Windows RE de l'ordinateur, ou le `boot.wim` de `-Image`, et lit dans le journal de WDS ce que chaque machine demande. Redémarrer entre les deux :
+IIS, retiré par le premier, attend ce redémarrage, et le rôle DHCP s'installerait sans ses outils. Dans GitHub Actions, c'est le mode **pxe**, un ordinateur pour
+chacun ; la variante **leger** ne joue que le second.
 
 `linux/wds/essai.sh` fait démarrer des postes virtuels sur un serveur WDS simulé : voir [linux/wds/README.md](linux/wds/README.md).
 

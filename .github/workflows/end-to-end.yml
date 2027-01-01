@@ -143,11 +143,11 @@ jobs:
         if: failure()
         run: sudo tail -n 80 "$RUNNER_TEMP"/fog-server/run/*.log
 
-  pxe:
-    name: Démarrage réseau par WDS et par le DHCP de Windows
-    if: inputs.mode == 'pxe'
+  pxe-serveur:
+    name: Script de WDS sur un vrai serveur
+    if: inputs.mode == 'pxe' && inputs.variante != 'leger'
     runs-on: windows-latest
-    timeout-minutes: 55
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -162,8 +162,28 @@ jobs:
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           ./tests/EndToEnd/linux/Test-Wds.ps1 -Program D:/ntlike/programme/ntlike.exe -WorkDirectory D:\ntlike-wds -ReportDirectory D:\ntlike\rapport -Keep
           exit $LASTEXITCODE
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-essai-pxe-serveur
+          path: D:\ntlike\rapport
+          retention-days: 14
+
+  # Sur un autre ordinateur : IIS, retiré par l'essai du serveur, attend un redémarrage qui priverait le DHCP de ses outils.
+  pxe:
+    name: Machines démarrées par WDS et par le DHCP de Windows
+    if: inputs.mode == 'pxe'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish CLI (ntlike.exe)
+        run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
       - name: Machines démarrées par le réseau
-        if: ${{ !cancelled() }}
         shell: pwsh
         timeout-minutes: 30
         env:

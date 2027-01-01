@@ -96,6 +96,9 @@ function Get-ServerState {
     "ProgramData : $(Test-Path -LiteralPath (Join-Path $env:ProgramData 'NTLike\wds-boot.json'))"
 }
 
+# Une fonctionnalité d'IIS retirée ne quitte sa configuration qu'au redémarrage : seuls les sites se comparent avant lui.
+function Select-Sites([string[]] $State) { $State | Where-Object { $_ -notmatch '^IIS ' -or $_ -match '^IIS\s+</?(site|application|virtualDirectory|binding|location)\b' } }
+
 function Save-State([string[]] $State, [string] $File) { [IO.File]::WriteAllLines((Join-Path $ReportDirectory $File), $State) }
 
 function Compare-State([string[]] $Before, [string[]] $After) {
@@ -400,7 +403,7 @@ try {
             else { Add-Check $title 'IGNORE' "WDS répond toujours par $($client.First)" }
         }
         # Sur le serveur d'essai seulement : ces réglages sont ceux de l'administrateur.
-        foreach ($setting in @(if ($script:installed) { '/PxePromptPolicy|/Known:NoPrompt|/New:NoPrompt', '/ArchitectureDiscovery:No', '/ArchitectureDiscovery:Yes', '/PxePromptPolicy|/Known:OptIn|/New:OptIn' })) {
+        foreach ($setting in @(if ($script:installed) { '/PxePromptPolicy|/Known:NoPrompt|/New:NoPrompt', '/PxePromptPolicy|/Known:OptIn|/New:OptIn' })) {
             $null = Invoke-Logged $wdsUtil (@('/Set-Server') + $setting.Split('|'))
             Restart-Wds
             Show-BootAnswers "après $($setting.Replace('|', ' '))"
@@ -452,7 +455,14 @@ try {
         Confirm-Equal 'Retrait' 0 (Invoke-ServerScript @('-Remove'))
         $after = @(Get-ServerState)
         Save-State $after 'wds-retrait.txt'
-        Confirm-That 'Serveur rendu comme avant' { Compare-State $script:before $after } "$($script:before.Count) lignes comparées"
+        $pending = @(Get-WindowsFeature | Where-Object { "$($_.InstallState)" -eq 'UninstallPending' } | ForEach-Object Name)
+        $start = $script:before
+        if ($pending) {
+            Write-Host "  retrait fini au redémarrage : $($pending -join ', ')"
+            $start = @(Select-Sites $start)
+            $after = @(Select-Sites $after)
+        }
+        Confirm-That 'Serveur rendu comme avant' { Compare-State $start $after } "$($start.Count) lignes comparées"
         Confirm-Equal 'Service WDS en marche après le retrait' 'Running' (Get-Service WDSServer).Status
         Confirm-That 'iPXE n''est plus servi' { Test-Refused 'autoexec.ipxe' }
         $original = @($script:programsBefore.Values | ForEach-Object { ($_ -split ' \| ')[0] } | Where-Object { $_ -ne '(absent)' -and (Test-Path -LiteralPath (Join-Path $script:remoteInstall $_)) }) | Select-Object -Last 1

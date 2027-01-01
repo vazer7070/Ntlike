@@ -47,6 +47,8 @@ param([string] $Space, [string] $Seen)
 $held = $null; $until = $null; $kept = $false
 while ($true) {
     foreach ($process in Get-Process dism, DismHost -ErrorAction SilentlyContinue) {
+        # Celui que Get-WindowsImage aurait lancé ici n'est pas à NTLike.
+        if ((Get-CimInstance Win32_Process -Filter "ProcessId = $($process.Id)").ParentProcessId -eq $PID) { continue }
         try { [IO.File]::AppendAllText($Seen, ('{0} {1}' -f $process.ProcessName, $process.ProcessorAffinity.ToInt64()) + "`r`n") } catch { }
     }
     if (-not $held -and -not $kept) {
