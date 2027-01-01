@@ -23,7 +23,7 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Carte réseau choisie par son adresse MAC, DNS, IPv6 et NetBIOS, proxy, lecteurs réseau | réussis ; l'adresse fixe d'une carte sans câble n'a pas été revue avec le câble |
 | Fond d'écran, écran de verrouillage | fond d'écran avec une bande noire en haut et en bas ; corrigé depuis, correction non essayée |
 | Script de chaque utilisateur, première session ouverte avant la fin de l'installation | perdu par le dernier redémarrage |
-| Choix du disque par une règle, dans le fichier de réponses (28 décembre 2026) | réussi, 7 min : Windows installé sur le plus petit de deux disques, l'autre intact ; avec **Seul disque interne** et deux disques, rien d'effacé, disque demandé. Ajoutés depuis et simulés seulement : partitions lues par `diskpart`, édition trouvée d'après la clé |
+| Choix du disque par une règle, dans le fichier de réponses | réussi, 6 min : Windows installé sur le plus petit de deux disques, l'autre intact ; avec **Seul disque interne** et plusieurs disques, rien d'effacé, disque demandé ; édition trouvée d'après la clé : simulée seulement |
 | Disque occupé, partitions gardées, NVMe ou USB, Windows 10 et Windows Server avec une règle de disque | essayés avec des disques simulés seulement |
 | Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
 | Rapport de chaque ordinateur | réussi à la fin d'une installation de Windows 11, avec un serveur FOG 1.8.1 et son agent sous Linux, et sur un vrai Windows Server 2025 avec un dossier partagé ; jamais avec l'ancien client FOG, sur un partage de domaine ni après un vrai déploiement |
@@ -34,7 +34,7 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Secure Boot : certificats de 2023 installés, 2011 révoqué, SVN, chargeur changé sur une ISO ou une clé de Windows | essayés avec des commandes et des images simulées, jamais avec un vrai micrologiciel |
 | Assistant relié à la fenêtre de NTLike | réussi sur un vrai Windows Server 2025 avec un client du protocole et les programmes publiés ; plusieurs fenêtres, ou une fenêtre lancée en administrateur face à une application qui ne l'est pas : simulé seulement ; jamais avec un assistant du commerce |
 | Essai d'une image dans une machine virtuelle | réussi avec QEMU et une image Ubuntu ; avec Hyper-V, donc pour Windows, simulé seulement |
-| Conversion, éditions modifiées, sources réunies, capture d'un disque virtuel | essayées avec un DISM simulé, jamais avec le vrai |
+| Conversion, éditions modifiées, sources réunies | réussies avec le vrai DISM sur une petite image, contenu comparé : copie, édition renommée, copiée ou supprimée, recompression coupée puis refaite, image découpée puis rassemblée, support fait de deux sources ; capture d'un disque virtuel et ISO en résultat : simulées seulement |
 | Liste de constructions | réussie avec trois images Linux ; jamais avec Windows |
 | Image à jour (`ntlike compose`) | Debian 13 composée réellement ; Windows seulement avec de faux serveurs et un DISM simulé |
 | Import d'un fichier de réponses | réussi avec 36 fichiers publics : NTLike récrit le même contenu |
@@ -55,7 +55,7 @@ construire d'abord une image, et l'installer dans une machine virtuelle.
 | Listes d'Ubuntu, d'Ubuntu Core et des variantes d'Ubuntu | lues en entier sur les serveurs d'Ubuntu le 23 décembre 2026 ; quatre fichiers reçus, dont deux après une coupure |
 | Listes de NixOS | lues le 22 décembre 2026, aucun fichier reçu |
 | Listes des autres distributions Linux | jamais lues chez l'éditeur : écrites d'après la documentation et des outils qui les lisent |
-| Préparation d'un `.esd` avec le vrai DISM | non essayée |
+| Préparation d'un `.esd` avec le vrai DISM | réussie avec un petit `.esd` fait pour l'essai, jamais avec un de Microsoft |
 | Mises à jour en ligne | non essayées avec une vraie construction |
 | Packs de pilotes Dell, HP et Lenovo | non essayés avec de vrais fichiers |
 | Pilotes d'un poste exportés, signatures contrôlées, pilotes ajoutés à une image | réussis avec les 12 pilotes d'un Windows Server 2025, comparés à DISM et à Windows |

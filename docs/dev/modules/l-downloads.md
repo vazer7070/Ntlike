@@ -197,5 +197,5 @@ Aucun fichier n'y est décrit un par un : il dit où l'éditeur les liste.
 - Les catalogues ne couvrent ni Windows Server ni les LTSC : seules des évaluations, ou une adresse personnelle.
 - La taille et l'empreinte des évaluations autres qu'en-US ne sont pas connues d'avance.
 - Les dates de `releases` pour Windows 11 21H2, 22H2 et 23H2 n'ont pas été vérifiées dans une source.
-- La préparation est testée avec un DISM simulé.
+- La préparation est essayée avec un DISM simulé, et avec le vrai sur un petit `.esd` fait pour l'essai (mode `fenetre`, 1er janvier 2027) ; jamais avec un `.esd` de Microsoft.
 - SHA-1 est la seule empreinte publiée pour les anciennes versions.

@@ -95,7 +95,9 @@ dans `src/Ntlike.Core/Templates/Conversion/`, l'interface dans `{Services,ViewMo
   toutes les parties, y écrit toutes les éditions, retire la marque de démarrage et refuse (code 87, 6.3.9600 aussi) une image qui tient dans une partie ;
   `/Get-ImageInfo` lit la première partie seule, et un WIM entier nommé `.swm`. `/CheckIntegrity` refuse un fichier
   dont un octet a changé (code 112). `/List-Image` ne fait que lire l'image ; `Get-WindowsImageContent` l'ouvre en écriture et échoue sur une ISO.
-- `tests/EndToEnd/Test-Convert.ps1`, mode `convertir` de l'essai complet : tout avec le vrai DISM. Jamais lancé à ce jour sur un vrai Windows. Ses lectures qui se passent de DISM
+- `tests/EndToEnd/Test-Convert.ps1`, mode `convertir` de l'essai complet : tout avec le vrai DISM. Variante **leger** réussie le 1er janvier 2027
+  sur Windows Server 2025 (107 contrôles, 12 min, avec le `boot.wim` de Windows 11 25H2) ; **complet** jamais lancée : ESD, image d'installation entière, disque virtuel,
+  capture, ISO en résultat. Ses lectures qui se passent de DISM
   (en-tête d'un fichier WIM, `ei.cfg`, programmes lancés par une conversion) sont dans `TestConvertTests`.
 
 ## Limites
