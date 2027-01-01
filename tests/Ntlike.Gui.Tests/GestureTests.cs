@@ -39,6 +39,7 @@ public partial class GestureTests
         ("FogHostTaskView", "postes sur 5 en échec", "des postes de l'exemple n'ont pas d'image"),
         ("SendCommand", "dossier de pilotes introuvable", "dossier d'exemple, absent du disque"),
         ("ComputeHashCommand", "Fichier introuvable", "programme d'exemple, absent du disque"),
+        ("ImportFromImageCommand", "Fichier introuvable", "l'image de l'exemple n'est pas sur le disque"),
         ("AddCommand", "Le paquet ne contient aucun pilote", "fichier simulé"),
         ("DriverPacksView", "Archive .zip illisible", "fichier simulé"),
         ("", "Le fichier a changé sur le serveur", "serveur simulé, d'une autre taille"),
