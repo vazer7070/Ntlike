@@ -39,6 +39,9 @@ et reçoit `ipxeBootFile` au lieu du premier fichier, ce qui évite la boucle. `
   que personne n'a choisi leur programme. WDS donne d'abord `boot\x86\wdsnbp.com` (BIOS) ou `boot\x64\wdsmgfw.efi` (UEFI), qui redemande ensuite le programme du registre ; il
   prépare un BCD par architecture (`\Tmp\x86{…}.bcd`, `x64`, `x86x64`, `x86uefi`, `x64uefi`…), refait à chaque démarrage. `Serveur-Simule.ps1` en reprend le registre et les
   fichiers.
+- Le premier `wdsutil /BootProgram` crée `x86uefi` et `x64uefi` : ce qui existait est lu avant lui, et `-Remove` les supprime.
+- `Boot\x64\wdsmgfw.efi` n'est dans WDS qu'avec une image de démarrage, alors que WDS l'annonce à tout poste UEFI : le script copie celui de
+  `%SystemRoot%\Boot\PXE`, ou avertit s'il n'y est pas. `-Remove` le laisse si une image de démarrage a été ajoutée depuis.
 - Aucune valeur par défaut de `param()` n'emploie `$PSScriptRoot` : lancé par `powershell.exe -File`, Windows PowerShell 5.1 ne la connaît pas encore
   (`ScriptChecks`).
 - IIS : `Microsoft.Web.Administration`, une seule validation. Répertoire virtuel dans le site qui écoute déjà à l'adresse, sinon site « NTLike » ; types MIME des
@@ -181,7 +184,7 @@ mot de passe que si cette clé est approuvée : première connexion dans les 24 
 
 Reste à essayer :
 
-- `Set-NtlikeWdsBoot.ps1` sur un vrai serveur (`Test-Wds.ps1`), et les vrais programmes de Windows une fois enchaînés par iPXE : un défaut de
+- de vraies machines démarrées par WDS (`Test-WdsMachines.ps1`), et les vrais programmes de Windows une fois enchaînés par iPXE : un défaut de
   `wdsmgfw.efi` lancé par iPXE 2.0.0 est signalé ailleurs (« Server IP : 0.0.0.0 ») et n'a pas été reproduit dans les réponses qu'iPXE lui rend ;
 - le script du DHCP de Windows, la création du disque et la machine Hyper-V, sur un vrai Windows ;
 - un vrai WinPE (l'essai emploie un chargeur factice, non signé) et un vrai ordinateur, dont l'UEFI ARM64 et 32 bits ;

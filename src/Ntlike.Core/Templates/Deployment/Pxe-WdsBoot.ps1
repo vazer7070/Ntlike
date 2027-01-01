@@ -43,10 +43,14 @@ $script:changed = $false
 $script:failed = $false
 
 function Read-NtlikeState {
-    $state = @{ Boot = @(); Filter = $null; Files = @(); Iis = $null }
+    $state = @{ Boot = @(); Created = $null; Filter = $null; Files = @(); Iis = $null }
     if (Test-Path -LiteralPath $stateFile) {
         $saved = [System.IO.File]::ReadAllText($stateFile) | ConvertFrom-Json
         $state.Boot = @($saved.Boot | Where-Object { $null -ne $_ })
+        if ($null -ne $saved.PSObject.Properties['Created']) {
+            $state.Created = @($saved.Created | Where-Object { $_ })
+        }
+
         $state.Filter = $saved.Filter
         $state.Files = @($saved.Files | Where-Object { $null -ne $_ })
         $state.Iis = $saved.Iis
@@ -153,8 +157,15 @@ function Restore-NtlikePath {
         return
     }
 
-    if (-not (Test-Path -LiteralPath (Split-Path -Path $Entry.Path -Parent))) {
+    $parent = Split-Path -Path $Entry.Path -Parent
+    if (-not (Test-Path -LiteralPath $parent)) {
         # RemoteInstall a disparu avec WDS.
+        return
+    }
+
+    if ($null -eq $Entry.Backup -and (Split-Path -Path $Entry.Path -Leaf) -eq 'wdsmgfw.efi' -and
+        @(Get-ChildItem -LiteralPath (Join-Path $parent 'Images') -Filter '*.wim' -ErrorAction SilentlyContinue).Count -gt 0) {
+        # Une image de démarrage ajoutée depuis s'en sert.
         return
     }
 
@@ -179,13 +190,7 @@ function Set-NtlikeBootProgram {
     $key = $bootKey + '\' + $Architecture
     $entry = @($state.Boot | Where-Object { $_.Architecture -eq $Architecture }) | Select-Object -First 1
     if ($null -eq $entry) {
-        $entry = [pscustomobject]@{
-            Architecture = $Architecture
-            Existed = [bool](Test-Path -LiteralPath $key)
-            Default = Get-NtlikeValue -Key $key -Name 'Default'
-            N12 = Get-NtlikeValue -Key $key -Name 'N12'
-            Program = $null
-        }
+        $entry = $original[$Architecture]
         $state.Boot = @($state.Boot) + $entry
     }
 
@@ -280,6 +285,16 @@ function Restore-NtlikeBootProgram {
 
     if (-not $Entry.Existed -and -not $kept) {
         Remove-Item -LiteralPath $key -Recurse
+    }
+}
+
+function Remove-NtlikeCreatedKey {
+    # Refaites à chaque appel de wdsutil : elles partent après le dernier, sauf si un autre programme y a été choisi.
+    foreach ($name in @($state.Created | Where-Object { $_ })) {
+        $key = $bootKey + '\' + $name
+        if ((Test-Path -LiteralPath $key) -and @('Default', 'N12' | Where-Object { [string](Get-NtlikeValue -Key $key -Name $_) -notlike 'Boot\*\bootmgfw.efi' }).Count -eq 0) {
+            Remove-Item -LiteralPath $key -Recurse
+        }
     }
 }
 
@@ -661,6 +676,7 @@ if ($Remove) {
         }
     }
 
+    $null = Invoke-NtlikeUndo -What 'BootPrograms' -Action { Remove-NtlikeCreatedKey }
     if ($null -ne $state.Filter -and (Invoke-NtlikeUndo -What 'ReadFilter' -Action { Restore-NtlikeFilter })) {
         $state.Filter = $null
         Save-NtlikeState
@@ -720,6 +736,11 @@ if (-not $PSCmdlet.ShouldProcess($root, 'Faire démarrer iPXE par WDS')) {
     return
 }
 
+# wdsutil crée ces clés dès son premier appel, avec les programmes de Windows.
+if ($null -eq $state.Created) {
+    $state.Created = @('x86uefi', 'x64uefi' | Where-Object { -not (Test-Path -LiteralPath ($bootKey + '\' + $_)) })
+}
+
 # Programmes de Windows, rendus par l'entrée « Windows » du menu : ceux qui ne redemandent rien à WDS, qui donnerait encore iPXE.
 $text = [System.IO.File]::ReadAllText($Script)
 foreach ($windows in @(
@@ -757,6 +778,19 @@ foreach ($path in $wanted) {
     Write-NtlikeScript -Path $path -Text $text
 }
 
+# Lu avant le premier appel de wdsutil.
+$original = @{}
+foreach ($program in $programs) {
+    $key = $bootKey + '\' + $program.Architecture
+    $original[$program.Architecture] = [pscustomobject]@{
+        Architecture = $program.Architecture
+        Existed = [bool](Test-Path -LiteralPath $key)
+        Default = Get-NtlikeValue -Key $key -Name 'Default'
+        N12 = Get-NtlikeValue -Key $key -Name 'N12'
+        Program = $null
+    }
+}
+
 $used = @{}
 $ready = @()
 foreach ($program in $programs) {
@@ -782,6 +816,21 @@ foreach ($program in $programs) {
             Copy-Item -LiteralPath (Join-Path $BootFiles $next) -Destination $path -Force
             $filters += @($name, ('\' + $name), ('/' + $name))
         }
+    }
+}
+
+# Un poste UEFI demande d'abord ce programme, que WDS ne reçoit qu'avec une image de démarrage.
+if ($ready -contains 'x64uefi') {
+    $loader = Join-Path $root 'Boot\x64\wdsmgfw.efi'
+    $own = Join-Path $env:SystemRoot 'Boot\PXE\wdsmgfw.efi'
+    $wanted += $loader
+    if (-not (Test-Path -LiteralPath $loader) -and (Test-Path -LiteralPath $own)) {
+        Add-NtlikePath -Path $loader
+        Copy-Item -LiteralPath $own -Destination $loader
+    }
+
+    if (-not (Test-Path -LiteralPath $loader)) {
+        Write-Warning 'Boot\x64\wdsmgfw.efi manque : les postes UEFI ne démarreront qu''après l''ajout d''une image de démarrage à WDS.'
     }
 }
 

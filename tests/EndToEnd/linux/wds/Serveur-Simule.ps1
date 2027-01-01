@@ -315,6 +315,11 @@ Set-Item -Path 'function:global:wdsutil.exe' -Value {
         if (-not (Test-Path $key)) { $global:Fake.Registry[$key] = @{} }
         $global:Fake.Registry[$key][$pair[1]] = $program
     }
+    # Le premier choix crée aussi les clés des postes UEFI, avec les programmes de Windows.
+    foreach ($other in @('x86uefi', 'x86'), @('x64uefi', 'x64') | Where-Object { $global:FakeArchitectures -contains $_[0] }) {
+        $otherKey = "HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers\WDSPXE\Providers\BINLSVC\BootPrograms\$($other[0])"
+        if (-not (Test-Path $otherKey)) { $global:Fake.Registry[$otherKey] = @{ 'Default' = "Boot\$($other[1])\bootmgfw.efi"; 'N12' = "Boot\$($other[1])\bootmgfw.efi" } }
+    }
     Save-FakeServer
     Stop-FakeUtil 0 'La commande a réussi.'
 }

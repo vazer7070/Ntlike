@@ -10,6 +10,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Media;
+using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.Presets;
 using Ntlike.Core.Tests.TestSupport;
 
@@ -216,6 +217,42 @@ public sealed class PxeWdsTests : IDisposable
 
         Assert.Contains("WINDOWS|True", result);
         Assert.Contains("BACK|True", result);
+    }
+
+    /// <summary>
+    /// Sans image de démarrage, WDS annonce aux postes UEFI un programme qu'il n'a pas : celui du serveur est copié, puis retiré, sauf si une image ajoutée
+    /// depuis s'en sert. Sur un vrai Windows, le test écrirait dans son dossier : il n'y est pas joué.
+    /// </summary>
+    [NonWindowsFact]
+    public void Uefi_computers_get_the_first_program_of_wds()
+    {
+        if (!PwshRunner.IsAvailable)
+        {
+            return;
+        }
+
+        var result = RunServer("Garder", withIis: true, "x86 x64 x86uefi x64uefi arm64", """
+            $loader = Join-Path $remote 'Boot/x64/wdsmgfw.efi'
+            Remove-Item $loader
+            'WARN|' + (@(& $server 3>&1 6>$null | Where-Object { $_ -match 'wdsmgfw' }).Count)
+            Install -Remove
+            $own = Join-Path $env:SystemRoot 'Boot/PXE'
+            $null = New-Item -ItemType Directory -Force $own
+            [System.IO.File]::WriteAllText((Join-Path $own 'wdsmgfw.efi'), 'celui du serveur')
+            $before = Get-FakeServer
+            'SILENT|' + (@(& $server 3>&1 6>$null | Where-Object { $_ -match 'wdsmgfw' }).Count)
+            Install
+            'COPIED|' + [System.IO.File]::ReadAllText($loader)
+            Install -Remove
+            'BACK|' + ($before -eq (Get-FakeServer))
+            Install
+            $null = New-Item -ItemType Directory -Force (Join-Path $remote 'Boot/x64/Images')
+            [System.IO.File]::WriteAllText((Join-Path $remote 'Boot/x64/Images/boot.wim'), 'image')
+            Install -Remove
+            'KEPT|' + (Test-Path $loader)
+            """);
+
+        Assert.Equal(["WARN|1", "SILENT|0", "COPIED|celui du serveur", "BACK|True", "KEPT|True"], result.Where(l => l.Contains('|', StringComparison.Ordinal)));
     }
 
     /// <summary>Une première version du script ne trouvait pas le programme sans F12 : son état ne le dit pas, et il revient quand même.</summary>
