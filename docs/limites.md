@@ -6,26 +6,26 @@ Ce qui a fonctionné pour de vrai, et ce qui n'a été vérifié que par des tes
 
 ### Construction et installation
 
-Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Windows 11 Entreprise 25H2 d'évaluation, en français.
+Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 2025, avec Windows 11 Entreprise 25H2 d'évaluation, en français.
 
 | Point | État |
 |---|---|
 | Téléchargement de l'image d'évaluation | réussi, 14 min |
 | Construction : retraits, registre, pilotes, WinRE, `boot.wim`, ISO, disque virtuel | réussie, 53 min avec l'import dans WDS |
 | Import dans WDS | réussi, 21 min |
-| Installation : nom, fuseau, comptes, pilotes, pare-feu, service, imprimante, tâches, 7-Zip, redémarrages | réussis |
+| Installation : nom, fuseau, comptes, pilotes, pare-feu, service, imprimante, tâches, certificats, police, stratégies, logiciels, redémarrages | réussis |
 | Installation sans réseau et sans personne, session rouverte après chaque redémarrage | réussie, 21 min jusqu'à la fin de la première session |
-| Jonction au domaine (contrôleur Samba) : nom, unité d'organisation, session d'un compte du domaine | réussie |
-| winget pendant l'installation, ou récupéré à la construction | réussi |
-| Chocolatey pendant l'installation | coupé par un redémarrage de Windows ; corrigé depuis, correction non essayée |
-| Commandes de première session du fichier de réponses | perdues ; corrigé depuis, correction non essayée |
-| Suppression du fichier de réponses en fin d'installation | jusqu'à une heure après la première session ; immédiate depuis, non essayé |
-| Lancement avec une clé du constructeur, reprise après une coupure de courant | non essayés sur un vrai poste |
-| Cartes réseau, proxy et lecteurs réseau | essayés avec des commandes simulées seulement |
+| Jonction au domaine (contrôleur Samba) : nom définitif, unité d'organisation, administrateurs locaux, session d'un compte du domaine | réussie |
+| winget et Chocolatey pendant l'installation, winget récupéré à la construction | réussi |
+| Commandes de première session, puis suppression du fichier de réponses | réussies |
+| Lancement après l'OOBE, comme avec une clé du constructeur ; courant coupé au milieu d'une étape | réussis : l'étape a repris, aucune n'a été faite deux fois |
+| Carte réseau choisie par son adresse MAC, DNS, IPv6 et NetBIOS, proxy, lecteurs réseau | réussis ; l'adresse fixe d'une carte sans câble n'a pas été revue avec le câble |
+| Fond d'écran, écran de verrouillage | fond d'écran avec une bande noire en haut et en bas ; corrigé depuis, correction non essayée |
+| Script de chaque utilisateur, première session ouverte avant la fin de l'installation | perdu par le dernier redémarrage |
 | Choix du disque par une règle, dans le fichier de réponses (28 décembre 2026) | réussi, 7 min : Windows installé sur le plus petit de deux disques, l'autre intact ; avec **Seul disque interne** et deux disques, rien d'effacé, disque demandé. Ajoutés depuis et simulés seulement : partitions lues par `diskpart`, édition trouvée d'après la clé |
 | Disque occupé, partitions gardées, NVMe ou USB, démarrage en BIOS ou par une clé USB, Windows 10 et Windows Server avec une règle de disque | essayés avec des disques simulés seulement |
 | Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
-| Rapport de chaque ordinateur | réussi avec un serveur FOG 1.8.1 et son agent sous Linux, et sur un vrai Windows Server 2025 avec un dossier partagé ; jamais avec l'ancien client FOG, sur un partage de domaine ni après un vrai déploiement |
+| Rapport de chaque ordinateur | réussi à la fin d'une installation de Windows 11, avec un serveur FOG 1.8.1 et son agent sous Linux, et sur un vrai Windows Server 2025 avec un dossier partagé ; jamais avec l'ancien client FOG, sur un partage de domaine ni après un vrai déploiement |
 | Mises à jour déjà présentes, second passage, paquets imbriqués, WinRE, Defender, composants de Microsoft, `/ResetBase` au premier démarrage ou avant une capture | essayés avec un DISM, un sysprep et un catalogue simulés |
 | Windows installé : comparer, corriger (langues et édition comprises), réparer, mettre à jour, mettre à niveau | essayé avec des programmes simulés et des ruches de test, jamais sur un vrai Windows |
 | Langues, capacités, `lang.ini`, .NET Framework 3.5 depuis Windows 11 26H1 | essayés avec un DISM et un serveur simulés ; signature de Microsoft contrôlée sur un vrai `.cab` |
@@ -41,6 +41,7 @@ Essais des 22 et 23 décembre 2026 sur un serveur Windows Server 2025, avec Wind
 | Redémarrage demandé par un pilote de modèle FOG sur un clone | non essayé sur un vrai poste |
 | Nom d'après les cartes réseau ou la fiche FOG, nom de repli **Aucun**, étape en attente rejouée par SYSTEM avec ses secrets | réussis sur un vrai Windows Server 2025, sans renommer le poste |
 | Compte préparé par WDS, nom avec `{RANDOM}`, contrôle du compte ordinateur | essayés avec un annuaire simulé |
+| Nom demandé pendant l'installation | essayé avec une fenêtre simulée, jamais pendant une vraie installation |
 
 Une seule image réelle a été ouverte. Windows 10, Windows Server, les autres langues et ARM64 n'ont été essayés qu'avec des données de test :
 construire d'abord une image, et l'installer dans une machine virtuelle.
@@ -56,6 +57,8 @@ construire d'abord une image, et l'installer dans une machine virtuelle.
 | Préparation d'un `.esd` avec le vrai DISM | non essayée |
 | Mises à jour en ligne | non essayées avec une vraie construction |
 | Packs de pilotes Dell, HP et Lenovo | non essayés avec de vrais fichiers |
+| Pilotes d'un poste exportés, signatures contrôlées, pilotes ajoutés à une image | réussis avec les 12 pilotes d'un Windows Server 2025, comparés à DISM et à Windows |
+| Relevé du matériel d'un poste | en échec sous Windows PowerShell 5.1 ; corrigé depuis, correction non essayée |
 | Matériel sans pilote | calculé avec les règles publiées par Microsoft et les pilotes d'une vraie image de Windows 11 25H2 ; jamais comparé au choix d'un Windows en marche |
 | Clé USB | jamais écrite pour de vrai, ni démarrée |
 
@@ -189,6 +192,7 @@ Essais du 22 au 29 décembre 2026.
 | Type de réseau d'une carte | Posé seulement si la carte est reliée pendant la post-installation. |
 | Lecteurs réseau | Une fenêtre de PowerShell peut paraître un instant à l'ouverture de session. |
 | Nom donné par FOG d'après la carte intégrée | FOS ne voit que les cartes reliées : un portable branché par un dock seulement ne peut pas être nommé ainsi. |
+| Nom demandé pendant l'installation | Si la fenêtre ne peut pas s'afficher, le nom est aléatoire et l'étape est en échec. Un compte préparé (`unsecureJoin`) rejoint le domaine sous un nom aléatoire. |
 | Compte ordinateur existant | Contrôlé seulement avec une jonction **Après l'installation**, si le compte porte l'identifiant SMBIOS noté par NTLike ou par WDS, ou l'adresse que WDS note sur un compte préparé : elle est comparée aux cartes du poste. |
 | Hôte renommé dans FOG après le déploiement | Le poste garde la fiche du déploiement : le redéployer, ou supprimer `C:\Windows\Setup\ntlike-fog-host.txt`. |
 | BypassNRO | De moins en moins fiable : créer un compte local dans le fichier de réponses. |

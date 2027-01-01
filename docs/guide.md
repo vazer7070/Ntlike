@@ -292,7 +292,8 @@ Cartes, proxy, lecteurs réseau, certificats, Wi-Fi, pare-feu, fichier `hosts`, 
    Bureau à distance.
 4. **Aperçu** montre le fichier produit.
 
-Donner toujours le même nom à un poste réinstallé, docks compris : [domaine.md](domaine.md#nom-du-poste).
+Donner toujours le même nom à un poste réinstallé, docks compris : [domaine.md](domaine.md#nom-du-poste). Avec **Demandé à l'installation**, une
+fenêtre demande le nom pendant l'installation ; **Nom proposé** la remplit d'avance.
 
 ### Domaine
 
