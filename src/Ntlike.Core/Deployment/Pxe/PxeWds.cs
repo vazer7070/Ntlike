@@ -111,11 +111,12 @@ internal static class PxeWds
             Line("set ntl-script " + (wds.Script ?? $"tftp://{settings.ServerText}/{wds.ScriptFile}"));
         }
 
-        // Le script du serveur remplace ces quatre programmes par ceux que WDS donnait.
+        // Le script du serveur remplace ces quatre programmes par ceux que WDS donnait. En UEFI, wdsmgfw.efi redemanderait le sien à WDS, qui
+        // rendrait iPXE ; WDS lui-même donne ensuite bootmgfw.efi.
         Line(@"set ntl-wds-bios Boot\x64\pxeboot.n12");
-        Line(@"set ntl-wds-i386 Boot\x86\wdsmgfw.efi");
-        Line(@"set ntl-wds-x86_64 Boot\x64\wdsmgfw.efi");
-        Line(@"set ntl-wds-arm64 Boot\arm64\wdsmgfw.efi");
+        Line(@"set ntl-wds-i386 Boot\x86\bootmgfw.efi");
+        Line(@"set ntl-wds-x86_64 Boot\x64\bootmgfw.efi");
+        Line(@"set ntl-wds-arm64 Boot\arm64\bootmgfw.efi");
 
         // « dhcp » seul attend aussi IPv6 depuis iPXE 2, et s'en contente.
         Line("ifconf -c dhcp netX || ifconf -c dhcp || goto failed");

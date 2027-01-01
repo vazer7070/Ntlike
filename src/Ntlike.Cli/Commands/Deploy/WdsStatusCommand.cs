@@ -297,8 +297,8 @@ internal sealed class WdsStatusCommand(IAnsiConsole console, IHostEnvironment ho
                 $programs = 'HKLM:\SYSTEM\CurrentControlSet\Services\WDSServer\Providers\WDSPXE\Providers\BINLSVC\BootPrograms'
                 $status.bootPrograms = @(foreach ($key in @(Get-ChildItem -LiteralPath $programs -ErrorAction SilentlyContinue)) {
                     $values = Get-ItemProperty -LiteralPath ($programs + '\' + $key.PSChildName)
-                    if ($values -and (Read-Value $values @('Default', '.n12'))) {
-                        @{ architecture = [string]$key.PSChildName; program = Read-Value $values @('Default'); noPrompt = Read-Value $values @('.n12') }
+                    if ($values -and (Read-Value $values @('Default', 'N12'))) {
+                        @{ architecture = [string]$key.PSChildName; program = Read-Value $values @('Default'); noPrompt = Read-Value $values @('N12') }
                     }
                 })
                 if (Get-Command -Name 'Get-WdsInstallImage' -ErrorAction SilentlyContinue) {

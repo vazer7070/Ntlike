@@ -24,4 +24,5 @@ sudo tests/EndToEnd/linux/wds/essai.sh /tmp/essai-wds /tmp/image.iso /tmp/progra
 | `temoin.sh` | Fait le témoin, avec les outils de compilation d'iPXE (`gcc`, `make`, `liblzma-dev`). |
 | `wds.sh` | Réseau et postes, une commande à la fois. |
 
-Les programmes de Windows (`pxeboot.n12`, `wdsmgfw.efi`) sont des fichiers vides de sens, ou le témoin : l'essai prouve qu'ils sont demandés et ce qu'ils reçoivent, pas qu'ils démarrent.
+Les programmes de Windows (`pxeboot.n12`, `bootmgfw.efi`) sont des fichiers vides de sens, ou le témoin : l'essai prouve qu'ils sont demandés et ce qu'ils reçoivent, pas qu'ils démarrent. Le
+vrai WDS donne d'abord `wdsnbp.com` (BIOS) ou `wdsmgfw.efi` (UEFI), qui lui redemande le programme : ce détour n'est pas simulé. `../Test-WdsMachines.ps1` l'essaie.
