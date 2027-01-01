@@ -376,7 +376,7 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
             await client.DeleteHostAsync(host);
         }
 
-        foreach (var entry in (await client.ListAllAsync<FogPxeMenuEntry>(FogClasses.PxeMenu, new FogQuery { Length = 500 })).Where(e => e.Name?.EndsWith(name, StringComparison.Ordinal) == true))
+        foreach (var entry in (await client.ListAllAsync<FogPxeMenuEntry>(FogClasses.PxeMenu, new FogQuery { Length = 500 })).Where(e => e.Name?.Contains(name, StringComparison.Ordinal) == true))
         {
             await client.DeleteAsync(FogClasses.PxeMenu, entry.Id!.Value);
         }
