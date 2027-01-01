@@ -24,7 +24,7 @@
     </DockPanel>
     <Grid>
       <DataGrid x:Name="Lines" ItemsSource="{Binding Rows}" CanUserSortColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
-                SelectionChanged="OnSelectionChanged" AutomationProperties.Name="Chemins retirés">
+                SelectionChanged="OnSelectionChanged" PreviewKeyDown="OnPreviewKeyDown" AutomationProperties.Name="Chemins retirés">
         <DataGrid.InputBindings>
           <KeyBinding Key="Delete" Command="{Binding RemoveCommand}" />
           <KeyBinding Key="Up" Modifiers="Alt" Command="{Binding MoveUpCommand}" />
