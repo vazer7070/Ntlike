@@ -145,7 +145,7 @@ internal sealed class ReportShowCommand(IAnsiConsole console, ReportSource sourc
             table.AddTextRow(output.Label ?? "Fichier", $"{output.Name}, {FrenchFormat.Size(output.Bytes)}, SHA-256 {output.Sha256}");
         }
 
-        table.AddTextRow("NTLike", report.Version);
+        table.AddTextRow("NTLike", NtlikeVersion.Display(report.Version));
         console.WriteFull(table);
         if (report.Error is { } error)
         {

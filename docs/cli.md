@@ -239,7 +239,7 @@ ntlike [commande] [sous-commande] [arguments] [options]
 | Élément | Règle |
 |---|---|
 | Aide | `ntlike --help`, `ntlike build --help`. |
-| Version | `ntlike --version` écrit le seul numéro ; `ntlike version` le détaille. |
+| Version | `ntlike --version` écrit la version et le commit du programme (`0.1.0+3fd8e2d8`) ; `ntlike version` les détaille. |
 | Valeur d'une option | `--source D:\Win11.iso`, `--source=D:\Win11.iso` ou `-s D:\Win11.iso`. |
 | Valeur qui commence par un tiret | Avec le signe égal : `--search=-x`. |
 | Casse | Minuscules : `--Source` est refusé. |
@@ -865,7 +865,7 @@ Format 1 de `<preset>.rapport.json` ; une propriété ajoutée ne change pas ce 
 | Contenu du fichier | Sens |
 |---|---|
 | `format` | Version du format. |
-| `id`, `preset`, `system`, `version` | Identifiant, preset, `windows` ou `linux`, version de NTLike. |
+| `id`, `preset`, `system`, `version` | Identifiant, preset, `windows` ou `linux`, version de NTLike et commit (`0.1.0+3fd8e2d8`). |
 | `state`, `error`, `started`, `ended`, `seconds` | Résultat, raison d'un échec, dates et temps passé. |
 | `resumed`, `savedSeconds` | Nombre de reprises ; temps épargné par les étapes gardées et winre.wim. |
 | `source`, `outputs` | Fichiers : `label`, `name`, `bytes`, `sha256`. |

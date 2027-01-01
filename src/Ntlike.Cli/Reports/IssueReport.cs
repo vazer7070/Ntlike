@@ -59,9 +59,9 @@ internal static class IssueReport
             {
                 var path = string.IsNullOrWhiteSpace(issue.Path) ? string.Empty : $" ({issue.Path})";
                 console.WriteMarkupLine($"  [{color}]{issue.Code}[/] : {masker.Apply(issue.Message + path)}");
-                if (!string.IsNullOrWhiteSpace(issue.Detail))
+                foreach (var line in masker.Apply(issue.Detail).Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0))
                 {
-                    console.WriteMarkupLine($"      [grey]{masker.Apply(issue.Detail)}[/]");
+                    console.WriteMarkupLine($"      [grey]{line}[/]");
                 }
             }
 

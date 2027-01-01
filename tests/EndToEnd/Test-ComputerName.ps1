@@ -106,6 +106,7 @@ Register-NtlikeWait -Name '$waitTask' -Body `$body
     Confirm-That 'Secrets hors du texte de l''étape' { (Test-Path -LiteralPath "$file.secrets") -and -not [IO.File]::ReadAllText($file).Contains('Mot#de') }
     if ($task) {
         Confirm-That 'Au démarrage' { $task.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskBootTrigger' }
+        Confirm-That 'À la connexion au réseau' { $task.Triggers[1].CimClass.CimClassName -eq 'MSFT_TaskEventTrigger' -and $task.Triggers[1].Subscription -like '*EventID=10000*' }
         $readers = @((Get-Acl -LiteralPath $file).Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
         Confirm-Equal 'Accès au fichier de l''étape' 'S-1-5-18 S-1-5-32-544' ($readers -join ' ')
         $readers = @((Get-Acl -LiteralPath "$file.secrets").Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
@@ -117,7 +118,7 @@ Register-NtlikeWait -Name '$waitTask' -Body `$body
         Confirm-That 'Fichiers supprimés après réussite' { -not (Test-Path -LiteralPath $file) -and -not (Test-Path -LiteralPath "$file.secrets") }
         Confirm-That 'Tâche supprimée après réussite' { -not (Get-ScheduledTask -TaskName $waitTask -TaskPath '\NTLike\' -ErrorAction SilentlyContinue) }
         $log = Join-Path $work "$waitTask.log"
-        Confirm-That 'Journal de l''étape' { (Test-Path -LiteralPath $log) -and [IO.File]::ReadAllText($log).Contains('Nouvel essai au démarrage.') }
+        Confirm-That 'Journal de l''étape' { (Test-Path -LiteralPath $log) -and [IO.File]::ReadAllText($log).Contains('Nouvel essai.') }
     }
 }
 catch { Add-Check 'Déroulement de l''essai du nom' 'ECHEC' ("{0} ({1})" -f $_.Exception.Message, $_.InvocationInfo.PositionMessage) }

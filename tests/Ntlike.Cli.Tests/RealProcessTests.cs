@@ -3,6 +3,7 @@ using System.Text;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Unattend;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Cli.Tests;
 
@@ -17,7 +18,7 @@ public class RealProcessTests
         Assert.Equal(ExitCodes.Success, exitCode);
         Assert.Empty(errors);
         Assert.Contains("NTLike", output);
-        Assert.Contains(AppInfo.Version, output);
+        Assert.Contains(NtlikeVersion.Display(NtlikeVersion.Current), output);
         Assert.Contains("Architecture", output);
         Assert.DoesNotContain("…", output);
         Assert.DoesNotContain('\u001b', output);

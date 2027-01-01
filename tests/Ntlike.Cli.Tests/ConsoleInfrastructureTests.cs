@@ -241,6 +241,16 @@ public class ConsoleInfrastructureTests
         Assert.DoesNotContain(console.Output, c => char.IsSurrogate(c) || c == '\u26a0');
     }
 
+    [Fact]
+    public void EveryLineOfADetail_IsIndented()
+    {
+        var console = new TestConsole { Profile = { Width = 200 } };
+
+        IssueReport.Write(console, [new ValidationIssue(IssueSeverity.Info, "NTL-X-001", "Conservés") { Detail = "Spooler\r\nPrintNotify\n\nPrintWorkflow" }], SecretMasker.Default);
+
+        Assert.Equal(["      Spooler", "      PrintNotify", "      PrintWorkflow"], console.Lines.Select(l => l.TrimEnd()).Where(l => l.Length > 0).Skip(2));
+    }
+
     /// <summary>L'aide écrit elle-même les descriptions : aucune ne doit contenir un nom entre deux-points.</summary>
     [Fact]
     public void Help_ContainsNoSymbol()

@@ -217,6 +217,7 @@ public static class InstalledPlanBuilder
         Layout = context.Layout,
         CreatedAt = context.Timestamp,
         Identity = context.Identity,
+        GivenSecrets = SecretMasker.GivenIn(context.Preset),
     };
 
     /// <summary>

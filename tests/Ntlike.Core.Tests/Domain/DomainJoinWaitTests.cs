@@ -19,6 +19,7 @@ namespace Ntlike.Core.Tests.Domain;
 public sealed class DomainJoinWaitTests
 {
     private const string Password = "J0in'Secret!";
+    private const string Task = @"TASK|\NTLike\DomainJoin|SYSTEM|startup+Microsoft-Windows-NetworkProfile/Operational";
     private const string ThisComputer = "4c4c4544-0042-3510-8054-b7c04f4e3132";
     private const string OtherComputer = "4c4c4544-0042-3510-8054-b7c04f4e9999";
 
@@ -32,14 +33,17 @@ public sealed class DomainJoinWaitTests
         function Get-NtlikeSystemAccountName { return 'SYSTEM' }
         function Start-Sleep { param([int]$Seconds) }
         function Resolve-DnsName { throw 'introuvable' }
+        $script:busy = 2
+        function Test-NtlikeMutexInUse { param([string]$Name) if (-not $env:NTL_BUSY) { return $false }; $script:busy--; Say "BUSY|$Name"; return ($script:busy -ge 0) }
         function Get-CimInstance { param($Namespace, $ClassName, $Filter, $ErrorAction)
-            if ($ClassName -eq 'Win32_ComputerSystem') { return [pscustomobject]@{ PartOfDomain = $false; Domain = 'WORKGROUP'; UserName = $env:NTL_USER } }
+            if ($ClassName -eq 'Win32_ComputerSystem') { $domain = 'WORKGROUP'; if ($env:NTL_DOMAIN) { $domain = $env:NTL_DOMAIN }; return [pscustomobject]@{ PartOfDomain = [bool]$env:NTL_DOMAIN; Domain = $domain; UserName = $env:NTL_USER } }
             if ($ClassName -eq 'Win32_ComputerSystemProduct') { return [pscustomobject]@{ UUID = $env:NTL_UUID } }
             if (($ClassName -eq 'Win32_NetworkAdapter') -and $env:NTL_MAC) { return [pscustomobject]@{ Index = 1; MACAddress = $env:NTL_MAC; PNPDeviceID = 'PCI\1'; NetConnectionStatus = 2 } }
         }
         function Get-ItemProperty { param([string]$Path, [string]$Name)
-            if ($Path -like '*\ActiveComputerName') { return [pscustomobject]@{ ComputerName = 'DESKTOP-A1B2C3D' } }
             $pending = 'DESKTOP-A1B2C3D'
+            if ($env:NTL_NAME) { $pending = $env:NTL_NAME }
+            if ($Path -like '*\ActiveComputerName') { return [pscustomobject]@{ ComputerName = $pending } }
             if ($script:pending) { $pending = $script:pending }
             return [pscustomobject]@{ ComputerName = $pending }
         }
@@ -47,12 +51,20 @@ public sealed class DomainJoinWaitTests
         function Add-NtlikeAdministrator { param([string]$Member) return $true }
         function Add-Computer { param([string]$DomainName, [pscredential]$Credential, [string[]]$Options, [string]$OUPath, [switch]$Force, $ErrorAction)
             if ($Credential.GetNetworkCredential().Password -cne $env:NTL_PASSWORD) { throw 'mot de passe incorrect' }
+            if ($env:NTL_JOIN) {
+                Say "TRY|$env:NTL_JOIN"
+                $null = New-Item -ItemType Directory -Path (Join-Path $env:SystemRoot 'debug') -Force
+                [System.IO.File]::AppendAllText((Join-Path $env:SystemRoot 'debug/netsetup.log'), "NetpDoDomainJoin: status: 0x$(([int]$env:NTL_JOIN).ToString('x'))`n")
+                throw 'refus de Windows'
+            }
             Say "JOIN|$script:pending|$($Credential.UserName)" }
+        function Get-CimClass { param($Namespace, $ClassName) if ($env:NTL_NO_EVENT) { throw 'classe absente' }; return $ClassName }
+        function New-CimInstance { param($CimClass, [switch]$ClientOnly) return [pscustomobject]@{ Enabled = $false; Subscription = '' } | Add-Member -MemberType ScriptMethod -Name ToString -Value { if ($this.Enabled -and ($this.Subscription -match '^<QueryList><Query Id="0" Path="([^"]+)"><Select Path="\1">\*\[System\[EventID=10000\]\]</Select></Query></QueryList>$')) { $Matches[1] } } -Force -PassThru }
         function New-ScheduledTaskAction { param($Execute, $Argument) return $Argument }
         function New-ScheduledTaskTrigger { param([switch]$AtStartup) return 'startup' }
         function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return $UserId }
         function New-ScheduledTaskSettingsSet { param([switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, $MultipleInstances, $ExecutionTimeLimit) }
-        function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Principal, $Settings, [switch]$Force) Say "TASK|$TaskPath$TaskName|$Principal|$Trigger" }
+        function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Principal, $Settings, [switch]$Force) if ($env:NTL_NO_TASK) { throw 'planificateur arrêté' }; Say ("TASK|$TaskPath$TaskName|$Principal|" + (@($Trigger | ForEach-Object { $_.ToString() }) -join '+')) }
         function Unregister-ScheduledTask { param($TaskName, $TaskPath, [switch]$Confirm) Say "END|$TaskPath$TaskName" }
 
         """;
@@ -108,8 +120,9 @@ public sealed class DomainJoinWaitTests
             function Request-NtlikeReboot { Say 'REBOOT' }
             function Set-NtlikeStepStatus { param([string]$Status, [string]$Message) Say "STEP|$Status" }
 
-            """ + ScriptChecks.Function("PostSetup/Common.ps1", "Read-NtlikeHookSecrets") + $"{HookSecrets.Variable} = @(Read-NtlikeHookSecrets -ScriptFile {PowerShellLiteral.Quote(file)})\n$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
-            + $"$block = [scriptblock]::Create([System.IO.File]::ReadAllText({PowerShellLiteral.Quote(file)}))\n& $block\n", state);
+            """ + ScriptChecks.Function("PostSetup/Common.ps1", "Read-NtlikeHookSecrets") + ScriptChecks.Function("PostSetup/Common.ps1", "Copy-NtlikeHookSecrets") + $"{HookSecrets.Variable} = @(Read-NtlikeHookSecrets -ScriptFile {PowerShellLiteral.Quote(file)})\n$NtlikeRoot = {PowerShellLiteral.Quote(Path.Combine(root.FullName, "NTLike"))}\n$NtlikeLogDir = {PowerShellLiteral.Quote(root.FullName)}\n"
+            + $"$block = [scriptblock]::Create([System.IO.File]::ReadAllText({PowerShellLiteral.Quote(file)}))\n"
+            + "if ($env:NTL_THROWS) { try { & $block } catch { Say \"THROW|$($_.Exception.Message)\" } } else { & $block }\n", state);
     }
 
     /// <summary>Démarrage suivant : le fichier enregistré, lancé comme par la tâche planifiée.</summary>
@@ -134,7 +147,7 @@ public sealed class DomainJoinWaitTests
             }
         }
 
-        var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["NTL_UUID"] = ThisComputer, ["NTL_MAC"] = string.Empty, ["NTL_USER"] = string.Empty, ["NTL_AD"] = string.Empty, ["NTL_AD_READONLY"] = string.Empty, ["NTL_PASSWORD"] = Password };
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal) { ["NTL_UUID"] = ThisComputer, ["NTL_MAC"] = string.Empty, ["NTL_USER"] = string.Empty, ["NTL_JOIN"] = string.Empty, ["NTL_NAME"] = string.Empty, ["NTL_DOMAIN"] = string.Empty, ["NTL_BUSY"] = string.Empty, ["NTL_THROWS"] = string.Empty, ["NTL_NO_TASK"] = string.Empty, ["NTL_NO_EVENT"] = string.Empty, ["NTL_AD"] = string.Empty, ["NTL_AD_READONLY"] = string.Empty, ["NTL_PASSWORD"] = Password };
         foreach (var (name, value) in state)
         {
             environment[name] = value;
@@ -156,7 +169,7 @@ public sealed class DomainJoinWaitTests
         Assert.DoesNotContain(first, l => l.StartsWith("JOIN|", StringComparison.Ordinal) || l.StartsWith("RENAME|", StringComparison.Ordinal));
         Assert.DoesNotContain("REBOOT", first);
         Assert.Contains("LOG|Error|Jonction au domaine corp.contoso.local en attente : aucun identifiant ne donne le nom de l'ordinateur.", first);
-        Assert.Contains(@"TASK|\NTLike\DomainJoin|SYSTEM|startup", first);
+        Assert.Contains(Task, first);
         Assert.Contains("STEP|Deferred", first);
         Assert.Contains(first, l => l.StartsWith("icacls.exe|", StringComparison.Ordinal) && l.EndsWith("/inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F", StringComparison.Ordinal));
         ScriptChecks.AssertPowerShell40(File.ReadAllText(WaitingFile(root)));
@@ -189,8 +202,134 @@ public sealed class DomainJoinWaitTests
         var expired = System.Text.RegularExpressions.Regex.Replace(text, "ParseExact\\('\\d{14}'", "ParseExact('20200101000000'");
         Assert.NotEqual(text, expired);
         File.WriteAllText(WaitingFile(root), expired);
-        Assert.Equal([@"END|\NTLike\DomainJoin"], Next(root, ("NTL_MAC", "a4:bb:cc:01:02:03")));
+        Assert.Equal([@"END|\NTLike\DomainJoin"], Next(root));
         Assert.Empty(WaitingFolder(root));
+        Assert.EndsWith("[Error] Abandon après trente jours.", File.ReadAllText(Path.Combine(root.FullName, "DomainJoin.log")).TrimEnd(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Sans réseau, l'horloge est souvent fausse : remise à l'heure, elle ferait abandonner l'ordinateur au moment où il peut joindre.</summary>
+    [UnixPowerShellFact]
+    public void A_clock_set_right_by_the_network_does_not_cancel_the_join()
+    {
+        using var root = new TempDirectory();
+        First(root, Settings(fallback: ComputerNameFallback.OtherIdentifier), ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_JOIN", "1355"));
+        var text = File.ReadAllText(WaitingFile(root));
+        File.WriteAllText(WaitingFile(root), Regex.Replace(text, "ParseExact\\('\\d{14}'", "ParseExact('20200101000000'"));
+
+        Assert.Contains(@"JOIN||CORP\svc-join", Next(root, ("NTL_NAME", "UCA4BBCC010203")));
+        Assert.Empty(WaitingFolder(root));
+    }
+
+    /// <summary>Ni réseau ni contrôleur pendant les dix essais : le mot de passe reste protégé, et chaque démarrage réessaie.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("1355")]
+    [InlineData("53")]
+    [InlineData("1231")]
+    [InlineData("121")]
+    [InlineData("1722")]
+    public void Without_a_controller_the_join_waits_for_the_next_start(string code)
+    {
+        using var root = new TempDirectory();
+        var settings = Settings(fallback: ComputerNameFallback.OtherIdentifier) with { RetryCount = 10, LocalAdministrators = [@"CORP\Support"] };
+
+        var first = First(root, settings, ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_JOIN", code));
+
+        Assert.Equal(10, first.Count(l => l == "TRY|" + code));
+        Assert.Contains("RENAME|UCA4BBCC010203", first);
+        Assert.Contains($"LOG|Error|Jonction au domaine corp.contoso.local en attente : aucun contrôleur de domaine joignable (code {code}).", first);
+        Assert.Contains(Task, first);
+        Assert.Contains("STEP|Deferred", first);
+        Assert.DoesNotContain("REBOOT", first);
+        Assert.Equal(["DomainJoin.ps1", "DomainJoin.ps1.secrets"], WaitingFolder(root));
+        Assert.Contains(first, l => l.StartsWith("icacls.exe|", StringComparison.Ordinal) && l.EndsWith("/inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F", StringComparison.Ordinal));
+        ScriptChecks.AssertPowerShell40(File.ReadAllText(WaitingFile(root)));
+        Assert.DoesNotContain("Secret!", File.ReadAllText(WaitingFile(root)), StringComparison.Ordinal);
+
+        // Toujours sans réseau : rien n'est perdu.
+        var second = Next(root, ("NTL_NAME", "UCA4BBCC010203"), ("NTL_JOIN", code));
+        Assert.Equal(Enumerable.Repeat("TRY|" + code, 10), second);
+        Assert.Equal(["DomainJoin.ps1", "DomainJoin.ps1.secrets"], WaitingFolder(root));
+
+        // La carte du premier démarrage a changé : le nom déjà donné reste.
+        var third = Next(root, ("NTL_NAME", "UCA4BBCC010203"), ("NTL_MAC", "a4:bb:cc:99:99:99"));
+        Assert.Equal([@"JOIN||CORP\svc-join", @"END|\NTLike\DomainJoin", "shutdown.exe|/r /t 5"], third);
+        Assert.Empty(WaitingFolder(root));
+        var log = File.ReadAllText(Path.Combine(root.FullName, "DomainJoin.log"));
+        Assert.Contains(@"CORP\Support ajouté aux administrateurs locaux.", log, StringComparison.Ordinal);
+        Assert.Contains("en attente : aucun contrôleur de domaine joignable", log, StringComparison.Ordinal);
+        Assert.DoesNotContain(Password, log, StringComparison.Ordinal);
+    }
+
+    /// <summary>Un nom tiré au hasard n'est pas tiré de nouveau à chaque démarrage.</summary>
+    [UnixPowerShellFact]
+    public void A_random_name_is_kept_while_the_join_waits()
+    {
+        using var root = new TempDirectory();
+        var first = First(root, Settings(fallback: ComputerNameFallback.OtherIdentifier, pattern: "PC-{RANDOM:6}"), ("NTL_JOIN", "1355"));
+        var name = Assert.Single(first, l => l.StartsWith("RENAME|", StringComparison.Ordinal)).Split('|')[1];
+
+        Assert.Equal(["TRY|1355", "TRY|1355"], Next(root, ("NTL_NAME", name), ("NTL_JOIN", "1355")));
+    }
+
+    /// <summary>Mot de passe ou droit refusé : échec, dès le premier démarrage ou plus tard ; insister verrouillerait le compte de jonction.</summary>
+    [UnixPowerShellTheory]
+    [InlineData("1326", 1)]
+    [InlineData("1909", 1)]
+    [InlineData("8557", 1)]
+    [InlineData("2732", 1)]
+    [InlineData("5", 2)]
+    public void A_refusal_does_not_wait(string code, int tries)
+    {
+        using var root = new TempDirectory();
+        var settings = Settings(fallback: ComputerNameFallback.OtherIdentifier);
+
+        var refused = First(root, settings, ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_JOIN", code), ("NTL_THROWS", "1"));
+
+        Assert.Equal(tries, refused.Count(l => l == "TRY|" + code));
+        Assert.Contains("THROW|Jonction au domaine corp.contoso.local impossible : refus de Windows", refused);
+        Assert.DoesNotContain(refused, l => l.StartsWith("TASK|", StringComparison.Ordinal) || l.StartsWith("STEP|", StringComparison.Ordinal));
+        Assert.False(File.Exists(WaitingFile(root)));
+
+        First(root, settings, ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_JOIN", "1355"));
+        Assert.Equal([.. Enumerable.Repeat("TRY|" + code, tries), @"END|\NTLike\DomainJoin"], Next(root, ("NTL_NAME", "UCA4BBCC010203"), ("NTL_JOIN", code)));
+        Assert.Empty(WaitingFolder(root));
+        Assert.Contains("[Error] Échec : Jonction au domaine corp.contoso.local impossible", File.ReadAllText(Path.Combine(root.FullName, "DomainJoin.log")), StringComparison.Ordinal);
+    }
+
+    /// <summary>Sans tâche enregistrée, rien ne réessaiera : l'étape échoue, elle n'est pas dite reportée.</summary>
+    [UnixPowerShellFact]
+    public void A_wait_that_cannot_be_registered_is_a_failure()
+    {
+        using var root = new TempDirectory();
+
+        var output = First(root, Settings(fallback: ComputerNameFallback.OtherIdentifier), ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_JOIN", "1355"), ("NTL_THROWS", "1"), ("NTL_NO_TASK", "1"));
+
+        Assert.Contains(output, l => l.StartsWith("THROW|", StringComparison.Ordinal));
+        Assert.DoesNotContain("STEP|Deferred", output);
+        Assert.False(File.Exists(WaitingFile(root)));
+    }
+
+    /// <summary>L'ordinateur joint à la main entre-temps, même à un autre domaine, n'est pas repris.</summary>
+    [UnixPowerShellFact]
+    public void A_computer_joined_by_hand_meanwhile_is_left_alone()
+    {
+        using var root = new TempDirectory();
+        First(root, Settings(fallback: ComputerNameFallback.OtherIdentifier), ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_JOIN", "1355"));
+
+        Assert.Equal([@"END|\NTLike\DomainJoin"], Next(root, ("NTL_NAME", "UCA4BBCC010203"), ("NTL_DOMAIN", "autre.local")));
+        Assert.Empty(WaitingFolder(root));
+    }
+
+    /// <summary>Le réseau peut revenir pendant la post-installation : la jonction redémarrerait l'ordinateur au milieu.</summary>
+    [UnixPowerShellFact]
+    public void The_waiting_step_lets_the_post_installation_finish()
+    {
+        using var root = new TempDirectory();
+        First(root, Settings(fallback: ComputerNameFallback.OtherIdentifier), ("NTL_MAC", "a4:bb:cc:01:02:03"), ("NTL_JOIN", "1355"), ("NTL_NO_EVENT", "1"));
+
+        var output = Next(root, ("NTL_NAME", "UCA4BBCC010203"), ("NTL_BUSY", "1"));
+
+        Assert.Equal(["BUSY|NTLike-PostSetup", "BUSY|NTLike-PostSetup", "BUSY|NTLike-PostSetup", @"JOIN||CORP\svc-join"], output.Take(4));
     }
 
     [UnixPowerShellTheory]
@@ -345,12 +484,14 @@ public sealed class DomainJoinWaitTests
         }
     }
 
+    /// <summary>Toute jonction peut attendre le réseau ; l'annuaire et le nom de FOG ne sont lus que si le preset le demande.</summary>
     [Fact]
-    public void Usual_settings_keep_the_script_free_of_the_waiting_step()
+    public void Usual_settings_wait_for_the_network_only()
     {
         var script = DomainJoinScripts.PostSetupJoin(Settings(fallback: ComputerNameFallback.OtherIdentifier));
 
-        Assert.DoesNotContain("NtlikeWait", script, StringComparison.Ordinal);
+        Assert.Contains("Register-NtlikeWait -Name 'DomainJoin'", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("FOG nomme cet ordinateur", script, StringComparison.Ordinal);
         Assert.DoesNotContain("DirectoryServices", script, StringComparison.Ordinal);
     }
 }

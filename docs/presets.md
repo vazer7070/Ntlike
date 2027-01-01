@@ -1065,7 +1065,7 @@ Avec `none`, la jonction attend aussi si FOG nomme l'hôte autrement que le mod�
 | `workgroup` | Groupe de travail `domain.workgroup`. | 15 caractères au plus. |
 | `unattend` | Jonction pendant l'installation, par le fichier de réponses. | Le mot de passe de jonction est **en clair** dans le fichier de réponses ; un contrôleur de domaine doit être joignable pendant l'installation ; refusé avec le fichier associé à une image WDS. Avec un compte ordinateur créé à l'avance, `unsecureJoin` évite tout compte de jonction. |
 | `offlineBlob` | Jonction hors ligne avec le fichier produit par `djoin /provision /domain … /machine … /savefile …`, appliqué par le fichier de réponses (`blobMethod` `unattend`) ou directement dans l'image (`requestOdj`). | Aucun identifiant d'utilisateur dans l'image, mais un fichier ne vaut que pour **un** compte ordinateur : un preset (ou un fichier) par poste, avec le même nom d'ordinateur. |
-| `postSetup` | Jonction après l'installation, avec plusieurs tentatives (`retryCount`, `retryDelaySeconds`). | Le mot de passe est stocké dans l'image jusqu'à la fin de la post-installation ; le réseau doit être disponible. |
+| `postSetup` | Jonction après l'installation, avec plusieurs tentatives (`retryCount`, `retryDelaySeconds`). | Le mot de passe reste sur le poste jusqu'à la jonction ; sans réseau, le poste réessaie pendant trente jours. |
 | `fogClient` | Jonction par le client FOG, avec les paramètres Active Directory de l'hôte dans FOG. | Demande le client FOG, installé par NTLike (`deployment.fog`) ou déjà présent dans l'image ; les identifiants ne sont remis qu'à un hôte approuvé dans FOG. |
 
 Indiquez le compte de jonction (`domain.username`) seul (`svc-jonction`) ou sous forme d'UPN
@@ -1436,7 +1436,7 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-114` | Avertissement | Le motif retire WebView2, utilisé par Windows et de nombreuses applications. |
 | `NTL-COMP-115` | Erreur | Chemin à supprimer incorrect : lecteur, chemin réseau, `..`, caractère interdit, nom court 8.3 ou lien de compatibilité (`Documents and Settings`). |
 | `NTL-COMP-116` | Avertissement | Ensemble inconnu dans `removeBundles` : il est ignoré. |
-| `NTL-COMP-117` | Avertissement | Ensemble à risque élevé : conséquence de son retrait. |
+| `NTL-COMP-117` | Avertissement | Ensemble à risque élevé : conséquence de son retrait, sauf si `protect` garde cette fonction. |
 | `NTL-COMP-118` | Erreur | Nom ou motif impossible (caractère interdit) dans une liste d'applications système, de tâches, de services ou de pilotes de Windows. |
 | `NTL-COMP-119` | Avertissement | `trimComponentStore` : Windows n'acceptera plus ni mise à jour, ni fonctionnalité, ni langue. |
 | `NTL-COMP-120` | Avertissement | Application système à supprimer dont Windows dépend. |

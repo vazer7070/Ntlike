@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace Ntlike.Cli;
 
 /// <summary>Codes de sortie de <c>ntlike</c> (documentés dans docs/cli.md) : valeurs stables, seulement complétées.</summary>
@@ -42,12 +40,4 @@ public static class ExitCodes
 
     /// <summary>Opération annulée (Ctrl+C).</summary>
     public const int Cancelled = 130;
-}
-
-internal static class AppInfo
-{
-    public static string Version { get; } =
-        typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
-        ?? typeof(AppInfo).Assembly.GetName().Version?.ToString()
-        ?? "0.0.0";
 }

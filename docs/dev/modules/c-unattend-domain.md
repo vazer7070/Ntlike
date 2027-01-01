@@ -330,7 +330,8 @@ d'outil n'est lue : ni `nltest`, ni `netdom`, dont les textes sont traduits) :
 | 1326, 1330, 1331, 1907, 1909 (identifiants refusés, compte expiré, désactivé ou verrouillé) | définitif : insister verrouillerait le compte de jonction |
 | 8557 (quota de comptes ordinateurs ou droit manquant) | définitif |
 | 2224 (`NERR_UserExists`) | une tentative supplémentaire, non décomptée, sans `AccountCreate` ni unité d'organisation (le compte reste où il est) |
-| autres | nouvelle tentative après `RetryDelaySeconds`, `RetryCount` fois au plus |
+| 5 (accès refusé) | nouvelles tentatives, puis échec |
+| autres (1355, 53, 1231, 121, 1722, code inconnu…) | nouvelles tentatives après `RetryDelaySeconds`, `RetryCount` fois au plus, puis attente (§ 4.7) |
 
 **Réutilisation d'un compte ordinateur** (durcissement du 11 octobre 2022, KB5020276, « Failure when you use an existing
 computer account to join a domain ») : Windows ne l'accepte que si l'utilisateur qui joint le poste a **créé** le compte, si le
@@ -380,14 +381,20 @@ personnalisé, ne sont jamais utilisés ; le poste est joint sous son nom actuel
 
 ### 4.7 Jonction qui attend
 
-- **Quand.** Aucun nom calculable sans nom de repli ; nom différent de celui choisi pour l'hôte FOG (modèle sans repli) ; compte d'un autre ordinateur
+- **Quand.** Aucune tentative n'a réussi et Windows n'a refusé ni le compte, ni le droit (sans réseau ni contrôleur, surtout) ; aucun nom calculable sans
+  nom de repli ; nom différent de celui choisi pour l'hôte FOG (modèle sans repli) ; compte d'un autre ordinateur
   (`domain.checkExistingAccount`). L'étape finit `Deferred`, la raison est une erreur du journal, aucun compte n'est créé.
 - **Nom de FOG.** Une adresse de douze chiffres n'est pas un nom choisi : la différence est journalisée, la jonction se fait. Un modèle avec
   `{RANDOM}` prend le nom de l'hôte FOG (`Get-NtlikeComputerNameFromPattern -Strict`), sinon rien n'est comparé. La fiche date du
   déploiement et le poste ne demande rien à FOG : le journal dit de corriger FOG et de redéployer, ou de supprimer la fiche, relue à chaque essai.
 - **Comment.** `Register-NtlikeWait` écrit le texte de l'étape (`$ntlSelf`) dans `State\Waiting`, fermé à tous sauf SYSTEM et administrateurs avant
-  l'écriture, puis enregistre la tâche `\NTLike\DomainJoin` (ou `ComputerName`) au démarrage. Réussite ou trente jours : tâche et fichier, donc
-  mot de passe, supprimés.
+  l'écriture, puis enregistre la tâche `\NTLike\DomainJoin` (ou `ComputerName`) : au démarrage, et à chaque connexion à un réseau (événement 10000 de
+  `NetworkProfile` ; sans ce journal, au démarrage seulement). Une attente impossible à enregistrer est un échec de l'étape.
+- **Secrets.** Fichier `.secrets` à côté du script, écrit par `Copy-NtlikeHookSecrets` : rien dans le script ni dans une commande.
+- **Essai.** Il attend la fin de `PostSetup.ps1` (verrou `NTLike-PostSetup`), et garde le nom choisi au premier essai. Poste déjà joint, même à un
+  autre domaine : rien n'est refait. Une session ouverte n'est pas coupée : la jonction prend effet au redémarrage suivant.
+- **Fin.** Réussite, refus définitif, ou trente jours, après un dernier essai (sans réseau, l'horloge était peut-être fausse) : tâche, script et mot de
+  passe supprimés. Le kit de capture FOG les retire aussi avant sysprep.
 - **Fichier de réponses.** `DomainPlanner.EffectiveJoin` déplace la jonction `unattend` après l'installation quand le modèle est sans repli
   (NTL-DOM-037) : Windows joindrait sous un nom aléatoire. Pas pour `unsecureJoin` ni pour `djoin`, dont le compte est créé d'avance.
 - **Compte existant** (`Get-NtlikeDomainAccount`, LDAP avec le compte de jonction) : identifiant SMBIOS noté dans `netbootGUID` ou, à
@@ -642,7 +649,7 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
   `DOMAINE\Nom` ou `nom@domaine`.
 - Une carte filaire intégrée sans câble est vue par Windows, pas par FOS : avec un dock seul, l'extension d'inscription de FOG et le poste ne
   peuvent pas partir de la même adresse. `fogHost` fait suivre celle de FOG.
-- Vérification du compte existant et étape en attente : essayées avec un annuaire et un planificateur de tâches simulés seulement.
+- Vérification du compte existant et étape en attente : essayées avec un annuaire, un `Add-Computer` et un planificateur de tâches simulés seulement.
 - Modèle de nom : pas de renommage pour une jonction pendant l'installation (identifiants requis) ; un numéro de série
   générique absent de `ComputerNamePatternScript.PlaceholderSerials` est pris pour un vrai (même nom sur plusieurs postes).
 - Paramètres du client WDS sans effet sur Windows 11 (limite de Microsoft).

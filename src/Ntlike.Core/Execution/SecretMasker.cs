@@ -1,6 +1,9 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Ntlike.Core.Linux.Planning;
 using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Execution;
@@ -101,6 +104,57 @@ public sealed partial class SecretMasker
         result = SecureStringLiteral().Replace(result, m => m.Groups["prefix"].Value + "'" + Mask + "'");
         return result;
     }
+
+    /// <summary>Le texte contient une des valeurs connues.</summary>
+    internal bool ContainsKnown(string? text) => text is not null && Array.Exists(_knownSecrets, s => text.Contains(s, StringComparison.Ordinal));
+
+    /// <summary>Passages des textes d'un preset qui ont la forme d'un secret (<c>password=abc</c>) : ce que son auteur a écrit lui-même.</summary>
+    internal static IReadOnlyList<string> GivenIn(Preset preset)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        Visit(JsonSerializer.SerializeToNode(preset, PresetSerializer.WriteOptions));
+        return [.. found];
+
+        void Visit(JsonNode? node)
+        {
+            switch (node)
+            {
+                case JsonObject item:
+                    foreach (var (_, value) in item)
+                    {
+                        Visit(value);
+                    }
+
+                    break;
+                case JsonArray items:
+                    foreach (var value in items)
+                    {
+                        Visit(value);
+                    }
+
+                    break;
+                case JsonValue value when value.GetValueKind() == JsonValueKind.String:
+                    var text = value.GetValue<string>();
+                    found.UnionWith(new[] { OptionValue(), KeyValue(), SecureStringLiteral() }.SelectMany(r => r.Matches(text)).Select(m => WithoutQuotes(m.Value).Trim()));
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Le texte reprend un de ces passages (<see cref="GivenIn"/>), quels que soient les guillemets qu'un script ou un XML y a ajoutés.</summary>
+    internal static bool Repeats(string? text, IReadOnlyList<string> given)
+    {
+        if (given.Count == 0 || string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        var bare = WithoutQuotes(text);
+        return given.Any(g => bare.Contains(g, StringComparison.Ordinal));
+    }
+
+    private static string WithoutQuotes(string text) =>
+        text.Replace("&quot;", string.Empty, StringComparison.Ordinal).Replace("\"", string.Empty, StringComparison.Ordinal).Replace("'", string.Empty, StringComparison.Ordinal);
 
     /// <summary>Le nom (valeur de registre, option, variable) évoque un secret (password, pwd, token, secret…).</summary>
     public static bool IsSensitiveName(string? name) => !string.IsNullOrEmpty(name) && SensitiveName().IsMatch(name);

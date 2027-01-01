@@ -60,7 +60,7 @@ public static class TrialReportHtml
             page.Details("Déroulement", TrialText.Duration(result.Seconds), ["", "", ""], result.Moments.Select(m => new[] { Text(TrialText.Duration(m.Seconds)), Text(m.Text), Screen(m.Screen, readScreen) }));
         }
 
-        page.Line($"<footer>{Text(report.Id)} · NTLike {Text(report.Version)}</footer>");
+        page.Line($"<footer>{Text(report.Id)} · NTLike {Text(Utilities.NtlikeVersion.Display(report.Version))}</footer>");
         return page.ToString();
     }
 

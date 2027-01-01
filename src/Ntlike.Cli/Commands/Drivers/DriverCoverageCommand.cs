@@ -144,7 +144,7 @@ internal sealed class DriverCoverageCommand(IAnsiConsole console, ErrorConsole e
         foreach (var model in coverage.Models)
         {
             var devices = model.Images.SelectMany(i => i.Devices.Where(d => settings.Covered || (d.Device.IsPresent && d.NeedsAttention)).Select(d => (i.Image, Device: d)))
-                .GroupBy(d => (d.Device.Device.MainId, d.Device.State, d.Device.Best?.InfName)).ToList();
+                .GroupBy(d => (d.Device.Device.MainId, d.Device.State, d.Device.Best?.InfName, d.Device.Refused.FirstOrDefault()?.InfName)).ToList();
             if (devices.Count == 0)
             {
                 continue;

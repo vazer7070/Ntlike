@@ -505,7 +505,17 @@ internal static partial class TrialChecks
 
     private static IEnumerable<TrialCheck> SecretsOf(TrialPlan plan, TrialFacts facts, ComputerReport? report)
     {
-        foreach (var found in facts.Secrets.GroupBy(s => s.Secret, StringComparer.Ordinal))
+        // La jonction qui attend un contrôleur garde son mot de passe, dans un dossier fermé, jusqu'à ce qu'elle ait lieu.
+        foreach (var kept in facts.Secrets.Where(IsKeptByTheJoin).GroupBy(s => s.Secret, StringComparer.Ordinal))
+        {
+            yield return new TrialCheck(Security, kept.Key, plan.Isolated ? TrialCheckState.Skipped : TrialCheckState.Review)
+            {
+                Actual = plan.Isolated ? Isolated : "gardé jusqu'à la jonction",
+                Detail = string.Join('\n', kept.Select(f => $"{f.Place} ({f.Form})")),
+            };
+        }
+
+        foreach (var found in facts.Secrets.Where(s => !IsKeptByTheJoin(s)).GroupBy(s => s.Secret, StringComparer.Ordinal))
         {
             yield return new TrialCheck(Security, found.Key, TrialCheckState.Failed) { Actual = $"présent : {found.First().Place}", Detail = string.Join('\n', found.Select(f => $"{f.Place} ({f.Form})")) };
         }
@@ -536,6 +546,9 @@ internal static partial class TrialChecks
             }
         }
     }
+
+    private static bool IsKeptByTheJoin(TrialSecretFact fact) =>
+        fact.Place.EndsWith($@"\{DomainJoinWait.Folder}\{DomainJoinWait.JoinTask}.ps1{PostSetup.HookSecrets.FileSuffix}", StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<TrialCheck> SystemOf(TrialPlan plan, TrialScenario scenario, TrialFacts facts)
     {

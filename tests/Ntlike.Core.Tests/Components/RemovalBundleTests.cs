@@ -64,6 +64,24 @@ public class RemovalBundleTests
         Assert.Equal(BundleCoverage.Full, RemovalCoverage.Of(bundle, preset));
     }
 
+    [Theory]
+    [InlineData("printing", "printing", false)]
+    [InlineData("printing", "scanning", true)]
+    [InlineData("windows-update", "windows-update", false)]
+    [InlineData("store", "device-management", true)]
+    [InlineData("defender", "security", false)]
+    public void Consequence_IsNotAnnounced_WhenAProtectionKeepsTheFunction(string bundle, string function, bool announced)
+    {
+        var preset = new Preset { Name = "Ensemble" };
+        preset.Components.RemoveBundles = [bundle];
+        preset.Components.Protect = [function];
+
+        var issues = PresetValidator.Validate(preset);
+
+        Assert.Equal(announced, issues.Any(i => i.Code == "NTL-COMP-117"));
+        Assert.Contains(issues, i => i.Code == "NTL-COMP-124");
+    }
+
     [Fact]
     public void Documentation_ListsEveryBundle()
     {

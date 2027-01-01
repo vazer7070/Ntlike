@@ -40,7 +40,8 @@ public static partial class StepFingerprint
         {
             foreach (var part in parts)
             {
-                var value = part is null ? "-" : masker.Apply(part);
+                // Le commit du programme est écrit dans l'image : un autre programme reprend quand même la construction.
+                var value = part is null ? "-" : masker.Apply(part).Replace(NtlikeVersion.Current, NtlikeVersion.Number, StringComparison.Ordinal);
                 value = normalize?.Invoke(value) ?? value;
                 text.Append(value.Length.ToString(CultureInfo.InvariantCulture)).Append(':').Append(value).Append('\n');
             }

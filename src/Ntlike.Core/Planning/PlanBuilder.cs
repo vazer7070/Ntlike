@@ -7,6 +7,7 @@ using Ntlike.Core.Deployment;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Drivers;
+using Ntlike.Core.Execution;
 using Ntlike.Core.Files;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Installed;
@@ -79,6 +80,7 @@ public sealed class PlanBuilder
             Layout = layout,
             CreatedAt = context.Timestamp,
             Identity = context.Identity,
+            GivenSecrets = SecretMasker.GivenIn(preset),
         };
 
         plan.Issues.AddRange(issues);

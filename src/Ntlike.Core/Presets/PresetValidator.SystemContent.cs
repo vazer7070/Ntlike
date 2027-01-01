@@ -69,7 +69,7 @@ public static partial class PresetValidator
                 {
                     Report(IssueSeverity.Warning, "NTL-COMP-116", Index(List, i), $"Ensemble {Brief(id)} inconnu : il est ignoré.");
                 }
-                else if (bundle.Risk >= RiskLevel.Risky && (components.Protect is not { Count: > 0 } && components.Level == RemovalLevel.Unlimited || RemovalCoverage.Of(bundle, P) != BundleCoverage.None))
+                else if (bundle.Risk >= RiskLevel.Risky && (components.Protect is not { Count: > 0 } && components.Level == RemovalLevel.Unlimited || RemovalCoverage.Of(bundle, P) != BundleCoverage.None && !RemovalCoverage.IsProtected(bundle, P)))
                 {
                     Report(IssueSeverity.Warning, "NTL-COMP-117", Index(List, i), $"{bundle.Name} : {Continuation(bundle.Description ?? string.Empty)}", bundle.Notes);
                 }

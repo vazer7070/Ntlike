@@ -393,8 +393,11 @@ le « finally » de l'étape et les retours arrière s'exécutent (code 1).
   commande affichées ; les arguments réellement transmis restent intacts.
 - L'aide du script liste les données sensibles qu'il contient **sans chiffrement** : contenus inclus à la demande, valeurs
   de registre non marquées sensibles dont le nom évoque un secret (ex. `DefaultPassword`) ou dont la donnée en contient un,
-  lignes de commande, scripts PowerShell et fichiers non marqués sensibles où un secret est détecté. Un commentaire signale
-  aussi l'import de registre concerné.
+  lignes de commande où un secret est détecté, scripts PowerShell et fichiers non marqués sensibles (`HoldsSecret`). De ces deux derniers, sont
+  nommés ceux qui contiennent une valeur de `SensitiveValues`, ou un passage du preset qui a la forme d'un secret (`password=abc` dans un script, des
+  arguments, une commande) : `BuildPlan.GivenSecrets`. La forme seule ne dit rien d'un script de NTLike, qui a ses propres variables `$password`. Un plan
+  sans preset n'a pas cette liste : la forme y suffit. Un commentaire signale aussi l'import de registre concerné. Les scripts bash et WSL n'ont pas
+  cette liste : ils demandent tous leurs secrets.
 - Les commentaires ne contiennent jamais de secret détecté ; la sortie des programmes, elle, n'est pas masquée à
   l'exécution du script.
 
@@ -549,7 +552,8 @@ inventaires, le point de reprise et le rapport.
 
 - **Journal** (`BuildJournal`, `BuildJournals`) : écrit avant et après chaque étape, par remplacement atomique, disque synchronisé.
   Avant de noter la fin d'une étape, le volume est synchronisé : une étape « finie » l'est sur le disque.
-- **Empreinte d'une étape** (`StepFingerprint`) : commandes, scripts, fichiers et opérations de registre. Un contenu sensible n'y entre
+- **Empreinte d'une étape** (`StepFingerprint`) : commandes, scripts, fichiers et opérations de registre, sans le commit du programme (`NtlikeVersion`),
+  que l'image porte : un autre programme reprend la construction. Un contenu sensible n'y entre
   pas, même haché : la reprise ne voit donc pas qu'un mot de passe a changé. Une nouvelle `HostedAction` donne dans `Definition` ce qui
   change son effet (`StepFingerprint.Describe` écrit des réglages sans leurs secrets), dans `Reads` les fichiers de l'ordinateur qu'elle
   lit, et `CanRepeat` dit si elle peut être recommencée dans une image déjà modifiée. `OnlyReads` : elle ne change rien à l'image ; les listes

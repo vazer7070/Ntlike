@@ -63,6 +63,24 @@ public static class RemovalCoverage
             : BundleCoverage.Partial;
     }
 
+    /// <summary>
+    /// Une protection garde l'essentiel de l'ensemble (<c>printing</c> retiré et protégé) : ce que sa description annonce n'arrive pas. Un élément
+    /// commun à une autre fonction n'y suffit pas.
+    /// </summary>
+    internal static bool IsProtected(RemovalBundle bundle, Preset preset)
+    {
+        var (total, kept) = (0, 0);
+        foreach (var list in RemovalLists.All)
+        {
+            IReadOnlyList<string> items = list == RemovalList.Services ? [.. RemovalLists.Of(bundle, list), .. bundle.DisableServices] : RemovalLists.Of(bundle, list);
+            var patterns = EffectiveRemovals.PatternsOf(preset, list);
+            total += items.Count;
+            kept += items.Count(i => patterns.Any(p => PatternOverlap.Intersects(p.Pattern, i)));
+        }
+
+        return kept > 0 && kept * 2 >= total;
+    }
+
     /// <summary>Ensembles dont le preset retire une partie ou la totalité.</summary>
     public static IReadOnlyList<(RemovalBundle Bundle, BundleCoverage Coverage)> Bundles(Preset preset, BundleCatalog? catalog = null) =>
         (catalog ?? BundleCatalog.Default).Entries

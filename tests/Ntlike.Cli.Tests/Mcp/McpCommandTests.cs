@@ -5,6 +5,7 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Assistants;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Cli.Tests.Mcp;
 
@@ -59,7 +60,7 @@ public sealed class McpCommandTests : IDisposable
         });
         await using var client = await McpClient.CreateAsync(transport);
 
-        Assert.Equal("ntlike", client.ServerInfo?.Name);
+        Assert.Equal(("ntlike", NtlikeVersion.Current), (client.ServerInfo?.Name, client.ServerInfo?.Version));
 
         // Une application que personne n'a inscrite ne fait que lire.
         Assert.DoesNotContain(await client.ListToolsAsync(), t => t.Name == "preset_edit");

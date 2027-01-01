@@ -640,7 +640,7 @@ try {
 
     if ($WithoutNetwork) {
         Invoke-Part 'Fin sans réseau' {
-            # Attendus sans réseau : la jonction au domaine échoue, les logiciels d'Internet sont reportés.
+            # Attendus sans réseau : la jonction au domaine attend, les logiciels d'Internet sont reportés.
             $steps = @(Get-Steps (Invoke-Guest { Get-ChildItem -Path 'C:\Windows\Logs\NTLike\*.result.json' -File | ForEach-Object { "$(Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8)" } } -Tries 3))
             foreach ($step in $steps) { Write-Host ('  {0,-9} {1,5} s  {2} {3}' -f $step.status, $step.seconds, $step.name, $step.message) }
             Confirm-None 'Étapes sans réseau : aucun autre échec' @($steps | Where-Object { $_.status -eq 'Failed' -and "$($_.name) $($_.message)" -notmatch 'domaine|réseau|Internet' } | ForEach-Object { "$($_.name) : $($_.message)" }) $steps.Count 'étapes'
