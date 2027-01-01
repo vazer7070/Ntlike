@@ -130,7 +130,8 @@ l'export et `PlanAssert` : `PlanActionCoverageTests` parcourt les types par réf
 
 ### Scripts générés
 - **Windows PowerShell 5.1** uniquement (pas de `??`, `?.`, opérateur ternaire, `&&`/`||` de pipeline, `-Parallel`,
-  `ForEach-Object -Parallel`, `Clean`, classes PS 7…). Les tests valident la syntaxe avec l'AST de `pwsh` si disponible.
+  `ForEach-Object -Parallel`, `Clean`, classes PS 7…). Les tests en valident la syntaxe, et les jouent avec Windows PowerShell 5.1
+  sous Windows, avec `pwsh` ailleurs (`tests/Shared/PowerShellEngine.cs`).
 - `.ps1` avec caractères non ASCII : **UTF‑8 avec BOM** (sinon PS 5.1 lit en ANSI).
 - Avertissement d'un script : `Write-Warning`. Les scripts lancés par la construction sont enveloppés par `ScriptWarnings`
   (exécuteur, script exporté, machine de capture) : une ligne `AVERTISSEMENT : …` par avertissement, reprise par l'étape.

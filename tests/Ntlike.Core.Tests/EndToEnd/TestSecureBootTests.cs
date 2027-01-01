@@ -261,7 +261,7 @@ public sealed class TestSecureBootTests
                 File.WriteAllBytes(Path.Combine(folder.FullName, name), content);
             }
 
-            var run = PwshRunner.Run(Load + script, new Dictionary<string, string> { ["SCRIPT"] = ScriptPath, ["FILES"] = folder.FullName });
+            var run = PwshRunner.RunSeven(Load + script, new Dictionary<string, string> { ["SCRIPT"] = ScriptPath, ["FILES"] = folder.FullName });
 
             Assert.True(run.Succeeded, run.Output);
             return run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

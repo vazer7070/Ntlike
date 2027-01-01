@@ -3,6 +3,7 @@ using System.Text.Json;
 using Ntlike.Cli.Commands.Deploy;
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Execution;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Cli.Tests.Commands;
 
@@ -243,7 +244,7 @@ public sealed class WdsStatusCommandTests : IDisposable
     private static async Task<WdsStatusJson> RunScriptAsync(string stubs, string? server)
     {
         var result = await new ProcessRunner().RunAsync(
-            PowerShellInline.CreateRequest(PowerShellFactAttribute.PwshPath, stubs + WdsStatusCommand.StatusScript(server)));
+            PowerShellInline.CreateRequest(PowerShellEngine.Product!, stubs + WdsStatusCommand.StatusScript(server)));
         Assert.True(result.ExitCode == 0, result.StandardError + result.StandardOutput);
         return WdsStatusCommand.Parse(result.StandardOutput.Split('\n').Select(l => l.TrimEnd('\r')));
     }

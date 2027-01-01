@@ -90,29 +90,40 @@ public sealed class UsbKeyRunTests
                 Assert.NotEqual(disk.DiskId, done.DiskId);
             }
 
-            // Copie brute : le disque prend la table des partitions et la signature de l'image, relue par le plan.
+            // Copie brute d'une image de plus de 2 Go : le disque prend sa table des partitions et sa signature, relues par le plan.
             var image = RandomNumberGenerator.GetBytes(9_000_001);
             Array.Clear(image, 446, 64);
             new byte[] { 0x78, 0x56, 0x34, 0x12 }.CopyTo(image, 440);
             new byte[] { 0x80, 0, 0, 0, 0x17, 0, 0, 0, 0x40, 0, 0, 0, 0, 0x40, 0, 0 }.CopyTo(image, 446);
             new byte[] { 0x55, 0xAA }.CopyTo(image, 510);
             var iso = Path.Combine(root.FullName, "linux.iso");
-            File.WriteAllBytes(iso, image);
+            using (var file = File.Create(iso))
+            {
+                file.Write(image);
+                file.SetLength(2_200_000_001);
+                file.Seek(-image.Length, SeekOrigin.End);
+                file.Write(image);
+            }
+
             var key = Assert.Single(UsbDiskReader.Parse(Run(UsbDiskReader.Script))!, d => d.BusName == "File Backed Virtual" && d.SizeBytes == 6144L * 1024 * 1024);
             var raw = UsbKeyPlanner.BuildPlan(new UsbKeyRequest { Source = iso, Disk = key, Layout = UsbKeyLayout.Raw, WorkspaceRoot = Path.Combine(root.FullName, "travail") });
             var outputs = raw.AllActions.OfType<PowerShellAction>().Select(s => Run(s.Script)).ToList();
-            Assert.Contains(Convert.ToHexStringLower(SHA256.HashData(image)), outputs[^2]);
+            using (var file = File.OpenRead(iso))
+            {
+                Assert.Contains(Convert.ToHexStringLower(SHA256.HashData(file)), outputs[^2]);
+            }
+
             Assert.Equal("305419896", Assert.Single(UsbDiskReader.Parse(Run(UsbDiskReader.Script))!, d => d.Number == key.Number).DiskId);
         }
         finally
         {
-            PwshRunner.Run($"Dismount-DiskImage -ImagePath '{vhd}'", executable: "powershell.exe");
+            PwshRunner.Run($"Dismount-DiskImage -ImagePath '{vhd}'");
             root.Delete(recursive: true);
         }
 
         static string Run(string script)
         {
-            var result = PwshRunner.Run(script, executable: "powershell.exe");
+            var result = PwshRunner.Run(script);
             Assert.True(result.Succeeded, result.Output);
             return result.Output;
         }

@@ -22,7 +22,7 @@ public sealed class TestUsbKeyTests
     [PowerShellFact]
     public void Comparison_ToleratesOnlyTheDatesOfFat32()
     {
-        var run = PwshRunner.Run("""
+        var run = PwshRunner.RunSeven("""
             Set-StrictMode -Version Latest
             $tree = [Management.Automation.Language.Parser]::ParseFile((Join-Path $env:SCRIPTS 'Test-UsbKey.ps1'), [ref] $null, [ref] $null)
             . ([scriptblock]::Create($tree.Find({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Compare-File' }, $false).Extent.Text))

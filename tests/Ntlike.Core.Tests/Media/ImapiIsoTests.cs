@@ -60,10 +60,8 @@ public sealed class ImapiIsoTests : IDisposable
             FakeTools.WithoutAdk);
         var step = MediaPlanner.CreateIso(context).Single(s => s.Id.Contains(":iso.create:", StringComparison.Ordinal));
         var script = step.Actions.OfType<PowerShellAction>().Single().Script;
-        var powershell = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
 
-        var result = PwshRunner.Run(script, executable: powershell);
+        var result = PwshRunner.Run(script);
 
         Assert.True(result.Succeeded, result.Output);
         Assert.Contains("IMAPI2", result.Output, StringComparison.Ordinal);

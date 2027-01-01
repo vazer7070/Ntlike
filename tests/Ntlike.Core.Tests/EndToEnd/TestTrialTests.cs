@@ -60,7 +60,7 @@ public sealed class TestTrialTests
     [PowerShellFact]
     public void Script_CallsOnlyCommandsThatExist()
     {
-        var run = PwshRunner.Run("""
+        var run = PwshRunner.RunSeven("""
             $known = @{}
             $called = @{}
             foreach ($file in 'Test-Trial.ps1', 'Common.ps1', 'Images.ps1') {
@@ -135,7 +135,7 @@ public sealed class TestTrialTests
             var image = Path.Combine(folder.FullName, "install.wim");
             File.WriteAllBytes(image, bytes);
 
-            var run = PwshRunner.Run("""
+            var run = PwshRunner.RunSeven("""
                 Set-StrictMode -Version Latest
                 $ErrorActionPreference = 'Stop'
                 $tokens = $null
@@ -167,7 +167,7 @@ public sealed class TestTrialTests
         var folder = Directory.CreateTempSubdirectory("ntlike-essai-");
         try
         {
-            var run = PwshRunner.Run("""
+            var run = PwshRunner.RunSeven("""
                 Set-StrictMode -Version Latest
                 . (Join-Path $env:SCRIPTS 'Common.ps1')
                 . (Join-Path $env:SCRIPTS 'Images.ps1')

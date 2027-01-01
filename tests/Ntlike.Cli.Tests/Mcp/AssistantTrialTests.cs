@@ -1,6 +1,7 @@
 using Ntlike.Cli.Tests.TestSupport;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Utilities;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Cli.Tests.Mcp;
 
@@ -21,7 +22,7 @@ public sealed class AssistantTrialTests : IDisposable
         var script = RepositoryFiles.PathOf("tests", "EndToEnd", "Test-Assistant.ps1");
 
         var result = await new ProcessRunner().RunAsync(new ProcessRequest(
-            PowerShellFactAttribute.PwshPath,
+            PowerShellEngine.Seven!,
             CommandLine.Join(["-NoProfile", "-NonInteractive", "-File", script, "-Program", program, "-ReportDirectory", _reports.Path]))
         {
             Timeout = TimeSpan.FromMinutes(5),

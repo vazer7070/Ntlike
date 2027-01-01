@@ -45,7 +45,7 @@ public sealed class TestConvertTests
     [PowerShellFact]
     public void Names_AreNeverTakenTwice()
     {
-        var run = PwshRunner.Run("""
+        var run = PwshRunner.RunSeven("""
             $variable = [Management.Automation.Language.VariableExpressionAst]
             function Get-Tree([string] $Name) { [Management.Automation.Language.Parser]::ParseFile((Join-Path $env:SCRIPTS $Name), [ref] $null, [ref] $null) }
             function Get-Target($Left) {
@@ -94,7 +94,7 @@ public sealed class TestConvertTests
             BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(120), 2);
             File.WriteAllBytes(boot, bytes);
 
-            var run = PwshRunner.Run(Functions + """
+            var run = PwshRunner.RunSeven(Functions + """
                 foreach ($file in (Join-Path $env:IMAGES 'install.wim'), $env:BOOT, (Join-Path $env:IMAGES 'install.esd')) {
                     $wim = Read-Wim $file
                     Write-Host ('{0} : {1}/{2}, {3} éditions, démarre sur {4}, intégrité {5}, {6}' -f (Split-Path -Leaf $file), $wim.Part, $wim.Parts, $wim.Count, $wim.Boot, $wim.Integrity, $wim.Compression)
@@ -181,7 +181,7 @@ public sealed class TestConvertTests
             Write("vide", "[Channel]\r\nRetail\r\n", key: false);
             Write("sans", null, key: false);
 
-            var run = PwshRunner.Run(Functions + """
+            var run = PwshRunner.RunSeven(Functions + """
                 function Test-Media([string] $Name, $Original, [bool] $Key, [int] $Sources, [int] $Count) {
                     Write-Host "== $Name"
                     $script:EditionFile = $Original
@@ -220,7 +220,7 @@ public sealed class TestConvertTests
     [PowerShellFact]
     public void Family_IsMadeOfProgramsStartedByTheConversion()
     {
-        var run = PwshRunner.Run(Functions + """
+        var run = PwshRunner.RunSeven(Functions + """
             $start = [DateTime] '2026-05-04T10:00:00'
             function New-Program([int] $Id, [int] $Parent, [int] $Seconds, [string] $Name) { [pscustomobject]@{ ProcessId = $Id; ParentProcessId = $Parent; CreationDate = $start.AddSeconds($Seconds); Name = $Name } }
             $all = @(

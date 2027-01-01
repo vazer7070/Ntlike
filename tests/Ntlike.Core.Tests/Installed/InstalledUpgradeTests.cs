@@ -71,6 +71,7 @@ public sealed class InstalledUpgradeTests : IDisposable
     [Ntlike.Core.Tests.Media.Usb.UnixPowerShellTheory]
     [InlineData("Core,Enterprise,Education", "Education", "Windows peut changer d'édition")]
     [InlineData("ProfessionalN,EnterpriseS,Core", "Core", "Windows peut changer d'édition")]
+    [InlineData("Core,CoreSingleLanguage", "Core", "Windows peut changer d'édition")]
     [InlineData("EducationN,EnterpriseS", "EducationN", "ne pas garder les applications")]
     public void AnotherEdition_IsTheNearestOfTheFamily_AndIsOnlyAWarning(string editions, string chosen, string detail)
     {

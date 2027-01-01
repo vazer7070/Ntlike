@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Media;
 
@@ -10,37 +11,43 @@ public sealed record PwshResult(int ExitCode, string Output)
 }
 
 /// <summary>
-/// Exécute réellement un script PowerShell avec <c>pwsh</c> (tests de comportement des scripts générés, sur des
-/// dossiers temporaires et des outils simulés). Sous Linux, les cmdlets de fichiers de PowerShell acceptent « \ »
+/// Exécute réellement un script PowerShell (tests de comportement des scripts générés, sur des dossiers temporaires et des outils simulés) :
+/// avec Windows PowerShell 5.1 sous Windows, avec <c>pwsh</c> ailleurs. Sous Linux, les cmdlets de fichiers de PowerShell acceptent « \ »
 /// comme séparateur, ce qui permet d'exécuter les scripts du module sans Windows.
 /// </summary>
 public static class PwshRunner
 {
-    private static readonly Lazy<string?> Pwsh = new(Find);
+    private const string Launcher = """
+        param([Parameter(Mandatory = $true)][string]$Path)
 
-    public static bool IsAvailable => Pwsh.Value is not null;
+        """ + PowerShellEngine.RestoreVariables + """
 
-    /// <summary>Chemin de <c>pwsh</c> ; null s'il est absent.</summary>
-    internal static string? ExecutablePath => Pwsh.Value;
+        $global:LASTEXITCODE = 0
+        & $Path
+        exit $LASTEXITCODE
+        """;
 
-    /// <summary>
-    /// Exécute le script (fichier temporaire UTF-8 avec BOM) ; <paramref name="environment"/> complète l'environnement.
-    /// <paramref name="executable"/> remplace <c>pwsh</c> (ex. Windows PowerShell 5.1 <c>powershell.exe</c>).
-    /// </summary>
-    public static PwshResult Run(
-        string script,
-        IReadOnlyDictionary<string, string>? environment = null,
-        string? workingDirectory = null,
-        string? executable = null)
+    public static bool IsAvailable => PowerShellEngine.Product is not null;
+
+    /// <summary>Exécute le script (fichier temporaire UTF-8 avec BOM) ; <paramref name="environment"/> complète l'environnement.</summary>
+    public static PwshResult Run(string script, IReadOnlyDictionary<string, string>? environment = null, string? workingDirectory = null) =>
+        Run(PowerShellEngine.Product, script, environment, workingDirectory);
+
+    /// <summary>De même avec PowerShell 7, qui lance les scripts de <c>tests/EndToEnd</c>.</summary>
+    public static PwshResult RunSeven(string script, IReadOnlyDictionary<string, string>? environment = null, string? workingDirectory = null) =>
+        Run(PowerShellEngine.Seven, script, environment, workingDirectory);
+
+    private static PwshResult Run(string? executable, string script, IReadOnlyDictionary<string, string>? environment, string? workingDirectory)
     {
         ArgumentNullException.ThrowIfNull(script);
-        var pwsh = executable ?? Pwsh.Value ?? throw new InvalidOperationException("pwsh est introuvable.");
+        var engine = executable ?? throw new InvalidOperationException("pwsh est introuvable.");
         var directory = Directory.CreateTempSubdirectory("ntlike-run-");
         try
         {
             var path = Path.Combine(directory.FullName, "script.ps1");
+            var launcher = Path.Combine(directory.FullName, "launcher.ps1");
             File.WriteAllText(path, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            var start = new ProcessStartInfo(pwsh, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path])
+            var start = new ProcessStartInfo(engine)
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -50,18 +57,19 @@ public static class PwshRunner
                 WorkingDirectory = workingDirectory ?? directory.FullName,
             };
             start.Environment["NO_COLOR"] = "1";
-            if (executable is not null)
+            string[] file = [path];
+            if (PowerShellEngine.Apply(start, engine, environment))
             {
-                // Hérités de pwsh, les modules de PowerShell 7 empêcheraient Windows PowerShell de charger les siens.
-                start.Environment.Remove("PSModulePath");
+                File.WriteAllText(launcher, Launcher, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+                file = [launcher, path];
             }
 
-            foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+            foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File" }.Concat(file))
             {
-                start.Environment[name] = value;
+                start.ArgumentList.Add(argument);
             }
 
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("Impossible de lancer pwsh.");
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("Impossible de lancer PowerShell.");
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
             if (!process.WaitForExit(120_000))
@@ -76,15 +84,6 @@ public static class PwshRunner
         {
             directory.Delete(recursive: true);
         }
-    }
-
-    private static string? Find()
-    {
-        var name = OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh";
-        var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        return path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(d => Path.Combine(d, name))
-            .FirstOrDefault(File.Exists);
     }
 }
 

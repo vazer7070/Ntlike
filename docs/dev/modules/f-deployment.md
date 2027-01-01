@@ -672,7 +672,7 @@ kit réseau (étapes, ordre, portées, encodages, fichiers sensibles, validation
 (`startnet.cmd`, `deploy.cmd`, diskpart) ; garde-fous WDS (16 combinaisons d'options : jamais d'écriture du registre
 sans dérogation, jamais `-Force` depuis NTLike). Chaque script PowerShell généré est validé pour Windows PowerShell
 5.1 par `ScriptChecks.AssertPowerShell51` (analyse syntaxique par pwsh si présent, obligatoire avec
-`NTLIKE_REQUIRE_PWSH=1`). `FogCaptureScriptTests` exécute `prepare-capture.ps1` avec pwsh et des commandes Windows
+`NTLIKE_REQUIRE_PWSH=1`). `FogCaptureScriptTests` exécute `prepare-capture.ps1` avec des commandes Windows
 simulées (compte SYSTEM refusé, ordre des étapes, nettoyage des fichiers de réponses, lignes insérées dans SetupComplete.cmd). `FogClientTokenTests` exécute
 PostSetup.ps1 avec un `msiexec` simulé qui recopie sa ligne de commande dans son journal et sur ses sorties, puis cherche le
 jeton dans tous les fichiers du poste. `ProducedImageTests` construit des plans complets (support ISO, image seule WIM, ESD

@@ -3,6 +3,7 @@ using System.Text;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Utilities;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Execution;
 
@@ -53,14 +54,12 @@ public static class ScriptRuntime
 {
     public const string Shell = "/bin/sh";
 
-    private static readonly Lazy<string?> PwshPath = new(FindPwsh);
-
-    public static string Pwsh => PwshPath.Value ?? throw new InvalidOperationException("pwsh introuvable.");
+    public static string Pwsh => PowerShellEngine.Seven ?? throw new InvalidOperationException("pwsh introuvable.");
 
     /// <summary>Vrai si les scripts peuvent être exécutés ici ; sinon le test doit s'arrêter (succès sans vérification).</summary>
     public static bool Available()
     {
-        if (!OperatingSystem.IsWindows() && File.Exists(Shell) && PwshPath.Value is not null)
+        if (!OperatingSystem.IsWindows() && File.Exists(Shell) && PowerShellEngine.Seven is not null)
         {
             return true;
         }
@@ -152,21 +151,5 @@ public static class ScriptRuntime
         {
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
-    }
-
-    private static string? FindPwsh()
-    {
-        var name = OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh";
-        var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var candidate = Path.Combine(directory, name);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return null;
     }
 }

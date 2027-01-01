@@ -676,8 +676,8 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   vrai winget ; tous les sous-dossiers sont donc parcourus. Les arguments par défaut des familles Burn, Inno Setup et NSIS ne servent que si
   le manifeste n'en donne pas.
 - **Type d'ordinateur** : les listes de châssis et de noms de machines virtuelles peuvent être incomplètes ; `models` permet de préciser.
-- Les tests d'exécution réelle couvrent PostSetup.ps1 et des fonctions de la bibliothèque sous **pwsh 7 sous Linux** ;
-  Windows PowerShell 5.1 n'est vérifié que statiquement (`ScriptChecks.AssertPowerShell51`).
+- Les tests d'exécution réelle jouent PostSetup.ps1 et les fonctions de la bibliothèque avec Windows PowerShell 5.1 sous Windows, avec
+  `pwsh` ailleurs ; redémarrages et tâches planifiées y sont simulés. Un vrai premier démarrage n'est joué que par l'essai d'installation.
 
 ## 11. Tests (`tests/Ntlike.Core.Tests/PostSetup/`)
 
@@ -686,8 +686,8 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
 - `PostSetupScriptTests` : ordre des étapes, extraits, contextes, attente du réseau, report, PowerShell 5.1 pour toutes les
   combinaisons.
 - `SetupCompleteCmdTests`, `ActiveSetupRegistrationTests`, `SoftwareCatalogTests`, `PostSetupNamesTests` (noms,
-  littéraux PowerShell vérifiés par aller-retour dans pwsh).
-- `PostSetupRuntimeTests` : PostSetup.ps1 exécuté par pwsh dans un bac à sable (ordre, masquage des secrets dans les
+  littéraux PowerShell vérifiés par aller-retour).
+- `PostSetupRuntimeTests` : PostSetup.ps1 exécuté dans un bac à sable (ordre, masquage des secrets dans les
   journaux, transcription et console, échec bloquant, nettoyage ; redémarrage remplacé par une simulation).
 - `PostSetupExecutionTests` : scripts générés exécutés avec de faux installateurs : succès, échec, délai, redémarrages au milieu, limite,
   redémarrage brutal, conditions, détection, .reg, secrets absents de tous les fichiers restants.
@@ -702,7 +702,7 @@ Un élément en erreur est exclu des scripts (les autres sont conservés). Les p
   fichiers sensibles de `Scripts\Secrets`, commande NTLike en dernier dans les deux fichiers de réponses ; contrat des
   extraits (secret déclaré, réseau après son attente) pour tous les réglages du catalogue et tous les modes de jonction.
 
-Les tests pwsh s'arrêtent sans échec si `pwsh` est absent ; ils ne lancent aucun programme Windows et ne touchent qu'à des
+Les tests qui jouent un script s'arrêtent sans échec si `pwsh` est absent ; ils ne lancent aucun programme Windows et ne touchent qu'à des
 dossiers temporaires.
 
 ## 12. Décisions

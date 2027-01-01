@@ -39,7 +39,7 @@ public sealed class ImagesScriptTests
             Write("reference", "Windows\\a.dll|10\r\nWindows\\{11111111-2222-3333-4444-555555555555}\\b.exe|5\r\nWindows\\cache.dat|7", "Spooler|16|2||RPCSS", "paquet|A|Installed");
             Write("pareille", "WINDOWS\\a.dll|10\r\nWindows\\{66666666-7777-8888-9999-000000000000}\\b.exe|5\r\nWindows\\cache.dat|8", "Spooler|16|2||RPCSS", "paquet|A|Installed");
             Write("differente", "Windows\\a.dll|11\r\nWindows\\{66666666-7777-8888-9999-000000000000}\\b.exe|5\r\nWindows\\cache.dat|7", "Spooler|16|4||RPCSS", "paquet|A|Staged");
-            var run = PwshRunner.Run("""
+            var run = PwshRunner.RunSeven("""
                 Set-StrictMode -Version Latest
                 . (Join-Path $env:SCRIPTS 'Common.ps1')
                 . (Join-Path $env:SCRIPTS 'Images.ps1')
@@ -72,7 +72,7 @@ public sealed class ImagesScriptTests
         var folder = Directory.CreateTempSubdirectory("ntlike-images-");
         try
         {
-            var run = PwshRunner.Run("""
+            var run = PwshRunner.RunSeven("""
                 Set-StrictMode -Version Latest
                 . (Join-Path $env:SCRIPTS 'Common.ps1')
                 . (Join-Path $env:SCRIPTS 'Images.ps1')

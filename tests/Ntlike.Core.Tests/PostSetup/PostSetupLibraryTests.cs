@@ -1121,7 +1121,7 @@ public class PostSetupLibraryTests
     [WindowsTheory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Step_WritesAFormattedTableInItsLogOnWindows(bool windowsPowerShell) => AssertFormatted(RunLibrary(MeasureStep + FormattedSteps, out _, windowsPowerShell));
+    public void Step_WritesAFormattedTableInItsLogOnWindows(bool windowsPowerShell) => AssertFormatted(RunLibrary(MeasureStep + FormattedSteps, out _, seven: !windowsPowerShell));
 
     /// <summary>Avec les vrais PowerShell de Windows : les lignes d'erreur sont au journal, le code de sortie décide.</summary>
     [WindowsTheory]
@@ -1142,7 +1142,7 @@ public class PostSetupLibraryTests
             Measure-TestStep -Name 'Sensible' -Sensitive -ScriptBlock { & cmd.exe /c 'echo secret& echo secret 1>&2'; Write-Error 'secret' -ErrorAction Continue; 'secret'; $script:TestReached = $true }
             $script:Results.Reached = [bool]$script:TestReached
             $script:Results.Left = @(Get-ChildItem -LiteralPath $TestRoot -Filter 'ntlike-*.err').Count
-            """, out var console, windowsPowerShell);
+            """, out var console, seven: !windowsPowerShell);
 
         Assert.Equal(["Succeeded", "Info sortie", "Info code 5", "Info | avertissement", "Info | refus"], Lines(result, "Programme"));
         Assert.Contains("Info | dedans", Lines(result, "Imbriquée"));
@@ -1162,7 +1162,7 @@ public class PostSetupLibraryTests
     /// redirigés vers un dossier temporaire, doublures de <see cref="Doubles"/>) et renvoie <c>$script:Results</c>.
     /// <paramref name="console"/> reçoit ce que le script a écrit.
     /// </summary>
-    private static JsonElement RunLibrary(string testCode, out string console, bool windowsPowerShell = false)
+    private static JsonElement RunLibrary(string testCode, out string console, bool seven = false)
     {
         var root = Directory.CreateTempSubdirectory("ntlike-lib-");
         try
@@ -1178,7 +1178,7 @@ public class PostSetupLibraryTests
             var script = string.Join("\r\n", lines) + "\r\n" + Normalize(Doubles) + Normalize(testCode)
                 + "\r\nWrite-Output ('NTLTEST ' + (ConvertTo-Json -InputObject $script:Results -Depth 6 -Compress))\r\n";
 
-            var run = windowsPowerShell ? PowerShellRunner.RunWindowsPowerShell(script) : PowerShellRunner.Run(script);
+            var run = seven ? PowerShellRunner.RunSeven(script) : PowerShellRunner.Run(script);
 
             console = run.StandardOutput + run.StandardError;
             Assert.True(run.ExitCode == 0, console);

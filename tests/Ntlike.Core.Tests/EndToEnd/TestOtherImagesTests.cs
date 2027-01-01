@@ -38,7 +38,7 @@ public sealed class TestOtherImagesTests
     [PowerShellFact]
     public void Readme_HasTheCommandsOfTheTrial()
     {
-        var run = PwshRunner.Run(Functions + "Read-Readme | ForEach-Object { Write-Host $_ }", new Dictionary<string, string> { ["SCRIPTS"] = Scripts });
+        var run = PwshRunner.RunSeven(Functions + "Read-Readme | ForEach-Object { Write-Host $_ }", new Dictionary<string, string> { ["SCRIPTS"] = Scripts });
 
         Assert.True(run.Succeeded, run.Output);
         var lines = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -55,7 +55,7 @@ public sealed class TestOtherImagesTests
     [PowerShellFact]
     public void ExpectedValues_AreWrittenForTheEditionsOfTheTrial()
     {
-        var run = PwshRunner.Run(Functions + """
+        var run = PwshRunner.RunSeven(Functions + """
             $values = $tree.Find({ $args[0] -is [Management.Automation.Language.AssignmentStatementAst] -and $args[0].Left.Extent.Text -eq '$tweakValues' }, $false)
             . ([scriptblock]::Create($values.Extent.Text))
             foreach ($id in $tweakValues.Keys) { Write-Host "$id|HKLM\$($tweakValues[$id] -join '|')" }
@@ -91,7 +91,7 @@ public sealed class TestOtherImagesTests
                 File.WriteAllBytes(Path.Combine(driver, name + ".sys"), new byte[size * 1000]);
             }
 
-            var run = PwshRunner.Run(Functions + """
+            var run = PwshRunner.RunSeven(Functions + """
                 function Get-WindowsDriver([switch] $Online) { foreach ($file in Get-ChildItem -Path $env:DRIVERS -Recurse -Filter '*.inf') { [pscustomobject]@{ Driver = "$($file.BaseName)"; OriginalFileName = $file.FullName } } }
                 function Invoke-Logged([string] $FilePath, [string[]] $Arguments) { 0 }
                 foreach ($build in 26100, 17763, 14393, 9600) { $found = Export-Driver $build (Join-Path $env:DRIVERS 'sortie'); Write-Host "$build $($found.Inf) $($found.Services)" }
@@ -130,7 +130,7 @@ public sealed class TestOtherImagesTests
                 File.WriteAllText(Path.Combine(disk.FullName, "fait.txt"), "fait\r\n");
             }
 
-            var run = PwshRunner.Run(Functions + """
+            var run = PwshRunner.RunSeven(Functions + """
                 $isOld = $true; $isReadme = $false; $System = 'server-2012r2'; $marker = 'NTLikeEssai'; $machineName = 'ESSAI-VM'; $tweakValues = @{}
                 $script:language = 'en-US'; $script:installedBuild = '9600'
                 $script:chosenEdition = [pscustomobject]@{ EditionId = 'ServerStandardEval'; InstallationType = 'Server'; Build = 9600 }

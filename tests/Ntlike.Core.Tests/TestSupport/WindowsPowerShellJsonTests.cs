@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Ntlike.Core.Tests.Media;
 using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.PostSetup;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.TestSupport;
 
@@ -92,13 +93,13 @@ public sealed class WindowsPowerShellJsonTests
     [WindowsFact]
     public void The_imitation_writes_what_windows_powershell_writes()
     {
-        if (!ScriptChecks.WindowsPowerShellAvailable || !PwshRunner.IsAvailable)
+        if (PowerShellEngine.Desktop is null || PowerShellEngine.Seven is null)
         {
             return;
         }
 
         var real = PowerShellRunner.RunWindowsPowerShell(Forms);
-        var imitated = PowerShellRunner.Run(Forms, new Dictionary<string, string> { ["PSModulePath"] = WindowsPowerShellJson.ModulePath() });
+        var imitated = PowerShellRunner.RunSeven(Forms, new Dictionary<string, string> { ["PSModulePath"] = WindowsPowerShellJson.ModulePath() });
 
         Assert.True(real.StandardError.Length == 0, real.StandardError);
         Assert.True(imitated.StandardError.Length == 0, imitated.StandardError);

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.TestSupport;
 
@@ -12,18 +13,14 @@ namespace Ntlike.Core.Tests.TestSupport;
 /// </summary>
 public static class ScriptChecks
 {
-    private static readonly Lazy<string?> Pwsh = new(FindPwsh);
-
-    private static readonly Lazy<string?> WindowsPowerShell = new(FindWindowsPowerShell);
-
     /// <summary>Résultats par script : le même script est souvent vérifié par plusieurs tests.</summary>
     private static readonly ConcurrentDictionary<string, IReadOnlyList<string>> Results = new(StringComparer.Ordinal);
 
     /// <summary><c>pwsh</c> (PowerShell 7) est installé.</summary>
-    public static bool PowerShellAvailable => Pwsh.Value is not null;
+    public static bool PowerShellAvailable => PowerShellEngine.Seven is not null;
 
     /// <summary>Windows PowerShell 5.1 est disponible (Windows uniquement).</summary>
-    public static bool WindowsPowerShellAvailable => WindowsPowerShell.Value is not null;
+    public static bool WindowsPowerShellAvailable => PowerShellEngine.Desktop is not null;
 
     /// <summary>
     /// Erreurs de syntaxe et constructions PS7 trouvées dans le script, précédées du nom du moteur
@@ -32,7 +29,7 @@ public static class ScriptChecks
     public static IReadOnlyList<string> PowerShell51Problems(string script)
     {
         ArgumentNullException.ThrowIfNull(script);
-        if (Pwsh.Value is null && Environment.GetEnvironmentVariable("NTLIKE_REQUIRE_PWSH") == "1")
+        if (PowerShellEngine.Seven is null && Environment.GetEnvironmentVariable("NTLIKE_REQUIRE_PWSH") == "1")
         {
             throw new InvalidOperationException("pwsh est requis (NTLIKE_REQUIRE_PWSH=1) mais introuvable.");
         }
@@ -40,12 +37,12 @@ public static class ScriptChecks
         return Results.GetOrAdd(script, static text =>
         {
             var problems = new List<string>();
-            if (Pwsh.Value is { } pwsh)
+            if (PowerShellEngine.Seven is { } pwsh)
             {
                 problems.AddRange(Analyze(pwsh, text));
             }
 
-            if (WindowsPowerShell.Value is { } powershell)
+            if (PowerShellEngine.Desktop is { } powershell)
             {
                 problems.AddRange(Analyze(powershell, text));
             }
@@ -170,37 +167,6 @@ public static class ScriptChecks
             var nonAscii = content.Select((c, i) => (c, i)).FirstOrDefault(x => x.c > 127);
             Assert.True(nonAscii.c == default, $"Caractère non ASCII '{nonAscii.c}' à la position {nonAscii.i} (ajouter chcp 65001 ou l'éviter).");
         }
-    }
-
-    /// <summary>Windows PowerShell 5.1 du système (<c>%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe</c>), ou null hors Windows.</summary>
-    private static string? FindWindowsPowerShell()
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return null;
-        }
-
-        var path = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-        return File.Exists(path) ? path : null;
-    }
-
-    private static string? FindPwsh()
-    {
-        var names = OperatingSystem.IsWindows() ? new[] { "pwsh.exe" } : new[] { "pwsh" };
-        var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            foreach (var name in names)
-            {
-                var candidate = Path.Combine(directory, name);
-                if (File.Exists(candidate))
-                {
-                    return candidate;
-                }
-            }
-        }
-
-        return null;
     }
 
     /// <summary>

@@ -26,7 +26,7 @@ public sealed class TestHostTests : IDisposable
     [PowerShellFact]
     public void PresetsOfTheTrial_AreUnderstood_AndPlanWhatItReads()
     {
-        var run = PwshRunner.Run("""
+        var run = PwshRunner.RunSeven("""
             Set-StrictMode -Version Latest
             $WorkDirectory = $env:PRESETS
             $Utf8 = New-Object System.Text.UTF8Encoding $false
@@ -75,7 +75,7 @@ public sealed class TestHostTests : IDisposable
     [PowerShellFact]
     public void DiskMark_FollowsTheData_NotARewrittenHeader()
     {
-        var run = PwshRunner.Run("""
+        var run = PwshRunner.RunSeven("""
             Set-StrictMode -Version Latest
             $ErrorActionPreference = 'Stop'
             $ast = [Management.Automation.Language.Parser]::ParseFile($env:SCRIPT, [ref] $null, [ref] $null)

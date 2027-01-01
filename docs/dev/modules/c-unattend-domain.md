@@ -681,6 +681,6 @@ Demandes d'évolution :
 - planificateurs : placement, sensibilité, fichier personnalisé, sélection de l'édition, contributions, jonction par
   mode, extraits (syntaxe PowerShell 5.1 via `ScriptChecks.AssertPowerShell51`, absence d'`exit`), renommage par
   modèle, décodage des blobs djoin ;
-- fonction de nom par modèle exécutée par `pwsh` quand il est installé (valeurs matérielles vides hors Windows) ;
-- jonction exécutée par `pwsh` avec des commandes simulées (`DomainJoinScriptTests`) : ordre renommage puis jonction, codes
+- fonction de nom par modèle exécutée (valeurs matérielles vides hors Windows) ;
+- jonction exécutée avec des commandes simulées (`DomainJoinScriptTests`) : ordre renommage puis jonction, codes
   2732 et 2224, erreurs définitives et passagères, code lu dans `netsetup.log`, test des ports sans outil.

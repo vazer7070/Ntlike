@@ -22,7 +22,7 @@ public sealed class TestImportTests
             "Core", "CoreSingleLanguage", "Professional", "ProfessionalWorkstation", "Education", "ProfessionalEducation", "Enterprise", "EnterpriseS", "EnterpriseEval",
             "IoTEnterprise", "IoTEnterpriseS", "ServerRdsh", "ServerRdshCore", "ServerStandard", "ServerDatacenter", "ServerDatacenterEval", "Cloud",
         ];
-        var run = PwshRunner.Run("""
+        var run = PwshRunner.RunSeven("""
             Set-StrictMode -Version Latest
             $ast = [Management.Automation.Language.Parser]::ParseFile($env:SCRIPT, [ref] $null, [ref] $null)
             $rule = $ast.Find({ param($node) $node -is [Management.Automation.Language.AssignmentStatementAst] -and $node.Left.Extent.Text -eq '$family' }, $true).Extent.Text

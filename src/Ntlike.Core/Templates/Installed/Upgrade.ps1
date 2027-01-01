@@ -95,7 +95,7 @@ function Select-NtlTarget {
         $match = 'family'
         $rank = Get-NtlEditionRank $mine
         $image = $media.images | Where-Object { (Get-NtlEditionFamily $_.edition) -eq (Get-NtlEditionFamily $mine) } |
-            Sort-Object -Property @{ Expression = { $far = (Get-NtlEditionRank $_.edition) - $rank; if ($far -ge 0) { $far } else { 10 - $far } } }, index | Select-Object -First 1
+            Sort-Object -Property @{ Expression = { $far = (Get-NtlEditionRank $_.edition) - $rank; if ($far -ge 0) { $far } else { 10 - $far } } }, @{ Expression = { $_.index } } | Select-Object -First 1
     }
     if (-not $image) { $match = 'none'; $image = $media.images | Select-Object -First 1 }
     $script:NtlTarget = @{ setup = $media.setup; image = $image; count = $media.images.Count; match = $match; editions = @($media.images | ForEach-Object { $_.edition } | Select-Object -Unique) }

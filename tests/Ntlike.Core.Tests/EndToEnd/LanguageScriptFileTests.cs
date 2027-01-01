@@ -30,7 +30,7 @@ public sealed class LanguageScriptFileTests : IDisposable
     [PowerShellFact]
     public void PresetsOfTheTrial_HaveNoRemark_AndPlanWhatItReads()
     {
-        var run = PwshRunner.Run("""
+        var run = PwshRunner.RunSeven("""
             Set-StrictMode -Version Latest
             if (-not $env:SystemRoot) { $env:SystemRoot = '/' }
             foreach ($file in 'Common.ps1', 'Image.ps1') { . (Join-Path (Split-Path -Parent $env:SCRIPT) $file) }
@@ -85,7 +85,7 @@ public sealed class LanguageScriptFileTests : IDisposable
             }));
         }
 
-        var run = PwshRunner.Run("""
+        var run = PwshRunner.RunSeven("""
             Set-StrictMode -Version Latest
             $ErrorActionPreference = 'Stop'
             $ast = [Management.Automation.Language.Parser]::ParseFile($env:SCRIPT, [ref] $null, [ref] $null)

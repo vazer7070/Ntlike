@@ -405,7 +405,7 @@ Les chemins de diagnostic reprennent ceux du preset : `output.isoLabel`, `output
 
 - **Commande** : `dotnet test tests/Ntlike.Core.Tests --filter "FullyQualifiedName~Ntlike.Core.Tests.Media|FullyQualifiedName~Ntlike.Core.Tests.Platform"`.
 - **`pwsh`** : les tests de comportement des scripts (`MediaScriptBehaviorTests`) exigent `pwsh`. Ils sont ignorés
-  s'il est absent, sauf si `NTLIKE_REQUIRE_PWSH=1`.
+  s'il est absent, sauf si `NTLIKE_REQUIRE_PWSH=1`. Sous Windows, ils jouent ces scripts avec Windows PowerShell 5.1.
 - **Outils simulés** : sous Linux, robocopy et oscdimg sont remplacés par des scripts shell. Les tests vérifient les
   arguments reçus, la progression, les codes de retour et le nettoyage.
 - **Localisation des outils** : testée avec un hôte simulé (`FakeHost` → `ToolProbe`), qui couvre le registre WOW64

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
-using Ntlike.Core.Tests.Media;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.TestSupport;
 
@@ -24,7 +24,7 @@ internal static class WindowsPowerShellJson
 #pragma warning restore CA2255
     internal static void Install()
     {
-        if (OperatingSystem.IsWindows() || !PwshRunner.IsAvailable)
+        if (OperatingSystem.IsWindows() || PowerShellEngine.Seven is null)
         {
             return;
         }
@@ -42,7 +42,7 @@ internal static class WindowsPowerShellJson
     /// <summary>Valeur de <c>PSModulePath</c> qui place ce module avant celui de PowerShell 7 ; il est compilé au premier appel.</summary>
     public static string ModulePath()
     {
-        var pwsh = PwshRunner.ExecutablePath ?? throw new InvalidOperationException("pwsh est introuvable.");
+        var pwsh = PowerShellEngine.Seven ?? throw new InvalidOperationException("pwsh est introuvable.");
         var home = Path.GetDirectoryName(File.ResolveLinkTarget(pwsh, returnFinalTarget: true)?.FullName ?? pwsh)!;
         var modules = Path.Combine(home, "Modules");
         var manifest = File.ReadAllText(Path.Combine(modules, ModuleName, ModuleName + ".psd1"));

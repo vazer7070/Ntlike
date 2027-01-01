@@ -46,7 +46,7 @@ public sealed class TestComposeTests
     [PowerShellFact]
     public void Names_AreNeverTakenTwice()
     {
-        var run = PwshRunner.Run("""
+        var run = PwshRunner.RunSeven("""
             $variable = [Management.Automation.Language.VariableExpressionAst]
             $block = [Management.Automation.Language.ScriptBlockAst]
             function Get-Tree([string] $Name) { [Management.Automation.Language.Parser]::ParseFile((Join-Path $env:SCRIPTS $Name), [ref] $null, [ref] $null) }
@@ -103,7 +103,7 @@ public sealed class TestComposeTests
         var folder = Directory.CreateTempSubdirectory("ntlike-compose-");
         try
         {
-            var run = PwshRunner.Run(Functions + """
+            var run = PwshRunner.RunSeven(Functions + """
                 $WorkDirectory = $env:WORK
                 $wanted = 'smaller', 'lighter', 'apps'
                 foreach ($line in $tree.FindAll({ $args[0] -is [Management.Automation.Language.AssignmentStatementAst] -and $wanted -contains "$($args[0].Left)".TrimStart('$') }, $false)) { . ([scriptblock]::Create($line.Extent.Text)) }
@@ -137,7 +137,7 @@ public sealed class TestComposeTests
         var folder = Directory.CreateTempSubdirectory("ntlike-compose-");
         try
         {
-            var run = PwshRunner.Run(Functions + """
+            var run = PwshRunner.RunSeven(Functions + """
                 function New-Answer([string[]] $Updates) {
                     $items = @([ordered]@{ kind = 'image'; name = 'install.wim' }) + @($Updates | ForEach-Object { [ordered]@{ kind = 'update'; name = $_ } })
                     [pscustomobject]@{ Code = 0; Result = ([ordered]@{ state = 'planned'; items = $items; issues = @() } | ConvertTo-Json -Depth 5 | ConvertFrom-Json) }

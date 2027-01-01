@@ -112,9 +112,8 @@ public sealed class VirtualDiskPlannerTests
             // Sans image : le script s'arrête après le partitionnement et montre les partitions.
             var cut = script.IndexOf("$NtlArguments = ", StringComparison.Ordinal);
             var result = PwshRunner.Run(
-                script[..cut] + "Get-Partition -DiskNumber $NtlNumber | ForEach-Object { 'PART ' + $_.GptType + ' ' + $_.Size }\r\n(Get-Volume -DriveLetter $NtlLetters[1]).FileSystemType\r\n",
-                executable: "powershell.exe");
-            var cleaned = PwshRunner.Run(((PowerShellAction)steps[0].Finally[0]).Script, executable: "powershell.exe");
+                script[..cut] + "Get-Partition -DiskNumber $NtlNumber | ForEach-Object { 'PART ' + $_.GptType + ' ' + $_.Size }\r\n(Get-Volume -DriveLetter $NtlLetters[1]).FileSystemType\r\n");
+            var cleaned = PwshRunner.Run(((PowerShellAction)steps[0].Finally[0]).Script);
 
             Assert.True(result.Succeeded, result.Output);
             Assert.Equal(

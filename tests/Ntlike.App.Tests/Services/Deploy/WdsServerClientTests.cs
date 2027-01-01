@@ -7,6 +7,7 @@ using Ntlike.App.Services.Source;
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.Services.Deploy;
 
@@ -208,13 +209,10 @@ public sealed class WdsServerClientTests
         return Encoding.UTF8.GetString(Convert.FromBase64String(line[WdsServerClient.Marker.Length..].Trim()));
     }
 
-    /// <summary>Exécute un script par pwsh ; null s'il est absent, sauf si NTLIKE_REQUIRE_PWSH=1.</summary>
+    /// <summary>Exécute un script par PowerShell ; null s'il est absent, sauf si NTLIKE_REQUIRE_PWSH=1.</summary>
     private static string? RunPowerShell(string script)
     {
-        var program = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator)
-            .SelectMany(d => new[] { Path.Combine(d, "pwsh"), Path.Combine(d, "pwsh.exe") })
-            .FirstOrDefault(File.Exists);
-        if (program is null)
+        if (PowerShellEngine.Product is not { } program)
         {
             Assert.True(Environment.GetEnvironmentVariable("NTLIKE_REQUIRE_PWSH") != "1", "pwsh est introuvable.");
             return null;
@@ -226,6 +224,7 @@ public sealed class WdsServerClientTests
             start.ArgumentList.Add(argument);
         }
 
+        PowerShellEngine.Apply(start, program, null);
         using var process = Process.Start(start)!;
         var errors = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();

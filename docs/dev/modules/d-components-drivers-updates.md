@@ -732,8 +732,8 @@ Additifs, avec des valeurs par défaut qui conservent le comportement précéden
   à `/Add-Package` : la pile de maintenance n'en est jamais extraite par expand.exe, inutilisable sur un conteneur WIM.
 - **Architecture** : sans édition connue (`KnownImages`), aucun filtrage n'a lieu. Les modèles INF sans décoration sont
   considérés x86 seulement ; les plateformes ia64 et arm 32 bits ne sont pas reconnues.
-- **Couverture** : essayée avec les ruches d'une vraie image 25H2 et de vrais catalogues ; le choix n'a pas encore été comparé à celui d'un
-  Windows en marche. `tests/EndToEnd/Test-Drivers.ps1` le fait.
+- **Couverture** : `tests/EndToEnd/Test-Drivers.ps1` la compare à un Windows en marche (même pilote et même rang pour chaque périphérique de deux
+  Windows Server 2025 virtuels) et aux pilotes d'une vraie image 25H2. Jamais essayée sur un vrai PC.
 - **Pilotes de boot.wim et de WinRE** : connus seulement une fois l'image montée.
 - **XML de `pnputil` et de NTLite** : formats non documentés, lus de façon tolérante.
 - **NetFx3** : la limite de build 27964 est de confiance moyenne ; sur les builds suivantes l'activation est tentée sans

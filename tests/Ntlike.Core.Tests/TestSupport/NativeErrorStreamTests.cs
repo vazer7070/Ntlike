@@ -72,9 +72,8 @@ public sealed class NativeErrorStreamTests
             'suite'
             try { Invoke-NtlTool -File 'cmd.exe' -Arguments @('/c', 'echo ligne 1>&2 & echo refus 1>&2 & exit 5') } catch { [string]$_ }
             """;
-        var shell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
 
-        var run = PwshRunner.Run(script, executable: windowsPowerShell ? shell : null);
+        var run = windowsPowerShell ? PwshRunner.Run(script) : PwshRunner.RunSeven(script);
 
         Assert.Equal(["suite", "cmd.exe : code 5. ligne refus"], run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
@@ -94,9 +93,8 @@ public sealed class NativeErrorStreamTests
             {{call}}
             catch { [Console]::Out.WriteLine('arret') }
             """;
-        var shell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
 
-        var lines = PwshRunner.Run(script, executable: windowsPowerShell ? shell : null).Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var lines = (windowsPowerShell ? PwshRunner.Run(script) : PwshRunner.RunSeven(script)).Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         Assert.Contains("suite", lines);
         Assert.Contains("arret", lines);

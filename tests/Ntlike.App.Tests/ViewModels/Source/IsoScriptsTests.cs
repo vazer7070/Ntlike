@@ -2,6 +2,7 @@ using Ntlike.App.Services.Source;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Utilities;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.App.Tests.ViewModels.Source;
 
@@ -177,17 +178,12 @@ public sealed class IsoScriptsTests : IDisposable
 
     private static async Task<string?> RunAsync(string script)
     {
-        var name = OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh";
-        var pwsh = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(d => Path.Combine(d, name))
-            .FirstOrDefault(File.Exists);
-        if (pwsh is null)
+        if (PowerShellEngine.Product is not { } powerShell)
         {
             return null;
         }
 
-        var result = await new ProcessRunner().RunAsync(new ProcessRequest(pwsh, IsoScripts.BuildArguments(script)) { Timeout = TimeSpan.FromMinutes(2) });
+        var result = await new ProcessRunner().RunAsync(new ProcessRequest(powerShell, IsoScripts.BuildArguments(script)) { Timeout = TimeSpan.FromMinutes(2) });
         Assert.False(result.TimedOut);
         return result.StandardOutput;
     }
