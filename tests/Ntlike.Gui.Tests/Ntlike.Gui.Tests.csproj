@@ -29,6 +29,8 @@
     <Compile Include="..\Shared\*Linux*.cs;..\Shared\TestIso.cs;..\Shared\TestFolder.cs;..\Shared\TestWim.cs;..\Shared\ComputerReportSamples.cs;..\Shared\FakeTrialHost.cs;..\Shared\TrialSamples.cs" LinkBase="Shared" />
     <!-- Liste des thèmes fusionnés par l'application (App.xaml n'est pas chargeable seul). -->
     <EmbeddedResource Include="..\..\src\Ntlike.Gui\App.xaml" LogicalName="App.xaml" />
+    <!-- Boutons écrits dans les vues, comparés à ceux que les essais ont vus. -->
+    <EmbeddedResource Include="..\..\src\Ntlike.Gui\MainWindow.xaml;..\..\src\Ntlike.Gui\Views\**\*.xaml;..\..\src\Ntlike.Gui\Dialogs\*.xaml" LogicalName="vue/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

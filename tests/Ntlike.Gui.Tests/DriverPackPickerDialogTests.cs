@@ -49,7 +49,7 @@ public class DriverPackPickerDialogTests
         Assert.True(closed);
     }
 
-    private static List<string> Show(string state, Size size, Action<Window, DriverPackPickerViewModel>? act = null)
+    internal static List<string> Show(string state, Size size, Action<Window, DriverPackPickerViewModel>? act = null, Action<Window, TestHost>? inspect = null)
     {
         using var listener = BindingErrorListener.Attach();
         using var host = new TestHost(services => services.AddSingleton<Ntlike.App.Services.IUiDispatcher, WpfDispatcher>());
@@ -74,6 +74,12 @@ public class DriverPackPickerDialogTests
                 state == "modele" ? new DriverPackQuery { Model = "Latitude 5450" } : null,
                 state == "adresse" ? new DriverPackReference { Manufacturer = "Fujitsu", Model = "Lifebook U7413", Address = "https://pilotes.exemple.fr/lifebook-u7413-windows-11-24h2.zip" } : null);
             WpfHost.Pump(TimeSpan.FromMilliseconds(400));
+            if (inspect is not null)
+            {
+                inspect(dialog, host);
+                return [.. listener.TakeErrors()];
+            }
+
             if (act is not null)
             {
                 act(dialog, viewModel);

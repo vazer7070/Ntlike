@@ -44,7 +44,7 @@
                                 Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
             <DataGridTextColumn Header="Classe" Width="1.2*" MinWidth="80" Binding="{Binding ClassLabel}" ElementStyle="{StaticResource ListCell}" />
             <DataGridTextColumn Header="Fournisseur" Width="1.2*" MinWidth="80" Binding="{Binding Provider}" ElementStyle="{StaticResource ListCell}" />
-            <DataGridTextColumn Header="Version" Width="1.1*" MinWidth="80" Binding="{Binding Version}" ElementStyle="{StaticResource ListCell}" />
+            <DataGridTextColumn Header="Version" Width="1.1*" MinWidth="80" Binding="{Binding Version}" SortMemberPath="VersionOrder" ElementStyle="{StaticResource ListCell}" />
             <DataGridTextColumn Header="Date" Width="84" Binding="{Binding Date, StringFormat={}{0:dd/MM/yyyy}}" ElementStyle="{StaticResource ListCell}"
                                 Visibility="{Binding Data, Source={StaticResource PageWidth}, Converter={StaticResource WidthToVisibility}, ConverterParameter=900}" />
             <DataGridTextColumn Header="Signature" Width="1.1*" MinWidth="90" Binding="{Binding Signature}" ElementStyle="{StaticResource ListCell}" />

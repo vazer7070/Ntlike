@@ -161,7 +161,8 @@ public class ExchangeWindowTests
         Assert.DoesNotContain("Importer l'image montée", enabled);
     }
 
-    private static List<string> Show(string state, Size size)
+    /// <param name="inspect">Gestes à faire dans la fenêtre ouverte.</param>
+    internal static List<string> Show(string state, Size size, Action<Window, TestHost>? inspect = null)
     {
         using var listener = BindingErrorListener.Attach();
         using var host = new TestHost();
@@ -185,6 +186,12 @@ public class ExchangeWindowTests
             {
                 tabs.SelectedIndex = 1;
                 WpfHost.Pump(TimeSpan.FromMilliseconds(200));
+            }
+
+            if (inspect is not null)
+            {
+                inspect(window, host);
+                return [.. listener.TakeErrors()];
             }
 
             if (Environment.GetEnvironmentVariable("NTLIKE_GUI_SNAPSHOTS") is { Length: > 0 } output)

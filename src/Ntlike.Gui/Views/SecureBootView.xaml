@@ -107,7 +107,7 @@
                 </DataGridTemplateColumn.CellTemplate>
               </DataGridTemplateColumn>
               <DataGridTextColumn x:Name="SignedByColumn" Header="Signé par" Binding="{Binding SignedBy}" Width="120" MinWidth="60" ElementStyle="{StaticResource TrimmedCell}" />
-              <DataGridTextColumn Header="Niveau" Binding="{Binding Level}" Width="72" ElementStyle="{StaticResource TrimmedCell}" />
+              <DataGridTextColumn Header="Niveau" Binding="{Binding Level}" SortMemberPath="LevelOrder" Width="72" ElementStyle="{StaticResource TrimmedCell}" />
             <DataGridTemplateColumn Width="84" SortMemberPath="Only2011.State">
               <DataGridTemplateColumn.Header>
                 <TextBlock Text="2011 seul" ToolTip="PC sans les certificats de 2023" />

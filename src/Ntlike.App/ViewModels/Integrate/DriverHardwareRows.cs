@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Integrate;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Drivers.Hardware;
 using Ntlike.Core.Drivers.Signing;
 using Ntlike.Core.Presets;
@@ -120,6 +121,9 @@ public sealed class DriverDeviceRow
     public string? Driver { get; }
 
     public string? Version { get; }
+
+    /// <summary>Ordre de la colonne : les nombres comme des nombres.</summary>
+    public NaturalText? VersionOrder => NaturalText.Of(Version);
 
     public string? Date { get; }
 

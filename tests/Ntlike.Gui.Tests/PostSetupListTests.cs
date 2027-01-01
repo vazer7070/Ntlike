@@ -44,7 +44,7 @@ public class PostSetupListTests
     [Fact]
     public void SearchedItemsAreEditedTogether()
     {
-        var (title, selected, visible, enabled) = WpfHost.Run(() =>
+        var (title, selected, visible, enabled, choices) = WpfHost.Run(() =>
         {
             using var session = new GuiSession(GuiScenario.Get("postinstallation"), new Size(1320, 860));
             var page = session.Host.Main.Pages.OfType<SoftwareViewModel>().Single();
@@ -65,15 +65,21 @@ public class PostSetupListTests
             var batch = Assert.IsType<BatchEditViewModel>(page.List.Detail);
             var box = Find<BatchEditView>(window);
             Assert.NotNull(box);
+
+            // Le parcours ne choisit qu'une ligne : les contrôles de la saisie groupée sont actionnés ici.
+            var audit = new ChoiceAudit();
+            audit.TryAll(box, "Software", "saisie groupée");
             batch.Enabled = false;
             WpfHost.Pump(TimeSpan.FromMilliseconds(50));
-            return (batch.Title, one, shown, page.List.Items.Count(i => i.Enabled));
+            return (batch.Title, one, shown, page.List.Items.Count(i => i.Enabled), audit);
         });
 
         Assert.Equal("5 éléments", title);
         Assert.Equal(1, selected);
         Assert.True(visible > 1);
         Assert.Equal(0, enabled);
+        Assert.Empty(choices.Problems);
+        Assert.Equal((1, 2), (choices.Kinds[nameof(ComboBox)], choices.Kinds[nameof(CheckBox)]));
     }
 
     private static string[] Names(SoftwareViewModel page) => page.List.Items.Select(i => i.Name).ToArray();

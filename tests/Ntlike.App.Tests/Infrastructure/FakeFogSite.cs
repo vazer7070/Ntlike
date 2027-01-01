@@ -45,7 +45,7 @@ public sealed class FakeFogSite : HttpMessageHandler
         }
 
         Add("imagepartitiontype", new JsonObject { ["name"] = "Everything" }, 1);
-        foreach (var (id, name) in new[] { (1, "Deploy"), (2, "Capture"), (4, "Memtest86+"), (8, "Multi-Cast"), (10, "Hardware Inventory"), (12, "All Snapins"), (14, "Wake-Up"), (33, "Example Task") })
+        foreach (var (id, name) in new[] { (1, "Deploy"), (2, "Capture"), (4, "Memtest86+"), (8, "Multi-Cast"), (10, "Hardware Inventory"), (11, "Password Reset"), (12, "All Snapins"), (14, "Wake-Up"), (33, "Example Task") })
         {
             Add("tasktype", new JsonObject { ["name"] = name }, id);
         }

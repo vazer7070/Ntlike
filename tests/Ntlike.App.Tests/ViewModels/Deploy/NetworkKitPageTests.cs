@@ -210,6 +210,14 @@ public sealed class NetworkKitPageTests
     });
 
     [Fact]
+    public void TheMenuIsSortedByTheIndexAsANumber()
+    {
+        NetworkKitMenuRow[] rows = [new() { Index = "10" }, new() { Index = "2" }, new() { Index = " 1 " }];
+
+        Assert.Equal([" 1 ", "2", "10"], rows.OrderBy(r => r.IndexNumber).Select(r => r.Index));
+    }
+
+    [Fact]
     public void ExportWritesTheKitFilesWithoutWindows() => UiThread.Run(async () =>
     {
         using var host = new WdsHost(isWindows: false);

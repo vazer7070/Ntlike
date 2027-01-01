@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Ntlike.App.Services.Finish;
+using Ntlike.App.ViewModels.Linux;
 using Ntlike.Core.Import;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Import;
@@ -36,6 +37,97 @@ public class SearchTests
 
         Assert.Equal(expected, page);
         Assert.IsType<TextBox>(focused);
+    }
+
+    /// <summary>Le champ de recherche se conduit au clavier, et un résultat s'ouvre d'un clic.</summary>
+    [Fact]
+    public void TheResultsFollowTheKeysAndTheClick()
+    {
+        var (ranks, isClosed, byKey, byClick) = WpfHost.Run(() =>
+        {
+            using var session = new GuiSession(GuiScenario.Get(GuiScenario.Empty), Size);
+            var search = session.Host.Main.Search;
+            var box = WindowWalk.FieldsOf(session.Window).Single(b => b.Name == "SearchBox");
+            Find();
+            var moves = new List<int> { Rank() };
+            foreach (var key in new[] { Key.Down, Key.Down, Key.Up })
+            {
+                KeyAudit.Play(box, key, ModifierKeys.None);
+                moves.Add(Rank());
+            }
+
+            KeyAudit.Play(box, Key.Escape, ModifierKeys.None);
+            WpfHost.Pump(TimeSpan.FromMilliseconds(20));
+            var closed = !search.IsOpen;
+
+            Find();
+            KeyAudit.Play(box, Key.Down, ModifierKeys.None);
+            var opened = Opened(() => KeyAudit.Play(box, Key.Enter, ModifierKeys.None));
+
+            Find();
+            search.Selected = search.Results.Last(r => r.PageTypeName != session.Host.Main.SelectedPage?.GetType().Name);
+            WpfHost.Pump(TimeSpan.FromMilliseconds(50));
+            var list = LayoutAudit.VisibleElements(session.Window).OfType<ListBox>().Single(l => l.Name == "SearchList");
+            var row = LayoutAudit.VisibleElements(list.ItemContainerGenerator.ContainerFromItem(search.Selected)).OfType<TextBlock>().First();
+
+            // L'appui fermerait les résultats : la vraie souris, elle, est ailleurs. C'est au relâchement que la page s'ouvre.
+            return (moves, closed, opened, Opened(() => row.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent })));
+
+            int Rank() => search.Selected is { } selected ? search.Results.ToList().IndexOf(selected) : -1;
+
+            void Find()
+            {
+                WindowWalk.Type(box, "nom");
+                WpfHost.PumpWhile(() => !search.Searching.IsCompleted || search.Results.Count < 3, TimeSpan.FromSeconds(5));
+                WpfHost.Pump(TimeSpan.FromMilliseconds(50));
+            }
+
+            (string? Expected, string? Shown) Opened(Action open)
+            {
+                var expected = search.Selected?.PageTypeName;
+                open();
+                WpfHost.Pump(TimeSpan.FromMilliseconds(100));
+                return (expected, session.Host.Main.SelectedPage?.GetType().Name);
+            }
+        });
+
+        Assert.Equal([0, 1, 2, 1], ranks);
+        Assert.True(isClosed, "Échap laisse les résultats ouverts.");
+        Assert.Equal(byKey.Expected, byKey.Shown);
+        Assert.NotNull(byClick.Expected);
+        Assert.Equal(byClick.Expected, byClick.Shown);
+    }
+
+    /// <summary>Espace coche les deux paquets choisis dans les résultats, puis les décoche.</summary>
+    [Fact]
+    public void SpaceTicksTheChosenPackages()
+    {
+        var (shown, ticked, cleared) = WpfHost.Run(() =>
+        {
+            using var session = new GuiSession(GuiScenario.Get("recherche-ouverte"), Size);
+            var page = session.Host.Main.Pages.OfType<LinuxPackagesViewModel>().Single();
+            session.Host.Main.SelectedPage = page;
+            var search = page.Additions.Search;
+            WpfHost.PumpWhile(() => !search.IsOpen || search.Source.IsReading, TimeSpan.FromSeconds(10));
+            search.SearchText = "libexemple";
+            WpfHost.PumpWhile(() => search.Rows.Count < 100, TimeSpan.FromSeconds(10));
+            WpfHost.Pump(TimeSpan.FromMilliseconds(50));
+            var list = LayoutAudit.VisibleElements(session.Window).OfType<DataGrid>().Single(g => ReferenceEquals(g.ItemsSource, search.Rows));
+            var rows = search.Rows.Skip(3).Take(2).ToList();
+            rows.ForEach(r => list.SelectedItems.Add(r));
+            return (search.Rows.Count, Press(), Press());
+
+            List<bool> Press()
+            {
+                KeyAudit.Play(list, Key.Space, ModifierKeys.None);
+                WpfHost.Pump(TimeSpan.FromMilliseconds(20));
+                return rows.ConvertAll(r => r.IsChecked);
+            }
+        });
+
+        Assert.True(shown >= 100, $"{shown} paquets");
+        Assert.Equal([true, true], ticked);
+        Assert.Equal([false, false], cleared);
     }
 
     /// <summary>

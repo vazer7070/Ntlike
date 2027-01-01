@@ -31,11 +31,12 @@
     <TextBlock DockPanel.Dock="Bottom" Text="{Binding MenuWarning}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
                Visibility="{Binding MenuWarning, Converter={StaticResource NullToVisibility}}" />
     <Grid>
-      <DataGrid ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}" SelectionMode="Single" AutomationProperties.Name="Images ajoutées au menu">
+      <DataGrid ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}" SelectionMode="Single" BeginningEdit="OnBeginningEdit" CellEditEnding="OnCellEditEnding"
+                AutomationProperties.Name="Images ajoutées au menu">
         <DataGrid.Columns>
           <DataGridTextColumn Header="Titre" Binding="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Width="1.2*" ElementStyle="{StaticResource CellText}" />
           <DataGridTextColumn Header="Image" Binding="{Binding File, UpdateSourceTrigger=PropertyChanged}" Width="1.6*" ElementStyle="{StaticResource CellText}" />
-          <DataGridTextColumn Header="Index" Binding="{Binding Index, UpdateSourceTrigger=PropertyChanged}" Width="70" ElementStyle="{StaticResource CellText}" />
+          <DataGridTextColumn Header="Index" Binding="{Binding Index, UpdateSourceTrigger=PropertyChanged}" SortMemberPath="IndexNumber" Width="70" ElementStyle="{StaticResource CellText}" />
           <DataGridTextColumn Header="Fichier de réponses" Binding="{Binding AnswerFile, UpdateSourceTrigger=PropertyChanged}" Width="1.4*" ElementStyle="{StaticResource CellText}" />
         </DataGrid.Columns>
       </DataGrid>

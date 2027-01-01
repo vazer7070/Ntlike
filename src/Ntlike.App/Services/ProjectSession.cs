@@ -134,6 +134,17 @@ public sealed partial class ProjectSession : ObservableObject
     /// <summary>Une page a changé le preset (voir <see cref="MarkDirty"/>).</summary>
     public event EventHandler<PresetChangedEventArgs>? PresetChanged;
 
+    /// <summary>Un preset ouvert ou enregistré est entré dans <see cref="AppSettings.RecentPresets"/>.</summary>
+    public event EventHandler? RecentPresetsChanged;
+
+    /// <summary>Retient un preset ouvert ou enregistré, et son dossier.</summary>
+    public void Remember(string path)
+    {
+        Settings.AddRecentPreset(path);
+        Settings.LastPresetDirectory = Path.GetDirectoryName(path);
+        RecentPresetsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Ouvre un preset.</summary>
     public void LoadPreset(Preset preset, string? path)
     {

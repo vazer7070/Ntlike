@@ -13,6 +13,7 @@ using Ntlike.App.ViewModels.Installed;
 using Ntlike.App.ViewModels.SecureBoot;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Deployment;
+using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Reports;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
@@ -265,10 +266,24 @@ public sealed partial class SecureBootViewModel : PageViewModel
         IReadOnlyList<ComputerReportEntry> entries = [];
         if (await Operation.RunAsync("Lecture des rapports", "Rapports", async (_, token) =>
                 entries = client is not null
-                    ? await Task.Run(() => FogReportSource.ReadAsync(client, preset: null, cancellationToken: token), token).ConfigureAwait(true)
+                    ? await ReadFogAsync(client, token).ConfigureAwait(true)
                     : (await Task.Run(() => FolderReports.Read(folder!, preset: null, cancellationToken: token), token).ConfigureAwait(true)).Entries).ConfigureAwait(true))
         {
             Fleet = SecureBootFleet.Of(entries);
+        }
+    }
+
+    /// <summary>Un serveur qui refuse ou ne répond plus est une erreur montrée, comme sur la page FOG.</summary>
+    private static async Task<IReadOnlyList<ComputerReportEntry>> ReadFogAsync(FogApiClient client, CancellationToken token)
+    {
+        try
+        {
+            return await Task.Run(() => FogReportSource.ReadAsync(client, preset: null, cancellationToken: token), token).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (FogErrors.IsExpected(ex) && !token.IsCancellationRequested)
+        {
+            var error = FogErrors.Describe(ex);
+            throw new SourceOperationException(error.Message, error.Detail, ex);
         }
     }
 

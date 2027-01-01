@@ -1,5 +1,6 @@
 using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.ViewModels.Linux;
+using Ntlike.Core.Linux.Settings;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Gui.Tests.Infrastructure;
@@ -14,7 +15,15 @@ internal sealed class LinuxSystemScenarios : IGuiScenarioSource
 
     public IEnumerable<GuiScenario> Scenarios { get; } =
     [
-        new("linux-systeme", static (host, _) => Open(host, Filled(), withImage: true)),
+        new("linux-systeme", static (host, _) =>
+        {
+            Open(host, Filled(), withImage: true);
+            var page = host.Get<LinuxSettingsViewModel>();
+            LinuxFilesScenarios.Wait(page.OnActivatedAsync());
+
+            // Un réglage que « Copier dans Valeurs » accepte.
+            page.SelectedRow = page.Rows.First(r => r.Entry is { } setting && LinuxSettingPreview.TryExpand(setting, null, [], out var values) && values.Values.Count > 0);
+        }),
         new("linux-navigateurs", static (host, _) =>
         {
             Open(host, Filled(), withImage: true);

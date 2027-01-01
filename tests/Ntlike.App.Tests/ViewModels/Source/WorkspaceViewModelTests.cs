@@ -506,4 +506,20 @@ public sealed class WorkspaceViewModelTests
         Assert.Null(bench.Session.Settings.LastSourcePath);
         Assert.False(page.ClearHistoryCommand.CanExecute(null));
     });
+
+    /// <summary>La barre du haut ouvre un preset sans quitter la page : le bouton n'attend pas qu'on y revienne.</summary>
+    [Fact]
+    public void AnOpenedPresetMakesTheHistoryClearableAgain() => UiThread.Run(async () =>
+    {
+        using var bench = new SourceTestBench();
+        bench.Session.Settings.AddRecentPreset(@"D:\a.ntlike.json");
+        var page = await ActivatedAsync(bench);
+        page.ClearHistoryCommand.Execute(null);
+        var told = 0;
+        page.ClearHistoryCommand.CanExecuteChanged += (_, _) => told += page.ClearHistoryCommand.CanExecute(null) ? 1 : 0;
+
+        bench.Session.Remember(@"D:\b.ntlike.json");
+
+        Assert.Equal(1, told);
+    });
 }

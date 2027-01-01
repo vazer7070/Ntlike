@@ -89,6 +89,26 @@ public sealed class LinuxFilesViewModelTests : IDisposable
         Assert.Equal(["/etc/hostname"], bench.Linux.Files.Remove);
     });
 
+    /// <summary>Les flèches suivent le rang de la ligne choisie, même quand ce sont les autres qui changent.</summary>
+    [Fact]
+    public void The_arrows_follow_the_lines_added_and_removed_around_the_chosen_one() => UiThread.Run(async () =>
+    {
+        using var bench = new LinuxBench();
+        var list = (await bench.OpenAsync<LinuxFilesViewModel>()).Removals;
+        list.Text = "/opt/un";
+        list.AddCommand.Execute(null);
+        list.Selection = [list.Rows[0]];
+        var told = 0;
+        list.MoveDownCommand.CanExecuteChanged += (_, _) => told++;
+        Assert.False(list.MoveDownCommand.CanExecute(null));
+
+        list.Text = "/opt/deux";
+        list.AddCommand.Execute(null);
+
+        Assert.True(list.MoveDownCommand.CanExecute(null));
+        Assert.Equal(1, told);
+    });
+
     [Fact]
     public void Added_and_replaced_files_are_shown_in_their_place() => UiThread.Run(async () =>
     {

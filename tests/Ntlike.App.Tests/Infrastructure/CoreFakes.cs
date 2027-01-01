@@ -218,6 +218,8 @@ public sealed class FakeFileSystem : IFileSystem
 
     public void WriteAllText(string path, string content, TextFileEncoding encoding) => AddFile(path, content);
 
+    public void WriteAllBytes(string path, byte[] content) => AddFile(path, Convert.ToHexString(content));
+
     public string ReadAllText(string path) =>
         Files.TryGetValue(Normalize(path), out var content) ? content : throw new FileNotFoundException(path);
 

@@ -21,13 +21,14 @@ public sealed partial class NetworkKitMenuRow : ObservableObject
     private string _file = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IndexNumber))]
     private string _index = "1";
 
     [ObservableProperty]
     private string _answerFile = string.Empty;
 
     /// <summary>Index écrit : 1 si la saisie n'est pas un nombre.</summary>
-    internal int IndexNumber => int.TryParse(Index.Trim(), out var number) && number > 0 ? number : 1;
+    public int IndexNumber => int.TryParse(Index.Trim(), out var number) && number > 0 ? number : 1;
 
     internal static NetworkKitMenuRow From(NetworkKitMenuEntry entry) => new()
     {

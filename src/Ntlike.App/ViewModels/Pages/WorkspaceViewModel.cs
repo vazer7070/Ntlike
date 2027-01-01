@@ -136,6 +136,7 @@ public sealed partial class WorkspaceViewModel : PageViewModel
         operation.IdleChanged += (_, _) => NotifyCommands();
         browse.LeftoversChanged += (_, _) => ShowLeftovers();
         session.PropertyChanged += OnSessionPropertyChanged;
+        session.RecentPresetsChanged += (_, _) => ClearHistoryCommand.NotifyCanExecuteChanged();
     }
 
     public override string Title => "Espace de travail";

@@ -45,7 +45,17 @@ internal sealed class LinuxPackagesScenarios : IGuiScenarioSource
             page.Installed.Rows.CollectionChanged += (_, _) => page.Installed.Selection = page.Installed.Rows.Where(r => r.Name == "libreoffice-common").ToList();
         })
         {
-            Services = static services => services.AddSingleton<ILinuxRootReader>(new FakeLinuxRootReader(_ => LinuxRootSamples.UbuntuDesktop())),
+            Services = static services => services.AddSingleton<ILinuxRootReader>(new FakeLinuxRootReader(_ => Desktop())),
         },
     ];
+
+    /// <summary>Le poste d'exemple, avec une application Flatpak déjà installée.</summary>
+    private static FakeLinuxRoot Desktop()
+    {
+        const string application = "/var/lib/flatpak/app/org.libreoffice.LibreOffice/x86_64/stable";
+        return LinuxRootSamples.UbuntuDesktop()
+            .Link(application + "/active", "9f2c")
+            .File(application + "/9f2c/metadata", "[Application]\nname=org.libreoffice.LibreOffice\nruntime=org.freedesktop.Platform/x86_64/24.08\n")
+            .File(application + "/9f2c/files/bin/soffice", new byte[310_000]);
+    }
 }

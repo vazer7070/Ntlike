@@ -44,6 +44,7 @@ internal static class Program
         var failures = 0;
         try
         {
+            GuiSession.IsPatient = true;
             var pages = List(Option(args, "--pages"));
             var scenarios = List(Option(args, "--scenarios") ?? $"{GuiScenario.Empty},{GuiScenario.Image}").Select(GuiScenario.Get).ToList();
             foreach (var size in List(Option(args, "--sizes") ?? DefaultSizes).Select(ParseSize))
@@ -77,7 +78,7 @@ internal static class Program
                 continue;
             }
 
-            foreach (var result in session.Show(page))
+            foreach (var result in session.Show(page, layout: true))
             {
                 var file = $"{result.Name}-{scenario}-{size.Width:0}x{size.Height:0}";
                 session.Capture(Path.Combine(folder, file + ".png"));

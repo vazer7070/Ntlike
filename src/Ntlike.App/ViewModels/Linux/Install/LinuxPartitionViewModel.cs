@@ -192,6 +192,7 @@ public sealed partial class LinuxPartitionsViewModel : ObservableObject
     private readonly Action _changed;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(MoveUpCommand), nameof(MoveDownCommand))]
     private IReadOnlyList<LinuxPartitionViewModel> _rows = [];
 
     [ObservableProperty]
@@ -240,10 +241,14 @@ public sealed partial class LinuxPartitionsViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    private bool CanMoveUp(LinuxPartitionViewModel? row) => row is not null && _list().IndexOf(row.Model) > 0;
+
+    private bool CanMoveDown(LinuxPartitionViewModel? row) => row is not null && _list() is var list && list.IndexOf(row.Model) is >= 0 and var index && index < list.Count - 1;
+
+    [RelayCommand(CanExecute = nameof(CanMoveUp))]
     private void MoveUp(LinuxPartitionViewModel? row) => Move(row, -1);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanMoveDown))]
     private void MoveDown(LinuxPartitionViewModel? row) => Move(row, 1);
 
     private void Move(LinuxPartitionViewModel? row, int offset)

@@ -70,8 +70,14 @@ public sealed partial class ContentRow : ObservableObject
 
     public string? Version { get; init; }
 
+    /// <summary>Ordre de la colonne : les nombres comme des nombres.</summary>
+    public NaturalText? VersionOrder => NaturalText.Of(Version);
+
     /// <summary>Nom publié d'un pilote tiers (<c>oem12.inf</c>).</summary>
     public string? PublishedName { get; init; }
+
+    /// <summary>Ordre de la colonne : les nombres comme des nombres.</summary>
+    public NaturalText? PublishedOrder => NaturalText.Of(PublishedName);
 
     public long? SizeBytes { get; init; }
 

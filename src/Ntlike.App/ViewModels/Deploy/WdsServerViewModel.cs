@@ -37,6 +37,9 @@ public sealed record WdsImageRow(WdsServerImage Image)
 
     public string? Version => Image.Version;
 
+    /// <summary>Ordre de la colonne : les nombres comme des nombres.</summary>
+    public NaturalText? VersionOrder => NaturalText.Of(Version);
+
     public string StateText => Image.Enabled switch
     {
         true => "Active",

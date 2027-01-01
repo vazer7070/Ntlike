@@ -34,6 +34,9 @@ internal sealed class LinuxFilesScenarios : IGuiScenarioSource
         new("linux-fichiers-recherche", static (host, _) =>
         {
             Open(host, CreatePreset());
+
+            // Deux systèmes : celui des fichiers montrés se choisit.
+            host.Session.LinuxImage = LinuxSystemSample.TwoSystems;
             var explorer = host.Get<LinuxFilesViewModel>().Explorer;
             Wait(explorer.OpenAsync());
             explorer.Query = "*.desktop";

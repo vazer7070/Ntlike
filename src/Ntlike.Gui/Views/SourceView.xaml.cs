@@ -85,6 +85,8 @@ public partial class SourceView : UserControl
     /// <summary>Le clic droit choisit la ligne ; ailleurs que sur une ligne, il n'y a pas de menu.</summary>
     private void OnEditionMenu(object sender, ContextMenuEventArgs e)
     {
+        EditionsGrid.ContextMenu!.DataContext = DataContext;
+
         // Au clavier, la ligne choisie est la bonne.
         if (e.CursorLeft < 0)
         {
@@ -120,7 +122,6 @@ public partial class SourceView : UserControl
             menu.Closed -= Restore;
             menu.ClearValue(ContextMenu.PlacementProperty);
             menu.ClearValue(ContextMenu.PlacementTargetProperty);
-            menu.ClearValue(DataContextProperty);
         }
     }
 

@@ -49,7 +49,8 @@
                 <StackPanel Orientation="Horizontal">
                   <ComboBox Style="{StaticResource ChoiceBox}" MinWidth="140" ItemsSource="{Binding Moments}" SelectedValue="{Binding When}" AutomationProperties.Name="Quand" />
                   <StackPanel Orientation="Horizontal" Visibility="{Binding IsOnce, Converter={StaticResource BoolToVisibility}}">
-                    <DatePicker SelectedDate="{Binding Date}" Margin="8,0,0,0" Height="32" Padding="4,0" VerticalAlignment="Center" VerticalContentAlignment="Center" BorderBrush="{StaticResource BorderStrongBrush}" AutomationProperties.Name="Date">
+                    <!-- Sans langue écrite ici, le calendrier suit celle de Windows : « 03/02/2031 » y devient le 2 mars. -->
+                    <DatePicker Language="fr-FR" SelectedDate="{Binding Date}" Margin="8,0,0,0" Height="32" Padding="4,0" VerticalAlignment="Center" VerticalContentAlignment="Center" BorderBrush="{StaticResource BorderStrongBrush}" AutomationProperties.Name="Date">
                       <DatePicker.Resources>
                         <Style TargetType="Button" />
                       </DatePicker.Resources>

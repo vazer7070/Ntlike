@@ -365,6 +365,8 @@ public class UnattendViewModelTests
 
         page.Disk.AddPartitionCommand.Execute(null);
         var added = page.Disk.Partitions[2];
+        Assert.Equal([false, true, true, true], page.Disk.Partitions.Select(page.Disk.MoveUpCommand.CanExecute));
+        Assert.Equal([true, true, true, false], page.Disk.Partitions.Select(page.Disk.MoveDownCommand.CanExecute));
         added.Label = "Données";
         added.Letter = "d:";
         added.Size = "2048";

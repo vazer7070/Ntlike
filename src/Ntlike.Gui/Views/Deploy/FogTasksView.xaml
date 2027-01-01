@@ -61,7 +61,7 @@
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTextColumn Header="Date" Binding="{Binding When}" Width="130" ElementStyle="{StaticResource CellText}" />
+          <DataGridTextColumn Header="Date" Binding="{Binding When}" SortMemberPath="WhenOrder" Width="130" ElementStyle="{StaticResource CellText}" />
         </DataGrid.Columns>
       </DataGrid>
       <TextBlock Text="Aucune tâche" Style="{StaticResource EmptyText}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />

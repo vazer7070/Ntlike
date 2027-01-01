@@ -37,7 +37,7 @@
         <DataGrid Margin="0,8,0,0" ItemsSource="{Binding Settings}" MinHeight="140" AutomationProperties.Name="Réglages gardés">
           <DataGrid.Columns>
             <DataGridTextColumn Header="Réglage" Binding="{Binding Name, Mode=OneWay}" Width="1.2*" IsReadOnly="True" ElementStyle="{StaticResource ValueCell}" />
-            <DataGridTextColumn Header="Valeur" Binding="{Binding Value}" Width="*" ElementStyle="{StaticResource ValueCell}" />
+            <DataGridTextColumn Header="Valeur" Binding="{Binding Value}" SortMemberPath="ValueOrder" Width="*" ElementStyle="{StaticResource ValueCell}" />
             <DataGridTemplateColumn Width="46" CanUserResize="False">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>

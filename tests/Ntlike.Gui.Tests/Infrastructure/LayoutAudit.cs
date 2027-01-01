@@ -45,21 +45,24 @@ internal static class LayoutAudit
     /// <summary>Descendants visuels affichés, l'élément lui-même compris.</summary>
     public static IEnumerable<FrameworkElement> VisibleElements(DependencyObject root)
     {
-        if (root is UIElement { IsVisible: false })
+        // Une pile plutôt qu'un appel par niveau : les parcours de la fenêtre lisent cet arbre des dizaines de milliers de fois.
+        var waiting = new Stack<DependencyObject>();
+        waiting.Push(root);
+        while (waiting.TryPop(out var node))
         {
-            yield break;
-        }
-
-        if (root is FrameworkElement element)
-        {
-            yield return element;
-        }
-
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            foreach (var descendant in VisibleElements(VisualTreeHelper.GetChild(root, i)))
+            if (node is UIElement { IsVisible: false })
             {
-                yield return descendant;
+                continue;
+            }
+
+            if (node is FrameworkElement element)
+            {
+                yield return element;
+            }
+
+            for (var i = VisualTreeHelper.GetChildrenCount(node) - 1; i >= 0; i--)
+            {
+                waiting.Push(VisualTreeHelper.GetChild(node, i));
             }
         }
     }

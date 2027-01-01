@@ -1,4 +1,5 @@
 using Ntlike.App.Services.Source;
+using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.SecureBoot;
 
 namespace Ntlike.App.ViewModels.SecureBoot;
@@ -36,6 +37,9 @@ public sealed class BootAuditRowViewModel(string source, BootAuditRow row)
     public string SignedBy => Row.File.SignedBy;
 
     public string Level => Row.File.Level;
+
+    /// <summary>Tri de la colonne « Niveau » : SVN 9.0 avant SVN 10.0.</summary>
+    public NaturalText? LevelOrder => NaturalText.Of(Level);
 
     /// <summary>Architecture, version, empreinte et premier problème de signature.</summary>
     public string Details { get; } = string.Join('\n', new[]

@@ -9,6 +9,7 @@ using System.Windows.Data;
 using System.Windows.Threading;
 using Ntlike.App.ViewModels.Deploy;
 using Ntlike.App.ViewModels.Pages;
+using Ntlike.App.ViewModels.Registry;
 using Ntlike.App.ViewModels.Remove;
 using Ntlike.Gui.Infrastructure;
 
@@ -24,6 +25,12 @@ internal sealed class ChoiceAudit
     /// <summary>Contrôles essayés pour une même propriété d'une même page : les lignes suivantes d'un tableau ont le même modèle.</summary>
     private const int PerProperty = 3;
 
+    /// <summary>Une liste plus longue est un catalogue : ses lignes montrent toutes la même chose.</summary>
+    private const int LongList = 25;
+
+    /// <summary>Un choix peut en montrer un autre, qui en montre un troisième.</summary>
+    private const int MaximumDepth = 3;
+
     private const string Password = "Essai é 1";
 
     /// <summary>Un choix peut attendre la fin d'un calcul fait en arrière-plan, comme les dépendances d'un paquet Linux.</summary>
@@ -32,6 +39,7 @@ internal sealed class ChoiceAudit
     private readonly Dictionary<string, int> _tried = new(StringComparer.Ordinal);
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _kinds = new(StringComparer.Ordinal);
+    private int _depth;
 
     /// <summary>Contrôles essayés, par type.</summary>
     public IReadOnlyDictionary<string, int> Kinds => _kinds;
@@ -41,17 +49,35 @@ internal sealed class ChoiceAudit
 
     /// <summary>Essaie ce que <paramref name="root"/> montre et qui ne l'a pas encore été ; un choix peut faire apparaître d'autres contrôles.</summary>
     /// <param name="root">Fenêtre ou page.</param>
-    /// <param name="page">Nom de la page et de son état.</param>
+    /// <param name="page">Nom de la page : un contrôle présent dans plusieurs de ses états n'est essayé qu'une fois.</param>
     /// <param name="scenario">Scénario affiché, pour les problèmes.</param>
-    public void TryAll(DependencyObject root, string page, string scenario)
+    /// <param name="type">Essaie les champs affichés : un choix peut en montrer d'autres.</param>
+    public void TryAll(DependencyObject root, string page, string scenario, Action? type = null)
     {
         ArgumentNullException.ThrowIfNull(root);
-        while (LayoutAudit.VisibleElements(root).Select(e => Find(e, page)).FirstOrDefault(c => c is not null) is { } choice)
+        TryAll(root, page, scenario, type, new HashSet<FrameworkElement>());
+    }
+
+    /// <param name="shown">Déjà montrés avant le choix en cours : leur tour viendra, et l'un d'eux pourrait fermer ce que ce choix vient d'ouvrir.</param>
+    private void TryAll(DependencyObject root, string page, string scenario, Action? type, IReadOnlySet<FrameworkElement> shown)
+    {
+        for (var found = true; found;)
         {
+            found = false;
+            foreach (var choice in LayoutAudit.VisibleElements(root).Where(e => !shown.Contains(e)).ToList().Select(e => e.IsVisible ? Find(e, page, scenario) : null).OfType<Choice>())
+            {
+                found = true;
+                Report(choice);
+            }
+        }
+
+        void Report(Choice choice)
+        {
+            var before = choice is { IsFirst: true, Element: ToggleButton or Selector or Expander } ? LayoutAudit.VisibleElements(root).ToHashSet() : [];
             string? problem;
             try
             {
-                problem = Try(choice);
+                problem = Try(choice, () => Reveal(before));
             }
             catch (Exception exception) when (exception is InvalidOperationException or TargetInvocationException or ElementNotEnabledException)
             {
@@ -63,9 +89,35 @@ internal sealed class ChoiceAudit
                 Problems.Add($"{page} ({scenario}), « {choice.Name} », {choice.Property} : {problem}");
             }
         }
+
+        // Le choix est fait et pas encore défait : ce qu'il montre ne se verra peut-être nulle part ailleurs.
+        void Reveal(IReadOnlySet<FrameworkElement> before)
+        {
+            if (_depth >= MaximumDepth)
+            {
+                return;
+            }
+
+            _depth++;
+            try
+            {
+                foreach (var section in LayoutAudit.VisibleElements(root).OfType<Expander>().Where(e => !e.IsExpanded && !before.Contains(e)).ToList())
+                {
+                    section.IsExpanded = true;
+                }
+
+                Settle();
+                type?.Invoke();
+                TryAll(root, page, scenario, type, before);
+            }
+            finally
+            {
+                _depth--;
+            }
+        }
     }
 
-    private Choice? Find(FrameworkElement element, string page)
+    private Choice? Find(FrameworkElement element, string page, string scenario)
     {
         if (!element.IsEnabled)
         {
@@ -90,10 +142,14 @@ internal sealed class ChoiceAudit
             return null;
         }
 
+        // Le journal et la barre de titre sont les mêmes sur toutes les pages.
+        page = ButtonAudit.ViewOf(element) == nameof(MainWindow) ? nameof(MainWindow) : page;
         var bound = $"{source.GetType().Name}.{sourceProperty.Name}";
         var name = AutomationProperties.GetName(element) is { Length: > 0 } label ? label : (element as ContentControl)?.Content as string ?? string.Empty;
         var kind = element.GetType().Name;
         var key = $"{page}|{kind}|{bound}";
+        WindowWalk.Note("choix " + key, scenario);
+        WindowWalk.Reach(element, kind, expression.ParentBinding);
         if (_names.Contains($"{key}|{name}") || _tried.GetValueOrDefault(key) >= PerProperty)
         {
             return null;
@@ -102,11 +158,11 @@ internal sealed class ChoiceAudit
         _names.Add($"{key}|{name}");
         _tried[key] = _tried.GetValueOrDefault(key) + 1;
         _kinds[kind] = _kinds.GetValueOrDefault(kind) + 1;
-        return new Choice(element, expression, source, sourceProperty, bound, name);
+        return new Choice(element, expression, source, sourceProperty, bound, name, _tried[key] == 1);
     }
 
     /// <summary>Fait le geste, puis le défait.</summary>
-    private static string? Try(Choice choice)
+    private static string? Try(Choice choice, Action reveal)
     {
         switch (choice.Element)
         {
@@ -116,7 +172,7 @@ internal sealed class ChoiceAudit
                 Pattern<ISelectionItemProvider>(radio, PatternInterface.SelectionItem).Select();
                 return Compare(choice, () => radio.IsChecked) ?? (Waits(() => radio.IsChecked == true) ? null : "le clic ne change rien");
             case ToggleButton toggle:
-                return Switch(choice, () => toggle.IsChecked, () => Pattern<IToggleProvider>(toggle, PatternInterface.Toggle).Toggle());
+                return Switch(choice, () => toggle.IsChecked, () => Pattern<IToggleProvider>(toggle, PatternInterface.Toggle).Toggle(), reveal);
             case Expander expander:
                 return Switch(choice, () => expander.IsExpanded, () =>
                 {
@@ -129,9 +185,9 @@ internal sealed class ChoiceAudit
                     {
                         peer.Expand();
                     }
-                });
+                }, reveal);
             case Selector { Items.Count: > 1 } list:
-                return Pick(choice, list);
+                return Pick(choice, list, reveal);
             case PasswordBox box:
             {
                 var before = box.Password;
@@ -164,7 +220,7 @@ internal sealed class ChoiceAudit
     }
 
     /// <summary>Contrôle à deux états : un clic le change, un second le remet.</summary>
-    private static string? Switch(Choice choice, Func<bool?> read, Action click)
+    private static string? Switch(Choice choice, Func<bool?> read, Action click, Action reveal)
     {
         var before = read();
         var refused = IsRefusal(choice.Source);
@@ -174,12 +230,22 @@ internal sealed class ChoiceAudit
             return problem;
         }
 
-        if (!Waits(() => read() != before))
+        if (IsElsewhere(choice))
+        {
+            return null;
+        }
+
+        if (refused ? read() == before : !Waits(() => read() != before))
         {
             return refused || IsRefusal(choice.Source) ? null : "le clic ne change rien";
         }
 
-        if (!choice.Element.IsVisible || !choice.Element.IsEnabled)
+        if (choice.IsFirst)
+        {
+            reveal();
+        }
+
+        if (IsElsewhere(choice) || !choice.Element.IsEnabled)
         {
             return null;
         }
@@ -188,17 +254,43 @@ internal sealed class ChoiceAudit
         return Compare(choice, () => read());
     }
 
-    /// <summary>Prend l'élément suivant de la liste, puis revient au premier choix.</summary>
-    private static string? Pick(Choice choice, Selector list)
+    /// <summary>Prend l'élément suivant de la liste, puis les autres si elle est courte, puis revient au premier choix.</summary>
+    private static string? Pick(Choice choice, Selector list, Action reveal)
     {
-        var before = list.SelectedIndex;
-        var next = Enumerable.Range(1, list.Items.Count).Select(i => (before + i) % list.Items.Count)
-            .FirstOrDefault(i => list.ItemContainerGenerator.ContainerFromIndex(i) is not UIElement { IsVisible: false } and not UIElement { IsEnabled: false }, before);
-        if (next == before)
+        var (before, count) = (list.SelectedIndex, list.Items.Count);
+        string? problem = null;
+        var isShort = choice.IsFirst && list is ComboBox && count <= LongList;
+        foreach (var next in Enumerable.Range(1, count).Select(i => (before + i) % count).Where(IsOffered).Take(isShort ? count : 1).ToList())
         {
-            return null;
+            problem ??= Pick(choice, list, next);
+            if (isShort && IsSame())
+            {
+                reveal();
+            }
+
+            // Le choix a pu remplacer la ligne, et cette liste avec elle.
+            if (!IsSame())
+            {
+                return problem;
+            }
         }
 
+        if (before >= 0)
+        {
+            list.SetCurrentValue(Selector.SelectedIndexProperty, before);
+            Settle();
+        }
+
+        return problem;
+
+        bool IsSame() => !IsElsewhere(choice) && list is { IsEnabled: true, HasItems: true } && list.Items.Count == count;
+
+        bool IsOffered(int index) =>
+            index != before && list.ItemContainerGenerator.ContainerFromIndex(index) is not UIElement { IsVisible: false } and not UIElement { IsEnabled: false };
+    }
+
+    private static string? Pick(Choice choice, Selector list, int next)
+    {
         var item = list.Items[next];
         var wanted = choice.Expression.TargetProperty == Selector.SelectedIndexProperty ? next
             : choice.Expression.TargetProperty == Selector.SelectedValueProperty && list.SelectedValuePath is { Length: > 0 } path ? item?.GetType().GetProperty(path)?.GetValue(item)
@@ -216,12 +308,6 @@ internal sealed class ChoiceAudit
             return "le choix n'arrive pas au programme";
         }
 
-        if (before >= 0 && before < list.Items.Count && list is { IsVisible: true, IsEnabled: true })
-        {
-            list.SetCurrentValue(Selector.SelectedIndexProperty, before);
-            Settle();
-        }
-
         return null;
     }
 
@@ -233,18 +319,22 @@ internal sealed class ChoiceAudit
 
         // La ligne dit « Conservé pour … » ; un second clic retire la demande.
         ComponentRow row => row.IsKept,
+        ServiceRow row => row.IsKept,
         FogHostsViewModel hosts => hosts.Hosts.Count == 0,
         FogReportsViewModel reports => reports.Rows.Count == 0,
         _ => false,
     };
 
+    /// <summary>La page a retiré la ligne, ou la liste s'est rangée et ce contrôle en montre une autre.</summary>
+    private static bool IsElsewhere(Choice choice) =>
+        choice.Expression.Status != BindingStatus.Active || !ReferenceEquals(choice.Expression.ResolvedSource, choice.Source) || !choice.Element.IsVisible;
+
     /// <summary>Écart entre le contrôle et le programme après le geste.</summary>
     private static string? Compare(Choice choice, Func<object?> read)
     {
         Settle(choice.Expression.ParentBinding.Delay);
-        if (choice.Expression.Status != BindingStatus.Active)
+        if (IsElsewhere(choice))
         {
-            // La page a remplacé la ligne.
             return null;
         }
 
@@ -287,5 +377,5 @@ internal sealed class ChoiceAudit
         Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.Background);
     }
 
-    private sealed record Choice(FrameworkElement Element, BindingExpression Expression, object Source, PropertyInfo SourceProperty, string Property, string Name);
+    private sealed record Choice(FrameworkElement Element, BindingExpression Expression, object Source, PropertyInfo SourceProperty, string Property, string Name, bool IsFirst);
 }

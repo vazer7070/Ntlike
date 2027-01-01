@@ -22,6 +22,7 @@ public static class FogErrors
         or HttpRequestException
         or SocketException
         or IOException
+        or InvalidDataException
         or UnauthorizedAccessException
         or TimeoutException
         or InvalidOperationException
