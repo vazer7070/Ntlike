@@ -547,6 +547,20 @@ public sealed class PowerShellScriptExporterTests
         Assert.DoesNotContain("-ContinueOnItemError", calls[3]);
         Assert.Contains("/Remove-Driver /Driver:\"__NTLIKE_ITEM__\"", calls[4]);
         Assert.Contains("-Patterns @()", calls[5]);
+        Assert.DoesNotContain("-Unlisted", string.Join('\n', calls));
+    }
+
+    [Theory]
+    [InlineData("*RemoteDesktop*", true)]
+    [InlineData("TelnetClient", false)]
+    public void Feature_dism_never_lists_is_read_only_when_a_pattern_names_it(string pattern, bool isRead)
+    {
+        var script = Exporter.Export(TestPlans.Plan(TestPlans.Step("features", new DisableFeaturesAction(@"C:\NTLike\Mount\Install", [pattern, "!*Gateway*"]))));
+
+        ScriptChecks.AssertPowerShell51(script);
+        Assert.Equal(
+            isRead,
+            script.Contains("-Unlisted @('/Image:\"C:\\NTLike\\Mount\\Install\" /Get-FeatureInfo /FeatureName:\"Microsoft-RemoteDesktopConnection\" /English /LogPath:\"C:\\NTLike\\Logs\\dism.log\"')", StringComparison.Ordinal));
     }
 
     [Fact]

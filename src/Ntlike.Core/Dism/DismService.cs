@@ -186,7 +186,20 @@ public sealed class DismService : IDismService
     public async Task<IReadOnlyList<FeatureInfo>> GetFeaturesAsync(DismImageRef image, CancellationToken cancellationToken = default)
     {
         var result = await RunAsync(DismArgs.GetFeatures(image), null, null, cancellationToken).ConfigureAwait(false);
-        return FeatureParser.Parse(result.Output);
+        List<FeatureInfo> features = [.. FeatureParser.Parse(result.Output)];
+        foreach (var name in DismArgs.UnlistedFeatures.Where(name => !features.Exists(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase))).ToList())
+        {
+            try
+            {
+                features.AddRange(FeatureParser.Parse((await RunAsync(DismArgs.GetFeatureInfo(image, name), null, null, cancellationToken).ConfigureAwait(false)).Output));
+            }
+            catch (DismException)
+            {
+                // Inconnue de cette image (0x800F080C).
+            }
+        }
+
+        return features;
     }
 
     public async Task<IReadOnlyList<PackageInfo>> GetPackagesAsync(DismImageRef image, CancellationToken cancellationToken = default)

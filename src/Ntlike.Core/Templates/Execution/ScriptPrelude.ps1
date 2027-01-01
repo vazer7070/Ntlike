@@ -1829,6 +1829,7 @@ function Invoke-NtlDismPatternRemoval {
         [AllowEmptyCollection()][string[]]$Patterns = @(),
         [AllowEmptyCollection()][string[]]$Protected = @(),
         [Parameter(Mandatory = $true)][string]$ListArguments,
+        [AllowEmptyCollection()][string[]]$Unlisted = @(),
         [Parameter(Mandatory = $true)][string]$RemoveTemplate,
         [string]$RemoveVerb = 'Traiter',
         [string]$Description = 'Action DISM dynamique',
@@ -1859,6 +1860,21 @@ function Invoke-NtlDismPatternRemoval {
         return
     }
     $items = ConvertFrom-NtlDismList -Lines $script:NtlLastOutput
+    # Ce que DISM décrit par son nom sans le lister ; une erreur : inconnu de cette image.
+    foreach ($arguments in $Unlisted) {
+        try {
+            Invoke-NtlProcess -FileName $script:NtlDism -Arguments $arguments -Description ('Lister les ' + $Label) -Quiet
+        }
+        catch [System.OperationCanceledException] {
+            throw
+        }
+        catch {
+            continue
+        }
+        foreach ($item in (ConvertFrom-NtlDismList -Lines $script:NtlLastOutput)) {
+            [void]$items.Add($item)
+        }
+    }
     $selected = New-Object System.Collections.ArrayList
     $seen = @{}
     foreach ($item in $items) {

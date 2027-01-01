@@ -487,6 +487,7 @@ public class DismServiceTests
             .Returns(0, DismSamples.Read("get-provisionedappxpackages.txt"))
             .Returns(0, DismSamples.Read("get-capabilities.txt"))
             .Returns(0, DismSamples.Read("get-features-list.txt"))
+            .Returns(0, DismSamples.Read("get-featureinfo.txt"))
             .Returns(0, DismSamples.Read("get-packages-sa.txt"))
             .Returns(0, DismSamples.Read("get-drivers.txt"))
             .Returns(0, DismSamples.Read("get-drivers.txt"));
@@ -503,6 +504,7 @@ public class DismServiceTests
                 @"/Image:""C:\NTLike\Mount\Install"" /Get-ProvisionedAppxPackages /English",
                 @"/Image:""C:\NTLike\Mount\Install"" /Get-Capabilities /English",
                 @"/Image:""C:\NTLike\Mount\Install"" /Get-Features /English",
+                @"/Image:""C:\NTLike\Mount\Install"" /Get-FeatureInfo /FeatureName:""Microsoft-RemoteDesktopConnection"" /English",
                 @"/Image:""C:\NTLike\Mount\Install"" /Get-Packages /English",
                 @"/Image:""C:\NTLike\Mount\Install"" /Get-Drivers /English",
                 "/Online /Get-Drivers /All /English",
@@ -511,6 +513,7 @@ public class DismServiceTests
         Assert.Equal("Microsoft.WindowsCalculator", appx[0].DisplayName);
         Assert.Equal("App.StepsRecorder~~~~0.0.1.0", capabilities[0].Name);
         Assert.Equal("Printing-PrintToPDFServices-Features", features[0].Name);
+        Assert.Equal(("Microsoft-RemoteDesktopConnection", FeatureState.Enabled), (features[^1].Name, features[^1].State));
         Assert.Equal(InstallState.InstallPending, Assert.Single(packages).State);
         Assert.Equal("oem0.inf", drivers[0].PublishedName);
     }
@@ -523,7 +526,26 @@ public class DismServiceTests
 
         await service.GetFeaturesAsync(DismImageRef.Offline(@"C:\M"));
 
-        Assert.Equal(@"/Image:""C:\M"" /Get-Features /English /ScratchDir:""D:\Scratch""", runner.LastArguments);
+        Assert.Equal(@"/Image:""C:\M"" /Get-Features /English /ScratchDir:""D:\Scratch""", runner.Requests[0].Arguments);
         Assert.Equal(@"D:\", runner.Requests[0].WorkingDirectory);
+    }
+
+    /// <summary>Une image qui n'a pas la fonctionnalité que DISM ne liste pas le dit par une erreur ; un DISM qui la listerait n'est pas interrogé deux fois.</summary>
+    [Fact]
+    public async Task UnlistedFeature_IsLeftOutWhenUnknownAndNeverAskedTwice()
+    {
+        var (service, runner) = Create();
+        runner
+            .Returns(0, DismSamples.Read("get-features-list.txt"))
+            .Returns(unchecked((int)0x800F080C), "\r\nError: 0x800f080c\r\n\r\nFeature name Microsoft-RemoteDesktopConnection is unknown.\r\n")
+            .Returns(0, "Feature Name : Microsoft-RemoteDesktopConnection\r\nState : Disabled\r\n\r\n" + Ok);
+
+        var without = await service.GetFeaturesAsync(DismImageRef.Online);
+        var listed = await service.GetFeaturesAsync(DismImageRef.Online);
+
+        Assert.NotEmpty(without);
+        Assert.DoesNotContain(without, f => f.Name.Contains("RemoteDesktop", StringComparison.Ordinal));
+        Assert.Equal(FeatureState.Disabled, Assert.Single(listed).State);
+        Assert.Equal(3, runner.Requests.Count);
     }
 }

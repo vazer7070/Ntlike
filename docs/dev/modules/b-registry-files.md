@@ -444,6 +444,7 @@ Chemins des problèmes : `registry.tweaks[i]`, `registry.regFiles[i]`, `registry
 | `Registry/RegFileParserTests.cs` | Tous les types, sections, continuations, encodages, diagnostics, aller-retour avec `RegFileWriter`. |
 | `Registry/RegistryValueEncoderTests.cs`, `WindowsEditionsTests.cs`, `UserClassesHookBuilderTests.cs` | Encodage, familles d'éditions, extrait de première ouverture de session (PowerShell 5.1). |
 | `Registry/TweakCatalogTests.cs`, `ServiceCatalogTests.cs` | Intégrité des catalogues (identifiants canoniques, textes, références, opérations traduisibles). |
+| `Registry/PolicyDefinitionsTests.cs` | Stratégies des catalogues comparées à celles de Windows 11 25H2 (`TestData/Policies` : relevé « politiques » de `Get-ImageInventory.ps1`, par classe et par clé) et, sous Windows, à ses propres fichiers ADMX, données comprises. |
 | `Registry/CbsPackagesTests.cs`, `RegCommandsTests.cs`, `RegFileWriterTests.cs` | Démasquage CBS (registre en mémoire), commandes de ruches, écriture des .reg (noms de clés contenant `/`). |
 | `Registry/SensitiveRegistryOperationTests.cs` | Donnée sensible : masquée dans tous les messages, indicateur conservé par toutes les copies, preset. |
 | `Additions/AdditionFormatTests.cs`, `AdditionsPlannerTests.cs` | Formats binaires (certificat, .lnk, `Registry.pol`, police), pare-feu, XML ; planification, scripts et extraits exécutés. |

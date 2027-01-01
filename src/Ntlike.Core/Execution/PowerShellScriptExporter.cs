@@ -1282,9 +1282,9 @@ public sealed class PowerShellScriptExporter
                 return;
             }
 
-            var list = DismPatternMatcher.ListArguments(action) + " /English"
-                       + (action is RemoveProvisionedAppxAction ? string.Empty : " /Format:List")
-                       + " " + CommandLine.Option("LogPath", _plan.Layout.DismLogFile);
+            var log = " " + CommandLine.Option("LogPath", _plan.Layout.DismLogFile);
+            var list = DismPatternMatcher.ListArguments(action) + " /English" + (action is RemoveProvisionedAppxAction ? string.Empty : " /Format:List") + log;
+            var unlisted = DismPatternMatcher.UnlistedArguments(action).Select(a => a + " /English" + log).ToList();
             var template = DismPatternMatcher.RemoveArguments(action, ItemPlaceholder, _plan.Layout);
             if (Comments)
             {
@@ -1297,6 +1297,7 @@ public sealed class PowerShellScriptExporter
                 .Append(" -Patterns ").Append(StringArray(DismPatternMatcher.NormalizePatterns(action.Patterns)))
                 .Append(action.Protected.Count == 0 ? string.Empty : " -Protected " + StringArray(action.Protected.Select(p => $"{p.Purpose}|{p.Pattern}").ToList()))
                 .Append(" -ListArguments ").Append(Literal(list))
+                .Append(unlisted.Count == 0 ? string.Empty : " -Unlisted " + StringArray(unlisted))
                 .Append(" -RemoveTemplate ").Append(Literal(template))
                 .Append(" -RemoveVerb ").Append(Literal(ActionText.ItemVerb(action)))
                 .Append(" -Description ").Append(Literal(Mask(ActionText.Title(action))));

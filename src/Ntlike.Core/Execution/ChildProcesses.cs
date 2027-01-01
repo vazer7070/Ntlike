@@ -28,7 +28,7 @@ internal sealed class ChildProcesses : IDisposable
 
     /// <summary>Rattache un programme jusqu'à <see cref="Dispose"/> ; sans effet hors de Windows, ou si Windows le refuse.</summary>
     /// <param name="process">Programme lancé.</param>
-    /// <param name="processors">Processeurs qui lui sont laissés, ainsi qu'à ses descendants (sous Linux aussi) ; null : tous.</param>
+    /// <param name="processors">Processeurs qui lui sont laissés, ainsi qu'à ses descendants ; null : tous.</param>
     public static ChildProcesses Attach(Process process, int? processors = null)
     {
         var affinity = Affinity(process, processors);
@@ -68,8 +68,8 @@ internal sealed class ChildProcesses : IDisposable
     }
 
     /// <summary>
-    /// Masque des premiers processeurs que le programme peut utiliser ; 0 s'il les garde tous. Sous Linux, le programme le reçoit aussitôt et le transmet à
-    /// ceux qu'il lance ensuite.
+    /// Masque des premiers processeurs que le programme peut utiliser ; 0 s'il les garde tous. Le programme le reçoit aussitôt et le transmet à ceux qu'il lance
+    /// ensuite. Sous Windows, son « job » le fixe aussi, pour qu'aucun ne reprenne les autres ; seul, il laissait tous les processeurs à dism.exe.
     /// </summary>
     private static nint Affinity(Process process, int? processors)
     {
@@ -92,9 +92,13 @@ internal sealed class ChildProcesses : IDisposable
                 return 0;
             }
 
-            if (OperatingSystem.IsLinux())
+            try
             {
                 process.ProcessorAffinity = (nint)kept;
+            }
+            catch (Win32Exception) when (OperatingSystem.IsWindows())
+            {
+                // Refusé quand le « job » de NTLike lui-même fixe les processeurs : celui du programme les réduit encore.
             }
 
             return (nint)kept;

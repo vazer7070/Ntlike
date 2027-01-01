@@ -243,6 +243,60 @@ try {
             }
         }
     }
+    Write-List 'reglages' {
+        # Programmes de l'image qui nomment chaque valeur écrite par les catalogues : si aucun ne le fait, rien ne la lit sans doute.
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+public static class NtlikeNames
+{
+    public static SortedDictionary<string, List<string>> Find(IEnumerable<string> files, IEnumerable<string> names)
+    {
+        var wanted = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+        var found = new SortedDictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in wanted) { found[name] = new List<string>(); }
+        Parallel.ForEach(files, file =>
+        {
+            byte[] bytes;
+            try { bytes = File.ReadAllBytes(file); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return; }
+            var here = Texts(bytes).Where(wanted.Contains).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            lock (found) { foreach (var name in here) { found[name].Add(file); } }
+        });
+        return found;
+    }
+
+    private static List<string> Texts(byte[] bytes)
+    {
+        var texts = new List<string>();
+        for (var offset = 0; offset < 2; offset++)
+        {
+            var chars = MemoryMarshal.Cast<byte, char>(bytes.AsSpan(Math.Min(offset, bytes.Length)));
+            for (int i = 0, start = 0; i <= chars.Length; i++)
+            {
+                if (i < chars.Length && chars[i] >= ' ' && chars[i] <= '~') { continue; }
+                if (i - start > 2 && i - start < 100) { texts.Add(new string(chars.Slice(start, i - start))); }
+                start = i + 1;
+            }
+        }
+        return texts;
+    }
+}
+'@
+        $data = Join-Path $PSScriptRoot '..\..\src\Ntlike.Core\Catalog\Data'
+        $names = foreach ($file in 'tweaks.json', 'bundles.json') { [regex]::Matches([IO.File]::ReadAllText((Join-Path $data $file)), '"key": "HK[^"]*",\s*"name": ("(?:[^"\\]|\\.)+")') | ForEach-Object { ConvertFrom-Json $_.Groups[1].Value } }
+        $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 0 }
+        $programs = @('Windows', 'Windows\System32', 'Windows\System32\drivers' | ForEach-Object { [IO.Directory]::EnumerateFiles((Join-Path $mount $_)) }) +
+            @('Windows\SystemApps', 'Windows\ImmersiveControlPanel', 'Program Files\WindowsApps', 'Program Files\Windows Defender' | ForEach-Object { [IO.Directory]::EnumerateFiles((Join-Path $mount $_), '*', $options) }) |
+            Where-Object { $_ -match '\.(exe|dll|sys|cpl|efi)$' }
+        "PROGRAMMES|$($programs.Count)|$((@($names) | Sort-Object -Unique).Count) noms"
+        foreach ($entry in [NtlikeNames]::Find([string[]] $programs, [string[]] $names).GetEnumerator()) {
+            '{0}|{1}|{2}' -f $entry.Key, $entry.Value.Count, ((@($entry.Value) | Sort-Object | Select-Object -First 4 | ForEach-Object { Get-Relative $_ $mount }) -join ',')
+        }
+    }
     Write-List 'amorces' { foreach ($path in 'Windows\Boot', 'Windows\System32\SecureBootUpdates') { if (Test-Path -LiteralPath (Join-Path $mount $path)) { Get-Tree (Join-Path $mount $path) 4 } } }
     Write-List 'paquets-dism' { Get-WindowsPackage @target | Sort-Object PackageName | ForEach-Object { '{0}|{1}|{2}|{3}' -f $_.PackageName, $_.PackageState, $_.ReleaseType, $_.InstallTime } }
     Write-List 'paquets-cbs' {

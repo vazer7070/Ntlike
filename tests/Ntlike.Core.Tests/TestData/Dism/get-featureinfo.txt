@@ -1,0 +1,19 @@
+
+Deployment Image Servicing and Management tool
+Version: 10.0.26100.5074
+
+Image Version: 10.0.26200.6584
+
+Feature Information:
+
+Feature Name : Microsoft-RemoteDesktopConnection
+Display Name : Remote Desktop Connection
+Description : The Remote Desktop Connection application.
+Restart Required : Possible
+State : Enabled
+
+Custom Properties:
+
+(No custom properties found)
+
+The operation completed successfully.

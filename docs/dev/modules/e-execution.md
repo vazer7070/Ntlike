@@ -254,9 +254,10 @@ dans deux espaces de travail (la seconde déchargerait les ruches de la premièr
   les tubes sont vides : en retard (ordinateur chargé, appelant lent), elle va à son terme ; les lignes déjà
   lues sont conservées.
 - `Environment` : variables ajoutées ou remplacées ; `WorkingDirectory` facultatif.
-- **Processeurs** : `ProcessRequest.Processors` (réglage « Processeurs utilisés » de la page « Espace de travail », `build --processors`) passe par l'affinité de
-  l'objet « job » : les descendants l'ont aussi. Les premiers processeurs permis au programme sont gardés ; sans réglage, ou s'il en demande autant que
-  l'ordinateur en a, rien n'est limité. Sous Linux, l'affinité du programme lancé, dont ses descendants héritent.
+- **Processeurs** : `ProcessRequest.Processors` (réglage « Processeurs utilisés » de la page « Espace de travail », `build --processors`) règle l'affinité du
+  programme lancé, dont ses descendants héritent. Les premiers processeurs qui lui sont permis sont gardés ; sans réglage, ou s'il en demande autant que
+  l'ordinateur en a, rien n'est limité. Sous Windows, l'objet « job » la fixe aussi ; seul, il laissait leurs quatre processeurs à `dism.exe` et à `DismHost.exe`
+  (Windows Server 2025, essai « entretien »).
 
 ## 3. Système de fichiers : `PhysicalFileSystem`
 
@@ -482,7 +483,7 @@ Recommandations d'intégration :
 - `DeleteOwnershipTests` : prise de possession d'un dossier qui contient de vrais liens (exécuteur et script) : aucun lien ne
   reste au lancement des commandes récursives, cible intacte, dossiers qui refusent. Un test propre à Windows lance les vrais
   `takeown` et `icacls` et compare les droits de la cible d'une jonction avant et après.
-- `MountedImageTests` : petite image capturée puis montée par le vrai DISM (Windows, administrateur, `NTLIKE_RUN_DISM_TESTS=1`,
+- `MountedImageTests` (contenu lu, copié et supprimé ; démontage refusé, puis réussi, quand un fichier est ouvert) : petite image capturée puis montée par le vrai DISM (Windows, administrateur, `NTLIKE_RUN_DISM_TESTS=1`,
   défini par la CI) : lecture, copie et suppression par l'exécuteur, le script exporté et un motif, puis contrôle de l'image
   enregistrée.
 - `ExecutionLockTests` : verrou exclusif, partagé entre l'exécuteur et un script exporté.

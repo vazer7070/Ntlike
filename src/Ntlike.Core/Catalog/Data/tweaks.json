@@ -441,12 +441,12 @@
       "risk": "safe",
       "operations": [
         {
-          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\TextInput",
+          "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\TextInput",
           "name": "AllowLinguisticDataCollection",
           "data": "0"
         }
       ],
-      "source": "Virtual Desktop Optimization Tool, Windows Desktop Optimization Tool"
+      "source": "TextInput.admx, learn.microsoft.com"
     },
     {
       "id": "privacy.disable-voice-activation",
@@ -1199,11 +1199,6 @@
           "data": "1"
         },
         {
-          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
-          "name": "TurnOffSavingSnapshots",
-          "data": "1"
-        },
-        {
           "key": "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsAI",
           "name": "DisableAIDataAnalysis",
           "data": "1"
@@ -1345,11 +1340,16 @@
       "operations": [
         {
           "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy",
+          "name": "LetAppsAccessSystemAIModels",
+          "data": "2"
+        },
+        {
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppPrivacy",
           "name": "LetAppsAccessGenerativeAI",
           "data": "2"
         }
       ],
-      "source": "Winhance, elevenforum.com"
+      "source": "AppPrivacy.admx, Winhance, elevenforum.com"
     },
     {
       "id": "ai.disable-edge-ai",
@@ -4227,6 +4227,7 @@
       "description": "Un poste géré par WSUS les télécharge chez Microsoft.",
       "category": "Système",
       "risk": "safe",
+      "maxBuild": 26099,
       "operations": [
         {
           "key": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Servicing",
@@ -4638,7 +4639,7 @@
       "risk": "safe",
       "operations": [
         {
-          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU",
+          "key": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate",
           "name": "AUPowerManagement",
           "data": "0"
         }

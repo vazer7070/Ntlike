@@ -107,6 +107,10 @@ var editions = await dism.GetImageInfoAsync(@"D:\sources\install.wim", cancellat
   « ’ » y devient « ' », un nom russe une suite de « ? ». `ExactNames` rend aux noms et aux descriptions les caractères
   écrits dans l'image (`WimEditions`) ; le nom choisi par DISM reste le même. Le dossier et le fichier de
   `/Get-MountedImageInfo` sont retrouvés de même sur le disque.
+- **Fonctionnalités non listées** : `/Get-Features` s'arrête au paquet Foundation. Sur une image de Windows 11 25H2, `Microsoft-RemoteDesktopConnection` est
+  la seule qui lui manque (133 sur 134), alors que DISM la décrit, l'active et la désactive par son nom. `GetFeaturesAsync` l'ajoute (`/Get-FeatureInfo`), et
+  le script exporté aussi quand un motif la désigne (`DismArgs.UnlistedFeatures`). Jamais `/PackageName` : le vrai DISM répond alors un état faux ou
+  « inconnue ».
 - **Un tour par image montée** (`ImageTurn`, par dossier de montage, pour tout le processus) : DISM charge les ruches de l'image qu'il lit, et NTLike ne
   peut alors ni les ouvrir (`ImageHives`), ni démonter l'image. Deux commandes sur la même image s'attendent ; sur deux images, non.
 - **Lecture annulée** : arrêté net, DISM laisse chargées les ruches de l'image (`HKLM\{guid}<fichier>`), qui ne se démonte plus. Une lecture (`/Image:` avec

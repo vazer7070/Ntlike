@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Text;
 using Ntlike.Core.Components.System;
@@ -6,6 +7,7 @@ using Ntlike.Core.Execution;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
+using Ntlike.Platform.Windows.Mounts;
 using TestContexts = Ntlike.Core.Tests.TestSupport.TestContexts;
 using Xunit.Abstractions;
 
@@ -107,6 +109,30 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
         string Folder(string name) => Path.Combine(Mount, "Windows", name);
     }
 
+    /// <summary>Fichier de l'image resté ouvert : le démontage échoue et l'erreur nomme le programme ; une fois le fichier fermé, il réussit.</summary>
+    [MountedImageFact]
+    public async Task Busy_mount_names_the_program_that_keeps_a_file_open()
+    {
+        await CaptureAsync("Moteur");
+        await RunAsync(Dism, "/English " + DismArgs.MountImage(ImageFile, 1, Mount));
+        _mounted = true;
+        var unmount = DismCommand.Create(SystemTools, Plan().Layout, DismArgs.UnmountImage(Mount, commit: true), "Démontage");
+        Directory.CreateDirectory(Plan().Layout.LogDirectory);
+
+        using (File.Open(Path.Combine(Mount, "Windows", "Moteur", "a.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            var clock = Stopwatch.StartNew();
+            var busy = await ExecuteAsync(unmount);
+            output.WriteLine($"{clock.Elapsed.TotalSeconds:0.0} s : {busy.Steps[0].Error}");
+            Assert.False(busy.Success);
+            Assert.Contains($"(PID {Environment.ProcessId})", busy.Steps[0].Error, StringComparison.Ordinal);
+        }
+
+        var free = await ExecuteAsync(unmount);
+        Assert.True(free.Success, free.Error);
+        _mounted = false;
+    }
+
     /// <summary>
     /// Capture une image dont chaque dossier contient des fichiers en lecture seule et cachés, un dossier vide, une jonction vers
     /// cet ordinateur et un sous-dossier que les administrateurs peuvent seulement lire.
@@ -156,6 +182,7 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
 
     private static TestTools SystemTools => new()
     {
+        DismPath = Dism,
         IcaclsPath = Path.Combine(System32, "icacls.exe"),
         PowerShellPath = Path.Combine(System32, "WindowsPowerShell", "v1.0", "powershell.exe"),
     };
@@ -172,7 +199,7 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
     private async Task<ExecutionResult> ExecuteAsync(params PlanAction[] actions)
     {
         var observer = new RecordingObserver();
-        var result = await new PlanExecutor(_runner, _files, new FakeDismService(), SystemTools).ExecuteAsync(Plan(actions), observer: observer);
+        var result = await new PlanExecutor(_runner, _files, new FakeDismService(), SystemTools, services: new Holders()).ExecuteAsync(Plan(actions), observer: observer);
         foreach (var line in result.Warnings)
         {
             output.WriteLine(line);
@@ -201,4 +228,9 @@ public sealed class MountedImageTests(ITestOutputHelper output) : IDisposable
     }
 
     private static IEnumerable<string> Relative(string root, IEnumerable<string> files) => files.Select(file => Path.GetRelativePath(root, file));
+
+    private sealed class Holders : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => serviceType == typeof(IMountHolders) ? new WindowsMountHolders() : null;
+    }
 }
