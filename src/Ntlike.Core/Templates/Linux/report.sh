@@ -3,7 +3,7 @@
 # Code 0 : rapport complet ; 75 : premier démarrage en cours, FOG relance le snapin à son prochain passage.
 # NTL_ROOT sert aux essais.
 set -uo pipefail
-export LC_ALL=C.UTF-8 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C.UTF-8 LANGUAGE= PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 root=${NTL_ROOT:-} limit=3600
 preset=@@PRESET_VALUE@@ expected_name=@@NAME@@ expected_domain=@@DOMAIN@@ expected_unit=@@UNIT@@
 ignored=(@@IGNORED@@)   # motifs de bash : identifiants ou noms de périphériques sans effet sur le verdict

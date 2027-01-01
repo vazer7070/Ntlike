@@ -17,7 +17,7 @@
 # Codes : 0 terminée ; 130 interrompue ; 64 demande incorrecte ; 70 isolement impossible ; 73 identifiant déjà utilisé ;
 # 75 session impossible à arrêter ; 77 droits insuffisants.
 set -uo pipefail
-export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 LANGUAGE=
 umask 077
 cd / || exit 70   # wsl.exe traduit le dossier courant de Windows : ne pas en dépendre
 

@@ -124,6 +124,25 @@ public sealed class BashScriptExporterTests(ITestOutputHelper output) : IDisposa
         Assert.DoesNotContain(_directory, File.ReadAllText("/proc/mounts"), StringComparison.Ordinal);
     }
 
+    /// <summary>Le script lit ce que disent les outils : la langue de la personne n'y change rien.</summary>
+    [Fact]
+    public void Tools_answer_in_english()
+    {
+        if (!LinuxMachine.IsUsable)
+        {
+            return;
+        }
+
+        var plan = new BuildPlan { Title = "Essai", System = PresetSystem.Linux, Layout = new WorkspaceLayout(Origin) };
+        plan.Steps.Add(Step("Langue", new MessageAction("début")));
+        var script = Export(plan);
+        File.WriteAllText(script, File.ReadAllText(script).Replace("ntl_list() {", "printf 'langue : %s, %s.\\n' \"$LC_ALL\" \"$LANGUAGE\"\nntl_list() {", StringComparison.Ordinal));
+
+        var (_, text) = Bash($"env LC_ALL=fr_FR.UTF-8 LANGUAGE=fr_FR:fr bash {script} --list 2>&1");
+
+        Assert.Contains("langue : C.UTF-8, .", text, StringComparison.Ordinal);
+    }
+
     /// <summary>Le noyau refuse toujours la suppression de ce fichier.</summary>
     [Fact]
     public void A_refused_deletion_is_a_warning_when_it_is_tolerated()

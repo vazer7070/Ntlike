@@ -10,7 +10,7 @@
 set -uo pipefail
 umask 022
 NTL_DIR=$(cd -- "$(dirname -- "$0")" && pwd) NTL_TARGET='' NTL_MOMENT=${NTL_MOMENT:-install}
-export NTL_DIR NTL_TARGET NTL_MOMENT PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 LC_ALL=C.UTF-8 \
+export NTL_DIR NTL_TARGET NTL_MOMENT PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 LC_ALL=C.UTF-8 LANGUAGE= \
     DEBIAN_FRONTEND=noninteractive DEBCONF_NONINTERACTIVE_SEEN=true DPKG_FORCE=confdef,confold NEEDRESTART_SUSPEND=1
 
 maximum_restarts=@@RESTARTS@@ restart_when_done=@@RESTART@@

@@ -12,6 +12,8 @@
 # shellcheck disable=SC2317 # fonctions qu'une construction n'emploie pas
 set -uo pipefail
 umask 022
+# Le script lit ce que disent les outils (partclone, sfdisk…) : en anglais. Une glibc ancienne laisse LANGUAGE l'emporter sur C.UTF-8.
+export LC_ALL=C.UTF-8 LANGUAGE=
 
 @@HOST@@
 ntl_list() {

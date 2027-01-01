@@ -25,7 +25,7 @@ public abstract class LinuxShellHost(string name, string workDirectory) : ILinux
         "read -r n; mkdir -p /run/ntlike; f=$(mktemp /run/ntlike/.ntlike-session.XXXXXX) || exit 70; head -c $n >$f; exec /bin/bash $f $1 $2";
 
     /// <summary>Efface le programme dès son lancement : bash le tient déjà ouvert.</summary>
-    private const string CommandHeader = "rm -f -- \"$0\"\nset -uo pipefail\numask 077\ncd /\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8\n";
+    private const string CommandHeader = "rm -f -- \"$0\"\nset -uo pipefail\numask 077\ncd /\nexport PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C.UTF-8 LANGUAGE=\n";
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
