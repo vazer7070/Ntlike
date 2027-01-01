@@ -21,7 +21,7 @@
     </DockPanel>
     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" Visibility="{Binding IsSMode, Converter={StaticResource BoolToVisibility}}">
       <TextBlock Style="{StaticResource WarningGlyph}" Margin="0,0,8,0" />
-      <TextBlock Text="Image en mode S" Style="{StaticResource WarningText}" VerticalAlignment="Center" />
+      <TextBlock Text="Image en mode S" VerticalAlignment="Center" />
     </DockPanel>
     <post:FieldIssueLine DockPanel.Dock="Top" DataContext="{Binding PageIssue}" />
     <TabControl SelectedIndex="{Binding SelectedTab}" Margin="0,8,0,0">
