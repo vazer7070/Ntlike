@@ -55,7 +55,7 @@ public sealed record ReportComparison(BuildReport A, BuildReport B, IReadOnlyLis
             ["Résultat"] = ReportText.State(report.State),
             ["Source"] = report.Source is { } source ? source.Name + (source.Sha256 is { } hash ? $" ({hash[..12]}…)" : string.Empty) : string.Empty,
             ["Éditions"] = string.Join(", ", report.Editions),
-            ["NTLike"] = report.Version,
+            ["NTLike"] = Utilities.NtlikeVersion.Display(report.Version),
         };
         foreach (var output in report.Outputs)
         {

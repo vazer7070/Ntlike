@@ -274,7 +274,7 @@ public partial class DocumentationTests
 
     [Fact]
     public void JsonTypes_AreAllChecked() => Assert.Empty(
-        typeof(AppInfo).Assembly.GetTypes().Where(t => t.Name.EndsWith("Json", StringComparison.Ordinal) && !t.IsAbstract).Except(JsonTypes.Keys).Select(t => t.Name));
+        typeof(Program).Assembly.GetTypes().Where(t => t.Name.EndsWith("Json", StringComparison.Ordinal) && !t.IsAbstract).Except(JsonTypes.Keys).Select(t => t.Name));
 
     [Theory]
     [MemberData(nameof(JsonTypeNames))]

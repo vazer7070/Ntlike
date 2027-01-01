@@ -23,6 +23,7 @@ using Ntlike.Cli.Commands.Secret;
 using Ntlike.Cli.Commands.SecureBoot;
 using Ntlike.Cli.Commands.Trials;
 using Ntlike.Cli.Commands.Usb;
+using Ntlike.Core.Utilities;
 using Spectre.Console.Cli;
 
 namespace Ntlike.Cli;
@@ -94,7 +95,7 @@ public static class Program
     internal static void Configure(IConfigurator config, ErrorConsole? errors)
     {
         config.SetApplicationName("ntlike");
-        config.SetApplicationVersion(AppInfo.Version);
+        config.SetApplicationVersion(NtlikeVersion.Current);
         config.SetApplicationCulture(FrenchCulture());
         config.CancellationExitCode(ExitCodes.Cancelled);
 

@@ -16,7 +16,7 @@ namespace Ntlike.Core.Reports;
 /// <param name="Id">Identifiant : date et heure de la construction, puis six caractères (<c>20261228-143012-4F2A9C</c>).</param>
 /// <param name="PresetName">Nom du preset.</param>
 /// <param name="Date">Début de la construction.</param>
-/// <param name="Version">Version de NTLike.</param>
+/// <param name="Version">Version de NTLike, commit compris (<see cref="NtlikeVersion.Current"/>).</param>
 public sealed record BuildIdentity(string Id, string PresetName, DateTimeOffset Date, string Version)
 {
     /// <summary>Clé de l'image Windows.</summary>

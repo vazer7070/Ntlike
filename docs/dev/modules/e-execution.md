@@ -552,7 +552,8 @@ inventaires, le point de reprise et le rapport.
 
 - **Journal** (`BuildJournal`, `BuildJournals`) : écrit avant et après chaque étape, par remplacement atomique, disque synchronisé.
   Avant de noter la fin d'une étape, le volume est synchronisé : une étape « finie » l'est sur le disque.
-- **Empreinte d'une étape** (`StepFingerprint`) : commandes, scripts, fichiers et opérations de registre. Un contenu sensible n'y entre
+- **Empreinte d'une étape** (`StepFingerprint`) : commandes, scripts, fichiers et opérations de registre, sans le commit du programme (`NtlikeVersion`),
+  que l'image porte : un autre programme reprend la construction. Un contenu sensible n'y entre
   pas, même haché : la reprise ne voit donc pas qu'un mot de passe a changé. Une nouvelle `HostedAction` donne dans `Definition` ce qui
   change son effet (`StepFingerprint.Describe` écrit des réglages sans leurs secrets), dans `Reads` les fichiers de l'ordinateur qu'elle
   lit, et `CanRepeat` dit si elle peut être recommencée dans une image déjà modifiée. `OnlyReads` : elle ne change rien à l'image ; les listes

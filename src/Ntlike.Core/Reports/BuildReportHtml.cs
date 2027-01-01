@@ -57,7 +57,7 @@ public static class BuildReportHtml
                 s.State is JournalStepState.Succeeded ? string.Empty : Text(ReportText.Step(s.State)),
                 s.Seconds > 0 ? $"<span class=\"bar\" style=\"width:{(longest > 0 ? s.Seconds / longest * 6 : 0).ToString("0.##", CultureInfo.InvariantCulture)}em\"></span>{Text(Duration(s.Seconds))}" : string.Empty,
             }));
-        page.Line($"<footer>{Text(report.Id)} · NTLike {Text(report.Version)}{string.Concat(report.Logs.Select(l => $" · {Log(l)}"))}</footer>");
+        page.Line($"<footer>{Text(report.Id)} · NTLike {Text(Utilities.NtlikeVersion.Display(report.Version))}{string.Concat(report.Logs.Select(l => $" · {Log(l)}"))}</footer>");
         return page.ToString();
     }
 
