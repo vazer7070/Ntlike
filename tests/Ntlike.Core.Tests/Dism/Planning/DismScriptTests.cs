@@ -133,6 +133,7 @@ public class DismScriptTests
     [InlineData("WinReCopyOut.ps1")]
     [InlineData("WinReCopyBack.ps1")]
     [InlineData("WinReReuse.ps1")]
+    [InlineData("RecoverySize.ps1")]
     [InlineData("RebuildBootImage.ps1")]
     [InlineData("SetImageInformation.ps1")]
     [InlineData("WimInformation.txt")]

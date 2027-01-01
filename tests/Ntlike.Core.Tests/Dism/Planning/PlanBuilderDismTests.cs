@@ -140,7 +140,7 @@ public class PlanBuilderDismTests
         Assert.Equal(["winre#1:mount.verify", "winre#1:mount", "winre#1:drivers-add", "winre#1:updates-safeos", "winre#1:updates-verify", "winre#1:unmount"], WinREKeys(plan));
         Assert.DoesNotContain(plan.Issues, i => i.Code == "NTL-DISM-036");
         var scripts = plan.Steps.Where(s => Key(s) is "winre#1:mount" or "winre#1:unmount").Scripts().ToList();
-        Assert.Equal(["$null", "$null"], scripts.Select(s => s.Variable("NtlShared")));
+        Assert.Equal(["$null", "$null"], scripts.Where(s => s.Script.Contains("$NtlShared = ", StringComparison.Ordinal)).Select(s => s.Variable("NtlShared")));
     }
 
     [Fact]

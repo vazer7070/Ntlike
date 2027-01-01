@@ -516,6 +516,7 @@ public static partial class ConversionPlanner
                     ("NtlSizeMb", request.DiskSizeGb * 1024),
                     ("NtlFixed", request.FixedSizeDisk),
                     ("NtlRecoveryMb", request.RecoveryPartition ? 1024 : 0),
+                    ("NtlRecoverySizeFile", null),
                     ("NtlIndex", edition.Edition.Index),
                     ("NtlAnswerFile", null),
                     ("NtlLog", layout.DismLogFile)),

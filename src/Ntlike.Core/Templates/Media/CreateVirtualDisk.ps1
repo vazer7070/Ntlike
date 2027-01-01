@@ -55,6 +55,12 @@ if (Test-Path -LiteralPath $NtlDiskPath) {
     catch { throw ('Le disque {0} est utilisé : arrêtez la machine virtuelle ou détachez-le. {1}' -f $NtlDiskPath, $_.Exception.Message) }
 }
 
+if ($NtlRecoverySizeFile -and (Test-Path -LiteralPath $NtlRecoverySizeFile -PathType Leaf)) {
+    # WinRE traité pendant cette construction : la partition ne descend pas sous ce qu'il demande.
+    $NtlRecoveryMb = [math]::Max($NtlRecoveryMb, [int][System.IO.File]::ReadAllText($NtlRecoverySizeFile))
+    Write-Host ('Partition de récupération : ' + $NtlRecoveryMb + ' Mo')
+}
+
 New-NtlikeDiskFile -Path $NtlWorkPath -SizeMb $NtlSizeMb -Fixed $NtlFixed
 $NtlNumber = Mount-NtlikeDisk -Path $NtlWorkPath
 $NtlLetters = @(Get-NtlikeFreeLetter -Count 3)

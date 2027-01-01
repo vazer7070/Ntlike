@@ -108,6 +108,7 @@ public static partial class ImagePlanner
                     new CreateDirectoryAction(layout.TempDirectory) { Description = "Dossier temporaire de NTLike" },
                     new CreateDirectoryAction(layout.MountDirectory) { Description = "Dossier des montages" },
                     .. staleWinRE.Select(d => new DeletePathAction(d) { Description = "Ancienne copie de Winre.wim" }),
+                    .. RecoverySizeFile(context) is { } size ? [new DeletePathAction(size) { Description = "Ancienne taille de la partition de récupération" }] : (DeletePathAction[])[],
                 ],
             },
         };
@@ -472,9 +473,58 @@ public static partial class ImagePlanner
                     ("NtlWinRe", target.ImageFile),
                     ("NtlWorkDir", work),
                     ("NtlShared", target.SharedImageFile)),
+                .. CheckRecoveryPartition(context, target),
             ],
             ClosesScope = new ScopeClose(target.ScopeId),
         };
+    }
+
+    /// <summary>Place libre que Microsoft demande à côté de Winre.wim pour ses mises à jour (« Add an update to Windows RE »).</summary>
+    internal const int RecoveryFreeMb = 250;
+
+    /// <summary>Taille de partition que Winre.wim traité demande, lue par les disques virtuels (<c>output.virtualDisk</c>, captures FOG) ; null s'il n'est pas traité.</summary>
+    internal static string? RecoverySizeFile(PlanContext context) =>
+        context.Preset.BootImage is { ServiceWinRE: true } ? GlobalTemp(context, "recovery-size.txt") : null;
+
+    /// <summary>
+    /// Winre.wim grossit avec ses pilotes, ses mises à jour et ses langues, et sa taille n'est connue qu'ici : la partition demandée par le fichier de réponses
+    /// ou le kit réseau est comparée avec elle, et le disque virtuel la prend (<see cref="RecoverySizeFile"/>).
+    /// </summary>
+    private static List<PlanAction> CheckRecoveryPartition(PlanContext context, ImageTarget target)
+    {
+        static bool Has(DiskLayoutKind layout) => layout is DiskLayoutKind.UefiGptWithRecovery or DiskLayoutKind.BiosMbrWithRecovery;
+        var places = new List<string>();
+        if (context.Preset.Unattend is { Enabled: true } answers && Has(answers.DiskLayout))
+        {
+            places.Add("fichier de réponses");
+        }
+
+        if (context.Preset.Deployment?.Network is { Enabled: true } network && Has(network.DiskLayout))
+        {
+            places.Add("kit réseau");
+        }
+
+        var sizeFile = RecoverySizeFile(context);
+        if (places.Count == 0 && sizeFile is null)
+        {
+            return [];
+        }
+
+        var size = places.Count == 0 ? 0 : context.Preset.Unattend?.RecoveryPartitionSizeMb ?? 0;
+        var requested = size.ToString(CultureInfo.InvariantCulture);
+        return
+        [
+            Script(
+                context,
+                "Comparaison de Winre.wim avec la partition de récupération",
+                "partition de récupération",
+                Template("RecoverySize.ps1"),
+                ("NtlWinRe", target.ImageFile),
+                ("NtlFreeMb", RecoveryFreeMb),
+                ("NtlPartitionMb", size),
+                ("NtlPlaces", string.Join(", ", places)),
+                ("NtlSizeFile", sizeFile)),
+        ];
     }
 
     /// <summary>Winre.wim traité avec la première édition d'un groupe, conservé le temps de traiter les autres.</summary>
