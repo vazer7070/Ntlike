@@ -635,7 +635,7 @@ public sealed partial class FogPublisher
         private async Task WarnDefaultRegistrationAsync(Draft draft)
         {
             var options = Fog.Registration;
-            if (draft.Skipped || (!options.Enabled && string.IsNullOrWhiteSpace(Fog.Menu.DefaultEntry)))
+            if (draft.Skipped || (!options.Enabled && string.IsNullOrWhiteSpace(Fog.Menu.DefaultEntry) && !StartsTheMenu))
             {
                 return;
             }
@@ -670,14 +670,20 @@ public sealed partial class FogPublisher
             }
         }
 
+        /// <summary>Cette publication montre le menu, ou lui donne une durée : l'entrée par défaut du serveur, que rien ne démarrait, part maintenant seule.</summary>
+        private bool StartsTheMenu => IsOn(_formerSettings.GetValueOrDefault("FOG_PXE_MENU_HIDDEN")) || _formerSettings.GetValueOrDefault("FOG_PXE_MENU_TIMEOUT") == "0";
+
+        /// <summary>FOG tient une case pour décochée quand elle est vide ou à zéro.</summary>
+        private static bool IsOn(string? value) => value?.Trim() is { Length: > 0 } text && text != "0";
+
         /// <summary>
         /// L'inscription automatique de FOG déploie un poste inconnu : selon le profil nommé, sinon selon les réglages généraux. Un menu
-        /// masqué démarre le disque, pas l'entrée par défaut.
+        /// masqué démarre le disque, et un menu sans durée attend quelqu'un : l'entrée par défaut ne part pas seule.
         /// </summary>
         private async Task<bool> DeploysUnknownHostsAsync(string? slug)
         {
             var settings = await SettingsAsync().ConfigureAwait(false);
-            if (!IsOn("FOG_REGISTRATION_ENABLED") || IsOn("FOG_PXE_MENU_HIDDEN"))
+            if (!IsSet("FOG_REGISTRATION_ENABLED") || IsSet("FOG_PXE_MENU_HIDDEN") || Value("FOG_PXE_MENU_TIMEOUT") == "0")
             {
                 return false;
             }
@@ -685,8 +691,8 @@ public sealed partial class FogPublisher
             var options = Fog.Registration;
             if (string.IsNullOrEmpty(slug))
             {
-                return IsOn("FOG_QUICKREG_AUTOPOP") && IsOn("FOG_QUICKREG_IMG_WHEN_REG")
-                    && (IsOn("FOG_QUICKREG_IMG_ID") || (options.Enabled && !UsesProfile(options) && _imageExpected));
+                return IsSet("FOG_QUICKREG_AUTOPOP") && IsSet("FOG_QUICKREG_IMG_WHEN_REG")
+                    && (IsSet("FOG_QUICKREG_IMG_ID") || (options.Enabled && !UsesProfile(options) && _imageExpected));
             }
 
             if (options.Enabled && Same(slug, options.Slug))
@@ -698,8 +704,9 @@ public sealed partial class FogPublisher
             var profiles = await Client.ListRegistrationProfilesAsync(cancellationToken).ConfigureAwait(false);
             return profiles.Any(p => Same(p.Slug, slug) && p is { Enabled: not false, Deploy: true, ImageId: > 0 });
 
-            // FOG tient une case pour décochée quand elle est vide ou à zéro.
-            bool IsOn(string key) => settings.GetValueOrDefault(key)?.Value?.Trim() is { Length: > 0 } value && value != "0";
+            bool IsSet(string key) => IsOn(Value(key));
+
+            string? Value(string key) => settings.GetValueOrDefault(key)?.Value?.Trim();
         }
 
         private static string Text(int value) => value.ToString(CultureInfo.InvariantCulture);

@@ -100,8 +100,13 @@ internal sealed class FogAutomationRuleCases : IRuleCaseSource
         ["FOG-221 démarrage inconnu"] = Error("NTL-FOG-221", Menu + "efiExitType", p => PxeMenu(p).EfiExitType = "refind"),
         ["FOG-222 aucun menu"] = Warning("NTL-FOG-222", Menu + "noMenu", p =>
         {
-            Register(p);
             PxeMenu(p).NoMenu = true;
+            p.Deployment.Fog.Publish.UploadWinPE = true;
+        }),
+        ["FOG-222 menu masqué"] = Warning("NTL-FOG-222", Menu + "hidden", p =>
+        {
+            Register(p).DefaultForUnknownHosts = true;
+            PxeMenu(p).Hidden = true;
         }),
     };
 

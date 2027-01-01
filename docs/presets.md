@@ -684,7 +684,7 @@ Lu par `ntlike trial` et par la page Essai. Rien de ceci ne change l'image.
 | `fog.registration.plugin.joinDomain`, `fog.registration.plugin.enforce`, `fog.registration.plugin.primaryDisk` | `true`, `true`, — | Donne le domaine et l'unité quand le client FOG fait la jonction (compte des réglages de FOG, aucun secret dans l'extension) ; nom et domaine appliqués même session ouverte ; disque principal pour FOS (`/dev/nvme0n1`) ; vide, la règle `fog.publish.targetDisk`. |
 | `fog.registration.smbiosIdentity` | — | Réglage `FOG_HOST_IDENTIFY_SMBIOS` du serveur : `off`, `log`, `enforce` ou `register` (un ordinateur neuf sur un dock déjà connu s'inscrit à part) ; absent = inchangé. |
 | `fog.menu.enabled`, `fog.menu.timeoutSeconds`, `fog.menu.defaultEntry` | `false`, —, — | Applique les réglages du menu PXE : durée d'affichage et entrée par défaut. |
-| `fog.menu.hidden`, `fog.menu.hiddenTimeoutSeconds`, `fog.menu.noMenu` | — | Menu masqué et attente de la touche qui l'affiche ; aucun menu : un poste sans tâche démarre sur son disque. |
+| `fog.menu.hidden`, `fog.menu.hiddenTimeoutSeconds`, `fog.menu.noMenu` | — | Menu masqué et attente de la touche qui l'affiche ; aucun menu pour un poste inscrit : sans tâche, il démarre sur son disque. |
 | `fog.menu.biosExitType`, `fog.menu.efiExitType` | — | Méthode de démarrage sur le disque en BIOS et en UEFI (`sanboot`, `grub`, `grub_first_hdd`, `grub_first_cdrom`, `grub_first_found_windows`, `refind_efi`, `exit`). |
 | `fog.capture.enabled`, `fog.capture.method` | `false`, — | Image FOG faite par la construction. `machine` : FOS capture une machine Hyper-V jetable, sans sysprep (Windows par défaut). `direct` : l'ordinateur qui construit écrit les fichiers de l'image et les envoie par SSH, sans machine ni FOS (Linux par défaut ; Windows : à partir du disque virtuel, avec le système Linux de NTLike). |
 | `fog.capture.hostName`, `fog.capture.virtualSwitch` | `NTLIKE-CAPTURE`, — | Machine : hôte FOG ; commutateur relié au réseau de FOG (absent : premier commutateur externe). |
@@ -1913,7 +1913,7 @@ Ces codes ne viennent pas d'un preset, mais de `ntlike image convert`, `edit` et
 | `NTL-FOG-219` | Avertissement | Tout poste inconnu qui démarre par le réseau sera effacé et installé sans question : l'entrée par défaut du menu est celle du preset, ou `fog.reg` si le nom n'a pas de numéro. |
 | `NTL-FOG-220` | Erreur | Durée du menu PXE négative. |
 | `NTL-FOG-221` | Erreur | Méthode de démarrage sur le disque inconnue de FOG. |
-| `NTL-FOG-222` | Avertissement | Aucun menu PXE alors que le preset y ajoute ou y choisit une entrée. |
+| `NTL-FOG-222` | Avertissement | Réglage du menu PXE qui annule ce que le preset y met : `menu.noMenu` avec une entrée ajoutée, que les postes inscrits ne voient pas ; `menu.hidden` avec une inscription par défaut. |
 | `NTL-FOG-223` | Erreur | Plusieurs blocs d'étoiles ou jeton MAC de Windows dans le modèle de nom FOG. |
 | `NTL-FOG-070` | Erreur | Tailles de `publish.targetDisk` : minimum supérieur au maximum, ou valeur inférieure à 1 Go. |
 | `NTL-FOG-071` | Avertissement | FOG n'applique pas toute la règle de `publish.targetDisk`. |

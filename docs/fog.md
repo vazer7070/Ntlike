@@ -154,8 +154,9 @@ Un nom sans compteur règle l'inscription rapide de tout le serveur : l'entrée 
 aussi ce choix.
 
 Le contrôle avant construction, l'aperçu et le résultat de la publication jugent en plus l'entrée par défaut réellement en vigueur, même si elle vient
-de FOG ou d'un autre preset : selon les réglages du serveur ou le profil qu'elle nomme, ils préviennent qu'un poste inconnu sera effacé. Avec un menu
-masqué, FOG démarre le disque : il n'y a pas d'avertissement.
+de FOG ou d'un autre preset : selon les réglages du serveur ou le profil qu'elle nomme, ils préviennent qu'un poste inconnu sera effacé, aussi quand
+le preset ne fait que montrer le menu ou lui donner une durée. Il n'y a pas d'avertissement avec un menu masqué, qui démarre le disque
+(`NTL-FOG-222` si l'inscription devait partir par défaut), ni avec une durée de `0`, qui attend une touche.
 
 Si l'image demandée manque ou si FOG refuse sa publication, NTLike bloque l'inscription avec déploiement immédiat et ignore les réglages
 du menu PXE. Sans déploiement immédiat, l'inscription reste possible avec un avertissement sur l'ancienne affectation.

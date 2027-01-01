@@ -63,7 +63,7 @@ public static partial class PresetValidator
 
             if (menu is not null)
             {
-                CheckFogMenu(f, menu, registration);
+                CheckFogMenu(f, menu);
             }
         }
 
@@ -236,7 +236,11 @@ public static partial class PresetValidator
             var defaultInMenu = Has(r.Slug) && Has(r.NameMask)
                 && (string.Equals(defaultEntry, FogPublisher.RegistrationEntryName(r), StringComparison.OrdinalIgnoreCase)
                     || (!FogPublisher.UsesProfile(r) && string.Equals(defaultEntry, FogPublisher.BuiltInQuickRegistrationEntry, StringComparison.OrdinalIgnoreCase)));
-            if (r.DeployImmediately && (r.DefaultForUnknownHosts || defaultInMenu))
+            if (menu is { Hidden: true } && (r.DefaultForUnknownHosts || defaultInMenu))
+            {
+                FogWarning("NTL-FOG-222", "deployment.fog.menu.hidden", "Menu masqué : un poste inconnu démarre sur son disque, sans s'inscrire.");
+            }
+            else if (r.DeployImmediately && (r.DefaultForUnknownHosts || defaultInMenu) && menu is not { TimeoutSeconds: 0 })
             {
                 FogWarning(
                     "NTL-FOG-219",
@@ -361,7 +365,7 @@ public static partial class PresetValidator
             }
         }
 
-        private void CheckFogMenu(FogOptions f, FogMenuOptions menu, FogRegistrationOptions? registration)
+        private void CheckFogMenu(FogOptions f, FogMenuOptions menu)
         {
             const string root = "deployment.fog.menu.";
             foreach (var (value, name) in new[] { (menu.TimeoutSeconds, "timeoutSeconds"), (menu.HiddenTimeoutSeconds, "hiddenTimeoutSeconds") })
@@ -380,12 +384,13 @@ public static partial class PresetValidator
                 }
             }
 
-            if (menu.NoMenu == true && (registration is not null || Has(menu.DefaultEntry) || (P.System == PresetSystem.Linux ? f.GenerateIpxeMenu : f.Publish?.UploadWinPE == true)))
+            // FOG montre toujours son menu à un poste inconnu : l'inscription et l'entrée par défaut gardent leur effet.
+            if (menu.NoMenu == true && (P.System == PresetSystem.Linux ? f.GenerateIpxeMenu : f.Publish?.UploadWinPE == true))
             {
                 FogWarning(
                     "NTL-FOG-222",
                     root + "noMenu",
-                    "Sans menu PXE, un poste démarre sur son disque : aucune entrée du menu ne sert.");
+                    "Sans menu PXE, un poste inscrit démarre sur son disque : les entrées du menu ne lui servent pas.");
             }
         }
 

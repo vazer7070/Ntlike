@@ -157,7 +157,7 @@ public sealed class FogMenuOptions
     /// <summary>Durée d'attente de la touche quand le menu est masqué, en secondes.</summary>
     public int? HiddenTimeoutSeconds { get; set; }
 
-    /// <summary>Aucun menu : un poste sans tâche démarre directement sur son disque.</summary>
+    /// <summary>Aucun menu pour un poste inscrit : sans tâche, il démarre directement sur son disque.</summary>
     public bool? NoMenu { get; set; }
 
     /// <summary>Méthode de démarrage sur le disque en BIOS (ex. <c>sanboot</c>, <c>grub</c>, <c>exit</c>).</summary>

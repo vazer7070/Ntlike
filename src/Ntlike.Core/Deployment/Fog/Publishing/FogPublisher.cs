@@ -179,6 +179,10 @@ public sealed partial class FogPublisher : IDisposable
         private int? _imageId;
         private bool _imageExpected;
         private IReadOnlyDictionary<string, FogSetting>? _settings;
+
+        /// <summary>Valeur qu'avaient les réglages changés par cette publication.</summary>
+        private readonly Dictionary<string, string> _formerSettings = new(StringComparer.Ordinal);
+
         private bool _signedIn;
         private double _done;
         private double _total;
@@ -1055,6 +1059,7 @@ public sealed partial class FogPublisher : IDisposable
                 await Client.UpdateSettingAsync(id, value, cancellationToken).ConfigureAwait(false);
             }
 
+            _formerSettings.TryAdd(name, before);
             setting.Value = value;
         }
 

@@ -996,6 +996,46 @@ public sealed class FogPublisherTests : IDisposable
         Assert.DoesNotContain(PresetValidator.Validate(_preset), issue => issue.Code == "NTL-FOG-219");
     }
 
+    /// <summary>Un menu masqué ou sans durée ne démarre rien seul ; sans menu pour les postes inscrits, FOG montre quand même le sien aux autres.</summary>
+    [Fact]
+    public void Menu_DecidesWhatAnUnknownHostStarts()
+    {
+        Fog.Registration.Enabled = true;
+        Fog.Registration.DefaultForUnknownHosts = true;
+        Fog.Menu.Enabled = true;
+        Fog.Menu.NoMenu = true;
+        Assert.Equal(["NTL-FOG-219"], Codes());
+
+        Fog.Menu.TimeoutSeconds = 0;
+        Assert.Empty(Codes());
+
+        Fog.Menu.Hidden = true;
+        Assert.Equal(["NTL-FOG-222"], Codes());
+
+        IEnumerable<string> Codes() => PresetValidator.Validate(_preset).Select(i => i.Code).Where(c => c is "NTL-FOG-219" or "NTL-FOG-222");
+    }
+
+    /// <summary>L'entrée par défaut du serveur ne partait pas seule : un preset qui montre le menu, ou lui donne une durée, suffit à effacer les postes inconnus.</summary>
+    [Theory]
+    [InlineData("FOG_PXE_MENU_HIDDEN", "1")]
+    [InlineData("FOG_PXE_MENU_TIMEOUT", "0")]
+    public async Task MenuThatNowStartsTheDefaultEntry_IsTold(string setting, string before)
+    {
+        DeployingServer("fog.reg")["default"] = true;
+        _server.Named("setting", setting)["value"] = before;
+        Fog.Menu.Enabled = true;
+        (Fog.Menu.Hidden, Fog.Menu.TimeoutSeconds) = (false, 7);
+
+        Assert.Contains("« fog.reg »", Assert.Single((await CheckAsync()).Warnings), StringComparison.Ordinal);
+        foreach (var report in new[] { await PreviewAsync(), await PublishAsync() })
+        {
+            Assert.Contains("« fog.reg »", Assert.Single(report.Items.SelectMany(i => i.Warnings)), StringComparison.Ordinal);
+        }
+
+        // Rien ne change plus.
+        Assert.Empty((await PublishAsync()).Items.SelectMany(i => i.Warnings));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1142,6 +1182,9 @@ public sealed class FogPublisherTests : IDisposable
     [InlineData("inscription fermée", "fog.reg")]
     [InlineData("menu masqué", "fog.reg")]
     [InlineData("menu masqué par le preset", "fog.reg")]
+    [InlineData("menu sans durée", "fog.reg")]
+    [InlineData("menu sans durée par le preset", "fog.reg")]
+    [InlineData("menu masqué, durée donnée par le preset", "fog.reg")]
     [InlineData("postes inscrits seulement", "fog.reg")]
     [InlineData("entrée masquée", "fog.reg")]
     [InlineData("ni inscription ni entrée par défaut", "fog.reg")]
@@ -1179,6 +1222,17 @@ public sealed class FogPublisherTests : IDisposable
                 break;
             case "menu masqué par le preset":
                 Fog.Menu.Hidden = true;
+                break;
+            case "menu sans durée":
+                Set("FOG_PXE_MENU_TIMEOUT", "0");
+                break;
+            case "menu sans durée par le preset":
+                Fog.Menu.TimeoutSeconds = 0;
+                break;
+            case "menu masqué, durée donnée par le preset":
+                Set("FOG_PXE_MENU_HIDDEN", "1");
+                Set("FOG_PXE_MENU_TIMEOUT", "0");
+                Fog.Menu.TimeoutSeconds = 7;
                 break;
             case "postes inscrits seulement":
                 entry["regMenu"] = FogPxeMenuVisibility.Registered;
