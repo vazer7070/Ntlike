@@ -216,6 +216,75 @@ public class HardwareImporterTests
         Assert.Equal(("NVMe", "ACE4", 512_110_190_592L), (import.Computers[0].Disks[0].ToFacts().Bus, import.Computers[0].Disks[0].ToFacts().SerialNumbers[0], import.Computers[0].Disks[0].ToFacts().SizeBytes));
     }
 
+    /// <summary>Un relevé des premières versions : Windows PowerShell 5.1 y a mis « {} » à la place de ce qui manquait.</summary>
+    [Fact]
+    public void ListOfTheFirstVersions_IsReadWithoutItsEmptyObjects()
+    {
+        const string Text = """
+            {
+                "format":  "ntlike-materiel",
+                "version":  1,
+                "computers":  [
+                                  {
+                                      "name":  "PC-01",
+                                      "manufacturer":  "Dell Inc.",
+                                      "model":  "Latitude 5450",
+                                      "version":  {
+
+                                                  },
+                                      "sku":  {
+
+                                              },
+                                      "build":  26200,
+                                      "devices":  [
+                                                      {
+                                                          "name":  "Accolades {} du nom",
+                                                          "manufacturer":  null,
+                                                          "isPresent":  true,
+                                                          "hardwareIds":  [
+                                                                              "PCI\\VEN_8086\u0026DEV_15FB"
+                                                                          ],
+                                                          "driverDate":  {
+
+                                                                         }
+                                                      },
+                                                      {
+
+                                                      }
+                                                  ],
+                                      "disks":  [
+
+                                                ]
+                                  }
+                              ]
+            }
+            """;
+
+        var import = HardwareImporter.Read(Utf8(Text), "poste.materiel.json");
+        var computer = Assert.Single(import.Computers);
+
+        Assert.Equal(("NTLike", 0), (import.Format, import.Notes.Count));
+        Assert.Equal(("PC-01", "Dell Latitude 5450", null, null, 26200), (computer.Name, computer.ModelName, computer.Version, computer.Sku, computer.Build));
+        var device = Assert.Single(computer.Devices);
+        Assert.Equal(("Accolades {} du nom", null, null), (device.Name, device.Manufacturer, device.DriverDate));
+        Assert.Equal([@"PCI\VEN_8086&DEV_15FB"], device.HardwareIds);
+    }
+
+    [Theory]
+    [InlineData("\"driverInf\": \"oem1.inf\"", "\"driverDate\": \"hier\"", "Valeur inattendue : computers[0].devices[0].driverDate")]
+    [InlineData("\"name\": \"UC001122334455\"", "\"name\": [\"a\"]", "Valeur inattendue : computers[0].name")]
+    [InlineData("\"computers\"", "\"autres\"", "Aucun ordinateur dans ce fichier.")]
+    public void OwnFormat_SaysWhatIsWrong(string former, string replacement, string note)
+    {
+        var text = new HardwareList { Computers = [Computer(Network with { DriverInf = "oem1.inf" })] }.ToJson();
+        Assert.Contains(former, text, StringComparison.Ordinal);
+
+        var import = HardwareImporter.Read(Utf8(text.Replace(former, replacement, StringComparison.Ordinal)), "a.materiel.json");
+
+        Assert.Empty(import.Computers);
+        Assert.Equal(("NTLike", note), (import.Format, Assert.Single(import.Notes)));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("bonjour")]

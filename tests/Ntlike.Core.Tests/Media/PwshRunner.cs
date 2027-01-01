@@ -20,6 +20,9 @@ public static class PwshRunner
 
     public static bool IsAvailable => Pwsh.Value is not null;
 
+    /// <summary>Chemin de <c>pwsh</c> ; null s'il est absent.</summary>
+    internal static string? ExecutablePath => Pwsh.Value;
+
     /// <summary>
     /// Exécute le script (fichier temporaire UTF-8 avec BOM) ; <paramref name="environment"/> complète l'environnement.
     /// <paramref name="executable"/> remplace <c>pwsh</c> (ex. Windows PowerShell 5.1 <c>powershell.exe</c>).

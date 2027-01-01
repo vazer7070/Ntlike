@@ -18,6 +18,8 @@ $session = Get-NtlikeKey -Path 'SYSTEM\CurrentControlSet\Control\Session Manager
 
 function Select-Text {
     foreach ($value in $args) { if (([string]$value).Trim()) { return ([string]$value).Trim() } }
+    # Sans valeur de retour, Windows PowerShell 5.1 écrirait « {} » dans le fichier au lieu de « null ».
+    $null
 }
 
 $computer = [ordered]@{

@@ -70,6 +70,8 @@ public sealed class HardwareScriptsTests
             var result = PwshRunner.Run("& ([scriptblock]::Create(@'\n" + Simulated(HardwareScripts.Export()) + "\n'@)) -Path '" + path + "'");
             Assert.True(result.Succeeded, result.Output);
 
+            // Windows PowerShell 5.1 écrit « {} » pour une fonction qui n'a rien renvoyé : l'import le lit, le script ne l'écrit plus.
+            Assert.DoesNotMatch(@"\{\s*\}", File.ReadAllText(path));
             var import = HardwareImporter.Read(File.ReadAllBytes(path), path);
             var computer = Assert.Single(import.Computers);
             Assert.Equal(("NTLike", "Dell Latitude 5450", "0CB2", "ABC1234", ImageArchitecture.Amd64, 26200), (import.Format, computer.ModelName, computer.Sku, computer.SerialNumber, computer.Architecture, computer.Build));

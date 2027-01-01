@@ -108,9 +108,7 @@ public static partial class HardwareImporter
         var root = document.RootElement;
         if (root.ValueKind == JsonValueKind.Object && Get(root, "format")?.ValueKind == JsonValueKind.String && Get(root, "format")!.Value.GetString() == HardwareList.FormatName)
         {
-            var list = NtlikeJson.Deserialize<HardwareList>(text)!;
-            string[] notes = list.Version > HardwareList.CurrentVersion ? ["Fichier d'une version plus récente de NTLike : une partie peut manquer."] : [];
-            return new HardwareImport([.. (list.Computers ?? []).Where(c => c is not null).Select(Clean)], "NTLike", notes);
+            return FromOwn(root);
         }
 
         // Get-PnpDevice | ConvertTo-Json : un objet seul quand il n'y a qu'un périphérique.
@@ -119,6 +117,79 @@ public static partial class HardwareImporter
             .Select(i => (IReadOnlyDictionary<string, IReadOnlyList<string>>)i.EnumerateObject().GroupBy(p => Simplify(p.Name)).ToDictionary(g => g.Key, g => Values(g.First().Value)))
             .ToList();
         return FromRows(rows, "JSON", name);
+    }
+
+    private static HardwareImport FromOwn(JsonElement root)
+    {
+        HardwareList list;
+        try
+        {
+            list = JsonSerializer.Deserialize<HardwareList>(WithoutEmptyObjects(root), NtlikeJson.Options)!;
+        }
+        catch (JsonException ex)
+        {
+            return new HardwareImport([], "NTLike", [$"Valeur inattendue : {ex.Path?.TrimStart('$', '.')}"]);
+        }
+
+        List<HardwareComputer> computers = [.. (list.Computers ?? []).Where(c => c is not null).Select(Clean)];
+        var notes = new List<string>();
+        if (list.Version > HardwareList.CurrentVersion)
+        {
+            notes.Add("Fichier d'une version plus récente de NTLike : une partie peut manquer.");
+        }
+
+        if (computers.Count == 0)
+        {
+            notes.Add("Aucun ordinateur dans ce fichier.");
+        }
+
+        return new HardwareImport(computers, "NTLike", notes);
+    }
+
+    /// <summary>
+    /// Copie sans les objets vides : dans les relevés des premières versions, Windows PowerShell 5.1 en a écrit un à la place de chaque texte et de
+    /// chaque date qui manquait.
+    /// </summary>
+    private static byte[] WithoutEmptyObjects(JsonElement root)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream))
+        {
+            Copy(root, writer);
+        }
+
+        return stream.ToArray();
+
+        static bool IsEmpty(JsonElement element) => element.ValueKind == JsonValueKind.Object && !element.EnumerateObject().Any();
+
+        static void Copy(JsonElement element, Utf8JsonWriter writer)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    writer.WriteStartObject();
+                    foreach (var property in element.EnumerateObject().Where(p => !IsEmpty(p.Value)))
+                    {
+                        writer.WritePropertyName(property.Name);
+                        Copy(property.Value, writer);
+                    }
+
+                    writer.WriteEndObject();
+                    break;
+                case JsonValueKind.Array:
+                    writer.WriteStartArray();
+                    foreach (var item in element.EnumerateArray().Where(i => !IsEmpty(i)))
+                    {
+                        Copy(item, writer);
+                    }
+
+                    writer.WriteEndArray();
+                    break;
+                default:
+                    element.WriteTo(writer);
+                    break;
+            }
+        }
     }
 
     private static HardwareComputer Clean(HardwareComputer computer) => computer with

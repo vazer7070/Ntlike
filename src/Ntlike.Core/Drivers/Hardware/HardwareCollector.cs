@@ -30,10 +30,11 @@ public sealed class HardwareCollector(IProcessRunner runner, IToolLocator? tools
                     $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File {CommandLine.QuoteAlways(script)} -Path {CommandLine.QuoteAlways(output)}") { Timeout = TimeSpan.FromMinutes(5) },
                 null,
                 cancellationToken).ConfigureAwait(false);
-            var computer = File.Exists(output) ? HardwareImporter.Read(await File.ReadAllBytesAsync(output, cancellationToken).ConfigureAwait(false), output).Computers.FirstOrDefault() : null;
-            return computer ?? throw new InvalidOperationException(
+            var import = File.Exists(output) ? HardwareImporter.Read(await File.ReadAllBytesAsync(output, cancellationToken).ConfigureAwait(false), output) : null;
+            return import?.Computers.FirstOrDefault() ?? throw new InvalidOperationException(
                 result.TimedOut ? "Relevé du matériel interrompu après 5 minutes."
                 : result.StandardError.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() is { } line ? line
+                : import?.Notes.FirstOrDefault() is { } note ? "Relevé du matériel illisible : " + note
                 : $"Relevé du matériel impossible (code {result.ExitCode}).");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)

@@ -39,6 +39,8 @@ function ConvertTo-NtlikeDate {
     $date = [datetime]::MinValue
     $formats = [string[]]@('M-d-yyyy', 'M/d/yyyy')
     if ([datetime]::TryParseExact([string]$Value, $formats, [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$date)) { return $date.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
+    # Sans valeur de retour, Windows PowerShell 5.1 écrirait « {} » dans le fichier au lieu de « null ».
+    $null
 }
 
 function Get-NtlikeDevice {
