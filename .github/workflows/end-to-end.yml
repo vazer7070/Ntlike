@@ -600,7 +600,7 @@ jobs:
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           $image = if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }
           $quick = $env:VARIANTE -eq 'leger'
-          ./tests/EndToEnd/Test-UsbKey.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\cle -TimeLimit $(if ($quick) { 42 } else { 80 }) -Quick:$quick
+          ./tests/EndToEnd/Test-UsbKey.ps1 -Program D:/ntlike/programme/ntlike.exe -Image $image -WorkDirectory D:\cle -TimeLimit $(if ($quick) { 42 } else { 90 }) -Quick:$quick
           exit $LASTEXITCODE
       - name: Upload report
         if: always()

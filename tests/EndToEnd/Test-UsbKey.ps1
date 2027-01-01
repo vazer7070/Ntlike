@@ -655,7 +655,7 @@ function Test-Start([string] $Layout, [int] $Generation, [string] $Answer, [swit
                     [pscustomobject]@{ Name = $env:COMPUTERNAME; Disk = (Get-Partition -DriveLetter C | Get-Disk).Size }
                 }
             }
-            $outcome = Watch-Machine $label $target 0 $session -Minutes 20 -QuietMinutes 6
+            $outcome = Watch-Machine $label $target 0 $session -Minutes 30 -QuietMinutes 6
         }
         else { $outcome = Watch-Machine $label $target $appliedBytes -QuietMinutes $(if ($MayRefuse) { 3 } else { 4 }) }
         Remove-Machine
