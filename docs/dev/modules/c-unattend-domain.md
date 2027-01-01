@@ -211,7 +211,8 @@ d'égalité), puis contributions des autres modules (même tri) ; renumérotatio
 `UnattendFragments.Parse` accepte un `component`, un `settings` ou un document `unattend` entier ; l'espace de noms absent est
 ajouté. `Merge` fusionne dans la passe choisie : même composant (nom et architecture), réglages réunis, le fragment l'emporte ; les
 éléments de liste (`wcm:action="add"`) de même clé sont remplacés, les autres ajoutés. Codes : `NTL-UNATT-089` (planification),
-`NTL-UNATT-152` et `153` (preset).
+`NTL-UNATT-152` et `153` (preset). `SMode` reconnaît `SkuPolicyRequired` (composant `Microsoft-Windows-CodeIntegrity`) dans un fragment
+ou un fichier personnalisé (`NTL-UNATT-182`), et le mode S déjà écrit dans le registre d'une image.
 
 ### 3.8 Client WDS
 
@@ -231,6 +232,10 @@ Actif si `Unattend.Enabled && EmbedInImage` sur une édition d'install.wim. Scé
 la build et les informations de l'édition montée, le blob de jonction (méthode Unattend) et les commandes contribuées.
 Avec `WriteToMedia` aussi : NTL-UNATT-070 (installée depuis le support, l'édition reçoit `autounattend.xml`, qui remplace
 la copie intégrée).
+
+`RemoveExisting` (étape `unattend.remove`) supprime d'abord les fichiers de réponses déjà dans l'image (`ImageAnswerFiles.Locations`).
+Le fichier intégré étant écrit dans `Windows\Panther`, ceux de `Windows\Panther\Unattend`, que Windows lit avant lui, sont
+supprimés dans tous les cas.
 
 ### 4.2 `UnattendPlanner.WriteMediaAnswerFile` et sélection de l'édition
 

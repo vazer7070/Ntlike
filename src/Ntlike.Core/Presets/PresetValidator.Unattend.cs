@@ -204,13 +204,15 @@ public static partial class PresetValidator
                 if (UnattendFragments.Parse(fragment, out var error, out var detail) is not { } components)
                 {
                     ErrorDetailed("NTL-UNATT-152", path + ".xml", $"{name} : {error}.", detail);
+                    continue;
                 }
-                else if (!windowsPeRead && components.Count > 0 && components.All(c => c.Pass is "windowsPE" or "offlineServicing"))
+
+                if (!windowsPeRead && components.Count > 0 && components.All(c => c.Pass is "windowsPE" or "offlineServicing"))
                 {
                     WarningDetailed("NTL-UNATT-153", path + ".pass", $"{name} sans effet : cette passe n'est lue que depuis le support.");
                 }
 
-                if (components?.Any(c => SMode.IsRequiredBy(c.Element)) == true)
+                if (components.Any(c => SMode.IsRequiredBy(c.Element)))
                 {
                     WarningDetailed("NTL-UNATT-182", path + ".xml", $"{name} met Windows en mode S.", "Seules les applications du Microsoft Store s'ouvriront.");
                 }
