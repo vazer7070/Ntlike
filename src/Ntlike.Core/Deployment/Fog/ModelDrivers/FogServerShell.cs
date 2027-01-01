@@ -207,8 +207,9 @@ public sealed class FogServerShell : IFogServerShell
             }
 
             var info = new ConnectionInfo(settings.Host, settings.Port, settings.UserName, [.. methods]) { Timeout = TimeSpan.FromSeconds(30) };
-            var ssh = new SshClient(info);
-            var sftp = new SftpClient(info) { BufferSize = 256 * 1024 };
+            // De gros fichiers peuvent passer par FOG ou par l'autre connexion entre deux demandes.
+            var ssh = new SshClient(info) { KeepAliveInterval = TimeSpan.FromSeconds(30) };
+            var sftp = new SftpClient(info) { BufferSize = 256 * 1024, KeepAliveInterval = TimeSpan.FromSeconds(30) };
             ssh.HostKeyReceived += Check;
             sftp.HostKeyReceived += Check;
             try
