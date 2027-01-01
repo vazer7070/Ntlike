@@ -6,6 +6,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.EndToEnd;
 using Ntlike.Core.Tests.TestSupport;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
 
@@ -733,6 +734,61 @@ public class PostSetupSecretsTests
 
         Assert.Equal(0, sandbox.Run(resume: true).ExitCode);
         Assert.Empty(sandbox.FilesContaining(Secret));
+    }
+
+    /// <summary>
+    /// Tout le poste, avec l'outil des essais réels : le secret est aussi cherché sous ses formes codées, dans la charge utile, les
+    /// journaux et les fichiers de réponses. Une coupure au milieu de la phase, sa reprise, puis la fin de la première session.
+    /// </summary>
+    [Fact]
+    public void InterruptedInstallation_LeavesNoFormOfTheSecretOnTheComputer()
+    {
+        if (!ScriptChecks.PowerShellAvailable)
+        {
+            return;
+        }
+
+        using var sandbox = WithAnswerFiles(
+            AnswerFile(autoLogon: true),
+            configure: p =>
+            {
+                p.PostSetup.Scripts.Add(new ScriptItem { Name = "Avant", Content = "Write-Output '" + Secret + "'", ContainsSecret = true });
+                p.PostSetup.Scripts.Add(new ScriptItem { Name = "Après", Content = "Write-Output '" + Secret + "'", ContainsSecret = true });
+            },
+            doubles: """
+                $progress = ${function:Save-NtlikeProgress}
+                function Save-NtlikeProgress {
+                    param([int]$Running = 0, [int]$Tries = 1)
+                    & $progress -Running $Running -Tries $Tries
+                    $path = Join-Path $TestRoot 'cut'
+                    if (($script:NtlikeDoneSteps.Count -eq 2) -and (-not [System.IO.File]::Exists($path))) { [System.IO.File]::WriteAllText($path, 'x'); [Environment]::Exit(99) }
+                }
+                """);
+        sandbox.SetWinlogon("AutoAdminLogon", "1");
+        sandbox.SetWinlogon("AutoLogonCount", "1");
+        sandbox.SetWinlogon("DefaultPassword", Secret);
+
+        Assert.Equal(99, sandbox.Run().ExitCode);
+        var cut = FindSecretsTests.Search(sandbox.Root, Secret);
+        Assert.Contains("windows/Panther/unattend-original.xml", cut);
+        Assert.Contains("winlogon/DefaultPassword", cut);
+        Assert.Single(cut, p => p.StartsWith("payload/", StringComparison.Ordinal));
+
+        var resumed = sandbox.Run(resume: true);
+        Assert.True(resumed.ExitCode == 0, resumed.StandardOutput + resumed.StandardError);
+        Assert.DoesNotContain(FindSecretsTests.Search(sandbox.Root, Secret), p => p.StartsWith("payload/", StringComparison.Ordinal));
+
+        // La première session s'est ouverte et a fini : la tâche de report passe.
+        File.WriteAllText(Path.Combine(sandbox.Root, "session"), "x");
+        var marker = Path.Combine(sandbox.Root, "programdata", "NTLike", "State", "FirstLogon.done");
+        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+        File.WriteAllText(marker, "x");
+        sandbox.SetWinlogon("AutoAdminLogon", "0");
+        sandbox.SetWinlogon("AutoLogonCount", "0");
+        Assert.Equal(0, sandbox.Run(PostSetupPaths.DeferredScriptName).ExitCode);
+
+        Assert.Empty(FindSecretsTests.Search(sandbox.Root, Secret));
+        Assert.Contains("Contrôle des secrets : aucun ne reste", sandbox.Log("Deferred"));
     }
 
     [Theory]

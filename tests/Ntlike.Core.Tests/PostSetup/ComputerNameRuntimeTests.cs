@@ -3,6 +3,7 @@ using Ntlike.Core.Planning;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
+using Ntlike.Core.Tests.Media.Usb;
 using Ntlike.Core.Tests.TestSupport;
 using static Ntlike.Core.Tests.PostSetup.PostSetupTestHelpers;
 
@@ -143,7 +144,65 @@ public sealed class ComputerNameRuntimeTests
         Assert.Contains("JOIN COMPTA-ABCDEF", log);
     }
 
-    private static PostSetupSandbox Create(DomainJoinMode mode, string pattern, RestartBehavior restart = RestartBehavior.AtEnd)
+    /// <summary>
+    /// Deux ordinateurs du même modèle, tour à tour sur la même station d'accueil, du preset au script exécuté : chacun porte l'adresse
+    /// de sa propre carte, et celui qui n'en montre aucune n'est ni renommé ni joint. Sa jonction attend, le reste de la phase a lieu.
+    /// </summary>
+    [UnixPowerShellTheory]
+    [InlineData("0A:00:00:00:00:03", "UC0A0000000003")]
+    [InlineData("0A:00:00:00:00:04", "UC0A0000000004")]
+    [InlineData(null, null)]
+    public void A_shared_dock_never_names_a_joined_computer(string? wired, string? expected)
+    {
+        var cards = "[pscustomobject]@{ Index = 1; MACAddress = '00:50:B6:00:00:01'; PNPDeviceID = 'USB\\VID_17E9&PID_6000'; NetConnectionStatus = 2 }"
+            + (wired is null ? string.Empty : "; [pscustomobject]@{ Index = 2; MACAddress = '" + wired + "'; PNPDeviceID = 'PCI\\LAN'; NetConnectionStatus = 7 }");
+        using var sandbox = Create(
+            DomainJoinMode.PostSetup,
+            "UC{MAC:12}",
+            configure: p => (p.Unattend.ComputerNameIgnoredAddresses, p.Unattend.ComputerNameFallback) = (["00:50:B6"], ComputerNameFallback.None),
+            doubles: """
+
+            function Get-CimInstance { param($Namespace, $ClassName, $Filter, $ErrorAction)
+                switch ($ClassName) {
+                    'Win32_ComputerSystem' { [pscustomobject]@{ PartOfDomain = $false; Domain = 'WORKGROUP' } }
+                    'Win32_BIOS' { [pscustomobject]@{ SerialNumber = '5CG1ABCDEF' } }
+                    'Win32_NetworkAdapter' { @CARDS@ }
+                }
+            }
+            function New-ScheduledTaskAction { param($Execute, $Argument) return $Argument }
+            function New-ScheduledTaskTrigger { param([switch]$AtStartup) return 'startup' }
+            function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return $UserId }
+            function New-ScheduledTaskSettingsSet { param([switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, $MultipleInstances, $ExecutionTimeLimit) }
+            function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Principal, $Settings, [switch]$Force) Write-NtlikeLog -Message "TASK $TaskName" }
+            """.Replace("@CARDS@", cards, StringComparison.Ordinal));
+        var icacls = Path.Combine(Directory.CreateDirectory(Path.Combine(sandbox.Root, "windows", "System32")).FullName, "icacls.exe");
+        File.WriteAllText(icacls, "#!/bin/sh\nexit 0\n");
+#pragma warning disable CA1416 // UnixPowerShellTheory : jamais sous Windows.
+        File.SetUnixFileMode(icacls, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+#pragma warning restore CA1416
+
+        var run = sandbox.Run();
+
+        Assert.True(run.ExitCode == 0, run.StandardOutput + run.StandardError);
+        var log = sandbox.Log();
+        Assert.Contains("Adresse 0050B6000001 ignorée (carte filaire USB, connectée).", log);
+        Assert.Contains(("Extrait (fin) : Jonction au domaine", expected is null ? "Deferred" : "Succeeded"), sandbox.Steps());
+        Assert.Contains(("Script 02 : Provisoire", expected is null ? "Succeeded" : "Skipped"), sandbox.Steps());
+        Assert.Equal(expected is null, log.Contains("TASK DomainJoin", StringComparison.Ordinal));
+        Assert.Equal(expected is null, File.Exists(sandbox.Payload("State", "Waiting", "DomainJoin.ps1")));
+        if (expected is null)
+        {
+            Assert.DoesNotContain("RENAME ", log);
+            Assert.DoesNotContain("JOIN ", log);
+        }
+        else
+        {
+            Assert.Contains("RENAME " + expected, log);
+            Assert.Contains("JOIN " + expected, log);
+        }
+    }
+
+    private static PostSetupSandbox Create(DomainJoinMode mode, string pattern, RestartBehavior restart = RestartBehavior.AtEnd, Action<Preset>? configure = null, string doubles = "")
     {
         var context = Context(NewPreset(p =>
         {
@@ -156,8 +215,9 @@ public sealed class ComputerNameRuntimeTests
             p.Domain = new DomainJoinOptions { Mode = mode, Domain = "corp.contoso.local", Username = "svc-join", CredentialDomain = "CORP", Password = SecretValue.FromPlain(Secret) };
             p.PostSetup.Scripts.Add(new ScriptItem { Name = "Sage", Content = "Write-Output ok", RestartAfter = restart, Conditions = new DeploymentConditions { ComputerNames = ["COMPTA-*"] } });
             p.PostSetup.Scripts.Add(new ScriptItem { Name = "Provisoire", Content = "Write-Output ok", Conditions = new DeploymentConditions { ComputerNames = ["WIN-*"] } });
+            configure?.Invoke(p);
         }));
         _ = DomainPlanner.ApplyOffline(context).ToList();
-        return new PostSetupSandbox(context, Computer);
+        return new PostSetupSandbox(context, Computer + doubles);
     }
 }
