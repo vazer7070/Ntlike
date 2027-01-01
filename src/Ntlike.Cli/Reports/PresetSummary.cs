@@ -269,10 +269,11 @@ internal static partial class PresetSummary
         {
             ComputerNameMode.Fixed => $"Nom de l'ordinateur : {options.ComputerName}",
             ComputerNameMode.Pattern => $"Nom de l'ordinateur calculé sur le poste : {options.ComputerName}",
-            ComputerNameMode.Prompt => "Nom de l'ordinateur demandé pendant l'installation",
+            ComputerNameMode.Prompt => "Nom de l'ordinateur demandé pendant l'installation"
+                + (string.IsNullOrWhiteSpace(options.ComputerName) ? string.Empty : $" ; nom proposé : {options.ComputerName}"),
             _ => "Nom de l'ordinateur aléatoire",
         });
-        if (options.ComputerNameMode == ComputerNameMode.Pattern)
+        if (options.ComputerNameMode == ComputerNameMode.Pattern || (options.ComputerNameMode == ComputerNameMode.Prompt && options.ComputerName?.Contains('{') == true))
         {
             yield return Statement(options.ComputerNameAddress != ComputerNameAddress.BuiltInWiredFirst, "Nom d'après " + options.ComputerNameAddress switch
             {
@@ -280,7 +281,7 @@ internal static partial class PresetSummary
                 ComputerNameAddress.AnyConnected => "n'importe quelle carte connectée",
                 _ => "l'adresse principale de l'hôte FOG",
             });
-            yield return Statement(options.ComputerNameFallback == ComputerNameFallback.None, domain.Mode == DomainJoinMode.PostSetup ? "Sans nom calculé, le poste n'est ni renommé ni joint au domaine" : "Sans nom calculé, le poste n'est pas renommé");
+            yield return Statement(options.ComputerNameFallback == ComputerNameFallback.None, options.ComputerNameMode == ComputerNameMode.Prompt ? "Sans nom calculé, aucun nom n'est proposé" : domain.Mode == DomainJoinMode.PostSetup ? "Sans nom calculé, le poste n'est ni renommé ni joint au domaine" : "Sans nom calculé, le poste n'est pas renommé");
         }
 
         yield return List("Adresses ignorées pour le nom", options.ComputerNameIgnoredAddresses);

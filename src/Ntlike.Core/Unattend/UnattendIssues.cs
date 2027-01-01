@@ -132,6 +132,9 @@ internal static class ComputerNameOption
             case ComputerNameMode.Pattern when UnattendValidation.CheckComputerNamePattern(name) is { } reason:
                 return Error(UnattendIssueCodes.ComputerNameInvalid, $"Modèle de nom refusé : {reason}. Un nom aléatoire est utilisé.");
 
+            case ComputerNameMode.Prompt when !string.IsNullOrEmpty(name) && name != "*" && UnattendValidation.CheckProposedName(name) is { } reason:
+                return Error(UnattendIssueCodes.ComputerNameInvalid, $"Nom proposé refusé : {reason}. Aucun nom n'est proposé.");
+
             default:
                 return null;
         }

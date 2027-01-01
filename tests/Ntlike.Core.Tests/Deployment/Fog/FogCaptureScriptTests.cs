@@ -394,11 +394,14 @@ public sealed partial class FogCaptureScriptTests : IDisposable
         }
 
         // Rien n'est supprimé sans sysprep ; le fichier passé à sysprep est conservé, où qu'il soit.
+        // Le nom saisi pour cet ordinateur ne part pas non plus : la question se pose sur chaque clone.
+        const string asked = "Setup/NTLike/State/ComputerName.txt";
+        WriteWindowsFiles([asked]);
         _ = Run(arguments: "-SkipSysprep");
-        Assert.All(old, f => Assert.True(File.Exists(Path.Combine(Windows, f)), f));
+        Assert.All([.. old, asked], f => Assert.True(File.Exists(Path.Combine(Windows, f)), f));
         var lines = Run(arguments: "-AnswerFile (Join-Path $env:NTL_TEST_ROOT 'Windows/System32/Sysprep/unattend.xml')");
 
-        Assert.All(old, f => Assert.False(File.Exists(Path.Combine(Windows, f)), f));
+        Assert.All([.. old, asked], f => Assert.False(File.Exists(Path.Combine(Windows, f)), f));
         Assert.True(File.Exists(Path.Combine(Windows, "Panther", "setupact.log")));
         Assert.True(File.Exists(Path.Combine(Windows, "Panther", "autre.xml")));
         Assert.True(File.Exists(Path.Combine(Windows, "System32", "Sysprep", "unattend.xml")));

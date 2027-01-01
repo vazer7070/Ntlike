@@ -7,6 +7,7 @@
   -ExportedScript construit l'image avec le script exporté (Windows PowerShell 5.1) au lieu de NTLike.
   -Launch change ce qui lance la phase système : afterOobe se passe de SetupComplete.cmd, comme un poste avec une clé OEM.
   -PowerCut éteint la machine installée pendant une étape de cette phase, puis la rallume : l'étape doit être refaite, elle seule.
+  -Naming demande fait demander le nom pendant l'installation : l'essai le tape au clavier de la machine virtuelle.
   -DownloadWithProgram télécharge l'adresse de -Image avec NTLike (« ntlike download url ») au lieu de curl.
   Les parties sont indépendantes : l'échec de l'une n'empêche pas les suivantes, sauf si elles en ont besoin.
   À lancer en administrateur sur une machine d'essai (Windows 11 ou Windows Server 2022 et ultérieur, 60 Go libres, Hyper-V pour -Install).
@@ -28,6 +29,7 @@ param(
     [switch] $Quick,
     [ValidateSet('', 'automatic', 'setupComplete', 'afterOobe', 'beforeOobe', 'firstLogon')] [string] $Launch = '',
     [switch] $PowerCut,
+    [ValidateSet('modele', 'demande')] [string] $Naming = 'modele',
     [string] $WorkDirectory = 'D:\ntlike',
     [switch] $Wds,
     [switch] $Install,
@@ -75,6 +77,11 @@ function Set-TestPreset([bool] $Joined) {
         # La coupure prend la place du redémarrage demandé après « Démarrage 2 » : pas plus d'interruptions que sans elle.
         ($content.postSetup.software | Where-Object name -eq 'Étape coupée').enabled = $true
         ($content.postSetup.software | Where-Object name -eq 'Démarrage 2').restartAfter = 'atEnd'
+    }
+    if ($Naming -eq 'demande') {
+        $content.unattend.computerNameMode = 'prompt'
+        # Lue par Hyper-V : cette commande suit la question, qui a donc eu sa réponse.
+        $content.unattend.specializeCommands += [pscustomobject]@{ commandLine = 'reg.exe add "HKLM\SOFTWARE\Microsoft\Virtual Machine\Guest" /v NTLikeNom /t REG_SZ /d saisi /f'; order = 2; description = 'Fin de la question du nom' }
     }
     if ($Quick) {
         $content.output.rebuildImage = $false
@@ -180,7 +187,7 @@ if ($Wds) { Invoke-Part 'Contrôle de WDS' { Invoke-Script 'Test-Wds.ps1' @{ Che
 if ($Install) {
     $snapins = Join-Path $workspace 'Output\FOG\Snapins'
     if (Test-Path -LiteralPath $snapins) { Invoke-Part 'Snapins' { Invoke-Script 'Test-Snapins.ps1' @{ Directory = $snapins; ReportDirectory = $ReportDirectory } } }
-    $machine = @{ Preset = $preset; ReportDirectory = $ReportDirectory; WorkDirectory = (Join-Path $WorkDirectory 'machine'); TimeoutMinutes = $InstallTimeoutMinutes; MemoryMegabytes = $(if ($Domain) { 3584 } else { 4096 }) }
+    $machine = @{ Preset = $preset; ReportDirectory = $ReportDirectory; WorkDirectory = (Join-Path $WorkDirectory 'machine'); TimeoutMinutes = $InstallTimeoutMinutes; MemoryMegabytes = $(if ($Domain) { 3584 } else { 4096 }); AskedName = $(if ($Naming -eq 'demande') { 'POSTECHOISI' } else { '' }) }
     Invoke-Part "Installation de l'ISO" { Invoke-Script 'Test-Installation.ps1' ($machine + @{ Iso = $iso; LateNetwork = $true; PowerCut = $PowerCut }) } $built
     $virtualDisk = Join-Path $workspace 'Output\essai.vhdx'
     if (Test-Path -LiteralPath $virtualDisk) { Invoke-Part 'Démarrage du disque virtuel' { Invoke-Script 'Test-Installation.ps1' ($machine + @{ VirtualDisk = $virtualDisk; WithoutNetwork = $true }) } }

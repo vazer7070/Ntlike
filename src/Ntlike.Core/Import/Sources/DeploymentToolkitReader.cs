@@ -51,6 +51,7 @@ internal static partial class DeploymentToolkitReader
         var missing = new List<NotImportedItem>();
         var given = new List<string>();
         string? workgroup = null;
+        var asksName = false;
         foreach (var (section, name, value) in Lines(text))
         {
             if (Structure.Contains(name, StringComparer.OrdinalIgnoreCase) && section.Equals("Settings", StringComparison.OrdinalIgnoreCase))
@@ -66,6 +67,10 @@ internal static partial class DeploymentToolkitReader
             if (!section.Equals("Default", StringComparison.OrdinalIgnoreCase))
             {
                 Missing("Propre à certains postes : cette section ne s'applique pas à tous.");
+            }
+            else if (name.Equals("SkipComputerName", StringComparison.OrdinalIgnoreCase) && value.Equals("NO", StringComparison.OrdinalIgnoreCase))
+            {
+                asksName = true;
             }
             else if (!Known.TryGetValue(name, out var known) && !IsAdministrator(name) && !IsWorkgroup(name))
             {
@@ -91,6 +96,13 @@ internal static partial class DeploymentToolkitReader
 
             void Missing(string reason) =>
                 missing.Add(new NotImportedItem($"[{section}] {name}", value, reason));
+        }
+
+        // L'assistant de MDT propose alors OSDComputerName.
+        if (asksName)
+        {
+            preset.Unattend.ComputerNameMode = ComputerNameMode.Prompt;
+            given.Add("unattend.computerNameMode");
         }
 
         // Le fichier de réponses porte ces réglages et cette jonction : sans lui, ils n'auraient aucun effet.

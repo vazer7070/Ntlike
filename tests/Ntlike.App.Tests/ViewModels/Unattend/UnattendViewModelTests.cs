@@ -208,6 +208,29 @@ public class UnattendViewModelTests
     }
 
     [Fact]
+    public async Task Un_nom_demande_a_l_installation_peut_etre_propose()
+    {
+        using var host = new UnattendHost();
+        var page = await host.OpenUnattendAsync();
+        var name = page.General.ComputerName;
+        name.Mode = ComputerNameMode.Fixed;
+        Assert.Equal(("Nom", false), (name.Name.Label, name.HasTokens));
+
+        name.Mode = ComputerNameMode.Prompt;
+        Assert.Equal((true, "Nom proposé", true, false), (name.Name.IsVisible, name.Name.Label, name.HasTokens, name.IsComputed));
+
+        // La carte de référence ne sert qu'à un nom calculé.
+        var changes = 0;
+        name.PropertyChanged += (_, e) => changes += e.PropertyName == nameof(name.IsComputed) ? 1 : 0;
+        name.Name.Text = "PC-";
+        Assert.False(name.IsComputed);
+        name.AddTokenCommand.Execute("{SERIAL:8}");
+        Assert.True(name.IsComputed);
+        Assert.Equal(2, changes);
+        Assert.Equal((ComputerNameMode.Prompt, "PC-{SERIAL:8}"), (host.Unattend.ComputerNameMode, host.Unattend.ComputerName));
+    }
+
+    [Fact]
     public async Task Carte_de_reference_adresses_ignorees_et_nom_de_repli_s_ecrivent()
     {
         var preset = new Preset();

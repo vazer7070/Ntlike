@@ -182,7 +182,9 @@ internal static class FogArtifactsPlanner
             s.Append("- **Ce preset demande le système 99** : FOG n'écrira aucun nom de poste et refusera une image redimensionnable ; choisissez-en un autre sur la page « FOG ».\n");
         }
 
-        s.Append("- Nom du poste : écrit par FOG avant le premier démarrage si `FOG_CHANGE_HOSTNAME_EARLY` est actif, sinon par le client FOG.\n");
+        s.Append(ComputerNamePrompt.IsAsked(preset.Unattend)
+            ? "- Nom du poste : demandé à l'écran sur chaque poste ; le client FOG donne ensuite celui de l'hôte.\n"
+            : "- Nom du poste : écrit par FOG avant le premier démarrage si `FOG_CHANGE_HOSTNAME_EARLY` est actif, sinon par le client FOG.\n");
         if (preset.Unattend is { Enabled: true, ComputerNameMode: ComputerNameMode.Pattern } && preset.PostSetup.DeletePayloadWhenDone)
         {
             s.Append("- Le modèle de nom du preset n'est appliqué qu'à la machine de référence.\n");

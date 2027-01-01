@@ -83,6 +83,7 @@ internal static class ComputerReportScript
         Option("UserSoftware", PowerShellLiteral.StringArray(Software(preset, PostSetupPhase.EveryUserFirstLogon)));
         Option("FirstLogon", PowerShellLiteral.Bool(HasFirstLogon(preset)));
         Option("Name", PowerShellLiteral.Quote(FixedName(preset) ?? string.Empty));
+        Option("AsksName", PowerShellLiteral.Bool(AsksName(preset, join.Mode)));
         Option("NameRule", rule is null ? "$null" : "{ " + ComputerNamePatternScript.Invocation(rule) + " }");
         Option("Domain", PowerShellLiteral.Quote(joins ? join.Domain?.Trim() ?? string.Empty : string.Empty));
         Option("Unit", PowerShellLiteral.Quote(joins ? join.OrganizationalUnit?.Trim() ?? string.Empty : string.Empty));
@@ -90,6 +91,12 @@ internal static class ComputerReportScript
         Option("FogClient", PowerShellLiteral.Bool(fog is { Enabled: true, InstallClient: true } && (Has(fog.ClientMsiPath) || Has(fog.ClientDownloadUrl))));
         Line("}");
         Line();
+        if (AsksName(preset, join.Mode))
+        {
+            Line(PowerShellLiteral.NormalizeNewLines(ComputerNamePrompt.AnswerFunction));
+            Line();
+        }
+
         s.Append(Library.Value);
         s.Append(PowerShellLiteral.NormalizeNewLines(ComputerSecureBoot.Script)).Append(NewLine);
         if (rule is not null)
@@ -108,6 +115,10 @@ internal static class ComputerReportScript
         preset.Unattend is { Enabled: true, ComputerNameMode: ComputerNameMode.Fixed } unattend && !Has(unattend.CustomAnswerFile) && ComputerNameOption.Check(unattend) is null
             ? unattend.ComputerName?.Trim()
             : null;
+
+    /// <summary>L'ordinateur doit porter le nom saisi pendant l'installation ; le client FOG et un compte créé d'avance donnent le leur.</summary>
+    internal static bool AsksName(Preset preset, DomainJoinMode mode) =>
+        ComputerNamePrompt.IsAsked(preset.Unattend) && mode is not (DomainJoinMode.FogClient or DomainJoinMode.OfflineBlob);
 
     /// <summary>La post-installation applique le modèle de nom ; les autres jonctions donnent leur propre nom.</summary>
     internal static bool RenamesByRule(Preset preset, DomainJoinMode mode) =>

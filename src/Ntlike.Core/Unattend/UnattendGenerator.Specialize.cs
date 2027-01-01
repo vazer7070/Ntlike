@@ -90,6 +90,12 @@ public sealed partial class UnattendGenerator
 
         // Commandes système générées, puis commandes du preset, puis contributions des autres modules.
         var generated = new List<UnattendCommand>();
+        if (options.ComputerNameMode == ComputerNameMode.Prompt)
+        {
+            // La première : les suivantes trouvent le nom saisi.
+            generated.Add(new UnattendCommand { CommandLine = ComputerNamePrompt.Command, Description = ComputerNamePrompt.CommandDescription });
+        }
+
         if (options.EnableBuiltInAdministrator)
         {
             generated.Add(new UnattendCommand
@@ -229,7 +235,7 @@ public sealed partial class UnattendGenerator
         var domain = s.Domain;
         if (s.Request.Domain is { } asked && DomainPlanner.IsMovedToPostSetup(s.Options, asked))
         {
-            s.Issues.Add(DomainPlanner.JoinMovedIssue);
+            s.Issues.Add(DomainPlanner.JoinMovedIssue(s.Options));
         }
 
         if (domain.Mode is DomainJoinMode.Workgroup or DomainJoinMode.Unattend or DomainJoinMode.OfflineBlob)

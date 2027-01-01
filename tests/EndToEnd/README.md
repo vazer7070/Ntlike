@@ -75,7 +75,8 @@ Dans une console PowerShell ouverte en administrateur :
 ```
 
 `-Launch afterOobe` se passe de `SetupComplete.cmd`, que Windows ignore avec une clé OEM : la phase système part alors du
-second déclencheur. `-PowerCut` éteint la machine pendant une étape de cette phase, puis la rallume : l'étape doit être refaite,
+second déclencheur. `-Naming demande` fait demander le nom pendant l'installation (champ **nom** dans Actions) : l'essai tape au clavier de
+la machine virtuelle un nom refusé, puis `POSTECHOISI`, contrôlé ensuite sur le poste, dans le domaine et dans le rapport. `-PowerCut` éteint la machine pendant une étape de cette phase, puis la rallume : l'étape doit être refaite,
 elle seule.
 
 Protections, sur l'image que l'essai vient d'alléger :

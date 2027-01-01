@@ -25,6 +25,9 @@ public sealed partial class TextFieldViewModel : ObservableObject
     [ObservableProperty]
     private string? _placeholder;
 
+    [ObservableProperty]
+    private string _label = string.Empty;
+
     /// <summary>Valeur proposée en un clic, ou null.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SuggestionText))]
@@ -41,8 +44,6 @@ public sealed partial class TextFieldViewModel : ObservableObject
         _changed = changed ?? throw new ArgumentNullException(nameof(changed));
         _text = read() ?? string.Empty;
     }
-
-    public string Label { get; }
 
     public string? ToolTip { get; init; }
 

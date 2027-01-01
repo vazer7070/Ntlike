@@ -91,6 +91,20 @@ public sealed class PresetImporterTests
         Assert.False(Read("[Settings]\nPriority=Default\n[Default]\nWSUSServer=http://wsus.woodgrove.example\n").Preset.Unattend.Enabled);
     }
 
+    /// <summary>L'écran du nom de MDT, avec le nom qu'il propose.</summary>
+    [Theory]
+    [InlineData("SkipComputerName=NO\nOSDComputerName=PC-%SerialNumber%", ComputerNameMode.Prompt, "PC-{SERIAL}")]
+    [InlineData("OSDComputerName=PC-01\nSkipComputerName=no", ComputerNameMode.Prompt, "PC-01")]
+    [InlineData("SkipComputerName=NO", ComputerNameMode.Prompt, null)]
+    [InlineData("SkipComputerName=YES\nOSDComputerName=PC-01", ComputerNameMode.Fixed, "PC-01")]
+    public void DeploymentToolkitRules_ThatAskTheName(string rules, ComputerNameMode mode, string? name)
+    {
+        var import = Read("[Settings]\nPriority=Default\n[Default]\n" + rules + "\n");
+
+        Assert.Equal((true, mode, name), (import.Preset.Unattend.Enabled, import.Preset.Unattend.ComputerNameMode, import.Preset.Unattend.ComputerName));
+        Assert.Equal(mode == ComputerNameMode.Prompt, import.NotImported.Count == 0);
+    }
+
     [Fact]
     public void ComputedRules_AreListedAndNotGuessed()
     {

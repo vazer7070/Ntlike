@@ -123,6 +123,19 @@ public sealed class PresetSummaryTests
     }
 
     [Fact]
+    public void The_proposed_name_is_shown()
+    {
+        var preset = new Preset();
+        (preset.Unattend.Enabled, preset.Unattend.ComputerNameMode, preset.Unattend.ComputerName) = (true, ComputerNameMode.Prompt, "PC-{MAC:6}");
+        preset.Unattend.ComputerNameFallback = ComputerNameFallback.None;
+
+        var lines = PresetSummary.Describe(preset).SelectMany(s => s.Groups).Select(g => g.Title).ToList();
+
+        Assert.Contains("Nom de l'ordinateur demandé pendant l'installation ; nom proposé : PC-{MAC:6}", lines);
+        Assert.Contains("Sans nom calculé, aucun nom n'est proposé", lines);
+    }
+
+    [Fact]
     public void Every_section_appears_when_everything_is_active()
     {
         var expected = typeof(Preset).GetProperties().Where(p => p.CanWrite && Summarized[PresetSystem.Windows](p.Name)).SelectMany(p =>

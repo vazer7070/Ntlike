@@ -168,7 +168,16 @@ public static class DomainJoinValidator
                         "domain.password");
                 }
 
-                if (nameMode == ComputerNameMode.Pattern)
+                if (nameMode == ComputerNameMode.Prompt && domain.UnsecureJoin)
+                {
+                    Explain(
+                        IssueSeverity.Warning,
+                        DomainIssueCodes.PatternWithUnattendJoin,
+                        "L'ordinateur rejoint le domaine sous un nom aléatoire : le nom saisi n'est pas appliqué.",
+                        "Le compte pré-créé ne permet pas la jonction après l'installation : préférez un nom fixe ou un compte de jonction.",
+                        "unattend.computerNameMode");
+                }
+                else if (nameMode == ComputerNameMode.Pattern)
                 {
                     Explain(
                         IssueSeverity.Warning,

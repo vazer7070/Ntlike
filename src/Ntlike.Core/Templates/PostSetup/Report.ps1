@@ -233,6 +233,7 @@ function Get-ReportExpectedName {
     # Nom voulu par le preset. Un nom déjà atteint reste attendu : la carte qui l'a donné peut être débranchée depuis.
     param([Parameter(Mandatory = $true)][hashtable]$State)
     if ($ReportOptions.Name) { return $ReportOptions.Name }
+    if ($ReportOptions.AsksName) { return (Get-NtlikeAskedName -Root $ReportRoot).Name }
     if (-not $ReportOptions.NameRule) { return '' }
     if ($State.Expected) { return $State.Expected }
     try {

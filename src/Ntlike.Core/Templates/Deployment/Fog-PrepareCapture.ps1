@@ -572,6 +572,12 @@ function Remove-NtlikeStaleAnswerFiles {
     }
 }
 
+function Remove-NtlikeAskedName {
+    # Nom saisi pour cet ordinateur : la question se pose sur chaque clone.
+    $path = Join-Path $env:SystemRoot 'Setup\NTLike\State\ComputerName.txt'
+    if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force }
+}
+
 function Reset-NtlikeComputerReport {
     # Le rapport de cet ordinateur ne part pas dans l'image : chaque clone fera le sien, sans prendre les étapes d'ici pour les siennes.
     $path = Join-Path $env:SystemRoot 'Setup\NTLike\Report\Report.ps1'
@@ -676,6 +682,7 @@ if ($SkipSysprep) {
 }
 Complete-NtlikeResetBase
 Remove-NtlikeStaleAnswerFiles
+Remove-NtlikeAskedName
 Set-NtlikeDriverSearch
 Register-NtlikeCloneTask
 Write-NtlikeStep 'Lancement de sysprep : la machine s''arrêtera ; démarrez-la ensuite sur le réseau (PXE) pour la capture.'

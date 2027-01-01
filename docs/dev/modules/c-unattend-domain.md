@@ -402,7 +402,7 @@ personnalisé, ne sont jamais utilisés ; le poste est joint sous son nom actuel
 |---|---|
 | `Random` | `*` |
 | `Fixed` | le nom (règles ci-dessous ; invalide ou absent : `*`, NTL-UNATT-010/011) |
-| `Prompt` | aucun (l'OOBE le demande ou Windows en génère un selon la version, NTL-UNATT-013) |
+| `Prompt` | `*`, puis question (§ 5.1) |
 | `Pattern` | `*`, puis renommage (§ 4.6) |
 
 Règles communes : `Ntlike.Core.Utilities.ComputerNameRules`, utilisées par `UnattendValidation.CheckComputerName`,
@@ -417,6 +417,28 @@ aussi son nom d'hôte DNS :
 `Problems` renvoie tous les problèmes (un code du validateur par règle), `Check` la raison en français. Un modèle
 (`CheckComputerNamePattern`) doit contenir au moins un jeton et prévoir 15 caractères au plus (texte fixe et longueurs des
 jetons ; un jeton sans longueur compte pour un caractère).
+
+### 5.1 Nom demandé (`ComputerNameMode.Prompt`)
+
+Windows ne pose plus la question depuis Windows 10. `ComputerNamePrompt` s'en charge ; choix faits :
+
+- **Question.** `Windows\Setup\NTLike\Naming\ComputerName.ps1`, écrit par `DomainPlanner.ApplyOffline` dès que le fichier de réponses est généré,
+  même s'il voyage à part ; première commande de la passe specialize, sans effet dans une autre image (`if exist`). Une fenêtre, sinon la
+  console ; fermée, elle revient. Règles de `ComputerNameRules`, et noms des comptes locaux refusés comme par NTL-UNATT-122.
+- **Où le nom va.** Dans le fichier que Windows lit (`HKLM\SYSTEM\Setup!UnattendFile`), puis `Panther\unattend.xml`, `Panther\Unattend\` et
+  `System32\Sysprep\` ; jamais hors de `C:\Windows`. Encodage gardé. La réponse reste dans `State\ComputerName.txt`, avec `CloneTag` (date
+  du sysprep) : un redémarrage dans la passe ne repose pas la question, une copie de l'ordinateur si.
+- **Filet.** L'étape « Nom de l'ordinateur » compare le nom en service à la réponse et ne demande un redémarrage que s'ils diffèrent. Question
+  impossible : nom aléatoire gardé, étape en échec, raison au journal `ComputerName.log` et au rapport.
+- **Jonction.** Règles d'un modèle sans nom de repli : la jonction `unattend` est faite après l'installation (NTL-DOM-037), sauf `unsecureJoin`
+  (NTL-DOM-020). Sans réponse, elle se fait sous le nom du poste : personne ne répondra plus tard, attendre n'apporterait rien.
+- **Nom proposé** (`computerName`). Nom, début de nom ou modèle, calculé au moment de la question avec la carte de référence, les adresses
+  ignorées et le nom de repli du preset ; sans jeton, ces trois réglages ne se montrent pas.
+- **Ailleurs.** Rapport : nom attendu = réponse, sauf jonction par FOG ou `djoin`. Capture FOG : réponse retirée avant sysprep. FOG-042 si
+  l'inscription donne aussi un nom. Essais : le premier démarrage attend quelqu'un, Windows Server compris.
+- **Imports.** La commande de la question redonne le mode `prompt` (le nom proposé, qui vit dans le script, est perdu) ; sans `ComputerName`, le nom
+  est aléatoire, comme pour Windows. NTLite : `[Prompt]` et `%SERIAL%`. MDT : `SkipComputerName=NO`, `OSDComputerName` devient le nom proposé.
+- **NTL-UNATT-013** ne reste que pour un fichier généré sans construire l'image : hors d'une image de ce preset, rien ne pose la question.
 
 ## 6. Catalogues
 
@@ -465,10 +487,10 @@ activation and product keys » ; noms français : NTLike. Les sources figurent a
 | 003 | Avertissement | Fichier personnalisé non vérifiable pendant la planification. |
 | 004 | Info / Avert. | Fichier personnalisé : réglages Unattend ignorés ; commandes contribuées non insérées. |
 | 005 | Avertissement | Fichier personnalisé du support sans passe windowsPE. |
-| 010 | Erreur | Nom, modèle ou mode de nommage invalide (`*` utilisé). |
+| 010 | Erreur | Nom, modèle, nom proposé ou mode de nommage invalide (`*` utilisé). |
 | 011 | Erreur | Nom fixe absent (`*` utilisé). |
 | 012 | Info | Nom calculé après l'installation selon le modèle. |
-| 013 | Info | Nom non imposé (mode `Prompt`). |
+| 013 | Avertissement | Nom demandé, mais fichier généré sans construire l'image : aléatoire hors d'une image de ce preset. |
 | 020 | Erreur | Nom de compte local invalide, ou identique au nom de l'ordinateur. |
 | 021 | Erreur | Compte local défini plusieurs fois. |
 | 022 | Avertissement | Aucun compte administrateur créé. |

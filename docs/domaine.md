@@ -131,7 +131,7 @@ d'autre : erreur 2732. Garder toujours le même compte de jonction, supprimer l'
 | **Aléatoire** | | Nom donné par Windows |
 | **Nom fixe** | `PC-0042` | Le même pour chaque installation |
 | **Modèle** | `PC-{SERIAL:8}`, `LAB-{MAC:6}`, `WS-{RANDOM:5}` | Calculé sur le poste, 15 caractères au plus |
-| **Demandé à l'installation** | | Saisi à l'écran |
+| **Demandé à l'installation** | Nom proposé, facultatif : `PC-` ou `PC-{SERIAL:8}` | Saisi à l'écran |
 
 Un modèle n'est appliqué que sans domaine ou avec **Après l'installation**. Règles complètes : [presets.md](presets.md#nom-de-lordinateur).
 

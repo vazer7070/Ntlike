@@ -175,16 +175,23 @@ public sealed partial class SettingsViewModel : PageViewModel, ICheckedInputOwne
     public IReadOnlyList<Choice<ComputerNameMode>> NameModes => NameModeChoices;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasComputerName), nameof(ComputerNameExample))]
+    [NotifyPropertyChangedFor(nameof(HasComputerName), nameof(ComputerNameExample), nameof(ComputerNameLabel))]
     private ComputerNameMode _nameMode;
 
     [ObservableProperty]
     private string _computerName = string.Empty;
 
-    /// <summary>Le mode choisi demande un nom ou un modèle.</summary>
-    public bool HasComputerName => NameMode is ComputerNameMode.Fixed or ComputerNameMode.Pattern;
+    /// <summary>Le mode choisi demande un nom ou un modèle, ou peut en proposer un.</summary>
+    public bool HasComputerName => NameMode != ComputerNameMode.Random;
 
-    public string ComputerNameExample => NameMode == ComputerNameMode.Pattern ? "PC-{SERIAL:8}, LAB-{MAC:6}, WS-{RANDOM:5}" : "PC-ACCUEIL";
+    public string ComputerNameLabel => NameMode == ComputerNameMode.Prompt ? "Nom proposé" : "Nom de l'ordinateur";
+
+    public string ComputerNameExample => NameMode switch
+    {
+        ComputerNameMode.Pattern => "PC-{SERIAL:8}, LAB-{MAC:6}, WS-{RANDOM:5}",
+        ComputerNameMode.Prompt => "Nom proposé : PC-{SERIAL:8}",
+        _ => "PC-ACCUEIL",
+    };
 
     [ObservableProperty]
     private ValidationIssue? _computerNameIssue;

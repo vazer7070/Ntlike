@@ -54,6 +54,13 @@ internal sealed class UnattendScenarios : IGuiScenarioSource
             host.Session.LoadPreset(preset, @"D:\Presets\postes-atelier.ntlike.json");
             SampleImage.Mount(host, dism);
         }),
+        new("reponses-nom-demande", static (host, dism) =>
+        {
+            var preset = CreatePreset(DomainJoinMode.Unattend);
+            preset.Unattend.ComputerNameMode = ComputerNameMode.Prompt;
+            host.Session.LoadPreset(preset, @"D:\Presets\postes-atelier.ntlike.json");
+            SampleImage.Mount(host, dism);
+        }),
         new("reponses-erreurs", static (host, dism) =>
         {
             var preset = new Preset();

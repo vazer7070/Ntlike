@@ -24,9 +24,14 @@ public static class FogWindowsHost
     public static bool IsRequested(Preset preset)
     {
         ArgumentNullException.ThrowIfNull(preset);
-        if (preset is not { System: PresetSystem.Windows, Deployment.Fog.Enabled: true } || ComputerNameRule.FromPreset(preset) is not { } rule)
+        if (preset is not { System: PresetSystem.Windows, Deployment.Fog.Enabled: true })
         {
             return false;
+        }
+
+        if (ComputerNameRule.FromPreset(preset) is not { } rule)
+        {
+            return ComputerNamePrompt.ProposedRule(preset.Unattend)?.Address == ComputerNameAddress.FogHost;
         }
 
         return rule.Address == ComputerNameAddress.FogHost

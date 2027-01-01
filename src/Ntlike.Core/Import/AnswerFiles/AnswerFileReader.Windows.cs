@@ -27,16 +27,69 @@ public static partial class AnswerFileReader
             }
         }
 
+        /// <summary>
+        /// Nom que NTLite calcule pendant l'installation : <c>[Prompt]</c> le demande, <c>%SERIAL%</c> est le numéro de série. Le preset le
+        /// dit à sa façon : le programme de NTLite, qui n'est pas dans l'image, fait place à la question de NTLike.
+        /// </summary>
+        private void ReadNtliteName()
+        {
+            if (At(original.Component(Specialize, Shell), "ComputerName") is not { HasElements: false } name)
+            {
+                return;
+            }
+
+            var text = name.Value.Trim();
+            var pattern = text.Replace("%SERIAL%", "{SERIAL}", StringComparison.OrdinalIgnoreCase);
+            if (text.Equals("[Prompt]", StringComparison.OrdinalIgnoreCase))
+            {
+                _options.ComputerNameMode = ComputerNameMode.Prompt;
+            }
+            else if (pattern != text && UnattendValidation.CheckComputerNamePattern(pattern) is null)
+            {
+                (_options.ComputerNameMode, _options.ComputerName) = (ComputerNameMode.Pattern, pattern);
+            }
+            else
+            {
+                return;
+            }
+
+            name.Value = "*";
+            const string deployment = "Microsoft-Windows-Deployment";
+            At(original.Component(Specialize, deployment), "RunSynchronous")?.Elements(UnattendXml.Ns + "RunSynchronousCommand")
+                .Where(c => Value(c, "Path")?.Contains("NTLCompName.vbs", StringComparison.OrdinalIgnoreCase) == true).Remove();
+            if (_options.ComputerNameMode != ComputerNameMode.Prompt)
+            {
+                return;
+            }
+
+            if (original.Component(Specialize, deployment) is not { } component)
+            {
+                component = UnattendXml.Component(deployment, original.Architecture);
+                name.Parent!.AddAfterSelf(component);
+                original.Components.Add(new AnswerFileComponent(Specialize, deployment, original.Architecture, component));
+            }
+
+            if (At(component, "RunSynchronous") is not { } commands)
+            {
+                commands = new XElement(UnattendXml.Ns + "RunSynchronous");
+                component.Add(commands);
+            }
+
+            commands.AddFirst(new XElement(
+                UnattendXml.Ns + "RunSynchronousCommand",
+                new XElement(UnattendXml.Ns + "Order", -1),
+                new XElement(UnattendXml.Ns + "Path", ComputerNamePrompt.Command),
+                new XElement(UnattendXml.Ns + "Description", ComputerNamePrompt.CommandDescription)));
+        }
+
         private void ReadSpecialize()
         {
+            ReadNtliteName();
             var shell = original.Component(Specialize, Shell);
             switch (Value(shell, "ComputerName"))
             {
-                case null:
-                    _options.ComputerNameMode = ComputerNameMode.Prompt;
-                    break;
-                case "*":
-                    _options.ComputerNameMode = ComputerNameMode.Random;
+                // Windows choisit un nom au hasard ; un nom demandé se reconnaît à la commande qui pose la question.
+                case null or "*":
                     break;
                 case var name when ComputerNameRules.Check(name) is null:
                     _options.ComputerNameMode = ComputerNameMode.Fixed;
@@ -138,6 +191,11 @@ public static partial class AnswerFileReader
 
                 commands.RemoveAt(0);
                 return true;
+            }
+
+            if (TakeFirst(ComputerNamePrompt.Command))
+            {
+                _options.ComputerNameMode = ComputerNameMode.Prompt;
             }
 
             _options.EnableBuiltInAdministrator = TakeFirst(UnattendGenerator.EnableAdministratorCommand);

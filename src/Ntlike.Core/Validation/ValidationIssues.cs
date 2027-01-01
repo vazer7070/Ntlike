@@ -58,7 +58,6 @@ public static class ValidationIssues
         ["NTL-SVC-004"] = ["NTL-SVC-105"],
         ["NTL-SVC-005"] = ["NTL-SVC-103"],
         ["NTL-UNATT-004"] = ["NTL-UNATT-103"],
-        ["NTL-UNATT-013"] = ["NTL-UNATT-119"],
         ["NTL-UNATT-022"] = ["NTL-UNATT-127"],
         ["NTL-UNATT-023"] = ["NTL-UNATT-126"],
         ["NTL-UNATT-025"] = ["NTL-UNATT-133"],
@@ -88,7 +87,7 @@ public static class ValidationIssues
     private static readonly HashSet<string> AnywhereRules = new(StringComparer.Ordinal)
     {
         "NTL-COMP-008", "NTL-DOM-013", "NTL-FOG-005", "NTL-FOG-019", "NTL-FOG-026", "NTL-NET-004", "NTL-POST-009", "NTL-SVC-005",
-        "NTL-UNATT-013", "NTL-UNATT-041", "NTL-UNATT-086", "NTL-WDS-006", "NTL-WDS-009",
+        "NTL-UNATT-041", "NTL-UNATT-086", "NTL-WDS-006", "NTL-WDS-009",
     };
 
     /// <summary>

@@ -187,6 +187,22 @@ public class ComputerReportRuntimeTests
         Assert.Equal(ComputerVerdict.Right, computer.Report().Verdict);
     }
 
+    /// <summary>Le nom attendu est celui qu'on a saisi pendant l'installation.</summary>
+    [UnixPowerShellFact]
+    public void Name_TypedDuringTheInstallation_IsCompared()
+    {
+        using var computer = new ReportSandbox(NewPreset(p => p.Unattend = new() { Enabled = true, ComputerNameMode = ComputerNameMode.Prompt })).Done();
+        computer.Phase("PostSetup", 0);
+        computer.State("ComputerName.txt", "name=PC-SAISI\r\nclone=\r\n");
+        var report = computer.Report();
+        Assert.Equal(["Nom PC-01 au lieu de PC-SAISI"], report.Reasons);
+        Assert.Equal("PC-SAISI", report.Name.Expected);
+
+        computer.Registry["ComputerName|ComputerName"] = "PC-SAISI";
+        computer.Registry["ActiveComputerName|ComputerName"] = "PC-SAISI";
+        Assert.Equal(ComputerVerdict.Right, computer.Report().Verdict);
+    }
+
     [UnixPowerShellFact]
     public void PostSetup_RunningInterruptedOrNeverRun()
     {

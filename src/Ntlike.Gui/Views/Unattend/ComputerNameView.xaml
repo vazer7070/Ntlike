@@ -24,7 +24,7 @@
     </Grid>
     <post:FieldIssueLine DataContext="{Binding ModeIssue.Issue}" />
     <ItemsControl ItemsSource="{Binding Tokens}" Focusable="False" Margin="0,8,0,0" HorizontalAlignment="Right"
-                  Visibility="{Binding IsPattern, Converter={StaticResource BoolToVisibility}}">
+                  Visibility="{Binding HasTokens, Converter={StaticResource BoolToVisibility}}">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
           <WrapPanel />
@@ -39,7 +39,7 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
-    <StackPanel Visibility="{Binding IsPattern, Converter={StaticResource BoolToVisibility}}">
+    <StackPanel Visibility="{Binding IsComputed, Converter={StaticResource BoolToVisibility}}">
       <Grid>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />

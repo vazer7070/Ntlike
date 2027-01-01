@@ -1014,10 +1014,10 @@ n'affiche jamais la valeur d'un secret dans ses journaux ni dans les messages de
 |---|---|---|
 | `random` (défaut) | absent ou `*` | Nom aléatoire attribué par Windows. |
 | `fixed` | `PC-0042` | Nom imposé : un seul poste par preset. |
-| `prompt` | absent | Nom demandé pendant l'installation. |
+| `prompt` | absent, `PC-` ou `PC-{SERIAL:8}` | Nom demandé par une fenêtre pendant l'installation ; `computerName` y est proposé. |
 | `pattern` | `PC-{SERIAL:8}` | Nom calculé sur le poste après l'installation à partir de jetons. |
 
-Jetons d'un modèle : `{SERIAL:n}` (numéro de série), `{MAC:n}` (adresse MAC), `{RANDOM:n}` (caractères aléatoires), où
+Jetons d'un modèle ou d'un nom proposé : `{SERIAL:n}` (numéro de série), `{MAC:n}` (adresse MAC), `{RANDOM:n}` (caractères aléatoires), où
 `n` est le nombre de caractères retenus, de 1 à 15, par exemple `LAB-{MAC:6}` ou `WS-{RANDOM:5}`. Un numéro de série absent ou
 générique (« Default string ») est remplacé par l'adresse MAC, et inversement ; sans aucun des deux, le nom reçoit des
 caractères aléatoires.
@@ -1658,7 +1658,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-UNATT-116` | Erreur | Nom d'ordinateur composé uniquement de chiffres. |
 | `NTL-UNATT-117` | Erreur | `*` (nom aléatoire) en mode `fixed` ou `pattern` : choisissez le mode `random`. |
 | `NTL-UNATT-118` | Erreur | Nom d'ordinateur non conforme au DNS (lettre accentuée, « _ », tiret initial ou final). |
-| `NTL-UNATT-119` | Avertissement | Nom indiqué alors que le mode `random` ou `prompt` l'ignore. |
+| `NTL-UNATT-119` | Avertissement | Nom indiqué alors que le mode `random` l'ignore, ou `*` en mode `prompt`. |
 | `NTL-UNATT-120` | Erreur | Jeton inconnu dans le modèle de nom, ou longueur de jeton hors de 1 à 15. |
 | `NTL-UNATT-121` | Erreur | Modèle de nom sans jeton : utilisez le mode `fixed` pour un nom fixe. |
 | `NTL-UNATT-122` | Erreur | Nom d'ordinateur identique au nom d'un compte local. |
@@ -1840,7 +1840,7 @@ Ces codes ne viennent pas d'un preset, mais de `ntlike image convert`, `edit` et
 |---|---|---|
 | `NTL-FOG-040` | Avertissement | Extension d'inscription sans accès SSH : à installer à la main avec `{output}\FOG\Registration\install.sh`. |
 | `NTL-FOG-041` | Erreur | Modèle de nom de l'extension invalide, ou jetons de FOG et de Windows mélangés. |
-| `NTL-FOG-042` | Avertissement | Modèle de nom de l'inscription, avec ou sans extension, différent de celui du fichier de réponses (l'adresse MAC seule est acceptée). Avec `computerNameFallback: none`, la jonction attend tant que les noms diffèrent. |
+| `NTL-FOG-042` | Avertissement | Modèle de nom de l'inscription, avec ou sans extension, différent de celui du fichier de réponses (l'adresse MAC seule est acceptée), ou nom demandé pendant l'installation. Avec `computerNameFallback: none`, la jonction attend tant que les noms diffèrent. |
 | `NTL-FOG-043` | Information | L'extension donne le domaine, mais le compte de jonction reste celui des réglages de FOG. |
 | `NTL-FOG-044` | Avertissement | Disque principal qui n'est pas un chemin Linux (`/dev/…`). |
 | `NTL-FOG-045` | Information | Docks connus (`computerNameIgnoredAddresses`) et inscription sans `smbiosIdentity` `register` : un ordinateur neuf sur un dock déjà connu est pris pour un autre. |
@@ -1864,7 +1864,7 @@ Ces codes ne viennent pas d'un preset, mais de `ntlike image convert`, `edit` et
 | `NTL-FOG-120` | Information | Image de référence FOG : ajoutez `system.prevent-device-encryption`, sinon le chiffrement automatique du disque empêcherait la capture. |
 | `NTL-FOG-121` | Avertissement | Identifiant de système FOG qui ne correspond pas à un Windows récent. |
 | `NTL-FOG-122` | Avertissement | Système FOG 99 (« Other ») : aucun nom d'ordinateur écrit sur le disque déployé, images redimensionnables refusées. |
-| `NTL-FOG-123` | Avertissement | Jonction après l'installation (choisie, ou due à `computerNameFallback: none`) avec le kit de capture : seule la machine de référence est jointe, pas les postes déployés à partir de son image. |
+| `NTL-FOG-123` | Avertissement | Jonction après l'installation (choisie, ou due à `computerNameFallback: none` ou à un nom demandé) avec le kit de capture : seule la machine de référence est jointe, pas les postes déployés à partir de son image. |
 | `NTL-FOG-124` | Avertissement | Modèle de nom avec le kit de capture : seule la machine de référence reçoit ce nom. |
 | `NTL-FOG-125` | Erreur | Client FOG à installer sans paquet, ou sans programme pour Linux : indiquez `clientMsiPath` ou `clientDownloadUrl`. |
 | `NTL-FOG-126` | Erreur | Adresse de téléchargement du client FOG invalide, ou en http sans empreinte `clientMsiSha256`. |
