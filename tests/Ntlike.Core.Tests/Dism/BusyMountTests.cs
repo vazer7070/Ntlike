@@ -66,12 +66,12 @@ public sealed class BusyMountTests
     public async Task Build_NamesThemAtEachAttemptAndInTheErrorOfTheStep()
     {
         var holders = new FakeMountHolders(Notepad, new MountHolder(@"HKLM\ESSAI"));
-        var runner = new FakeProcessRunner().On("/Commit", FakeProcessRunner.Exit(unchecked((int)0xC1420117), Busy));
-        var commit = new RunProcessAction("dism.exe", DismArgs.UnmountImage(Mount, commit: true)) { OutputKind = ProcessOutputKind.Dism, Retries = 1, RetryDelaySeconds = 3 };
+        var runner = new FakeProcessRunner().On("/Discard", FakeProcessRunner.Exit(unchecked((int)0xC1420117), Busy));
+        var release = new RunProcessAction("dism.exe", DismArgs.UnmountImage(Mount, commit: false)) { OutputKind = ProcessOutputKind.Dism, Retries = 1, RetryDelaySeconds = 3 };
         var observer = new RecordingObserver();
 
         var result = await new PlanExecutor(runner, new InMemoryFileSystem(), new FakeDismService(), services: holders) { DelayAsync = (_, _) => Task.CompletedTask }
-            .ExecuteAsync(Plan(Step("commit", commit)), observer: observer);
+            .ExecuteAsync(Plan(Step("unmount", release)), observer: observer);
 
         Assert.Contains("Dossier utilisé par notepad.exe (PID 4321) : fermez, puis réessayez.", result.Steps[0].Error);
         Assert.EndsWith(@"Registre de l'image encore chargé : HKLM\ESSAI.", result.Steps[0].Error);

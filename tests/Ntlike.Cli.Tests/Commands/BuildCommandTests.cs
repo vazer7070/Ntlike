@@ -45,7 +45,8 @@ public sealed class BuildCommandTests : IDisposable
         Assert.Contains("6 — Windows 11 Pro", result.Output);
         Assert.Contains("Fichiers produits", result.Output);
         Assert.Contains(_host.Runner.Requests, r => r.Arguments.Contains("/Mount-Image", StringComparison.Ordinal));
-        Assert.Contains(_host.Runner.Requests, r => r.Arguments.Contains("/Unmount-Image", StringComparison.Ordinal) && r.Arguments.Contains("/Commit", StringComparison.Ordinal));
+        Assert.Contains(_host.Runner.Requests, r => r.Arguments.Contains("/Commit-Image", StringComparison.Ordinal));
+        Assert.Contains(_host.Runner.Requests, r => r.Arguments.Contains("/Unmount-Image", StringComparison.Ordinal));
         Assert.True(File.Exists(_log));
 
         // Le service DISM de l'exécution écrit dans l'espace de travail.

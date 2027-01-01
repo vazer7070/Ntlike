@@ -2,7 +2,8 @@
 .SYNOPSIS
   Ce que seul un vrai Windows montre de l'entretien des images : programme qui tient un montage, processeurs laissés à DISM, WinRE de l'ordinateur.
 .DESCRIPTION
-  1. Construit une image avec un seul processeur pendant qu'un autre programme garde un fichier de l'image ouvert : NTLike doit le nommer, puis finir.
+  1. Construit une image avec un seul processeur pendant qu'un autre programme garde un fichier de l'image ouvert : NTLike doit le nommer, puis finir
+     sans rien perdre.
      Chaque dism.exe et DismHost.exe vu pendant ce temps doit n'avoir qu'un processeur. D'une ISO, seul boot.wim est pris : 600 Mo au lieu de 6 Go.
   2. Avec -Recovery : « host updates --preset » met à jour WinRE de cet ordinateur avec la mise à jour Safe OS qu'il trouve dans le Catalogue Microsoft
      Update, puis sa version et son état sont relus sans NTLike.
@@ -109,9 +110,16 @@ Invoke-Part 'Montage tenu, un seul processeur' {
     Write-Host '--- Programme qui tient le montage'
     Get-Content -LiteralPath $story -Encoding UTF8 -ErrorAction SilentlyContinue | Write-Host
     Write-Host '--- Démontage au journal'
-    Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -match '/Unmount-|tentative|Dossier utilisé|Aucun programme trouvé|encore chargé' } | Write-Host
+    Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -match '/Commit-|/Unmount-|tentative|Dossier utilisé|Aucun programme trouvé|encore chargé' } | Write-Host
     $line = Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -match "PID $($holder.Id)\)" } | Select-Object -First 1
     Confirm-That 'Programme qui tient le montage nommé au journal' { [bool]$line } "$line"
+    if (-not $Esd) {
+        # L'image a remplacé celle qui était modifiée.
+        Mount-Install $source $Index (Join-Path $WorkDirectory 'relecture') -ReadOnly
+        $value = Use-Hive $script:Mounts.Peek() 'SYSTEM' { param($Root) Get-RegistryValue $Root ('ControlSet{0:000}\Control\Power' -f (Get-RegistryValue $Root 'Select' 'Current')) 'HibernateEnabled' }
+        Dismount-Install
+        Confirm-Equal 'Réglage enregistré malgré le programme' 0 $value
+    }
     $all = @(Get-Content -LiteralPath $seen | Group-Object)
     Confirm-None 'DISM sur un seul processeur' @($all | Where-Object { [Convert]::ToString([long]($_.Name -split ' ')[1], 2).Replace('0', '').Length -ne 1 } | ForEach-Object Name) $all.Count 'programme(s)'
 }

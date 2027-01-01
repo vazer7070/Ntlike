@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using Ntlike.Core.Dism.Parsing;
@@ -79,6 +80,9 @@ public sealed class DismService : IDismService
         "/Remount-Image", "/Remount-Wim", "/Cleanup-Mountpoints", "/Cleanup-Wim",
     };
 
+    /// <summary>Images enregistrées que leur démontage, commencé, n'a pas pu finir : DISM refuse de les enregistrer encore, il reste à les démonter.</summary>
+    private static readonly ConcurrentDictionary<string, bool> SavedAndHalfUnmounted = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly IProcessRunner _runner;
     private readonly string _dismPath;
     private readonly DismServiceOptions _options;
@@ -147,14 +151,52 @@ public sealed class DismService : IDismService
         ArgumentException.ThrowIfNullOrWhiteSpace(imageFile);
         ArgumentOutOfRangeException.ThrowIfLessThan(index, 1);
         ArgumentException.ThrowIfNullOrWhiteSpace(mountDirectory);
+        SavedAndHalfUnmounted.TryRemove(FolderOf(mountDirectory), out _);
         return RunAsync(DismArgs.MountImage(imageFile, index, mountDirectory, readOnly), progress, null, cancellationToken);
     }
 
-    public Task UnmountAsync(string mountDirectory, bool commit, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    /// <remarks>
+    /// Avec <paramref name="commit"/>, l'image est enregistrée puis démontée, et non par <c>/Unmount-Image /Commit</c> : un fichier resté ouvert y
+    /// arrête le démontage à moitié, et DISM refuse ensuite tout enregistrement. Ici, recommencer suffit une fois le fichier fermé.
+    /// </remarks>
+    public async Task UnmountAsync(string mountDirectory, bool commit, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mountDirectory);
-        return RunAsync(DismArgs.UnmountImage(mountDirectory, commit), progress, null, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var turn = await ImageTurn.TakeAsync(mountDirectory, cancellationToken).ConfigureAwait(false);
+        var folder = FolderOf(mountDirectory);
+        if (commit)
+        {
+            try
+            {
+                await RunInTurnAsync(DismArgs.CommitImage(mountDirectory), Half(progress, 0), null, cancellationToken).ConfigureAwait(false);
+            }
+            catch (DismException ex) when (SavedAndHalfUnmounted.ContainsKey(folder) && CodeOf(ex) == DismErrors.HalfUnmounted)
+            {
+                // Enregistrée par l'essai précédent.
+            }
+        }
+
+        try
+        {
+            // Une annulation ne sépare pas le démontage de l'enregistrement.
+            await RunInTurnAsync(DismArgs.UnmountImage(mountDirectory, commit: false), commit ? Half(progress, 50) : progress, null, commit ? CancellationToken.None : cancellationToken).ConfigureAwait(false);
+            SavedAndHalfUnmounted.TryRemove(folder, out _);
+        }
+        catch (DismException) when (commit)
+        {
+            SavedAndHalfUnmounted[folder] = true;
+            throw;
+        }
     }
+
+    private static string FolderOf(string mountDirectory) => WinPath.TrimTrailingSeparator(WinPath.Normalize(mountDirectory));
+
+    private static uint CodeOf(DismException failure) =>
+        Parsing.DismOutput.TryParseErrorCode(failure.ErrorCode, out var code) ? code : DismErrors.FromExitCode(failure.ExitCode);
+
+    /// <summary>Progression d'une des deux commandes d'une opération.</summary>
+    private static HalfProgress? Half(IProgress<double>? progress, double start) => progress is null ? null : new HalfProgress(progress, start);
 
     public Task CommitAsync(string mountDirectory, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -218,12 +260,16 @@ public sealed class DismService : IDismService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(arguments);
         cancellationToken.ThrowIfCancellationRequested();
-
-        var released = BusyMount.DirectoryOf(arguments);
-        using var turn = (released ?? FindOption(arguments, "Image")) is { Length: > 0 } image
+        using var turn = (BusyMount.DirectoryOf(arguments) ?? FindOption(arguments, "Image")) is { Length: > 0 } image
             ? await ImageTurn.TakeAsync(image, cancellationToken).ConfigureAwait(false)
             : null;
-        if (!string.IsNullOrEmpty(released))
+        return await RunInTurnAsync(arguments, progress, output, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Lance une commande pendant le tour de son image.</summary>
+    private async Task<DismRunResult> RunInTurnAsync(string arguments, IProgress<double>? progress, IProgress<string>? output, CancellationToken cancellationToken)
+    {
+        if (BusyMount.DirectoryOf(arguments) is { Length: > 0 } released)
         {
             await UnloadHivesAsync(released).ConfigureAwait(false);
         }
@@ -254,8 +300,7 @@ public sealed class DismService : IDismService
         if (!DismErrors.IsSuccessExitCode(result.ExitCode, arguments))
         {
             var failure = DismErrors.CreateException(result.ExitCode, text, effective, logPath);
-            var code = Parsing.DismOutput.TryParseErrorCode(failure.ErrorCode, out var parsed) ? parsed : DismErrors.FromExitCode(result.ExitCode);
-            throw await BusyMount.ExplainAsync(_options.MountHolders, arguments, code, cancellationToken: CancellationToken.None).ConfigureAwait(false) is { } busy
+            throw await BusyMount.ExplainAsync(_options.MountHolders, arguments, CodeOf(failure), cancellationToken: CancellationToken.None).ConfigureAwait(false) is { } busy
                 ? new DismException(failure.Message, failure.ExitCode, failure.ErrorCode, failure.Output, busy)
                 : failure;
         }
@@ -420,6 +465,11 @@ public sealed class DismService : IDismService
     private static string FormatDuration(TimeSpan? timeout) => timeout is { } t
         ? t.ToString(t.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss", CultureInfo.InvariantCulture)
         : "illimité";
+
+    private sealed class HalfProgress(IProgress<double> whole, double start) : IProgress<double>
+    {
+        public void Report(double value) => whole.Report(start + (value / 2));
+    }
 
     /// <summary>Diffuse la sortie : progression (dédoublonnée) et lignes non vides, y compris les redessins séparés par CR.</summary>
     private sealed class OutputStream(IProgress<double>? progress, IProgress<string>? output)

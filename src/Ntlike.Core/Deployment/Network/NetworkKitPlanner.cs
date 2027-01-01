@@ -811,12 +811,22 @@ internal static partial class NetworkKitPlanner
             steps.Add(StartnetInImage(context, settings));
             steps.Add(new PlanStep
             {
-                Id = context.StepId("net-kit-unmount"),
-                Title = "Kit réseau : démontage de l'image WinPE (enregistrement)",
+                Id = context.StepId("net-kit-commit"),
+                Title = "Kit réseau : enregistrement de l'image WinPE",
                 Phase = PlanPhase.Artifacts,
                 TargetLabel = target.Label,
                 IsLongRunning = true,
-                Actions = [DismCommand.Create(context, DismArgs.UnmountImage(mount, commit: true), "Démontage du kit avec enregistrement")],
+                Actions = [ImagePlanner.Save(context, target)],
+                Commits = new ScopeCommit(target.ScopeId),
+            });
+            steps.Add(new PlanStep
+            {
+                Id = context.StepId("net-kit-unmount"),
+                Title = "Kit réseau : démontage de l'image WinPE",
+                Phase = PlanPhase.Artifacts,
+                TargetLabel = target.Label,
+                IsLongRunning = true,
+                Actions = [ImagePlanner.Release(context, target)],
                 ClosesScope = new ScopeClose(target.ScopeId),
             });
 

@@ -481,7 +481,7 @@ public sealed class BuildResume
                 return;
             }
 
-            _wasSaving = lost == inner && (step?.Commits?.ScopeId ?? step?.ClosesScope?.ScopeId) == _open[inner].Id;
+            _wasSaving = lost == inner && step?.Commits?.ScopeId == _open[inner].Id;
             if (step is not null && (changed is not null || !CanRepeat(step)))
             {
                 _reason = $"L'étape coupée ne peut pas être refaite sur place : {step.Title}.";
@@ -563,11 +563,15 @@ public sealed class BuildResume
                 return;
             }
 
-            var commit = plan.Steps.Skip(plan.Steps.IndexOf(opening)).Where((s, i) => s.Commits?.ScopeId == scope.ScopeId && journal.Steps[plan.Steps.IndexOf(opening) + i].IsFinished).LastOrDefault()?.Commits;
-            if (commit?.CopyFile is { } copy && files.FileExists(copy))
+            for (var i = plan.Steps.Count - 1; i > plan.Steps.IndexOf(opening); i--)
             {
-                _recovery.Add(new CopyAction(copy, image) { Recurse = false, Description = "Image du point de reprise" });
-                return;
+                if (plan.Steps[i].Commits is { CopyFile: { } copy } commit && commit.ScopeId == scope.ScopeId && journal.Steps[i].IsFinished && files.FileExists(copy))
+                {
+                    _recovery.Add(new CopyAction(copy, image) { Recurse = false, Description = "Image du point de reprise" });
+                    _reason ??= $"Image abîmée : {image}.";
+                    journal.Steps.Skip(i + 1).ToList().ForEach(s => s.Reset());
+                    return;
+                }
             }
 
             Restart(_wasSaving ? "L'image a été perdue pendant son enregistrement." : $"Image abîmée : {image}.");
@@ -578,14 +582,14 @@ public sealed class BuildResume
         {
             WriteTextFileAction or CreateDirectoryAction or DeletePathAction or MessageAction or ApplyRegistryAction or UnhidePackagesAction => true,
             CopyAction copy => copy.Overwrite,
-            RunProcessAction process => IsProgram(process, "reg") || IsSave(process, step),
+            RunProcessAction process => IsProgram(process, "reg") || IsSaveOrRelease(process, step),
             HostedAction hosted => hosted.CanRepeat,
             _ => false,
         });
 
-        /// <summary>Enregistrement, avec ou sans démontage : tant que l'image est montée intacte, il suffit de recommencer.</summary>
-        private static bool IsSave(RunProcessAction process, PlanStep step) =>
-            (step.Commits is not null && process.Arguments.Contains("/Commit-Image", StringComparison.OrdinalIgnoreCase))
+        /// <summary>Enregistrement, ou démontage de l'image enregistrée : tant qu'elle est montée, il suffit de recommencer.</summary>
+        private static bool IsSaveOrRelease(RunProcessAction process, PlanStep step) =>
+            process.Arguments.Contains("/Commit-Image", StringComparison.OrdinalIgnoreCase)
             || (step.ClosesScope is not null && step.Actions.Count == 1 && process.Arguments.Contains("/Unmount-Image", StringComparison.OrdinalIgnoreCase));
 
         private static bool IsProgram(RunProcessAction process, string name) => WinPath.GetFileNameWithoutExtension(process.FileName).Equals(name, StringComparison.OrdinalIgnoreCase);

@@ -395,6 +395,7 @@ public sealed class WdsNetworkKitPlans
         Finally = step.Finally,
         OpensScope = step.OpensScope,
         ClosesScope = step.ClosesScope,
+        Commits = step.Commits,
         OnFailure = step.OnFailure,
         IsLongRunning = step.IsLongRunning,
     };

@@ -145,8 +145,8 @@ modèles `Templates/Dism`. Les commandes DISM directes passent par `DismCommand.
 | | `install#n:mount.check` | Mount | Image déjà montée (`Target.AlreadyMounted`) : script `CheckMounted.ps1`, aucune portée. |
 | `ApplySettings` | `install#n:settings.intl` | Settings | Édition d'installation uniquement. |
 | | `install#n:settings.associations` | Settings | `/Import-DefaultAppAssociations`. |
-| `Unmount` | `<portée>:unmount` | Unmount | `/Unmount-Image /Commit` (2 nouvelles tentatives à 15 s d'intervalle), ferme la portée. |
-| | `install#n:commit` | Unmount | Image déjà montée : `/Commit-Image`, l'image reste montée. |
+| `Unmount` | `<portée>:commit` | Unmount | `/Commit-Image` (2 nouvelles tentatives à 15 s d'intervalle). Point de reprise (`Commits`), sauf pour WinRE, dont une reprise refait la copie de travail. Image déjà montée : seule étape, l'image reste montée. |
+| | `<portée>:unmount` | Unmount | `/Unmount-Image /Discard` (4 nouvelles tentatives à 15 s d'intervalle), ferme la portée. |
 | `ReuseWinRE` | `install#n:winre.copy` | Unmount | Copie du Winre.wim déjà traité avec une autre édition (`WinReReuse.ps1`), à la place du montage de WinRE. |
 | `FinalizeInstallImage` | `global:install.rename` | Export | Renommage wimgapi, `OnFailure = Continue`. |
 | | `global:install.export` | Export | Reconstruction / suppression d'éditions / ESD. |

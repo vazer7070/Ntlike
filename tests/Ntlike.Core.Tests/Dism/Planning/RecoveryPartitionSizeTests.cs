@@ -20,7 +20,7 @@ public sealed class RecoveryPartitionSizeTests
         var preset = new Preset { BootImage = { ServiceWinRE = true } };
         change(preset);
         var context = TestContexts.Create(preset, kind: ImageTargetKind.WinRE);
-        return Assert.Single(ImagePlanner.Unmount(context)).Actions.OfType<PowerShellAction>().SingleOrDefault(a => a.Script.Contains(Marker, StringComparison.Ordinal));
+        return ImagePlanner.Unmount(context).Last().Actions.OfType<PowerShellAction>().SingleOrDefault(a => a.Script.Contains(Marker, StringComparison.Ordinal));
     }
 
     private static void Answers(Preset preset, DiskLayoutKind layout, int? size = null)
