@@ -197,6 +197,23 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
 - Dans le même passage, `ChoiceAudit` actionne chaque case, bouton radio, liste, section repliée et mot de passe **par le contrôle**,
   comme un clic, puis compare ce qu'il montre avec ce que le programme a reçu. Un test qui écrit la propriété du ViewModel ne voit pas
   une liaison muette. Un refus voulu se déclare dans `IsRefusal`.
+- `GestureTests` lit le résultat du même passage (`WindowWalk`), qui fait aussi chaque **geste** :
+  - boutons, liens et entrées de menu (`ButtonAudit`) : ni erreur, ni travail sans fin, un effet visible. Un bouton gris alors que sa
+    commande est possible échoue (`NotifyCanExecuteChanged` oublié), comme un bouton qu'aucun scénario ne rend utilisable. Les raisons
+    admises sont dans `KnownWithoutEffect` et `KnownNeverEnabled`.
+  - en-têtes de colonne (`SortAudit`) : l'ordre suit ce que la colonne montre. Une version, un nom numéroté ou un compte écrit en
+    toutes lettres se trie par `NaturalText` ou par sa valeur, avec `SortMemberPath`.
+  - raccourcis et Tab (`KeyAudit`), dépôts de fichiers (`DropAudit`), fenêtres secondaires (`DialogAudit`).
+  - Un nouveau service qui touche l'ordinateur ou le réseau se remplace dans `GestureDoubles` : tous les boutons sont actionnés.
+  - Le passage ordinaire ne joue que les scénarios de `WindowWalk.Usual`, qui montrent la plupart des contrôles en quelques minutes.
+    `NTLIKE_GUI_WALK=tout` les joue tous, avec chaque état des fenêtres secondaires (36 minutes sur quatre processeurs) : lui seul
+    dit qu'un bouton n'est jamais utilisable. À lancer après l'ajout d'une page, d'un bouton ou d'un scénario. Le programme y garde moins
+    de 1 Go, mais Wine ne rend pas la mémoire de ses polices : jusqu'à 10 Go, donc un seul passage complet à la fois.
+  - `NTLIKE_GUI_WALK=image,vide` limite le passage à ces scénarios, pour mettre au point un essai ; « dialogues » désigne les fenêtres
+    secondaires. `NTLIKE_GUI_WALK_LOG=FICHIER` suit le passage et finit par les scénarios où chaque geste est possible (lignes « OU ») :
+    de quoi refaire `Usual`.
+- Un aperçu s'écrit un peu après la dernière frappe, sans que la page se dise occupée : `GuiSession` l'attend 120 ms au premier affichage
+  de chaque état d'une page, puis 10 ms. Les captures l'attendent toujours. Seule la taille minimale cherche les éléments coupés.
 - À la taille minimale (1000 × 620), aucun texte ni contrôle ne doit être coupé ou hors de portée. Un élément accessible par
   défilement est accepté, un texte coupé volontairement (`TextTrimming`) aussi.
 - Mode « captures » : `Ntlike.Gui.Tests.exe --snapshots DOSSIER [--pages Source,Apply] [--scenarios vide,image]
