@@ -478,8 +478,13 @@ public sealed class WorkspaceViewModelTests
 
         page.ConfirmRiskyRemovals = true;
         page.ReadOnlyBrowse = true;
+        Assert.Equal((0, "Automatique"), (page.ProcessorIndex, page.ProcessorChoices[0]));
+        page.ProcessorIndex = 1;
 
         var saved = bench.Host.Get<IAppSettingsStore>().Load();
+        Assert.Equal(1, saved.Processors);
+        page.ProcessorIndex = 0;
+        Assert.Null(bench.Host.Get<IAppSettingsStore>().Load().Processors);
         Assert.True(saved.ConfirmRiskyRemovals);
         Assert.True(saved.ReadOnlyBrowse);
     }

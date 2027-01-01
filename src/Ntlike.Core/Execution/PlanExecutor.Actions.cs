@@ -243,6 +243,7 @@ public sealed partial class PlanExecutor
                 WorkingDirectory = string.IsNullOrEmpty(action.WorkingDirectory) ? null : action.WorkingDirectory,
                 Timeout = action.TimeoutSeconds is > 0 ? TimeSpan.FromSeconds(action.TimeoutSeconds.Value) : null,
                 OutputKind = action.OutputKind,
+                Processors = _processors,
             };
             var commandLine = "> " + ActionText.CommandLineText(action);
             var failure = string.Empty;

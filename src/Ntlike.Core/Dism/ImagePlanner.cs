@@ -1206,6 +1206,9 @@ public static partial class ImagePlanner
             Title = title,
             Phase = PlanPhase.Export,
             IsLongRunning = true,
+
+            // Toutes les éditions vont dans le même fichier, effacé au début : elles sont refaites ensemble.
+            RestartOnCrash = esd,
             DiskSpace = [new DiskSpaceNeed(work, DiskSpaceNeed.Export)],
             Actions = actions,
             Finally = [new DeletePathAction(work) { Description = "Suppression de l'export temporaire", Recurse = false }],

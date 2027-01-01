@@ -73,6 +73,10 @@ internal sealed class BuildCommand(
         [Description("Conserve les scripts temporaires.")]
         public bool KeepTemporaryFiles { get; set; }
 
+        [CommandOption("--processors <NOMBRE>")]
+        [Description("Processeurs laissés aux programmes lancés. Par défaut : tous.")]
+        public int? Processors { get; set; }
+
         [CommandOption("--strict")]
         [Description("Refuse de construire avec des avertissements.")]
         public bool Strict { get; set; }
@@ -82,7 +86,9 @@ internal sealed class BuildCommand(
         public bool AllowErrors { get; set; }
 
         public override ValidationResult Validate() =>
-            ResumeInOpenScopes && string.IsNullOrWhiteSpace(StartAt)
+            Processors < 1
+                ? ValidationResult.Error("--processors : 1 au moins.")
+                : ResumeInOpenScopes && string.IsNullOrWhiteSpace(StartAt)
                 ? ValidationResult.Error("--resume-in-open-scopes s'utilise avec --start-at.")
                 : new[] { Resume, Restart, WhatIf, !string.IsNullOrWhiteSpace(StartAt) }.Count(o => o) > 1 && (Resume || Restart)
                     ? ValidationResult.Error("--resume, --restart, --start-at et --what-if ne se combinent pas.")
@@ -184,6 +190,7 @@ internal sealed class BuildCommand(
                 StartAtStepId = settings.StartAt,
                 ResumeInOpenScopes = settings.ResumeInOpenScopes,
                 KeepTemporaryFiles = settings.KeepTemporaryFiles,
+                Processors = settings.Processors,
                 LockFile = runner.LockFile,
                 SensitiveValues = prepared.Secrets.Values,
                 Journal = !settings.WhatIf && resume is null && prepared.Plan.Contents is not null ? BuildJournal.StartingAt(prepared.Plan, settings.StartAt ?? string.Empty, earlier, masker) : null,

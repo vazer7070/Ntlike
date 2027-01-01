@@ -295,6 +295,14 @@ public static class DismErrors
     /// <summary>Convertit un code de sortie (entier signé) en code non signé (<c>-2146498529</c> → <c>0x800F081F</c>).</summary>
     public static uint FromExitCode(int exitCode) => unchecked((uint)exitCode);
 
+    /// <summary>
+    /// Arrêt brutal d'un programme (code NTSTATUS, sauf Ctrl+C) ou manque de mémoire ou de ressources : recommencer peut réussir. Les erreurs de montage de
+    /// DISM (<c>0xC142xxxx</c>) n'en sont pas.
+    /// </summary>
+    public static bool IsCrash(uint code) =>
+        code is >= 0xC0000000 and <= 0xC0FFFFFF and not 0xC000013A
+        || Normalize(code) is 8 or 14 or 1450 or 1455 or 1726;
+
     /// <summary>Entrée du catalogue pour un code (HRESULT ou Win32), ou null si le code est inconnu.</summary>
     public static DismErrorEntry? Find(uint code) => ByCode.GetValueOrDefault(Normalize(code));
 

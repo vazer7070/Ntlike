@@ -372,6 +372,7 @@ public sealed class BuildService
             options,
             (nameof(ExecutionOptions.SensitiveValues), MergeSecrets(plan, options.SensitiveValues)),
             (nameof(ExecutionOptions.LockFile), options.LockFile ?? ExecutionOptions.MachineLockFile),
+            (nameof(ExecutionOptions.Processors), options.Processors ?? _settings.Processors),
             (nameof(ExecutionOptions.Journal), options.Journal ?? (options.WhatIf || options.Resume is not null || plan.Contents is null ? null : CreateJournal(plan, options.StartAtStepId))));
         return CreateExecutor().ExecuteAsync(plan, effective, observer, cancellationToken);
     }

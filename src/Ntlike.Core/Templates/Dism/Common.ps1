@@ -56,6 +56,8 @@ function Invoke-NtlikeDism {
     $code = $process.ExitCode
     $process.Dispose()
     if ($code -ne 0 -and $code -ne 3010) {
+        # Arrêté brutalement, dism.exe n'écrit pas son code : NTLike le lit ici.
+        if (('{0:X8}' -f $code).StartsWith('C0')) { Write-Host ('Error: ' + ('0x{0:X8}' -f $code)) }
         $message = 'DISM a échoué (code ' + (Format-NtlikeExitCode -Code $code) + ') : dism.exe ' + $Arguments + '. Journal DISM : ' + $NtlDismLog
         if ($output) {
             $message = $message + [Environment]::NewLine + $output.Trim()

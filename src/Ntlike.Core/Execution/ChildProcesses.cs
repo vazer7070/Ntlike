@@ -17,6 +17,7 @@ internal sealed class ChildProcesses : IDisposable
 {
     private const int ExtendedLimitInformation = 9;
     private const uint KillOnJobClose = 0x2000;
+    private const uint LimitAffinity = 0x10;
 
     private nint _job;
 
@@ -26,10 +27,13 @@ internal sealed class ChildProcesses : IDisposable
     }
 
     /// <summary>Rattache un programme jusqu'à <see cref="Dispose"/> ; sans effet hors de Windows, ou si Windows le refuse.</summary>
-    public static ChildProcesses Attach(Process process)
+    /// <param name="process">Programme lancé.</param>
+    /// <param name="processors">Processeurs qui lui sont laissés, ainsi qu'à ses descendants (sous Linux aussi) ; null : tous.</param>
+    public static ChildProcesses Attach(Process process, int? processors = null)
     {
+        var affinity = Affinity(process, processors);
         var job = OperatingSystem.IsWindows() ? CreateJobObjectW(0, null) : 0;
-        if (job != 0 && Limit(job, KillOnJobClose))
+        if (job != 0 && ((affinity != 0 && Limit(job, KillOnJobClose | LimitAffinity, affinity)) || Limit(job, KillOnJobClose)))
         {
             try
             {
@@ -63,9 +67,48 @@ internal sealed class ChildProcesses : IDisposable
         }
     }
 
-    private static bool Limit(nint job, uint flags)
+    /// <summary>
+    /// Masque des premiers processeurs que le programme peut utiliser ; 0 s'il les garde tous. Sous Linux, le programme le reçoit aussitôt et le transmet à
+    /// ceux qu'il lance ensuite.
+    /// </summary>
+    private static nint Affinity(Process process, int? processors)
     {
-        var limits = new ExtendedLimits { Basic = new BasicLimits { LimitFlags = flags } };
+        if (processors is not > 0 || !(OperatingSystem.IsWindows() || OperatingSystem.IsLinux()))
+        {
+            return 0;
+        }
+
+        try
+        {
+            var all = (nuint)process.ProcessorAffinity;
+            nuint kept = 0;
+            for (var (rest, count) = (all, processors.Value); rest != 0 && count > 0; rest &= rest - 1, count--)
+            {
+                kept |= rest & (~rest + 1);
+            }
+
+            if (kept == all)
+            {
+                return 0;
+            }
+
+            if (OperatingSystem.IsLinux())
+            {
+                process.ProcessorAffinity = (nint)kept;
+            }
+
+            return (nint)kept;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            // Déjà terminé, ou refusé : tous les processeurs.
+            return 0;
+        }
+    }
+
+    private static bool Limit(nint job, uint flags, nint affinity = 0)
+    {
+        var limits = new ExtendedLimits { Basic = new BasicLimits { LimitFlags = flags, Affinity = (nuint)affinity } };
         return SetInformationJobObject(job, ExtendedLimitInformation, ref limits, (uint)Marshal.SizeOf<ExtendedLimits>());
     }
 

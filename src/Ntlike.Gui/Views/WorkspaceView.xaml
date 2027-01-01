@@ -186,6 +186,11 @@
               <CheckBox Content="Confirmer les choix risqués" IsChecked="{Binding ConfirmRiskyRemovals}" />
               <CheckBox Content="Toujours monter en lecture seule" IsChecked="{Binding ReadOnlyBrowse}" Margin="0,8,0,0"
                         Visibility="{Binding IsWindowsImage, Converter={StaticResource BoolToVisibility}}" />
+              <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <TextBlock Text="Processeurs utilisés" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <ComboBox ItemsSource="{Binding ProcessorChoices}" SelectedIndex="{Binding ProcessorIndex}" Width="130" AutomationProperties.Name="Processeurs utilisés"
+                          ToolTip="Pour les programmes d'une construction (DISM, compression ESD…)" />
+              </StackPanel>
               <Button Content="Effacer l'historique" HorizontalAlignment="Left" Margin="0,12,0,0" Command="{Binding ClearHistoryCommand}"
                       ToolTip="Images et presets récents ; aucun fichier n'est supprimé" />
             </StackPanel>

@@ -106,7 +106,7 @@ public sealed class ProcessRunner : IProcessRunner
             throw new InvalidOperationException($"Impossible de démarrer « {request.FileName} » : {ex.Message}", ex);
         }
 
-        using var family = ChildProcesses.Attach(process);
+        using var family = ChildProcesses.Attach(process, request.Processors);
         try
         {
             process.StandardInput.Close();

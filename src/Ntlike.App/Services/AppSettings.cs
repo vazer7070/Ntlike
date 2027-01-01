@@ -31,6 +31,9 @@ public sealed class AppSettings
     /// <summary>Monte les images en lecture seule pour la simple consultation.</summary>
     public bool ReadOnlyBrowse { get; set; }
 
+    /// <summary>Processeurs laissés aux programmes d'une construction ; null = automatique (tous).</summary>
+    public int? Processors { get; set; }
+
     public void AddRecentPreset(string path)
     {
         RecentPresets.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));

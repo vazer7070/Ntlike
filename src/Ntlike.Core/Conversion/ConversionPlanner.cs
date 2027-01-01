@@ -453,6 +453,9 @@ public static partial class ConversionPlanner
         Title = $"Édition {ScriptText.Int(edition.Index)} sur {ScriptText.Int(job.Editions.Count)} : {edition.ShownName}",
         Phase = PlanPhase.Export,
         IsLongRunning = true,
+
+        // Les éditions suivantes s'ajoutent au même fichier : seule la première peut être refaite seule.
+        RestartOnCrash = first && job.Format == InstallImageFormat.Esd,
         DiskSpace = first && needs > 0 ? [new DiskSpaceNeed(target, needs)] : [],
         Actions =
         [

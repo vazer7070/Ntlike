@@ -160,6 +160,12 @@ public sealed class PlanStep
 
     public FailurePolicy OnFailure { get; init; } = FailurePolicy.Abort;
 
+    /// <summary>
+    /// Un programme qui s'arrête brutalement ou manque de mémoire (<see cref="Dism.DismErrors.IsCrash"/>) fait refaire l'étape une fois, depuis sa première
+    /// action, avec la moitié des processeurs. L'étape doit donc commencer par effacer ce qu'elle a laissé.
+    /// </summary>
+    public bool RestartOnCrash { get; init; }
+
     /// <summary>Opération longue (montage, export, intégration de mises à jour) : utile pour l'affichage.</summary>
     public bool IsLongRunning { get; init; }
 

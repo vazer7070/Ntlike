@@ -669,6 +669,7 @@ interrompue (programme fermé, coupure de courant, image restée montée), la co
 | `--continue-on-error` | Poursuit après une étape en échec (code de sortie 7). |
 | `--keep-temp` | Conserve les scripts temporaires. |
 | `--log <FICHIER>` | Journal. Par défaut : `Logs\ntlike-<date>.log` dans l'espace de travail. |
+| `--processors <NOMBRE>` | Processeurs laissés aux programmes lancés. Par défaut : tous. |
 | `--restart` | Abandonne la construction interrompue de l'espace de travail et recommence. |
 | `--resume` | Continue la construction arrêtée de l'espace de travail. |
 | `--resume-in-open-scopes` | Avec `--start-at` : l'image est toujours montée. |

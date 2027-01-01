@@ -631,6 +631,7 @@ function Invoke-NtlProcess {
             }
         }
         $script:NtlLastExitCode = $run['ExitCode']
+        $script:NtlLastDismError = $run['DismError']
         $script:NtlLastOutput = $run['Lines']
         if ($run['Cancelled']) {
             throw (New-Object System.OperationCanceledException('Annulation demandée (Ctrl+C) : processus arrêté.'))
@@ -2148,6 +2149,50 @@ function Stop-NtlRun {
     }
 }
 
+# Arrêt brutal d'un programme, ou manque de mémoire (DismErrors.IsCrash).
+function Test-NtlCrash {
+    $code = [long]$script:NtlLastExitCode
+    if ($null -ne $script:NtlLastDismError) {
+        try {
+            $code = [Convert]::ToInt64($script:NtlLastDismError, $(if ($script:NtlLastDismError -match '^0x') { 16 } else { 10 }))
+        }
+        catch {
+        }
+    }
+    $text = ($code -band 0xFFFFFFFFL).ToString('X8')
+    return ($text -match '^C0' -and $text -ne 'C000013A') -or ($text -match '^(0000|8007)(0008|000E|05AA|05AF|06BE)$')
+}
+
+# Les programmes lancés gardent les processeurs de ce script.
+function Invoke-NtlWithProcessors {
+    param([int]$Count, [scriptblock]$Body)
+    $self = [System.Diagnostics.Process]::GetCurrentProcess()
+    $before = $null
+    try {
+        $before = $self.ProcessorAffinity
+        $mask = 0L
+        $left = $Count
+        for ($bit = 0; $bit -lt 63 -and $left -gt 0; $bit++) {
+            if (($before.ToInt64() -shr $bit) -band 1) {
+                $mask = $mask -bor (1L -shl $bit)
+                $left--
+            }
+        }
+        $self.ProcessorAffinity = [IntPtr]$mask
+    }
+    catch {
+        Write-NtlLog -Message ('Processeurs non limités : ' + $_.Exception.Message)
+    }
+    try {
+        & $Body
+    }
+    finally {
+        if ($null -ne $before) {
+            try { $self.ProcessorAffinity = $before } catch { }
+        }
+    }
+}
+
 # Étape du plan : corps (arrêt à la première erreur), puis blocs « finally »
 # toujours exécutés, puis fermeture de portée ou retour arrière.
 function Invoke-NtlStep {
@@ -2158,6 +2203,7 @@ function Invoke-NtlStep {
         [string]$Target,
         [ValidateSet('Abort', 'Continue')][string]$OnFailure = 'Abort',
         [int]$CleanSince = 0,
+        [switch]$RestartOnCrash,
         [string]$OpensScope,
         [string]$RequiredFile,
         [scriptblock[]]$Rollback = @(),
@@ -2223,7 +2269,22 @@ function Invoke-NtlStep {
     $failure = $null
     $cancelled = $false
     try {
-        & $Body
+        try {
+            $script:NtlLastExitCode = 0
+            $script:NtlLastDismError = $null
+            & $Body
+        }
+        catch [System.OperationCanceledException] {
+            throw
+        }
+        catch {
+            if (-not $RestartOnCrash -or -not (Test-NtlCrash)) {
+                throw
+            }
+            $count = [Math]::Max(1, [Math]::Floor([Environment]::ProcessorCount / 2))
+            Add-NtlWarning -Message ('Étape recommencée avec ' + $count + ' processeur(s) : ' + (Get-NtlErrorText $_))
+            Invoke-NtlWithProcessors -Count $count -Body $Body
+        }
     }
     catch [System.OperationCanceledException] {
         $cancelled = $true
