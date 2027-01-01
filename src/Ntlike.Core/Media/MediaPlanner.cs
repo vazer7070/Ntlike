@@ -597,7 +597,7 @@ public static class MediaPlanner
                     ("NtlLabel", label),
                     ("NtlImapiLabel", imapiLabel),
                     ("NtlSplitImage", context.Preset.Output.SplitImage),
-                    ("NtlCandidates", values)),
+                    ("NtlCandidates", values)) with { Reads = [mediaRoot] },
             ],
             Finally = [new DeletePathAction(partial) { Recurse = false, Description = "ISO incomplet" }],
         };

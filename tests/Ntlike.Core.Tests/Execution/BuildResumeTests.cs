@@ -32,6 +32,9 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         public string Iso { get; init; } = "sortie.iso";
 
         public bool IsWinReOptional { get; init; }
+
+        /// <summary>Le support est modifié sur place.</summary>
+        public bool InPlace { get; init; }
     }
 
     public static TheoryData<bool, bool, bool> Cuts => new() { { false, false, false }, { false, false, true }, { true, false, false }, { true, true, true } };
@@ -246,6 +249,61 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         Assert.Empty(BuildJournal.ReplacedBefore(plan, plan.Steps[index].Id, earlier, world));
         world.Files.Delete(file, recurse: false);
         Assert.Empty(BuildJournal.ReplacedBefore(plan, plan.Steps[index + 1].Id, earlier, world));
+    }
+
+    /// <summary>Sur place, l'édition 1 déjà enregistrée dans l'ancien fichier n'est pas dans le nouveau.</summary>
+    [Fact]
+    public async Task A_source_replaced_while_it_was_modified_in_place_starts_everything_again()
+    {
+        var choices = new Choices { InPlace = true };
+        var whole = Create();
+        Assert.True((await Run(whole, Plan(choices), null)).Success);
+        foreach (var step in new[] { "install#2:paquets", "install#2:fichiers" })
+        {
+            var (world, kept) = await Stop(choices, step);
+            Assert.True(kept.KeptSteps > 5, step);
+            Assert.Empty(kept.Changes);
+            world.Files.Delete(Source, recurse: true);
+            world.Files.AddFile(Source + @"\setup.exe", "setup").AddFile(Source + @"\sources\install.wim", Image("un"));
+
+            var resume = await Analyze(world, Plan(choices));
+
+            Assert.Equal((0, "La source a changé.", false), (resume!.KeptSteps, resume.Reason, resume.KeepsModifiedSource));
+            Assert.Equal([new ResumeChange(ResumeChangeKind.File, Source)], resume.Changes);
+            Assert.True((await Run(world, Plan(choices), resume)).Success);
+            Assert.Equal(Results(whole), Results(world));
+        }
+    }
+
+    /// <summary>Coupée à n'importe quelle écriture, pendant l'enregistrement d'une image comprise, la source modifiée par la construction n'est pas dite remplacée.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task What_the_build_writes_in_its_own_source_is_no_change(bool commits, bool copies)
+    {
+        var choices = new Choices { InPlace = true, Commits = commits, Copies = copies };
+        var whole = Create();
+        Assert.True((await Run(whole, Plan(choices), null)).Success);
+        for (var cut = 1; cut <= whole.Writes; cut++)
+        {
+            var world = Create();
+            world.DieAt(cut);
+            await Run(world, Plan(choices), null);
+            world.Revive();
+            var resume = await Analyze(world, Plan(choices));
+            Assert.True(resume is null || (resume.Reason != "La source a changé." && resume.Changes.Count == 0), $"Coupure {cut}");
+        }
+
+        // En échec ou annulée : le retour arrière et l'étape en échec ont fini d'écrire.
+        foreach (var command in new[] { "/Commit", "export.wim", "assembler", "suite.msu" })
+        {
+            var world = Create();
+            world.Failing.Add(command);
+            Assert.False((await Run(world, Plan(choices), null)).Completed);
+            var resume = await Analyze(world, Plan(choices));
+            Assert.Empty(resume!.Changes);
+        }
     }
 
     [Fact]
@@ -713,13 +771,15 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
     }
 
     /// <summary>Fichiers qui comptent : le support et les résultats, sans le journal ni les fichiers de travail.</summary>
-    private static List<string> Results(InterruptedWorld world) => [.. world.Files.Files.Where(f => f.Key.StartsWith(Root + @"\Media", StringComparison.OrdinalIgnoreCase) || (f.Key.StartsWith(Root + @"\Output", StringComparison.OrdinalIgnoreCase) && !f.Key.Contains(".rapport.", StringComparison.Ordinal)))
+    private static List<string> Results(InterruptedWorld world) => [.. world.Files.Files.Where(f => f.Key.StartsWith(Root + @"\Media", StringComparison.OrdinalIgnoreCase) || f.Key.StartsWith(Source, StringComparison.OrdinalIgnoreCase) || (f.Key.StartsWith(Root + @"\Output", StringComparison.OrdinalIgnoreCase) && !f.Key.Contains(".rapport.", StringComparison.Ordinal)))
         .Select(f => $"{f.Key} = {f.Value.Content}").Order(StringComparer.Ordinal)];
 
     /// <summary>Plan de la même forme que ceux de NTLike : support recopié, éditions montées, WinRE dans la première, reconstruction, ISO.</summary>
     private static BuildPlan Plan(Choices choices)
     {
         var steps = new List<PlanStep>();
+        var media = choices.InPlace ? Source : Root + @"\Media";
+        var wim = media + @"\sources\install.wim";
         void Add(string scope, string name, PlanAction[] actions, PlanAction[]? last = null, ScopeOpen? opens = null, ScopeClose? closes = null, ScopeCommit? commits = null, StepProof? proof = null, FailurePolicy policy = FailurePolicy.Abort, PlanPhase phase = PlanPhase.Files) =>
             steps.Add(new PlanStep
             {
@@ -738,12 +798,12 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         static RunProcessAction Dism(string arguments) => new("dism.exe", arguments);
         static PlanAction[] Rollback(string mount) => [Dism($"/Unmount-Image /MountDir:\"{mount}\" /Discard") with { AllowFailure = true }, Dism("/Cleanup-Mountpoints") with { AllowFailure = true }];
 
-        Add("global", "support", [new DeletePathAction(Root + @"\Media"), new CopyAction(Source, Root + @"\Media")], phase: PlanPhase.Prepare);
+        Add("global", "support", choices.InPlace ? [new RunProcessAction("outil.exe", "vérifier " + Root + @"\Mount")] : [new DeletePathAction(media), new CopyAction(Source, media)], phase: PlanPhase.Prepare);
         foreach (var index in new[] { 1, 2 })
         {
             var (scope, mount) = ($"install#{index}", Root + @"\Mount\Install");
             Add(scope, "mount.verify", [new CreateDirectoryAction(mount), new RunProcessAction("outil.exe", "vérifier " + mount)], phase: PlanPhase.Mount);
-            Add(scope, "mount", [Dism($"/Mount-Image /ImageFile:\"{Wim}\" /Index:{index} /MountDir:\"{mount}\"")], opens: new ScopeOpen(scope, Rollback(mount)) { MountDirectory = mount, ImageFile = Wim }, phase: PlanPhase.Mount);
+            Add(scope, "mount", [Dism($"/Mount-Image /ImageFile:\"{wim}\" /Index:{index} /MountDir:\"{mount}\"")], opens: new ScopeOpen(scope, Rollback(mount)) { MountDirectory = mount, ImageFile = wim }, phase: PlanPhase.Mount);
             if (choices.HasExtraStep)
             {
                 Add(scope, "ajout", [new MessageAction("ajout")]);
@@ -753,7 +813,7 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
             if (choices.Commits)
             {
                 var copy = choices.Copies ? Root + $@"\Constructions\point-{index}.wim" : null;
-                Add(scope, "point", [Dism($"/Commit-Image /MountDir:\"{mount}\""), .. copy is null ? Array.Empty<PlanAction>() : [new CopyAction(Wim, copy)]], commits: new ScopeCommit(scope, copy));
+                Add(scope, "point", [Dism($"/Commit-Image /MountDir:\"{mount}\""), .. copy is null ? Array.Empty<PlanAction>() : [new CopyAction(wim, copy)]], commits: new ScopeCommit(scope, copy));
             }
 
             Add(scope, "paquets-suite", [Dism($"/Image:\"{mount}\" /Add-Package /PackagePath:suite.msu")], phase: PlanPhase.Updates);
@@ -772,17 +832,17 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
             Add(scope, "unmount", [Dism($"/Unmount-Image /MountDir:\"{mount}\" /Commit")], closes: new ScopeClose(scope), phase: PlanPhase.Unmount);
         }
 
-        Add("global", "export", [new DeletePathAction(Root + @"\Temp\export.wim"), new RunProcessAction("outil.exe", $"copier {Wim} {Root}\\Temp\\export.wim"), new RunProcessAction("outil.exe", $"copier {Root}\\Temp\\export.wim {Root}\\Media\\sources\\install.esd"), new DeletePathAction(Wim)],
-            proof: new StepProof(Wim, Root + @"\Media\sources\install.esd"), phase: PlanPhase.Export);
-        Add("global", "réponses", [new WriteTextFileAction(Root + @"\Media\autounattend.xml", "<unattend/>")], phase: PlanPhase.Media);
-        Add("global", "iso", [new CreateDirectoryAction(Root + @"\Output"), new RunProcessAction("outil.exe", $"assembler {Root}\\Media {Root}\\Output\\{choices.Iso}")], phase: PlanPhase.Iso);
+        Add("global", "export", [new DeletePathAction(Root + @"\Temp\export.wim"), new RunProcessAction("outil.exe", $"copier {wim} {Root}\\Temp\\export.wim"), new RunProcessAction("outil.exe", $"copier {Root}\\Temp\\export.wim {media}\\sources\\install.esd"), new DeletePathAction(wim)],
+            proof: new StepProof(wim, media + @"\sources\install.esd"), phase: PlanPhase.Export);
+        Add("global", "réponses", [new WriteTextFileAction(media + @"\autounattend.xml", "<unattend/>")], phase: PlanPhase.Media);
+        Add("global", "iso", [new CreateDirectoryAction(Root + @"\Output"), new RunProcessAction("outil.exe", $"assembler {media} {Root}\\Output\\{choices.Iso}")], phase: PlanPhase.Iso);
         return new BuildPlan
         {
             PresetName = "Poste",
             Layout = new WorkspaceLayout(Root),
             CreatedAt = Date,
             Identity = BuildIdentity.For("Poste", Date, Root),
-            Contents = new BuildContents { SourcePath = Source, Outputs = [("ISO", $@"{Root}\Output\{choices.Iso}")] },
+            Contents = new BuildContents { SourcePath = Source, ModifiesSource = choices.InPlace, Outputs = [("ISO", $@"{Root}\Output\{choices.Iso}")] },
             Steps = steps,
         };
     }

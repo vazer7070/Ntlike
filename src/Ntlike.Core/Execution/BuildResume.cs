@@ -186,6 +186,9 @@ public sealed class BuildResume
         /// <summary>DISM enregistrait l'image, maintenant perdue : son fichier a, ou non, reçu les modifications.</summary>
         private bool _wasSaving;
 
+        /// <summary>La source n'est plus celle que la construction avait modifiée.</summary>
+        private bool _isSourceReplaced;
+
         public async Task<BuildResume> RunAsync(CancellationToken cancellationToken)
         {
             if (old.State != BuildState.Running)
@@ -221,7 +224,7 @@ public sealed class BuildResume
                 Close([.. old.OpenScopes.Where(s => isUnknown || Mounted(s) is not null)]);
             }
 
-            if (SourceProblem() is { } problem)
+            if (await SourceProblemAsync(cancellationToken).ConfigureAwait(false) is { } problem)
             {
                 Restart(problem);
             }
@@ -255,7 +258,7 @@ public sealed class BuildResume
                 Closed = _closed,
                 RedoneSteps = Math.Max(0, finished - kept),
                 Reason = kept < finished ? _reason : null,
-                KeepsModifiedSource = kept == 0 && finished > 0 && journal.ModifiesSource,
+                KeepsModifiedSource = kept == 0 && finished > 0 && journal.ModifiesSource && !_isSourceReplaced,
             };
         }
 
@@ -311,7 +314,8 @@ public sealed class BuildResume
                     return i;
                 }
 
-                if (WasFinished(i) && before.Inputs.Where(f => files.GetStamp(f.Path) != f.Stamp).ToList() is { Count: > 0 } moved)
+                // Dans une source modifiée sur place, la construction a pu changer un fichier qu'elle avait lu : la source entière est comparée.
+                if (WasFinished(i) && before.Inputs.Where(f => files.GetStamp(f.Path) != f.Stamp && !(journal.ModifiesSource && WinPath.IsUnder(f.Path, journal.Sources[0].Path))).ToList() is { Count: > 0 } moved)
                 {
                     _changes.AddRange(moved.Select(f => new ResumeChange(ResumeChangeKind.File, f.Path)));
                     CopyFinished(i);
@@ -347,15 +351,48 @@ public sealed class BuildResume
 
         private static string Label(JournalStep step) => step.Target is null || step.Title.Contains(step.Target, StringComparison.Ordinal) ? step.Title : $"{step.Title} ({step.Target})";
 
-        private string? SourceProblem()
+        private async Task<string?> SourceProblemAsync(CancellationToken cancellationToken)
         {
-            if (!journal.ModifiesSource && old.Sources.FirstOrDefault(f => f.Files > 0 && files.GetStamp(f.Path) != f.Stamp) is { } source)
+            if (SourceUse.IsReplaced(old, plan, files) && !await IsDamagedAsync(cancellationToken).ConfigureAwait(false))
             {
-                _changes.Add(new ResumeChange(ResumeChangeKind.File, source.Path));
+                _isSourceReplaced = true;
+                _changes.Add(new ResumeChange(ResumeChangeKind.File, old.Sources[0].Path));
                 return "La source a changé.";
             }
 
             return old.Folders.FirstOrDefault(f => !files.DirectoryExists(f)) is { } folder ? $"Dossier disparu : {folder}." : null;
+        }
+
+        /// <summary>Une image de la source modifiée sur place est illisible : abîmée par la coupure, et non remplacée (<see cref="CheckImageAsync"/>).</summary>
+        private async Task<bool> IsDamagedAsync(CancellationToken cancellationToken)
+        {
+            if (!journal.ModifiesSource || old.State != BuildState.Running)
+            {
+                return false;
+            }
+
+            foreach (var image in plan.Steps.Select(s => s.OpensScope?.ImageFile).OfType<string>().Distinct().Where(i => WinPath.IsUnder(i, old.Sources[0].Path) && files.FileExists(i)))
+            {
+                if (!await IsReadableAsync(image, cancellationToken).ConfigureAwait(false))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private async Task<bool> IsReadableAsync(string image, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return (await dism.GetImageInfoAsync(image, cancellationToken).ConfigureAwait(false)).Count > 0;
+            }
+            catch (Exception ex) when (ex is DismException or InvalidOperationException or IOException)
+            {
+                // Fichier abîmé.
+                return false;
+            }
         }
 
         private void Restart(string reason)
@@ -521,19 +558,9 @@ public sealed class BuildResume
                 return;
             }
 
-            if (!_wasSaving && files.FileExists(image))
+            if (!_wasSaving && files.FileExists(image) && await IsReadableAsync(image, cancellationToken).ConfigureAwait(false))
             {
-                try
-                {
-                    if ((await dism.GetImageInfoAsync(image, cancellationToken).ConfigureAwait(false)).Count > 0)
-                    {
-                        return;
-                    }
-                }
-                catch (Exception ex) when (ex is DismException or InvalidOperationException or IOException)
-                {
-                    // Fichier abîmé.
-                }
+                return;
             }
 
             var commit = plan.Steps.Skip(plan.Steps.IndexOf(opening)).Where((s, i) => s.Commits?.ScopeId == scope.ScopeId && journal.Steps[plan.Steps.IndexOf(opening) + i].IsFinished).LastOrDefault()?.Commits;
