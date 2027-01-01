@@ -259,7 +259,7 @@ Deux étapes au plus, « fichiers » puis « registre », et des extraits `Setup
 | Imprimantes | dossier du pilote dans la charge utile | `pnputil`, `Add-Printer*`, `printui /ga` |
 | Stratégies | `Registry.pol` traduit en opérations, puis gardé avec `gpt.ini` ; `**delvals.` reste au traitement de Windows ; `Scripts` copié, `scripts.ini` et `psscripts.ini` ajoutés à ceux de l'image | `secedit`, `auditpol` |
 | Alimentation | — | `powercfg` |
-| Apparence | images de Windows remplacées à leur taille (`Appearance.ps1`), profil par défaut, stratégies si `enforce` | — |
+| Apparence | images de Windows remplacées par l'image entière ; `Web\4K` et images de compte : recadrées à la taille de chacune (`Appearance.ps1`) ; profil par défaut, stratégies si `enforce` | — |
 
 Cartes : `Adapters.state` retient l'adresse MAC choisie au premier passage, car un nouveau nom ou un câble débranché changerait le
 choix du second. Une adresse refusée (« L'objet existe déjà ») est reprise après un retour à l'adresse automatique. IPv6 absent de l'ordinateur ou

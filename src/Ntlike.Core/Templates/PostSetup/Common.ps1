@@ -1022,7 +1022,7 @@ function Get-NtlikeFile {
                 throw ('Téléchargement impossible ({0}) : {1}' -f $DisplayUri, $_.Exception.Message)
             }
 
-            $delay = [int][Math]::Min(300, 15 * [Math]::Pow(2, $i - 1))
+            $delay = [int][Math]::Min([double]300, 15 * [Math]::Pow(2, $i - 1))
             Write-NtlikeLog -Message ('Échec du téléchargement : {0} ; nouvel essai dans {1} s.' -f $_.Exception.Message, $delay) -Level Warning
             Start-Sleep -Seconds $delay
         }
