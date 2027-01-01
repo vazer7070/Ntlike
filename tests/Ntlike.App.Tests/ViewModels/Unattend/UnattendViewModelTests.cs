@@ -1,13 +1,17 @@
 using Ntlike.App.Services;
 using Ntlike.App.Services.Unattend;
+using Ntlike.App.Tests.Infrastructure;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Unattend;
 using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.App.Tests.ViewModels.Unattend;
@@ -73,8 +77,40 @@ public class UnattendViewModelTests
         host.Session.Mounted = new MountedImageState(@"D:\capture.wim", 1, @"C:\Montage", ReadOnly: true, null);
 
         Assert.Equal(@"Déjà dans l'image : Windows\Panther\unattend.xml, Windows\System32\Sysprep\unattend.xml", page.ImageFilesText);
+        await page.Reading;
+        Assert.False(page.IsSMode);
         await page.ImportFromImageCommand.ExecuteAsync(null);
         Assert.Contains(host.Dialogs.Messages, m => m.Message.Contains(@"C:\Montage\Windows\Panther\unattend.xml", StringComparison.Ordinal));
+    }
+
+    /// <summary>Le mode S se voit dans le fichier de réponses de l'image comme dans son registre.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Le_mode_S_de_l_image_est_annonce(bool fromFile)
+    {
+        var inventory = new FakeImageInventory();
+        if (!fromFile)
+        {
+            inventory.AddKey(SMode.PolicyKey, new OfflineRegistryValue(SMode.Setting, RegistryValueType.DWord, "1"));
+        }
+
+        using var host = new UnattendHost(inventory: inventory);
+        var page = await host.OpenUnattendAsync();
+        if (fromFile)
+        {
+            host.Inputs.AddText(
+                @"C:\Montage\Windows\Panther\unattend.xml",
+                "<unattend><settings><component name=\"Microsoft-Windows-CodeIntegrity\"><SkuPolicyRequired>1</SkuPolicyRequired></component></settings></unattend>");
+        }
+
+        host.Session.Mounted = new MountedImageState(@"D:\capture.wim", 1, @"C:\Montage", ReadOnly: true, null);
+        await page.Reading;
+        Assert.True(page.IsSMode);
+
+        host.Session.Mounted = null;
+        await page.Reading;
+        Assert.False(page.IsSMode);
     }
 
     /// <summary>La page « Connexion à un réseau » est passée dès qu'un compte est fourni, sauf choix contraire.</summary>

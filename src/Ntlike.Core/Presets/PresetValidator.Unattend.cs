@@ -209,6 +209,11 @@ public static partial class PresetValidator
                 {
                     WarningDetailed("NTL-UNATT-153", path + ".pass", $"{name} sans effet : cette passe n'est lue que depuis le support.");
                 }
+
+                if (components?.Any(c => SMode.IsRequiredBy(c.Element)) == true)
+                {
+                    WarningDetailed("NTL-UNATT-182", path + ".xml", $"{name} met Windows en mode S.", "Seules les applications du Microsoft Store s'ouvriront.");
+                }
             }
         }
 

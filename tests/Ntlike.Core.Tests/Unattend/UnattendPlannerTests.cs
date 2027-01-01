@@ -433,6 +433,22 @@ public sealed class UnattendPlannerTests
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
     }
 
+    [Theory]
+    [InlineData("Microsoft-Windows-CodeIntegrity", "1", true)]
+    [InlineData("Microsoft-Windows-CodeIntegrity", "0", false)]
+    [InlineData("Microsoft-Windows-Shell-Setup", "1", false)]
+    public void Custom_file_that_turns_s_mode_on_is_reported(string component, string value, bool reported)
+    {
+        var xml = $"<?xml version=\"1.0\" encoding=\"utf-8\"?><unattend xmlns=\"urn:schemas-microsoft-com:unattend\"><settings pass=\"offlineServicing\"><component name=\"{component}\"><SkuPolicyRequired>{value}</SkuPolicyRequired></component></settings></unattend>";
+        var context = TestContexts.Create(PresetWith(u => { u.EmbedInImage = true; u.CustomAnswerFile = CustomFile; }), inputs: new InMemoryPlanInputs().AddText(CustomFile, xml));
+
+        Assert.NotEmpty(UnattendPlanner.EmbedInImage(context));
+
+        Assert.Equal(reported, context.Issues.Any(i => i.Code == "NTL-UNATT-182"));
+        Assert.Equal(reported, SMode.IsRequiredBy(xml));
+        Assert.False(SMode.IsRequiredBy(xml[..^5]));
+    }
+
     [Fact]
     public void Custom_file_that_cannot_be_read_while_planning_is_copied_as_sensitive()
     {

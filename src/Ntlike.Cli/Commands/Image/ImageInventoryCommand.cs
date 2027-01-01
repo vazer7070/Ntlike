@@ -7,6 +7,7 @@ using Ntlike.Cli.Reports;
 using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
+using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
@@ -52,9 +53,15 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
             .Select(d => new ImageItemJson("driver", d.PublishedName ?? d.InfName, d.IsInbox ? null : d.InfName, d.IsInbox ? "inbox" : "added", d.Version, d.SizeBytes, Join(d.ClassName, d.Provider)))),
         new("system-apps", "Applications système", false, async (c, root, ct) => (await c.Inventory.GetSystemAppsAsync(root, ct).ConfigureAwait(false))
             .Select(a => new ImageItemJson("systemApp", a.FolderName, a.DisplayName, null, a.Version, a.SizeBytes, Join(a.PackageFullName, a.Applications.Count == 0 ? null : string.Join(", ", a.Applications))))),
-        new("answer-files", "Fichiers de réponses", false, (_, root, _) => Task.FromResult(ImageAnswerFiles.Find(f => File.Exists(Path.Combine(root, f.Replace('\\', Path.DirectorySeparatorChar))))
-            .Select(f => new ImageItemJson("answerFile", f, null, null, null, null, null)))),
+        new("answer-files", "Fichiers de réponses", false, (_, root, _) => Task.FromResult(AnswerFiles(root))),
     ];
+
+    private static IEnumerable<ImageItemJson> AnswerFiles(string root)
+    {
+        string Local(string file) => Path.Combine(root, file.Replace('\\', Path.DirectorySeparatorChar));
+        return ImageAnswerFiles.Find(f => File.Exists(Local(f)))
+            .Select(f => new ImageItemJson("answerFile", f, null, null, null, null, SMode.IsRequiredBy(PhysicalPlanInputs.Instance.TryReadText(Local(f))) ? "mode S" : null));
+    }
 
     private static string? PackageState(int? state) => state switch
     {

@@ -411,7 +411,18 @@ public static class UnattendPlanner
                 return [];
             }
 
-            secrets = AnswerFileSecretScan.Find(PlanInputText.Decode(bytes));
+            var text = PlanInputText.Decode(bytes);
+            secrets = AnswerFileSecretScan.Find(text);
+            if (SMode.IsRequiredBy(text))
+            {
+                PlanIssues.AddOnce(
+                    context,
+                    IssueSeverity.Warning,
+                    UnattendIssueCodes.SModeRequired,
+                    "Le fichier de réponses personnalisé met Windows en mode S.",
+                    "unattend.customAnswerFile",
+                    "Seules les applications du Microsoft Store s'ouvriront.");
+            }
             if (media && !hasWindowsPE)
             {
                 PlanIssues.AddOnce(

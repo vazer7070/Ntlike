@@ -1712,6 +1712,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-UNATT-156` | Information | Carte de référence ou nom de repli choisis sans modèle de nom : sans effet. |
 | `NTL-UNATT-180` | Erreur | Tailles de `targetDisk` : minimum supérieur au maximum, ou valeur inférieure à 1 Go. |
 | `NTL-UNATT-181` | Avertissement | `targetDisk.allowUsb` : un disque USB laissé sur le poste peut être effacé. |
+| `NTL-UNATT-182` | Avertissement | Un fragment, ou le fichier de réponses personnalisé, met Windows en mode S (`SkuPolicyRequired`) : seules les applications du Microsoft Store s'ouvriront. |
 
 ### Domaine
 

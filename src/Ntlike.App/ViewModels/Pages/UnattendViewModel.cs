@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.PostSetup;
+using Ntlike.App.Services.Registry;
 using Ntlike.App.Services.Unattend;
 using Ntlike.App.ViewModels.Exchange;
 using Ntlike.App.ViewModels.PostSetup;
@@ -28,6 +29,8 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
     private readonly IDialogService _dialogs;
     private readonly IPlanInputs _inputs;
     private readonly PresetExchangeViewModel _exchange;
+    private readonly ImageRegistryReader _registry;
+    private readonly LatestTask _reading = new();
     private readonly IReadOnlyList<SectionViewModel> _sections;
 
     [ObservableProperty]
@@ -40,6 +43,10 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
     /// <summary>Fichiers de réponses que l'image montée contient déjà, dans l'ordre où Windows les lit ; null sans fichier.</summary>
     [ObservableProperty]
     private string? _imageFilesText;
+
+    /// <summary>L'image montée, ou un fichier de réponses qu'elle contient, met Windows en mode S.</summary>
+    [ObservableProperty]
+    private bool _isSMode;
 
     [ObservableProperty]
     private FieldIssue? _commandsAttention;
@@ -56,6 +63,7 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
         IClipboardService clipboard,
         IPlanInputs inputs,
         PresetExchangeViewModel exchange,
+        ImageRegistryReader registry,
         BusyService busy,
         ActivityLog log)
         : base(session, checker)
@@ -63,6 +71,7 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
         _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
         _inputs = inputs ?? throw new ArgumentNullException(nameof(inputs));
         _exchange = exchange ?? throw new ArgumentNullException(nameof(exchange));
+        _registry = registry ?? throw new ArgumentNullException(nameof(registry));
         Preview = new AnswerFilePreviewViewModel(session, files, dialogs, clipboard, busy, log);
         General = new GeneralSectionViewModel(session, secrets, dialogs, OnEdited);
         Disk = new DiskSectionViewModel(session, secrets, EditFragment, OnFragmentsEdited);
@@ -226,7 +235,37 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
     private IReadOnlyList<string> ImageFiles() =>
         Session.Mounted is { Installed: null } image ? ImageAnswerFiles.Find(f => _inputs.FileExists(WinPath.Combine(image.MountDirectory, f))) : [];
 
-    private void ReadImage() => ImageFilesText = ImageFiles() is { Count: > 0 } files ? "Déjà dans l'image : " + string.Join(", ", files) : null;
+    private void ReadImage()
+    {
+        ImageFilesText = ImageFiles() is { Count: > 0 } files ? "Déjà dans l'image : " + string.Join(", ", files) : null;
+        _reading.Start(async token =>
+        {
+            var isSMode = await ReadSModeAsync(token);
+            token.ThrowIfCancellationRequested();
+            IsSMode = isSMode;
+        });
+    }
+
+    /// <summary>Fin de la lecture de l'image.</summary>
+    internal Task Reading => _reading.Completion;
+
+    private async Task<bool> ReadSModeAsync(CancellationToken token)
+    {
+        if (Session.Mounted is not { Installed: null } image)
+        {
+            return false;
+        }
+
+        try
+        {
+            return ImageFiles().Any(f => SMode.IsRequiredBy(_inputs.TryReadText(WinPath.Combine(image.MountDirectory, f))))
+                || SMode.IsSetBy(await _registry.ReadAsync(SMode.PolicyKey, cancellationToken: token));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return false;
+        }
+    }
 
     [RelayCommand]
     private void AddCommand(UnattendPass? pass) =>
