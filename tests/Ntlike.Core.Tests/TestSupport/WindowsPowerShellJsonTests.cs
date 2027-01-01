@@ -113,5 +113,13 @@ public sealed class WindowsPowerShellJsonTests
         .Select(l => l.Split('\t', 2))
         .ToDictionary(l => l[0], l => l[1]);
 
-    private static string Normal(string json) => JsonNode.Parse(json)?.ToJsonString() ?? "null";
+    /// <summary>L'ordre des clés d'une table simple est celui de ses empreintes : PowerShell 7 le change à chaque lancement.</summary>
+    private static string Normal(string json) => Sorted(JsonNode.Parse(json))?.ToJsonString() ?? "null";
+
+    private static JsonNode? Sorted(JsonNode? node) => node switch
+    {
+        JsonObject o => new JsonObject(o.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Sorted(p.Value)))),
+        JsonArray a => new JsonArray([.. a.Select(Sorted)]),
+        _ => node?.DeepClone(),
+    };
 }

@@ -462,11 +462,16 @@ public class PostSetupLaunchTests
         var preset = Simple(PostSetupLaunch.Automatic);
         preset.PostSetup.Software[0].RestartAfter = RestartBehavior.Always;
         using var sandbox = Create(preset, doubles: """
+            $system = $env:SystemRoot
             $env:SystemRoot = Join-Path $TestRoot 'windows'
             $process = ${function:Invoke-NtlikeProcess}
             function Invoke-NtlikeProcess {
                 param([string]$FilePath, [string]$ArgumentList, [string]$WorkingDirectory, $SuccessExitCodes, $RetryExitCodes, $TimeoutMinutes, [switch]$NoThrow)
-                if ($FilePath -notlike '*cmd.exe') { return (& $process @PSBoundParameters) }
+                if ($FilePath -notlike '*cmd.exe') {
+                    # Windows PowerShell 5.1 ne démarre pas avec une fausse racine de Windows.
+                    if ($system) { $env:SystemRoot = $system }
+                    try { return (& $process @PSBoundParameters) } finally { $env:SystemRoot = Join-Path $TestRoot 'windows' }
+                }
                 [System.IO.File]::AppendAllText((Join-Path $env:ProgramData 'calls.txt'), $ArgumentList.Substring(0, 8) + (Split-Path -Leaf $ArgumentList.Trim('"')) + "`n")
                 return 7
             }

@@ -990,7 +990,7 @@ public class PostSetupExecutionTests
                 $pwsh = (Get-Process -Id $PID).Path
                 $script = Join-Path $NtlikeRoot 'Scripts/FirstLogon.ps1'
                 # Sortie détachée de celle du lanceur, comme pour une vraie tâche.
-                if ($IsWindows) { Start-Process -FilePath $pwsh -ArgumentList @('-NoLogo', '-NoProfile', '-File', ('"{0}"' -f $script), '-Resume') -WindowStyle Hidden }
+                if ($env:OS -eq 'Windows_NT') { Start-Process -FilePath $pwsh -ArgumentList @('-NoLogo', '-NoProfile', '-File', ('"{0}"' -f $script), '-Resume') -WindowStyle Hidden }
                 else { & /bin/sh -c ('"{0}" -NoLogo -NoProfile -File "{1}" -Resume >/dev/null 2>&1 &' -f $pwsh, $script) }
             }
             """);
