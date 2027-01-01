@@ -73,7 +73,6 @@ internal static partial class UnattendText
         ["NTL-UNATT-116"] = "Pas seulement des chiffres.",
         ["NTL-UNATT-117"] = "Un nom à indiquer, ou le mode « Aléatoire ».",
         ["NTL-UNATT-118"] = "Pas de tiret au début ni à la fin.",
-        ["NTL-UNATT-119"] = "Nom ignoré dans ce mode.",
         ["NTL-UNATT-121"] = "Aucun jeton dans ce modèle.",
         ["NTL-UNATT-122"] = "Nom déjà utilisé par un compte local.",
         ["NTL-UNATT-123"] = "Nom de compte invalide.",

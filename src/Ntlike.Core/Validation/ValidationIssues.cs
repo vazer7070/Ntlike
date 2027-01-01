@@ -58,6 +58,7 @@ public static class ValidationIssues
         ["NTL-SVC-004"] = ["NTL-SVC-105"],
         ["NTL-SVC-005"] = ["NTL-SVC-103"],
         ["NTL-UNATT-004"] = ["NTL-UNATT-103"],
+        ["NTL-UNATT-010"] = ["NTL-UNATT-119"],
         ["NTL-UNATT-022"] = ["NTL-UNATT-127"],
         ["NTL-UNATT-023"] = ["NTL-UNATT-126"],
         ["NTL-UNATT-025"] = ["NTL-UNATT-133"],

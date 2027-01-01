@@ -1658,7 +1658,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-UNATT-116` | Erreur | Nom d'ordinateur composé uniquement de chiffres. |
 | `NTL-UNATT-117` | Erreur | `*` (nom aléatoire) en mode `fixed` ou `pattern` : choisissez le mode `random`. |
 | `NTL-UNATT-118` | Erreur | Nom d'ordinateur non conforme au DNS (lettre accentuée, « _ », tiret initial ou final). |
-| `NTL-UNATT-119` | Avertissement | Nom indiqué alors que le mode `random` l'ignore, ou `*` en mode `prompt`. |
+| `NTL-UNATT-119` | Avertissement | Nom ignoré : indiqué en mode `random`, ou nom proposé en mode `prompt` contraire aux règles d'un modèle, ou `*`. |
 | `NTL-UNATT-120` | Erreur | Jeton inconnu dans le modèle de nom, ou longueur de jeton hors de 1 à 15. |
 | `NTL-UNATT-121` | Erreur | Modèle de nom sans jeton : utilisez le mode `fixed` pour un nom fixe. |
 | `NTL-UNATT-122` | Erreur | Nom d'ordinateur identique au nom d'un compte local. |

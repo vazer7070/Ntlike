@@ -433,7 +433,8 @@ Windows ne pose plus la question depuis Windows 10. `ComputerNamePrompt` s'en ch
 - **Jonction.** Règles d'un modèle sans nom de repli : la jonction `unattend` est faite après l'installation (NTL-DOM-037), sauf `unsecureJoin`
   (NTL-DOM-020). Sans réponse, elle se fait sous le nom du poste : personne ne répondra plus tard, attendre n'apporterait rien.
 - **Nom proposé** (`computerName`). Nom, début de nom ou modèle, calculé au moment de la question avec la carte de référence, les adresses
-  ignorées et le nom de repli du preset ; sans jeton, ces trois réglages ne se montrent pas.
+  ignorées et le nom de repli du preset ; sans jeton, ces trois réglages ne se montrent pas. Un texte refusé n'est qu'un avertissement
+  (NTL-UNATT-119, NTL-UNATT-010) : la case est vide, rien n'est bloqué.
 - **Ailleurs.** Rapport : nom attendu = réponse, sauf jonction par FOG ou `djoin`. Capture FOG : réponse retirée avant sysprep. FOG-042 si
   l'inscription donne aussi un nom. Essais : le premier démarrage attend quelqu'un, Windows Server compris.
 - **Imports.** La commande de la question redonne le mode `prompt` (le nom proposé, qui vit dans le script, est perdu) ; sans `ComputerName`, le nom
