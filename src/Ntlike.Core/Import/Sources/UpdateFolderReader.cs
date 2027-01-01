@@ -24,7 +24,7 @@ internal static class UpdateFolderReader
         {
             var name = Path.GetFileName(file);
             var relative = Path.GetRelativePath(folder, file);
-            if (IsProgram(Path.GetExtension(name)))
+            if (IsProgram(Path.GetExtension(name)) && !UpdateClassifier.IsUpdateFile(name))
             {
                 missing.Add(new NotImportedItem(relative, null, "Programme : à ajouter comme logiciel."));
             }

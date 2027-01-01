@@ -85,6 +85,10 @@ public static partial class UpdateClassifier
     /// <summary>Extensions des paquets intégrables par <c>/Add-Package</c>.</summary>
     public static IReadOnlyList<string> PackageExtensions { get; } = [".msu", ".cab"];
 
+    /// <summary>Le chemin est celui d'un fichier de mise à jour : un paquet, ou le programme de l'application Sécurité Windows.</summary>
+    public static bool IsUpdateFile(string path, UpdateKind kind = UpdateKind.Auto) =>
+        PackageExtensions.Contains(WinPath.GetExtension(path), StringComparer.OrdinalIgnoreCase) || IsInstaller(path, kind);
+
     /// <summary>Programme que l'on n'intègre pas à une image : il est installé au premier démarrage.</summary>
     internal static bool IsInstaller(string path, UpdateKind kind) =>
         WinPath.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase)

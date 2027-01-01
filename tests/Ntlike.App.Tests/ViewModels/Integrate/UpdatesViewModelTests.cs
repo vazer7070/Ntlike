@@ -110,6 +110,23 @@ public class UpdatesViewModelTests
         return Task.CompletedTask;
     });
 
+    /// <summary>Le programme de l'application Sécurité Windows s'ajoute comme un paquet, dès le choix du fichier.</summary>
+    [Fact]
+    public void TheWindowsSecurityInstallerIsAdded() => UiThread.Run(async () =>
+    {
+        const string setup = @"D:\MAJ\securityhealthsetup_ee65.exe", renamed = @"D:\MAJ\securite.exe";
+        using var host = new IntegrateHost().WithFiles(setup);
+        var page = Open(host, new UpdatePackage { Path = renamed, Kind = UpdateKind.WindowsSecurity });
+
+        Assert.Equal(1, page.AddPaths([setup]));
+        await page.Analysis;
+
+        Assert.Empty(host.Dialogs.Messages);
+        Assert.Equal(2, page.Packages.Count);
+        Assert.All(page.Packages, p => Assert.Equal((false, "Application Sécurité Windows"), (p.IsFolder, p.KindText)));
+        Assert.DoesNotContain(page.Packages.SelectMany(p => p.Issues.Items), i => i.Message.Contains(".msu", StringComparison.Ordinal));
+    });
+
     [Fact]
     public void CancelledDialogsChangeNothing() => UiThread.Run(() =>
     {

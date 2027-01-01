@@ -279,8 +279,7 @@ public static partial class PresetValidator
 
                     if (Has(package.Path))
                     {
-                        var extension = WinPath.GetExtension(package.Path.Trim());
-                        if (extension.Length > 0 && !extension.Equals(".msu", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".cab", StringComparison.OrdinalIgnoreCase))
+                        if (WinPath.GetExtension(package.Path.Trim()).Length > 0 && !UpdateClassifier.IsUpdateFile(package.Path.Trim(), package.Kind))
                         {
                             Warning("NTL-UPD-104", path + ".path", $"{Brief(package.Path)} n'est ni un .msu, ni un .cab, ni un dossier.");
                         }

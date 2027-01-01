@@ -17,7 +17,7 @@ public sealed record UpdateFileLine(string Name, string Kind, string Path);
 public sealed partial class UpdatePackageItem : IntegrationItem
 {
     /// <summary>Filtre des boîtes de dialogue.</summary>
-    internal const string FileFilter = "Mises à jour Windows (*.msu;*.cab)|*.msu;*.cab|Tous les fichiers (*.*)|*.*";
+    internal const string FileFilter = "Mises à jour Windows (*.msu;*.cab)|*.msu;*.cab;securityhealthsetup*.exe|Tous les fichiers (*.*)|*.*";
 
     private const int MaxListedFiles = 200;
 
@@ -189,7 +189,7 @@ public sealed partial class UpdatePackageItem : IntegrationItem
     internal void ApplyAnalysis(UpdatePackageAnalysis? analysis)
     {
         var hasPath = !string.IsNullOrWhiteSpace(Model.Path);
-        var looksLikeFile = hasPath && UpdateClassifier.PackageExtensions.Contains(WinPath.GetExtension(Model.Path).ToLowerInvariant());
+        var looksLikeFile = hasPath && UpdateClassifier.IsUpdateFile(Model.Path, Model.Kind);
         IsFolder = analysis?.State switch
         {
             UpdatePathState.File => false,

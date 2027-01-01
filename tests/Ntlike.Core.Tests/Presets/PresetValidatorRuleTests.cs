@@ -550,6 +550,19 @@ public class PresetValidatorRuleTests
         PlanAssert.ShortMessages(issues);
     }
 
+    /// <summary>Le programme de l'application Sécurité Windows est une mise à jour comme une autre ; un autre programme, non.</summary>
+    [Theory]
+    [InlineData(@"D:\MAJ\SecurityHealthSetup_ee65.exe ", UpdateKind.Auto, false)]
+    [InlineData(@"D:\MAJ\securite.exe", UpdateKind.WindowsSecurity, false)]
+    [InlineData(@"D:\MAJ\securite.exe", UpdateKind.Auto, true)]
+    [InlineData(@"D:\MAJ\kb5043080.MSU", UpdateKind.Auto, false)]
+    public void TheWindowsSecurityInstaller_IsAnUpdateFile(string path, UpdateKind kind, bool isReported)
+    {
+        var preset = new Preset { Updates = { Packages = [new UpdatePackage { Path = path, Kind = kind }] } };
+
+        Assert.Equal(isReported, PresetValidator.Validate(preset).Any(i => i.Code == "NTL-UPD-104"));
+    }
+
     [Fact]
     public void Cases_CoverEveryDocumentedValidatorCode()
     {

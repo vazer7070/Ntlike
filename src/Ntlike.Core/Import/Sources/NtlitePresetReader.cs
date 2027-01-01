@@ -3,6 +3,7 @@ using System.Xml.Linq;
 using Ntlike.Core.Components;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Unattend;
+using Ntlike.Core.Updates;
 using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Import;
@@ -114,6 +115,9 @@ internal static partial class NtlitePresetReader
                 return true;
             case ".reg":
                 preset.Registry.RegFiles.Add(path);
+                return true;
+            case ".exe" when UpdateClassifier.IsUpdateFile(path):
+                preset.Updates.Packages.Add(new UpdatePackage { Path = path });
                 return true;
             default:
                 return false;

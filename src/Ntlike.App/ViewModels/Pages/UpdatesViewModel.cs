@@ -239,7 +239,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
         var rejected = new List<string>();
         foreach (var path in paths.Select(IntegrationPaths.Clean).Where(p => p.Length > 0))
         {
-            var isPackage = UpdateClassifier.PackageExtensions.Contains(WinPath.GetExtension(path).ToLowerInvariant());
+            var isPackage = UpdateClassifier.IsUpdateFile(path);
             if (!isPackage && !_inputs.DirectoryExists(path))
             {
                 rejected.Add(WinPath.GetFileName(path));
@@ -308,7 +308,7 @@ public sealed partial class UpdatesViewModel : PageViewModel
             return;
         }
 
-        Append(path, UpdateClassifier.PackageExtensions.Contains(WinPath.GetExtension(path).ToLowerInvariant()));
+        Append(path, UpdateClassifier.IsUpdateFile(path));
         SortForDisplay();
         Edited();
     }

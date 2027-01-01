@@ -294,7 +294,7 @@ internal static class UpdateScheduler
     private static IReadOnlyList<UpdateFileInfo> ResolveEntries(PlanContext context, UpdatePackage package, string path, string optionPath, List<ValidationIssue> issues)
     {
         var extension = WinPath.GetExtension(path).ToLowerInvariant();
-        var isPackageFile = UpdateClassifier.PackageExtensions.Contains(extension) || UpdateClassifier.IsInstaller(path, package.Kind);
+        var isPackageFile = UpdateClassifier.IsUpdateFile(path, package.Kind);
         if (PlanningSupport.CanVerify(context, path))
         {
             if (context.Inputs.FileExists(path))

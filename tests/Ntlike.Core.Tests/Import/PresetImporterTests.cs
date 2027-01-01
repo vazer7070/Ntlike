@@ -244,7 +244,7 @@ public sealed class PresetImporterTests
               <Compatibility protectHidden="true"><ComponentFeatures><Feature enabled="no">Netflix</Feature></ComponentFeatures><MachineDrivers /></Compatibility>
               <Components><c>langime 'Input Method Editor (IME)'</c><c>Microsoft.BingNews 'News'</c></Components>
               <Features><Feature name="NetFx3">true</Feature><Feature name="Fonction inventée">true</Feature></Features>
-              <Packages><File>D:\WinUpdates\Windows11.0-KB5043080-x64.msu</File><File>D:\Outils\agent.exe</File></Packages>
+              <Packages><File>D:\WinUpdates\Windows11.0-KB5043080-x64.msu</File><File>D:\Outils\agent.exe</File><File>D:\WinUpdates\securityhealthsetup.exe</File></Packages>
               <Drivers><File>D:\Pilotes\net\e1d.inf</File></Drivers>
               <Tweaks><Settings><TweakGroup name="Compte"><Tweak name="System\\EnableLUA">1</Tweak></TweakGroup></Settings></Tweaks>
               <Unattended mode="1"><unattend xmlns="urn:schemas-microsoft-com:unattend"><settings pass="specialize"><component name="Microsoft-Windows-Shell-Setup"><ComputerName>PC-1</ComputerName></component></settings></unattend></Unattended>
@@ -253,7 +253,7 @@ public sealed class PresetImporterTests
         var preset = import.Preset;
         Assert.Equal(["Microsoft.BingNews"], preset.Components.RemoveAppx);
         Assert.Equal(["NetFx3"], preset.Features.EnableFeatures);
-        Assert.Equal([@"D:\WinUpdates\Windows11.0-KB5043080-x64.msu"], preset.Updates.Packages.Select(p => p.Path));
+        Assert.Equal([@"D:\WinUpdates\Windows11.0-KB5043080-x64.msu", @"D:\WinUpdates\securityhealthsetup.exe"], preset.Updates.Packages.Select(p => p.Path));
         Assert.Equal([@"D:\Pilotes\net\e1d.inf"], preset.Drivers.Sources.Select(p => p.Path));
         Assert.Equal("PC-1", preset.Unattend.ComputerName);
         Assert.Equal(
@@ -296,7 +296,7 @@ public sealed class PresetImporterTests
         var root = Directory.CreateTempSubdirectory("ntlike-maj-").FullName;
         try
         {
-            foreach (var file in new[] { "w100-x64/glb/windows10.0-kb5044273-x64_abc.msu", "w100-x64/glb/windows10.0-kb5043130-x64.cab", "w100-x64/glb/windows10.0-kb5043130-x64-express.cab", "wsus/wsusscn2.cab", "cpp/vcredist2019_x64.exe", "lisezmoi.txt" })
+            foreach (var file in new[] { "w100-x64/glb/windows10.0-kb5044273-x64_abc.msu", "w100-x64/glb/windows10.0-kb5043130-x64.cab", "w100-x64/glb/windows10.0-kb5043130-x64-express.cab", "wsus/wsusscn2.cab", "cpp/vcredist2019_x64.exe", "wsus/securityhealthsetup_ee65.exe", "lisezmoi.txt" })
             {
                 var path = Path.Combine(root, file.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -304,7 +304,7 @@ public sealed class PresetImporterTests
             }
 
             var import = PresetImporter.Read(root);
-            Assert.Equal(["windows10.0-kb5043130-x64.cab", "windows10.0-kb5044273-x64_abc.msu"], import.Preset.Updates.Packages.Select(p => Path.GetFileName(p.Path)));
+            Assert.Equal(["windows10.0-kb5043130-x64.cab", "windows10.0-kb5044273-x64_abc.msu", "securityhealthsetup_ee65.exe"], import.Preset.Updates.Packages.Select(p => Path.GetFileName(p.Path)));
             Assert.Equal(3, import.NotImported.Count);
             Assert.Throws<ImportException>(() => PresetImporter.Read(Directory.CreateDirectory(Path.Combine(root, "vide")).FullName));
         }
