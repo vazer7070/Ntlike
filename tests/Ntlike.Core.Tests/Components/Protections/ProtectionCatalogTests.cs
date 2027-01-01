@@ -2,6 +2,7 @@ using Ntlike.Core.Catalog;
 using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Components.Protections;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Tests.Presets;
 
 namespace Ntlike.Core.Tests.Components.Protections;
@@ -122,6 +123,24 @@ public class ProtectionCatalogTests
     {
         Assert.Equal(["app-install", "search"], ProtectionCatalog.Default.Needing(RemovalList.SystemApps, folder).Select(f => f.Id).Order(StringComparer.Ordinal));
         Assert.True(Ntlike.Core.Components.System.CriticalContent.For(RemovalList.SystemApps).ContainsKey(folder));
+    }
+
+    /// <summary>Le clavier tactile tient à l'interface de Windows et au service de saisie, dont le nom a changé avec Windows 11.</summary>
+    [Fact]
+    public void TouchKeyboard_KeepsItsServicesAndItsPrograms()
+    {
+        var function = ProtectionCatalog.Default.Find("touch-keyboard")!;
+
+        Assert.True(function.Needs(RemovalList.Services, "TabletInputService") && function.Needs(RemovalList.Services, "TextInputManagementService"));
+        Assert.True(function.Needs(RemovalList.SystemApps, "MicrosoftWindows.Client.CBS_cw5n1h2txyewy"));
+        var preset = new Preset
+        {
+            Components = { Protect = ["touch-keyboard"], RemovePaths = [@"Program Files\Common Files\microsoft shared\ink\TabTip.exe", @"Windows\InputMethod\CHS"], RemoveBundles = ["input-asia", "handwriting-ocr"] },
+            Services = { Remove = ["TextInputManagementService", "TabletInputService", "Fax"] },
+        };
+        var removals = EffectiveRemovals.Of(preset);
+        Assert.Equal(["Fax"], RemovalPatterns.Parse(removals.Preset.Services.Remove).Remove);
+        Assert.DoesNotContain(RemovalPatterns.Parse(removals.Preset.Components.RemovePaths).Remove, p => p.Contains("TabTip", StringComparison.Ordinal) || p.Contains(@"\InputMethod", StringComparison.Ordinal));
     }
 
     /// <summary>Tous les pilotes de classe Net livrés avec Windows 11 25H2 (26200.6584) : chaque carte réseau a sa fonction.</summary>

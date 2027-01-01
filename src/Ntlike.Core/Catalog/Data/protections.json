@@ -1313,6 +1313,36 @@
       }
     },
     {
+      "id": "touch-keyboard",
+      "name": "Clavier tactile",
+      "purpose": "le clavier tactile",
+      "category": "Système",
+      "description": "Clavier tactile, panneau d'écriture manuscrite et panneau des emojis.",
+      "systemApps": [
+        "MicrosoftWindows.Client.CBS_*"
+      ],
+      "paths": [
+        "Program Files\\Common Files\\microsoft shared\\ink",
+        "Windows\\InputMethod",
+        "Windows\\System32\\InputMethod",
+        "Windows\\System32\\TabSvc.dll",
+        "Windows\\System32\\ctfmon.exe"
+      ],
+      "tasks": [
+        "\\Microsoft\\Windows\\TextServicesFramework\\MsCtfMonitor"
+      ],
+      "services": [
+        "TabletInputService",
+        "TextInputManagementService"
+      ],
+      "sources": {
+        "systemApps": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "services": "https://learn.microsoft.com/windows/iot/iot-enterprise/optimize/services",
+        "tasks": "Windows 11 25H2 (26200.6584) : contenu de l'image",
+        "paths": "Windows 11 25H2 (26200.6584) : contenu de l'image ; TabTip.exe est dans « ink »"
+      }
+    },
+    {
       "id": "office",
       "name": "Office",
       "purpose": "Office",

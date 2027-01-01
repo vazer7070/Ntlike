@@ -940,6 +940,7 @@ l'étape « Vérification des fonctions protégées » dit pour chacune si elle 
 | `hyper-v` | Hyper-V | Machines virtuelles, sur le poste et lorsque Windows en est une. |
 | `wsl` | WSL | Distributions Linux dans Windows. |
 | `search` | Menu Démarrer et recherche | Menu Démarrer, barre des tâches, recherche et application Paramètres. |
+| `touch-keyboard` | Clavier tactile | Clavier tactile, panneau d'écriture manuscrite et panneau des emojis. |
 | `office` | Office | Installation, activation et connexion de Microsoft 365 et d'Office. |
 | `onenote` | OneNote | OneNote, sa recherche et l'encre manuscrite. |
 | `onedrive` | OneDrive | Synchronisation et fichiers à la demande. |
