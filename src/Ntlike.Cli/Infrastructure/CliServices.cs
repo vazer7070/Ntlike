@@ -26,6 +26,7 @@ using Ntlike.Core.Registry;
 using Ntlike.Core.Security;
 using Ntlike.Core.Updates;
 using Ntlike.Platform.Windows;
+using Ntlike.Platform.Windows.Mounts;
 using Ntlike.Platform.Windows.Registry;
 using Ntlike.Platform.Windows.Wsl;
 using Spectre.Console;
@@ -46,7 +47,8 @@ public static class CliServices
         services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton(_ => LocalPathFileSystem.ForThisComputer());
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
-        services.AddSingleton<IDismService>(sp => new DismService(sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>().DismPath));
+        services.AddSingleton<IMountHolders, WindowsMountHolders>();
+        services.AddSingleton<IDismService>(sp => new DismService(sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>().DismPath, new DismServiceOptions { MountHolders = sp.GetService<IMountHolders>() }));
         services.AddSingleton<IUsbDiskReader, UsbDiskReader>();
         services.AddSingleton<ILiveHives, ThisComputerHives>();
         services.AddSingleton<IImageInventory, OfflineImageInventory>();

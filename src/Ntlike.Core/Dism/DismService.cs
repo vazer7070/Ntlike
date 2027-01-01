@@ -8,7 +8,7 @@ using Ntlike.Core.Utilities;
 namespace Ntlike.Core.Dism;
 
 /// <summary>Options de <see cref="DismService"/>.</summary>
-public sealed class DismServiceOptions
+public sealed record DismServiceOptions
 {
     /// <summary>
     /// Journal DISM (<c>/LogPath</c>) ajouté aux commandes qui n'en indiquent pas ; null = journal par défaut de DISM
@@ -39,6 +39,9 @@ public sealed class DismServiceOptions
 
     /// <summary>Dossier de travail de dism.exe ; null = dossier courant.</summary>
     public string? WorkingDirectory { get; init; }
+
+    /// <summary>Nomme ce qui empêche un démontage ; null = erreur de DISM seule.</summary>
+    public IMountHolders? MountHolders { get; init; }
 }
 
 /// <summary>
@@ -208,7 +211,11 @@ public sealed class DismService : IDismService
 
         if (!DismErrors.IsSuccessExitCode(result.ExitCode, arguments))
         {
-            throw DismErrors.CreateException(result.ExitCode, text, effective, logPath);
+            var failure = DismErrors.CreateException(result.ExitCode, text, effective, logPath);
+            var code = Parsing.DismOutput.TryParseErrorCode(failure.ErrorCode, out var parsed) ? parsed : DismErrors.FromExitCode(result.ExitCode);
+            throw await BusyMount.ExplainAsync(_options.MountHolders, arguments, code, cancellationToken: CancellationToken.None).ConfigureAwait(false) is { } busy
+                ? new DismException(failure.Message, failure.ExitCode, failure.ErrorCode, failure.Output, busy)
+                : failure;
         }
 
         return new DismRunResult(result.ExitCode, text);

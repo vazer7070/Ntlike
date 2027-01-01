@@ -104,6 +104,12 @@ var editions = await dism.GetImageInfoAsync(@"D:\sources\install.wim", cancellat
   maximal ne s'applique pas : interrompre DISM pendant un montage laisse un point de montage invalide.
 - `GetImageInfoAsync(fichier, index)` lève une `DismException` si la sortie ne contient aucune édition analysable.
 - Le service n'est pas sérialisé : l'appelant ne lance pas deux opérations sur la même image en parallèle.
+- **Dossier de montage occupé** (`BusyMount` : 32, `0xC0040007`, `0xC004000A`, `0xC1420116`, `0xC1420117`, seulement pour un enregistrement ou un
+  démontage) : `DismService` et `PlanExecutor` ajoutent à l'erreur ce que `IMountHolders` trouve, sans rien fermer. `WindowsMountHolders` lit les ruches
+  chargées, puis le programme et le dossier courant de chaque processus, puis demande les fichiers ouverts au Gestionnaire de redémarrage
+  (`RmRegisterResources`, `RmGetList`), cinq cents à la fois, ruches et journaux d'abord, `WinSxS` en dernier. Cinq secondes au plus, et jamais plus que la
+  pause avant la nouvelle tentative : ce qui est trouvé à temps est dit. Le Gestionnaire de redémarrage ne connaît que des fichiers : un dossier ouvert dans
+  l'Explorateur n'a pas de nom, d'où le conseil quand rien n'est trouvé. `wimserv.exe`, qui sert l'image, n'est jamais nommé.
 
 ## 4. Planificateur d'images (`ImagePlanner`)
 

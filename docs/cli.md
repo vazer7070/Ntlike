@@ -3196,7 +3196,8 @@ ntlike image search D:\ISO\ubuntu.iso code --preset poste.ntlike.json --json
 
 ### `ntlike image unmount`
 
-Une et une seule des options `--commit` et `--discard`.
+Une et une seule des options `--commit` et `--discard`. Un dossier encore utilisé est une erreur qui nomme les programmes à fermer, avec leur PID ; un
+dossier seulement ouvert dans l'Explorateur n'a pas de nom.
 
 | Option | Description |
 |---|---|

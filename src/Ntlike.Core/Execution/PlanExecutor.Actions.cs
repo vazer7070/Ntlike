@@ -246,6 +246,7 @@ public sealed partial class PlanExecutor
             };
             var commandLine = "> " + ActionText.CommandLineText(action);
             var failure = string.Empty;
+            string? busy = null;
             uint? errorCode = null;
             for (var attempt = 1; attempt <= attempts; attempt++)
             {
@@ -311,11 +312,20 @@ public sealed partial class PlanExecutor
                 {
                     var delay = TimeSpan.FromSeconds(Math.Max(0, action.RetryDelaySeconds));
                     Note($"Échec ({failure}) : nouvelle tentative {attempt + 1}/{attempts} dans {action.RetryDelaySeconds} s.");
+                    if (await ExplainBusyMountAsync(action, errorCode, delay, token).ConfigureAwait(false) is { } holders)
+                    {
+                        Note(holders);
+                    }
+
                     await _owner.DelayAsync(delay, token).ConfigureAwait(false);
+                }
+                else
+                {
+                    busy = await ExplainBusyMountAsync(action, errorCode, null, token).ConfigureAwait(false);
                 }
             }
 
-            var message = $"{ActionText.Title(action)} : {failure}" + (attempts > 1 ? $" (après {attempts} tentatives)" : string.Empty);
+            var message = $"{ActionText.Title(action)} : {failure}" + (attempts > 1 ? $" (après {attempts} tentatives)" : string.Empty) + (busy is null ? string.Empty : ". " + busy);
             if (action.AllowFailure)
             {
                 AddWarning(context, message + " — échec toléré.");
@@ -324,6 +334,12 @@ public sealed partial class PlanExecutor
 
             throw new ExecutionActionException(message) { ErrorCode = errorCode, Reason = failure };
         }
+
+        /// <summary>Ce qui tient le dossier de montage quand DISM le dit utilisé, cherché pendant la pause qui suit l'échec au plus.</summary>
+        private async Task<string?> ExplainBusyMountAsync(RunProcessAction action, uint? code, TimeSpan? limit, CancellationToken token) =>
+            action.OutputKind == ProcessOutputKind.Dism && code is { } known
+                ? await BusyMount.ExplainAsync(_owner._services?.GetService(typeof(IMountHolders)) as IMountHolders, action.Arguments, known, limit, token).ConfigureAwait(false)
+                : null;
 
         /// <summary>
         /// Une ligne de rapport par pilote. Un pilote refusé n'arrête pas la construction, même quand aucun n'est accepté : DISM les a tous traités. Rend
