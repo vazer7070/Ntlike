@@ -755,6 +755,12 @@ public sealed class BuildResumeTests(ITestOutputHelper output)
         Assert.Equal([@"D:\p\7z.exe"], StepFingerprint.Inputs(snapin, plan.Layout));
         var inputs = plan.Steps.SelectMany(s => StepFingerprint.Inputs(s, plan.Layout)).ToHashSet();
         Assert.Superset(new HashSet<string> { @"D:\p\etape.ps1", @"D:\p\oem", @"D:\p\fond.jpg", @"D:\p\associations.xml" }, inputs);
+
+        // Un pilote donné par son .inf : ses autres fichiers sont à côté.
+        Assert.Equal([@"D:\Pilotes\reseau", @"D:\audio.inf"], new[] { @"D:\Pilotes\reseau\carte.inf", @"D:\audio.inf" }
+            .SelectMany(p => StepFingerprint.Inputs(
+                new PlanStep { Id = "pilote", Title = "Pilote", Phase = PlanPhase.Drivers, Actions = [new RunProcessAction("dism.exe", $"/Image:C:\\Mount /Add-Driver /Driver:\"{p}\"")] },
+                plan.Layout)));
     }
 
     private static string Name(BuildResume resume) => resume.Journal.Steps[resume.NextStep].Id.Split(':')[1];

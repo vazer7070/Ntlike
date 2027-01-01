@@ -2,6 +2,7 @@ using System.Text;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Registry;
 using Ntlike.Core.Tests.TestSupport;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Core.Tests.Planning;
 
@@ -34,6 +35,13 @@ public class PlanInputsTests
         Assert.Equal([@"D:\Drivers\net\e1d.inf", @"D:\Drivers\top.INF"], inputs.EnumerateFiles(@"D:\Drivers", "*.inf", recurse: true));
         Assert.Equal([@"D:\Drivers\top.INF"], inputs.EnumerateFiles(@"D:\Drivers", "*.inf", recurse: false));
         Assert.Empty(inputs.EnumerateFiles(@"E:\None", "*", recurse: true));
+    }
+
+    [Fact]
+    public void EveryReading_SaysAllThatTheDiskSays()
+    {
+        Assert.Contains("DriverPackPlanInputs", PlanInputsGuard.Types(typeof(IPlanInputs).Assembly));
+        Assert.Empty(PlanInputsGuard.Missing(typeof(IPlanInputs).Assembly));
     }
 
     [Fact]

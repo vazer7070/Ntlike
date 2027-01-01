@@ -156,6 +156,12 @@ public sealed class InMemoryPlanInputs : IPlanInputs
     public byte[]? TryReadBytes(string path) =>
         _files.TryGetValue(WinPath.Normalize(path), out var bytes) ? (byte[])bytes.Clone() : null;
 
+    public Execution.FileStamp? GetStamp(string path)
+    {
+        List<string> files = FileExists(path) ? [path] : [.. EnumerateFiles(path, "*", recurse: true)];
+        return files.Count == 0 ? null : new Execution.FileStamp(files.Sum(f => GetFileSize(f) ?? 0), DateTimeOffset.UnixEpoch, files.Count);
+    }
+
     public IReadOnlyList<DiscFile>? ListImage(string path) => _images.GetValueOrDefault(WinPath.Normalize(path));
 
     public bool? WaitsForKey(string path) => _prompts.TryGetValue(WinPath.Normalize(path), out var waits) ? waits : null;

@@ -1,6 +1,11 @@
+using System.Text.RegularExpressions;
 using Ntlike.Cli.Planning;
 using Ntlike.Cli.Tests.TestSupport;
+using Ntlike.Core.Imaging;
+using Ntlike.Core.Planning;
+using Ntlike.Core.Presets;
 using Ntlike.Core.Utilities;
+using Ntlike.Tests.Shared;
 
 namespace Ntlike.Cli.Tests.Planning;
 
@@ -96,5 +101,32 @@ public sealed class HostPathsTests : IDisposable
         Assert.False(iso.DirectoryExists(@"D:\Pilotes"));
         Assert.Null(iso.TryReadText(@"\\serveur\reglages.reg"));
         Assert.Equal([@"D:\Pilotes", @"\\serveur\reglages.reg"], iso.UnverifiablePaths);
+    }
+
+    [Fact]
+    public void PlanInputs_SayAllThatTheDiskSays() => Assert.Empty(PlanInputsGuard.Missing(typeof(HostPlanInputs).Assembly));
+
+    /// <summary>Un fichier remplacé par un autre de la même taille fait une autre image gardée.</summary>
+    [Fact]
+    public void AChangedFile_MakesAnotherKeptImage()
+    {
+        var update = _directory.Write("windows11.0-kb5072033-x64.msu", "version 1");
+        File.SetLastWriteTimeUtc(update, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        string Kept()
+        {
+            var preset = new Preset { Name = "Poste" };
+            preset.Updates.KeepServicedImage = true;
+            preset.Updates.Packages.Add(new() { Path = update, Kind = UpdateKind.Cumulative });
+            var request = new BuildRequest { SourcePath = @"D:\ISO\Win11.iso", WorkspaceRoot = @"C:\NTLike", Indexes = [6] };
+            request.KnownImages = [new WimImageInfo { Index = 6, Name = "Windows 11 Pro", EditionId = "Professional", Architecture = ImageArchitecture.Amd64, Version = "10.0.26200" }];
+            var plan = new PlanBuilder(inputs: new HostPlanInputs(_host, null, null, request.SourcePath)).Build(preset, request);
+            return plan.Steps.SelectMany(s => s.Actions).OfType<PowerShellAction>().Select(a => Regex.Match(a.Script, "poste-6-[0-9a-f]{32}")).First(m => m.Success).Value;
+        }
+
+        var first = Kept();
+        Assert.Equal(first, Kept());
+
+        _directory.Write("windows11.0-kb5072033-x64.msu", "version 2");
+        Assert.NotEqual(first, Kept());
     }
 }

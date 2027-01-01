@@ -749,6 +749,8 @@ internal sealed class OnlinePlanInputs(IPlanInputs inner, IEnumerable<string> pa
 
     public long? GetFileSize(string path) => _files.Contains(WinPath.Normalize(path)) && !File.Exists(path) ? null : inner.GetFileSize(path);
 
+    public Execution.FileStamp? GetStamp(string path) => inner.GetStamp(path);
+
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse)
     {
         if (!Owns(directory))

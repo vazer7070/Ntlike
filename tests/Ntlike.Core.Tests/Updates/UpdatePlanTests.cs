@@ -229,6 +229,7 @@ public class UpdatePlanTests
             p.Updates.Components = [WindowsComponent.Terminal];
         }
 
+        static string Inf(string architecture) => $"[Version]\r\nSignature=\"$WINDOWS NT$\"\r\nClass=Net\r\n[Manufacturer]\r\nx=x,{architecture}\r\n[x.{architecture}]\r\n";
         static string Hardware(string id) => new Ntlike.Core.Drivers.Hardware.HardwareList { Computers = [new() { Name = "PC", Devices = [new() { Name = "Carte", HardwareIds = [id] }] }] }.ToJson();
         InMemoryPlanInputs Inputs(params string[] more) => Files([Pro, @"D:\Pilotes\a.inf", .. more]).AddText(@"D:\pc.materiel.json", Hardware(@"PCI\VEN_1234&DEV_0001"));
         string File(BuildPlan plan) => plan.Steps.Single(s => s.Id.Contains("serviced-image.keep", StringComparison.Ordinal))
@@ -243,6 +244,14 @@ public class UpdatePlanTests
         Assert.Equal(name, File(Build(p => { Edit(p); p.Updates.Components = []; p.Services.Changes = [new() { Name = "DiagTrack" }]; }, Inputs())));
         Assert.NotEqual(name, File(Build(Edit, Inputs().AddFile(Pro, 701L << 20))));
         Assert.NotEqual(name, File(Build(p => { Edit(p); p.Components.RemoveAppx = ["Microsoft.BingNews"]; }, Inputs())));
+        Assert.NotEqual(name, File(Build(Edit, Inputs().AddFile(@"D:\Pilotes\a.sys", 40_000))));
+
+        // Un pilote d'une autre architecture est laissé de côté : celui qui reste est donné à DISM par son .inf, sans ses autres fichiers.
+        InMemoryPlanInputs Mixed() => Inputs().AddText(@"D:\Pilotes\a.inf", Inf("NTamd64")).AddText(@"D:\Pilotes\b.inf", Inf("NTarm64")).AddFile(@"D:\Pilotes\a.sys", 40_000);
+        var mixed = Build(Edit, Mixed());
+        Assert.Contains(mixed.Steps.SelectMany(s => s.Actions).OfType<RunProcessAction>(), a => a.Arguments.Contains(@"Pilotes\a.inf", StringComparison.Ordinal));
+        Assert.Equal(File(mixed), File(Build(Edit, Mixed())));
+        Assert.NotEqual(File(mixed), File(Build(Edit, Mixed().AddFile(@"D:\Pilotes\a.sys", 40_001))));
 
         var second = Build(Edit, Inputs($@"C:\NTLike\Images\Gardees\{name}.wim"));
         Assert.Contains("déjà mise à jour", Assert.Single(second.Issues, i => i.Code == UpdateIssueCodes.ServicedImageUsed).Message);

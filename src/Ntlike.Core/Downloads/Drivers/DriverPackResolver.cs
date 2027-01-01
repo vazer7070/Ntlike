@@ -496,6 +496,8 @@ internal sealed class DriverPackPlanInputs(IPlanInputs inner, IEnumerable<Resolv
 
     public long? GetFileSize(string path) => PackOf(path) is null ? inner.GetFileSize(path) : null;
 
+    public Execution.FileStamp? GetStamp(string path) => inner.GetStamp(path);
+
     public IReadOnlyList<string> EnumerateFiles(string directory, string searchPattern, bool recurse) =>
         !_packs.ContainsKey(Key(directory)) ? inner.EnumerateFiles(directory, searchPattern, recurse)
         : Wildcard.IsMatch(InfName, searchPattern) ? [WinPath.Combine(Key(directory), InfName)]

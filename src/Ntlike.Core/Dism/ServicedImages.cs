@@ -305,6 +305,7 @@ public static partial class ServicedImages
             .Where(p => !WinPath.IsUnder(p, context.Layout.MountDirectory) && !WinPath.IsUnder(p, context.Layout.LogDirectory) && !WinPath.IsUnder(p, context.Layout.ScratchDirectory)
                 && !WinPath.IsUnder(p, context.Layout.TempDirectory) && !WinPath.IsUnder(p, context.Layout.MediaDirectory)
                 && !WinPath.IsUnder(p, context.Layout.OutputDirectory) && !WinPath.IsUnder(context.Layout.Root, p))
+            .Select(StepFingerprint.WithItsFiles)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)
             .Where(p => context.Inputs.FileExists(p) || context.Inputs.DirectoryExists(p)))
@@ -335,9 +336,9 @@ public static partial class ServicedImages
         }
     }
 
-    /// <summary>Chemins cités par une commande, un script ou une action.</summary>
+    /// <summary>Chemins cités par une commande, un script ou une action. Un chemin du plan s'écrit avec « \ » : « /Image:… » commence une commande.</summary>
     private static IEnumerable<string> Paths(string text) =>
-        WinPath.IsRooted(text) && !text.Contains('\n', StringComparison.Ordinal)
+        WinPath.IsRooted(text) && text[0] != '/' && !text.Contains('\n', StringComparison.Ordinal)
             ? [WinPath.Normalize(text)]
             : Quoted(text);
 

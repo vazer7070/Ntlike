@@ -43,6 +43,12 @@ internal sealed class AnalysisInputs(IPlanInputs inner, CancellationToken cancel
         return inner.GetFileSize(path);
     }
 
+    public FileStamp? GetStamp(string path)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return inner.GetStamp(path);
+    }
+
     public IReadOnlyList<DiscFile>? ListImage(string path)
     {
         cancellationToken.ThrowIfCancellationRequested();

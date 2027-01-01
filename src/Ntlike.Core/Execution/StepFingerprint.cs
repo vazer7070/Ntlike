@@ -66,7 +66,12 @@ public static partial class StepFingerprint
                 _ => Enumerable.Empty<string>(),
             })
             .Where(p => WinPath.IsRooted(p) && !Working(layout).Any(f => WinPath.IsUnder(p, f)))
+            .Select(WithItsFiles)
             .Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>Un pilote donné par son .inf a ses autres fichiers à côté : son dossier compte en entier, sauf la racine d'un disque.</summary>
+    internal static string WithItsFiles(string path) =>
+        path.EndsWith(".inf", StringComparison.OrdinalIgnoreCase) && WinPath.GetDirectoryName(path) is { Length: > 3 } folder ? folder : path;
 
     /// <summary>Réglages en texte, sans leurs secrets, pour <see cref="HostedAction.Definition"/>.</summary>
     internal static string Describe(object? settings) => JsonSerializer.Serialize(settings, WithoutSecrets);

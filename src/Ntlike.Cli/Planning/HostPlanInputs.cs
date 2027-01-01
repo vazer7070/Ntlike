@@ -61,6 +61,8 @@ internal sealed class HostPlanInputs : IPlanInputs
 
     public long? GetFileSize(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.GetFileSize(local) : null;
 
+    public FileStamp? GetStamp(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.GetStamp(local) : null;
+
     public IReadOnlyList<DiscFile>? ListImage(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.ListImage(local) : null;
 
     public bool? WaitsForKey(string path) => Resolve(path, out _) is { } local ? PhysicalPlanInputs.Instance.WaitsForKey(local) : null;
