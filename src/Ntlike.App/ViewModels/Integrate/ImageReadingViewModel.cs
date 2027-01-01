@@ -74,7 +74,7 @@ public sealed partial class ImageReadingViewModel : ObservableObject
         }
 
         IsLoading = true;
-        using var operation = _busy.Begin(LoadingText);
+        using var operation = _busy.Begin(LoadingText, isReading: true);
         try
         {
             await _read(mounted.ImageRef, refresh, cancellationToken);

@@ -319,10 +319,11 @@ public class ComponentsViewModelTests
     });
 
     [Fact]
-    public void Quitter_la_page_annule_la_lecture_et_la_reprend_au_retour() => UiThread.Run(async () =>
+    public void Quitter_la_page_abandonne_la_lecture_et_la_retrouve_au_retour() => UiThread.Run(async () =>
     {
         using var image = CreateImage();
-        image.Dism.Delay = TimeSpan.FromMinutes(5);
+        var end = new TaskCompletionSource();
+        image.Dism.Hold = end.Task;
         var page = image.Host.Get<ComponentsViewModel>();
         var opening = page.OnActivatedAsync();
         Assert.True(page.IsBusy);
@@ -330,9 +331,12 @@ public class ComponentsViewModelTests
         await opening;
         Assert.False(page.IsBusy);
 
-        image.Dism.Delay = TimeSpan.Zero;
-        await page.OnActivatedAsync();
+        // DISM lit toujours : la page attend la fin de cette lecture, sans en lancer une autre.
+        var back = page.OnActivatedAsync();
+        end.SetResult();
+        await back;
         Assert.Contains(page.AllRows, r => r is { Group: ComponentGroup.Appx, IsInImage: true });
+        Assert.Single(image.Dism.Calls, c => c.StartsWith("GetProvisionedAppx", StringComparison.Ordinal));
     });
 
     [Fact]

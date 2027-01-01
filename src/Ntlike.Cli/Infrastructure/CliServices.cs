@@ -48,7 +48,7 @@ public static class CliServices
         services.AddSingleton(_ => LocalPathFileSystem.ForThisComputer());
         services.AddSingleton<IRegistryEditor, NativeRegistryEditor>();
         services.AddSingleton<IMountHolders, WindowsMountHolders>();
-        services.AddSingleton<IDismService>(sp => new DismService(sp.GetRequiredService<IProcessRunner>(), sp.GetRequiredService<IToolLocator>().DismPath, new DismServiceOptions { MountHolders = sp.GetService<IMountHolders>() }));
+        services.AddSingleton<IDismService>(sp => sp.GetRequiredService<IDismServiceFactory>().Create(new DismServiceOptions()));
         services.AddSingleton<IUsbDiskReader, UsbDiskReader>();
         services.AddSingleton<ILiveHives, ThisComputerHives>();
         services.AddSingleton<IImageInventory, OfflineImageInventory>();

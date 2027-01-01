@@ -22,7 +22,8 @@ Tests : `tests/Ntlike.Core.Tests/Inventory/**` (`HiveBuilder` et `PeBuilder` éc
 ## API
 
 `IImageInventory` prend la racine de l'image (dossier de montage) à chaque appel ; les ruches et fichiers sont refermés avant
-le retour, rien ne gêne le démontage. L'instance peut être partagée.
+le retour, rien ne gêne le démontage. L'instance peut être partagée. Une lecture des ruches attend la fin de la commande DISM qui lit ou démonte la même
+image (`ImageTurn`) ; une lecture des fichiers n'attend pas.
 
 | Membre | Source |
 |---|---|

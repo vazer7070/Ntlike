@@ -216,6 +216,7 @@ public sealed class ImageContentsCache
     private readonly Dictionary<string, object> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly SemaphoreSlim _dependencyLock = new(1, 1);
+    private int _version;
 
     public ImageContentsCache(IDismService dism, IImageInventory inventory)
     {
@@ -230,19 +231,19 @@ public sealed class ImageContentsCache
         Task.Run(() => ImageVersionReader.ReadBuildAsync(_inventory, mountDirectory, cancellationToken), cancellationToken);
 
     public Task<IReadOnlyList<AppxPackageInfo>> GetAppxAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
-        GetAsync("appx", image, refresh, ct => _dism.GetProvisionedAppxAsync(image, ct), cancellationToken);
+        GetAsync("appx", image, refresh, _ => _dism.GetProvisionedAppxAsync(image, CancellationToken.None), cancellationToken);
 
     public Task<IReadOnlyList<CapabilityInfo>> GetCapabilitiesAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
-        GetAsync("capabilities", image, refresh, ct => _dism.GetCapabilitiesAsync(image, ct), cancellationToken);
+        GetAsync("capabilities", image, refresh, _ => _dism.GetCapabilitiesAsync(image, CancellationToken.None), cancellationToken);
 
     public Task<IReadOnlyList<FeatureInfo>> GetFeaturesAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
-        GetAsync("features", image, refresh, ct => _dism.GetFeaturesAsync(image, ct), cancellationToken);
+        GetAsync("features", image, refresh, _ => _dism.GetFeaturesAsync(image, CancellationToken.None), cancellationToken);
 
     public Task<IReadOnlyList<PackageInfo>> GetPackagesAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
-        GetAsync("packages", image, refresh, ct => _dism.GetPackagesAsync(image, ct), cancellationToken);
+        GetAsync("packages", image, refresh, _ => _dism.GetPackagesAsync(image, CancellationToken.None), cancellationToken);
 
     public Task<IReadOnlyList<DriverInfo>> GetDriversAsync(DismImageRef image, bool refresh = false, CancellationToken cancellationToken = default) =>
-        GetAsync("drivers", image, refresh, ct => _dism.GetDriversAsync(image, false, ct), cancellationToken);
+        GetAsync("drivers", image, refresh, _ => _dism.GetDriversAsync(image, false, CancellationToken.None), cancellationToken);
 
     public Task<IReadOnlyList<ImageServiceInfo>> GetServicesAsync(MountedImageState image, bool refresh = false, CancellationToken cancellationToken = default) =>
         GetAsync("services", image.ImageRef, refresh, ct => _inventory.GetServicesAsync(image.MountDirectory, ct), cancellationToken);
@@ -279,11 +280,15 @@ public sealed class ImageContentsCache
         lock (_cache)
         {
             _cache.Clear();
+            _version++;
         }
 
         Invalidated?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <param name="load">
+    /// Lecture. DISM finit la sienne même si la page est quittée : sa liste est prête au retour, et rien ne reste ouvert dans l'image.
+    /// </param>
     private async Task<IReadOnlyList<T>> GetAsync<T>(
         string kind,
         DismImageRef image,
@@ -295,27 +300,42 @@ public sealed class ImageContentsCache
         var key = kind + "|" + image;
         gate ??= _lock;
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        var reading = ReadAsync();
+
+        // L'échec d'une lecture que personne n'attend plus ne dérange personne.
+        _ = reading.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        return await reading.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        async Task<IReadOnlyList<T>> ReadAsync()
         {
-            lock (_cache)
+            try
             {
-                if (!refresh && _cache.TryGetValue(key, out var cached))
+                int version;
+                lock (_cache)
                 {
-                    return (IReadOnlyList<T>)cached;
+                    if (!refresh && _cache.TryGetValue(key, out var cached))
+                    {
+                        return (IReadOnlyList<T>)cached;
+                    }
+
+                    version = _version;
                 }
-            }
 
-            var result = await load(cancellationToken).ConfigureAwait(false);
-            lock (_cache)
+                var result = await load(cancellationToken).ConfigureAwait(false);
+                lock (_cache)
+                {
+                    if (version == _version)
+                    {
+                        _cache[key] = result;
+                    }
+                }
+
+                return result;
+            }
+            finally
             {
-                _cache[key] = result;
+                gate.Release();
             }
-
-            return result;
-        }
-        finally
-        {
-            gate.Release();
         }
     }
 }

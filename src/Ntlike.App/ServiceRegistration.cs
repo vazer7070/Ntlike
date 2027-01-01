@@ -37,7 +37,12 @@ public static class ServiceRegistration
         services.AddSingleton<IDismService>(sp => new DismService(
             sp.GetRequiredService<IProcessRunner>(),
             sp.GetService<IToolLocator>()?.DismPath ?? "dism.exe",
-            new DismServiceOptions { MountHolders = sp.GetService<IMountHolders>() }));
+            new DismServiceOptions
+            {
+                MountHolders = sp.GetService<IMountHolders>(),
+                Registry = sp.GetService<IRegistryEditor>(),
+                RegPath = (sp.GetService<IToolLocator>() ?? DefaultToolLocator.Instance).RegPath,
+            }));
         services.TryAddSingleton<ILiveHives, ThisComputerHives>();
         services.TryAddSingleton<IImageInventory, OfflineImageInventory>();
         services.TryAddSingleton<IInstalledHost, InstalledHost>();

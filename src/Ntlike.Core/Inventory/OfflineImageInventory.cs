@@ -1,5 +1,6 @@
 using Ntlike.Core.Drivers;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory.Hives;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Registry;
@@ -257,7 +258,7 @@ public sealed class OfflineImageInventory(IFileSystem files, ILiveHives? live = 
                     throw new DirectoryNotFoundException($"Dossier de montage introuvable : {imageRoot}");
                 }
 
-                using var image = new Image(imageRoot, live);
+                using var image = new Image(imageRoot, live, cancellationToken);
                 return read(image);
             },
             cancellationToken);
@@ -268,10 +269,10 @@ public sealed class OfflineImageInventory(IFileSystem files, ILiveHives? live = 
     {
         private readonly Lazy<IndirectStringResolver> _texts;
 
-        public Image(string root, ILiveHives? live)
+        public Image(string root, ILiveHives? live, CancellationToken cancellationToken)
         {
             Files = new ImageFileTree(root);
-            Hives = new ImageHives(Files, live is null ? null : path => live.Find(root, path));
+            Hives = new ImageHives(Files, live is null ? null : path => live.Find(root, path), () => ImageTurn.Take(root, cancellationToken));
             _texts = new Lazy<IndirectStringResolver>(() => new IndirectStringResolver(Files, IndirectStringResolver.ReadLanguages(Hives)));
         }
 

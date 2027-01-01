@@ -3,6 +3,7 @@ using System.Text;
 using Ntlike.Core.Dism.Parsing;
 using Ntlike.Core.Execution;
 using Ntlike.Core.Imaging;
+using Ntlike.Core.Registry;
 using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Dism;
@@ -42,6 +43,18 @@ public sealed record DismServiceOptions
 
     /// <summary>Nomme ce qui empêche un démontage ; null = erreur de DISM seule.</summary>
     public IMountHolders? MountHolders { get; init; }
+
+    /// <summary>
+    /// Registre de cet ordinateur, où sont cherchées avant un démontage les ruches de l'image qu'un arrêt brutal a laissées chargées ; null = aucune
+    /// n'est déchargée.
+    /// </summary>
+    public IRegistryEditor? Registry { get; init; }
+
+    /// <summary>reg.exe, qui décharge ces ruches.</summary>
+    public string RegPath { get; init; } = "reg.exe";
+
+    /// <summary>Temps laissé à la lecture d'une image pour finir quand elle est annulée : DISM, arrêté net, laisse les ruches de l'image chargées.</summary>
+    public TimeSpan ReadingGrace { get; init; } = TimeSpan.FromMinutes(1);
 }
 
 /// <summary>
@@ -53,7 +66,7 @@ public sealed record DismServiceOptions
 /// Les opérations de montage (<c>/Mount-Image</c>, <c>/Unmount-Image</c>, <c>/Commit-Image</c>, <c>/Remount-Image</c>,
 /// <c>/Cleanup-Mountpoints</c>) ne sont jamais interrompues : l'annulation est vérifiée avant leur lancement, puis
 /// ignorée jusqu'à leur fin (interrompre DISM pendant ces opérations laisse un point de montage invalide).
-/// Le service n'est pas sérialisé : l'appelant évite de lancer deux opérations sur la même image en parallèle.
+/// Les commandes d'une même image montée passent l'une après l'autre (<see cref="ImageTurn"/>).
 /// </remarks>
 public sealed class DismService : IDismService
 {
@@ -88,6 +101,9 @@ public sealed class DismService : IDismService
 
     /// <summary>Options du service.</summary>
     public DismServiceOptions Options => _options;
+
+    /// <summary>Attente entre deux essais de déchargement d'une ruche, remplaçable dans les tests.</summary>
+    internal Func<TimeSpan, Task> DelayAsync { get; init; } = Task.Delay;
 
     private CultureInfo DateCulture => _options.DateCulture ?? CultureInfo.CurrentCulture;
 
@@ -190,18 +206,24 @@ public sealed class DismService : IDismService
         ArgumentException.ThrowIfNullOrWhiteSpace(arguments);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var released = BusyMount.DirectoryOf(arguments);
+        using var turn = (released ?? FindOption(arguments, "Image")) is { Length: > 0 } image
+            ? await ImageTurn.TakeAsync(image, cancellationToken).ConfigureAwait(false)
+            : null;
+        if (!string.IsNullOrEmpty(released))
+        {
+            await UnloadHivesAsync(released).ConfigureAwait(false);
+        }
+
         var effective = GetEffectiveArguments(arguments);
-        var uninterruptible = IsUninterruptible(arguments);
         var request = new ProcessRequest(_dismPath, effective)
         {
             WorkingDirectory = _options.WorkingDirectory,
-            Timeout = uninterruptible ? null : _options.Timeout,
+            Timeout = IsUninterruptible(arguments) ? null : _options.Timeout,
         };
 
         var stream = new OutputStream(progress, output);
-        var result = await _runner
-            .RunAsync(request, stream.OnLine, uninterruptible ? CancellationToken.None : cancellationToken)
-            .ConfigureAwait(false);
+        var result = await RunAsync(request, arguments, stream.OnLine, cancellationToken).ConfigureAwait(false);
         var text = CombineOutput(result, stream);
         var logPath = FindOption(effective, "LogPath") ?? DefaultLogPath;
 
@@ -226,6 +248,71 @@ public sealed class DismService : IDismService
         }
 
         return new DismRunResult(result.ExitCode, text);
+    }
+
+    /// <summary>Lance DISM ; l'annulation dépend de la commande : ignorée, différée pour la lecture d'une image, sinon immédiate.</summary>
+    private async Task<ProcessResult> RunAsync(ProcessRequest request, string arguments, Action<string> outputLine, CancellationToken cancellationToken)
+    {
+        if (IsUninterruptible(arguments))
+        {
+            return await _runner.RunAsync(request, outputLine, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        if (!IsImageReading(arguments))
+        {
+            return await _runner.RunAsync(request, outputLine, cancellationToken).ConfigureAwait(false);
+        }
+
+        ProcessResult? result = null;
+        using var stop = new CancellationTokenSource();
+        await using (cancellationToken.Register(() => stop.CancelAfter(_options.ReadingGrace)).ConfigureAwait(false))
+        {
+            try
+            {
+                result = await _runner.RunAsync(request, outputLine, stop.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // DISM n'a pas fini dans le temps laissé.
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return result!;
+    }
+
+    /// <summary>
+    /// Décharge les ruches de l'image laissées par un arrêt brutal. Un refus n'arrête rien : une ruche encore utilisée est nommée par l'erreur du
+    /// démontage.
+    /// </summary>
+    private async Task UnloadHivesAsync(string mountDirectory)
+    {
+        IReadOnlyList<InterruptedHive> hives = [];
+        try
+        {
+            hives = _options.Registry is { IsAvailable: true } registry ? InterruptedHive.Find(registry, mountDirectory) : [];
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Le registre ne se laisse pas lire : DISM dira si le dossier est utilisé.
+        }
+
+        foreach (var hive in hives)
+        {
+            var unload = RegCommands.Unload(_options.RegPath, hive.Root);
+            for (var attempt = 0; attempt <= unload.Retries; attempt++)
+            {
+                if (attempt > 0)
+                {
+                    await DelayAsync(TimeSpan.FromSeconds(unload.RetryDelaySeconds)).ConfigureAwait(false);
+                }
+
+                if ((await _runner.RunAsync(new ProcessRequest(unload.FileName, unload.Arguments)).ConfigureAwait(false)).ExitCode == 0)
+                {
+                    break;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -268,6 +355,10 @@ public sealed class DismService : IDismService
     /// </summary>
     public static bool IsUninterruptible(string arguments) =>
         DismErrors.OperationName(arguments) is { } operation && UninterruptibleOperations.Contains(operation);
+
+    /// <summary>Lecture (<c>/Get-…</c>) d'une image montée : DISM en charge les ruches, puis les décharge à la fin.</summary>
+    internal static bool IsImageReading(string arguments) =>
+        DismErrors.OperationName(arguments)?.StartsWith("/Get-", StringComparison.OrdinalIgnoreCase) == true && FindOption(arguments, "Image") is not null;
 
     private static bool HasOption(IReadOnlyList<string> tokens, string name) =>
         tokens.Any(t => t.Length > name.Length

@@ -25,7 +25,10 @@
   fermeture, ex. démonter les ISO — exécuté par la fenêtre principale), `BuildService` (requête, plan, exécution, export).
 - Ne jamais utiliser `WeakReferenceMessenger.Default` directement : injecter `IMessenger`.
 - Les opérations longues sont `async` (commandes `[RelayCommand]` asynchrones avec `CancellationToken` si annulables),
-  ne bloquent pas le thread d'interface, et rapportent la progression via `BusyService.Report`.
+  ne bloquent pas le thread d'interface, et rapportent la progression via `BusyService.Report`. Une simple lecture s'annonce par
+  `busy.Begin("Message…", isReading: true)` : quitter NTLike pendant ce temps ne demande rien.
+- Une page quittée abandonne sa lecture. Les listes que DISM lit (`Session.Contents`) vont quand même à leur fin, et servent au retour : arrêter DISM au
+  milieu empêcherait de démonter l'image.
 
 ## Briques partagées (`Ntlike.App.ViewModels.Shared`, vues `Ntlike.Gui.Views.Shared`)
 Affichées par `<ContentControl Content="{Binding Xxx}" ContentTemplateSelector="{StaticResource ViewLocator}" />`.

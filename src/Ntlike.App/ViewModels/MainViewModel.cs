@@ -62,6 +62,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly PresetDocumentService _presets;
     private readonly ImageBrowseService _browse;
     private readonly IHostEnvironment _host;
+    private readonly IDialogService _dialogs;
     private readonly IClipboardService _clipboard;
     private readonly LinuxContents _linux;
     private readonly AutosaveService _autosave;
@@ -80,6 +81,7 @@ public sealed partial class MainViewModel : ObservableObject
         PresetDocumentService presets,
         ImageBrowseService browse,
         IHostEnvironment host,
+        IDialogService dialogs,
         IClipboardService clipboard,
         IMessenger messenger,
         IEnumerable<IBackgroundActivity> activities,
@@ -95,6 +97,7 @@ public sealed partial class MainViewModel : ObservableObject
         _presets = presets;
         _browse = browse;
         _host = host;
+        _dialogs = dialogs;
         _clipboard = clipboard;
         _linux = linux;
         _autosave = autosave;
@@ -464,6 +467,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Retourne faux si l'utilisateur refuse d'abandonner des modifications non enregistrées.</summary>
     public bool ConfirmDiscard() => _presets.ConfirmDiscard();
+
+    /// <summary>Retourne faux si l'utilisateur renonce à quitter.</summary>
+    public bool ConfirmClose() =>
+        (!Busy.IsWorking || _dialogs.Confirm("Opération en cours", "Quitter pendant une opération ?\nUne image peut rester montée.", isDanger: true))
+        && ConfirmDiscard();
+
+    /// <summary>Abandonne ce que lit la page affichée, avant le nettoyage de la fermeture.</summary>
+    public void LeavePage() => SelectedPage?.OnDeactivated();
 
     private void GoTo(string pageTypeName)
     {

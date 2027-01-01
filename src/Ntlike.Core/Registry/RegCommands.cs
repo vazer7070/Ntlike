@@ -34,8 +34,12 @@ public static partial class RegCommands
     public static string? UnloadedMountKey(RunProcessAction action) => MountKey(action, "unload");
 
     /// <summary>Déchargement sans contexte de planification (exécuteur).</summary>
-    internal static RunProcessAction Unload(IToolLocator tools, string mountedRoot) =>
-        new(tools.RegPath, $"unload {CommandLine.QuoteAlways(mountedRoot)}")
+    internal static RunProcessAction Unload(IToolLocator tools, string mountedRoot) => Unload(tools.RegPath, mountedRoot);
+
+    /// <param name="regPath">Chemin de reg.exe.</param>
+    /// <param name="mountedRoot">Racine de la ruche.</param>
+    internal static RunProcessAction Unload(string regPath, string mountedRoot) =>
+        new(regPath, $"unload {CommandLine.QuoteAlways(mountedRoot)}")
         {
             Description = $"Décharger {mountedRoot}",
             Retries = 5,

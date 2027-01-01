@@ -236,13 +236,64 @@ public class DismServiceTests
     {
         var (service, runner) = Create(new DismServiceOptions { Timeout = TimeSpan.FromSeconds(30) });
         using var cts = new CancellationTokenSource();
-        runner.Returns(0, DismSamples.Read("get-packages-sa.txt"));
 
-        await service.GetPackagesAsync(DismImageRef.Offline(@"C:\M"), cts.Token);
+        await service.RunAsync(@"/Image:C:\M /Add-Package /PackagePath:C:\maj.cab", cancellationToken: cts.Token);
 
         Assert.Equal(cts.Token, runner.Tokens[0]);
         Assert.Equal(TimeSpan.FromSeconds(30), runner.Requests[0].Timeout);
     }
+
+    /// <summary>Arrêté net, DISM laisse les ruches de l'image chargées, et elle ne se démonte plus.</summary>
+    [Fact]
+    public async Task Reading_of_an_image_ends_before_its_cancellation_is_told()
+    {
+        var (service, runner) = Create(new DismServiceOptions { Timeout = TimeSpan.FromSeconds(30) });
+        using var cts = new CancellationTokenSource();
+        var wasStopped = true;
+        runner.Returns(new FakeDismResponse(0, DismSamples.Read("get-packages-sa.txt"))
+        {
+            During = () =>
+            {
+                cts.Cancel();
+                wasStopped = runner.Tokens[0].IsCancellationRequested;
+            },
+        });
+
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.GetPackagesAsync(DismImageRef.Offline(@"C:\M"), cts.Token));
+
+        Assert.Equal(cts.Token, error.CancellationToken);
+        Assert.False(wasStopped);
+        Assert.Equal(TimeSpan.FromSeconds(30), runner.Requests[0].Timeout);
+    }
+
+    [Fact]
+    public async Task Cancelled_reading_that_does_not_end_is_stopped()
+    {
+        var (service, runner) = Create(new DismServiceOptions { ReadingGrace = TimeSpan.FromMilliseconds(20) });
+        using var cts = new CancellationTokenSource();
+        runner.Returns(new FakeDismResponse(0, Ok)
+        {
+            During = () =>
+            {
+                cts.Cancel();
+                Assert.True(runner.Tokens[0].WaitHandle.WaitOne(TimeSpan.FromMinutes(1)));
+                runner.Tokens[0].ThrowIfCancellationRequested();
+            },
+        });
+
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.GetFeaturesAsync(DismImageRef.Offline(@"C:\M"), cts.Token));
+
+        Assert.Equal(cts.Token, error.CancellationToken);
+    }
+
+    [Theory]
+    [InlineData("/Image:C:\\M /Get-Features", true)]
+    [InlineData("/English /Image:\"C:\\Mon image\" /Get-Packages /Format:Table", true)]
+    [InlineData("/Image:C:\\M /Add-Package /PackagePath:x.msu", false)]
+    [InlineData("/Online /Get-Features", false)]
+    [InlineData("/Get-ImageInfo /ImageFile:a.wim", false)]
+    public void IsImageReading_IsForReadingsOfAMountedImage(string arguments, bool expected) =>
+        Assert.Equal(expected, DismService.IsImageReading(arguments));
 
     [Theory]
     [InlineData("/Mount-Image /ImageFile:a.wim /Index:1 /MountDir:C:\\M", true)]

@@ -1,10 +1,14 @@
+using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory.Hives;
 using Ntlike.Core.Registry;
 
 namespace Ntlike.Core.Inventory;
 
 /// <summary>Ruches d'une image montée, ouvertes à la demande et fermées ensemble ; clés désignées « en ligne ».</summary>
-internal sealed class ImageHives(ImageFileTree files, Func<string, string?>? copyOf = null) : IDisposable
+/// <param name="files">Fichiers de l'image.</param>
+/// <param name="copyOf">Copie d'une ruche que Windows utilise, ou null.</param>
+/// <param name="turn">Attend la fin des commandes DISM sur la même image (<see cref="ImageTurn"/>) ; rendu quand les ruches sont fermées.</param>
+internal sealed class ImageHives(ImageFileTree files, Func<string, string?>? copyOf = null, Func<IDisposable>? turn = null) : IDisposable
 {
     /// <summary>Classes de l'utilisateur par défaut, le plus souvent absentes d'une image.</summary>
     private const string UserClassesPath = @"Users\Default\AppData\Local\Microsoft\Windows\UsrClass.dat";
@@ -25,6 +29,7 @@ internal sealed class ImageHives(ImageFileTree files, Func<string, string?>? cop
     ];
 
     private readonly Dictionary<string, RegistryHive> _open = new(StringComparer.OrdinalIgnoreCase);
+    private IDisposable? _turn;
     private string? _controlSet;
 
     /// <summary>Jeu de contrôle démarré par l'image (<c>Select\Current</c>).</summary>
@@ -84,6 +89,8 @@ internal sealed class ImageHives(ImageFileTree files, Func<string, string?>? cop
         }
 
         _open.Clear();
+        _turn?.Dispose();
+        _turn = null;
     }
 
     private static OfflineRegistryKey Container(string name, IEnumerable<string> children) => new(name, [.. children], []);
@@ -186,9 +193,15 @@ internal sealed class ImageHives(ImageFileTree files, Func<string, string?>? cop
             return null;
         }
 
+        var copy = copyOf?.Invoke(relativePath);
+        if (copy is null)
+        {
+            _turn ??= turn?.Invoke();
+        }
+
         try
         {
-            return _open[relativePath] = RegistryHive.Open(copyOf?.Invoke(relativePath) ?? file.FullName);
+            return _open[relativePath] = RegistryHive.Open(copy ?? file.FullName);
         }
         catch (IOException ex) when (ex is not (FileNotFoundException or DirectoryNotFoundException))
         {

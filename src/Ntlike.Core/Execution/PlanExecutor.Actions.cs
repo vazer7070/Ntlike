@@ -787,13 +787,10 @@ public sealed partial class PlanExecutor
                 return;
             }
 
-            List<(string MountKey, string? File)> hives;
+            IReadOnlyList<InterruptedHive> hives;
             try
             {
-                hives = [.. registry.GetValueNames(OfflineHives.LoadedHivesKey)
-                    .Select(OfflineHives.InterruptedRoot).OfType<string>()
-                    .Where(root => !dismOnly || OfflineHives.IsDismRoot(root))
-                    .Select(root => (root, LoadedHiveFile(registry, root)))];
+                hives = InterruptedHive.Find(registry, _plan.Layout.MountDirectory);
             }
             catch (Exception ex)
             {
@@ -801,7 +798,7 @@ public sealed partial class PlanExecutor
                 return;
             }
 
-            foreach (var (mountKey, file) in hives.Where(h => OfflineHives.IsLoadedFrom(h.File, _plan.Layout.MountDirectory)))
+            foreach (var (mountKey, file) in hives.Where(h => !dismOnly || OfflineHives.IsDismRoot(h.Root)))
             {
                 Note($"La ruche {mountKey} ({file}) est restée chargée après une exécution interrompue : déchargement.");
                 await UnloadStaleHiveAsync(context, mountKey, token).ConfigureAwait(false);

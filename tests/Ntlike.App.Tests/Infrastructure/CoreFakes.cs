@@ -43,6 +43,9 @@ public sealed class FakeDismService : IDismService
     /// <summary>Délai simulé de chaque appel (tests d'annulation et d'état occupé).</summary>
     public TimeSpan Delay { get; set; }
 
+    /// <summary>Retient chaque appel jusqu'à la fin de cette tâche.</summary>
+    public Task? Hold { get; set; }
+
     public Task<IReadOnlyList<WimImageInfo>> GetImageInfoAsync(string imageFile, CancellationToken cancellationToken = default) =>
         Run($"GetImageInfo {imageFile}", cancellationToken, () =>
             (IReadOnlyList<WimImageInfo>)(Images.TryGetValue(imageFile, out var list)
@@ -113,6 +116,11 @@ public sealed class FakeDismService : IDismService
         if (Delay > TimeSpan.Zero)
         {
             await Task.Delay(Delay, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (Hold is { } hold)
+        {
+            await hold.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         cancellationToken.ThrowIfCancellationRequested();

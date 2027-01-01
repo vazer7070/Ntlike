@@ -67,6 +67,7 @@ public sealed partial class BusyService : ObservableObject
 {
     private readonly IUiDispatcher _dispatcher;
     private int _depth;
+    private int _readings;
     private CancellationTokenSource? _cancellation;
 
     [ObservableProperty]
@@ -89,17 +90,22 @@ public sealed partial class BusyService : ObservableObject
         _dispatcher = dispatcher;
     }
 
+    /// <summary>Une opération serait interrompue par la fermeture de la fenêtre ; la lecture d'une page, elle, s'abandonne.</summary>
+    public bool IsWorking => _depth > _readings;
+
     /// <summary>Démarre une opération ; disposer le résultat la termine.</summary>
-    public IDisposable Begin(string message)
+    /// <param name="isReading">Lecture de l'image par une page.</param>
+    public IDisposable Begin(string message, bool isReading = false)
     {
         _dispatcher.Post(() =>
         {
             _depth++;
+            _readings += isReading ? 1 : 0;
             IsBusy = true;
             Message = message;
             Progress = null;
         });
-        return new Scope(this);
+        return new Scope(this, isReading);
     }
 
     /// <summary>Démarre une opération que l'utilisateur peut annuler depuis la barre d'état.</summary>
@@ -131,9 +137,10 @@ public sealed partial class BusyService : ObservableObject
         }
     });
 
-    private void End() => _dispatcher.Post(() =>
+    private void End(bool isReading) => _dispatcher.Post(() =>
     {
         _depth = Math.Max(0, _depth - 1);
+        _readings -= isReading ? 1 : 0;
         if (_depth == 0)
         {
             IsBusy = false;
@@ -144,7 +151,7 @@ public sealed partial class BusyService : ObservableObject
         }
     });
 
-    private sealed class Scope(BusyService owner) : IDisposable
+    private sealed class Scope(BusyService owner, bool isReading) : IDisposable
     {
         private int _disposed;
 
@@ -152,7 +159,7 @@ public sealed partial class BusyService : ObservableObject
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0)
             {
-                owner.End();
+                owner.End(isReading);
             }
         }
     }

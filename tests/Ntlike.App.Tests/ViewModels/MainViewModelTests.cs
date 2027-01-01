@@ -65,6 +65,24 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Same(target, main.SelectedPage);
     }
 
+    /// <summary>Une construction serait interrompue ; la lecture d'une page, elle, s'abandonne sans rien demander.</summary>
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, true)]
+    public void LeavingAsksOnlyForAnOperation(bool isReading, bool answer, bool expected)
+    {
+        _host.Dialogs.ConfirmAnswer = answer;
+        using (_host.Main.Busy.Begin("Travail…", isReading))
+        {
+            Assert.Equal(expected, _host.Main.ConfirmClose());
+        }
+
+        Assert.Equal(isReading ? 0 : 1, _host.Dialogs.Messages.Count);
+        Assert.False(_host.Main.Busy.IsWorking);
+        Assert.False(_host.Main.Busy.IsBusy);
+    }
+
     [Fact]
     public void NamedNavigateMessageSelectsPageAndIgnoresUnknownNames()
     {

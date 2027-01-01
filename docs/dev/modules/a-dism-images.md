@@ -107,7 +107,11 @@ var editions = await dism.GetImageInfoAsync(@"D:\sources\install.wim", cancellat
   « ’ » y devient « ' », un nom russe une suite de « ? ». `ExactNames` rend aux noms et aux descriptions les caractères
   écrits dans l'image (`WimEditions`) ; le nom choisi par DISM reste le même. Le dossier et le fichier de
   `/Get-MountedImageInfo` sont retrouvés de même sur le disque.
-- Le service n'est pas sérialisé : l'appelant ne lance pas deux opérations sur la même image en parallèle.
+- **Un tour par image montée** (`ImageTurn`, par dossier de montage, pour tout le processus) : DISM charge les ruches de l'image qu'il lit, et NTLike ne
+  peut alors ni les ouvrir (`ImageHives`), ni démonter l'image. Deux commandes sur la même image s'attendent ; sur deux images, non.
+- **Lecture annulée** : arrêté net, DISM laisse chargées les ruches de l'image (`HKLM\{guid}<fichier>`), qui ne se démonte plus. Une lecture (`/Image:` avec
+  `/Get-…`) a donc `ReadingGrace` (une minute) pour finir ; l'annulation est dite ensuite. Avant un démontage ou un enregistrement, les ruches de cette image
+  restées chargées, par DISM ou par NTLike, sont déchargées (`InterruptedHive`).
 - **Dossier de montage occupé** (`BusyMount` : 32, `0xC0040007`, `0xC004000A`, `0xC1420116`, `0xC1420117`, seulement pour un enregistrement ou un
   démontage) : `DismService` et `PlanExecutor` ajoutent à l'erreur ce que `IMountHolders` trouve, sans rien fermer. `WindowsMountHolders` lit les ruches
   chargées, puis le programme et le dossier courant de chaque processus, puis demande les fichiers ouverts au Gestionnaire de redémarrage
