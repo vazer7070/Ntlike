@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Ntlike.Core.Catalog;
 using Ntlike.Core.Media;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
@@ -384,6 +385,26 @@ public sealed class MediaScriptBehaviorTests : IDisposable
 
         Assert.False(result.Succeeded);
         Assert.Contains("robocopy, code 8", result.Output, StringComparison.Ordinal);
+    }
+
+    /// <summary>0xC0000005, mémoire refusée : le code d'un programme arrêté net est négatif.</summary>
+    [PowerShellTheory]
+    [InlineData(-1073741819, false)]
+    [InlineData(8, false)]
+    [InlineData(3, true)]
+    public void CopyMediaFolder_ACrashIsAFailure(int code, bool succeeds)
+    {
+        var script = EmbeddedTemplates.ReadText("Media/Common.ps1") + $$"""
+
+            if (-not $env:SystemRoot) { $env:SystemRoot = '{{PathOf("sys")}}' }
+            function Invoke-NtlikeProcess { param($FilePath, $Arguments) return {{code}} }
+            Copy-NtlikeMediaTree -Source '{{PathOf("src")}}' -Destination '{{PathOf("media")}}'
+            """;
+
+        var result = PwshRunner.Run("$ErrorActionPreference = 'Stop'\n" + script);
+
+        Assert.True(succeeds == result.Succeeded, result.Output);
+        Assert.Equal(!succeeds, result.Output.Contains($"robocopy, code {code}", StringComparison.Ordinal));
     }
 
     [UnixPowerShellFact]

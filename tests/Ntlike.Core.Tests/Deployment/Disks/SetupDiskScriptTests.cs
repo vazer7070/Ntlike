@@ -276,6 +276,21 @@ public sealed class SetupDiskScriptTests
         }
     }
 
+    /// <summary>robocopy arrêté net par Windows rend un nombre négatif : une seule ligne par dossier le dit.</summary>
+    [CmdFact]
+    public void ACrashOfTheCopy_IsInTheLog()
+    {
+        if (WindowsPrograms.Cscript is null)
+        {
+            return;
+        }
+
+        var crashed = Run(disk: 10, firmware: "0x2", extras: -1073741819);
+
+        Assert.Equal(2, Regex.Count(crashed.Log, "AVERTISSEMENT : des fichiers de sources"));
+        Assert.Contains("Installation terminee", crashed.Log, StringComparison.Ordinal);
+    }
+
     [CmdFact]
     public void DriversAndFilesNotCopied_AreInTheLog()
     {

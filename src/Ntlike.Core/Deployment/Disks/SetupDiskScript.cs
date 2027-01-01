@@ -174,10 +174,13 @@ internal static class SetupDiskScript
 
         foreach (var (folder, target) in new[] { ("$$", "W:\\Windows"), ("$1", "W:\\") })
         {
-            // robocopy rend 8 ou plus si un fichier n'a pas été copié, 1 à 7 sinon.
+            // robocopy rend 8 ou plus si un fichier n'a pas été copié, 1 à 7 sinon, et un nombre négatif si Windows l'arrête net.
             var source = "%NTL_SRC%\\sources\\$OEM$\\" + folder;
             s.Line("if exist \"" + source + "\\\" robocopy \"" + source + "\" " + target + " /E /R:1 /W:1 >>\"%NTL_LOG%\"");
-            s.Line("if exist \"" + source + "\\\" if %ERRORLEVEL% GEQ 8 call :ntl_log \"AVERTISSEMENT : des fichiers de sources\\$OEM$\\" + folder + " n'ont pas ete copies.\"");
+            foreach (var failure in new[] { "GEQ 8", "LSS 0" })
+            {
+                s.Line("if exist \"" + source + "\\\" if %ERRORLEVEL% " + failure + " call :ntl_log \"AVERTISSEMENT : des fichiers de sources\\$OEM$\\" + folder + " n'ont pas ete copies.\"");
+            }
         }
 
         s.Line("if not exist W:\\Windows\\Panther md W:\\Windows\\Panther");

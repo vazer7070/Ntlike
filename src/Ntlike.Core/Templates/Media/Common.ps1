@@ -121,8 +121,8 @@ function Copy-NtlikeMediaTree {
     if ($Exclude.Count -gt 0) { $arguments += ' /XF ' + (@($Exclude | ForEach-Object { ConvertTo-NtlikeArgument $_ }) -join ' ') }
     Write-Host "Copie du support : $from -> $to"
     $code = Invoke-NtlikeProcess -FilePath $robocopy -Arguments $arguments
-    # robocopy : 0 à 7 = succès (bits « copiés », « en trop », « différents ») ; 8 et plus = échec.
-    if ($code -ge 8) {
+    # robocopy : 0 à 7 = succès (bits « copiés », « en trop », « différents ») ; 8 et plus = échec ; négatif = arrêté net par Windows.
+    if (($code -lt 0) -or ($code -ge 8)) {
         throw "La copie du support a échoué (robocopy, code $code) : $from -> $to. Un fichier est peut-être verrouillé (image encore montée ?) ou l'espace disque est insuffisant."
     }
 }

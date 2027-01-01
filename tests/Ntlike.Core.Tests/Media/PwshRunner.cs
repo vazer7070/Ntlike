@@ -99,6 +99,12 @@ public sealed class PowerShellFactAttribute : FactAttribute
     }
 }
 
+/// <summary>Voir <see cref="PowerShellFactAttribute"/>.</summary>
+public sealed class PowerShellTheoryAttribute : TheoryAttribute
+{
+    public PowerShellTheoryAttribute() => Skip = new PowerShellFactAttribute().Skip;
+}
+
 /// <summary>Test avec des outils simulés par des scripts shell (robocopy, oscdimg) : hors Windows et avec <c>pwsh</c>.</summary>
 public sealed class UnixPowerShellFactAttribute : FactAttribute
 {
