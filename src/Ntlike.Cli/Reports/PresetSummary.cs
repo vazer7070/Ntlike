@@ -238,6 +238,7 @@ internal static partial class PresetSummary
 
     private static IEnumerable<PresetSummaryGroup?> DescribeUnattend(UnattendOptions options, DomainJoinOptions domain)
     {
+        yield return Statement(options.RemoveExisting, "Ancien fichier de réponses de l'image supprimé");
         if (!options.Enabled)
         {
             yield break;

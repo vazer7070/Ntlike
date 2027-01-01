@@ -2319,6 +2319,10 @@
           "type": "boolean",
           "default": false
         },
+        "removeExisting": {
+          "type": "boolean",
+          "default": false
+        },
         "writeToMedia": {
           "type": "boolean",
           "default": true

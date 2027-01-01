@@ -5,10 +5,12 @@ using Ntlike.App.Services;
 using Ntlike.App.Services.Integrate;
 using Ntlike.App.Services.PostSetup;
 using Ntlike.App.Services.Unattend;
+using Ntlike.App.ViewModels.Exchange;
 using Ntlike.App.ViewModels.PostSetup;
 using Ntlike.App.ViewModels.Unattend;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -25,6 +27,7 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
 
     private readonly IDialogService _dialogs;
     private readonly IPlanInputs _inputs;
+    private readonly PresetExchangeViewModel _exchange;
     private readonly IReadOnlyList<SectionViewModel> _sections;
 
     [ObservableProperty]
@@ -33,6 +36,10 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
     /// <summary>Remarque sur la page entière (fichier désactivé, écrit nulle part…).</summary>
     [ObservableProperty]
     private FieldIssue? _pageIssue;
+
+    /// <summary>Fichiers de réponses que l'image montée contient déjà, dans l'ordre où Windows les lit ; null sans fichier.</summary>
+    [ObservableProperty]
+    private string? _imageFilesText;
 
     [ObservableProperty]
     private FieldIssue? _commandsAttention;
@@ -48,12 +55,14 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
         IDialogService dialogs,
         IClipboardService clipboard,
         IPlanInputs inputs,
+        PresetExchangeViewModel exchange,
         BusyService busy,
         ActivityLog log)
         : base(session, checker)
     {
         _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
         _inputs = inputs ?? throw new ArgumentNullException(nameof(inputs));
+        _exchange = exchange ?? throw new ArgumentNullException(nameof(exchange));
         Preview = new AnswerFilePreviewViewModel(session, files, dialogs, clipboard, busy, log);
         General = new GeneralSectionViewModel(session, secrets, dialogs, OnEdited);
         Disk = new DiskSectionViewModel(session, secrets, EditFragment, OnFragmentsEdited);
@@ -106,6 +115,13 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
         set => Write(Options.EmbedInImage, value, v => Options.EmbedInImage = v);
     }
 
+    /// <summary>Supprime les fichiers de réponses que l'image contient déjà.</summary>
+    public bool RemoveExisting
+    {
+        get => Options.RemoveExisting;
+        set => Write(Options.RemoveExisting, value, v => Options.RemoveExisting = v);
+    }
+
     public GeneralSectionViewModel General { get; }
 
     public DiskSectionViewModel Disk { get; }
@@ -147,6 +163,8 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
         OnPropertyChanged(nameof(IsEnabled));
         OnPropertyChanged(nameof(WriteToMedia));
         OnPropertyChanged(nameof(EmbedInImage));
+        OnPropertyChanged(nameof(RemoveExisting));
+        ReadImage();
         Preview.Refresh(TimeSpan.Zero);
     }
 
@@ -160,6 +178,7 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
     protected override void OnSessionChanged()
     {
         Windows.RefreshNetworkPage();
+        ReadImage();
         Preview.Refresh(EditDelay);
     }
 
@@ -188,6 +207,26 @@ public sealed partial class UnattendViewModel : UnattendPageViewModel
         FragmentsAttention = FieldIssue.Worst(Fragments.Items.Where(i => i.Enabled).Select(i => i.Attention));
         PageIssue = FieldIssue.Worst(rest.Where((_, i) => located[i] is null).Select(ToPageIssue));
     }
+
+    /// <summary>Reprend dans le preset le premier fichier que Windows lirait, par la fenêtre d'import.</summary>
+    [RelayCommand]
+    private async Task ImportFromImageAsync()
+    {
+        if (ImageFiles() is not [var first, ..])
+        {
+            ReadImage();
+            return;
+        }
+
+        var removes = RemoveExisting;
+        await _exchange.ImportAsync(WinPath.Combine(Session.Mounted!.MountDirectory, first)).ConfigureAwait(true);
+        RemoveExisting |= removes;
+    }
+
+    private IReadOnlyList<string> ImageFiles() =>
+        Session.Mounted is { Installed: null } image ? ImageAnswerFiles.Find(f => _inputs.FileExists(WinPath.Combine(image.MountDirectory, f))) : [];
+
+    private void ReadImage() => ImageFilesText = ImageFiles() is { Count: > 0 } files ? "Déjà dans l'image : " + string.Join(", ", files) : null;
 
     [RelayCommand]
     private void AddCommand(UnattendPass? pass) =>

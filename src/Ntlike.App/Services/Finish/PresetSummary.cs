@@ -180,6 +180,8 @@ public static class PresetSummary
                 Count(unattend.LocalAccounts.Count(a => a is not null), "compte local", "comptes locaux"));
         }
 
+        Add(IssuePages.Unattend, unattend.RemoveExisting ? "ancien fichier de réponses de l'image supprimé" : null);
+
         Add(IssuePages.Domain, DescribeDomain(preset.Domain));
         Add(IssuePages.PostSetup, Count(preset.PostSetup.Scripts.Count(s => s is { Enabled: true }), "script exécuté sur le poste", "scripts exécutés sur le poste"), preset.PostSetup.Report.Enabled ? "rapport de chaque ordinateur" : null);
 

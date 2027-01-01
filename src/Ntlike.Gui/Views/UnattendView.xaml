@@ -8,8 +8,14 @@
     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,4">
       <CheckBox Content="Créer le fichier de réponses" Margin="0,4,28,4" IsChecked="{Binding IsEnabled}" />
       <CheckBox Content="Sur le support" Margin="0,4,20,4" IsChecked="{Binding WriteToMedia}" IsEnabled="{Binding IsEnabled}" ToolTip="autounattend.xml à la racine" />
-      <CheckBox Content="Dans l'image" Margin="0,4" IsChecked="{Binding EmbedInImage}" IsEnabled="{Binding IsEnabled}" ToolTip="Windows\Panther\unattend.xml" />
+      <CheckBox Content="Dans l'image" Margin="0,4,28,4" IsChecked="{Binding EmbedInImage}" IsEnabled="{Binding IsEnabled}" ToolTip="Windows\Panther\unattend.xml" />
+      <CheckBox Content="Supprimer l'ancien de l'image" Margin="0,4" IsChecked="{Binding RemoveExisting}" ToolTip="Windows\Panther, Panther\Unattend, System32\Sysprep" />
     </WrapPanel>
+    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" Visibility="{Binding ImageFilesText, Converter={StaticResource NullToVisibility}}">
+      <Button DockPanel.Dock="Right" Content="Reprendre…" Style="{StaticResource LinkButton}" Margin="12,0,0,0" Command="{Binding ImportFromImageCommand}" />
+      <TextBlock Style="{StaticResource WarningGlyph}" Margin="0,0,8,0" />
+      <TextBlock Text="{Binding ImageFilesText, Converter={StaticResource FrenchSpacing}}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding ImageFilesText}" />
+    </DockPanel>
     <post:FieldIssueLine DockPanel.Dock="Top" DataContext="{Binding PageIssue}" />
     <TabControl SelectedIndex="{Binding SelectedTab}" Margin="0,8,0,0">
       <TabItem Header="Général">

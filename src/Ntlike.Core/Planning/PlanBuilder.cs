@@ -160,6 +160,7 @@ public sealed class PlanBuilder
             Add(RegistryPlanner.ApplyRegistry(context));
             Add(LanguagePlanner.Finish(context));
             Add(ImagePlanner.ApplySettings(context));
+            Add(UnattendPlanner.RemoveExisting(context));
             Add(FilesPlanner.CopyFiles(context));
             Add(AdditionsPlanner.Apply(context));
             Add(DomainPlanner.ApplyOffline(context));

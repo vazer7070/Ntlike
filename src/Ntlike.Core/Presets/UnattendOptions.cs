@@ -237,6 +237,9 @@ public sealed class UnattendOptions
     /// <summary>Copie le fichier dans l'image (<c>Windows\Panther\unattend.xml</c>).</summary>
     public bool EmbedInImage { get; set; }
 
+    /// <summary>Supprime les fichiers de réponses déjà dans l'image, même si aucun n'est généré.</summary>
+    public bool RemoveExisting { get; set; }
+
     /// <summary>Écrit <c>autounattend.xml</c> à la racine du support (ISO/clé USB).</summary>
     public bool WriteToMedia { get; set; } = true;
 

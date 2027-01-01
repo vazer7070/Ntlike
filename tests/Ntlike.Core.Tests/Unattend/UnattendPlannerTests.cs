@@ -67,6 +67,34 @@ public sealed class UnattendPlannerTests
         Assert.Contains("<CommandLine>cmd.exe /c echo logon</CommandLine>", file.Content, StringComparison.Ordinal);
     }
 
+    /// <summary>Windows lit <c>Panther\Unattend</c> avant <c>Panther</c> : un ancien fichier y passerait avant le nouveau.</summary>
+    [Theory]
+    [InlineData(false, false, 0)]
+    [InlineData(true, false, 2)]
+    [InlineData(false, true, 4)]
+    [InlineData(true, true, 4)]
+    public void Old_answer_files_never_win_over_the_new_one(bool embed, bool remove, int deleted)
+    {
+        var preset = PresetWith(u => { u.EmbedInImage = embed; u.RemoveExisting = remove; u.Enabled = embed; });
+        var context = TestContexts.Create(preset);
+
+        var steps = UnattendPlanner.RemoveExisting(context).ToList();
+
+        PlanAssert.WellFormed(steps, context.Issues);
+        var paths = steps.SelectMany(s => s.Actions).Cast<DeletePathAction>().Select(a => a.Path).ToList();
+        Assert.Equal(deleted, paths.Count);
+        Assert.Equal(deleted > 0, paths.Contains(@"C:\NTLike\Mount\Install\Windows\Panther\Unattend\unattend.xml"));
+        Assert.Equal(remove, paths.Contains(@"C:\NTLike\Mount\Install\Windows\System32\Sysprep\unattend.xml"));
+        if (embed || remove)
+        {
+            var plan = new PlanBuilder().Build(preset, TestContexts.IsoRequest(6));
+            var all = plan.Steps.Select(s => s.Id).ToList();
+            Assert.True(!embed || all.FindIndex(i => i.Contains(":unattend.remove:", StringComparison.Ordinal)) < all.FindIndex(i => i.Contains(":unattend.embed:", StringComparison.Ordinal)));
+        }
+
+        Assert.Empty(UnattendPlanner.RemoveExisting(TestContexts.Create(preset, kind: ImageTargetKind.WinRE)));
+    }
+
     [Theory]
     [InlineData(ImageTargetKind.BootSetup)]
     [InlineData(ImageTargetKind.BootWinPE)]

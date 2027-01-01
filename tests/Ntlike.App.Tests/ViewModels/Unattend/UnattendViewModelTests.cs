@@ -1,3 +1,4 @@
+using Ntlike.App.Services;
 using Ntlike.App.Services.Unattend;
 using Ntlike.App.Tests.ViewModels.Integrate;
 using Ntlike.App.ViewModels.Pages;
@@ -25,6 +26,7 @@ public class UnattendViewModelTests
             (() => page.IsEnabled, v => page.IsEnabled = v, () => host.Unattend.Enabled),
             (() => page.WriteToMedia, v => page.WriteToMedia = v, () => host.Unattend.WriteToMedia),
             (() => page.EmbedInImage, v => page.EmbedInImage = v, () => host.Unattend.EmbedInImage),
+            (() => page.RemoveExisting, v => page.RemoveExisting = v, () => host.Unattend.RemoveExisting),
             (() => page.General.AutoProductKey, v => page.General.AutoProductKey = v, () => host.Unattend.AutoProductKey),
             (() => page.General.AcceptEula, v => page.General.AcceptEula = v, () => host.Unattend.AcceptEula),
             (() => page.General.BypassHardwareRequirements, v => page.General.BypassHardwareRequirements = v, () => host.Unattend.BypassHardwareRequirements),
@@ -56,6 +58,23 @@ public class UnattendViewModelTests
             Assert.Equal(expected, preset());
             Assert.Equal(expected, read());
         }
+    }
+
+    /// <summary>Le fichier d'une image capturée est nommé ; « Reprendre » ouvre celui que Windows lirait en premier.</summary>
+    [Fact]
+    public async Task Le_fichier_de_reponses_de_l_image_est_annonce()
+    {
+        using var host = new UnattendHost();
+        var page = await host.OpenUnattendAsync();
+        Assert.Null(page.ImageFilesText);
+
+        host.Inputs.AddText(@"C:\Montage\Windows\Panther\unattend.xml", "<unattend/>");
+        host.Inputs.AddText(@"C:\Montage\Windows\System32\Sysprep\unattend.xml", "<unattend/>");
+        host.Session.Mounted = new MountedImageState(@"D:\capture.wim", 1, @"C:\Montage", ReadOnly: true, null);
+
+        Assert.Equal(@"Déjà dans l'image : Windows\Panther\unattend.xml, Windows\System32\Sysprep\unattend.xml", page.ImageFilesText);
+        await page.ImportFromImageCommand.ExecuteAsync(null);
+        Assert.Contains(host.Dialogs.Messages, m => m.Message.Contains(@"C:\Montage\Windows\Panther\unattend.xml", StringComparison.Ordinal));
     }
 
     /// <summary>La page « Connexion à un réseau » est passée dès qu'un compte est fourni, sauf choix contraire.</summary>

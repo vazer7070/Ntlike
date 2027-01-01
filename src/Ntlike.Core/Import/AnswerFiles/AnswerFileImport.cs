@@ -56,6 +56,7 @@ public sealed class AnswerFileImport
     public void ApplyTo(Preset preset)
     {
         ArgumentNullException.ThrowIfNull(preset);
+        Options.RemoveExisting = preset.Unattend.RemoveExisting;
         preset.Unattend = Options;
         if (Domain is not null)
         {

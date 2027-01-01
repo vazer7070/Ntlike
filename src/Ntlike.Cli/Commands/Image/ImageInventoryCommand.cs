@@ -8,6 +8,7 @@ using Ntlike.Core.Dism;
 using Ntlike.Core.Imaging;
 using Ntlike.Core.Inventory;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -16,7 +17,7 @@ namespace Ntlike.Cli.Commands.Image;
 
 /// <summary>Élément présent dans une image (<c>image inventory --json</c>).</summary>
 /// <param name="Kind">
-/// Windows : <c>app</c>, <c>capability</c>, <c>feature</c>, <c>package</c>, <c>service</c>, <c>task</c>, <c>driver</c> ou <c>systemApp</c>.
+/// Windows : <c>app</c>, <c>capability</c>, <c>feature</c>, <c>package</c>, <c>service</c>, <c>task</c>, <c>driver</c>, <c>systemApp</c> ou <c>answerFile</c>.
 /// Linux : celles des sections de <see cref="LinuxInventory"/>.
 /// </param>
 /// <param name="Name">Nom à écrire dans un preset.</param>
@@ -51,6 +52,8 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
             .Select(d => new ImageItemJson("driver", d.PublishedName ?? d.InfName, d.IsInbox ? null : d.InfName, d.IsInbox ? "inbox" : "added", d.Version, d.SizeBytes, Join(d.ClassName, d.Provider)))),
         new("system-apps", "Applications système", false, async (c, root, ct) => (await c.Inventory.GetSystemAppsAsync(root, ct).ConfigureAwait(false))
             .Select(a => new ImageItemJson("systemApp", a.FolderName, a.DisplayName, null, a.Version, a.SizeBytes, Join(a.PackageFullName, a.Applications.Count == 0 ? null : string.Join(", ", a.Applications))))),
+        new("answer-files", "Fichiers de réponses", false, (_, root, _) => Task.FromResult(ImageAnswerFiles.Find(f => File.Exists(Path.Combine(root, f.Replace('\\', Path.DirectorySeparatorChar))))
+            .Select(f => new ImageItemJson("answerFile", f, null, null, null, null, null)))),
     ];
 
     private static string? PackageState(int? state) => state switch
@@ -71,7 +74,7 @@ internal sealed class ImageInventoryCommand(IAnsiConsole console, ErrorConsole e
         public string Image { get; set; } = string.Empty;
 
         [CommandOption("--only <LISTE>")]
-        [Description("Windows : apps, capabilities, features, packages, services, tasks, drivers, system-apps. Linux : packages, apps, snaps, flatpaks, repositories, services, users, groups, settings, kernel, desktop, modules, dconf, printers, files, media. Répétable.")]
+        [Description("Windows : apps, capabilities, features, packages, services, tasks, drivers, system-apps, answer-files. Linux : packages, apps, snaps, flatpaks, repositories, services, users, groups, settings, kernel, desktop, modules, dconf, printers, files, media. Répétable.")]
         public string[] Only { get; set; } = [];
 
         [CommandOption("-i|--index <VARIANTE>")]

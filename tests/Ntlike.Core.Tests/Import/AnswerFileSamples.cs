@@ -99,6 +99,7 @@ internal static class AnswerFileSamples
         [nameof(UnattendOptions.FirstLogonCommands)] = (o, r) => o.FirstLogonCommands = Commands(r, isFirstLogon: true),
         [nameof(UnattendOptions.EmbedInImage)] = (o, r) => o.EmbedInImage = Flip(r),
         [nameof(UnattendOptions.WriteToMedia)] = (o, r) => o.WriteToMedia = Flip(r),
+        [nameof(UnattendOptions.RemoveExisting)] = (_, _) => { },
         [nameof(UnattendOptions.CustomAnswerFile)] = (_, _) => { },
         [nameof(UnattendOptions.Fragments)] = (o, r) => o.Fragments = r.Next(4) > 0
             ? []

@@ -458,7 +458,8 @@ montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournie
 |---|---|---|
 | `enabled` | `false` | Produit un fichier de réponses. |
 | `writeToMedia` | `true` | Écrit `autounattend.xml` à la racine du support (ISO ou clé USB). |
-| `embedInImage` | `false` | Copie le fichier dans l'image (`Windows\Panther\unattend.xml`). |
+| `embedInImage` | `false` | Copie le fichier dans l'image (`Windows\Panther\unattend.xml`), à la place de celui qu'elle contient. |
+| `removeExisting` | `false` | Supprime les fichiers de réponses déjà dans l'image (`Windows\Panther`, `Windows\Panther\Unattend`, `Windows\System32\Sysprep`), même sans en créer un. |
 | `customAnswerFile` | — | Fichier de réponses personnalisé utilisé tel quel, à la place du fichier généré. |
 | `uiLanguage`, `systemLocale`, `userLocale` | `fr-FR` | Langue et paramètres régionaux. |
 | `inputLocale` | `040c:0000040c` | Clavier (français AZERTY). |

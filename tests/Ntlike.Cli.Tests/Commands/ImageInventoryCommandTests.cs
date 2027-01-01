@@ -43,6 +43,21 @@ public sealed class ImageInventoryCommandTests : IDisposable
         Assert.DoesNotContain("DiagTrack", search.Output);
     }
 
+    /// <summary>Le fichier est nommé, jamais lu : il peut porter un mot de passe.</summary>
+    [Fact]
+    public void AnswerFilesOfTheImage_AreNamed()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_directory.Path, "Windows", "Panther"));
+        File.WriteAllText(Path.Combine(folder.FullName, "unattend.xml"), "<Password>Secret-987</Password>");
+        var host = Host(new CliTestHost());
+
+        var result = host.Run("image", "inventory", _directory.Path, "--only", "answer-files");
+
+        Assert.True(result.ExitCode == ExitCodes.Success, result.All);
+        Assert.Contains(@"Windows\Panther\unattend.xml", result.Output);
+        Assert.DoesNotContain("Secret-987", result.All);
+    }
+
     /// <summary>Server Core n'a pas d'applications, Windows 8.1 pas de capacités : le reste se lit quand même.</summary>
     [Fact]
     public void ListRefusedByDism_LeavesTheRest()

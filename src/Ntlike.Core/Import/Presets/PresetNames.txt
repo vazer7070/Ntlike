@@ -323,6 +323,7 @@ registeredOrganization = Organisation
 enabled = Créer le fichier de réponses
 writeToMedia = Fichier : sur le support
 embedInImage = Fichier : dans l'image
+removeExisting = Ancien fichier : retiré de l'image
 editionIndex = Édition : index
 editionName = Nom de l'édition
 productKey = Clé de produit
