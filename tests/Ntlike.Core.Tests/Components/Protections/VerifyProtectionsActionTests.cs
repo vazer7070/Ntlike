@@ -210,6 +210,22 @@ public sealed class VerifyProtectionsActionTests : IDisposable
         ScriptChecks.AssertPowerShell51(script);
     }
 
+    /// <summary>Ce qui manque à une fonction protégée est un échec dans le compte rendu, sans arrêter la construction.</summary>
+    [Fact]
+    public async Task MissingContent_FailsInTheReport_ButNotTheBuild()
+    {
+        await RunAsync(before: true, "printing");
+        WriteHives(null, rpc: false, spoolerStart: 4);
+
+        var result = await new PlanExecutor(new FakeProcessRunner(), _files, _dism).ExecuteAsync(
+            TestPlans.Plan(TestPlans.Step("b", Action(false, "printing"))), new ExecutionOptions(), new RecordingObserver());
+
+        Assert.True(result.Success, result.Error);
+        var entry = Assert.Single(result.Steps[0].Report, e => e.Status != ReportStatus.Info);
+        Assert.Equal((ReportSections.Protections, ReportStatus.Failed, "Impression"), (entry.Section, entry.Status, entry.Name));
+        Assert.Contains("Spooler", entry.Detail, StringComparison.Ordinal);
+    }
+
     private VerifyProtectionsAction Action(bool before, params string[] functions) => new(functions, Image, Layout, 1) { ReadsSource = before };
 
     private Task<ProtectionReport?> RunAsync(bool before, params string[] functions) => Action(before, functions).VerifyAsync(_files, null, _dism, CancellationToken.None);
