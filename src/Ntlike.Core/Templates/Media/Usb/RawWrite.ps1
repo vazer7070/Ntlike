@@ -16,7 +16,7 @@ try {
     $NtlDevice = Open-NtlikeUsbDevice $true
     [long]$NtlDone = 0
     while ($NtlDone -lt $NtlTotal) {
-        $NtlCount = [int][math]::Min($NtlBuffer.Length, $NtlTotal - $NtlDone)
+        $NtlCount = [int][math]::Min([long]$NtlBuffer.Length, $NtlTotal - $NtlDone)
         Read-NtlikeUsbBlock $NtlInput $NtlBuffer $NtlCount
         [void]$NtlHash.TransformBlock($NtlBuffer, 0, $NtlCount, $null, 0)
         $NtlBlock = [int](Get-NtlikeUsbRound $NtlCount)

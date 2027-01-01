@@ -119,7 +119,7 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         Succeeds(Run("disk"));
         var letter = Assert.Single(Letters());
         Assert.Equal(
-            ["select disk 2", "attributes disk clear readonly noerr", "online disk noerr", "clean", "convert mbr noerr", "create partition primary",
+            ["select disk 2", "attributes disk clear readonly noerr", "clean", "convert mbr noerr", "create partition primary",
              "format quick fs=fat32 label=\"INACHEVEE\"", "active", $"assign letter={letter}", "----"],
             File.ReadAllLines(PathOf("diskpart.txt")));
 
@@ -521,7 +521,7 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         var image = RandomNumberGenerator.GetBytes(length);
         File.WriteAllBytes(PathOf("Win11.iso"), image);
         Succeeds(Run("disk", UsbKeyLayout.Raw, Device, iso: true, linux: Casper));
-        Assert.Equal(["select disk 2", "attributes disk clear readonly noerr", "online disk noerr", "clean", "----"], File.ReadAllLines(PathOf("diskpart.txt")));
+        Assert.Equal(["select disk 2", "attributes disk clear readonly noerr", "clean", "----"], File.ReadAllLines(PathOf("diskpart.txt")));
 
         var write = Run("write", UsbKeyLayout.Raw, Device, iso: true, linux: Casper);
         Succeeds(write);
@@ -542,6 +542,40 @@ public sealed class UsbScriptBehaviorTests : IDisposable
         File.WriteAllBytes(PathOf("disque"), written);
         Succeeds(Run("verify", UsbKeyLayout.Raw, Device, iso: true, linux: Casper));
         Assert.False(File.Exists(State));
+    }
+
+    /// <summary>Une image de plus de 2 Go ne tient pas dans un entier de 32 bits. La clé s'arrête au deuxième bloc : le reste est pareil.</summary>
+    [UnixPowerShellFact]
+    public void Large_image_is_copied_and_read_back()
+    {
+        using (var image = File.Create(PathOf("Win11.iso")))
+        {
+            image.SetLength(6_000_000_000);
+        }
+
+        const string key = """
+            function Update-Disk { param($Number, $ErrorAction) }
+            function Open-NtlikeUsbDevice([bool]$Write) {
+                $key = [pscustomobject]@{ Blocks = 0 }
+                $key | Add-Member ScriptMethod Write { param($buffer, $start, $count) $this.Blocks++; if ($this.Blocks -eq 2) { throw "clé pleine après $count" } }
+                $key | Add-Member ScriptMethod Read { param($buffer, $start, $count) $this.Blocks++; if ($this.Blocks -eq 2) { throw "clé muette après $count" }; return $count }
+                $key | Add-Member ScriptMethod Dispose { }
+                return $key
+            }
+            """;
+        Succeeds(Run("disk", UsbKeyLayout.Raw, key, iso: true, linux: Casper));
+        Assert.Contains("clé pleine après 4194304", Run("write", UsbKeyLayout.Raw, key, iso: true, linux: Casper).Output);
+
+        File.WriteAllText(State, """{"length":6000000000,"sha256":"0"}""");
+        Assert.Contains("clé muette après 4194304", Run("verify", UsbKeyLayout.Raw, key, iso: true, linux: Casper).Output);
+    }
+
+    [UnixPowerShellFact]
+    public void Offline_disk_is_brought_online()
+    {
+        File.WriteAllBytes(PathOf("Win11.iso"), new byte[4096]);
+        Succeeds(Run("disk", UsbKeyLayout.Raw, Device + "\n$script:disk = Get-Disk; $script:disk | Add-Member IsOffline $true; function Get-Disk { return $script:disk }", iso: true, linux: Casper));
+        Assert.Equal(["select disk 2", "attributes disk clear readonly noerr", "online disk noerr", "clean", "----"], File.ReadAllLines(PathOf("diskpart.txt")));
     }
 
     [UnixPowerShellFact]

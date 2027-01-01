@@ -162,6 +162,13 @@ function Invoke-NtlikeUsbDiskpart([string[]]$Lines) {
     finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
 }
 
+function Get-NtlikeUsbOpening($Disk) {
+    # Premières lignes de diskpart. Mettre en ligne un disque qui l'est déjà affiche une erreur : seulement au besoin.
+    $lines = @("select disk $NtlNumber", 'attributes disk clear readonly noerr')
+    if ($Disk.IsOffline) { $lines += 'online disk noerr' }
+    return $lines
+}
+
 function Clear-NtlikeUsbDisk([string[]]$Lines) {
     # Un volume encore ouvert (Explorateur, antivirus) fait parfois échouer le premier essai, souvent au formatage : « clean » a déjà
     # changé la signature. Elle est notée tout de suite, pour ce nouvel essai et pour une reprise ; une clé échangée ensuite est refusée.

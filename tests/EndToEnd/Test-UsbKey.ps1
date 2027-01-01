@@ -235,7 +235,7 @@ function Get-Trace([string] $File) {
     try {
         $block = New-Object byte[] (64MB)
         $sha = [Security.Cryptography.SHA256]::Create()
-        $hashes = foreach ($start in 0, [Math]::Max(0, $information.Length - 64MB)) {
+        $hashes = foreach ($start in 0, [Math]::Max([long]0, $information.Length - 64MB)) {
             $null = $stream.Seek($start, 'Begin')
             $filled = 0
             while ($filled -lt $block.Length -and ($got = $stream.Read($block, $filled, $block.Length - $filled)) -gt 0) { $filled += $got }

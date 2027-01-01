@@ -68,7 +68,7 @@ function Get-NtlChildren {
         try {
             $stream = New-Object System.IO.FileStream($item.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]'ReadWrite, Delete')
             try {
-                $bytes = New-Object byte[] ([int][Math]::Min($stream.Length, 4MB))
+                $bytes = New-Object byte[] ([int][Math]::Min([long]$stream.Length, 4MB))
                 $read = $stream.Read($bytes, 0, $bytes.Length)
             }
             finally { $stream.Dispose() }

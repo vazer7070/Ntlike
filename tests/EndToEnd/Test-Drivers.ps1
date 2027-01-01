@@ -118,12 +118,14 @@ function Import-PnpUtil([string] $Tool, [string] $Options, [string] $File, [int]
     Remove-Item -LiteralPath $File -Force -ErrorAction SilentlyContinue
 }
 
-# Pilotes correspondants de chaque périphérique et leur rang, selon « pnputil /drivers ». Les libellés sont traduits : seules la place et la forme comptent.
+# Pilotes correspondants de chaque périphérique, l'identifiant reconnu et leur rang, selon « pnputil /drivers ». Les libellés sont traduits : seules la
+# place et la forme comptent ; l'identifiant est sur la ligne qui précède le rang.
 function Read-Rank([string] $File) {
     $ranks = @{}
     $instance = ''
     $isStart = $true
     $wasName = $false
+    $previous = ''
     foreach ($line in [IO.File]::ReadAllLines($File)) {
         if (-not $line.Trim()) { $isStart = $true; continue }
         $isIndented = $line -match '^\s'
@@ -131,10 +133,11 @@ function Read-Rank([string] $File) {
         if ($isStart -and -not $isIndented -and $value -match '^\S+\\.*\\') { $instance = $value; $ranks[$instance] = @() }
         $isStart = $false
         $isName = $isIndented -and $value -match '^[\w.\-]+\.inf$'
-        if ($isName -and -not $wasName) { $ranks[$instance] += [pscustomobject]@{ Names = @(); Rank = '' } }
+        if ($isName -and -not $wasName) { $ranks[$instance] += [pscustomobject]@{ Names = @(); Rank = ''; Id = '' } }
         if ($isName) { $ranks[$instance][-1].Names += $value }
-        elseif ($isIndented -and $value -match '^(?:0x)?([0-9A-Fa-f]{8})$' -and $ranks[$instance]) { $ranks[$instance][-1].Rank = $Matches[1] }
+        elseif ($isIndented -and $value -match '^(?:0x)?([0-9A-Fa-f]{8})$' -and $ranks[$instance]) { $ranks[$instance][-1].Rank = $Matches[1]; $ranks[$instance][-1].Id = $previous }
         $wasName = $isName
+        $previous = $value
     }
     $ranks
 }
@@ -183,12 +186,14 @@ function Format-Choice($Device) {
     else { "$($Device.state)" }
 }
 
-# Compare le choix de NTLike à celui de ce Windows, et ses rangs à ceux de pnputil.
+# Compare le choix de NTLike à celui de ce Windows, et ses rangs à ceux de pnputil. Un .inf qui reconnaît deux identifiants y figure deux fois : son
+# meilleur rang décide.
 function Compare-Choice([hashtable] $Coverage, [hashtable] $Ranks) {
     $choices = @()
     $differences = @()
     $compared = 0
     $ranked = 0
+    $shown = @{}
     foreach ($device in $script:devices | Where-Object { $_.isPresent -and $_.driverInf -and $_.instanceId -match $hardwareBus }) {
         $id = Get-FirstId $device
         $mine = $Coverage[$id]
@@ -197,12 +202,22 @@ function Compare-Choice([hashtable] $Coverage, [hashtable] $Ranks) {
         $compared++
         if (-not $mine) { $choices += "$title : absent de la réponse"; continue }
         $candidates = @(Get-Candidate $mine)
-        $groups = @($Ranks[$device.instanceId] | Where-Object { $_ -and $_.Rank })
+        $listed = @($Ranks[$device.instanceId] | Where-Object { $_ -and $_.Rank })
+        $groups = @($listed | Group-Object { $_.Names -join ' = ' } | ForEach-Object { $_.Group | Sort-Object { $_.Rank } | Select-Object -First 1 })
+        $before = $differences.Count
         foreach ($group in $groups) {
             $ranked++
             $same = @($candidates | Where-Object { $group.Names -contains $_.infName })
             if (-not $same.Count) { $differences += "$title : $($group.Names -join ' = ') ($($group.Rank)) inconnu de NTLike" }
             elseif (@($same | ForEach-Object { $_.rank.Substring(4) }) -notcontains $group.Rank.Substring(2)) { $differences += "$title : $($group.Names -join ' = ') au rang $($group.Rank), $($same[0].rank) selon NTLike" }
+        }
+        if ($differences.Count -gt $before -and -not $shown[$id]) {
+            $shown[$id] = $true
+            Write-Host "  $title"
+            Write-Host "    matériel : $(@($device.hardwareIds) -join ' | ')"
+            Write-Host "    compatibles : $(@($device.compatibleIds) -join ' | ')"
+            foreach ($entry in $listed) { Write-Host "    Windows : $($entry.Names -join ' = ') $($entry.Rank) par $($entry.Id)" }
+            foreach ($entry in $candidates) { Write-Host "    NTLike : $($entry.infName) $($entry.rank) par $($entry.id)" }
         }
         if ($mine.driver -and $names -contains $mine.driver.infName) { continue }
 

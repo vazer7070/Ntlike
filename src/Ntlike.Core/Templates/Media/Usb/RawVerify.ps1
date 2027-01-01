@@ -11,7 +11,7 @@ try {
     [long]$NtlTotal = $NtlStateData.length
     [long]$NtlDone = 0
     while ($NtlDone -lt $NtlTotal) {
-        $NtlCount = [int][math]::Min($NtlBuffer.Length, $NtlTotal - $NtlDone)
+        $NtlCount = [int][math]::Min([long]$NtlBuffer.Length, $NtlTotal - $NtlDone)
         Read-NtlikeUsbBlock $NtlDevice $NtlBuffer ([int](Get-NtlikeUsbRound $NtlCount))
         [void]$NtlHash.TransformBlock($NtlBuffer, 0, $NtlCount, $null, 0)
         $NtlDone += $NtlCount
