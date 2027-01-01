@@ -7,6 +7,7 @@ using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog.Capture;
 using Ntlike.Core.Domain;
 using Ntlike.Core.Execution;
+using Ntlike.Core.Import;
 using Ntlike.Core.Languages;
 using Ntlike.Core.PostSetup;
 using Ntlike.Core.Presets;
@@ -120,10 +121,12 @@ internal static partial class PresetSummary
         yield return List("Applications système supprimées", options.RemoveSystemApps);
         yield return List("Tâches planifiées supprimées", options.RemoveTasks);
         yield return List("Tâches planifiées désactivées", options.DisableTasks);
+        yield return List("Tâches planifiées activées", options.EnableTasks);
         yield return List("Fichiers et dossiers supprimés", options.RemovePaths);
         yield return Statement(options.TrimComponentStore, "Magasin de composants réduit : plus aucune mise à jour ni fonctionnalité ajoutable");
         yield return Statement(options.CleanApps, "Anciennes versions d'applications supprimées");
         yield return Statement(options.RemoveAgain, "Retraits refaits après une mise à jour de Windows");
+        yield return Statement(options.BlockAppsReturn, "Retour des applications supprimées bloqué par stratégie");
         yield return List("Fonctions protégées", options.Protect.Select(p => ProtectionCatalog.Default.Find(p) is { } function ? $"{function.Id} — {function.Name}" : p));
         yield return Statement(options.Level != RemovalLevel.Unlimited, "Limite des retraits : " + EffectiveRemovals.LabelOf(options.Level));
     }
@@ -133,6 +136,7 @@ internal static partial class PresetSummary
         yield return List("Fonctionnalités activées", options.EnableFeatures.Select(p => WithName(ComponentKind.Feature, p)));
         yield return List("Capacités ajoutées", options.AddCapabilities.Select(p => WithName(ComponentKind.Capability, p)));
         yield return Statement(!string.IsNullOrWhiteSpace(options.NetFx3Installer), $".NET Framework 3.5 au premier démarrage : {options.NetFx3Installer}");
+        yield return Statement(options.StartSysmon, "Sysmon démarré" + (string.IsNullOrWhiteSpace(options.SysmonConfiguration) ? string.Empty : $" avec {options.SysmonConfiguration}"));
         yield return List("Applications provisionnées", options.AddAppx.Where(a => a.Enabled).Select(a => a.PackagePath));
     }
 
@@ -204,6 +208,7 @@ internal static partial class PresetSummary
             return $"{c.Name} : {CatalogShowCommand.StartModeLabel(c.StartMode)}{(name is null ? string.Empty : $" — {name}")}";
         }));
         yield return List("Services supprimés", options.Remove.Select(s => ServiceCatalog.Default.FindByServiceName(s)?.Name is { } name ? $"{s} — {name}" : s));
+        yield return List("Dépendances retirées", options.RemoveDependencies.Select(r => $"{r.Name} ne dépend plus de {string.Join(", ", r.Dependencies)}"));
     }
 
     private static IEnumerable<PresetSummaryGroup?> DescribeSettings(SystemSettingsOptions options)
@@ -218,9 +223,10 @@ internal static partial class PresetSummary
         yield return Value("Fuseau horaire", options.TimeZone);
         yield return Value("Associations d'applications", options.DefaultAppAssociations);
         yield return Value("Disposition du menu Démarrer", options.StartLayout);
+        yield return List("Dossiers du menu Démarrer", options.StartFolders.Select(f => PresetNames.Of(f) ?? f.ToString()));
         if (options.Oem is { } oem)
         {
-            var values = new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.LogoPath }.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+            var values = new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.SupportProvider, oem.SupportAppUrl, oem.LogoPath }.Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
             yield return Statement(values.Count > 0, "Informations OEM : " + string.Join(", ", values));
         }
 
@@ -233,6 +239,7 @@ internal static partial class PresetSummary
 
     private static IEnumerable<PresetSummaryGroup?> DescribeUnattend(UnattendOptions options, DomainJoinOptions domain)
     {
+        yield return Statement(options.RemoveExisting, "Ancien fichier de réponses de l'image supprimé");
         if (!options.Enabled)
         {
             yield break;

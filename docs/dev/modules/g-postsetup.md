@@ -346,7 +346,7 @@ stade `Early`, donc avant l'attente du réseau ; imprimantes au stade `BeforeSof
 
 | `SoftwareKind` | Exécution sur le poste |
 |---|---|
-| `Msi` | `msiexec.exe /i "<fichier>" /qn /norestart /l*v "<LogDirectory>\msi-<clé>.log" ALLUSERS=1 <Arguments>` (`/p` pour un `.msp`, sans `ALLUSERS`). Un paquet qui ne fixe pas `ALLUSERS` ne s'installerait que pour le compte qui appelle `msiexec`, donc SYSTEM ; `ALLUSERS` ou `MSIINSTALLPERUSER` dans les arguments, ou une session sans élévation : rien n'est ajouté |
+| `Msi` | `msiexec.exe /i "<fichier>" /qn /norestart /l*v "<LogDirectory>\msi-<clé>.log" ALLUSERS=1 <Arguments>` (`/p` pour un `.msp`, sans `ALLUSERS`). Un paquet qui ne fixe pas `ALLUSERS` ne s'installerait que pour le compte qui appelle `msiexec`, donc SYSTEM ; `ALLUSERS` ou `MSIINSTALLPERUSER` dans les arguments, une session sans élévation, ou un paquet fait pour un seul utilisateur dans la session du premier administrateur : rien n'est ajouté. Ce paquet (`MsiPackage`, `Test-NtlikeOneUserPackage`) n'a pas d'`ALLUSERS` dans sa table `Property`, et le bit 3 du « Word Count » de son résumé dit qu'il n'a pas besoin d'élévation ; avec `ALLUSERS=2`, il sert aussi à tous |
 | `Exe` | `<fichier> <Arguments>`, lancé depuis son dossier (arguments silencieux attendus : `NTL-POST-007` sinon) |
 | `Msix` | `Add-AppxProvisionedPackage -Online` en SYSTEM ou par un administrateur élevé (enregistré pour chaque utilisateur), sinon `Add-AppxPackage` pour l'utilisateur courant ; dépendances : autres paquets du dossier et sous-dossier `Dependencies` ; licence `*license*.xml` du dossier, sinon `-SkipLicense` |
 | `Winget` | winget (voir ci-dessous) |
@@ -517,7 +517,7 @@ Espace de noms `Ntlike.Core.PostSetup`.
 | `PostSetupPlanner.CreateFirstLogonCommand()`, `FirstLogonCommandLine`, `FirstLogonLaunchCommand` | Commande contribuée au module Unattend (`UnattendCommand`, ordre 1000, ASCII, `cmd.exe /d /s /c "…"`) et commande `powershell.exe … -File FirstLogon.ps1` de la valeur RunOnce (REG_EXPAND_SZ, < 260 caractères). |
 | `PostSetupPlanner.DeferredMaxAttempts`, `AnswerFileCleanupGraceHours` | Constantes affichables (12 exécutions, 2 heures). |
 | `PostSetupPaths` | Noms et chemins (scripts, dossiers, tâche, valeur RunOnce, témoins, journaux). |
-| `PostSetupIssueCodes` | Constantes `NTL-POST-001` à `NTL-POST-052`. |
+| `PostSetupIssueCodes` | Constantes `NTL-POST-001` à `NTL-POST-053`. |
 | `Embedding.SoftwareDownloads.Find(context)`, `SoftwareDownload`, `SoftwareDownloader` | Logiciels à récupérer pendant la construction, et leur récupération. |
 | `ActiveSetupRegistration` | `Namespace`, `ComponentId(presetName)`, `VersionFor(timestamp)`, `DisplayName(presetName)`, `StubPath()`, `Operations(softwareMountRoot, presetName, timestamp)`. |
 | `SoftwareCatalog`, `SoftwareCatalogEntry`, `SoftwareInstallMethod` | Catalogue pour « Ajouter un logiciel » : `Entries`, `Find(id)`, `entry.Supports(method)`, `CreateItem(id, method, source)`. |

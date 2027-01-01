@@ -34,8 +34,8 @@ public sealed class InstalledDraftTests
         _computer.Features.AddRange([("SMB1Protocol", false), ("TelnetClient", true), ("Nouvelle", true)]);
         _image.Services.AddRange([("DiagTrack", ServiceStartMode.Automatic), ("Spooler", ServiceStartMode.Automatic), ("BITS", ServiceStartMode.Manual), ("RemoteRegistry", ServiceStartMode.Disabled)]);
         _computer.Services.AddRange([("Spooler", ServiceStartMode.Disabled), ("BITS", ServiceStartMode.Automatic), ("RemoteRegistry", ServiceStartMode.Automatic), ("CDPUserSvc_5a3f1", ServiceStartMode.Automatic)]);
-        _image.Tasks.AddRange([(@"\Microsoft\Windows\Feedback\Siuf\DmClient", true), (@"\Microsoft\Windows\Setup\SetupCleanupTask", true), (@"\Microsoft\Windows\Maps\MapsUpdateTask", true)]);
-        _computer.Tasks.Add((@"\Microsoft\Windows\Maps\MapsUpdateTask", false));
+        _image.Tasks.AddRange([(@"\Microsoft\Windows\Feedback\Siuf\DmClient", true), (@"\Microsoft\Windows\Setup\SetupCleanupTask", true), (@"\Microsoft\Windows\Maps\MapsUpdateTask", true), (@"\Microsoft\Windows\Maps\MapsToastTask", false)]);
+        _computer.Tasks.AddRange([(@"\Microsoft\Windows\Maps\MapsUpdateTask", false), (@"\Microsoft\Windows\Maps\MapsToastTask", true)]);
 
         // Un réglage du catalogue sans condition d'édition : posé ici, absent de l'image.
         var info = Windows.ToImageInfo();
@@ -68,6 +68,7 @@ public sealed class InstalledDraftTests
         Assert.Equal([("RemoteRegistry", ServiceStartMode.Automatic), ("Spooler", ServiceStartMode.Disabled)], preset.Services.Changes.Select(c => (c.Name, c.StartMode)));
         Assert.Equal([@"\Microsoft\Windows\Feedback\Siuf\DmClient"], preset.Components.RemoveTasks);
         Assert.Equal([@"\Microsoft\Windows\Maps\MapsUpdateTask"], preset.Components.DisableTasks);
+        Assert.Equal([@"\Microsoft\Windows\Maps\MapsToastTask"], preset.Components.EnableTasks);
         Assert.Contains(tweak.Id, preset.Registry.Tweaks);
         Assert.Contains(personal.Id, preset.Registry.Tweaks);
         Assert.Contains("26100", draft.Notes[0], StringComparison.Ordinal);

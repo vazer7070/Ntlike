@@ -63,10 +63,10 @@ internal static class PrivacyMap
     private static readonly Dictionary<string, PrivacyKind> Kinds = Build(
         (PrivacyKind.Public, """
             components.removeBundles components.removeAppx components.removeCapabilities components.disableFeatures components.removePackages
-            components.removeSystemApps components.removeTasks components.disableTasks components.protect features.enableFeatures
+            components.removeSystemApps components.removeTasks components.disableTasks components.enableTasks components.protect features.enableFeatures
             features.addCapabilities features.addAppx.regions languages.add languages.remove languages.default languages.fallback updates.packages.editions updates.online.build drivers.packs.manufacturer drivers.packs.model
             drivers.packs.identifiers drivers.packs.osVersion drivers.packs.sha256 drivers.removeDrivers drivers.removeInboxDrivers registry.tweaks
-            services.changes.name services.remove settings.allIntl settings.inputLocale settings.systemLocale settings.userLocale settings.uiLanguage
+            services.changes.name services.remove services.removeDependencies.name services.removeDependencies.dependencies settings.allIntl settings.inputLocale settings.systemLocale settings.userLocale settings.uiLanguage
             settings.timeZone settings.edition additions.networkDrives.letter additions.firewallRules.localPorts additions.firewallRules.remotePorts
             additions.firewallRules.service additions.environmentVariables.name additions.tasks.time additions.printers.driverName unattend.uiLanguage
             unattend.inputLocale unattend.systemLocale unattend.userLocale unattend.timeZone unattend.editionName unattend.targetDisk.models
@@ -128,7 +128,7 @@ internal static class PrivacyMap
             linux.identity.rootSshKeys linux.printers.location linux.printers.description
             """),
         (PrivacyKind.Path, """
-            features.featureSource features.capabilitySource features.netFx3Installer features.addAppx languages.sources updates.packages.path updates.online.folder updates.defender drivers.sources.path
+            features.featureSource features.capabilitySource features.netFx3Installer features.sysmonConfiguration features.addAppx languages.sources updates.packages.path updates.online.folder updates.defender drivers.sources.path
             drivers.hardware deployment.upgrade.media trial.update trial.capabilitySource
             registry.regFiles settings.defaultAppAssociations settings.startLayout settings.oem.logoPath settings.appearance settings.files.source settings.oemFolder
             additions.certificates.path additions.wifiProfiles.profileFile additions.networkDrives.path additions.tasks.xmlFile additions.fonts additions.printers.driverInf
@@ -144,7 +144,7 @@ internal static class PrivacyMap
             linux.output.archive.path linux.output.archive.wsl.icon linux.output.content.path linux.desktop.shortcuts.icon
             """),
         (PrivacyKind.Address, """
-            drivers.packs.address settings.oem.supportUrl additions.networkAdapters.addresses additions.networkAdapters.gateways additions.networkAdapters.dnsServers
+            drivers.packs.address settings.oem.supportUrl settings.oem.supportAppUrl additions.networkAdapters.addresses additions.networkAdapters.gateways additions.networkAdapters.dnsServers
             additions.proxy additions.hosts additions.firewallRules.remoteAddresses additions.printers.host postSetup.chocolateyBootstrapUrl deployment.fog.serverUrl
             deployment.fog.clientDownloadUrl deployment.fog.clientServerAddress deployment.fog.ipxeFilesBaseUrl deployment.fog.capture.ssh.host
             deployment.fog.modelDrivers.models.pack.address deployment.fog.ssh.host deployment.wds.server deployment.pxe linux.repositories.add.url linux.repositories.mirror
@@ -172,7 +172,7 @@ internal static class PrivacyMap
             linux.network.interfaces.searchDomains linux.network.searchDomains linux.domain.domain linux.domain.netbiosDomain linux.domain.realm
             """),
         (PrivacyKind.Unit, "domain.organizationalUnit linux.domain.organizationalUnit linux.domain.ldap.searchBase"),
-        (PrivacyKind.Organization, "settings.oem.manufacturer unattend.registeredOrganization linux.media.whitelabel"),
+        (PrivacyKind.Organization, "settings.oem.manufacturer settings.oem.supportProvider unattend.registeredOrganization linux.media.whitelabel"),
         (PrivacyKind.Person, "unattend.registeredOwner unattend.localAccounts.displayName linux.identity.accounts.fullName"),
         (PrivacyKind.Group, """
             deployment.fog.publish.groups deployment.fog.registration.groups deployment.fog.registration.plugin.groups deployment.wds.imageGroup linux.identity.accounts.groups

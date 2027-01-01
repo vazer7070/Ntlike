@@ -14,19 +14,23 @@ public sealed partial class DependencyPanelViewModel : ObservableObject
     private const int MaxTitle = 32;
     private const int MaxText = 100;
 
-    /// <summary>L'avertissement partage sa ligne avec deux boutons.</summary>
+    /// <summary>L'avertissement partage sa ligne avec les boutons.</summary>
     private const int MaxWarning = 50;
     private const int MaxLines = 25;
 
     private readonly Action<IReadOnlyList<DependencyItem>> _remove;
     private readonly Action<IReadOnlyList<DependencyItem>> _keep;
+    private readonly Action<IReadOnlyList<DependencyLink>> _cut;
     private IReadOnlyList<DependencyItem> _broken = [];
     private IReadOnlyList<DependencyItem> _causes = [];
+    private IReadOnlyList<DependencyLink> _cuttable = [];
 
     /// <param name="remove">Retire aussi ces éléments.</param>
     /// <param name="keep">Annule le retrait de ces éléments.</param>
-    internal DependencyPanelViewModel(Action<IReadOnlyList<DependencyItem>> remove, Action<IReadOnlyList<DependencyItem>> keep)
+    /// <param name="cut">Retire ces dépendances entre services.</param>
+    internal DependencyPanelViewModel(Action<IReadOnlyList<DependencyItem>> remove, Action<IReadOnlyList<DependencyItem>> keep, Action<IReadOnlyList<DependencyLink>> cut)
     {
+        _cut = cut;
         _remove = remove;
         _keep = keep;
     }
@@ -58,6 +62,13 @@ public sealed partial class DependencyPanelViewModel : ObservableObject
     /// <summary>Faux si seule une fonction de Windows est touchée : elle ne se retire pas.</summary>
     public bool CanRemoveToo => _broken.Count > 0;
 
+    /// <summary>Vrai si un service attend un autre service qui part ou qui est désactivé.</summary>
+    public bool CanCut => _cuttable.Count > 0;
+
+    /// <summary>Les services démarrent sans celui qui part.</summary>
+    [RelayCommand]
+    private void Cut() => _cut(_cuttable);
+
     /// <summary>Retire aussi ce qui ne fonctionnera plus.</summary>
     [RelayCommand]
     private void RemoveToo() => _remove(_broken);
@@ -80,12 +91,15 @@ public sealed partial class DependencyPanelViewModel : ObservableObject
         DependsOn = Join(needs.Select(n => string.Join(" ou ", n.Where(i => i.IsPresent || !graph.HasImage).DefaultIfEmpty(n[0]).Take(2).Select(Short))));
         DependsOnDetail = Lines(needs.SelectMany(n => n).Distinct().ToList());
 
-        var broken = graph.Broken(outcome.IsRemoved, subject);
+        var broken = graph.Broken(outcome.IsRemoved, subject, outcome.IsCut);
         _broken = broken.Select(b => b.Item).Where(outcome.CanRemove).ToList();
         _causes = broken.Select(b => b.Cause).Distinct().ToList();
         Warning = broken.Count == 0 ? null : (broken.Count == 1 ? "Ne fonctionnera plus : " : "Ne fonctionneront plus : ") + Join(broken.Select(b => Short(b.Item)), MaxWarning);
         WarningDetail = Lines(broken.Select(b => b.Item).ToList());
+        var unable = broken.Select(b => b.Item).ToHashSet();
+        _cuttable = graph.RequiredBy(_causes).Where(l => ServiceDependencies.IsBetweenServices(l) && unable.Contains(l.Item) && !outcome.IsCut(l)).ToList();
         OnPropertyChanged(nameof(CanRemoveToo));
+        OnPropertyChanged(nameof(CanCut));
     }
 
     /// <summary>Nom affiché, ou nom technique s'il est plus court qu'un long titre.</summary>

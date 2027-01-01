@@ -67,6 +67,35 @@ public sealed class UnattendPlannerTests
         Assert.Contains("<CommandLine>cmd.exe /c echo logon</CommandLine>", file.Content, StringComparison.Ordinal);
     }
 
+    /// <summary>Windows lit <c>Panther\Unattend</c> avant <c>Panther</c> : un ancien fichier y passerait avant le nouveau.</summary>
+    [Theory]
+    [InlineData(false, false, 0)]
+    [InlineData(true, false, 2)]
+    [InlineData(false, true, 6)]
+    [InlineData(true, true, 6)]
+    public void Old_answer_files_never_win_over_the_new_one(bool embed, bool remove, int deleted)
+    {
+        var preset = PresetWith(u => { u.EmbedInImage = embed; u.RemoveExisting = remove; u.Enabled = embed; });
+        var context = TestContexts.Create(preset);
+
+        var steps = UnattendPlanner.RemoveExisting(context).ToList();
+
+        PlanAssert.WellFormed(steps, context.Issues);
+        var paths = steps.SelectMany(s => s.Actions).Cast<DeletePathAction>().Select(a => a.Path).ToList();
+        Assert.Equal(deleted, paths.Count);
+        Assert.Equal(deleted > 0, paths.Contains(@"C:\NTLike\Mount\Install\Windows\Panther\Unattend\unattend.xml"));
+        Assert.Equal(remove, paths.Contains(@"C:\NTLike\Mount\Install\Windows\System32\Sysprep\unattend.xml"));
+        Assert.Equal(remove, paths.Contains(@"C:\NTLike\Mount\Install\autounattend.xml"));
+        if (embed || remove)
+        {
+            var plan = new PlanBuilder().Build(preset, TestContexts.IsoRequest(6));
+            var all = plan.Steps.Select(s => s.Id).ToList();
+            Assert.True(!embed || all.FindIndex(i => i.Contains(":unattend.remove:", StringComparison.Ordinal)) < all.FindIndex(i => i.Contains(":unattend.embed:", StringComparison.Ordinal)));
+        }
+
+        Assert.Empty(UnattendPlanner.RemoveExisting(TestContexts.Create(preset, kind: ImageTargetKind.WinRE)));
+    }
+
     [Theory]
     [InlineData(ImageTargetKind.BootSetup)]
     [InlineData(ImageTargetKind.BootWinPE)]
@@ -403,6 +432,22 @@ public sealed class UnattendPlannerTests
         Assert.Equal(sensitive, embedded.Sensitive);
         Assert.Equal(sensitive, media.Sensitive);
         Assert.DoesNotContain(context.Issues, i => i.Severity == IssueSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("Microsoft-Windows-CodeIntegrity", "1", true)]
+    [InlineData("Microsoft-Windows-CodeIntegrity", "0", false)]
+    [InlineData("Microsoft-Windows-Shell-Setup", "1", false)]
+    public void Custom_file_that_turns_s_mode_on_is_reported(string component, string value, bool reported)
+    {
+        var xml = $"<?xml version=\"1.0\" encoding=\"utf-8\"?><unattend xmlns=\"urn:schemas-microsoft-com:unattend\"><settings pass=\"offlineServicing\"><component name=\"{component}\"><SkuPolicyRequired>{value}</SkuPolicyRequired></component></settings></unattend>";
+        var context = TestContexts.Create(PresetWith(u => { u.EmbedInImage = true; u.CustomAnswerFile = CustomFile; }), inputs: new InMemoryPlanInputs().AddText(CustomFile, xml));
+
+        Assert.NotEmpty(UnattendPlanner.EmbedInImage(context));
+
+        Assert.Equal(reported, context.Issues.Any(i => i.Code == "NTL-UNATT-182"));
+        Assert.Equal(reported, SMode.IsRequiredBy(xml));
+        Assert.False(SMode.IsRequiredBy(xml[..^5]));
     }
 
     [Fact]

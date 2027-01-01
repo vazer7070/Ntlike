@@ -775,7 +775,7 @@
     "homepage": "https://learn.microsoft.com/sysinternals/downloads/sysmon",
     "wingetId": "Microsoft.Sysinternals.Sysmon",
     "chocolateyId": "sysmon",
-    "notes": "À activer ensuite avec sysmon -i."
+    "notes": "À activer ensuite avec sysmon -i. Incompatible avec la fonctionnalité Sysmon de Windows."
   },
   {
     "id": "putty",

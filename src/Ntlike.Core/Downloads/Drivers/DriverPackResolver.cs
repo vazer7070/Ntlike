@@ -488,6 +488,10 @@ internal sealed class DriverPackPlanInputs(IPlanInputs inner, IEnumerable<Resolv
 
     public Guid? ReadImageId(string path) => inner.ReadImageId(path);
 
+    public PostSetup.MsiPackage? ReadMsi(string path) => inner.ReadMsi(path);
+
+    public string? ReadAppName(string path) => inner.ReadAppName(path);
+
     public Execution.VolumeSpace? GetVolumeSpace(string path) => inner.GetVolumeSpace(path);
 
     public long? GetFileSize(string path) => PackOf(path) is null ? inner.GetFileSize(path) : null;

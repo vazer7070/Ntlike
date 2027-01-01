@@ -77,12 +77,14 @@ public static class PresetSummary
             components.TrimComponentStore ? "magasin de composants réduit" : null,
             components.CleanApps ? "anciennes versions d'applications supprimées" : null,
             components.RemoveAgain ? "retraits refaits après une mise à jour" : null,
+            components.BlockAppsReturn ? "retour des applications bloqué" : null,
             Count(Filled(components.Protect), "fonction protégée", "fonctions protégées"),
             components.Level is RemovalLevel.Unlimited ? null : "limite : " + EffectiveRemovals.LabelOf(components.Level));
         Add(
             IssuePages.Tasks,
             Count(Filled(components.RemoveTasks), "tâche supprimée", "tâches supprimées"),
             Count(Filled(components.DisableTasks), "tâche désactivée", "tâches désactivées"),
+            Count(Filled(components.EnableTasks), "tâche activée", "tâches activées"),
             Count(additions.Tasks.Count(t => t is { Enabled: true }), "tâche ajoutée", "tâches ajoutées"));
         Add(
             IssuePages.Files,
@@ -114,7 +116,8 @@ public static class PresetSummary
         Add(
             IssuePages.Features,
             Count(Filled(features.EnableFeatures), "fonctionnalité activée", "fonctionnalités activées"),
-            Count(Filled(components.DisableFeatures), "fonctionnalité désactivée", "fonctionnalités désactivées"));
+            Count(Filled(components.DisableFeatures), "fonctionnalité désactivée", "fonctionnalités désactivées"),
+            features.StartSysmon ? "Sysmon démarré" : null);
         var languages = preset.Languages;
         Add(
             IssuePages.Languages,
@@ -138,6 +141,7 @@ public static class PresetSummary
             IssuePages.Services,
             Count(preset.Services.Changes.Count(c => HasText(c?.Name)), "service modifié", "services modifiés"),
             Count(Filled(preset.Services.Remove), "service supprimé", "services supprimés"),
+            Count(preset.Services.RemoveDependencies.Where(r => HasText(r?.Name)).Sum(r => Math.Max(1, r.Dependencies.Count)), "dépendance retirée", "dépendances retirées"),
             Count(additions.Services.Count(s => s is { Enabled: true }), "service ajouté", "services ajoutés"));
         Add(
             IssuePages.Registry,
@@ -176,6 +180,8 @@ public static class PresetSummary
                 unattend.EmbedInImage ? "intégré à l'image" : null,
                 Count(unattend.LocalAccounts.Count(a => a is not null), "compte local", "comptes locaux"));
         }
+
+        Add(IssuePages.Unattend, unattend.RemoveExisting ? "ancien fichier de réponses de l'image supprimé" : null);
 
         Add(IssuePages.Domain, DescribeDomain(preset.Domain));
         Add(IssuePages.PostSetup, Count(preset.PostSetup.Scripts.Count(s => s is { Enabled: true }), "script exécuté sur le poste", "scripts exécutés sur le poste"), preset.PostSetup.Report.Enabled ? "rapport de chaque ordinateur" : null);
@@ -220,8 +226,8 @@ public static class PresetSummary
             language.Any(HasText) ? "langue et clavier" : null,
             HasText(settings.TimeZone) ? "fuseau horaire" : null,
             HasText(settings.DefaultAppAssociations) ? "applications par défaut" : null,
-            HasText(settings.StartLayout) ? "menu Démarrer" : null,
-            settings.Oem is { } oem && new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.LogoPath }.Any(HasText)
+            HasText(settings.StartLayout) || settings.StartFolders.Count > 0 ? "menu Démarrer" : null,
+            settings.Oem is { } oem && new[] { oem.Manufacturer, oem.Model, oem.SupportUrl, oem.SupportPhone, oem.SupportHours, oem.SupportProvider, oem.SupportAppUrl, oem.LogoPath }.Any(HasText)
                 ? "informations du fabricant"
                 : null,
             HasText(settings.Edition) ? $"conversion en {settings.Edition}" : null,

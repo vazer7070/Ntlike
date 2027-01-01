@@ -234,6 +234,12 @@ public sealed partial class SoftwareItemViewModel : StagedItemViewModel, IExecut
         {
             var name = string.IsNullOrWhiteSpace(_model.Name) || _model.Name == initialName ? info.Name : _model.Name;
             var arguments = string.IsNullOrWhiteSpace(_model.Arguments) && info.Kind == _model.Kind ? info.Arguments : _model.Arguments;
+            if (info.IsPerUser && _model.Phase == PostSetupPhase.SetupComplete)
+            {
+                // Avant toute session, il irait dans le profil de SYSTEM.
+                Phase = PostSetupPhase.EveryUserFirstLogon;
+            }
+
             if (name != _model.Name || arguments != _model.Arguments)
             {
                 _model.Name = name;

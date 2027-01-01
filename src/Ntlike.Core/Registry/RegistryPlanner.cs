@@ -2,11 +2,13 @@ using System.Globalization;
 using System.Text;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Commands;
+using Ntlike.Core.Components;
 using Ntlike.Core.Components.Bundles;
 using Ntlike.Core.Files;
 using Ntlike.Core.Planning;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Reports;
+using Ntlike.Core.Unattend;
 using Ntlike.Core.Utilities;
 using Ntlike.Core.Validation;
 
@@ -162,6 +164,22 @@ public static class RegistryPlanner
             sources.Add("informations OEM");
         }
 
+        if (AddStartFolders(context, batch))
+        {
+            sources.Add("menu Démarrer");
+        }
+
+        if (AddAppsReturnPolicy(context, batch))
+        {
+            sources.Add("applications retirées");
+        }
+
+        if (context.Preset.Unattend.RemoveExisting
+            && batch.Add([new RegistryOperation { Kind = RegistryOperationKind.DeleteValue, Key = ImageAnswerFiles.RegistryKey, Name = ImageAnswerFiles.RegistryValue, OnlyIfKeyExists = true }], "unattend.removeExisting") > 0)
+        {
+            sources.Add("ancien fichier de réponses");
+        }
+
         if (batch.UserClasses.Count > 0)
         {
             context.Contributions.UserFirstLogonHooks.Add(UserClassesHookBuilder.CreateHook(batch.UserClasses));
@@ -225,6 +243,8 @@ public static class RegistryPlanner
         AddRegFiles(context, batch);
         AddCustomOperations(context, batch);
         AddOem(context, batch);
+        AddStartFolders(context, batch);
+        AddAppsReturnPolicy(context, batch);
         return batch.Online;
     }
 
@@ -343,6 +363,8 @@ public static class RegistryPlanner
         Add("SupportURL", oem.SupportUrl);
         Add("SupportPhone", oem.SupportPhone);
         Add("SupportHours", oem.SupportHours);
+        Add("SupportProvider", oem.SupportProvider);
+        Add("SupportAppURL", oem.SupportAppUrl);
         if (!string.IsNullOrWhiteSpace(oem.LogoPath))
         {
             Add("Logo", OemLogoRuntimePath);
@@ -778,6 +800,83 @@ public static class RegistryPlanner
 
         return any;
     }
+
+    private static bool AddStartFolders(PlanContext context, OperationBatch batch)
+    {
+        const string Path = "settings.startFolders";
+        if (StartFolders.Operation(context.Preset.Settings?.StartFolders ?? []) is not { } operation)
+        {
+            return false;
+        }
+
+        var target = context.RequireTarget();
+        if ((target.Build ?? target.Info?.Build) is < StartFolders.FirstBuild and var build)
+        {
+            context.AddOnce(
+                IssueSeverity.Warning,
+                RegistryIssueCodes.StartFoldersUnsupported,
+                "Dossiers du menu Démarrer sans effet avant Windows 11.",
+                Path,
+                $"{target.Label} : build {build}.");
+            return false;
+        }
+
+        if (batch.Add([operation], Path, comment: "Dossiers du menu Démarrer") == 0)
+        {
+            return false;
+        }
+
+        batch.Report.Add(new ReportEntry(ReportSections.Settings, ReportStatus.Changed, "Dossiers du menu Démarrer"));
+        return true;
+    }
+
+    private static bool AddAppsReturnPolicy(PlanContext context, OperationBatch batch)
+    {
+        const string Path = "components.blockAppsReturn";
+        if (context.Preset.Components?.BlockAppsReturn != true || AppsReturnPolicy.Families(context.Preset, InstalledApps(context)) is not { Count: > 0 } families)
+        {
+            return false;
+        }
+
+        var target = context.RequireTarget();
+        var build = target.Build ?? target.Info?.Build;
+        if (AppsReturnPolicy.NeedsUpdate(context.Preset, build, target.Info))
+        {
+            context.AddOnce(
+                IssueSeverity.Warning,
+                ComponentIssueCodes.AppsReturnUnsupported,
+                "Windows 11 24H2 ne bloque le retour des applications qu'après sa mise à jour d'avril 2026.",
+                Path,
+                $"{target.Label} : {build}.{target.Info!.ServicePackBuild} ; il faut {AppsReturnPolicy.FirstBuild}.{AppsReturnPolicy.FirstRevision} ou plus récent.");
+        }
+
+        if (!AppsReturnPolicy.AppliesTo(build, target.Info))
+        {
+            context.AddOnce(
+                IssueSeverity.Warning,
+                ComponentIssueCodes.AppsReturnUnsupported,
+                "Le retour des applications ne se bloque que sur Windows 11 24H2 ou plus récent, Entreprise ou Éducation.",
+                Path,
+                $"{target.Label} ({WindowsEditions.Describe(target.Info)}).");
+            return false;
+        }
+
+        if (batch.Add(AppsReturnPolicy.Operations(families), Path, comment: "Retour des applications bloqué") == 0)
+        {
+            return false;
+        }
+
+        batch.Report.Add(new ReportEntry(ReportSections.Settings, ReportStatus.Changed, "Retour des applications bloqué") { Detail = string.Join(", ", families) });
+        return true;
+    }
+
+    /// <summary>Noms écrits dans les paquets d'applications que le preset installe.</summary>
+    private static IEnumerable<string> InstalledApps(PlanContext context) =>
+        (context.Preset.Features?.AddAppx ?? []).Where(a => a is { Enabled: true }).Select(a => a.PackagePath)
+            .Concat((context.Preset.PostSetup?.Software ?? []).Where(s => s is { Enabled: true, Kind: SoftwareKind.Msix }).Select(s => s.Source))
+            .Select(p => PlanningSupport.ExpandPath(context, p, out _))
+            .Select(p => p is null ? null : context.Inputs.ReadAppName(p))
+            .OfType<string>();
 
     private static bool AddOem(PlanContext context, OperationBatch batch)
     {

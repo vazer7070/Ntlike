@@ -3,6 +3,7 @@ using Ntlike.App.Services.Remove;
 using Ntlike.App.ViewModels.Shared;
 using Ntlike.Core.Catalog;
 using Ntlike.Core.Components.Bundles;
+using Ntlike.Core.Inventory;
 
 namespace Ntlike.App.ViewModels.Remove;
 
@@ -47,7 +48,7 @@ public sealed partial class ComponentRow : ObservableObject
     public string Identity { get; }
 
     /// <summary>Nom qui reste le même d'une image à l'autre : sans la version, avec la langue.</summary>
-    public string FavoriteId => Group + ":" + (Identity.Split('~') is { Length: >= 5 } parts ? $"{parts[0]}~{parts[3]}".TrimEnd('~') : Identity.Split('~')[0]);
+    public string FavoriteId => Group + ":" + (Group == ComponentGroup.SystemApp && ShellPart.Find(Identity) is { } shellPart ? shellPart.Pattern : Identity.Split('~') is { Length: >= 5 } parts ? $"{parts[0]}~{parts[3]}".TrimEnd('~') : Identity.Split('~')[0]);
 
     public string? Description { get; init; }
 

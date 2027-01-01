@@ -249,7 +249,7 @@ internal static partial class PostSetupAnalyzer
                     return null;
                 }
 
-                CheckKindRules(item, label, path, arguments, IsFromUser(context, index), sink);
+                CheckKindRules(item, label, path, arguments, IsFromUser(context, index), msi: null, sink);
                 CheckSysprep(item.Phase, arguments, label, path + ".arguments", sink);
                 return valid
                     ? new PlannedSoftware { Item = item, Index = index, Key = key, DisplayName = name, SuccessExitCodes = codes, Execution = execution, Detection = detection }
@@ -337,7 +337,13 @@ internal static partial class PostSetupAnalyzer
             sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.UnexpectedExtension, $"{label} : extension « {extension} » inattendue pour le type {item.Kind}.", path + ".source", $"Attendu : {string.Join(", ", expected)}.");
         }
 
-        CheckKindRules(item, label, path, arguments, IsFromUser(context, index), sink);
+        var msi = item.Kind == SoftwareKind.Msi && extension == ".msi" && localSource is not null && !UsesBuildTimeToken(source) ? context.Inputs.ReadMsi(localSource) : null;
+        CheckKindRules(item, label, path, arguments, IsFromUser(context, index), msi, sink);
+        if (item.Phase == PostSetupPhase.SetupComplete && msi?.IsOnlyPerUser(arguments) == true)
+        {
+            sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.PerUserBeforeSession, $"{label} : ce paquet s'installe pour un seul utilisateur, avant toute session.", path + ".phase", "Choisissez la première session de chaque utilisateur.");
+        }
+
         if (item.Kind is SoftwareKind.Command or SoftwareKind.Exe or SoftwareKind.PowerShell)
         {
             var text = fileName + " " + arguments;
@@ -389,7 +395,8 @@ internal static partial class PostSetupAnalyzer
     /// <summary>Faux pour un programme de Microsoft que NTLike ajoute lui-même : lancé tel quel, il ne demande rien.</summary>
     private static bool IsFromUser(PlanContext context, int index) => index < (context.Preset.PostSetup?.Software?.Count ?? 0);
 
-    private static void CheckKindRules(SoftwareItem item, string label, string path, string? arguments, bool isFromUser, IssueSink sink)
+    /// <param name="msi">Ce que le .msi dit de lui-même, s'il se lit.</param>
+    private static void CheckKindRules(SoftwareItem item, string label, string path, string? arguments, bool isFromUser, MsiPackage? msi, IssueSink sink)
     {
         switch (item.Kind)
         {
@@ -409,11 +416,15 @@ internal static partial class PostSetupAnalyzer
             sink.Add(IssueSeverity.Info, PostSetupIssueCodes.MsixPerUser, $"{label} : hors SetupComplete, le paquet MSIX est installé pour l'utilisateur seulement.", path + ".phase", "Il est provisionné pour tous si le script est élevé.");
         }
 
-        if (item.Phase == PostSetupPhase.EveryUserFirstLogon && item.Kind is SoftwareKind.Msi or SoftwareKind.Exe)
+        if (item.Phase == PostSetupPhase.EveryUserFirstLogon && item.Kind is SoftwareKind.Msi or SoftwareKind.Exe && !IsPerUserMsi(item, msi))
         {
             sink.Add(IssueSeverity.Warning, PostSetupIssueCodes.ElevationRequiredForEveryUser, $"{label} : cette phase s'exécute sans élévation, seule une installation par utilisateur réussit.", path + ".phase");
         }
     }
+
+    /// <summary>Le paquet s'installe pour le seul utilisateur, sans élévation ; sans <paramref name="package"/>, seuls les arguments le disent.</summary>
+    internal static bool IsPerUserMsi(SoftwareItem item, MsiPackage? package = null) =>
+        item.Kind == SoftwareKind.Msi && (package ?? MsiPackage.Unknown).IsPerUser(item.Arguments);
 
     private static PlannedScript? AnalyzeScript(PlanContext context, ScriptItem item, int index, int number, IssueSink sink)
     {

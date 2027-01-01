@@ -171,6 +171,7 @@
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
             <Button Content="Rétablir" Command="{Binding RestoreCommand}" />
             <Button Content="Conserver" Margin="8,0,0,0" Command="{Binding KeepCommand}" />
+            <Button Content="Activer" Margin="8,0,0,0" Command="{Binding EnableCommand}" />
             <Button Content="Désactiver" Margin="8,0,0,0" Command="{Binding DisableCommand}" />
             <Button Content="Retirer" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" Command="{Binding RemoveCommand}" />
           </StackPanel>

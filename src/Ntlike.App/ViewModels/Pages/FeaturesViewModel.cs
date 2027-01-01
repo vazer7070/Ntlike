@@ -28,6 +28,8 @@ public sealed partial class FeaturesViewModel : PageViewModel
     /// <summary>Première build sans la fonctionnalité .NET Framework 3.5.</summary>
     private const int NetFx3InstallerBuild = 28000;
 
+    private const string SysmonFeature = "Sysmon";
+
     private readonly IDialogService _dialogs;
     private readonly IPlanInputs _inputs;
     private readonly ActivityLog _log;
@@ -95,6 +97,17 @@ public sealed partial class FeaturesViewModel : PageViewModel
         {
             Label = "Programme .NET Framework 3.5",
             FileFilter = "Programmes (*.exe)|*.exe|Tous les fichiers (*.*)|*.*",
+        };
+        SysmonConfiguration = new PathFieldViewModel(
+            () => session.Preset.Features.SysmonConfiguration,
+            value => session.Preset.Features.SysmonConfiguration = value,
+            session.MarkDirty,
+            dialogs,
+            () => IntegrationPaths.FromSession(session))
+        {
+            Label = "Configuration de Sysmon",
+            Placeholder = "Configuration d'origine",
+            FileFilter = "Fichiers XML (*.xml)|*.xml|Tous les fichiers (*.*)|*.*",
         };
         EnableNames = new StringListEditorViewModel(() => session.Preset.Features.EnableFeatures, ListsEdited, ValidateName)
         {
@@ -176,6 +189,14 @@ public sealed partial class FeaturesViewModel : PageViewModel
     /// <summary>L'image demande ce programme, ou le preset le nomme.</summary>
     public bool ShowsNetFx3Installer => Build is >= NetFx3InstallerBuild || !string.IsNullOrWhiteSpace(Options.NetFx3Installer);
 
+    /// <summary>Fichier XML de Sysmon.</summary>
+    public PathFieldViewModel SysmonConfiguration { get; }
+
+    /// <summary>Le preset active Sysmon, ou le règle déjà.</summary>
+    public bool ShowsSysmon => Options.StartSysmon || !string.IsNullOrWhiteSpace(Options.SysmonConfiguration) || EnablesSysmon;
+
+    private bool EnablesSysmon => Options.EnableFeatures.Any(n => SysmonFeature.Equals(n?.Trim(), StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Le dossier source est celui du support (<c>sources\sxs</c>).</summary>
     public bool UsesDefaultSource => WinPath.EqualsPath(IntegrationPaths.Clean(Source.Text), FeatureOptionsDefaults.FeatureSource);
 
@@ -206,6 +227,22 @@ public sealed partial class FeaturesViewModel : PageViewModel
                 Options.LimitAccess = value;
                 Session.MarkDirty();
                 OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>Lance <c>sysmon -i</c> au premier démarrage.</summary>
+    public bool StartSysmon
+    {
+        get => Options.StartSysmon;
+        set
+        {
+            if (Options.StartSysmon != value)
+            {
+                Options.StartSysmon = value;
+                Session.MarkDirty();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowsSysmon));
             }
         }
     }
@@ -261,6 +298,8 @@ public sealed partial class FeaturesViewModel : PageViewModel
     {
         Source.Reload();
         NetFx3Installer.Reload();
+        SysmonConfiguration.Reload();
+        OnPropertyChanged(nameof(StartSysmon));
         EnableNames.Reload();
         DisablePatterns.Reload();
         OnPropertyChanged(nameof(LimitAccess));
@@ -283,9 +322,15 @@ public sealed partial class FeaturesViewModel : PageViewModel
     private void BuildRows()
     {
         OnPropertyChanged(nameof(ShowsNetFx3Installer));
+        OnPropertyChanged(nameof(ShowsSysmon));
         var rows = _imageFeatures is { } features
             ? features.Select(f => CreateRow([f.Name], CatalogMatcher.FindEntry(f), f.State, StateLabel(f.State) ?? f.RawState ?? "Inconnu")).ToList()
             : FeatureCatalog.Default.ForBuild(Build).Select(e => CreateRow(e.NamePatterns, e, UsualState(e), StateLabel(UsualState(e)) ?? "Selon l'édition")).ToList();
+        if (_imageFeatures is not null && CatalogMatcher.FindFeature(SysmonFeature) is { } sysmon && ComesWithUpdates(sysmon) && !rows.Any(r => IsNamed(r, SysmonFeature)))
+        {
+            rows.Add(CreateRow(sysmon.NamePatterns, sysmon, null, "Par les mises à jour"));
+        }
+
         foreach (var name in Options.EnableFeatures.Concat(Components.DisableFeatures.Select(PatternEditing.Bare))
                      .Where(n => !string.IsNullOrWhiteSpace(n) && !Wildcard.HasWildcards(n))
                      .Select(n => n.Trim())
@@ -310,6 +355,11 @@ public sealed partial class FeaturesViewModel : PageViewModel
         List.SetRows(rows.OrderBy(r => EntryOf(r) is null).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase));
         RefreshSummary();
     }
+
+    /// <summary>Windows n'a Sysmon qu'avec les mises à jour cumulatives de 2026 : celles du preset l'apportent avant son activation.</summary>
+    private bool ComesWithUpdates(FeatureCatalogEntry? entry) =>
+        entry is not null && entry.NamePatterns.Contains(SysmonFeature, StringComparer.OrdinalIgnoreCase) && entry.AppliesToBuild(Build)
+        && (Session.Preset.Updates.Online.Enabled || Session.Preset.Updates.Packages.Any(p => p.Enabled));
 
     private static ContentRow CreateRow(IReadOnlyList<string> names, FeatureCatalogEntry? entry, FeatureState? state, string stateText) =>
         new(names, entry?.Name ?? names[0])
@@ -381,6 +431,8 @@ public sealed partial class FeaturesViewModel : PageViewModel
         Session.MarkDirty();
         EnableNames.Reload();
         DisablePatterns.Reload();
+        ShowsOptions |= EnablesSysmon && !Options.StartSysmon && rows.Any(r => IsNamed(r, SysmonFeature));
+        OnPropertyChanged(nameof(ShowsSysmon));
         RefreshChoices();
         CheckSource(CheckDelay);
     }
@@ -479,7 +531,7 @@ public sealed partial class FeaturesViewModel : PageViewModel
         {
             RowChoice.Conflict => "À la fois activée et désactivée : décochez l'une des deux cases.",
             RowChoice.Added when _imageFeatures is null && entry is not null && !entry.AppliesToBuild(Build) => $"N'existe pas dans la build {Build}.",
-            RowChoice.Added when _imageFeatures is not null && StateOf(row) is null => "Absente de l'image : l'activation échouera.",
+            RowChoice.Added when _imageFeatures is not null && StateOf(row) is null && !ComesWithUpdates(entry) => "Absente de l'image : l'activation échouera.",
             RowChoice.Added when IsNamed(row, "NetFx3") && _sourceFindings.FirstOrDefault(f => f.Severity >= IssueSeverity.Warning) is { } finding => finding.Message,
             RowChoice.Added when disabledParent is not null => $"« {disabledParent.Name} », qui la contient, est désactivée.",
             RowChoice.Added when IsObsolete(row) => "Obsolète et peu sûre.",

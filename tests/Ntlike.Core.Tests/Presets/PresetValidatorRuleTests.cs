@@ -119,6 +119,22 @@ public class PresetValidatorRuleTests
             p.Components.Protect.Add("printing");
             p.Services.Changes.Add(new ServiceChange { Name = "Spooler", StartMode = ServiceStartMode.Disabled });
         }, "services.changes[0]"),
+        ["COMP-128 Sysmon sans sa fonctionnalité"] = new("NTL-COMP-128", Warning, p => p.Features.StartSysmon = true, "features.startSysmon"),
+        ["COMP-129 deux Sysmon"] = new("NTL-COMP-129", Warning, p =>
+        {
+            p.Features.EnableFeatures.Add("Sysmon");
+            p.PostSetup.Software.Add(new SoftwareItem { Name = "Sysmon", Kind = SoftwareKind.Winget, PackageId = "Microsoft.Sysinternals.Sysmon" });
+        }, "postSetup.software[0]"),
+        ["COMP-131 retour d'aucune application connue"] = new("NTL-COMP-131", Warning, p =>
+        {
+            p.Components.BlockAppsReturn = true;
+            p.Components.RemoveAppx.Add("Microsoft.BingSearch*");
+        }, "components.blockAppsReturn"),
+        ["COMP-130 tâche activée et supprimée"] = new("NTL-COMP-130", Warning, p =>
+        {
+            p.Components.RemoveTasks.Add(@"\Microsoft\Windows\Maps\*");
+            p.Components.EnableTasks.Add(@"\Microsoft\Windows\Maps\MapsUpdateTask");
+        }, "components.enableTasks[0]"),
         ["COMP-114 WebView2"] = new("NTL-COMP-114", Warning, p => p.Components.RemovePackages.Add("*WebView2*"), "components.removePackages[0]"),
         ["COMP-115 lien de compatibilité"] = new("NTL-COMP-115", Error, p => p.Components.RemovePaths.Add(@"Documents and Settings\Contoso"), "components.removePaths[0]"),
         ["COMP-116 ensemble inconnu"] = new("NTL-COMP-116", Warning, p => p.Components.RemoveBundles.Add("tout"), "components.removeBundles[0]"),
@@ -175,6 +191,8 @@ public class PresetValidatorRuleTests
         ["REG-111 BypassNRO récent"] = new("NTL-REG-111", Warning, p => p.Registry.Tweaks.Add("oobe.bypass-nro"), "registry.tweaks[0]", Build26200),
         ["SVC-101 nom vide"] = new("NTL-SVC-101", Error, p => p.Services.Changes.Add(new ServiceChange { Name = "" }), "services.changes[0].name"),
         ["SVC-102 nom invalide"] = new("NTL-SVC-102", Error, p => p.Services.Changes.Add(new ServiceChange { Name = @"Services\DiagTrack" }), "services.changes[0].name"),
+        ["SVC-101 dépendance retirée sans service"] = new("NTL-SVC-101", Error, p => p.Services.RemoveDependencies.Add(new ServiceDependencyRemoval { Dependencies = ["Spooler"] }), "services.removeDependencies[0].name"),
+        ["SVC-102 dépendance invalide"] = new("NTL-SVC-102", Error, p => p.Services.RemoveDependencies.Add(new ServiceDependencyRemoval { Name = "Fax", Dependencies = [@"a\b"] }), "services.removeDependencies[0].dependencies[0]"),
         ["SVC-103 doublon"] = new("NTL-SVC-103", Warning, p => p.Services.Changes.AddRange([new ServiceChange { Name = "DiagTrack" }, new ServiceChange { Name = "diagtrack", StartMode = ServiceStartMode.Manual }]), "services.changes[1].name"),
         ["SVC-104 service critique"] = new("NTL-SVC-104", Warning, p => p.Services.Changes.Add(new ServiceChange { Name = "wuauserv" }), "services.changes[0].startMode"),
         ["SVC-105 démarrage pilote"] = new("NTL-SVC-105", Warning, p => p.Services.Changes.Add(new ServiceChange { Name = "DiagTrack", StartMode = ServiceStartMode.Boot }), "services.changes[0].startMode"),
@@ -343,7 +361,8 @@ public class PresetValidatorRuleTests
             p.Unattend.CustomAnswerFile = @"C:\Reponses\autounattend.xml";
             p.PostSetup.Software.Add(Msi("Lecteur", phase: PostSetupPhase.FirstLogon));
         }, "postSetup"),
-        ["POST-111 installateur par utilisateur"] = new("NTL-POST-111", Warning, p => p.PostSetup.Software.Add(Msi("Lecteur", phase: PostSetupPhase.EveryUserFirstLogon)), "postSetup.software[0].phase"),
+        ["POST-137 paquet par utilisateur avant toute session"] = new("NTL-POST-137", Warning, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "Notes", Kind = SoftwareKind.Msi, Source = @"D:\notes.msi", Arguments = "MSIINSTALLPERUSER=1" }), "postSetup.software[0].phase"),
+        ["POST-111 installateur par utilisateur"] = new("NTL-POST-111", Warning, p => p.PostSetup.Software.Add(new SoftwareItem { Name = "Lecteur", Kind = SoftwareKind.Exe, Source = @"C:\Logiciels\lecteur.exe", Arguments = "/S", Phase = PostSetupPhase.EveryUserFirstLogon }), "postSetup.software[0].phase"),
         ["POST-112 délai illimité"] = new("NTL-POST-112", Warning, p => { var s = Msi("Lecteur"); s.TimeoutMinutes = 0; p.PostSetup.Software.Add(s); }, "postSetup.software[0].timeoutMinutes"),
         ["POST-112 délai illimité d'un script"] = new("NTL-POST-112", Warning, p => p.PostSetup.Scripts.Add(new ScriptItem { Name = "Long", Content = "Write-Output 1", TimeoutMinutes = 0 }), "postSetup.scripts[0].timeoutMinutes"),
         ["POST-113 codes de sortie"] = new("NTL-POST-113", Warning, p => { var s = Msi("Lecteur"); s.SuccessExitCodes.Clear(); p.PostSetup.Software.Add(s); }, "postSetup.software[0].successExitCodes"),

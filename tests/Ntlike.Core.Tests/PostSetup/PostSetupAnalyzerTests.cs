@@ -67,6 +67,7 @@ public class PostSetupAnalyzerTests
     [InlineData(PostSetupIssueCodes.WingetUnsupportedBuild, IssueSeverity.Warning, "winget-1803")]
     [InlineData(PostSetupIssueCodes.PowerShellTooOld, IssueSeverity.Warning, "server-2012")]
     [InlineData(PostSetupIssueCodes.ElevationRequiredForEveryUser, IssueSeverity.Warning, "installation-machine-utilisateur")]
+    [InlineData(PostSetupIssueCodes.PerUserBeforeSession, IssueSeverity.Warning, "msi-utilisateur")]
     [InlineData(PostSetupIssueCodes.UrlWithCredentials, IssueSeverity.Error, "url-identifiants")]
     [InlineData(PostSetupIssueCodes.ScriptKindMismatch, IssueSeverity.Warning, "script-extension")]
     [InlineData(PostSetupIssueCodes.FirstLogonContext, IssueSeverity.Info, "premiere-session")]
@@ -103,6 +104,68 @@ public class PostSetupAnalyzerTests
             Assert.DoesNotContain('\n', i.Message);
         });
     }
+
+    /// <summary>
+    /// Un paquet fait pour un seul utilisateur ne fixe pas <c>ALLUSERS</c> et se dit installable sans élévation (bit 3 du « Word Count ») ;
+    /// un paquet à deux usages (<c>ALLUSERS=2</c>) sert aussi à tous. Les arguments l'emportent sur le paquet.
+    /// </summary>
+    [Theory]
+    [InlineData(10, null, null, null, true, true)]
+    [InlineData(2, null, null, null, false, false)]
+    [InlineData(2, null, "1", null, false, false)]
+    [InlineData(10, "1", null, null, false, false)]
+    [InlineData(2, "2", "1", null, true, false)]
+    [InlineData(2, "2", null, null, false, false)]
+    [InlineData(10, null, null, "/qn ALLUSERS=1", false, false)]
+    [InlineData(2, "2", "1", "allusers=\"1\"", false, false)]
+    [InlineData(2, null, null, "ALLUSERS=2 MSIINSTALLPERUSER=1", true, true)]
+    [InlineData(2, "2", null, "MSIINSTALLPERUSER=1", true, true)]
+    [InlineData(2, null, null, "SERVER=srv ALLUSERS=\"\"", true, true)]
+    public void Msi_ForOneUser_IsReadFromThePackageAndItsArguments(int wordCount, string? allUsers, string? perUser, string? arguments, bool perUserHere, bool onlyPerUser)
+    {
+        var properties = new Dictionary<string, string>();
+        if (perUser is not null)
+        {
+            properties["MSIINSTALLPERUSER"] = perUser;
+        }
+
+        if (allUsers is not null)
+        {
+            properties["ALLUSERS"] = allUsers;
+        }
+
+        var package = new MsiPackage(properties, wordCount);
+        Assert.Equal((perUserHere, onlyPerUser), (package.IsPerUser(arguments), package.IsOnlyPerUser(arguments)));
+    }
+
+    [Fact]
+    public void Msi_Summary_TellsWhetherThePackageNeedsElevation()
+    {
+        var user = MsiDatabase.Read(File.OpenRead(Sample));
+        Assert.Equal((10, "Contoso Inventaire"), (user.WordCount, user.Properties["ProductName"]));
+        Assert.True(user.IsOnlyPerUser(null));
+        Assert.Equal(0, MsiDatabase.Read(new MemoryStream(new byte[2000])).WordCount);
+    }
+
+    /// <summary>À la session de chaque utilisateur, seul un paquet qui a besoin d'un administrateur est signalé.</summary>
+    [Theory]
+    [InlineData(true, null, false)]
+    [InlineData(true, "ALLUSERS=1", true)]
+    [InlineData(false, null, true)]
+    [InlineData(false, "MSIINSTALLPERUSER=1", false)]
+    public void Msi_ForEachUser_IsOnlyReportedWhenItNeedsElevation(bool readable, string? arguments, bool warned)
+    {
+        var preset = NewPreset();
+        preset.PostSetup.Software.Add(new SoftwareItem { Name = "Notes", Kind = SoftwareKind.Msi, Source = @"D:\notes.msi", Arguments = arguments, Phase = PostSetupPhase.EveryUserFirstLogon });
+        var inputs = new InMemoryPlanInputs().AddBytes(@"D:\notes.msi", readable ? File.ReadAllBytes(Sample) : [0]);
+
+        var issues = PostSetupPlanner.Preview(Context(preset, inputs: inputs)).Issues;
+
+        Assert.Equal(warned, issues.Any(i => i.Code == PostSetupIssueCodes.ElevationRequiredForEveryUser));
+        Assert.DoesNotContain(issues, i => i.Code == PostSetupIssueCodes.PerUserBeforeSession);
+    }
+
+    private static string Sample => Path.Combine(AppContext.BaseDirectory, "TestData", "Software", "utilisateur.msi");
 
     [Fact]
     public void Scenario_CoversEveryIssueCode()
@@ -607,6 +670,10 @@ public class PostSetupAnalyzerTests
                 break;
             case "installation-machine-utilisateur":
                 Add(Exe("7-Zip", phase: PostSetupPhase.EveryUserFirstLogon));
+                break;
+            case "msi-utilisateur":
+                inputs = new InMemoryPlanInputs().AddBytes(@"D:\utilisateur.msi", File.ReadAllBytes(Sample));
+                Add(new SoftwareItem { Name = "Notes", Kind = SoftwareKind.Msi, Source = @"D:\utilisateur.msi" });
                 break;
             case "url-identifiants":
                 Add(Exe("Privé", "https://utilisateur:motdepasse@download.example.org/setup.exe"));

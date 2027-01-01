@@ -214,7 +214,8 @@ internal sealed class InstalledSandbox : IDisposable
             }
             if ($ClassName -eq 'SoftwareLicensingService') { return [pscustomobject]@{ Class = $ClassName } }
             $entry = $TestState.cim.PSObject.Properties[$ClassName]; if ($entry) { $entry.Value } }
-        function Get-Service { [CmdletBinding()] param([string]$Name) if ([Ntlike.Offline.Registry]::Exists('SYSTEM\ControlSet001\Services\' + $Name)) { [pscustomobject]@{ Name = $Name } } }
+        function Get-Service { [CmdletBinding()] param([string]$Name) foreach ($n in [Ntlike.Offline.Registry]::SubKeys('SYSTEM\ControlSet001\Services')) { if ($n -like $Name) { [pscustomobject]@{ Name = $n; Status = $(if (@($TestState.stopped) -contains $n) { 'Stopped' } else { 'Running' }) } } } }
+        function Start-Service { [CmdletBinding()] param([string]$Name) $TestState.stopped = @($TestState.stopped | Where-Object { $_ -ne $Name }); Write-TestCall ('démarre ' + $Name) }
         function Stop-Service { [CmdletBinding()] param([string]$Name, [switch]$Force) Write-TestCall ('arrête ' + $Name) }
         function Get-NtlScheduledTasks { $TestState.tasks }
         function New-Object {
@@ -377,6 +378,7 @@ internal sealed class InstalledSandbox : IDisposable
         ["without"] = new JsonArray(),
         ["lists"] = new JsonArray(),
         ["update"] = new JsonArray(),
+        ["stopped"] = new JsonArray(),
     };
 
     public string Calls => File.Exists(_ps.PathOf("appels.txt")) ? File.ReadAllText(_ps.PathOf("appels.txt")) : string.Empty;

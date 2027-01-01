@@ -103,6 +103,9 @@ public static class UnattendIssueCodes
     public const string InvalidCharacters = "NTL-UNATT-087";
     public const string DeviceCleanupWithoutPersist = "NTL-UNATT-088";
     public const string FragmentInvalid = "NTL-UNATT-089";
+
+    /// <summary>Avertissement : un fichier de réponses met Windows en mode S.</summary>
+    public const string SModeRequired = "NTL-UNATT-182";
 }
 
 /// <summary>

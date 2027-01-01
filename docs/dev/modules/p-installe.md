@@ -101,7 +101,7 @@ la fait qu'une fois par plan, puis refait l'action une fois. Avertissement avec 
 
 `components.removeAgain` écrit `Setup\NTLike\Installed\Installed.ps1` et enregistre `\NTLike\Keep` (SYSTEM) : cinq minutes après le démarrage, et quinze après
 un paquet installé (journal « Installation » de la pile de maintenance, 2) ou une mise à jour (client Windows Update, 19). `Again` attend la fin de TiWorker,
-refait les seuls retraits et note la version dans `state.json` ; avec `-IfUpdated`, celle de la tâche, seulement si la version a changé ou après un échec. Snapins FOG : `FogInstalledSnapin`, jamais associés aux groupes du preset.
+refait les seuls retraits (rien n'est ajouté, réglé, démarré ni activé : ni Sysmon, ni `enableTasks`) et note la version dans `state.json` ; avec `-IfUpdated`, celle de la tâche, seulement si la version a changé ou après un échec. Snapins FOG : `FogInstalledSnapin`, jamais associés aux groupes du preset.
 
 ## Réparer
 

@@ -44,6 +44,63 @@ public class FeaturesViewModelTests
     ]);
 
     [Fact]
+    public void ActivatingSysmonOffersToStartIt() => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        var page = Open(host);
+        await page.OnActivatedAsync();
+        Assert.False(page.ShowsSysmon);
+
+        Item(page, "Sysmon").IsAdded = true;
+        Assert.True(page.ShowsSysmon);
+        Assert.True(page.ShowsOptions);
+
+        page.StartSysmon = true;
+        page.SysmonConfiguration.Text = @"D:\regles.xml";
+        Assert.Equal(["Sysmon"], host.Session.Preset.Features.EnableFeatures);
+        Assert.True(host.Session.Preset.Features.StartSysmon);
+        Assert.Equal(@"D:\regles.xml", host.Session.Preset.Features.SysmonConfiguration);
+    });
+
+    /// <summary>Une image plus ancienne n'a pas Sysmon : il vient avec les mises à jour du preset.</summary>
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, false, true)]
+    public void SysmonComesWithTheUpdatesOfThePreset(bool updates, bool named, bool files) => UiThread.Run(async () =>
+    {
+        using var host = new IntegrateHost();
+        AddImageFeatures(host);
+        var page = Open(host, p =>
+        {
+            p.Updates.Online.Enabled = updates && !files;
+            if (files)
+            {
+                p.Updates.Packages.Add(new UpdatePackage { Path = @"D:\Correctifs" });
+            }
+
+            if (named)
+            {
+                p.Features.EnableFeatures.Add("Sysmon");
+            }
+        });
+        host.WithMountedImage();
+
+        await page.OnActivatedAsync();
+
+        Assert.Equal(updates || named, page.List.Find("Sysmon") is not null);
+        if (!updates && !named)
+        {
+            return;
+        }
+
+        Item(page, "Sysmon").IsAdded = true;
+        Assert.Equal(updates ? "Par les mises à jour" : "Absente", Item(page, "Sysmon").State);
+        Assert.Equal(updates, Item(page, "Sysmon").Warning is null);
+    });
+
+    [Fact]
     public void WithoutImageTheCatalogIsShown() => UiThread.Run(async () =>
     {
         using var host = new IntegrateHost();

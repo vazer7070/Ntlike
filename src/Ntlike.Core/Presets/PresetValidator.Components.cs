@@ -107,6 +107,23 @@ public static partial class PresetValidator
                 }
             }
 
+            var sysmon = (features.EnableFeatures ?? []).FindIndex(f => Sysmon.FeatureName.Equals(f?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (features.StartSysmon && sysmon < 0)
+            {
+                Report(IssueSeverity.Warning, "NTL-COMP-128", "features.startSysmon", "Sysmon est démarré, mais sa fonctionnalité n'est pas activée.", "Sans elle, sysmon.exe manque, sauf si l'image l'a déjà.");
+            }
+
+            if (sysmon >= 0 || features.StartSysmon)
+            {
+                foreach (var (i, item) in Items(P.PostSetup?.Software))
+                {
+                    if (item.Enabled && Sysmon.IsStandalone(item))
+                    {
+                        Report(IssueSeverity.Warning, "NTL-COMP-129", Index("postSetup.software", i), "Le Sysmon de Sysinternals ne fonctionne pas à côté de celui de Windows.", "Microsoft demande de désinstaller l'un avant d'activer l'autre.");
+                    }
+                }
+            }
+
             var removed = RemovalPatterns.Parse(Removals.Components?.RemoveCapabilities);
             foreach (var (i, capability) in Items(features.AddCapabilities))
             {
@@ -170,6 +187,11 @@ public static partial class PresetValidator
                         RemovalAdvice.KeptSentence(function, kept.Select(k => k.Name)),
                         kept.Count == 1 ? null : string.Join("\n", kept.Select(k => k.Name).Distinct(StringComparer.OrdinalIgnoreCase)));
                 }
+            }
+
+            if (components.BlockAppsReturn && AppsReturnPolicy.Families(effective.Preset).Count == 0)
+            {
+                Report(IssueSeverity.Warning, "NTL-COMP-131", "components.blockAppsReturn", "Aucune application retirée ne fait partie de celles que la stratégie bloque.");
             }
 
             if (effective.Excluded.Count > 0)

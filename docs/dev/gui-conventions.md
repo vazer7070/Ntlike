@@ -150,7 +150,7 @@ L'utilisateur est administrateur. L'interface montre des libellés et des comman
 | `WorkspaceViewModel` | Espace de travail | Source | 20 | — |
 | `InstalledViewModel` | Windows installé | Source | 25 | `deployment.upgrade` ; compare et applique tout le preset |
 | `ComponentsViewModel` | Composants | Remove | 10 | `components` : ensembles, applications, applications système, capacités, paquets, `trimComponentStore` |
-| `TasksViewModel` | Tâches planifiées | Remove | 20 | `components.removeTasks`, `components.disableTasks`, `additions.tasks` |
+| `TasksViewModel` | Tâches planifiées | Remove | 20 | `components.removeTasks`, `components.disableTasks`, `components.enableTasks`, `additions.tasks` |
 | `FilesViewModel` | Fichiers | Remove | 30 | `components.removePaths`, `settings.files`, `settings.oemFolder` |
 | `UpdatesViewModel` | Mises à jour | Integrate | 10 | `updates` |
 | `DriversViewModel` | Pilotes | Integrate | 20 | `drivers` |

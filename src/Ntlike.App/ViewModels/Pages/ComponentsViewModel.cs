@@ -81,7 +81,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         _selectedTab = Tabs[0];
         _outcome = new RemovalOutcome(Session.Preset, _catalogs.Bundles);
         Protections = new ProtectionListViewModel(() => Session.Preset, Changed);
-        Links = new DependencyPanelViewModel(RemoveToo, KeepCauses);
+        Links = new DependencyPanelViewModel(RemoveToo, KeepCauses, Cut);
         ImageStatus = new ImageStatusViewModel(session, messenger);
         Patterns = new PatternListViewModel(
             ComponentGroups.All.Select(g => new PatternSource(
@@ -269,6 +269,13 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     {
         get => Options.RemoveAgain;
         set => SetOption(Options.RemoveAgain, value, v => Options.RemoveAgain = v, nameof(RemoveAgain));
+    }
+
+    /// <summary>Une stratégie empêche Windows et le Store de remettre les applications retirées.</summary>
+    public bool BlockAppsReturn
+    {
+        get => Options.BlockAppsReturn;
+        set => SetOption(Options.BlockAppsReturn, value, v => Options.BlockAppsReturn = v, nameof(BlockAppsReturn));
     }
 
     /// <summary>Retire les anciennes versions des applications et réunit leurs fichiers identiques.</summary>
@@ -492,6 +499,7 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
         OnPropertyChanged(nameof(TrimComponentStore));
         OnPropertyChanged(nameof(CleanApps));
         OnPropertyChanged(nameof(RemoveAgain));
+        OnPropertyChanged(nameof(BlockAppsReturn));
         OnPropertyChanged(nameof(Level));
         RefreshChoices();
         Protections.Arrange();
@@ -658,6 +666,14 @@ public sealed partial class ComponentsViewModel : PageViewModel, IComponentOwner
     private void RemoveToo(IReadOnlyList<DependencyItem> items)
     {
         if (DependencyEdits.Remove(Session.Preset, items, _outcome.IsRemoved))
+        {
+            Changed();
+        }
+    }
+
+    private void Cut(IReadOnlyList<DependencyLink> links)
+    {
+        if (DependencyEdits.Cut(Session.Preset, links))
         {
             Changed();
         }

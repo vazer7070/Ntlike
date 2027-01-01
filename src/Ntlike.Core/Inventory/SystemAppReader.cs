@@ -89,6 +89,7 @@ internal sealed partial class SystemAppReader(ImageFileTree files, ImageHives hi
                 PackageFullName = package.Name,
                 Version = identity.Success ? identity.Groups["version"].Value : null,
                 DisplayName = NameOf(folder, identity.Success ? identity.Groups["name"].Value : package.Name),
+                Applications = ApplicationsOf(folder, family),
             });
         }
 
@@ -100,11 +101,12 @@ internal sealed partial class SystemAppReader(ImageFileTree files, ImageHives hi
                 var path = parent + "\\" + folder.Name;
                 if (!apps.ContainsKey(path) && files.FindFile(path + "\\" + Manifest) is not null)
                 {
-                    var (name, version, _) = ReadManifest(path);
+                    var (name, version, _, _) = ReadManifest(path);
                     apps.Add(path, Describe(path, folder.Name, cancellationToken) with
                     {
                         Version = version,
                         DisplayName = NameOf(path, name ?? folder.Name.Split('_')[0]),
+                        Applications = ApplicationsOf(path, folder.Name),
                     });
                 }
             }
@@ -124,13 +126,16 @@ internal sealed partial class SystemAppReader(ImageFileTree files, ImageHives hi
     }
 
     private string? NameOf(string? path, string identity) =>
-        KnownNames.GetValueOrDefault(identity) ?? (path is null ? null : ReadManifest(path).DisplayName);
+        KnownNames.GetValueOrDefault(identity) ?? ShellPart.Find(identity)?.Title ?? (path is null ? null : ReadManifest(path).DisplayName);
 
-    private (string? Name, string? Version, string? DisplayName) ReadManifest(string folder)
+    private IReadOnlyList<string> ApplicationsOf(string? path, string family) =>
+        path is null || ShellPart.Find(family) is null ? [] : ReadManifest(path).Applications;
+
+    private (string? Name, string? Version, string? DisplayName, IReadOnlyList<string> Applications) ReadManifest(string folder)
     {
         if (files.TryRead(folder + "\\" + Manifest) is not { } content)
         {
-            return default;
+            return (null, null, null, []);
         }
 
         try
@@ -138,16 +143,18 @@ internal sealed partial class SystemAppReader(ImageFileTree files, ImageHives hi
             using var reader = XmlReader.Create(new MemoryStream(content), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             var root = XDocument.Load(reader).Root;
             var identity = root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Identity");
-            var name = root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Properties")?.Elements().FirstOrDefault(e => e.Name.LocalName == "DisplayName")?.Value.Trim();
-            return (
-                (string?)identity?.Attribute("Name"),
-                (string?)identity?.Attribute("Version"),
-                string.IsNullOrEmpty(name) || name.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase) ? null : name);
+            var name = root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Properties")?.Elements().FirstOrDefault(e => e.Name.LocalName == "DisplayName")?.Value;
+            var applications = root?.Elements().Where(e => e.Name.LocalName == "Applications").Elements().Where(e => e.Name.LocalName == "Application")
+                .Select(a => TextOf((string?)a.Elements().FirstOrDefault(e => e.Name.LocalName == "VisualElements")?.Attribute("DisplayName")) ?? (string?)a.Attribute("Id"))
+                .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return ((string?)identity?.Attribute("Name"), (string?)identity?.Attribute("Version"), TextOf(name), applications ?? []);
         }
         catch (XmlException)
         {
-            return default;
+            return (null, null, null, []);
         }
+
+        static string? TextOf(string? text) => string.IsNullOrWhiteSpace(text) || text.Trim().StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase) ? null : text.Trim();
     }
 
     [GeneratedRegex("^(?<name>[^_]+)_(?<version>[0-9.]+)_(?<architecture>[^_]*)_(?<resource>[^_]*)_(?<publisher>[a-z0-9]+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

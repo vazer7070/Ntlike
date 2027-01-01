@@ -237,6 +237,9 @@ public class ProtectionPageTests
         page.RemoveCommand.Execute(null);
         image.Session.Preset.Components.TrimComponentStore = true;
         image.Session.Preset.Components.CleanApps = true;
+        Assert.False(image.Session.Preset.Components.BlockAppsReturn);
+        page.BlockAppsReturn = true;
+        Assert.True(image.Session.Preset.Components.BlockAppsReturn);
         Assert.Null(page.LevelNote);
         Assert.True(page.AllowsOldApps);
 
@@ -372,6 +375,35 @@ public class ProtectionPageTests
         Assert.Equal(RemovalState.Kept, Row(page, "Microsoft.VCLibs.140.00").State);
         Assert.Equal(RemovalState.Removed, Row(page, Store).State);
         Assert.DoesNotContain("Contoso.Poste", page.Links.Warning ?? string.Empty, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void Un_service_demarre_sans_celui_qui_part_si_l_utilisateur_retire_la_dependance() => UiThread.Run(async () =>
+    {
+        using var image = CreateImage();
+        var page = await OpenServicesAsync(image);
+        page.Selection = [page.AllRows.Single(r => r.Name == "Spooler")];
+        Assert.False(page.Links.CanCut);
+        page.RemoveCommand.Execute(null);
+        Assert.Contains("Télécopie", page.Links.Warning, StringComparison.Ordinal);
+        Assert.True(page.Links.CanCut);
+        Assert.Empty(image.Session.Preset.Services.RemoveDependencies);
+
+        page.Links.CutCommand.Execute(null);
+        var removal = Assert.Single(image.Session.Preset.Services.RemoveDependencies);
+        Assert.Equal("Fax", removal.Name);
+        Assert.Equal(["Spooler"], removal.Dependencies);
+        Assert.DoesNotContain("Télécopie", page.Links.Warning ?? string.Empty, StringComparison.Ordinal);
+        Assert.False(page.Links.CanCut);
+        Assert.Null(page.AllRows.Single(r => r.Name == "Spooler").Warning);
+
+        var fax = page.AllRows.Single(r => r.Name == "Fax");
+        Assert.True(fax.IsChosen);
+        Assert.Equal("Sans dépendre de Spooler", fax.Choice);
+        page.Selection = [fax];
+        page.ResetCommand.Execute(null);
+        Assert.Empty(image.Session.Preset.Services.RemoveDependencies);
+        Assert.NotNull(page.AllRows.Single(r => r.Name == "Spooler").Warning);
     });
 
     [Fact]

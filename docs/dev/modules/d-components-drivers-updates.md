@@ -31,7 +31,7 @@ par `PlanContext.Inputs`, et ne produisent que des étapes de plan. Toutes les c
 | `Components/System/**`, `Templates/Components/*.ps1` | Contenu système : planification (`SystemContentPlanner`), scripts, éléments dont Windows dépend (`CriticalContent`). |
 | `Components/ImagePathGuard.cs` | Contrôle des chemins à supprimer de l'image (`ImagePathCheck`, `ImagePathVerdict`). |
 | `Components/ComponentPlanner.cs` | `RemoveComponents`, `EnableFeatures` et `ProvisionApps`. |
-| `Components/ComponentIssueCodes.cs` | Codes `NTL-COMP-001` à `NTL-COMP-020`. |
+| `Components/ComponentIssueCodes.cs` | Codes `NTL-COMP-001` à `NTL-COMP-029`. |
 | `Components/PlanningSupport.cs` (interne) | Aides communes aux trois planificateurs (problèmes sans doublon, chemins, architecture et build connues, scripts CRLF). |
 | `src/Ntlike.Core/Updates/UpdateClassifier.cs` | `UpdateClassifier`, `UpdateFileInfo`, `UpdateKindSource`. |
 | `Updates/UpdateScheduler.cs` (interne) | Calcul pur du calendrier d'intégration d'une image. |
@@ -187,7 +187,7 @@ correspondance. Un élément qui résiste donne une ligne `AVERTISSEMENT : …`,
 |---|---|
 | `components.removeSystemApps` | Clé `InboxApplications` (et `Applications`) d'`AppxAllUserStore`, dossier de l'application ; clé `Deprovisioned` créée pour qu'une mise à niveau ne la remette pas. Motif comparé au dossier, à la famille, au nom complet et à l'identité. |
 | `components.removeTasks` | Fichier de `System32\Tasks`, dossiers devenus vides, clés `Tree`, `Tasks`, `Boot`, `Logon`, `Plain` et `Maintenance` de `TaskCache`. |
-| `components.disableTasks` | Rien dans l'image : les tâches sont désactivées au début et à la fin de la post-installation (`DisableTasks.ps1`), car modifier leur XML hors ligne rendrait fausse l'empreinte gardée par `TaskCache`. |
+| `components.disableTasks`, `components.enableTasks` | Rien dans l'image : les tâches sont désactivées, puis activées, au début et à la fin de la post-installation (`SwitchTasks.ps1`), car modifier leur XML hors ligne rendrait fausse l'empreinte gardée par `TaskCache`. |
 | `services.remove` | Clé du service dans chaque `ControlSet`. Les services qui en dépendent sont signalés. |
 | `drivers.removeInboxDrivers` | Dossier de `DriverStore\FileRepository`, .inf, .pnf et .inf_loc de `Windows\INF`, références de `DriverDatabase` (ruches SYSTEM et DRIVERS). Images de `removeDriverTargets`. |
 | `components.trimComponentStore` | `WinSxS`, sauf les catalogues, les manifestes, la pile de maintenance et les assemblys que les programmes chargent (contrôles communs, GdiPlus, bibliothèques Visual C++…). |
@@ -298,6 +298,15 @@ Pour ajouter un ensemble : noms relevés dans une image, motifs précis (aucun a
   (`NTL-COMP-011`) ou refusé (`NTL-COMP-010`). Sans source, l'ajout hors ligne échoue généralement (`NTL-COMP-013`).
   Quand une mise à jour cumulative est intégrée dans l'édition, les capacités sont ajoutées avant elle (comme les
   fonctionnalités à la demande), par `IntegrateUpdates`.
+- **Sysmon** (`startSysmon`, `Components/Sysmon.cs`) : la fonctionnalité `Sysmon` n'enregistre rien avant `sysmon -i [fichier]`, lancé au premier
+  démarrage, ou par la correction d'un Windows installé, si aucun service `sysmon*` n'existe. Un service arrêté est démarré ; un service présent
+  reçoit la configuration du preset par `sysmon -c fichier`. Sources : learn.microsoft.com, `sysmon/overview` et `sysmon/how-to-enable-sysmon`. Elles
+  ne disent ni le dossier de `sysmon.exe` (cherché dans `System32`, puis dans le `PATH`), ni le numéro de la première mise à jour qui l'apporte, ni
+  sous quel nom le registre garde l'empreinte du fichier chargé : une valeur de `SysmonDrv\Parameters` égale à `SHA256=` suivi de l'empreinte du
+  fichier du preset dit « rien à faire », tout le reste « configuration non comparée ».
+- **Retour des applications** (`blockAppsReturn`, `Components/AppsReturnPolicy.cs`) : la stratégie refuserait aussi une application que le preset
+  installe. En sortent les applications trouvées dans `features.addAppx` et `postSetup.software` : nom du paquet lu dans son manifeste
+  (`IPlanInputs.ReadAppName`), début du nom de fichier, identifiant winget, Chocolatey ou du Microsoft Store.
 - **Applications** : `/Add-ProvisionedAppxPackage` avec dépendances, licence (sinon `/SkipLicense`) et régions ; fichiers
   vérifiés quand c'est possible (`NTL-COMP-014`), extension inattendue signalée (`NTL-COMP-015`), absence de dépendances
   signalée pour information (`NTL-COMP-020`).
@@ -596,6 +605,8 @@ La plage `0xx` est réservée à la planification ; la validation du preset (mod
 | `NTL-COMP-018` | Avertissement | Composant requis par winget supprimé alors que la post-installation utilise winget. |
 | `NTL-COMP-019` | Avertissement | Winre.wim supprimé après avoir été traité. |
 | `NTL-COMP-020` | Information | Application provisionnée sans dépendance déclarée. |
+| `NTL-COMP-021` | Erreur | Configuration de Sysmon introuvable. |
+| `NTL-COMP-022` | Avertissement | Version ou édition de Windows qui ignore la stratégie de `blockAppsReturn` (`AppsReturnPolicy`) : rien n'est écrit, sauf sur une 24H2 d'avant avril 2026, qui la lira une fois à jour. |
 | `NTL-UPD-001` / `002` | Erreur | Paquet sans chemin / introuvable (ou `{media}` sans support). |
 | `NTL-UPD-003` | Erreur (avertissement si non vérifiable) | Extension autre que .msu/.cab ; Setup DU qui n'est pas un .cab. |
 | `NTL-UPD-004` | Avertissement | Dossier sans .msu ni .cab. |

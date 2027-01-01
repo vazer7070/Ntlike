@@ -142,15 +142,20 @@ prévient ; rien n'est interdit. Conséquence de chaque ensemble : [presets.md](
   Windows Update et les services dont il dépend, **Sans limite** permet tout.
 - **Dépendances** : une ligne sélectionnée montre à quoi elle sert et ce dont elle dépend. Si un retrait casse autre chose, **Les retirer aussi** ou
   **Garder**.
+- Un **Composant d'interface (Filons)**, ou d'un autre mot, est une partie de Windows 11 que Microsoft ne documente pas ; les applications qu'elle
+  contient sont affichées. La protection **Clavier tactile** garde aussi l'écriture manuscrite et le panneau des emojis.
 
 **Avancé** : retirer les anciennes versions des applications, supprimer les fichiers des fonctionnalités désactivées, rendre supprimables les paquets
-masqués, réduire le magasin de composants. Ce dernier choix est définitif : plus aucune mise à jour.
+masqués, réduire le magasin de composants. Ce dernier choix est définitif : plus aucune mise à jour. **Bloquer le retour des applications** écrit la
+stratégie de Microsoft qui empêche Windows et le Store de réinstaller les applications retirées, sauf celles que le preset installe : Windows 11 24H2
+à jour d'avril 2026 et suivants, éditions Entreprise et Éducation.
 
 ### Tâches planifiées
 
 ![Tâches planifiées](images/taches.png)
 
-Retirer, désactiver, ou créer des tâches. **Importer (.xml)…** reprend une tâche exportée du Planificateur.
+Retirer, désactiver, activer ou créer des tâches. **Activer** remet en marche une tâche désactivée, dans l'image comme sur un Windows installé.
+**Importer (.xml)…** reprend une tâche exportée du Planificateur.
 
 ### Fichiers
 
@@ -204,6 +209,9 @@ démarrage.
 Activer ou désactiver. .NET Framework 3.5 prend ses fichiers dans `sources\sxs` du support, choisi par défaut. À partir de Windows 11 26H1, il s'installe
 au premier démarrage avec le programme de Microsoft.
 
+**Surveillance du système (Sysmon)** : une fois la fonctionnalité activée, **Démarrer Sysmon** lance la surveillance au premier démarrage, avec votre
+fichier de configuration ou celle d'origine. Une image d'avant 2026 ne l'a qu'avec les mises à jour du preset.
+
 ### Langues
 
 Cocher les langues à ajouter ou à retirer, et choisir celle par défaut. **Options** : composants ajoutés avec chaque langue, programme d'installation,
@@ -238,6 +246,8 @@ Installés sur le poste, après Windows : MSI, EXE, MSIX, winget, Chocolatey, Po
 | Poste sans Internet | **Télécharger pendant la construction** : adresse https ou winget, pas Chocolatey |
 | FOG | [**Snapin FOG**](fog.md#snapins) : image et snapin, image seulement, ou snapin seulement |
 
+Un paquet `.msi` fait pour un seul utilisateur est reconnu, et proposé à la première session de chaque utilisateur.
+
 ## Configurer
 
 ### Réglages
@@ -251,7 +261,8 @@ Registre** transforme un réglage en opérations modifiables.
 
 ![Services](images/services.png)
 
-Mode de démarrage, suppression, création. **Conseillés** applique le mode conseillé aux services sans risque.
+Mode de démarrage, suppression, création. **Conseillés** applique le mode conseillé aux services sans risque. Quand d'autres services dépendent de
+celui que vous retirez, **Retirer la dépendance** les laisse démarrer sans lui, **Les retirer aussi** les retire, **Garder** annule le retrait.
 
 ### Registre
 
@@ -268,6 +279,9 @@ Mode de démarrage, suppression, création. **Conseillés** applique le mode con
 ![Paramètres système](images/parametres-systeme.png)
 
 Nom, conversion d'édition et clé, langues, fuseau horaire, alimentation, associations de fichiers, menu Démarrer, informations du fabricant.
+
+**Dossiers du menu** choisit les dossiers montrés à côté du bouton d'alimentation du menu Démarrer de Windows 11, pour les nouveaux comptes. Dans
+« Fabricant », **Support assuré par** et **Application** complètent les coordonnées du support.
 
 ### Bureau
 
@@ -298,6 +312,9 @@ Cartes, proxy, lecteurs réseau, certificats, Wi-Fi, pare-feu, fichier `hosts`, 
    plusieurs, l'installation demande lequel. **Comptes** : au moins un compte local, sinon Windows en demande un. **Système** : écrans masqués,
    Bureau à distance.
 4. **Aperçu** montre le fichier produit.
+
+**Déjà dans l'image** montre les fichiers de réponses d'une image capturée : **Reprendre…** les charge dans le preset, **Supprimer l'ancien de
+l'image** les efface. **Image en mode S** prévient que seules les applications du Microsoft Store s'ouvriront.
 
 Donner toujours le même nom à un poste réinstallé, docks compris : [domaine.md](domaine.md#nom-du-poste). Avec **Demandé à l'installation**, une
 fenêtre demande le nom pendant l'installation ; **Nom proposé** la remplit d'avance.

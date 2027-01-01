@@ -56,14 +56,15 @@ internal sealed class ComponentRowFactory(IComponentOwner owner)
         foreach (var app in apps)
         {
             var known = SystemAppDirectory.Find(app.FolderName);
+            var part = ShellPart.Find(app.FolderName);
             yield return new ComponentRow(
                 owner,
                 ComponentGroup.SystemApp,
                 known?.Name ?? app.DisplayName ?? app.FolderName[..app.FolderName.LastIndexOf('_')],
                 app.FolderName,
-                new RemovalTarget([app.FolderName], [RemovalListEditor.Unit(app.FolderName, app.PackageFullName, app.FolderName[..app.FolderName.LastIndexOf('_')])]))
+                new RemovalTarget([part?.Pattern ?? app.FolderName], [RemovalListEditor.Unit(app.FolderName, app.PackageFullName, app.FolderName[..app.FolderName.LastIndexOf('_')])]))
             {
-                Description = known?.Effect,
+                Description = known?.Effect ?? (app.Applications.Count == 0 ? null : (app.Applications.Count == 1 ? "Application : " : "Applications : ") + string.Join(", ", app.Applications)),
                 Risk = known?.Risk,
                 Status = app.Version,
                 Size = app.SizeBytes,

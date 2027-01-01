@@ -52,6 +52,7 @@ public static class IssuePages
         ("components.removePaths", Files),
         ("components.removeTasks", Tasks),
         ("components.disableTasks", Tasks),
+        ("components.enableTasks", Tasks),
         ("components.disableFeatures", Features),
         ("components.removeFeaturePayload", Features),
         ("components", Components),

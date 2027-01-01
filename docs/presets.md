@@ -139,10 +139,12 @@ Les tableaux ci-dessous les décrivent.
 | `removePaths` | `[]` | Fichiers ou dossiers à supprimer, relatifs à la racine de l'image (`Windows\System32\OneDriveSetup.exe`) ; jokers possibles à chaque niveau (`Windows\Web\*\img*.jpg`). `!Windows\Web\Screen` garde ce dossier quand `Windows\Web` est supprimé. |
 | `removeTasks` | `[]` | Tâches planifiées à supprimer, par leur chemin (`\Microsoft\Windows\Application Experience\*`). |
 | `disableTasks` | `[]` | Tâches planifiées à désactiver pendant la post-installation ; mêmes motifs. |
+| `enableTasks` | `[]` | Tâches planifiées à activer pendant la post-installation ; mêmes motifs. Une tâche aussi dans `disableTasks` est activée. |
 | `trimComponentStore` | `false` | Réduit le magasin de composants (`WinSxS`) au strict nécessaire : l'image n'accepte plus ni mise à jour, ni fonctionnalité, ni langue. |
 | `protect` | `[]` | Fonctions protégées : un retrait qui leur prendrait quelque chose le laisse en place, le reste est retiré ; liste dans [Fonctions protégées](#fonctions-protégées). |
 | `level` | `unlimited` | Limite des retraits : `unlimited` (tout), `keepUpdates` (rien de ce que demandent Windows Update et l'ajout d'une mise à jour ou d'une fonctionnalité) ou `native` (seulement ce que DISM sait retirer). Un ensemble dont `native` laisse des fichiers, applications système, tâches, services ou paquets n'écrit pas non plus ses valeurs de registre et ne désactive pas ses services. |
 | `removeAgain` | `false` | Refait ces retraits quand une mise à jour de Windows les a ramenés : tâche planifiée du poste, sans NTLike, avec son journal. FOG la met aussi en place, ou la retire, par snapin (`fog.generateSnapins`). |
+| `blockAppsReturn` | `false` | Écrit la stratégie de Microsoft qui interdit le retour des applications retirées (`RemoveDefaultMicrosoftStorePackages`) : ni Windows, ni le Store ne les réinstallent. Windows 11 24H2 (mise à jour d'avril 2026, 26100.8328) et suivants, éditions Entreprise et Éducation ; vaut pour les 26 applications de la liste de Microsoft, sauf celles que le preset installe (`features.addAppx`, `postSetup.software`). |
 | `cleanApps` | `false` | Supprime les anciennes versions d'applications que plus rien n'utilise et remplace les fichiers identiques des autres par des liens. Au niveau `native`, seuls ces liens sont faits. |
 
 Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa place et même si un ensemble le retire :
@@ -158,6 +160,8 @@ Un motif précédé de `!` désigne ce qui est conservé, quelle que soit sa pla
 | `addCapabilities` | `[]` | Capacités à ajouter (`OpenSSH.Server~~~~0.0.1.0`, `Language.Basic~~~fr-FR~0.0.1.0`). |
 | `capabilitySource` | — | Dossier ou ISO des capacités (support « Languages and Optional Features »), comme `languages.sources`. |
 | `netFx3Installer` | — | Programme d'installation de .NET Framework 3.5, lancé au premier démarrage : à partir de la build 28000, `NetFx3` n'est plus une fonctionnalité. |
+| `startSysmon` | `false` | Démarre la surveillance de Sysmon au premier démarrage (`sysmon -i`), avec la fonctionnalité `Sysmon` de Windows 11 et Windows Server 2025. Déjà installé dans l'image, il est seulement démarré. |
+| `sysmonConfiguration` | — | Fichier XML de configuration de Sysmon, lu pendant la construction ; absent : configuration d'origine. Un Sysmon déjà installé la reçoit aussi (`sysmon -c`). |
 | `addAppx` | `[]` | Applications Appx/MSIX à provisionner : `packagePath`, `dependencyPackagePaths`, `licensePath` (absent : sans licence), `regions`, `enabled`. |
 
 ### `languages` : langues
@@ -296,6 +300,7 @@ de déploiement réseau reçoit aussi les pilotes (pas les mises à jour) qui vi
 | `registry.operations` | `[]` | Opérations personnalisées (tableau suivant). |
 | `services.changes` | `[]` | Services à modifier : `name` (nom court, par exemple `DiagTrack`) et `startMode` (`disabled` par défaut, `manual`, `automatic`, `automaticDelayed`, `boot`, `system`). |
 | `services.remove` | `[]` | Services et pilotes à supprimer de l'image, par leur nom court ; motifs à jokers acceptés. |
+| `services.removeDependencies` | `[]` | Services qui démarrent sans un autre, désactivé ou supprimé : `name` (nom court) et `dependencies` (noms courts retirés de `DependOnService`, dans l'image et sur un Windows installé). |
 
 Une opération de registre (`registry.operations[]`) comprend :
 
@@ -322,7 +327,8 @@ Une opération de registre (`registry.operations[]`) comprend :
 | `productKey` | Clé de produit écrite dans l'image ou installée sur un Windows démarré ; utilisée aussi pour convertir une évaluation (à défaut, clé KMS publique de l'édition). Sur un Windows démarré, une clé publique d'une autre édition la change. |
 | `defaultAppAssociations` | Fichier .xml exporté par `dism /Export-DefaultAppAssociations`. |
 | `startLayout` | Disposition du menu Démarrer : `LayoutModification.json` (Windows 11) ou `.xml` (Windows 10). |
-| `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `logoPath` (image .bmp de 120 × 120 pixels). |
+| `startFolders` | Dossiers montrés à côté du bouton d'alimentation du menu Démarrer de Windows 11 : `settings`, `fileExplorer`, `documents`, `downloads`, `music`, `pictures`, `videos`, `network`, `personalFolder` ; vide : ceux de Windows. |
+| `oem` | Informations OEM : `manufacturer`, `model`, `supportUrl`, `supportPhone`, `supportHours`, `supportProvider` (qui assure le support), `supportAppUrl` (adresse de son application), `logoPath` (image .bmp de 120 × 120 pixels). |
 | `appearance` | Apparence : `wallpaper` (fond d'écran), `lockScreen` (écran de verrouillage), `userPicture` (image de compte), `enforce` (l'utilisateur ne peut pas les changer ; sans lui, une mise à jour de Windows peut remettre sa propre image). |
 | `files` | Fichiers ou dossiers à copier : `source` (ordinateur de construction), `destination` (relative à la racine de l'image ; un dossier se termine par `\`), `targets` (`install`, `winRE`, `bootWinPE`, `bootSetup`), `overwrite` (faux : un fichier déjà présent est gardé), `enabled`. |
 | `oemFolder` | Dossier `$OEM$` à fusionner (`$$` : dossier Windows, `$1` : racine du lecteur système). |
@@ -453,7 +459,8 @@ montée `{index}`, `{edition}`, `{architecture}` et `{build}`. Variables fournie
 |---|---|---|
 | `enabled` | `false` | Produit un fichier de réponses. |
 | `writeToMedia` | `true` | Écrit `autounattend.xml` à la racine du support (ISO ou clé USB). |
-| `embedInImage` | `false` | Copie le fichier dans l'image (`Windows\Panther\unattend.xml`). |
+| `embedInImage` | `false` | Copie le fichier dans l'image (`Windows\Panther\unattend.xml`), à la place de celui qu'elle contient. |
+| `removeExisting` | `false` | Supprime les fichiers de réponses déjà dans l'image (`Windows\Panther`, `Windows\Panther\Unattend`, `Windows\System32\Sysprep`, racine du disque) et la valeur `UnattendFile` du registre, même sans en créer un. |
 | `customAnswerFile` | — | Fichier de réponses personnalisé utilisé tel quel, à la place du fichier généré. |
 | `uiLanguage`, `systemLocale`, `userLocale` | `fr-FR` | Langue et paramètres régionaux. |
 | `inputLocale` | `040c:0000040c` | Clavier (français AZERTY). |
@@ -530,7 +537,7 @@ Un logiciel (`postSetup.software[]`) se décrit explicitement :
 | `kind` | `exe` | `msi`, `exe`, `msix`, `winget`, `chocolatey`, `powerShell`, `command` ou `registry` (fichier .reg). |
 | `source` | — | Fichier local (copié dans l'image) ou adresse https (téléchargée sur le poste). |
 | `copyWholeFolder` | `false` | Copie tout le dossier du fichier source (installateurs en plusieurs fichiers). |
-| `arguments` | — | Arguments silencieux (pour `msi`, ajoutés après `/qn /norestart ALLUSERS=1` ; `ALLUSERS` ou `MSIINSTALLPERUSER` donné ici remplace cet `ALLUSERS=1`). Ils sont écrits **en clair** dans le journal : un mot de passe ou une clé va dans `secretArguments`. |
+| `arguments` | — | Arguments silencieux (pour `msi`, ajoutés après `/qn /norestart ALLUSERS=1` ; `ALLUSERS` ou `MSIINSTALLPERUSER` donné ici remplace cet `ALLUSERS=1`, et un paquet fait pour un seul utilisateur ne le reçoit pas pendant une session). Ils sont écrits **en clair** dans le journal : un mot de passe ou une clé va dans `secretArguments`. |
 | `secretArguments` | — | Arguments secrets ([secret](#secrets)) : remplacent `{secret}` dans `arguments`, ou s'ajoutent à la fin. Absents des journaux de NTLike et de Windows Installer (aucun n'est alors produit), et de la ligne de commande d'un script PowerShell. Pour les autres types, Windows peut enregistrer la ligne de commande (audit des processus, commande qui appelle `powershell.exe`) : le contrôle final de `PostSetup.log` nomme alors son journal. Lus dans un fichier réservé aux administrateurs, supprimé après usage ; en phase `everyUserFirstLogon`, le fichier reste et chaque utilisateur peut le lire. |
 | `workingDirectory` | dossier du fichier | Dossier de travail sur le poste (`%ProgramFiles%\Outil`), ou sous-dossier du dossier du fichier. |
 | `conditions` | — | Conditions évaluées sur le poste (tableau suivant) ; non remplies, l'élément est ignoré et le journal dit pourquoi. |
@@ -817,7 +824,7 @@ un preset ne dépend donc pas des numéros de version (`Microsoft.BingWeather*` 
 | `components.removePackages` | Identité du paquet | `Microsoft-Windows-Hello-Face-Package*` |
 | `components.removeSystemApps` | Dossier, famille ou nom complet | `Microsoft.BioEnrollment*`, `ImmersiveControlPanel` |
 | `components.removePaths` | Chemin dans l'image | `Windows\Web\Screen\*`, `Windows\System32\OneDriveSetup.exe` |
-| `components.removeTasks`, `disableTasks` | Chemin de la tâche | `\Microsoft\Windows\Maps\*` |
+| `components.removeTasks`, `disableTasks`, `enableTasks` | Chemin de la tâche | `\Microsoft\Windows\Maps\*` |
 | `services.remove` | Nom du service ou du pilote | `DiagTrack`, `Xbl*` |
 | `drivers.removeDrivers` | Nom publié ou nom du fichier d'origine | `oem12.inf`, `prnms*.inf` |
 | `drivers.removeInboxDrivers` | Nom du .inf fourni avec Windows | `prnms*.inf`, `netwtw*.inf` |
@@ -893,6 +900,10 @@ l'ordinateur.
 | `backup` | Sauvegarde Windows et historique des fichiers | Plus de sauvegarde intégrée, locale ou dans le cloud. |
 | `system-restore` | Restauration du système | Plus de points de restauration. |
 | `windows-re` | Environnement de récupération (WinRE) | Plus de réparation du démarrage ni de réinitialisation du PC. |
+| `netplwiz` | Comptes d'utilisateurs avancés (netplwiz) | La fenêtre netplwiz ne s'ouvre plus. |
+| `ctl3d32` | Contrôles 3D (ctl3d32) | Certains logiciels des années 1990 ne démarrent plus. |
+| `tar` | Commande tar | Les scripts qui utilisent tar.exe échouent. |
+| `perception-simulation` | Simulation de réalité mixte | Plus de casque simulé pour les développeurs de réalité mixte. |
 | `help` | Aide et astuces | Plus d'application d'aide ni de présentation de Windows. |
 | `wallpapers` | Fonds d'écran et thèmes | Seul le fond d'écran par défaut reste proposé. |
 | `demo-content` | Contenu de démonstration | Plus de mode magasin, de vidéos de test ni d'écrans de veille 3D. |
@@ -936,6 +947,7 @@ l'étape « Vérification des fonctions protégées » dit pour chacune si elle 
 | `hyper-v` | Hyper-V | Machines virtuelles, sur le poste et lorsque Windows en est une. |
 | `wsl` | WSL | Distributions Linux dans Windows. |
 | `search` | Menu Démarrer et recherche | Menu Démarrer, barre des tâches, recherche et application Paramètres. |
+| `touch-keyboard` | Clavier tactile | Clavier tactile, panneau d'écriture manuscrite et panneau des emojis. |
 | `office` | Office | Installation, activation et connexion de Microsoft 365 et d'Office. |
 | `onenote` | OneNote | OneNote, sa recherche et l'encre manuscrite. |
 | `onedrive` | OneDrive | Synchronisation et fichiers à la demande. |
@@ -1447,6 +1459,10 @@ valeurs inconnues (`NTL-DISM-105`, `NTL-DISM-106`, `NTL-UNATT-146`, `NTL-UNATT-1
 | `NTL-COMP-125` | Avertissement | Retraits qui dépassent la limite `level` : ils ne sont pas faits. |
 | `NTL-COMP-126` | Avertissement | Fonction inconnue dans `protect` : elle est ignorée. |
 | `NTL-COMP-127` | Avertissement | Service désactivé par `services.changes` alors qu'une fonction protégée en a besoin. |
+| `NTL-COMP-128` | Avertissement | Sysmon démarré (`features.startSysmon`) sans la fonctionnalité `Sysmon` dans `features.enableFeatures`. |
+| `NTL-COMP-129` | Avertissement | Sysmon de Sysinternals installé avec la fonctionnalité Sysmon de Windows : Microsoft ne permet pas les deux. |
+| `NTL-COMP-130` | Avertissement | Tâche de `enableTasks` aussi dans `disableTasks` (elle reste activée) ou supprimée (elle n'est pas activée). |
+| `NTL-COMP-131` | Avertissement | `blockAppsReturn` sans application retirée que la stratégie de Microsoft connaisse. |
 
 ### Langues
 
@@ -1698,6 +1714,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-UNATT-156` | Information | Carte de référence ou nom de repli choisis sans modèle de nom : sans effet. |
 | `NTL-UNATT-180` | Erreur | Tailles de `targetDisk` : minimum supérieur au maximum, ou valeur inférieure à 1 Go. |
 | `NTL-UNATT-181` | Avertissement | `targetDisk.allowUsb` : un disque USB laissé sur le poste peut être effacé. |
+| `NTL-UNATT-182` | Avertissement | Un fragment, ou le fichier de réponses personnalisé, met Windows en mode S (`SkuPolicyRequired`) : seules les applications du Microsoft Store s'ouvriront. |
 
 ### Domaine
 
@@ -1746,7 +1763,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-POST-108` | Avertissement | Logiciel qui a besoin du réseau alors que `waitForNetwork` est désactivé. |
 | `NTL-POST-109` | Avertissement | Phase `firstLogon` sans fichier de réponses produit : elle est lancée par une valeur RunOnce, à la première ouverture de session d'un administrateur seulement. |
 | `NTL-POST-110` | Avertissement | Phase `firstLogon` avec un fichier de réponses personnalisé, que NTLike ne modifie pas : même lancement par RunOnce. |
-| `NTL-POST-111` | Avertissement | Installateur pour la machine (msi, exe, msix, Chocolatey) en phase `everyUserFirstLogon`, qui s'exécute sans élévation. |
+| `NTL-POST-111` | Avertissement | Installateur pour la machine (exe, msix, Chocolatey) en phase `everyUserFirstLogon`, qui s'exécute sans élévation. Pour un `.msi`, c'est le paquet qui le dit. |
 | `NTL-POST-112` | Avertissement | Délai maximal de 0 ou moins : illimité. Un installateur ou un script bloqué bloquerait toute la post-installation. |
 | `NTL-POST-113` | Avertissement | Aucun code de sortie de réussite : seul 0 est accepté. |
 | `NTL-POST-114` | Avertissement | Script sans nom : les journaux lui donnent un nom générique. |
@@ -1772,6 +1789,7 @@ Remarques de `ntlike preset import`, montrées avant de reprendre un fichier.
 | `NTL-POST-134` | Avertissement | Script de Chocolatey en http : il peut être modifié en chemin. |
 | `NTL-POST-135` | Avertissement | `snapin` à `only` sans snapin FOG demandé : le logiciel ne serait installé nulle part. |
 | `NTL-POST-136` | Avertissement | `launch` à `beforeOobe` avec `restartAfter` : le redémarrage et la suite attendent la fin de l'installation. |
+| `NTL-POST-137` | Avertissement | Paquet .msi pour un seul utilisateur (`MSIINSTALLPERUSER=1`) installé avant toute session : choisissez la phase `everyUserFirstLogon`. |
 | `NTL-RAP-101` | Avertissement | `report.folder` n'est pas un chemin réseau : il est ignoré. |
 | `NTL-RAP-102` | Avertissement | `report.folder` sans jonction au domaine : le partage doit accepter les anonymes. |
 | `NTL-RAP-103` | Avertissement | Rapports vers FOG sans snapins produits ni publication. |

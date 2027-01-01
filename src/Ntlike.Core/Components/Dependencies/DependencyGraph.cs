@@ -13,6 +13,9 @@ namespace Ntlike.Core.Components.Dependencies;
 /// </summary>
 public sealed class DependencyGraph
 {
+    /// <summary>Raison d'un lien écrit dans <c>DependOnService</c>, sans les groupes.</summary>
+    internal const string ServiceReason = "DependOnService";
+
     private static readonly Lazy<DependencyGraph> CatalogOnly = new(() => From(null));
 
     private readonly Dictionary<(DependencyKind, string), DependencyItem> _items = [];
@@ -105,7 +108,8 @@ public sealed class DependencyGraph
     /// </summary>
     /// <param name="isRemoved">Vrai si le preset retire l'élément (<see cref="RemovedBy"/>).</param>
     /// <param name="among">Seulement les conséquences de ces retraits ; null = de tous.</param>
-    public IReadOnlyList<BrokenDependency> Broken(Func<DependencyItem, bool> isRemoved, IEnumerable<DependencyItem>? among = null)
+    /// <param name="isCut">Vrai pour un lien que le preset retire (<see cref="ServiceDependencies.CutBy"/>) ; null = aucun.</param>
+    public IReadOnlyList<BrokenDependency> Broken(Func<DependencyItem, bool> isRemoved, IEnumerable<DependencyItem>? among = null, Func<DependencyLink, bool>? isCut = null)
     {
         ArgumentNullException.ThrowIfNull(isRemoved);
         var causes = new Dictionary<DependencyItem, DependencyItem>();
@@ -124,7 +128,7 @@ public sealed class DependencyGraph
         {
             foreach (var link in _neededBy[lost])
             {
-                if (causes.ContainsKey(link.Item) || isRemoved(link.Item) || !IsUsable(link.Item) || !link.Needs.All(IsLost))
+                if (causes.ContainsKey(link.Item) || isRemoved(link.Item) || !IsUsable(link.Item) || !link.Needs.All(IsLost) || isCut?.Invoke(link) == true)
                 {
                     continue;
                 }
@@ -259,7 +263,10 @@ public sealed class DependencyGraph
             foreach (var needed in service.Dependencies.Where(d => !string.IsNullOrWhiteSpace(d)))
             {
                 // « +Groupe » : forme de DependOnGroup admise dans la liste des services.
-                Link(item, needed.StartsWith('+') ? groups[needed[1..]].Select(n => Item(DependencyKind.Service, n)) : [Item(DependencyKind.Service, needed.Trim())], "DependOnService");
+                Link(
+                    item,
+                    needed.StartsWith('+') ? groups[needed[1..]].Select(n => Item(DependencyKind.Service, n)) : [Item(DependencyKind.Service, needed.Trim())],
+                    needed.StartsWith('+') ? $"DependOnGroup : {needed[1..].Trim()}" : ServiceReason);
             }
 
             foreach (var group in service.GroupDependencies.Where(g => !string.IsNullOrWhiteSpace(g)))

@@ -190,6 +190,7 @@ public static class ComponentPlanner
         }
 
         steps.AddRange(UpdatePlanner.DeferredSteps(context));
+        steps.AddRange(Sysmon.Start(context));
         return steps;
     }
 
