@@ -67,7 +67,11 @@ Dossier des constructions, `C:\NTLike` par défaut : 40 Go libres, sur un disque
 facultatif : il apporte `oscdimg` (ISO plus rapide), WinPE, et un DISM récent. Un DISM plus ancien que l'image peut échouer : installer
 l'ADK de la version de l'image.
 
-**Anciens montages** nettoie ce qu'une construction interrompue a laissé.
+**Anciens montages** nettoie ce qu'une construction interrompue a laissé. Si le dossier de montage est utilisé par un autre programme, le journal donne
+le nom et le numéro (PID) des programmes à fermer.
+
+**Processeurs utilisés** limite les processeurs laissés à DISM et aux autres programmes d'une construction ; **Automatique** les laisse tous. En ligne de
+commande : `ntlike build --processors 4`.
 
 ### Windows installé
 
@@ -86,6 +90,9 @@ modification confirmée ; NTLike nomme avant les points de contrôle qu'elle ren
   si c'est possible ; **Dernier résultat** lit les journaux de Setup. Une autre édition est annoncée, pas refusée : Setup décide. **Script…** écrit aussi
   celui du preset, à garder à côté. **Comptes existants** y ajoute les réglages personnels de chaque compte.
 - **Mettre à jour** : Windows Update ou les mises à jour du preset, l'historique et ses échecs, et la tâche qui refait les retraits après une mise à jour.
+  Si une mise à jour du preset échoue parce que le magasin de composants est endommagé (`0x80073712`, `0x8007371B`), NTLike le répare une fois, puis
+  l'installe de nouveau ; le rapport montre les deux. Avec `bootImage.serviceWinRE`, l'étape **Environnement de récupération (WinRE)** met les mises à jour
+  Safe OS et les pilotes de WinRE dans celui de l'ordinateur, si sa partition a 250 Mo libres.
 
 Pour faire une image de ce PC : [capture d'une machine de référence](fog.md#avec-une-machine-de-référence).
 
@@ -449,6 +456,10 @@ choisie. **Script** exporte la même construction en PowerShell, à lancer sur u
   suivantes, sauf avec **Arrêter au premier échec**. En ligne de commande : `ntlike queue`.
 - **Point de reprise** : l'image est enregistrée après les mises à jour. Quelques minutes de plus par édition, et rien à refaire avant ce point si la
   suite échoue.
+
+Une compression ESD arrêtée par un plantage ou par un manque de mémoire est refaite une fois avec la moitié des processeurs ; le rapport le dit. Quand
+WinRE est mis à jour, NTLike compare sa taille avec la partition de récupération demandée et donne les deux nombres si elle est trop petite. Un disque
+virtuel prend de lui-même la taille nécessaire.
 
 Durées constatées sur un serveur d'essai, Windows 11 Entreprise x64 :
 

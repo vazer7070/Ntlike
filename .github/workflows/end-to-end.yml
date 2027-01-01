@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; compose : mise à jour d'une image coupée et reprise, puis ISO à jour en une demande, redemandée ; installe : import, puis correction et réparation de la machine d'essai ; pxe : iPXE servi par WDS, puis annoncé par le DHCP de Windows, et des machines qui démarrent par le réseau ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; convertir : une image convertie, modifiée et réunie, chaque résultat relu par DISM ; fenetre : la vraie fenêtre, conduite par un programme sur une vraie image ; disques : choix du disque cible, avec deux disques ; cle : clés USB d'installation écrites par NTLike, coupées, comparées à l'ISO puis démarrées ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; images : l'image choisie plus bas, téléchargée par NTLike, modifiée, relue par DISM et installée ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2 ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
+        description: "complet : construit, contrôle et installe une image ; installation : la même chose sans WDS, disque virtuel, kit réseau ni snapins ; retraits : fonctions protégées, puis construction coupée et reprise ; correctifs : mises à jour d'une image, deux fois de suite ; pilotes : matériel et pilotes de la machine, puis d'une image ; langues : langue et capacités ajoutées à une image, avec l'ISO de Microsoft ; compose : mise à jour d'une image coupée et reprise, puis ISO à jour en une demande, redemandée ; installe : import, puis correction et réparation de la machine d'essai ; entretien : image tenue par un programme, processeurs laissés à DISM, puis WinRE de la machine d'essai ; pxe : iPXE servi par WDS, puis annoncé par le DHCP de Windows, et des machines qui démarrent par le réseau ; secureboot : signataires des chargeurs d'une image, certificats de 2023 et révocation de 2011 dans une machine virtuelle ; convertir : une image convertie, modifiée et réunie, chaque résultat relu par DISM ; fenetre : la vraie fenêtre, conduite par un programme sur une vraie image ; disques : choix du disque cible, avec deux disques ; cle : clés USB d'installation écrites par NTLike, coupées, comparées à l'ISO puis démarrées ; essai : « ntlike trial » sur une image construite ici, conforme, en échec, coupé ; images : l'image choisie plus bas, téléchargée par NTLike, modifiée, relue par DISM et installée ; fog : essaie l'API sur un serveur FOG jetable ; linux : personnalise une image Ubuntu avec WSL 2 ; inventaire : relève le contenu de l'image ; machine : décrit la machine d'essai"
         type: choice
-        options: [complet, installation, retraits, correctifs, pilotes, langues, compose, installe, secureboot, convertir, fenetre, disques, cle, essai, images, fog, pxe, linux, inventaire, machine]
+        options: [complet, installation, retraits, correctifs, pilotes, langues, compose, installe, entretien, secureboot, convertir, fenetre, disques, cle, essai, images, fog, pxe, linux, inventaire, machine]
         default: complet
       langue:
         description: "Langue de l'image d'évaluation"
@@ -379,6 +379,41 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rapport-essai-installe
+          path: D:\ntlike\rapport
+          retention-days: 14
+
+  entretien:
+    name: Entretien des images
+    if: inputs.mode == 'entretien'
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish CLI (ntlike.exe)
+        run: dotnet publish src/Ntlike.Cli/Ntlike.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o D:/ntlike/programme
+      - name: Image
+        shell: pwsh
+        env:
+          LANGUE: ${{ inputs.langue }}
+          IMAGE: ${{ inputs.image }}
+        run: |
+          . ./tests/EndToEnd/Common.ps1
+          Save-Download $(if ($env:IMAGE) { $env:IMAGE } else { "${env:EVALUATION}_$($env:LANGUE).iso" }) D:\image.iso
+      - name: Entretien
+        shell: pwsh
+        timeout-minutes: 60
+        run: |
+          [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+          ./tests/EndToEnd/Test-Servicing.ps1 -Program D:/ntlike/programme/ntlike.exe -Image D:\image.iso -WorkDirectory D:\ntlike-entretien -ReportDirectory D:\ntlike\rapport -Recovery
+          exit $LASTEXITCODE
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-essai-entretien
           path: D:\ntlike\rapport
           retention-days: 14
 

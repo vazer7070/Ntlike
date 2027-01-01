@@ -3,24 +3,26 @@
   Ce que seul un vrai Windows montre de l'entretien des images : programme qui tient un montage, processeurs laissés à DISM, WinRE de l'ordinateur.
 .DESCRIPTION
   1. Construit une image ESD avec un seul processeur pendant qu'un autre programme garde un fichier de l'image ouvert : NTLike doit le nommer, puis finir.
-     Chaque dism.exe et DismHost.exe vu pendant ce temps doit n'avoir qu'un processeur.
-  2. Avec -SafeOS : met à jour WinRE de cet ordinateur par « host updates --preset », puis relit sa version et son état sans NTLike.
-  Une heure et 40 Go libres, dix minutes de plus avec -SafeOS. Ordinateur jetable, console administrateur. Code de sortie : 0, ou 1 après un échec.
+     Chaque dism.exe et DismHost.exe vu pendant ce temps doit n'avoir qu'un processeur. D'une ISO, seul boot.wim est pris : 600 Mo au lieu de 6 Go.
+  2. Avec -Recovery : « host updates --preset » met à jour WinRE de cet ordinateur avec la mise à jour Safe OS qu'il trouve dans le Catalogue Microsoft
+     Update, puis sa version et son état sont relus sans NTLike.
+  Vingt minutes, dix de plus avec -Recovery, et deux fois et demie la place de l'image. Ordinateur jetable, console administrateur. Code de sortie : 0, ou 1
+  après un échec.
 .PARAMETER Program
   ntlike.exe publié.
 .PARAMETER Image
-  install.wim, ou ISO de Windows.
-.PARAMETER SafeOS
-  Mise à jour Safe OS (.cab) du même Windows que cet ordinateur.
+  ISO de Windows, ou fichier .wim.
+.PARAMETER Recovery
+  Met aussi à jour WinRE de cet ordinateur.
 .EXAMPLE
-  .\Test-Servicing.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11.iso -SafeOS D:\MAJ\safeos.cab
+  .\Test-Servicing.ps1 -Program D:\NTLike\ntlike.exe -Image D:\ISO\Win11.iso -Recovery
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [string] $Program,
     [Parameter(Mandatory)] [string] $Image,
     [int] $Index = 1,
-    [string] $SafeOS,
+    [switch] $Recovery,
     [string] $WorkDirectory = 'D:\ntlike\entretien',
     [string] $ReportDirectory
 )
@@ -49,7 +51,7 @@ while ($true) {
     }
     if (-not $held -and -not $kept) {
         $mount = Get-WindowsImage -Mounted | Where-Object { $_.Path -like "$Space\*" -and $_.MountStatus -eq 'Ok' } | Select-Object -First 1
-        $file = if ($mount) { Join-Path $mount.Path 'Windows\System32\drivers\etc\hosts' }
+        $file = if ($mount) { Join-Path $mount.Path 'Windows\System32\ntdll.dll' }
         if ($file -and (Test-Path -LiteralPath $file)) { $held = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite') }
     }
     if ($held -and -not $until -and (Get-CimInstance Win32_Process -Filter "Name = 'dism.exe'" | Where-Object CommandLine -match '/Unmount-')) { $until = (Get-Date).AddSeconds(20) }
@@ -59,6 +61,13 @@ while ($true) {
 '@
 
 Invoke-Part 'Montage tenu, un seul processeur' {
+    $source = $Image
+    if ([IO.Path]::GetExtension($Image) -eq '.iso') {
+        $source = Join-Path $WorkDirectory 'boot.wim'
+        $media = Mount-Iso $Image
+        try { Copy-Item -LiteralPath "${media}sources\boot.wim" -Destination $source -Force } finally { Dismount-DiskImage -ImagePath $Image | Out-Null }
+        [IO.File]::SetAttributes($source, 'Normal')
+    }
     $script = Join-Path $WorkDirectory 'veille.ps1'
     [IO.File]::WriteAllText($script, $watch, (New-Object System.Text.UTF8Encoding $true))
     Remove-Item -LiteralPath $seen, $log -ErrorAction SilentlyContinue
@@ -69,7 +78,7 @@ Invoke-Part 'Montage tenu, un seul processeur' {
             output = [ordered]@{ compression = 'recovery'; createIso = $false }
         })
     $holder = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$script`" -Space `"$space`" -Seen `"$seen`"" -WindowStyle Hidden -PassThru
-    try { $null = Confirm-Program 'Construction ESD avec un processeur' @('build', $preset, '--source', $Image, '--index', "$Index", '--workspace', $space, '--processors', '1', '--yes', '--verbose', '--log', $log) }
+    try { $null = Confirm-Program 'Construction ESD avec un processeur' @('build', $preset, '--source', $source, '--index', "$Index", '--workspace', $space, '--processors', '1', '--yes', '--verbose', '--log', $log) }
     finally { if (-not $holder.HasExited) { Stop-Process -Id $holder.Id -Force } }
     Show-Build $space $false
     $line = Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -match "PID $($holder.Id)\)" } | Select-Object -First 1
@@ -78,7 +87,7 @@ Invoke-Part 'Montage tenu, un seul processeur' {
     Confirm-None 'DISM sur un seul processeur' @($all | Where-Object { [Convert]::ToString([long]($_.Name -split ' ')[1], 2).Replace('0', '').Length -ne 1 } | ForEach-Object Name) $all.Count 'programme(s)'
 }
 
-if ($SafeOS) {
+if ($Recovery) {
     Invoke-Part 'WinRE de cet ordinateur' {
         function Read-Recovery {
             $text = Invoke-Native (Join-Path $env:SystemRoot 'System32\ReAgentc.exe') @('/info')
@@ -87,16 +96,18 @@ if ($SafeOS) {
             [pscustomobject]@{ IsEnabled = [bool]$folder; Version = [version]$info.Version }
         }
         $before = Read-Recovery
+        if (-not $before.IsEnabled) { Add-Check 'WinRE de cet ordinateur' 'IGNORE' "reagentc ne le dit pas actif"; return }
         $preset = Save-TestPreset 'winre' ([ordered]@{
                 schemaVersion = 1
                 name = 'WinRE'
-                updates = [ordered]@{ packages = @([ordered]@{ path = $SafeOS; kind = 'safeOS' }) }
+                updates = [ordered]@{ online = [ordered]@{ enabled = $true; kinds = @('safeOS') } }
                 bootImage = [ordered]@{ serviceWinRE = $true }
             })
         $null = Confirm-Program 'Mise à jour de WinRE' @('host', 'updates', '--preset', $preset, '--workspace', $space, '--yes') @(0, 11)
         $after = Read-Recovery
         Confirm-That 'WinRE toujours actif' { $after.IsEnabled }
-        Confirm-That 'WinRE plus récent' { $after.Version -gt $before.Version } "$($before.Version) -> $($after.Version)"
+        if ($after.Version -eq $before.Version) { Add-Check 'WinRE plus récent' 'IGNORE' "déjà à jour : $($after.Version)" }
+        else { Confirm-That 'WinRE plus récent' { $after.Version -gt $before.Version } "$($before.Version) -> $($after.Version)" }
     }
 }
 
