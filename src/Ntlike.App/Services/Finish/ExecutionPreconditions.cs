@@ -211,12 +211,12 @@ public sealed class ExecutionPreconditions
         }
 
         var version = _build.Tools.DismVersion;
-        if (version is { Build: > 0 } && imageBuild > version.Build)
+        if (version is { } known && DismCompatibility.Supports(known, imageBuild) == false)
         {
             return new Precondition(
                 PreconditionStatus.Warning,
                 title,
-                $"Version {version.Build}, plus ancienne que l'image ({imageBuild}) : installez l'ADK correspondant.")
+                $"Version {known.Build}, plus ancienne que l'image ({imageBuild}) : installez l'ADK correspondant.")
             {
                 Action = PreconditionAction.OpenPage,
                 Page = IssuePages.Workspace,

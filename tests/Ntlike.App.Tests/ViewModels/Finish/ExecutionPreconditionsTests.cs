@@ -63,6 +63,9 @@ public class ExecutionPreconditionsTests
         Assert.Equal(PreconditionStatus.Warning, Dism(26100).Status);
         Assert.Contains("26100", Dism(26100).Text, StringComparison.Ordinal);
 
+        // 23H2 est une 22H2 avec un paquet d'activation : le même DISM sert les deux.
+        Assert.Equal(PreconditionStatus.Ok, Dism(22631).Status);
+
         // Hors de Windows, seul le système est signalé.
         host.Environment.IsWindows = false;
         Assert.DoesNotContain(checks.CheckHost(), p => p.Title == "DISM");
