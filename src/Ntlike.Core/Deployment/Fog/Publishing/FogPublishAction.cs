@@ -66,7 +66,7 @@ public sealed record FogPublishAction : HostedAction
     private static async Task PublishAsync(FogPublisher publisher, IHostedActionContext context, CancellationToken cancellationToken)
     {
         var report = await publisher.PublishAsync(new Relay(context), cancellationToken).ConfigureAwait(false);
-        foreach (var item in report.Items.Where(i => i.Outcome != FogPublishOutcome.Failed))
+        foreach (var item in report.Items)
         {
             foreach (var warning in item.Warnings)
             {

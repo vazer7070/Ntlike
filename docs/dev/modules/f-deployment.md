@@ -441,6 +441,11 @@ Décisions :
 - **Une règle par poste** : celle du preset qui publie son image (`image`), sinon une qui la cite (`images`), sinon une de ses groupes. Une image
   publiée n'a qu'une règle : `install.sh` retire les autres de même `image` (`FogPluginServer.ReplacedAsync` les annonce). FOG calcule le nom `MAC` ; l'extension met le bon ensuite.
 - **Nom pris ou impossible** : nom de FOG gardé, domaine non donné, description marquée `[NTLike] a renommer : …`.
+- **Extension absente** : `FogRegistrationPlugin.IsNeeded` dit si le nom, le domaine ou, avec un déploiement immédiat, le disque dépendent d'elle.
+  `FogPublisher` la met alors en place en premier, et son échec arrête la publication. Sinon, l'extension absente est ignorée avec un avertissement.
+  Sans accès SSH, chaque publication redemande son activation : FOG garde, active, la ligne d'une extension dont les fichiers ont été effacés, et ne
+  le voit qu'à ce moment.
+- **Installateur manuel** : `FogRegistrationPlugin.Installer`, pour la fenêtre ; le plan et `ntlike fog artifacts` écrivent les mêmes fichiers.
 - **Aucun secret** : domaine, unité et compte viennent de `FOG_AD_DEFAULT_*`, que la publication règle par l'API.
 - **Désactivée dans le preset** : la publication suivante retire sa règle. `fog plugin --remove` retire l'extension avec sa dernière règle.
 - **Mise en accord** : ajoute et corrige, ne retire jamais une jonction. Un hôte dont l'adresse principale commence par `02:` n'est pas renommé.

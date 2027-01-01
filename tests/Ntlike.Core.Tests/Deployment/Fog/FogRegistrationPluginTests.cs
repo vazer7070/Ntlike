@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
+using Ntlike.Core.Deployment;
 using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
@@ -13,6 +14,7 @@ using Ntlike.Core.Tests.Execution;
 using Ntlike.Core.Tests.Platform;
 using Ntlike.Core.Tests.Unattend;
 using Ntlike.Core.Unattend;
+using Ntlike.Core.Utilities;
 
 namespace Ntlike.Core.Tests.Deployment.Fog;
 
@@ -84,8 +86,32 @@ public sealed class FogRegistrationPluginTests : IDisposable
         Assert.Contains(step.Actions.OfType<WriteTextFileAction>(), a => a.Path.EndsWith(@"FOG\Registration\install.sh", StringComparison.Ordinal));
         Assert.Contains(step.Actions, a => a.Description == "Règle du preset : nom UC{MAC:12} ; domaine corp.example.test");
 
+        // Le même installateur s'obtient sans plan.
+        var files = FogRegistrationPlugin.Installer(preset);
+        Assert.Equal(step.Actions.OfType<WriteTextFileAction>().ToDictionary(a => WinPath.GetFileName(a.Path), a => a.Content), files);
+        Assert.Contains("\"Poste standard\"", files["rule.php"], StringComparison.Ordinal);
+
         preset.Deployment.Fog.Registration.Plugin.Enabled = false;
         Assert.Empty(FogRegistrationPlugin.CreateArtifacts(Deploy.Global(preset)));
+        Assert.Throws<InvalidOperationException>(() => FogRegistrationPlugin.Installer(preset));
+        preset.Deployment.Fog.Registration.Plugin.Enabled = true;
+        preset.Deployment.Fog.Registration.NameMask = "PC-**-**";
+        Assert.Throws<InvalidOperationException>(() => FogRegistrationPlugin.Installer(preset));
+    }
+
+    /// <summary>Une image Linux s'inscrit de la même façon : même installateur, avec ou sans snapins.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_plan_of_a_linux_preset_writes_the_plugin_too(bool withSnapins)
+    {
+        var preset = Preset();
+        preset.System = PresetSystem.Linux;
+        preset.Deployment.Fog.GenerateSnapins = withSnapins;
+
+        var step = Assert.Single(DeploymentPlanner.CreateArtifacts(Deploy.Global(preset)), s => s.Id.Contains(":fog-registration:", StringComparison.Ordinal));
+
+        Assert.Contains(step.Actions.OfType<WriteTextFileAction>(), a => a.Path.EndsWith(@"FOG\Registration\install.sh", StringComparison.Ordinal));
     }
 
     [PhpFact]
@@ -378,12 +404,10 @@ public sealed class FogRegistrationPluginTests : IDisposable
         using var client = _server.Client();
         using var publisher = new FogPublisher(client, Preset(), new FogPublishInputs { Build = 26200 });
 
-        var report = await publisher.PublishAsync();
+        var item = Assert.Single((await publisher.PublishAsync()).Items);
 
-        Assert.Equal(FogPublishOutcome.Skipped, report.Items.Single(i => i.Kind == FogPublishKind.Plugin).Outcome);
-        Assert.True(report.HasFailures);
-        Assert.Empty(_server.All("regprofile"));
-        Assert.DoesNotContain(_server.Writes, w => w.Contains("setting", StringComparison.Ordinal));
+        Assert.Equal((FogPublishKind.Plugin, FogPublishOutcome.Failed), (item.Kind, item.Outcome));
+        Assert.Empty(_server.Writes);
     }
 
     /// <summary>Installée à la main avec le kit : FOG la connaît, active ou non.</summary>

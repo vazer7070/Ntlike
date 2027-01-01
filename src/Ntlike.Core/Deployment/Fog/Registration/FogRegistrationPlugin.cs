@@ -29,7 +29,7 @@ public sealed class FogRegistrationPlugin
     public const string ToRenameMark = "[NTLike] a renommer : ";
 
     /// <summary>Installateur, à lancer en root sur le serveur.</summary>
-    internal const string InstallFileName = "install.sh";
+    public const string InstallFileName = "install.sh";
 
     private static readonly JsonSerializerOptions RuleJson = new() { Encoder = JavaScriptEncoder.Default };
 
@@ -108,6 +108,27 @@ public sealed class FogRegistrationPlugin
         IsRequested(preset) && preset.Deployment.Fog.Registration.Plugin.JoinDomain
         && preset.Domain is { Mode: DomainJoinMode.FogClient } domain && !string.IsNullOrWhiteSpace(domain.Domain);
 
+    /// <summary>
+    /// Sans l'extension, un poste inscrit n'aurait pas le nom ou le domaine demandés, ou serait effacé sur un autre disque que celui de
+    /// la règle.
+    /// </summary>
+    internal static bool IsNeeded(Preset preset)
+    {
+        if (!IsRequested(preset))
+        {
+            return false;
+        }
+
+        var registration = preset.Deployment.Fog.Registration;
+        return UsesWindowsTokens(registration.NameMask) || GivesDomain(preset) || (registration.DeployImmediately && Disk(preset.Deployment.Fog) is not null);
+    }
+
+    /// <summary>Disque que l'extension donne aux postes inscrits.</summary>
+    private static FogTargetDisk? Disk(FogOptions fog) =>
+        string.IsNullOrWhiteSpace(fog.Registration.Plugin.PrimaryDisk)
+            ? FogTargetDisk.From(fog.Publish.TargetDisk)
+            : new FogTargetDisk(fog.Registration.Plugin.PrimaryDisk.Trim(), string.Empty, []);
+
     /// <summary>Modèle que FOG doit employer : l'adresse seule quand l'extension donne ensuite le nom.</summary>
     internal static string ServerMask(FogRegistrationOptions registration) =>
         registration.Plugin.Enabled && UsesWindowsTokens(registration.NameMask) ? "MAC" : registration.NameMask.Trim();
@@ -142,7 +163,7 @@ public sealed class FogRegistrationPlugin
         var groups = Names([.. registration.Groups ?? [], .. options.Groups ?? []]);
         var domain = GivesDomain(preset) ? preset.Domain.Domain!.Trim() : null;
         var publish = preset.Deployment.Fog.Publish;
-        var disk = string.IsNullOrWhiteSpace(options.PrimaryDisk) ? FogTargetDisk.From(publish.TargetDisk) : new FogTargetDisk(options.PrimaryDisk.Trim(), string.Empty, []);
+        var disk = Disk(preset.Deployment.Fog);
         var arguments = Names(publish.Groups ?? []).Intersect(groups, StringComparer.OrdinalIgnoreCase).Any() ? publish.GroupKernelArguments?.Trim() ?? string.Empty : string.Empty;
         var rule = new JsonObject
         {
@@ -164,6 +185,20 @@ public sealed class FogRegistrationPlugin
         // Un fichier PHP, pas du JSON : FOG expose le dossier de ses extensions à son serveur web.
         var text = $"<?php\n// {ScriptText.ToAscii(ScriptText.GeneratedHeader())}\nreturn json_decode({PhpQuote(rule.ToJsonString(RuleJson))}, true);\n";
         return new FogRegistrationPlugin(registration.Slug.Trim(), pattern, imageName?.Trim() ?? string.Empty, images, groups, domain, text);
+    }
+
+    /// <summary>Fichiers de l'installateur à lancer soi-même sur le serveur FOG, à poser dans un même dossier.</summary>
+    /// <exception cref="InvalidOperationException">L'inscription du preset ne passe pas par l'extension, ou son modèle de nom est refusé.</exception>
+    public static IReadOnlyDictionary<string, string> Installer(Preset preset)
+    {
+        if (!IsRequested(preset))
+        {
+            throw new InvalidOperationException("Ce preset ne demande pas l'extension d'inscription.");
+        }
+
+        return MaskError(preset.Deployment.Fog.Registration) is { } error
+            ? throw new InvalidOperationException(error)
+            : FromPreset(preset, new FogPublishInputs().ImageName(preset)).Kit();
     }
 
     /// <summary>Kit d'installation manuelle, écrit avec les autres fichiers de FOG ; la publication, elle, passe par SSH.</summary>

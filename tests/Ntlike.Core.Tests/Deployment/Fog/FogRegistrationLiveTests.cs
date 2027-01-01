@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Ntlike.Core.Deployment.Disks;
 using Ntlike.Core.Deployment.Fog;
@@ -7,6 +8,7 @@ using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Presets;
 using Ntlike.Core.Security;
 using Ntlike.Core.Tests.Execution;
+using Ntlike.Tests.Shared;
 using Xunit.Abstractions;
 
 namespace Ntlike.Core.Tests.Deployment.Fog;
@@ -249,6 +251,45 @@ public sealed class FogRegistrationLiveTests(ITestOutputHelper output) : IDispos
             output.WriteLine(await RegisterAsync(mac, "SN" + mac.Replace(":", string.Empty, StringComparison.Ordinal)));
             var host = await FindAsync(client, mac);
             Assert.Equal(("B" + NameOf(mac)[2..], unit), (host.Name, host.AdOu));
+        }
+    }
+
+    /// <summary>Sans SSH, rien n'est publié tant que l'installateur enregistré par la fenêtre n'a pas été lancé, même si FOG se souvient d'une ancienne extension.</summary>
+    [LiveFogFact(NeedsLocalServer = true)]
+    public async Task Without_ssh_the_saved_installer_is_enough()
+    {
+        var name = "nr-" + Guid.NewGuid().ToString("N")[..8];
+        using var client = await FogApiClient.CreateAsync(Options);
+        var settings = await client.ListSettingsAsync();
+        var preset = Preset(name);
+        try
+        {
+            var refused = Assert.Single((await RunAsync(client, preset, apply: true, ssh: false)).Items);
+            Assert.Equal((FogPublishKind.Plugin, FogPublishOutcome.Failed), (refused.Kind, refused.Outcome));
+            Assert.Contains("install.sh", refused.Error, StringComparison.Ordinal);
+            Assert.Null(await client.FindImageByNameAsync(name));
+            Assert.Null(await client.FindGroupByNameAsync(name));
+
+            var kit = Directory.CreateDirectory(_temp.Combine("kit")).FullName;
+            foreach (var (file, content) in FogRegistrationPlugin.Installer(preset))
+            {
+                await File.WriteAllTextAsync(Path.Combine(kit, file), content);
+            }
+
+            var start = new ProcessStartInfo("sh", [Path.Combine(kit, FogRegistrationPlugin.InstallFileName)]);
+            start.Environment["NTLIKE_ROOT"] = _temp.Combine("server");
+            var (code, said, error) = TestProgram.Run(start);
+            Assert.True(code == 0, said + error);
+            await client.UpdateSettingAsync(settings[FogPluginServer.SystemSetting].Id!.Value, "1");
+
+            Assert.False((await RunAsync(client, preset, apply: true, ssh: false)).HasFailures);
+            var mac = RandomMac();
+            output.WriteLine(await RegisterAsync(mac, "SN" + name[3..]));
+            Assert.Equal(NameOf(mac), (await FindAsync(client, mac)).Name);
+        }
+        finally
+        {
+            await CleanAsync(client, name, settings);
         }
     }
 

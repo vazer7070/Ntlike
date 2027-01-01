@@ -982,7 +982,12 @@ public sealed class FogPublisherTests : IDisposable
         Fog.Menu.DefaultEntry = entry;
 
         Assert.Empty((await CheckAsync()).Warnings);
-        Assert.False((await PublishAsync()).HasFailures);
+        foreach (var report in new[] { await PreviewAsync(), await PublishAsync(), await PublishAsync() })
+        {
+            Assert.False(report.HasFailures, string.Join('\n', report.Items));
+            Assert.Contains($"« {entry} »", Assert.Single(report.Items.SelectMany(i => i.Warnings)), StringComparison.Ordinal);
+        }
+
         Assert.True((bool)_server.Named("pxemenuoptions", entry)["default"]!);
         Assert.False((await PublishAsync()).HasChanges);
         Assert.Single(PresetValidator.Validate(_preset), issue => issue.Code == "NTL-FOG-219");
@@ -1070,7 +1075,6 @@ public sealed class FogPublisherTests : IDisposable
     [InlineData("sans déploiement")]
     [InlineData("profil")]
     [InlineData("autre entrée par défaut")]
-    [InlineData("entrée du preset par défaut")]
     [InlineData("autre profil")]
     [InlineData("sous-menu")]
     public async Task QuickRegistrationOfFog_DoesNotWarnWhenNothingIsWiped(string reason)
@@ -1089,9 +1093,6 @@ public sealed class FogPublisherTests : IDisposable
             case "autre entrée par défaut":
                 Fog.Menu.Enabled = true;
                 Fog.Menu.DefaultEntry = "fog.local";
-                break;
-            case "entrée du preset par défaut":
-                Fog.Registration.DefaultForUnknownHosts = true;
                 break;
             case "autre profil":
                 entry["args"] = "mode=autoreg regprofile=salle12";
@@ -1434,7 +1435,10 @@ public sealed class FogPublisherTests : IDisposable
 
         var item = (await PublishAsync()).Items.Single(i => i.Kind == FogPublishKind.Registration);
 
-        Assert.Contains("n'accepte qu'un groupe", Assert.Single(item.Warnings), StringComparison.Ordinal);
+        Assert.Collection(
+            item.Warnings,
+            w => Assert.Contains("n'accepte qu'un groupe", w, StringComparison.Ordinal),
+            w => Assert.Contains("« ntlike.reg.ntlike »", w, StringComparison.Ordinal));
         Assert.Empty(_server.All("regprofile"));
         Assert.Equal("PC-{SYSSERIAL}", _server.Setting("FOG_QUICKREG_SYS_NAME"));
         Assert.Equal("1", _server.Setting("FOG_QUICKREG_AUTOPOP"));
@@ -1686,6 +1690,35 @@ public sealed class FogPublisherTests : IDisposable
         Assert.Contains("aucun domaine", step.Error, StringComparison.Ordinal);
     }
 
+    /// <summary>Le contrôle avant construction les a déjà dits.</summary>
+    [Fact]
+    public async Task HostedAction_DoesNotRepeatTheWarningsOfThePreset()
+    {
+        Fog.Registration.Enabled = true;
+        Fog.Registration.NameMask = "POSTE";
+        Fog.Registration.DefaultForUnknownHosts = true;
+        var observer = new RecordingObserver();
+
+        Assert.True((await ExecuteAsync(observer)).Success);
+
+        Assert.Empty(observer.Warnings);
+        Assert.Equal(2, (await PreviewAsync()).Items.Single(i => i.Kind == FogPublishKind.Registration).Warnings.Count);
+    }
+
+    [Fact]
+    public async Task HostedAction_SaysWhichImageARefusedRegistrationStillDeploys()
+    {
+        DeployingServer("fog.reg");
+        Fog.Registration.Enabled = true;
+        _server.Denied.Add("POST image");
+        var observer = new RecordingObserver();
+
+        var result = await ExecuteAsync(observer, new ExecutionOptions { AllowPlanWithErrors = true });
+
+        Assert.Contains("Publication FOG incomplète", Assert.Single(result.Steps).Error, StringComparison.Ordinal);
+        Assert.Single(observer.Warnings, w => w.Contains("déploie encore « Ancienne »", StringComparison.Ordinal));
+    }
+
     private Task<ExecutionResult> ExecuteAsync(RecordingObserver observer, ExecutionOptions? options = null)
     {
         var steps = FogPublishPlanner.Publish(Deploy.Global(_preset)).ToList();
@@ -1779,7 +1812,7 @@ public sealed class FogPublisherTests : IDisposable
         var problems = new List<string>();
         var warnings = new List<string>();
         using var client = _server.Client();
-        using var publisher = new FogPublisher(client, _preset, new FogPublishInputs { Build = 26200, SnapinsDirectory = "absent", WinPEMediaDirectory = "absent" }, null, async _ => _account ? await _server.SignInAsync() : null);
+        using var publisher = new FogPublisher(client, _preset, new FogPublishInputs { Build = 26200, SnapinsDirectory = "absent", WinPEMediaDirectory = "absent", IsValidated = true }, null, async _ => _account ? await _server.SignInAsync() : null);
         await publisher.CheckAsync(problems.Add, warnings.Add);
         return (problems, warnings);
     }

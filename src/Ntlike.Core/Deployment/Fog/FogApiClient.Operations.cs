@@ -16,6 +16,9 @@ public enum FogRight
 
     /// <summary>Démarrer une tâche (hôtes et groupes).</summary>
     Task,
+
+    /// <summary>Installer ou activer une extension, droit que FOG distingue de sa modification.</summary>
+    Install,
 }
 
 /// <content>Accès génériques, groupes, snapins, réglages, profils d'inscription, tâches planifiées, historique.</content>
@@ -135,8 +138,8 @@ public sealed partial class FogApiClient
     }
 
     /// <summary>
-    /// Le compte de l'API a-t-il ce droit sur cette classe ? FOG contrôle le droit avant de lire le corps de la requête : celui
-    /// qui est envoyé n'est pas un objet, il est donc toujours refusé et rien n'est écrit.
+    /// Le compte de l'API a-t-il ce droit sur cette classe ? FOG contrôle le droit avant de lire la requête : un corps qui n'est pas un objet, ou un
+    /// numéro que rien ne porte, est donc toujours refusé ensuite et rien n'est écrit.
     /// </summary>
     public async Task<bool> HasRightAsync(string fogClass, FogRight right, CancellationToken cancellationToken = default)
     {
@@ -147,6 +150,7 @@ public sealed partial class FogApiClient
             {
                 FogRight.Create => SendAsync(HttpMethod.Post, fogClass, body: new JsonArray(), cancellationToken: cancellationToken),
                 FogRight.Edit => SendAsync(HttpMethod.Put, fogClass + "/join", body: new JsonArray(), cancellationToken: cancellationToken),
+                FogRight.Install => SendAsync(HttpMethod.Post, fogClass, int.MaxValue, new JsonArray(), "install", cancellationToken),
                 _ => SendAsync(HttpMethod.Post, fogClass, int.MaxValue, new JsonArray(), "task", cancellationToken),
             }).ConfigureAwait(false);
             return true;

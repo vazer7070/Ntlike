@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json.Nodes;
 using Ntlike.Core.Deployment.Fog.ModelDrivers;
 
@@ -106,6 +107,29 @@ internal sealed class FogPluginServer(IFogServerShell shell, string? sudoPasswor
     public static async Task<FogPluginRow?> FindAsync(FogApiClient client, CancellationToken cancellationToken) =>
         (await client.ListAllAsync<FogPluginRow>(FogClasses.Plugin, new FogQuery { Length = 500 }, cancellationToken).ConfigureAwait(false))
             .FirstOrDefault(p => string.Equals(p.Name, FogRegistrationPlugin.Name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Demande l'activation d'une extension que FOG connaît, sans effet si elle est déjà active. FOG garde la ligne d'une extension dont les
+    /// fichiers ont été effacés, et la dit encore active : il ne le voit qu'à ce moment.
+    /// </summary>
+    /// <returns>Raison du refus de FOG ; null si l'extension est active.</returns>
+    public static async Task<string?> RefusalAsync(FogApiClient client, FogPluginRow row, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await client.SendAsync(HttpMethod.Post, FogClasses.Plugin, row.Id!.Value, new JsonObject(), "install", cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (FogApiException ex) when (ex.StatusCode == HttpStatusCode.BadRequest)
+        {
+            return ex.Detail ?? ex.Title ?? ex.Message;
+        }
+        catch (FogApiException ex) when (row.IsActive && (ex.IsForbidden || ex.IsNotFound || ex.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented))
+        {
+            // Compte sans ce droit, ou FOG sans cette demande : il ne reste que ce que dit la ligne.
+            return null;
+        }
+    }
 
     /// <summary>Active l'extension : FOG la découvre à la requête qui suit l'activation de ses extensions.</summary>
     public static async Task ActivateAsync(FogApiClient client, CancellationToken cancellationToken)

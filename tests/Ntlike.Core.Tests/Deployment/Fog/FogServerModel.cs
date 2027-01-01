@@ -61,6 +61,9 @@ internal sealed class FogServerModel : HttpMessageHandler
     /// <summary>Réponse à la place du serveur, pour simuler une panne ; null = réponse normale.</summary>
     public Func<HttpRequestMessage, HttpResponseMessage?>? Intercept { get; set; }
 
+    /// <summary>Faux : les fichiers des extensions ont été effacés du serveur. FOG garde leur ligne, et refuse de les activer.</summary>
+    public bool HasPluginFiles { get; set; } = true;
+
     /// <summary>Droits retirés au compte de l'API (<c>POST image</c>, <c>PUT host/join</c>…).</summary>
     public HashSet<string> Denied { get; } = [];
 
@@ -196,6 +199,11 @@ internal sealed class FogServerModel : HttpMessageHandler
         if (segments.Length == 3 && (fogClass, segments[2]) == ("plugin", "install"))
         {
             var plugin = All("plugin").Single(i => (int)i["id"]! == int.Parse(segments[1], CultureInfo.InvariantCulture));
+            if (!HasPluginFiles)
+            {
+                return FakeFogServer.Problem(HttpStatusCode.BadRequest, "request.invalid", plugin["name"] + " has no code on disk");
+            }
+
             (plugin["state"], plugin["installed"]) = ("1", "1");
             return Json(plugin);
         }

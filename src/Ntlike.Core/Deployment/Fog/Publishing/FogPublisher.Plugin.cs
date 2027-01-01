@@ -12,22 +12,24 @@ public sealed partial class FogPublisher
 
     private sealed partial class Run
     {
-        /// <summary>L'extension demandée n'est pas en place : FOG ne saurait pas nommer les postes.</summary>
-        private bool _pluginFailed;
-
         /// <summary>Installe et active l'extension ; elle précède l'inscription, qui dépend d'elle pour nommer.</summary>
+        /// <exception cref="InvalidOperationException">L'extension n'est pas en place, et l'inscription ne peut pas s'en passer.</exception>
         private async Task PluginAsync(Draft draft)
         {
-            _pluginFailed = true;
-            var server = await ServerAsync().ConfigureAwait(false);
-            if (server is not null)
+            var known = await FogPluginServer.FindAsync(Client, cancellationToken).ConfigureAwait(false);
+            if (await ServerAsync().ConfigureAwait(false) is { } server)
             {
                 await InstallPluginAsync(draft, server).ConfigureAwait(false);
             }
-            else if (await FogPluginServer.FindAsync(Client, cancellationToken).ConfigureAwait(false) is null)
+            else if (await MissingPluginAsync(known).ConfigureAwait(false) is { } missing)
             {
+                if (FogRegistrationPlugin.IsNeeded(Preset))
+                {
+                    throw new InvalidOperationException(missing);
+                }
+
                 draft.Skipped = true;
-                draft.Warnings.Add("FOG ne la connaît pas : activez l'accès SSH, ou lancez install.sh puis activez FOG_PLUGINSYS_ENABLED");
+                draft.Warnings.Add(missing);
                 return;
             }
             else
@@ -36,11 +38,10 @@ public sealed partial class FogPublisher
             }
 
             await SwitchAsync(draft, FogPluginServer.SystemSetting, "extensions de FOG", true).ConfigureAwait(false);
-            var row = await FogPluginServer.FindAsync(Client, cancellationToken).ConfigureAwait(false);
-            if (row?.IsActive != true)
+            if (known?.IsActive != true)
             {
                 draft.Changes.Add(new FogPublishChange("extension", "inactive", "active"));
-                Needs(FogClasses.Plugin, FogRight.Edit);
+                Needs(FogClasses.Plugin, FogRight.Install);
                 if (apply)
                 {
                     await FogPluginServer.ActivateAsync(Client, cancellationToken).ConfigureAwait(false);
@@ -48,7 +49,19 @@ public sealed partial class FogPublisher
             }
 
             await CheckJoinAccountAsync(draft).ConfigureAwait(false);
-            _pluginFailed = false;
+        }
+
+        /// <summary>Sans accès SSH, raison pour laquelle l'extension n'est pas en place ; null si elle l'est. Un aperçu se fie à ce que FOG en a gardé.</summary>
+        private async Task<string?> MissingPluginAsync(FogPluginRow? known)
+        {
+            if (known is null)
+            {
+                return "Absente du serveur FOG : activez l'accès SSH, ou lancez install.sh puis activez FOG_PLUGINSYS_ENABLED.";
+            }
+
+            return apply && await FogPluginServer.RefusalAsync(Client, known, cancellationToken).ConfigureAwait(false) is { } refusal
+                ? $"Refusée par FOG ({refusal}) : activez l'accès SSH, ou relancez install.sh."
+                : null;
         }
 
         /// <summary>L'extension donne aux postes le compte des réglages de FOG : sans lui, le client ne peut pas les joindre.</summary>

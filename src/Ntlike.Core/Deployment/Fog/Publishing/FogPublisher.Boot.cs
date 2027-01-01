@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Ntlike.Core.Deployment.Fog.Registration;
 using Ntlike.Core.Linux.Deployment.Network;
 using Ntlike.Core.Presets;
+using Ntlike.Core.Validation;
 
 namespace Ntlike.Core.Deployment.Fog.Publishing;
 
@@ -217,6 +218,7 @@ public sealed partial class FogPublisher
             {
                 draft.Changes.Add(new FogPublishChange("entrée de menu", "masquée", "visible"));
                 changes["regMenu"] = definition.RegMenu;
+                _showsEntry = true;
             }
 
             if (changes.Count > 0 || (useMedia && definition.WinpeId is null))
@@ -256,6 +258,7 @@ public sealed partial class FogPublisher
                 draft.Notes.AddRange(draft.Changes.Skip(known).Select(c => c.ToString()));
                 draft.Changes.RemoveRange(known, draft.Changes.Count - known);
                 draft.Created = true;
+                _showsEntry = true;
                 Needs(FogClasses.RegistrationProfile, FogRight.Create);
                 if (groups.Count > 0)
                 {
@@ -319,6 +322,7 @@ public sealed partial class FogPublisher
                 changes.Deploy = Flag(draft, "déploiement immédiat", existing.Deploy, options.DeployImmediately);
                 changes.ProductKey = Flag(draft, "clé du firmware", existing.ProductKey, options.UseFirmwareProductKey);
                 changes.Enabled = Flag(draft, "actif", existing.Enabled, true);
+                _showsEntry = changes.Enabled is not null;
                 changes.ManageMenu = Flag(draft, "entrée de menu", existing.ManageMenu, options.AddMenuEntry || options.DefaultForUnknownHosts);
                 var hasChanges = draft.Changes.Count > before;
                 if (hasChanges)
@@ -568,11 +572,6 @@ public sealed partial class FogPublisher
 
         private void CheckRegistration(Draft draft)
         {
-            if (_pluginFailed && FogRegistrationPlugin.UsesWindowsTokens(Fog.Registration.NameMask))
-            {
-                throw new InvalidOperationException("Inscription refusée. L'extension qui nomme les postes n'est pas en place.");
-            }
-
             if (_imageId is null && !_imageExpected)
             {
                 if (Fog.Registration.DeployImmediately)
@@ -627,10 +626,68 @@ public sealed partial class FogPublisher
             }
         }
 
+        /// <summary>Cette publication fait reparaître l'entrée de l'inscription, ou la crée avec son profil.</summary>
+        private bool _showsEntry;
+
+        /// <summary>
+        /// Avertissements de <see cref="PresetValidator"/> sur l'élément, que personne d'autre ne dit à qui publie sans construire.
+        /// </summary>
+        private void AddPresetWarnings(Draft draft, string path)
+        {
+            // Dits ici autrement, d'après l'état du serveur : groupes sans compte, groupes en trop, clé de produit, entrée par défaut.
+            string[] own = ["NTL-FOG-216", "NTL-FOG-217", "NTL-FOG-218", "NTL-FOG-219"];
+            if (!draft.Skipped && !owner._inputs.IsValidated)
+            {
+                draft.Warnings.AddRange(PresetValidator.Validate(Preset)
+                    .Where(i => i.Severity == IssueSeverity.Warning && i.Path?.StartsWith(path, StringComparison.Ordinal) == true && !own.Contains(i.Code))
+                    .Select(i => i.Message));
+            }
+        }
+
+        /// <summary>Une inscription refusée laisse en place celle du serveur : un poste inconnu reçoit encore l'image d'avant.</summary>
+        private async Task WarnStillDeployedAsync(Draft draft)
+        {
+            try
+            {
+                if (await DeployedImageAsync().ConfigureAwait(false) is { } image && !Same(image, _imageName))
+                {
+                    draft.Warnings.Add($"L'inscription en place déploie encore « {image} ».");
+                }
+            }
+            catch (FogApiException)
+            {
+                // Le refus, lui, est dit.
+            }
+        }
+
+        /// <summary>Image que l'inscription de ce preset, telle que le serveur la garde, déploie sans attendre ; null s'il n'y en a pas.</summary>
+        private async Task<string?> DeployedImageAsync()
+        {
+            var options = Fog.Registration;
+            var settings = await SettingsAsync().ConfigureAwait(false);
+            if (!IsOn(Value("FOG_REGISTRATION_ENABLED")))
+            {
+                return null;
+            }
+
+            var profiles = await Client.ListRegistrationProfilesAsync(cancellationToken).ConfigureAwait(false);
+            var id = profiles.FirstOrDefault(p => Same(p.Slug, options.Slug) && p is { Enabled: not false, Deploy: true, ImageId: > 0 })?.ImageId;
+            if (id is null && IsOn(Value("FOG_QUICKREG_AUTOPOP")) && IsOn(Value("FOG_QUICKREG_IMG_WHEN_REG"))
+                && int.TryParse(Value("FOG_QUICKREG_IMG_ID"), NumberStyles.None, CultureInfo.InvariantCulture, out var quick) && quick > 0
+                && (!UsesProfile(options) || (await MenuEntriesAsync().ConfigureAwait(false)).Any(e => Same(e.Name, QuickRegistrationEntryName(options)) && e.RegMenu != FogPxeMenuVisibility.DoNotList)))
+            {
+                id = quick;
+            }
+
+            return id is { } known ? (await Client.GetAsync<FogImage>(FogClasses.Image, known, cancellationToken).ConfigureAwait(false))?.Name : null;
+
+            // Un aperçu a déjà remplacé les réglages lus par ceux qu'il annonce.
+            string? Value(string key) => (apply ? null : _formerSettings.GetValueOrDefault(key)) ?? settings.GetValueOrDefault(key)?.Value?.Trim();
+        }
+
         /// <summary>
         /// Juge l'entrée par défaut en vigueur après la publication, celle de FOG ou d'un autre preset comprise : inscrit-elle et
-        /// déploie-t-elle sans question les postes inconnus ? L'entrée de ce preset est déjà signalée par <see cref="PresetValidator"/>
-        /// quand son inscription est activée.
+        /// déploie-t-elle sans question les postes inconnus ? Celle de ce preset est déjà signalée quand il vient d'être contrôlé.
         /// </summary>
         private async Task WarnDefaultRegistrationAsync(Draft draft)
         {
@@ -648,8 +705,20 @@ public sealed partial class FogPublisher
                 var entry = _defaultEntry is { } chosen
                     ? entries.FirstOrDefault(e => Same(e.Name, chosen))
                     : entries.Where(e => e.Default == true && !_formerDefaults.Contains(e.Id ?? 0)).MaxBy(e => e.Id ?? 0) is { Parent: null or 0 } current ? current : null;
-                if (entry is not { RegMenu: null or FogPxeMenuVisibility.NotRegistered or FogPxeMenuVisibility.AllHosts }
-                    || (options.Enabled && Same(entry.Name, RegistrationEntryName(options))))
+                if (options.Enabled && Same(_defaultEntry ?? entry?.Name, RegistrationEntryName(options)))
+                {
+                    if (owner._inputs.IsValidated)
+                    {
+                        return;
+                    }
+
+                    if (!apply)
+                    {
+                        entry = PlannedEntry(entry);
+                    }
+                }
+
+                if (entry is not { RegMenu: null or FogPxeMenuVisibility.NotRegistered or FogPxeMenuVisibility.AllHosts })
                 {
                     return;
                 }
@@ -669,6 +738,14 @@ public sealed partial class FogPublisher
                 draft.Warnings.Add($"L'effet de l'entrée par défaut{(name is null ? string.Empty : $" « {name} »")} sur un poste inconnu n'a pas pu être vérifié. {ex.Message}");
             }
         }
+
+        /// <summary>Entrée de l'inscription telle que cette publication la laissera.</summary>
+        private FogPxeMenuEntry PlannedEntry(FogPxeMenuEntry? current) => new()
+        {
+            Name = RegistrationEntryName(Fog.Registration),
+            Args = "mode=autoreg" + (UsesProfile(Fog.Registration) ? " regprofile=" + Fog.Registration.Slug.Trim() : string.Empty),
+            RegMenu = current is null || _showsEntry ? FogPxeMenuVisibility.NotRegistered : current.RegMenu,
+        };
 
         /// <summary>Cette publication montre le menu, ou lui donne une durée : l'entrée par défaut du serveur, que rien ne démarrait, part maintenant seule.</summary>
         private bool StartsTheMenu => IsOn(_formerSettings.GetValueOrDefault("FOG_PXE_MENU_HIDDEN")) || _formerSettings.GetValueOrDefault("FOG_PXE_MENU_TIMEOUT") == "0";

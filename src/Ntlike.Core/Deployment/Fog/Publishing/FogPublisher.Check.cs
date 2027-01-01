@@ -55,15 +55,16 @@ public sealed partial class FogPublisher
         {
             if (!await client.HasRightAsync(fogClass, right, cancellationToken).ConfigureAwait(false))
             {
-                fail($"Le compte de l'API FOG n'a pas le droit de {Verb(right)} {Label(fogClass)}.");
+                fail($"Le compte de l'API FOG n'a pas le droit {Verb(right)} {Label(fogClass)}.");
             }
         }
 
         static string Verb(FogRight right) => right switch
         {
-            FogRight.Create => "créer",
-            FogRight.Edit => "modifier",
-            _ => "démarrer une tâche sur",
+            FogRight.Create => "de créer",
+            FogRight.Edit => "de modifier",
+            FogRight.Install => "d'installer",
+            _ => "de démarrer une tâche sur",
         };
 
         static string Label(string fogClass) => fogClass switch

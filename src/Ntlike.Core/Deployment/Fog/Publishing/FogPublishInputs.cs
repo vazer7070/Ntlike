@@ -46,6 +46,9 @@ public sealed class FogPublishInputs
     /// <summary>Une capture suit et remplira l'image ; null = d'après le preset.</summary>
     internal bool? CaptureFollows { get; init; }
 
+    /// <summary>Les avertissements du preset sont déjà dits : la publication ne les répète pas.</summary>
+    internal bool IsValidated { get; init; }
+
     /// <summary>Entrées d'une publication sans construction en cours ; les dossiers peuvent être null, absents ou incomplets.</summary>
     public static FogPublishInputs FromOutput(string? outputDirectory, string? presetDirectory = null, string? workspaceDirectory = null)
     {

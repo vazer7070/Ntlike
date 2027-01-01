@@ -153,7 +153,8 @@ L'avertissement `NTL-FOG-219` couvre la case **Démarrée par défaut par les po
 Un nom sans compteur règle l'inscription rapide de tout le serveur : l'entrée `fog.reg` de FOG fait alors la même chose. L'avertissement couvre
 aussi ce choix.
 
-Le contrôle avant construction, l'aperçu et le résultat de la publication jugent en plus l'entrée par défaut réellement en vigueur, même si elle vient
+Une publication sans construction dit les avertissements du preset à côté de l'inscription et des réglages du menu, dans l'aperçu et dans le résultat.
+Le contrôle avant construction, l'aperçu et le résultat jugent en plus l'entrée par défaut réellement en vigueur, même si elle vient
 de FOG ou d'un autre preset : selon les réglages du serveur ou le profil qu'elle nomme, ils préviennent qu'un poste inconnu sera effacé, aussi quand
 le preset ne fait que montrer le menu ou lui donner une durée. Il n'y a pas d'avertissement avec un menu masqué, qui démarre le disque
 (`NTL-FOG-222` si l'inscription devait partir par défaut), ni avec une durée de `0`, qui attend une touche.
@@ -163,8 +164,8 @@ du menu PXE. Sans déploiement immédiat, l'inscription reste possible avec un a
 FOG applique les écritures une à une. En cas d'échec, vérifier l'image et le menu actifs sur le serveur avant tout démarrage réseau.
 Quand le modèle de nom gagne ou perd son compteur, l'inscription précédente du même identifiant ne sert plus : son entrée est masquée et
 n'est plus choisie par défaut, son profil est désactivé (ou le déploiement de l'inscription rapide arrêté). L'aperçu montre chacun de ces changements.
-Une inscription refusée faute d'image ou de groupe laisse la précédente active ; celle d'un autre identifiant n'est pas touchée. Le contenu du disque capturé
-n'est pas vérifié.
+Une inscription refusée laisse la précédente active, et le résultat dit quelle autre image elle déploie encore ; celle d'un autre identifiant n'est pas
+touchée. Le contenu du disque capturé n'est pas vérifié.
 
 Lorsqu’un groupe est demandé, NTLike vérifie sa publication avant de changer l’inscription. Une erreur sur le groupe bloque aussi
 les réglages du menu PXE. L’inscription rapide utilise le premier groupe et exige le réglage `FOG_QUICKREG_GROUP_ASSOC`.
@@ -184,8 +185,11 @@ L'extension s'installe dans `/opt/fog/plugins/ntlike`. À chaque inscription d'u
 et l'unité d'organisation, l'application forcée, le disque et les arguments du noyau de **Publication**, puis écrit une ligne dans le journal PHP du serveur. Le compte de jonction et son mot de
 passe viennent des réglages chiffrés de FOG : aucun fichier de l'extension n'a de secret.
 
-Sans accès SSH : lancer `sudo sh install.sh` du dossier `FOG\Registration` sur le serveur, et activer les extensions dans FOG (`FOG_PLUGINSYS_ENABLED`).
-La publication active ensuite l'extension, sans pouvoir comparer sa règle.
+Sans accès SSH : **Enregistrer l'installateur…**, copier ses fichiers sur le serveur, y lancer `sudo sh install.sh`, et activer les extensions dans FOG
+(`FOG_PLUGINSYS_ENABLED`). La publication active ensuite l'extension, sans pouvoir comparer sa règle.
+
+Quand le nom, le domaine ou le disque des postes dépendent d'elle et qu'elle ne peut pas être en place (ni installée, ni accès SSH en root), la
+publication s'arrête avant d'écrire.
 
 Un poste suit le preset qui publie l'image que FOG lui a donnée ; un groupe ne sert que si aucun preset ne la cite. Une image publiée n'a qu'une
 règle : la publication retire celle d'un ancien identifiant, et l'aperçu la montre « retirée ».
@@ -195,6 +199,7 @@ Un nom déjà pris n'est jamais volé : le poste garde son adresse comme nom, n'
 ```powershell
 ntlike fog plugin poste.ntlike.json                  # état et règles sur le serveur
 ntlike fog plugin poste.ntlike.json --remove --yes
+ntlike fog artifacts poste.ntlike.json -o fog --only registration   # installateur, dans fog\Registration
 ```
 
 ### Appliquer aux postes déjà inscrits

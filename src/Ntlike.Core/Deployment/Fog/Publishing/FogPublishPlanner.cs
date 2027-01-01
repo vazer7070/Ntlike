@@ -49,6 +49,7 @@ public static class FogPublishPlanner
             WorkspaceDirectory = context.Layout.Root,
             ImageComesBefore = imageComesBefore,
             CaptureFollows = FogCapturePlanner.FillsPublishedImage(context.Preset) && !ImagePlanner.DescribeFinalInstallImage(context).Skipped,
+            IsValidated = true,
         };
         var details = Describe(context.Preset, inputs);
         if (details.Count == 0)

@@ -197,15 +197,14 @@ public sealed partial class FogPublisher : IDisposable
         public async Task<FogPublishReport> ExecuteAsync()
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (Fog.Registration is { Enabled: true } registration)
+            _imageName = owner._inputs.ImageDefinition(Preset).Name;
+            if (Fog.Registration is { Enabled: true } registration
+                && (registration.NextNumber < 0 ? "Premier numéro négatif." : FogRegistrationPlugin.MaskError(registration)) is { } problem)
             {
-                var problem = registration.NextNumber < 0 ? "Premier numéro négatif." : FogRegistrationPlugin.MaskError(registration);
-                if (problem is not null)
-                {
-                    var refusedItem = new Draft(FogPublishKind.Registration, registration.Slug.Trim()) { Error = problem }.Finish(!apply);
-                    progress?.Report(new FogPublishProgress(100, null, refusedItem));
-                    return new FogPublishReport(!apply, [refusedItem]);
-                }
+                // Une inscription impossible se voit avant la première écriture : rien n'est publié à moitié.
+                _total = 1;
+                await ElementAsync(FogPublishKind.Registration, registration.Slug.Trim(), _ => throw new InvalidOperationException(problem)).ConfigureAwait(false);
+                return new FogPublishReport(!apply, _items);
             }
 
             var refused = new List<(string Name, string Reason)>();
@@ -216,7 +215,6 @@ public sealed partial class FogPublisher : IDisposable
                 : [];
 
             var work = new List<(FogPublishKind Kind, string Name, Func<Draft, Task> Do)>();
-            _imageName = owner._inputs.ImageDefinition(Preset).Name;
             if (Fog.Publish.CreateImage)
             {
                 work.Add((FogPublishKind.Image, _imageName!, ImageAsync));
@@ -255,9 +253,11 @@ public sealed partial class FogPublisher : IDisposable
                 AddWinPE(work);
             }
 
+            // Quand le nom, le domaine ou le disque des postes dépendent de l'extension, rien n'est publié sans elle.
+            var isPluginNeeded = FogRegistrationPlugin.IsNeeded(Preset);
             if (FogRegistrationPlugin.IsRequested(Preset))
             {
-                work.Add((FogPublishKind.Plugin, string.Empty, PluginAsync));
+                work.Insert(isPluginNeeded ? 0 : work.Count, (FogPublishKind.Plugin, string.Empty, PluginAsync));
             }
             else if (await MayRetirePluginAsync().ConfigureAwait(false))
             {
@@ -274,6 +274,8 @@ public sealed partial class FogPublisher : IDisposable
                     {
                         await WarnDefaultRegistrationAsync(d).ConfigureAwait(false);
                     }
+
+                    AddPresetWarnings(d, "deployment.fog.registration.");
                 }));
             }
 
@@ -283,6 +285,7 @@ public sealed partial class FogPublisher : IDisposable
                 {
                     await MenuAsync(d).ConfigureAwait(false);
                     await WarnDefaultRegistrationAsync(d).ConfigureAwait(false);
+                    AddPresetWarnings(d, "deployment.fog.menu.");
                 }));
             }
 
@@ -290,6 +293,10 @@ public sealed partial class FogPublisher : IDisposable
             foreach (var (kind, name, act) in work)
             {
                 await ElementAsync(kind, name, act).ConfigureAwait(false);
+                if (isPluginNeeded && _items is [{ Kind: FogPublishKind.Plugin, Outcome: FogPublishOutcome.Failed }])
+                {
+                    break;
+                }
             }
 
             return new FogPublishReport(!apply, _items);
@@ -310,6 +317,10 @@ public sealed partial class FogPublisher : IDisposable
                 or FogServerShellException)
             {
                 draft.Error = ex.Message;
+                if (kind == FogPublishKind.Registration || (kind == FogPublishKind.Plugin && FogRegistrationPlugin.IsNeeded(Preset)))
+                {
+                    await WarnStillDeployedAsync(draft).ConfigureAwait(false);
+                }
             }
 
             var item = draft.Finish(!apply);
