@@ -28,8 +28,11 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Disque occupé, partitions gardées, NVMe ou USB, Windows 10 et Windows Server avec une règle de disque | essayés avec des disques simulés seulement |
 | Choix du disque par une règle, dans le kit réseau | essayé avec des disques simulés seulement ; dans FOG, essayé avec son vrai système de déploiement et deux disques |
 | Rapport de chaque ordinateur | réussi à la fin d'une installation de Windows 11, avec un serveur FOG 1.8.1 et son agent sous Linux, et sur un vrai Windows Server 2025 avec un dossier partagé ; jamais avec l'ancien client FOG, sur un partage de domaine ni après un vrai déploiement |
-| Mises à jour déjà présentes, second passage, paquets imbriqués, WinRE, Defender, composants de Microsoft, `/ResetBase` au premier démarrage ou avant une capture | essayés avec un DISM, un sysprep et un catalogue simulés |
-| Windows installé : comparer, corriger (langues et édition comprises), réparer, mettre à jour, mettre à niveau | essayé avec des programmes simulés et des ruches de test, jamais sur un vrai Windows |
+| Retraits avec des fonctions protégées ; construction coupée, puis reprise | réussis avec le vrai DISM sur un vrai Windows Server 2025 : après deux coupures, mêmes fichiers, services, applications et paquets que sans coupure |
+| Mises à jour présentes ou manquantes, mise à jour .NET et Defender intégrés, second passage | réussis avec le vrai DISM : rien n'est ajouté deux fois |
+| Mises à jour cumulative, Safe OS et Setup, paquets imbriqués, WinRE, composants de Microsoft, `/ResetBase` au premier démarrage ou avant une capture | essayés avec un DISM, un sysprep et un catalogue simulés |
+| Windows démarré : comparer, corriger, retirer de nouveau après une mise à jour, réparer, ajouter puis retirer une langue, contrôler un support de mise à niveau | réussi sur un vrai Windows Server 2025 ; langue par défaut, changement d'édition et mise à niveau : essayés avec des programmes simulés |
+| Windows éteint (disque ou disque virtuel) | fichiers, services, réglages et démarrage corrigés avec un vrai Windows 11 ; applications, capacités, fonctionnalités, langues et pilotes : essayés avec un DISM simulé |
 | WinRE de l'ordinateur mis à jour, réparation du magasin pendant une mise à jour | essayés avec des programmes simulés seulement |
 | Limite des processeurs, programme nommé quand un montage est utilisé, modifications gardées malgré lui | réussis avec le vrai DISM sur un vrai Windows Server 2025 |
 | Langues : lecture d'une image, ISO des langues | réussies sur un vrai Windows Server 2025 : langues de `boot.wim`, `install.wim` et WinRE comme DISM les donne, ISO de Windows 11 24H2 téléchargée et ses signatures contrôlées |
@@ -44,7 +47,8 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Liste de constructions | réussie avec trois images Linux ; jamais avec Windows |
 | Image à jour (`ntlike compose`) | Debian 13 composée réellement ; Windows seulement avec de faux serveurs et un DISM simulé |
 | Import d'un fichier de réponses | réussi avec 36 fichiers publics : NTLike récrit le même contenu |
-| Import d'un preset NTLite, d'un `CustomSettings.ini`, d'une liste winget, de cet ordinateur | essayé avec des extraits publiés, des exemples de documentation et des données de test |
+| Import de cet ordinateur, d'une liste winget | réussi sur un vrai Windows Server 2025 |
+| Import d'un preset NTLite, d'un `CustomSettings.ini` | essayé avec des extraits publiés, des exemples de documentation et des données de test |
 | Redémarrage demandé par un pilote de modèle FOG sur un clone | non essayé sur un vrai poste |
 | Nom d'après les cartes réseau ou la fiche FOG, nom de repli **Aucun**, étape en attente rejouée par SYSTEM avec ses secrets | réussis sur un vrai Windows Server 2025, sans renommer le poste |
 | Compte préparé par WDS, nom avec `{RANDOM}`, contrôle du compte ordinateur | essayés avec un annuaire simulé |
@@ -64,7 +68,7 @@ construire d'abord une image, et l'installer dans une machine virtuelle.
 | Listes de NixOS | lues le 22 décembre 2026, aucun fichier reçu |
 | Listes des autres distributions Linux | jamais lues chez l'éditeur : écrites d'après la documentation et des outils qui les lisent |
 | Préparation d'un `.esd` avec le vrai DISM | réussie avec un petit `.esd` fait pour l'essai, jamais avec un de Microsoft |
-| Mises à jour en ligne | non essayées avec une vraie construction |
+| Mises à jour en ligne | catalogue de Microsoft lu, mise à jour .NET et Defender téléchargés puis intégrés à une image de Windows 11 25H2 ; mises à jour cumulative, Safe OS et Setup : non essayées avec une vraie construction |
 | Packs de pilotes Dell, HP et Lenovo | non essayés avec de vrais fichiers |
 | Pilotes d'un poste exportés, signatures contrôlées, pilotes ajoutés à une image | réussis avec les 12 pilotes d'un Windows Server 2025, comparés à DISM et à Windows |
 | Relevé du matériel d'un poste | réussi avec Windows PowerShell 5.1 sur deux machines virtuelles Windows Server 2025 : aucun périphérique oublié, mêmes identifiants et mêmes pilotes que Windows ; jamais sur un vrai PC |

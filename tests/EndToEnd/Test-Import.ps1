@@ -98,6 +98,9 @@ $services = 'SYSTEM\CurrentControlSet\Services'
 $ports = "$control\Print\Monitors\Standard TCP/IP Port\Ports"
 $organization = Get-RegistryValue $machine $version 'RegisteredOrganization'
 $seconds = Get-RegistryValue $user $explorer 'ShowSecondsInSystemClock'
+# Sous Windows Server 2025, cette valeur apparaît avec une imprimante ajoutée.
+$defaults = 'Software\Microsoft\Windows NT\CurrentVersion\Windows'
+$legacy = Get-RegistryValue $user $defaults 'LegacyDefaultPrinterMode'
 $printer = 'NTLike essai'
 $driver = $mode = $null
 # Versions gardées par un essai précédent, interrompu avant de les oublier.
@@ -192,12 +195,17 @@ try {
             throw $reason
         } {
             Remove-Printer -Name $printer -ErrorAction SilentlyContinue
-            # Le port reste pris un instant après l'imprimante.
-            foreach ($attempt in 1..15) {
+            # Windows peut refuser de retirer le port tant que le spouleur n'a pas redémarré, et même après : sa clé part alors pendant l'arrêt.
+            foreach ($attempt in 1..3) {
                 if (-not (Get-PrinterPort -Name $printer -ErrorAction SilentlyContinue)) { break }
-                try { Remove-PrinterPort -Name $printer } catch { if ($attempt -eq 15) { throw } }
-                Start-Sleep -Seconds 1
+                try { Remove-PrinterPort -Name $printer } catch { Write-Host "Port d'imprimante, essai $attempt : $($_.Exception.Message)"; Restart-Service -Name Spooler -Force }
+                Start-Sleep -Seconds 2
             }
+            if (Get-PrinterPort -Name $printer -ErrorAction SilentlyContinue) {
+                Stop-Service -Name Spooler -Force
+                try { $machine.DeleteSubKeyTree("$ports\$printer", $false) } finally { Start-Service -Name Spooler }
+            }
+            Set-RegistryValue $user $defaults 'LegacyDefaultPrinterMode' $legacy 'DWord'
         }
         Add-Fact 'Lecteur réseau' { Invoke-Native 'net.exe' @('use', "${letter}:", '\\localhost\C$', '/persistent:yes') } {
             if ((Get-RegistryKeyName $user 'Network') -contains $letter) { Invoke-Native 'net.exe' @('use', "${letter}:", '/delete', '/y') }

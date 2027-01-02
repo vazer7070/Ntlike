@@ -36,6 +36,8 @@ public sealed class TestHostTests : IDisposable
             $wanted = 'ServerStandard'
             $feature = 'TelnetClient'
             $name = $app = 'Clipchamp.Clipchamp'
+            $offCapability = 'App.StepsRecorder~~~~0.0.1.0'
+            $offFeature = 'SmbDirect'
             $stopped = 'MapsBroker'
             $original = 'en-US'
             foreach ($call in $ast.FindAll({ param($node) $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Write-Preset' }, $true)) { $null = & ([scriptblock]::Create($call.Extent.Text)) }
@@ -58,7 +60,7 @@ public sealed class TestHostTests : IDisposable
                 "application : apps",
                 "desactiver : features",
                 "edition :",
-                "eteint : apps paths services registry",
+                "eteint : apps capabilities features paths services registry",
                 "langue-ajoutee : languages",
                 "langue-d-origine : languages",
                 "langue-par-defaut : languages",

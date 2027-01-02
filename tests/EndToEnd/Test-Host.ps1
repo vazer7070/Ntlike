@@ -10,9 +10,10 @@
   4. Une fonctionnalité, une application et la langue par défaut changées ; sauf l'application, tout est ensuite remis.
   5. Vrais dégâts, puis leur réparation : services de Windows Update désactivés, son cache marqué, récupération désactivée. Ce qui dépend de
      Windows Update vient ensuite : une petite mise à jour installée, une langue ajoutée puis retirée.
-  6. Avec -Image : une édition est appliquée sur un disque virtuel ; comparaison, correction, démarrage réécrit, preset repris d'après l'image,
-     sans la démarrer ; puis contrôle du support pour une mise à niveau (rien n'est installé).
-  7. Avec -Full : un programme de Windows est remplacé ; SFC le trouve et le répare, et le magasin de composants est analysé.
+  6. Avec -Image : une édition est appliquée sur un disque virtuel ; magasin de composants vérifié, comparaison, correction, démarrage réécrit,
+     preset repris d'après l'image, sans la démarrer ; puis contrôle du support pour une mise à niveau (rien n'est installé).
+  7. Avec -Full : un programme de Windows est remplacé ; SFC le trouve et le répare, et le magasin de composants est analysé. Les fichiers du Windows
+     éteint sont vérifiés aussi.
   Trois quarts d'heure ; vingt minutes de plus et 30 Go avec -Image ; vingt-cinq de plus avec -Full. Ordinateur jetable, console administrateur. Ce que
   Windows refuse aussi sans NTLike est marqué « ignoré », comme la tâche qui attend plus de dix minutes la fin d'une maintenance de Windows et
   l'agent Windows Update qui ne répond pas dans ce délai. Code de sortie : 0, ou 1 après un échec.
@@ -52,7 +53,7 @@ $services = 'SYSTEM\CurrentControlSet\Services'
 $international = 'Control Panel\International'
 $system32 = Join-Path $env:SystemRoot 'System32'
 $disk = Join-Path $WorkDirectory 'installe.vhdx'
-$computer = $preset = $offline = $app = $stopped = $media = $features = $null
+$computer = $preset = $offline = $app = $offCapability = $offFeature = $stopped = $media = $features = $null
 
 # --- NTLike et Windows PowerShell ---
 
@@ -296,6 +297,9 @@ function Get-DiskMark {
 function Confirm-Detached([string] $Title, [string] $File) { Confirm-That $Title { -not (Get-DiskImage -ImagePath $File).Attached } }
 
 try {
+    # « C: » seul est le dossier courant de ce disque, pas sa racine : tout l'essai part d'un autre dossier.
+    Set-Location -LiteralPath $env:SystemRoot
+
     # Là où PowerShell ne lance pas de tâche de fond, l'ISO est téléchargée au moment de s'en servir. La tâche ne reçoit que la fonction : elle
     # n'a ni Common.ps1 à relire, ni console à régler.
     if ($address) {
@@ -519,7 +523,7 @@ try {
         # Programmes non Unicode, écran d'accueil, nouveaux comptes, puis ce compte, que rien ne doit changer.
         $read = {
             @(
-                Get-RegistryValue $machine 'SYSTEM\CurrentControlSet\Control\Nls\Language' 'Default'
+                "$(Get-RegistryValue $machine 'SYSTEM\CurrentControlSet\Control\Nls\Language' 'Default')".ToUpperInvariant()
                 Get-RegistryValue ([Microsoft.Win32.Registry]::Users) ".DEFAULT\$international" 'LocaleName'
                 Get-DefaultUserValue "$env:SystemDrive\" $international 'LocaleName'
                 Get-RegistryValue $user $international 'LocaleName'
@@ -542,8 +546,6 @@ try {
         $recovery = $false
         try { $recovery = (Invoke-Native "$system32\reagentc.exe" @('/info')) -match 'GLOBALROOT' } catch { Write-Host "reagentc : $($_.Exception.Message)" }
         $marks = 'SoftwareDistribution', 'System32\catroot2' | ForEach-Object { Join-Path $env:SystemRoot "$_\ntlike-essai.txt" }
-        # BITS se met de lui-même en démarrage automatique tant qu'un transfert attend : il y reviendrait après la réparation.
-        $automatic = (Get-RegistryValue $machine "$services\bits" 'Start') -eq 2
         foreach ($name in 'wuauserv', 'bits') { Set-Service -Name $name -StartupType Disabled; Stop-Service -Name $name -Force -ErrorAction SilentlyContinue }
         $marks = @($marks | Where-Object { $mark = $_; try { [IO.File]::WriteAllText($mark, 'essai'); $true } catch { Write-Host "$mark : $($_.Exception.Message)"; $false } })
         if (-not $recovery) { Add-Check 'Récupération' 'IGNORE' 'déjà désactivée sur cet ordinateur, ou reagentc ne répond pas' }
@@ -562,7 +564,8 @@ try {
 
         Confirm-Apply 'Réparation' (@('repair', 'update', 'wmi') + @(if ($recovery) { 'recovery' }))
         $modes = foreach ($name in 'wuauserv', 'bits') { Get-RegistryValue $machine "$services\$name" 'Start' }
-        Confirm-That 'Services remis en marche manuelle' { $modes[0] -eq 3 -and ($modes[1] -eq 3 -or ($automatic -and $modes[1] -eq 2)) } "$($modes -join ', ')$(if ($automatic) { ' ; BITS était en démarrage automatique' })"
+        # BITS se met de lui-même en démarrage automatique dès qu'un transfert attend.
+        Confirm-That 'Services remis en marche' { $modes[0] -eq 3 -and $modes[1] -in 2, 3 } "$($modes -join ', ')"
         Confirm-None 'Cache de Windows Update remis à neuf' @($marks | Where-Object { [IO.File]::Exists($_) }) $marks.Count 'dossiers' -Optional
         if ($recovery) { Confirm-That 'Récupération : reagentc la dit activée' { (Invoke-Native "$system32\reagentc.exe" @('/info')) -match 'GLOBALROOT' } }
         Confirm-Equal 'WMI répond' $env:COMPUTERNAME (Get-CimInstance Win32_ComputerSystem).Name
@@ -683,24 +686,46 @@ try {
             $null = Get-PSDrive -PSProvider FileSystem
             $null = [IO.Directory]::CreateDirectory("${root}ntlike-essai-a-retirer")
             $script:app = Get-AppxProvisionedPackage -Path $root | Where-Object DisplayName -notmatch 'VCLibs|UI\.Xaml|NET\.Native|WindowsAppRuntime|Store|Installer' | Select-Object -First 1 -ExpandProperty DisplayName
+            # Sans rien qui en dépende.
+            $script:offFeature = Get-WindowsOptionalFeature -Path $root | Where-Object { $_.FeatureName -in 'SmbDirect', 'WorkFolders-Client' -and "$($_.State)" -eq 'Enabled' } | Select-Object -First 1 -ExpandProperty FeatureName
+            $script:offCapability = Get-WindowsCapability -Path $root | Where-Object { $_.Name -match '^(App\.StepsRecorder|MathRecognizer|OpenSSH\.Client)~' -and "$($_.State)" -eq 'Installed' } | Select-Object -First 1 -ExpandProperty Name
             # Un service que cette image a, et qu'elle ne désactive pas ; une édition sans bureau n'a aucune application.
             $list = @(Get-ServiceList $root)
             $script:stopped = 'MapsBroker', 'DiagTrack', 'Spooler' | Where-Object { $name = $_; $list | Where-Object { $_.Name -eq $name -and $_.Start -ne 4 } } | Select-Object -First 1
-            Write-Host "Application à retirer : $app ; service à désactiver : $stopped"
+            Write-Host "À retirer : $app, $offCapability ; à désactiver : $offFeature, $stopped"
             if (-not $stopped) { throw 'aucun service à désactiver dans cette image' }
             Disconnect-Disk
             $script:offline = Write-Preset 'eteint' @{
-                components = @{ removePaths = @('ntlike-essai-a-retirer'); removeAppx = @($app | Where-Object { $_ }) }
+                components = @{
+                    removePaths = @('ntlike-essai-a-retirer'); removeAppx = @($app | Where-Object { $_ })
+                    removeCapabilities = @($offCapability | Where-Object { $_ }); disableFeatures = @($offFeature | Where-Object { $_ })
+                }
                 services = @{ changes = @(@{ name = $stopped; startMode = 'disabled' }) }
                 registry = @{ tweaks = @('system.enable-long-paths', 'shell.taskbar-clock-seconds') }
             }
         }
 
+        # Avant toute correction : DISM peut refuser cette analyse à une image dont des opérations attendent.
+        Invoke-Part 'Windows éteint : magasin de composants' {
+            $kinds = @('store') + @(if ($Full) { 'files' })
+            $found = @{}
+            foreach ($entry in Read-Answer (Confirm-Host 'Vérification' (@('repair') + $kinds + @('--check', '--json', '--target', $disk)) 0, 10)) {
+                $found[$entry.kind] = $entry
+                Write-Host ('  {0} : {1}, {2} {3}' -f $entry.kind, $entry.state, $entry.text, ($entry.details -join ' ; '))
+            }
+            Confirm-Detached 'Disque détaché après la vérification' $disk
+            $root = Connect-Disk
+            try { $state = "$((Repair-WindowsImage -Path $root -CheckHealth).ImageHealthState)" } finally { Disconnect-Disk }
+            Confirm-Equal 'Magasin de composants : comme DISM' ($state -eq 'Healthy') ($found.store.state -eq 'healthy')
+            if ($Full) { Confirm-Equal 'Fichiers système : intacts' 'healthy' $found.files.state }
+        } -Possible ($null -ne $offline)
+
         Invoke-Part 'Windows éteint : comparer et corriger' {
             $mark = Get-DiskMark
             $run = Confirm-Host 'Différences trouvées' @('check', $offline, '--json', '--target', $disk) 10
             $wanted = @('components/present ntlike-essai-a-retirer', "services/different $stopped", 'settings/different Activer les chemins longs', "settings/different Afficher les secondes dans l'horloge (Nouveaux comptes)")
-            Confirm-Same 'Ces différences, et rien d''autre' ($wanted + @(if ($app) { "components/present $app" })) (Get-Difference $run)
+            $wanted += @(if ($app) { "components/present $app" }) + @(if ($offCapability) { "components/present $offCapability" }) + @(if ($offFeature) { "features/different $offFeature" })
+            Confirm-Same 'Ces différences, et rien d''autre' $wanted (Get-Difference $run)
             Confirm-Equal "Comparer n'écrit rien dans le disque virtuel" $mark (Get-DiskMark)
             Confirm-Detached 'Disque détaché après la comparaison' $disk
             Confirm-Apply 'Correction' @('apply', $offline, '--target', $disk) 0
@@ -709,6 +734,9 @@ try {
             try {
                 Confirm-Equal 'Dossier retiré' $false ([IO.Directory]::Exists("${root}ntlike-essai-a-retirer"))
                 if ($app) { Confirm-Equal "$app : retirée, d'après DISM" 0 @(Get-AppxProvisionedPackage -Path $root | Where-Object DisplayName -eq $app).Count }
+                # « Staged » et « Removed » : Windows garde les fichiers, ou le nom, d'un composant retiré.
+                if ($offCapability) { $state = "$((Get-WindowsCapability -Path $root -Name $offCapability).State)"; Confirm-That "$offCapability : retiré, d'après DISM" { $state -in 'NotPresent', 'UninstallPending', 'Staged', 'Removed' } $state }
+                if ($offFeature) { $state = "$((Get-WindowsOptionalFeature -Path $root -FeatureName $offFeature).State)"; Confirm-That "$offFeature : désactivée, d'après DISM" { $state -in 'Disabled', 'DisablePending' } $state }
                 Confirm-Equal "$stopped désactivé" 4 (Get-ServiceList $root | Where-Object Name -eq $stopped).Start
                 Confirm-Equal 'Chemins longs' 1 (Use-Hive $root 'SYSTEM' { param($Root) Get-RegistryValue $Root ('ControlSet{0:000}\Control\FileSystem' -f (Get-RegistryValue $Root 'Select' 'Current')) 'LongPathsEnabled' })
                 Confirm-Equal "Secondes dans l'horloge des nouveaux comptes" 1 (Get-DefaultUserValue $root 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'ShowSecondsInSystemClock')
@@ -744,7 +772,7 @@ try {
             $taken = [IO.File]::ReadAllText($file) | ConvertFrom-Json
             $lists = 'components.removeAppx', 'components.removeSystemApps', 'components.removeCapabilities', 'components.disableFeatures', 'components.removeTasks', 'components.disableTasks', 'features.enableFeatures', 'features.addCapabilities', 'services.remove', 'registry.tweaks'
             $read = @(foreach ($list in $lists) { Get-JsonValue $taken $list | Where-Object { $_ } | ForEach-Object { "$list $_" } }) + @(Get-JsonValue $taken 'services.changes' | Where-Object { $_ } | ForEach-Object { "services.changes $($_.name) $($_.startMode)" })
-            Confirm-Same "Ce que l'essai a changé, et rien d'autre" @($(if ($app) { "components.removeAppx $app" }), "services.changes $stopped disabled", 'registry.tweaks shell.taskbar-clock-seconds', 'registry.tweaks system.enable-long-paths') $read
+            Confirm-Same "Ce que l'essai a changé, et rien d'autre" @($(if ($app) { "components.removeAppx $app" }), $(if ($offCapability) { "components.removeCapabilities $offCapability" }), $(if ($offFeature) { "components.disableFeatures $offFeature" }), "services.changes $stopped disabled", 'registry.tweaks shell.taskbar-clock-seconds', 'registry.tweaks system.enable-long-paths') $read
             $null = Confirm-Program 'Preset repris : valide' @('validate', $file)
             Remove-Item -LiteralPath $disk -Force
         } -Possible ($null -ne $offline)
