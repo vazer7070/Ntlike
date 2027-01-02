@@ -102,7 +102,8 @@ function Repair-NtlStore {
     if ($health -eq 'Healthy') { return (New-NtlState 'healthy' 'Magasin de composants sain') }
     if ($health -eq 'NonRepairable') { return (New-NtlState 'failed' 'Magasin irréparable : mise à niveau sur place nécessaire') }
     if (-not $NtlFix) { return (New-NtlState 'damaged' 'Magasin de composants endommagé, réparable') }
-    $target = if ($NtlOnline) { '/Online' } else { '/Image:"' + $NtlRoot.TrimEnd('\') + '"' }
+    # « E: » seul est le dossier courant d'un disque ; après un dossier, un « \ » final fermerait mal les guillemets.
+    $target = if ($NtlOnline) { '/Online' } elseif ($NtlRoot -match '^[A-Za-z]:\\$') { '/Image:' + $NtlRoot } else { '/Image:"' + $NtlRoot.TrimEnd('\') + '"' }
     $arguments = @('/English', $target, '/Cleanup-Image', '/RestoreHealth')
     if ($NtlOnline) { $arguments += '/NoRestart' }
     if ($NtlSource) {

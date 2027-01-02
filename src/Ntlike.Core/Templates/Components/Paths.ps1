@@ -43,7 +43,11 @@ function Remove-NtlPath {
     Invoke-NtlRemoval -NtlLabel (Get-NtlRelative $Path) -NtlAction { [void](Remove-NtlItem -Path $Path) }
 }
 
-$mount = (Get-Item -LiteralPath $mount).FullName.TrimEnd('\', '/')
+# Sans séparateur final, sauf à la racine d'un disque : « C: » seul est le dossier courant de ce disque.
+$mount = (Get-Item -LiteralPath $mount).FullName
+if ($mount -ne [System.IO.Path]::GetPathRoot($mount)) {
+    $mount = $mount.TrimEnd('\', '/')
+}
 $set = New-NtlPatternSet -Patterns $patterns -Protected $protected
 $kept = @($set['Keep'] | ForEach-Object { Find-NtlPath -Folder $mount -Segments ($_ -split '\\') })
 # Tout est cherché avant d'être retiré : un motif peut désigner ce qu'un autre emporte.
