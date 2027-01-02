@@ -7,7 +7,7 @@ Constats de l'audit du 24 décembre 2026, avec leurs preuves : [recette.md](rece
 
 ### Construction et installation
 
-Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 2025, avec Windows 11 Entreprise 25H2 d'évaluation, en français.
+Essais du 22 décembre 2026 au 2 janvier 2027 sur un serveur Windows Server 2025, avec Windows 11 Entreprise 25H2 d'évaluation, en français.
 
 | Point | État |
 |---|---|
@@ -31,8 +31,8 @@ Essais du 22 décembre 2026 au 1er janvier 2027 sur un serveur Windows Server 20
 | Retraits avec des fonctions protégées ; construction coupée, puis reprise | réussis avec le vrai DISM sur un vrai Windows Server 2025 : après deux coupures, mêmes fichiers, services, applications et paquets que sans coupure |
 | Mises à jour présentes ou manquantes, mise à jour .NET et Defender intégrés, second passage | réussis avec le vrai DISM : rien n'est ajouté deux fois |
 | Mises à jour cumulative, Safe OS et Setup, paquets imbriqués, WinRE, composants de Microsoft, `/ResetBase` au premier démarrage ou avant une capture | essayés avec un DISM, un sysprep et un catalogue simulés |
-| Windows démarré : comparer, corriger, retirer de nouveau après une mise à jour, réparer, ajouter puis retirer une langue, contrôler un support de mise à niveau | réussi sur un vrai Windows Server 2025 ; langue par défaut, changement d'édition et mise à niveau : essayés avec des programmes simulés |
-| Windows éteint (disque ou disque virtuel) | fichiers, services, réglages et démarrage corrigés avec un vrai Windows 11 ; applications, capacités, fonctionnalités, langues et pilotes : essayés avec un DISM simulé |
+| Windows démarré : comparer, corriger, retirer de nouveau après une mise à jour, réparer, ajouter puis retirer une langue, changer la langue par défaut, contrôler un support de mise à niveau | réussi sur un vrai Windows Server 2025 ; changement d'édition et mise à niveau : essayés avec des programmes simulés |
+| Windows éteint (disque ou disque virtuel) | réussi avec un vrai Windows 11 sur un disque virtuel : applications, capacités, fonctionnalités, services, fichiers, réglages et démarrage corrigés, preset repris d'après son image ; langues et pilotes : essayés avec un DISM simulé |
 | WinRE de l'ordinateur mis à jour, réparation du magasin pendant une mise à jour | essayés avec des programmes simulés seulement |
 | Limite des processeurs, programme nommé quand un montage est utilisé, modifications gardées malgré lui | réussis avec le vrai DISM sur un vrai Windows Server 2025 |
 | Langues : lecture d'une image, ISO des langues | réussies sur un vrai Windows Server 2025 : langues de `boot.wim`, `install.wim` et WinRE comme DISM les donne, ISO de Windows 11 24H2 téléchargée et ses signatures contrôlées |

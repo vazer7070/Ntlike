@@ -97,6 +97,13 @@ function Compare-List($Expected, $Read) {
     $only
 }
 
+# Services et tâches d'un Windows éteint, nommés comme le preset qui les retirerait.
+function Get-RemovableList([string] $Root) {
+    $tasks = "${Root}Windows\System32\Tasks"
+    @(Get-ServiceList $Root | ForEach-Object { "services.remove $($_.Name)" }) +
+        @(Get-ChildItem -LiteralPath $tasks -Recurse -File -Force | ForEach-Object { 'components.removeTasks ' + $_.FullName.Substring($tasks.Length) })
+}
+
 # Écrit un preset de l'essai et rend son fichier.
 function Write-Preset([string] $PresetName, [hashtable] $Content) {
     $file = Join-Path $WorkDirectory "$PresetName.ntlike.json"
@@ -694,6 +701,7 @@ try {
             $script:stopped = 'MapsBroker', 'DiagTrack', 'Spooler' | Where-Object { $name = $_; $list | Where-Object { $_.Name -eq $name -and $_.Start -ne 4 } } | Select-Object -First 1
             Write-Host "À retirer : $app, $offCapability ; à désactiver : $offFeature, $stopped"
             if (-not $stopped) { throw 'aucun service à désactiver dans cette image' }
+            $script:before = Get-RemovableList $root
             Disconnect-Disk
             $script:offline = Write-Preset 'eteint' @{
                 components = @{
@@ -740,6 +748,11 @@ try {
                 Confirm-Equal "$stopped désactivé" 4 (Get-ServiceList $root | Where-Object Name -eq $stopped).Start
                 Confirm-Equal 'Chemins longs' 1 (Use-Hive $root 'SYSTEM' { param($Root) Get-RegistryValue $Root ('ControlSet{0:000}\Control\FileSystem' -f (Get-RegistryValue $Root 'Select' 'Current')) 'LongPathsEnabled' })
                 Confirm-Equal "Secondes dans l'horloge des nouveaux comptes" 1 (Get-DefaultUserValue $root 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' 'ShowSecondsInSystemClock')
+
+                # Une fonctionnalité désactivée emporte ses services et ses tâches.
+                $after = Get-RemovableList $root
+                $script:gone = @($before | Where-Object { $after -notcontains $_ })
+                Write-Host "Partis avec eux : $($gone -join ' ; ')"
             }
             finally { Disconnect-Disk }
             $null = Confirm-Host 'Conforme' @('check', $offline, '--target', $disk)
@@ -772,7 +785,7 @@ try {
             $taken = [IO.File]::ReadAllText($file) | ConvertFrom-Json
             $lists = 'components.removeAppx', 'components.removeSystemApps', 'components.removeCapabilities', 'components.disableFeatures', 'components.removeTasks', 'components.disableTasks', 'features.enableFeatures', 'features.addCapabilities', 'services.remove', 'registry.tweaks'
             $read = @(foreach ($list in $lists) { Get-JsonValue $taken $list | Where-Object { $_ } | ForEach-Object { "$list $_" } }) + @(Get-JsonValue $taken 'services.changes' | Where-Object { $_ } | ForEach-Object { "services.changes $($_.name) $($_.startMode)" })
-            Confirm-Same "Ce que l'essai a changé, et rien d'autre" @($(if ($app) { "components.removeAppx $app" }), $(if ($offCapability) { "components.removeCapabilities $offCapability" }), $(if ($offFeature) { "components.disableFeatures $offFeature" }), "services.changes $stopped disabled", 'registry.tweaks shell.taskbar-clock-seconds', 'registry.tweaks system.enable-long-paths') $read
+            Confirm-Same "Ce que l'essai a changé, et rien d'autre" (@($(if ($app) { "components.removeAppx $app" }), $(if ($offCapability) { "components.removeCapabilities $offCapability" }), $(if ($offFeature) { "components.disableFeatures $offFeature" }), "services.changes $stopped disabled", 'registry.tweaks shell.taskbar-clock-seconds', 'registry.tweaks system.enable-long-paths') + $gone) $read
             $null = Confirm-Program 'Preset repris : valide' @('validate', $file)
             Remove-Item -LiteralPath $disk -Force
         } -Possible ($null -ne $offline)
