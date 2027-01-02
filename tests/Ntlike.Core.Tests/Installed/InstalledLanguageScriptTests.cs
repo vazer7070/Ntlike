@@ -128,6 +128,35 @@ public sealed partial class InstalledLanguageScriptTests
         Assert.False(File.Exists(marker));
     }
 
+    /// <summary>Windows éteint : DISM ajoute et retire les langues, sans commande du Windows démarré ; la langue par défaut reste à régler.</summary>
+    [UnixPowerShellFact]
+    public void ASwitchedOffWindows_ReceivesItsLanguages_ButNotItsDefault()
+    {
+        using var pc = French("es-ES", "en-GB");
+        pc.Windows = pc.Windows with { Languages = ["fr-FR", "es-ES", "en-GB"] };
+        pc.SwitchOff();
+        const string welsh = @"LocalExperiencePack\cy-gb\";
+        var preset = German(
+            pc.CreateSource("langues", LanguageFiles.Pack("de-DE"), LanguageFiles.Feature("Basic", "de-DE")),
+            pc.CreateSource("modules", welsh + "LanguageExperiencePack.cy-GB.Neutral.appx", welsh + "License.xml"));
+        preset.Languages.Add.Add("cy-GB");
+        preset.Languages.Remove = ["es-*"];
+
+        var run = pc.Run(preset, "Apply", "-Report");
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        Assert.Equal(
+            [
+                (ReportStatus.Added, "Allemand (Allemagne) (de-DE)"), (ReportStatus.Added, "Gallois (Royaume-Uni) (cy-GB)"),
+                (ReportStatus.Added, "Allemand (Allemagne) : saisie et orthographe"), (ReportStatus.Removed, Spanish),
+            ],
+            InstalledSandbox.ReportOf(run).Select(r => (r.Status, r.Name)));
+        Assert.Contains("ajoute le paquet de-de", pc.Calls, StringComparison.Ordinal);
+        Assert.Contains("ajoute l'application cy-GB avec sa licence", pc.Calls, StringComparison.Ordinal);
+        Assert.Contains("Non fait par ce script : Langue par défaut.", run.Output, StringComparison.Ordinal);
+        Assert.Equal(["Langue du système|Different|de-DE|fr-FR"], Lines(pc.Compare(preset)));
+    }
+
     [UnixPowerShellFact]
     public void WithoutASource_WindowsUpdateGivesTheLanguage_AndNoMarkerIsWritten()
     {

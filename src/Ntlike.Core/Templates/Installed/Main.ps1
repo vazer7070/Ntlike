@@ -99,21 +99,31 @@ function Start-NtlLog {
 }
 
 function Open-NtlHives {
-    # Ruches d'un Windows éteint ; rien à faire pour celui qui est démarré.
+    # Ruches d'un Windows éteint, sauf celles qui sont déjà ouvertes ; rien à faire pour celui qui est démarré.
+    # $Tries : DISM les rend quelquefois un instant après avoir fini.
+    param([int]$Tries = 1)
     if ($NtlHost.Online) { return }
     foreach ($hive in @('SOFTWARE', 'SYSTEM')) {
         $name = 'NTLIKE_' + $hive
-        if ([Ntlike.Offline.Registry]::Exists($name)) { Dismount-NtlUserHive -Name $name }
-        Mount-NtlUserHive -Name $name -File (Join-Path $NtlHost.Mount ('Windows\System32\config\' + $hive))
-        [void]$script:NtlHives.Add($name)
+        if ($script:NtlHives -contains $name) { continue }
+        for ($try = 1; $script:NtlHives -notcontains $name; $try++) {
+            try {
+                Mount-NtlUserHive -Name $name -File (Join-Path $NtlHost.Mount ('Windows\System32\config\' + $hive))
+                [void]$script:NtlHives.Add($name)
+            }
+            catch { if ($try -ge $Tries) { throw }; Start-Sleep -Seconds 1 }
+        }
     }
 }
 
 function Close-NtlHives {
     foreach ($name in @($script:NtlHives)) {
-        try { Dismount-NtlUserHive -Name $name } catch { Write-NtlWarning ('Ruche ' + $name + ' encore chargée : ' + (Get-NtlMessage $_)) }
+        try {
+            Dismount-NtlUserHive -Name $name
+            $script:NtlHives.Remove($name)
+        }
+        catch { Write-NtlWarning ('Ruche ' + $name + ' encore chargée : ' + (Get-NtlMessage $_)) }
     }
-    $script:NtlHives.Clear()
 }
 
 function Write-NtlComparison {

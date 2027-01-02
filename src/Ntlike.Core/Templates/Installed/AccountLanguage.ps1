@@ -2,7 +2,8 @@
 $ntlInterface = '@INTERFACE@'
 $ntlLocale = '@LOCALE@'
 $ntlLanguages = New-WinUserLanguageList -Language $ntlLocale
-foreach ($ntlKnown in @(Get-WinUserLanguageList)) {
+# Windows rend sa liste d'un bloc : « @( ) » en ferait un seul élément.
+foreach ($ntlKnown in (Get-WinUserLanguageList)) {
     if ($ntlKnown.LanguageTag -ne $ntlLanguages[0].LanguageTag) { $ntlLanguages.Add($ntlKnown) }
 }
 Set-WinUserLanguageList -LanguageList $ntlLanguages -Force

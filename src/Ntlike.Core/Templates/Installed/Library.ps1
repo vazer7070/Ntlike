@@ -48,17 +48,25 @@ function Get-NtlMessage {
     return (($ErrorRecord.Exception.GetBaseException().Message) -replace '\s+', ' ').Trim()
 }
 
-# Ce qui n'a pas pu être lu : un échec en correction ; en comparaison, le résultat est incomplet.
+# Nom de chaque partie, et sa section du rapport.
+$NtlAreas = @{
+    apps = 'Applications', 'components'; capabilities = 'Capacités', 'features'; features = 'Fonctionnalités', 'features'; languages = 'Langues', 'features'
+    packages = 'Paquets', 'components'; paths = 'Fichiers', 'components'; tasks = 'Tâches planifiées', 'tasks'; services = 'Services', 'services'
+    drivers = 'Pilotes', 'drivers'; registry = 'Réglages', 'settings'; software = 'Logiciels', 'software'; updates = 'Mises à jour', 'updates'; edition = 'Édition', 'settings'
+}
+
+# Ce qui n'a pas pu être lu, une partie entière si elle n'a pas de nom : un échec en correction ; en comparaison, le résultat est incomplet.
 function Add-NtlUnread {
     param([string]$Area, [string]$Name, $ErrorRecord)
     $message = Get-NtlMessage $ErrorRecord
+    $NtlSection = 'settings'
+    if (-not $Name) { $Name, $NtlSection = $NtlAreas[$Area] }
     if ($script:NtlApply) {
         $script:NtlFailures++
         Write-NtlWarning ($Name + ' : ' + $message)
-        $NtlSection = 'settings'
-        if ($Area -ne $Name) { Write-NtlReport -Status 'refused' -Name $Name -Detail $message }
+        Write-NtlReport -Status 'refused' -Name $Name -Detail $message
     }
-    else { Add-NtlNote ('Non lu, ' + $Name + ' : ' + $message) }
+    else { Add-NtlNote ('Non lu, ' + $Name.Substring(0, 1).ToLowerInvariant() + $Name.Substring(1) + ' : ' + $message) }
     if (-not $script:NtlErrors) { $script:NtlErrors = New-Object System.Collections.ArrayList }
     [void]$script:NtlErrors.Add($Area)
 }
@@ -134,6 +142,17 @@ function Get-NtlImage {
     return @{ Path = $NtlHost.Mount }
 }
 
+# DISM charge lui-même les ruches d'un Windows éteint et refuse celles qu'un autre programme tient : elles lui sont laissées le temps de chaque appel.
+function Invoke-NtlDism {
+    param([scriptblock]$NtlWork)
+    if ($NtlHost.Online) { & $NtlWork; return }
+    try {
+        Close-NtlHives
+        & $NtlWork
+    }
+    finally { Open-NtlHives -Tries 10 }
+}
+
 function Get-NtlPatterns {
     param([string]$List)
     $entry = $NtlReference.remove.PSObject.Properties[$List]
@@ -166,14 +185,15 @@ function Assert-NtlListExpected {
     $core = [string][Ntlike.Offline.Registry]::Read($version, 'InstallationType') -in @('Server Core', 'Nano Server')
     # Applications : Windows 8, jamais Server Core. Capacités : Windows 10.
     $lacks = $(if ($List -eq 'apps') { $core -or $build -lt 9200 } else { $build -lt 10240 })
-    if (-not $lacks) { throw $ErrorRecord }
+    # 0 : registre illisible, rien ne dit que ce Windows n'a pas cette liste.
+    if (-not $lacks -or $build -eq 0) { throw $ErrorRecord }
 }
 
 function Get-NtlHostPackages {
     # Applications : provisionnées pour les nouveaux comptes, puis installées pour ceux qui existent.
     $image = Get-NtlImage
     $provisioned = @()
-    try { $provisioned = @(Get-AppxProvisionedPackage @image) } catch { Assert-NtlListExpected -List 'apps' -ErrorRecord $_ }
+    try { $provisioned = @(Invoke-NtlDism { Get-AppxProvisionedPackage @image }) } catch { Assert-NtlListExpected -List 'apps' -ErrorRecord $_ }
     foreach ($app in $provisioned) {
         @{ Provisioned = $true; Name = [string]$app.DisplayName; Package = [string]$app.PackageName }
     }
@@ -190,13 +210,13 @@ function Get-NtlHostPackages {
 function Get-NtlHostCapabilities {
     $image = Get-NtlImage
     $items = @()
-    try { $items = @(Get-WindowsCapability @image -LimitAccess) } catch { Assert-NtlListExpected -List 'capabilities' -ErrorRecord $_ }
+    try { $items = @(Invoke-NtlDism { Get-WindowsCapability @image -LimitAccess }) } catch { Assert-NtlListExpected -List 'capabilities' -ErrorRecord $_ }
     foreach ($item in $items) { @{ Name = [string]$item.Name; State = [string]$item.State } }
 }
 
 function Get-NtlHostFeatures {
     $image = Get-NtlImage
-    foreach ($item in @(Get-WindowsOptionalFeature @image)) { @{ Name = [string]$item.FeatureName; State = [string]$item.State } }
+    foreach ($item in @(Invoke-NtlDism { Get-WindowsOptionalFeature @image })) { @{ Name = [string]$item.FeatureName; State = [string]$item.State } }
 }
 
 function Get-NtlHostCbsPackages {
@@ -209,7 +229,7 @@ function Get-NtlHostCbsPackages {
 
 function Get-NtlHostDrivers {
     $image = Get-NtlImage
-    foreach ($item in @(Get-WindowsDriver @image)) {
+    foreach ($item in @(Invoke-NtlDism { Get-WindowsDriver @image })) {
         @{ Name = [string]$item.Driver; Original = (([string]$item.OriginalFileName) -replace '^.*\\', '') }
     }
 }
@@ -226,7 +246,7 @@ function Sync-NtlApps {
             if (-not $script:NtlApply) { Add-NtlDifference -Section 'components' -Kind 'present' -Name $app.Name; continue }
             Invoke-NtlChange -NtlArea 'components' -NtlStatus 'removed' -NtlName $app.Name -NtlDetail $app.Package -NtlChange {
                 if ($app.Provisioned) {
-                    $result = Remove-AppxProvisionedPackage @image -PackageName $app.Package
+                    $result = Invoke-NtlDism { Remove-AppxProvisionedPackage @image -PackageName $app.Package }
                     if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
                 }
                 else { Remove-AppxPackage -Package $app.Package -AllUsers }
@@ -254,11 +274,13 @@ function Sync-NtlApps {
 }
 
 function Compare-NtlAddedApps {
+    $packages = $null
     foreach ($entry in @($NtlReference.addApps)) {
         if (-not $entry) { continue }
         if (-not $entry.match) { Add-NtlNote ('Présence non vérifiable : ' + $entry.name); continue }
         $like = ConvertTo-NtlLikePattern -Pattern $entry.match
-        if (@(Get-NtlHostPackages | Where-Object { $_.Name -like $like -or $_.Package -like ($like + '_*') }).Count -eq 0) {
+        if ($null -eq $packages) { $packages = @(Get-NtlHostPackages) }
+        if (@($packages | Where-Object { $_.Name -like $like -or $_.Package -like ($like + '_*') }).Count -eq 0) {
             Add-NtlDifference -Section 'components' -Kind 'missing' -Name $entry.name
         }
     }
@@ -316,7 +338,7 @@ function Sync-NtlCapabilities {
         if ($null -eq (Find-NtlPattern -Set $set -Names @($item.Name, ($item.Name -split '~')[0]))) { continue }
         if (-not $script:NtlApply) { Add-NtlDifference -Section 'components' -Kind 'present' -Name $item.Name; continue }
         Invoke-NtlChange -NtlArea 'components' -NtlStatus 'removed' -NtlName $item.Name -NtlChange {
-            $result = Remove-WindowsCapability @image -Name $item.Name
+            $result = Invoke-NtlDism { Remove-WindowsCapability @image -Name $item.Name }
             if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
         }
     }
@@ -334,7 +356,7 @@ function Sync-NtlCapabilities {
                 $source = @{}
                 if ($folders.Count -gt 0) { $source['Source'] = [string[]]$folders; $script:NtlFromMedia = $true }
                 if ($NtlReference.limitAccess -and ($folders.Count -gt 0 -or $NtlReference.capabilitySource -or @($NtlReference.languageSources | Where-Object { $_ }).Count -gt 0)) { $source['LimitAccess'] = $true }
-                $result = Add-WindowsCapability @image -Name $found[0].Name @source
+                $result = Invoke-NtlDism { Add-WindowsCapability @image -Name $found[0].Name @source }
                 if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
             }
         }
@@ -407,7 +429,7 @@ function Sync-NtlFeatureList {
             $payload = @{}
             if ($NtlReference.removePayload) { $payload['Remove'] = $true }
             if ($NtlHost.Online) { $payload['NoRestart'] = $true }
-            $result = Disable-WindowsOptionalFeature @image -FeatureName $item.Name @payload
+            $result = Invoke-NtlDism { Disable-WindowsOptionalFeature @image -FeatureName $item.Name @payload }
             if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
         }
     }
@@ -429,7 +451,7 @@ function Sync-NtlFeatureList {
             if ($NtlReference.featureSource -and (Test-Path -LiteralPath $NtlReference.featureSource)) { $source['Source'] = $NtlReference.featureSource; $source['LimitAccess'] = [bool]$NtlReference.limitAccess }
             if ($NtlHost.Online) { $source['NoRestart'] = $true }
             foreach ($feature in $waiting) {
-                $result = Enable-WindowsOptionalFeature @image -FeatureName $feature.Name -All @source
+                $result = Invoke-NtlDism { Enable-WindowsOptionalFeature @image -FeatureName $feature.Name -All @source }
                 if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
             }
         }
@@ -454,7 +476,7 @@ function Sync-NtlPackages {
             [void][Ntlike.Offline.Registry]::DeleteKey($key + $name + '\Owners')
             $quiet = @{}
             if ($NtlHost.Online) { $quiet['NoRestart'] = $true }
-            $result = Remove-WindowsPackage @image -PackageName $name @quiet
+            $result = Invoke-NtlDism { Remove-WindowsPackage @image -PackageName $name @quiet }
             if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
         }
     }
@@ -587,7 +609,7 @@ function Sync-NtlDrivers {
             $label = $driver.Original + ' (' + $driver.Name + ')'
             if (-not $script:NtlApply) { Add-NtlDifference -Section 'drivers' -Kind 'present' -Name $label; continue }
             Invoke-NtlChange -NtlArea 'drivers' -NtlStatus 'removed' -NtlName $label -NtlChange {
-                if (-not $NtlHost.Online) { $null = Remove-WindowsDriver @image -Driver $driver.Name }
+                if (-not $NtlHost.Online) { $null = Invoke-NtlDism { Remove-WindowsDriver @image -Driver $driver.Name } }
                 elseif ([Environment]::OSVersion.Version.Build -lt 14393) { Invoke-NtlTool -File 'pnputil.exe' -Arguments @('-f', '-d', $driver.Name) }
                 else { Invoke-NtlTool -File 'pnputil.exe' -Arguments @('/delete-driver', $driver.Name, '/uninstall', '/force') }
             }
@@ -987,12 +1009,13 @@ $NtlSections = [ordered]@{
     edition = { Sync-NtlEdition }
 }
 
-# Une section illisible n'empêche pas les autres.
+# Une section illisible n'empêche pas les autres. Sans les ruches d'un Windows éteint, aucune ne répond juste : tout paraîtrait absent.
 function Invoke-NtlSections {
     param([string[]]$Names, [bool]$Apply)
     $script:NtlApply = $Apply
     foreach ($name in $Names) {
-        try { & $NtlSections[$name] } catch { Add-NtlUnread -Area $name -Name $name -ErrorRecord $_ }
+        try { Open-NtlHives } catch { Add-NtlUnread -Area $name -Name 'Registre' -ErrorRecord $_; return }
+        try { & $NtlSections[$name] } catch { Add-NtlUnread -Area $name -ErrorRecord $_ }
     }
 }
 
@@ -1009,13 +1032,14 @@ function Get-NtlComputer {
 }
 
 function Get-NtlComparison {
+    $computer = Get-NtlComputer
     Invoke-NtlSections -Names @($NtlSections.Keys) -Apply $false
     return [ordered]@{
         format = 1
         kind = 'ntlike-installed'
         written = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)
         preset = [string]$NtlReference.preset
-        computer = (Get-NtlComputer)
+        computer = $computer
         differences = @($script:NtlDifferences)
         notes = @($script:NtlNotes)
         incomplete = [bool]$script:NtlErrors

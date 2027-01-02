@@ -28,7 +28,9 @@ function Get-NtlLanguageInterfaces {
 function Get-NtlSystemLanguage {
     # Langue du système telle qu'elle est réglée : une nouvelle ne sert qu'après le redémarrage.
     if (-not $NtlHost.Online) {
-        $lines = @(& (Join-Path $env:SystemRoot 'System32\dism.exe') '/English' ('/Image:' + $NtlHost.Mount) '/Get-Intl')
+        # Un « \ » final fermerait mal les guillemets d'un chemin avec espaces.
+        $root = $(if ($NtlHost.Mount -match '\s') { $NtlHost.Mount.TrimEnd('\') } else { $NtlHost.Mount })
+        $lines = @(Invoke-NtlDism { & (Join-Path $env:SystemRoot 'System32\dism.exe') '/English' ('/Image:' + $root) '/Get-Intl' })
         foreach ($line in $lines) { if ($line -match '^\s*Default system UI language\s*:\s*([A-Za-z0-9-]+)') { return $Matches[1] } }
         # DISM ne lit pas ce Windows : langue réglée, sinon celle de l'installation.
         $set = [string](@([Ntlike.Offline.Registry]::Read((Get-NtlKey 'HKLM\SYSTEM\CurrentControlSet\Control\MUI\Settings'), 'PreferredUILanguages')) | Select-Object -First 1)
@@ -90,7 +92,7 @@ function Add-NtlLanguage {
         $license = Join-Path $file[0].DirectoryName 'License.xml'
         $option = @{ SkipLicense = $true }
         if (Test-Path -LiteralPath $license -PathType Leaf) { $option = @{ LicensePath = $license } }
-        $result = Add-AppxProvisionedPackage @image -PackagePath $file[0].FullName @option
+        $result = Invoke-NtlDism { Add-AppxProvisionedPackage @image -PackagePath $file[0].FullName @option }
         if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
         return
     }
@@ -98,7 +100,7 @@ function Add-NtlLanguage {
     foreach ($kind in $(if ($Server) { @('Server') } else { @('Client', 'Lip') })) {
         $file = @($Files | Where-Object { $_.Name -eq ('Microsoft-Windows-{0}-Language-Pack_{1}_{2}.cab' -f $kind, $architecture, $Language.tag) } | Select-Object -First 1)
         if ($file.Count -eq 0) { continue }
-        $result = Add-WindowsPackage @image -PackagePath $file[0].FullName @quiet
+        $result = Invoke-NtlDism { Add-WindowsPackage @image -PackagePath $file[0].FullName @quiet }
         $script:NtlFromMedia = $true
         if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
         return
@@ -182,7 +184,7 @@ function Remove-NtlLanguagePackage {
     $image = Get-NtlImage
     $quiet = @{}
     if ($NtlHost.Online) { $quiet['NoRestart'] = $true }
-    $result = Remove-WindowsPackage @image -PackageName $Package @quiet
+    $result = Invoke-NtlDism { Remove-WindowsPackage @image -PackageName $Package @quiet }
     if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
 }
 
@@ -233,7 +235,7 @@ function Sync-NtlRemovedLanguages {
         Invoke-NtlChange -NtlArea 'features' -NtlStatus 'removed' -NtlName (Get-NtlLanguageName -Tag $item.Tag) -NtlDetail $(if ($item.Package) { $item.Package } else { $item.App.Package }) -NtlChange {
             try {
                 if ($item.Package) { Remove-NtlLanguagePackage -Package $item.Package }
-                elseif ($item.App.Provisioned) { $null = Remove-AppxProvisionedPackage @image -PackageName $item.App.Package }
+                elseif ($item.App.Provisioned) { $null = Invoke-NtlDism { Remove-AppxProvisionedPackage @image -PackageName $item.App.Package } }
                 else { Remove-AppxPackage -Package $item.App.Package -AllUsers }
             }
             catch {
@@ -250,7 +252,7 @@ function Sync-NtlRemovedLanguages {
         foreach ($item in @($features | Where-Object { $_.Kind -eq $kind -and $keep -notcontains $_.Tag })) {
             Invoke-NtlChange -NtlArea 'features' -NtlStatus 'removed' -NtlName $item.Name -NtlChange {
                 try {
-                    $result = Remove-WindowsCapability @image -Name $item.Name
+                    $result = Invoke-NtlDism { Remove-WindowsCapability @image -Name $item.Name }
                     if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
                 }
                 catch {
@@ -298,7 +300,7 @@ function Sync-NtlLanguages {
             if (-not (Test-NtlLanguageUpdate)) { $source['LimitAccess'] = $true }
             foreach ($item in $waiting) {
                 Invoke-NtlChange -NtlArea 'features' -NtlStatus 'added' -NtlName $item.name -NtlChange {
-                    $result = Add-WindowsCapability @image -Name $item.identity @source
+                    $result = Invoke-NtlDism { Add-WindowsCapability @image -Name $item.identity @source }
                     if ($folders.Count -gt 0) { $script:NtlFromMedia = $true }
                     if ($result -and $result.RestartNeeded) { $script:NtlRestart = $true }
                 }

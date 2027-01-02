@@ -117,6 +117,16 @@ internal sealed class InstalledSandbox : IDisposable
                     }
                 }
 
+                // Ruche d'un Windows éteint : ses clés ne se lisent sous un nom que pendant qu'elle y est chargée.
+                public static void Move(string from, string to)
+                {
+                    foreach (string key in Keys.Keys.Where(k => k.Equals(from, StringComparison.OrdinalIgnoreCase) || k.StartsWith(from + "\\", StringComparison.OrdinalIgnoreCase)).ToArray())
+                    {
+                        Keys[to + key.Substring(from.Length)] = Keys[key];
+                        Keys.Remove(key);
+                    }
+                }
+
                 public static void CreateKey(string key)
                 {
                     Check(key);
@@ -168,6 +178,14 @@ internal sealed class InstalledSandbox : IDisposable
             {
                 public static string System() { return (string)Ntlike.Offline.Registry.Read("ESSAI", "Interface"); }
             }
+
+            // Comme Microsoft.InternationalSettings.Commands.WinUserLanguage.
+            public class TestUserLanguage
+            {
+                public TestUserLanguage(string languageTag) { LanguageTag = languageTag; }
+
+                public string LanguageTag { get; private set; }
+            }
         }
         '@
 
@@ -177,33 +195,47 @@ internal sealed class InstalledSandbox : IDisposable
         $TestStatePath = Join-Path $TestRoot 'etat.json'
         $TestState = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($TestStatePath))
         function Write-TestCall { param([string]$Text) [System.IO.File]::AppendAllText((Join-Path $TestRoot 'appels.txt'), $Text + "`n") }
+        # Comme Windows, DISM charge lui-même les ruches d'un Windows éteint : il refuse tant qu'un autre programme les tient.
+        $TestBusy = 'The process cannot access the file because it is being used by another process.'
+        $TestLoaded = New-Object System.Collections.ArrayList
+        $TestHeld = 0
+        $TestSoftware = $(if ($NtlHost.Online) { 'SOFTWARE' } else { 'NTLIKE_FILE_SOFTWARE' })
+        function Assert-TestImage { param([bool]$Online, [string]$Path)
+            if ($Online -ne $NtlHost.Online) { throw 'DISM agit sur un autre Windows' }
+            if ($Online) { return }
+            if ($Path -ne $NtlHost.Mount) { throw ('image introuvable : ' + $Path) }
+            if ($TestLoaded.Count) { throw $TestBusy }
+            # Il rend quelquefois les fichiers un instant après avoir fini.
+            $script:TestHeld = [int]@($TestState.held)[0] }
+        function Assert-TestRunning { if (-not $NtlHost.Online) { throw 'commande du Windows démarré' } }
         function Assert-TestList { param([string]$Name) if (@($TestState.lists) -contains $Name) { throw 'La demande n''est pas prise en charge. (0x80070032)' } }
-        function Get-AppxProvisionedPackage { param([switch]$Online, [string]$Path) Assert-TestList 'apps'; foreach ($n in $TestState.provisioned) { [pscustomobject]@{ DisplayName = ($n -split '_')[0]; PackageName = $n } } }
-        function Remove-AppxProvisionedPackage { param([switch]$Online, [string]$Path, [string]$PackageName)
+        function Get-AppxProvisionedPackage { param([switch]$Online, [string]$Path) Assert-TestImage $Online $Path; Assert-TestList 'apps'; foreach ($n in $TestState.provisioned) { [pscustomobject]@{ DisplayName = ($n -split '_')[0]; PackageName = $n } } }
+        function Remove-AppxProvisionedPackage { param([switch]$Online, [string]$Path, [string]$PackageName) Assert-TestImage $Online $Path;
             if (@($TestState.refused) -contains $PackageName) { throw 'refusé par Windows (0x80073CFA)' }
             $TestState.provisioned = @($TestState.provisioned | Where-Object { $_ -ne $PackageName }); Write-TestCall ('déprovisionne ' + $PackageName) }
-        function Get-AppxPackage { param([switch]$AllUsers) Assert-TestList 'apps'; foreach ($a in $TestState.installed) { [pscustomobject]@{ Name = ($a.name -split '_')[0]; PackageFullName = $a.name; IsFramework = $false; IsResourcePackage = $false; SignatureKind = $a.kind; InstallLocation = $a.folder } } }
-        function Remove-AppxPackage { param([string]$Package, [switch]$AllUsers)
+        function Get-AppxPackage { param([switch]$AllUsers) Assert-TestRunning; Assert-TestList 'apps'; foreach ($a in $TestState.installed) { [pscustomobject]@{ Name = ($a.name -split '_')[0]; PackageFullName = $a.name; IsFramework = $false; IsResourcePackage = $false; SignatureKind = $a.kind; InstallLocation = $a.folder } } }
+        function Remove-AppxPackage { param([string]$Package, [switch]$AllUsers) Assert-TestRunning;
             if (@($TestState.refused) -contains $Package) { throw 'refusé par Windows (0x80073CFA)' }
             $TestState.installed = @($TestState.installed | Where-Object { $_.name -ne $Package }); Write-TestCall ('désinstalle ' + $Package) }
-        function Get-WindowsCapability { param([switch]$Online, [string]$Path, [switch]$LimitAccess) Assert-TestList 'capabilities'; $TestState.capabilities }
-        function Remove-WindowsCapability { param([switch]$Online, [string]$Path, [string]$Name)
+        function Get-WindowsCapability { param([switch]$Online, [string]$Path, [switch]$LimitAccess) Assert-TestImage $Online $Path; Assert-TestList 'capabilities'; $TestState.capabilities }
+        function Remove-WindowsCapability { param([switch]$Online, [string]$Path, [string]$Name) Assert-TestImage $Online $Path;
             if (@($TestState.capabilities | Where-Object { $_.Name -eq $Name -and $_.State -eq 'Installed' }).Count -eq 0) { throw 'absent (0x800F080C)' }
             foreach ($c in $TestState.capabilities) { if ($c.Name -eq $Name) { $c.State = 'NotPresent' } }
             return [pscustomobject]@{ RestartNeeded = $false } }
-        function Add-WindowsCapability { param([switch]$Online, [string]$Path, [string]$Name, [string[]]$Source, [switch]$LimitAccess) foreach ($c in $TestState.capabilities) { if ($c.Name -eq $Name) { $c.State = 'Installed' } }; Write-TestCall (('ajoute ' + $Name + ' ' + ($Source -join '|') + $(if ($LimitAccess) { ' /LimitAccess' })) -replace [regex]::Escape($TestRoot), '') }
+        function Add-WindowsCapability { param([switch]$Online, [string]$Path, [string]$Name, [string[]]$Source, [switch]$LimitAccess) Assert-TestImage $Online $Path; foreach ($c in $TestState.capabilities) { if ($c.Name -eq $Name) { $c.State = 'Installed' } }; Write-TestCall (('ajoute ' + $Name + ' ' + ($Source -join '|') + $(if ($LimitAccess) { ' /LimitAccess' })) -replace [regex]::Escape($TestRoot), '') }
         function Get-DiskImage { param([string]$ImagePath) [pscustomobject]@{ Attached = $false } }
         function Mount-NtlDisc { param([string]$Path) [void]$script:NtlDiscs.Add($Path); return ($Path + '.contenu') }
         function Dismount-DiskImage { param([string]$ImagePath) Write-TestCall ('démonte ' + (Split-Path -Leaf $ImagePath)) }
-        function Get-WindowsOptionalFeature { param([switch]$Online, [string]$Path) $TestState.features }
-        function Disable-WindowsOptionalFeature { param([switch]$Online, [string]$Path, [string]$FeatureName, [switch]$Remove, [switch]$NoRestart) foreach ($f in $TestState.features) { if ($f.FeatureName -eq $FeatureName) { $f.State = 'Disabled' } }; return [pscustomobject]@{ RestartNeeded = $true } }
-        function Enable-WindowsOptionalFeature { param([switch]$Online, [string]$Path, [string]$FeatureName, [switch]$All, [string]$Source, [switch]$LimitAccess, [switch]$NoRestart) foreach ($f in $TestState.features) { if ($f.FeatureName -eq $FeatureName) { $f.State = 'Enabled' } }; Write-TestCall ('active ' + $FeatureName + ' ' + $Source) }
-        function Remove-WindowsPackage { param([switch]$Online, [string]$Path, [string]$PackageName, [switch]$NoRestart)
+        function Get-WindowsOptionalFeature { param([switch]$Online, [string]$Path) Assert-TestImage $Online $Path; $TestState.features }
+        function Disable-WindowsOptionalFeature { param([switch]$Online, [string]$Path, [string]$FeatureName, [switch]$Remove, [switch]$NoRestart) Assert-TestImage $Online $Path; foreach ($f in $TestState.features) { if ($f.FeatureName -eq $FeatureName) { $f.State = 'Disabled' } }; return [pscustomobject]@{ RestartNeeded = [bool]$Online } }
+        function Enable-WindowsOptionalFeature { param([switch]$Online, [string]$Path, [string]$FeatureName, [switch]$All, [string]$Source, [switch]$LimitAccess, [switch]$NoRestart) Assert-TestImage $Online $Path; foreach ($f in $TestState.features) { if ($f.FeatureName -eq $FeatureName) { $f.State = 'Enabled' } }; Write-TestCall ('active ' + $FeatureName + ' ' + $Source) }
+        function Remove-WindowsPackage { param([switch]$Online, [string]$Path, [string]$PackageName, [switch]$NoRestart) Assert-TestImage $Online $Path;
             if (@($TestState.refused) -contains $PackageName) { throw 'refusé par Windows (0x800F0825)' }
             if ($TestState.together) { foreach ($c in $TestState.capabilities) { $c.State = 'NotPresent' } }
-            [Ntlike.Offline.Registry]::Write($NtlHost.Software + '\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages\' + $PackageName, 'CurrentState', [int]0) }
-        function Get-WindowsDriver { param([switch]$Online, [string]$Path) $TestState.drivers }
-        function Get-CimInstance { [CmdletBinding()] param([string]$Namespace, [string]$ClassName, [string]$Filter)
+            [Ntlike.Offline.Registry]::Write($TestPackages + $PackageName, 'CurrentState', [int]0) }
+        function Get-WindowsDriver { param([switch]$Online, [string]$Path) Assert-TestImage $Online $Path; $TestState.drivers }
+        function Remove-WindowsDriver { param([string]$Path, [string]$Driver) Assert-TestImage $false $Path; $TestState.drivers = @($TestState.drivers | Where-Object { $_.Driver -ne $Driver }); Write-TestCall ('retire le pilote ' + $Driver) }
+        function Get-CimInstance { [CmdletBinding()] param([string]$Namespace, [string]$ClassName, [string]$Filter) Assert-TestRunning;
             if ($Namespace -like '*dmmap') {
                 # Le pont WMI n'existe pas sous Windows Server, et ne répond qu'à SYSTEM.
                 if (-not $TestState.licensing -or $TestState.licensing -is [array]) { throw 'Espace de noms non valide' }
@@ -214,10 +246,10 @@ internal sealed class InstalledSandbox : IDisposable
             }
             if ($ClassName -eq 'SoftwareLicensingService') { return [pscustomobject]@{ Class = $ClassName } }
             $entry = $TestState.cim.PSObject.Properties[$ClassName]; if ($entry) { $entry.Value } }
-        function Get-Service { [CmdletBinding()] param([string]$Name) foreach ($n in [Ntlike.Offline.Registry]::SubKeys('SYSTEM\ControlSet001\Services')) { if ($n -like $Name) { [pscustomobject]@{ Name = $n; Status = $(if (@($TestState.stopped) -contains $n) { 'Stopped' } else { 'Running' }) } } } }
-        function Start-Service { [CmdletBinding()] param([string]$Name) $TestState.stopped = @($TestState.stopped | Where-Object { $_ -ne $Name }); Write-TestCall ('démarre ' + $Name) }
-        function Stop-Service { [CmdletBinding()] param([string]$Name, [switch]$Force) Write-TestCall ('arrête ' + $Name) }
-        function Get-NtlScheduledTasks { $TestState.tasks }
+        function Get-Service { [CmdletBinding()] param([string]$Name) Assert-TestRunning; foreach ($n in [Ntlike.Offline.Registry]::SubKeys('SYSTEM\ControlSet001\Services')) { if ($n -like $Name) { [pscustomobject]@{ Name = $n; Status = $(if (@($TestState.stopped) -contains $n) { 'Stopped' } else { 'Running' }) } } } }
+        function Start-Service { [CmdletBinding()] param([string]$Name) Assert-TestRunning; $TestState.stopped = @($TestState.stopped | Where-Object { $_ -ne $Name }); Write-TestCall ('démarre ' + $Name) }
+        function Stop-Service { [CmdletBinding()] param([string]$Name, [switch]$Force) Assert-TestRunning; Write-TestCall ('arrête ' + $Name) }
+        function Get-NtlScheduledTasks { Assert-TestRunning; $TestState.tasks }
         function New-Object {
             [CmdletBinding()] param([Parameter(Position = 0)][string]$TypeName, [Parameter(Position = 1)][object[]]$ArgumentList, [string]$ComObject)
             if (-not $ComObject) { if ($ArgumentList) { return , (Microsoft.PowerShell.Utility\New-Object -TypeName $TypeName -ArgumentList $ArgumentList) } return , (Microsoft.PowerShell.Utility\New-Object -TypeName $TypeName) }
@@ -227,7 +259,25 @@ internal sealed class InstalledSandbox : IDisposable
             return $scheduler
         }
         function Invoke-NtlTool { param([string]$File, [string[]]$Arguments, [int[]]$Success = @(0))
-            if ($Arguments[0] -eq 'load') { if (@($TestState.locked) -contains $Arguments[1]) { throw 'fichier verrouillé' }; $hive = $Arguments[1].Substring(5); [Ntlike.Offline.Registry]::CreateKey($hive); if ($hive -eq 'NTLIKE_INSTALLED_COPY') { [Ntlike.Offline.Registry]::Copy('NTLIKE_INSTALLED_USER', $hive) } }
+            if ($Arguments[0] -in 'load', 'unload') {
+                $hive = $Arguments[1].Substring(5)
+                $kept = $(if ($hive -in 'NTLIKE_SOFTWARE', 'NTLIKE_SYSTEM') { $hive -replace '^NTLIKE_', 'NTLIKE_FILE_' })
+                if ($Arguments[0] -eq 'load') {
+                    if (@($TestState.locked) -contains $Arguments[1]) { throw 'fichier verrouillé' }
+                    if ($kept) {
+                        if (-not (Test-Path -LiteralPath $Arguments[2] -PathType Leaf)) { throw 'fichier introuvable' }
+                        if ($TestHeld -gt 0) { $script:TestHeld--; throw $TestBusy }
+                        [Ntlike.Offline.Registry]::Move($kept, $hive)
+                    }
+                    else { [Ntlike.Offline.Registry]::CreateKey($hive); if ($hive -eq 'NTLIKE_INSTALLED_COPY') { [Ntlike.Offline.Registry]::Copy('NTLIKE_INSTALLED_USER', $hive) } }
+                    [void]$TestLoaded.Add($hive)
+                }
+                else {
+                    if ($kept) { [Ntlike.Offline.Registry]::Move($hive, $kept) }
+                    $TestLoaded.Remove($hive)
+                }
+                [System.IO.File]::WriteAllText((Join-Path $TestRoot 'chargees.txt'), ($TestLoaded -join "`n"))
+            }
             Write-TestCall (($File + ' ' + ($Arguments -join ' ')) -replace [regex]::Escape($TestRoot), '') }
         function Test-NtlikeDetection { param([hashtable]$Detection) return (@($TestState.detected) -contains ([string]$Detection.ProductCode + $Detection.Path)) }
         function Get-NtlikeUnmetCondition { param($Conditions) if (@($Conditions.Models) -contains 'Autre') { return 'modèle' } }
@@ -236,30 +286,31 @@ internal sealed class InstalledSandbox : IDisposable
         function Test-NtlServicing { return $false }
 
         # ----- Langues : les refus sont ceux de Windows.
-        $TestPackages = $NtlHost.Software + '\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages\'
+        $TestPackages = $TestSoftware + '\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages\'
         function Get-TestLanguages { foreach ($n in [Ntlike.Offline.Registry]::SubKeys($TestPackages.TrimEnd('\'))) { if ($n -like '*Language*Pack*' -and [Ntlike.Offline.Registry]::Read($TestPackages + $n, 'CurrentState') -eq 112) { ($n -split '~')[3] } } }
         function Add-TestLanguage { param([string]$Tag, [string]$Kind = 'Client') [Ntlike.Offline.Registry]::Write($TestPackages + 'Microsoft-Windows-' + $Kind + '-LanguagePack-Package~31bf3856ad364e35~amd64~' + $Tag + '~10.0.26100.1', 'CurrentState', [int]112) }
         function Get-Command { [CmdletBinding()] param([string]$Name) if (@($TestState.without) -notcontains $Name) { Microsoft.PowerShell.Core\Get-Command -Name $Name -ErrorAction SilentlyContinue } }
-        function Add-WindowsPackage { param([switch]$Online, [string]$Path, [string]$PackagePath, [switch]$NoRestart)
+        function Add-WindowsPackage { param([switch]$Online, [string]$Path, [string]$PackagePath, [switch]$NoRestart) Assert-TestImage $Online $Path;
             if (-not (Test-Path -LiteralPath $PackagePath -PathType Leaf)) { throw 'Le fichier est introuvable (0x80070002)' }
             if ($Online -and -not $NoRestart) { throw 'question posée : redémarrer maintenant ?' }
             $name = [System.IO.Path]::GetFileNameWithoutExtension($PackagePath) -split '_'
             Add-TestLanguage -Tag $name[2] -Kind ($name[0] -split '-')[2]
-            Write-TestCall ('ajoute le paquet ' + $name[2]); return [pscustomobject]@{ RestartNeeded = $true } }
-        function Add-AppxProvisionedPackage { param([switch]$Online, [string]$Path, [string]$PackagePath, [string]$LicensePath, [switch]$SkipLicense)
+            Write-TestCall ('ajoute le paquet ' + $name[2]); return [pscustomobject]@{ RestartNeeded = [bool]$Online } }
+        function Add-AppxProvisionedPackage { param([switch]$Online, [string]$Path, [string]$PackagePath, [string]$LicensePath, [switch]$SkipLicense) Assert-TestImage $Online $Path;
             if (-not $LicensePath -and -not $SkipLicense) { throw 'licence absente' }
             $tag = ([System.IO.Path]::GetFileName($PackagePath) -split '\.')[1]
             $TestState.provisioned = @($TestState.provisioned) + @('Microsoft.LanguageExperiencePack' + $tag + '_1.0_neutral__8wekyb3d8bbwe'); Write-TestCall ('ajoute l''application ' + $tag + $(if ($LicensePath) { ' avec sa licence' })) }
-        function Install-Language { param([string]$Language, [switch]$ExcludeFeatures, [switch]$CopyToSettings)
+        function Install-Language { param([string]$Language, [switch]$ExcludeFeatures, [switch]$CopyToSettings) Assert-TestRunning;
             if (@($TestState.update) -notcontains $Language) { throw ('langue inconnue de Windows Update : ' + $Language) }
             Add-TestLanguage -Tag $Language; Write-TestCall ('Install-Language ' + $Language + $(if ($ExcludeFeatures) { ' sans composants' })) }
-        function Get-InstalledLanguage { param([string]$Language) foreach ($t in @(Get-TestLanguages)) { if ($t -eq $Language) { [pscustomobject]@{ LanguageId = $t; LanguagePacks = 'LpCab' } } } }
-        function Set-SystemPreferredUILanguage { param([string]$Language)
+        function Get-InstalledLanguage { param([string]$Language) Assert-TestRunning; foreach ($t in @(Get-TestLanguages)) { if ($t -eq $Language) { [pscustomobject]@{ LanguageId = $t; LanguagePacks = 'LpCab' } } } }
+        function Set-SystemPreferredUILanguage { param([string]$Language) Assert-TestRunning;
             if (@(Get-TestLanguages) -notcontains $Language) { throw 'langue non installée' }
             [Ntlike.Offline.Registry]::Write('ESSAI', 'Interface', $Language); Write-TestCall ('langue du système ' + $Language) }
-        function Set-WinSystemLocale { param([string]$SystemLocale) [Ntlike.Offline.Registry]::Write('SYSTEM\CurrentControlSet\Control\Nls\Language', 'Default', [System.Globalization.CultureInfo]::GetCultureInfo($SystemLocale).LCID.ToString('x4')); Write-TestCall ('non Unicode ' + $SystemLocale) }
-        function New-WinUserLanguageList { param([string]$Language) $l = New-Object 'System.Collections.Generic.List[object]'; $l.Add([pscustomobject]@{ LanguageTag = $Language }); return , $l }
-        function Get-WinUserLanguageList { [pscustomobject]@{ LanguageTag = 'fr-FR' }; [pscustomobject]@{ LanguageTag = 'en-US' } }
+        function Set-WinSystemLocale { param([string]$SystemLocale) Assert-TestRunning; [Ntlike.Offline.Registry]::Write('SYSTEM\CurrentControlSet\Control\Nls\Language', 'Default', [System.Globalization.CultureInfo]::GetCultureInfo($SystemLocale).LCID.ToString('x4')); Write-TestCall ('non Unicode ' + $SystemLocale) }
+        # Windows rend ces listes d'un bloc, comme un seul objet.
+        function New-WinUserLanguageList { param([string[]]$Language) $l = New-Object 'System.Collections.Generic.List[Ntlike.Installed.TestUserLanguage]'; foreach ($t in $Language) { $l.Add($t) }; return , $l }
+        function Get-WinUserLanguageList { return , (New-WinUserLanguageList -Language 'fr-FR', 'en-US') }
         function Set-WinUserLanguageList { param($LanguageList, [switch]$Force) if (-not $Force) { throw 'question posée' }; Write-TestCall ('langues du compte ' + (@($LanguageList | ForEach-Object { $_.LanguageTag }) -join ', ')) }
         function Set-WinUILanguageOverride { param([string]$Language) [Ntlike.Offline.Registry]::Write('HKU\.DEFAULT\Control Panel\Desktop', 'PreferredUILanguagesPending', [string[]]@($Language)) }
         function Set-Culture { param([string]$CultureInfo) [Ntlike.Offline.Registry]::Write('HKU\.DEFAULT\Control Panel\International', 'LocaleName', $CultureInfo) }
@@ -332,6 +383,8 @@ internal sealed class InstalledSandbox : IDisposable
         }
         """;
 
+    private static readonly string[] Hives = ["SOFTWARE", "SYSTEM"];
+
     private readonly PowerShellHarness _ps = new();
     private readonly List<string> _registry = [];
 
@@ -339,17 +392,38 @@ internal sealed class InstalledSandbox : IDisposable
     {
         Directory.CreateDirectory(Mount);
         Directory.CreateDirectory(_ps.PathOf("windows", "System32"));
-        var sc = _ps.CreateFile("#!/bin/sh\necho \"sc $*\" >> \"$NTL_FAKE_DIR/appels.txt\"\n", "windows", "System32", "sc.exe");
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(sc, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
+        Tool("sc.exe", "echo \"sc $*\" >> \"$NTL_FAKE_DIR/appels.txt\"\n");
+        Tool("dism.exe", "if [ -s \"$NTL_FAKE_DIR/chargees.txt\" ]; then echo 'Error: 32'; exit 32; fi\necho 'Default system UI language : fr-FR'\n");
 
         Text(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "EditionID", "Professional");
         Text(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion", "25H2");
         Text(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "CurrentBuildNumber", "26200");
         Number(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", "UBR", 6584);
         Text(@"SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName", "ComputerName", "PC-12");
+    }
+
+    private void Tool(string name, string script)
+    {
+        var path = _ps.CreateFile("#!/bin/sh\n" + script, "windows", "System32", name);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    /// <summary>Le Windows simulé devient celui d'un disque, éteint : ses ruches sont des fichiers, et DISM les ouvre lui-même.</summary>
+    /// <param name="held">Refus de Windows après chaque appel de DISM, qui n'a pas encore rendu les fichiers.</param>
+    public void SwitchOff(int held = 0)
+    {
+        Windows = Windows with { Root = @"E:\", Online = false };
+        State["held"] = held;
+        foreach (var hive in Hives)
+        {
+            CreateFile(@"Windows\System32\config\" + hive);
+        }
+
+        Number(@"SYSTEM\Select", "Current", 1);
+        Text(@"SYSTEM\ControlSet001\Control\ComputerName\ComputerName", "ComputerName", "PC-12");
     }
 
     /// <summary>Code 3010 ; Linux n'en garde que l'octet bas.</summary>
@@ -441,15 +515,20 @@ internal sealed class InstalledSandbox : IDisposable
         Replace("$NtlHome = ", $"'{_ps.PathOf("tache")}'");
         Replace("$NtlLogs = ", $"'{_ps.PathOf("journaux")}'");
         Replace("$NtlHost = ", lines.Single(l => l.StartsWith("$NtlHost = ", StringComparison.Ordinal))["$NtlHost = ".Length..].Replace("($env:SystemDrive + '\\')", $"'{Mount}'", StringComparison.Ordinal));
-        lines.InsertRange(lines.IndexOf("$ErrorActionPreference = 'Stop'"), FakeRegistry.ReplaceLineEndings("\n").Split('\n').Append($"[Ntlike.Offline.Registry]::Online = $true; [Ntlike.Offline.Registry]::Load('{_ps.PathOf("registre.txt")}')"));
+        lines.InsertRange(lines.IndexOf("$ErrorActionPreference = 'Stop'"), FakeRegistry.ReplaceLineEndings("\n").Split('\n').Append($"[Ntlike.Offline.Registry]::Online = $true; [Ntlike.Offline.Registry]::Load('{_ps.PathOf("registre.txt")}'); {Moves(back: false)}"));
         var execution = lines.IndexOf(InstalledScript.ExecutionMark);
         lines.InsertRange(execution, [$"$TestRoot = '{_ps.Root}'", .. Doubles.ReplaceLineEndings("\n").Split('\n')]);
         var exit = lines.IndexOf("exit (Invoke-NtlMain)");
-        lines[exit] = "$TestCode = Invoke-NtlMain; [Ntlike.Offline.Registry]::Online = $true; [Ntlike.Offline.Registry]::Save((Join-Path $TestRoot 'registre.txt')); [System.IO.File]::WriteAllText($TestStatePath, (ConvertTo-Json -InputObject $TestState -Depth 6)); exit $TestCode";
+        lines[exit] = "$TestCode = Invoke-NtlMain; if ($TestLoaded.Count) { [Console]::Error.WriteLine('Ruches encore chargées : ' + ($TestLoaded -join ', ')); $TestCode = 99 }; [Ntlike.Offline.Registry]::Online = $true; " + Moves(back: true) + "[Ntlike.Offline.Registry]::Save((Join-Path $TestRoot 'registre.txt')); [System.IO.File]::WriteAllText($TestStatePath, (ConvertTo-Json -InputObject $TestState -Depth 6)); exit $TestCode";
         if (_registry.Count > 0)
         {
             File.AppendAllLines(_ps.PathOf("registre.txt"), _registry);
             _registry.Clear();
+        }
+
+        if (!Windows.Online)
+        {
+            arguments = $"-Mount '{Mount}' {arguments}";
         }
 
         File.WriteAllText(_ps.PathOf("etat.json"), State.ToJsonString());
@@ -464,6 +543,10 @@ internal sealed class InstalledSandbox : IDisposable
         }
 
         return run;
+
+        string Moves(bool back) => Windows.Online ? string.Empty : string.Concat(Hives.Select(h => back
+            ? $"[Ntlike.Offline.Registry]::Move('NTLIKE_FILE_{h}', '{h}'); "
+            : $"[Ntlike.Offline.Registry]::Move('{h}', 'NTLIKE_FILE_{h}'); "));
 
         void Replace(string prefix, string value)
         {
