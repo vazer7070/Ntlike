@@ -146,6 +146,22 @@ public sealed class PhysicalFileSystemTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(source, "copie")));
     }
 
+    /// <summary>Copie d'un disque entier (clé USB) : Windows refuse à tous la lecture de « System Volume Information ».</summary>
+    [Fact]
+    public void Copying_a_whole_drive_leaves_what_windows_keeps_at_its_root()
+    {
+        var source = Path.Combine(_directory.FullName, "disque");
+        Create(Path.Combine("disque", "outils", "a.txt"), "a");
+        Create(Path.Combine("disque", "System Volume Information", "tracking.log"), "x");
+        Create(Path.Combine("disque", "$RECYCLE.BIN", "S-1-5-18", "desktop.ini"), "x");
+
+        var destination = Path.Combine(_directory.FullName, "copie");
+        _files.Copy(source, destination, recurse: true, overwrite: true);
+
+        Assert.Equal([Path.Combine("outils", "a.txt")], Relative(destination));
+        Assert.Equal(["outils"], Directory.EnumerateDirectories(destination).Select(Path.GetFileName));
+    }
+
     [Fact]
     public void Directory_links_are_never_followed_when_copying_or_enumerating()
     {

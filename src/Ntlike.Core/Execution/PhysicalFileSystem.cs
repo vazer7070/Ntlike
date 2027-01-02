@@ -487,7 +487,7 @@ public sealed class PhysicalFileSystem : IFileSystem
         foreach (var subdirectory in Directory.EnumerateDirectories(source, "*", NoRecursion))
         {
             var info = new DirectoryInfo(subdirectory);
-            if (FileTree.IsLink(info))
+            if (FileTree.IsLink(info) || FileTree.IsVolumeFolder(info.Name))
             {
                 // Les jonctions et liens de dossiers ne sont pas suivis.
                 continue;

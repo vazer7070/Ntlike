@@ -1043,10 +1043,12 @@ function Copy-NtlDirectory {
     }
     if ($Recurse) {
         foreach ($directory in [System.IO.Directory]::GetDirectories($Source)) {
-            if (Test-NtlLink -Path $directory) {
+            $name = [System.IO.Path]::GetFileName($directory)
+            # Windows tient ces deux dossiers à la racine de chaque volume ; le premier est réservé au système.
+            if ((Test-NtlLink -Path $directory) -or (@('System Volume Information', '$RECYCLE.BIN') -contains $name)) {
                 continue
             }
-            Copy-NtlDirectory -Source $directory -Destination ([System.IO.Path]::Combine($Destination, [System.IO.Path]::GetFileName($directory))) -Recurse $Recurse -Overwrite $Overwrite
+            Copy-NtlDirectory -Source $directory -Destination ([System.IO.Path]::Combine($Destination, $name)) -Recurse $Recurse -Overwrite $Overwrite
         }
     }
 }

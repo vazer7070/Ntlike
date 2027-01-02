@@ -135,6 +135,8 @@ public sealed class ExportedScriptRuntimeTests
         Directory.CreateDirectory(Path.Combine(source, "sous", "profond"));
         File.WriteAllText(Path.Combine(source, "a.txt"), "a");
         File.WriteAllText(Path.Combine(source, "sous", "profond", "b.txt"), "b");
+        Directory.CreateDirectory(Path.Combine(source, "System Volume Information"));
+        Directory.CreateDirectory(Path.Combine(source, "$RECYCLE.BIN"));
         Directory.CreateDirectory(output);
         File.WriteAllText(Path.Combine(output, "conserve.txt"), "ancien");
         File.WriteAllText(Path.Combine(output, "lecture-seule.txt"), "ancien");
@@ -185,6 +187,7 @@ public sealed class ExportedScriptRuntimeTests
         Assert.Equal("nouveau", File.ReadAllText(Path.Combine(output, "lecture-seule.txt")));
         Assert.True(Directory.Exists(Path.Combine(output, "vide", "imbriqué")));
         Assert.Equal("b", File.ReadAllText(Path.Combine(output, "copie", "sous", "profond", "b.txt")));
+        Assert.Equal(["sous"], Directory.EnumerateDirectories(Path.Combine(output, "copie")).Select(Path.GetFileName));
         Assert.True(File.Exists(Path.Combine(output, "copie-plate", "a.txt")));
         Assert.False(Directory.Exists(Path.Combine(output, "copie-plate", "sous")));
         Assert.False(Directory.Exists(doomed));

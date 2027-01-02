@@ -13,8 +13,8 @@ if (-not (Test-Path -LiteralPath $source -PathType Container)) {
     throw ('Dossier $OEM$ introuvable : {0}' -f $source)
 }
 
-$oemRoot = $source.TrimEnd('\')
-if ([System.IO.Path]::GetFileName($oemRoot) -ne '$OEM$') {
+$oemRoot = $source
+if ([System.IO.Path]::GetFileName($source.TrimEnd('\')) -ne '$OEM$') {
     $candidate = [System.IO.Path]::Combine($oemRoot, '$OEM$')
     if (Test-Path -LiteralPath $candidate -PathType Container) {
         $oemRoot = $candidate

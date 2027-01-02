@@ -269,7 +269,8 @@ dans deux espaces de travail (la seconde déchargerait les ruches de la premièr
 - `Copy` : fichier → chemin complet de destination (destination qui est un dossier : `IOException`) ; dossier → contenu
   fusionné dans la destination, sous-dossiers si `recurse`, dossiers vides conservés. `overwrite = false` : fichiers
   existants conservés ; `true` : remplacés même en lecture seule. Copie d'un dossier dans lui-même refusée. Source
-  absente : `FileNotFoundException` « Source introuvable : … ».
+  absente : `FileNotFoundException` « Source introuvable : … ». Un disque entier se copie sans `System Volume Information` ni
+  `$RECYCLE.BIN`, que Windows refuse même à un administrateur (`FileTree.IsVolumeFolder`, `Copy-NtlDirectory`).
 - `Delete` : chemin absent sans effet ; attribut lecture seule retiré dans toute l'arborescence ; dossier non vide sans
   `recurse` : `IOException`.
 - **Liens symboliques et jonctions jamais suivis** (copie, suppression, énumération, retrait de la lecture seule) : un lien

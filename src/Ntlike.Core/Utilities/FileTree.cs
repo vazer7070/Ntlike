@@ -36,6 +36,13 @@ public static class FileTree
     public static bool IsLink(FileSystemInfo entry) =>
         (entry.Attributes & FileAttributes.ReparsePoint) != 0 && HasTarget(() => entry.ResolveLinkTarget(returnFinalTarget: false));
 
+    /// <summary>
+    /// Dossiers que Windows tient à la racine de chaque volume ; le premier est réservé au système, et refusé même à un administrateur. La copie
+    /// d'un disque entier les laisse.
+    /// </summary>
+    internal static bool IsVolumeFolder(string name) =>
+        name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) || name.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Fichiers dont le nom correspond au motif, chemins complets triés ; les sous-dossiers illisibles sont ignorés.</summary>
     /// <param name="directory">Dossier existant.</param>
     /// <param name="pattern">Motif (<c>*</c>, <c>?</c>), insensible à la casse.</param>
